@@ -8,7 +8,7 @@ use hash_graph_authorization::policies::{
         EntityTypeResourceFilter, ResourceConstraint,
     },
 };
-use hash_graph_postgres_store::store::postgres::query::Transpile as _;
+use hash_graph_postgres_store::store::postgres::query::{ExpressionNullability, Transpile as _};
 use hashql_mir::pass::execution::VertexType;
 use insta::{Settings, assert_snapshot};
 use type_system::{
@@ -20,10 +20,6 @@ use type_system::{
     },
 };
 
-use super::{
-    convert_created_by_principal, convert_entity_resource_filter, convert_is_of_base_type,
-    convert_is_of_type, convert_is_read_only, convert_resource_constraint, optimize,
-};
 use crate::postgres::{
     authorization::tests::{
         ACTOR_UUID, ENTITY_UUID_1, ENTITY_UUID_2, Fixture, WEB_UUID_1, forbid, make_url, permit,
@@ -52,7 +48,7 @@ fn is_of_type_any() {
         OntologyTypeMajorVersion::MIN,
     );
     let description = format!("{url:?}");
-    let expr = convert_is_of_type(&mut fixture.policy(), url);
+    let expr = fixture.policy().convert_is_of_type(url);
 
     let mut settings = snapshot_settings();
     settings.set_description(description);
@@ -69,7 +65,7 @@ fn is_of_base_type_any() {
     let base = BaseUrl::new("https://hash.ai/@h/types/entity-type/machine/".to_owned())
         .expect("valid base URL");
     let description = format!("{base:?}");
-    let expr = convert_is_of_base_type(&mut fixture.policy(), base);
+    let expr = fixture.policy().convert_is_of_base_type(base);
 
     let mut settings = snapshot_settings();
     settings.set_description(description);
@@ -83,7 +79,7 @@ fn is_of_base_type_any() {
 #[test]
 fn created_by_principal_with_actor() {
     let mut fixture = Fixture::new();
-    let expr = convert_created_by_principal(&mut fixture.policy());
+    let expr = fixture.policy().convert_created_by_principal();
 
     let mut settings = snapshot_settings();
     settings.set_description(format!(
@@ -100,7 +96,7 @@ fn created_by_principal_with_actor() {
 #[test]
 fn created_by_principal_anonymous() {
     let mut fixture = Fixture::new();
-    let expr = convert_created_by_principal(&mut fixture.policy_anon());
+    let expr = fixture.policy_anon().convert_created_by_principal();
 
     let mut settings = snapshot_settings();
     settings.set_description(format!(
@@ -117,7 +113,7 @@ fn created_by_principal_anonymous() {
 #[test]
 fn is_read_only_column() {
     let mut fixture = Fixture::new();
-    let expr = convert_is_read_only(&mut fixture.policy());
+    let expr = fixture.policy().convert_is_read_only();
 
     let mut settings = snapshot_settings();
     settings.set_description("IsReadOnly");
@@ -134,7 +130,7 @@ fn constraint_exact_entity() {
     let constraint = ResourceConstraint::Entity(EntityResourceConstraint::Exact {
         id: EntityUuid::new(ENTITY_UUID_1),
     });
-    let expr = convert_resource_constraint(&mut fixture.policy(), &constraint);
+    let expr = fixture.policy().convert_resource_constraint(&constraint);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{constraint:?}"));
@@ -151,7 +147,7 @@ fn constraint_web() {
     let constraint = ResourceConstraint::Web {
         web_id: WebId::new(WEB_UUID_1),
     };
-    let expr = convert_resource_constraint(&mut fixture.policy(), &constraint);
+    let expr = fixture.policy().convert_resource_constraint(&constraint);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{constraint:?}"));
@@ -173,7 +169,7 @@ fn constraint_any_with_type_filter() {
             ),
         },
     });
-    let expr = convert_resource_constraint(&mut fixture.policy(), &constraint);
+    let expr = fixture.policy().convert_resource_constraint(&constraint);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{constraint:?}"));
@@ -191,7 +187,7 @@ fn constraint_web_with_created_by() {
         web_id: WebId::new(WEB_UUID_1),
         filter: EntityResourceFilter::CreatedByPrincipal,
     });
-    let expr = convert_resource_constraint(&mut fixture.policy(), &constraint);
+    let expr = fixture.policy().convert_resource_constraint(&constraint);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{constraint:?}"));
@@ -203,12 +199,12 @@ fn constraint_web_with_created_by() {
 }
 
 #[test]
-fn constraint_non_entity_is_false() {
+fn constraint_non_entity() {
     let mut fixture = Fixture::new();
     let constraint = ResourceConstraint::EntityType(EntityTypeResourceConstraint::Any {
         filter: EntityTypeResourceFilter::All { filters: vec![] },
     });
-    let expr = convert_resource_constraint(&mut fixture.policy(), &constraint);
+    let expr = fixture.policy().convert_resource_constraint(&constraint);
     assert_eq!(expr.transpile_to_string(), "FALSE");
 }
 
@@ -224,7 +220,7 @@ fn filter_all_conjunction() {
             },
         ],
     };
-    let expr = convert_entity_resource_filter(&mut fixture.policy(), &filter);
+    let expr = fixture.policy().convert_entity_resource_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -254,7 +250,7 @@ fn filter_any_disjunction() {
             },
         ],
     };
-    let expr = convert_entity_resource_filter(&mut fixture.policy(), &filter);
+    let expr = fixture.policy().convert_entity_resource_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -271,7 +267,7 @@ fn filter_not_negation() {
     let filter = EntityResourceFilter::Not {
         filter: Box::new(EntityResourceFilter::CreatedByPrincipal),
     };
-    let expr = convert_entity_resource_filter(&mut fixture.policy(), &filter);
+    let expr = fixture.policy().convert_entity_resource_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -288,7 +284,7 @@ fn filter_not_read_only() {
     let filter = EntityResourceFilter::Not {
         filter: Box::new(EntityResourceFilter::IsReadOnly),
     };
-    let expr = convert_entity_resource_filter(&mut fixture.policy(), &filter);
+    let expr = fixture.policy().convert_entity_resource_filter(&filter);
 
     let mut settings = snapshot_settings();
     settings.set_description(format!("{filter:?}"));
@@ -310,7 +306,7 @@ fn optimize_single_entity_uuid() {
         permitted_data_type_uuids: vec![],
         permitted_web_ids: vec![],
     };
-    optimize(&mut fixture.policy(), &mut permits, &data);
+    fixture.policy().optimize(&mut permits, &data);
     let expr = permits.expect("should have a permit expression");
     assert_eq!(expr.len(), 1);
 
@@ -337,7 +333,7 @@ fn optimize_multiple_entity_uuids() {
         permitted_data_type_uuids: vec![],
         permitted_web_ids: vec![],
     };
-    optimize(&mut fixture.policy(), &mut permits, &data);
+    fixture.policy().optimize(&mut permits, &data);
     let expr = permits.expect("should have a permit expression");
     assert_eq!(expr.len(), 1);
 
@@ -361,7 +357,7 @@ fn optimize_single_web_id() {
         permitted_data_type_uuids: vec![],
         permitted_web_ids: vec![WebId::new(WEB_UUID_1)],
     };
-    optimize(&mut fixture.policy(), &mut permits, &data);
+    fixture.policy().optimize(&mut permits, &data);
     let expr = permits.expect("should have a permit expression");
     assert_eq!(expr.len(), 1);
 
@@ -385,7 +381,7 @@ fn optimize_multiple_web_ids() {
         permitted_data_type_uuids: vec![],
         permitted_web_ids: vec![WebId::new(WEB_UUID_1), WebId::new(ENTITY_UUID_2)],
     };
-    optimize(&mut fixture.policy(), &mut permits, &data);
+    fixture.policy().optimize(&mut permits, &data);
     let expr = permits.expect("should have a permit expression");
     assert_eq!(expr.len(), 1);
 
@@ -399,12 +395,12 @@ fn optimize_multiple_web_ids() {
 }
 
 #[test]
-fn optimize_empty_is_noop() {
+fn optimize_empty() {
     let mut fixture = Fixture::new();
     let mut unit = fixture.policy();
     let mut permits = None;
     let data = OptimizationData::default();
-    optimize(&mut unit, &mut permits, &data);
+    unit.optimize(&mut permits, &data);
     assert!(
         permits.is_none(),
         "empty optimization should not add permits"
@@ -412,23 +408,23 @@ fn optimize_empty_is_noop() {
 }
 
 #[test]
-fn filter_empty_all_is_true() {
+fn filter_empty_all() {
     let mut fixture = Fixture::new();
     let filter = EntityResourceFilter::All { filters: vec![] };
-    let expr = convert_entity_resource_filter(&mut fixture.policy(), &filter);
+    let expr = fixture.policy().convert_entity_resource_filter(&filter);
     assert_eq!(expr.transpile_to_string(), "TRUE");
 }
 
 #[test]
-fn filter_empty_any_is_false() {
+fn filter_empty_any() {
     let mut fixture = Fixture::new();
     let filter = EntityResourceFilter::Any { filters: vec![] };
-    let expr = convert_entity_resource_filter(&mut fixture.policy(), &filter);
+    let expr = fixture.policy().convert_entity_resource_filter(&filter);
     assert_eq!(expr.transpile_to_string(), "FALSE");
 }
 
 #[test]
-fn algebra_blank_forbid_denies_all() {
+fn algebra_blank_forbid() {
     let mut fixture = Fixture::new();
     let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
     let policy = policy_components(actor, vec![forbid(|| None)]);
@@ -452,7 +448,7 @@ fn algebra_blank_forbid_denies_all() {
 }
 
 #[test]
-fn algebra_blank_permit_allows_all() {
+fn algebra_blank_permit() {
     let mut fixture = Fixture::new();
     let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
     let policy = policy_components(actor, vec![permit(|| None)]);
@@ -494,8 +490,8 @@ fn algebra_blank_permit_with_forbids() {
 
 #[test]
 fn algebra_blank_permit_forbid_read_only() {
-    // Mirrors the seeded global read-only forbid policy: everything is
-    // permitted except entities marked as read-only.
+    // mirrors the seeded global read-only forbid policy, permitting all entities except read-only
+    // ones.
     let mut fixture = Fixture::new();
     let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
     let policies = vec![
@@ -525,7 +521,7 @@ fn algebra_blank_permit_forbid_read_only() {
 }
 
 #[test]
-fn algebra_no_permits_denies_all() {
+fn algebra_no_permits() {
     let mut fixture = Fixture::new();
     let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
     let policy = policy_components(
@@ -633,7 +629,7 @@ fn algebra_permits_and_forbids() {
 }
 
 #[test]
-fn algebra_blank_forbid_preserves_prior_projections() {
+fn algebra_blank_forbid_prior_projections() {
     let mut fixture = Fixture::new();
     let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
 
@@ -670,5 +666,57 @@ fn algebra_blank_forbid_preserves_prior_projections() {
     assert_eq!(
         fixture.projections.entity_ids, entity_ids_alias,
         "blank forbid should preserve pre-existing projections",
+    );
+}
+
+#[test]
+fn shared_left_join_cache_nullability() {
+    let mut inner_fixture = Fixture::new();
+    let url = make_url(
+        "https://hash.ai/@h/types/entity-type/machine/",
+        OntologyTypeMajorVersion::MIN,
+    );
+    let inner_expression = inner_fixture.policy().convert_is_of_type(url.clone());
+    assert_eq!(
+        inner_expression.info.nullability,
+        ExpressionNullability::NonNull
+    );
+
+    let mut shared_fixture = Fixture::with_shared_edition_cache();
+    let shared_permit = shared_fixture.policy().convert_is_of_type(url.clone());
+    assert_eq!(
+        shared_permit.info.nullability,
+        ExpressionNullability::Nullable,
+        "reused LEFT OUTER JOIN entity_edition_cache must mark `@>` nullable",
+    );
+
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let forbid_policy = policy_components(
+        actor,
+        vec![
+            permit(|| None),
+            forbid(move || {
+                Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+                    filter: EntityResourceFilter::IsOfType {
+                        entity_type: url.clone(),
+                    },
+                }))
+            }),
+        ],
+    );
+    let mut forbid_fixture = Fixture::with_shared_edition_cache();
+    let forbid_translation =
+        forbid_fixture
+            .policy()
+            .transpile(VertexType::Entity, &forbid_policy, Global);
+    assert_eq!(
+        forbid_translation.condition.info.nullability,
+        ExpressionNullability::Nullable,
+        "negated forbid over LEFT OUTER JOIN entity_edition_cache stays nullable (fail-closed in \
+         WHERE)",
+    );
+    assert!(
+        forbid_fixture.projections.entity_edition_cache.is_none(),
+        "forbid policy should reuse base LEFT OUTER JOIN without allocating a second join",
     );
 }
