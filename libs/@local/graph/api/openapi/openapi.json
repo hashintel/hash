@@ -2671,6 +2671,9 @@
               }
             }
           },
+          "404": {
+            "description": "An entity type does not exist at the requested temporal axes"
+          },
           "422": {
             "description": "Provided query is invalid"
           },

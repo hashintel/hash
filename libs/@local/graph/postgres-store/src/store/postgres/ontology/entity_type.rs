@@ -1037,6 +1037,50 @@ where
         )))
 }
 
+/// Looks up the closed entity type for each requested entity type ID.
+///
+/// # Errors
+///
+/// Returns a [`QueryError`] with [`StatusCode::NotFound`] naming every ID missing from
+/// `closed_types`, which happens when the entity type does not exist or is not live at the
+/// queried temporal axes.
+fn lookup_closed_entity_types(
+    multi_entity_type_ids: Vec<BTreeSet<VersionedUrl>>,
+    closed_types: &HashMap<VersionedUrl, ClosedEntityType>,
+) -> Result<Vec<Vec<&ClosedEntityType>>, Report<QueryError>> {
+    let mut missing_entity_type_ids = BTreeSet::new();
+    let closed_multi_entity_types = multi_entity_type_ids
+        .into_iter()
+        .map(|entity_type_ids| {
+            entity_type_ids
+                .into_iter()
+                .filter_map(|entity_type_id| {
+                    let closed_type = closed_types.get(&entity_type_id);
+                    if closed_type.is_none() {
+                        missing_entity_type_ids.insert(entity_type_id);
+                    }
+                    closed_type
+                })
+                .collect()
+        })
+        .collect();
+
+    if missing_entity_type_ids.is_empty() {
+        Ok(closed_multi_entity_types)
+    } else {
+        Err(Report::new(QueryError)
+            .attach_opaque(StatusCode::NotFound)
+            .attach(format!(
+                "the entity types `{}` do not exist at the requested temporal axes",
+                missing_entity_type_ids
+                    .iter()
+                    .map(VersionedUrl::to_string)
+                    .collect::<Vec<_>>()
+                    .join("`, `")
+            )))
+    }
+}
+
 impl<C, S> EntityTypeStore for PostgresStore<C, S>
 where
     C: AsClient,
@@ -1591,49 +1635,36 @@ where
             .map(|closed_entity_type| (closed_entity_type.id.clone(), closed_entity_type))
             .collect::<HashMap<_, _>>();
 
+        let all_closed_multi_entity_types =
+            lookup_closed_entity_types(all_multi_entity_type_ids, &closed_types)?;
+
         // Build the nested hierarchical structure for each set of entity types
-        for entity_multi_type_ids in all_multi_entity_type_ids {
+        for entity_multi_types in all_closed_multi_entity_types {
             // Get the first entity type to serve as the root of the hierarchy
-            let mut entity_type_id_iter = entity_multi_type_ids.into_iter();
-            let Some(first_entity_type_id) = entity_type_id_iter.next() else {
+            let mut entity_type_iter = entity_multi_types.into_iter();
+            let Some(first_closed_type) = entity_type_iter.next() else {
                 continue; // Skip empty sets
             };
 
             // Create or retrieve the entry for the first entity type
             let mut map_ref = response
                 .entity_types
-                .entry(first_entity_type_id.clone())
+                .entry(first_closed_type.id.clone())
                 .or_insert_with(|| ClosedMultiEntityTypeMap {
-                    schema: ClosedMultiEntityType::from_closed_schema(
-                        closed_types
-                            .get(&first_entity_type_id)
-                            .expect(
-                                "The entity type was already resolved, so it should be present in \
-                                 the closed types",
-                            )
-                            .clone(),
-                    ),
+                    schema: ClosedMultiEntityType::from_closed_schema(first_closed_type.clone()),
                     inner: HashMap::new(),
                 });
 
             // Process remaining entity types in the set, creating a nested structure
-            for entity_type_id in entity_type_id_iter {
+            for closed_type in entity_type_iter {
                 // For each additional entity type, create a deeper level in the hierarchy
                 let new_map = map_ref
                     .inner
-                    .entry(entity_type_id.clone())
+                    .entry(closed_type.id.clone())
                     .or_insert_with(|| {
                         let mut closed_parent = map_ref.schema.clone();
                         closed_parent
-                            .add_closed_entity_type(
-                                closed_types
-                                    .get(&entity_type_id)
-                                    .expect(
-                                        "The entity type was already resolved, so it should be \
-                                         present in the closed types",
-                                    )
-                                    .clone(),
-                            )
+                            .add_closed_entity_type(closed_type.clone())
                             .expect("The entity type was constructed before so it has to be valid");
                         ClosedMultiEntityTypeMap {
                             schema: closed_parent,

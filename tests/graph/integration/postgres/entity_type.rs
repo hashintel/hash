@@ -1,3 +1,4 @@
+use alloc::borrow::Cow;
 use core::{assert_matches, fmt::Debug};
 
 use error_stack::Report;
@@ -10,8 +11,8 @@ use hash_graph_authorization::policies::{
 use hash_graph_postgres_store::store::error::LinkToLinkConstraint;
 use hash_graph_store::{
     entity_type::{
-        CommonQueryEntityTypesParams, CreateEntityTypeParams, EntityTypeStore as _,
-        QueryEntityTypesParams, UpdateEntityTypesParams,
+        ArchiveEntityTypeParams, CommonQueryEntityTypesParams, CreateEntityTypeParams,
+        EntityTypeStore as _, QueryEntityTypesParams, UpdateEntityTypesParams,
     },
     filter::Filter,
     query::ConflictBehavior,
@@ -144,6 +145,85 @@ async fn query() {
         .expect("no entity type found");
 
     assert_eq!(entity_type.schema.id, organization_et.id);
+}
+
+#[tokio::test]
+async fn get_closed_multi_entity_types_not_found() {
+    let mut database = DatabaseTestWrapper::new().await;
+    let mut api = database
+        .seed([], [], [])
+        .await
+        .expect("should be able to seed the database");
+    let user = api.account_id;
+    let web_id = WebId::new(user);
+
+    let live = entity_type_schema("https://example.com/@alice/types/entity-type/live/v/1", &[]);
+    let archived = entity_type_schema(
+        "https://example.com/@alice/types/entity-type/archived/v/1",
+        &[],
+    );
+    let missing = entity_type_schema(
+        "https://example.com/@alice/types/entity-type/missing/v/1",
+        &[],
+    );
+    for schema in [&live, &archived] {
+        api.create_entity_type(user, create_params(schema.clone(), web_id, user))
+            .await
+            .expect("should be able to create the entity type");
+    }
+    api.archive_entity_type(
+        user,
+        ArchiveEntityTypeParams {
+            entity_type_id: Cow::Borrowed(&archived.id),
+        },
+    )
+    .await
+    .expect("should be able to archive the entity type");
+
+    let response = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [[live.id.clone()]],
+            QueryTemporalAxesUnresolved::live_only(),
+            None,
+        )
+        .await
+        .expect("a live entity type should resolve");
+    assert!(
+        response.entity_types.contains_key(&live.id),
+        "the response should contain `{}`",
+        live.id,
+    );
+
+    let error = api
+        .get_closed_multi_entity_types(
+            Some(user),
+            [
+                vec![live.id.clone(), archived.id.clone()],
+                vec![missing.id.clone()],
+            ],
+            QueryTemporalAxesUnresolved::live_only(),
+            None,
+        )
+        .await
+        .expect_err("archived and missing entity types should not resolve");
+    assert_eq!(
+        error.request_ref::<StatusCode>().next(),
+        Some(&StatusCode::NotFound),
+        "the error should carry a `NotFound` status: {error:?}",
+    );
+    let message = format!("{error:?}");
+    for unresolved in [&archived.id, &missing.id] {
+        assert!(
+            message.contains(&unresolved.to_string()),
+            "the error should name `{unresolved}`: {message}",
+        );
+    }
+    assert!(
+        !message.contains(&live.id.to_string()),
+        "the error should not name the live entity type `{}`: {message}",
+        live.id,
+    );
 }
 
 #[tokio::test]

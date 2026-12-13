@@ -527,6 +527,8 @@ pub trait EntityTypeStore {
     ///
     /// Returns a `QueryError` if:
     /// - Database operations fail when retrieving closed entity type information
+    /// - A requested entity type does not exist at `temporal_axes`, with a `NotFound` status
+    ///   attached
     /// - Type resolution fails due to invalid entity type references
     fn get_closed_multi_entity_types<I, J>(
         &self,
