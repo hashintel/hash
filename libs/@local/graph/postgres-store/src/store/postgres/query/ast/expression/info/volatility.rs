@@ -1,8 +1,8 @@
 use core::ops::ControlFlow;
 
 use crate::store::postgres::query::{
-    Expression, ExpressionKind, FromItem, Function, QuantifiedExpression, QuantifiedOperand,
-    TableSample, Visitor, ast::visit,
+    BinaryExpression, Expression, ExpressionKind, ExpressionType, FromItem, Function, Operator,
+    PostgresType, QuantifiedExpression, QuantifiedOperand, TableSample, Visitor, ast::visit,
 };
 
 /// Postgres volatility category of an [`Expression`].
@@ -35,8 +35,89 @@ impl ExpressionVolatility {
         }
     }
 
+    // volatility of the function behind a binary operator.
+    const fn of_operator(operator: Option<&Operator>) -> Self {
+        match operator {
+            Some(operator) => operator.volatility,
+            // no operator in `pg_operator` is backed by a `VOLATILE` function.
+            None => Self::Stable,
+        }
+    }
+
+    // reports whether the input or output function of `type` is `STABLE`. No type in `pg_type` has
+    // a `VOLATILE` one.
+    #[expect(
+        clippy::match_same_arms,
+        reason = "every arm states the grounds of its own answer"
+    )]
+    const fn has_stable_io(r#type: &ExpressionType) -> bool {
+        match r#type {
+            // a type this AST does not track is treated conservatively.
+            ExpressionType::Unknown => true,
+
+            // `array_in`, `record_in`, `enum_in`, `timestamptz_in`, `range_in` and their output
+            // functions are `STABLE`.
+            ExpressionType::Array(_)
+            | ExpressionType::Row(_)
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation => true,
+
+            ExpressionType::Untyped
+            | ExpressionType::Bool
+            | ExpressionType::Int4
+            | ExpressionType::Int8
+            | ExpressionType::Float8
+            | ExpressionType::Numeric
+            | ExpressionType::Text { .. }
+            | ExpressionType::Uuid
+            | ExpressionType::JsonB
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. } => false,
+        }
+    }
+
+    // volatility of the conversion a cast from `source` to `target` runs.
+    fn of_cast(source: &ExpressionType, target: &PostgresType) -> Self {
+        // an untyped operand takes the target type without a conversion, and a cast to the
+        // operand's own type is a no-op.
+        if *source == ExpressionType::Untyped || source.to_postgres_type().as_ref() == Some(target)
+        {
+            return Self::Immutable;
+        }
+
+        let target_type = ExpressionType::from(target);
+        let is_text = |r#type: &ExpressionType| matches!(r#type, ExpressionType::Text { .. });
+
+        match (source, target) {
+            (ExpressionType::Unknown, _) => Self::Stable,
+
+            // array casts convert element by element.
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/parser/parse_coerce.c
+            (ExpressionType::Array(source), PostgresType::Array(target)) => {
+                Self::of_cast(source, target)
+            }
+
+            // a conversion to or from `text` runs the output or input function of the other type.
+            // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
+            _ if (is_text(source) && Self::has_stable_io(&target_type))
+                || (is_text(&target_type) && Self::has_stable_io(source)) =>
+            {
+                Self::Stable
+            }
+
+            // every cast function in `pg_cast` between two tracked types is `IMMUTABLE`.
+            _ => Self::Immutable,
+        }
+    }
+
     // volatility of the node of `kind` itself, without its operands.
-    const fn of_node(kind: &ExpressionKind) -> Self {
+    fn of_node(kind: &ExpressionKind) -> Self {
         match kind {
             // a subquery with `LIMIT` and no `ORDER BY` can return different rows across
             // evaluations; treated conservatively.
@@ -47,22 +128,27 @@ impl ExpressionVolatility {
                 ..
             }) => Self::Volatile,
 
-            // none of these operators, casts, or syntax forms are `VOLATILE`; `visit_function`
-            // checks calls and `visit_from_item` the tables of an `EXISTS` subquery.
+            // a binary operator calls the function Postgres resolves for its operand types.
+            // - https://www.postgresql.org/docs/current/typeconv-oper.html
+            &ExpressionKind::Binary(BinaryExpression { operator, .. })
+            | &ExpressionKind::Quantified(QuantifiedExpression {
+                right: QuantifiedOperand::Array(_),
+                operator,
+                ..
+            }) => Self::of_operator(operator),
+
+            ExpressionKind::Cast(inner, target) => Self::of_cast(&inner.info.r#type, target),
+
+            // none of these operators or syntax forms are `VOLATILE`; `visit_function` checks
+            // calls and `visit_from_item` the tables of an `EXISTS` subquery.
             // - https://www.postgresql.org/docs/current/xfunc-volatility.html
             ExpressionKind::Exists(_)
             | ExpressionKind::Window(_, _)
-            | ExpressionKind::Cast(_, _)
             | ExpressionKind::ColumnReference(_)
             | ExpressionKind::Parameter(_)
             | ExpressionKind::Constant(_)
             | ExpressionKind::Function(_)
             | ExpressionKind::Unary(_)
-            | ExpressionKind::Binary(_)
-            | ExpressionKind::Quantified(QuantifiedExpression {
-                right: QuantifiedOperand::Array(_),
-                ..
-            })
             | ExpressionKind::Variadic(_)
             | ExpressionKind::CaseWhen { .. }
             | ExpressionKind::Grouped(_)

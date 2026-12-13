@@ -1,5 +1,8 @@
 use super::{
-    Simplifier, analysis::are_complementary, common_type::CommonType, connective::Connective,
+    Simplifier,
+    analysis::{are_complementary, is_computed_unselected},
+    common_type::CommonType,
+    connective::Connective,
 };
 use crate::store::postgres::query::{
     Constant, Expression, ExpressionFallibility, ExpressionKind, ExpressionNullability,
@@ -51,6 +54,14 @@ impl Case {
 
     fn result_type(&self) -> CommonType {
         CommonType::of(self.results())
+    }
+
+    /// Reports whether `rest` or the `ELSE` branch holds an operand Postgres computes unselected.
+    fn computes_rest(&self, rest: &[(Expression, Expression)]) -> bool {
+        rest.iter()
+            .flat_map(|(condition, result)| [condition, result])
+            .chain(&self.else_result)
+            .any(is_computed_unselected)
     }
 
     /// Reports whether dropping `result` preserves the common type given `earlier`.
@@ -214,12 +225,16 @@ impl Case {
             // CASE WHEN c THEN x WHEN NOT c THEN y ... END => CASE WHEN c THEN x ELSE y END
             // for a non-null `c`, reaching the second arm means `c` is `FALSE` and `NOT c` is
             // always `TRUE`.
-            let is_always_taken = condition.as_constant() == Some(&Constant::Boolean(true))
-                || seen.iter().any(|earlier| {
-                    earlier.info.nullability == ExpressionNullability::NonNull
-                        && earlier.info.volatility != ExpressionVolatility::Volatile
-                        && are_complementary(earlier, &condition)
-                });
+            // Postgres prunes what follows a constant `TRUE` itself. any other arm that is never
+            // reached still has its aggregates computed.
+            let is_true = condition.as_constant() == Some(&Constant::Boolean(true));
+            let is_always_taken = is_true
+                || (!self.computes_rest(arms.as_slice())
+                    && seen.iter().any(|earlier| {
+                        earlier.info.nullability == ExpressionNullability::NonNull
+                            && earlier.info.volatility != ExpressionVolatility::Volatile
+                            && are_complementary(earlier, &condition)
+                    }));
 
             if is_always_taken && self.resolves_as_else(result_type, &result, arms.as_slice()) {
                 self.replace_else(result);
@@ -230,6 +245,7 @@ impl Case {
             if condition.info.volatility != ExpressionVolatility::Volatile
                 && seen.contains(&condition)
                 && is_droppable
+                && !is_computed_unselected(&result)
             {
                 continue;
             }
@@ -251,7 +267,9 @@ impl Case {
                 if previous_condition.as_constant() == Some(&Constant::Boolean(true))
                     && let Some(previous) = self.arms.pop()
                 {
-                    if self.resolves_as_else(result_type, &result, arms.as_slice()) {
+                    if !self.computes_rest(arms.as_slice())
+                        && self.resolves_as_else(result_type, &result, arms.as_slice())
+                    {
                         self.replace_else(result);
                         return;
                     }

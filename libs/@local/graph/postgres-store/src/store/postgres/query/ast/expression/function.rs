@@ -269,7 +269,8 @@ impl Function {
 
     /// Postgres [`ExpressionVolatility`] category for this call.
     ///
-    /// Matches `pg_proc.provolatile` for built-in functions.
+    /// Matches `pg_proc.provolatile` for built-in functions, with the highest category among the
+    /// overloads of a function whose argument types this AST does not tell apart.
     #[must_use]
     #[expect(
         clippy::match_same_arms,
@@ -327,7 +328,8 @@ impl Function {
             | Self::ConcatWs { .. }
             | Self::Now => ExpressionVolatility::Stable,
 
-            // `extract` is `STABLE` for a `timestamptz`.
+            // `extract` is `STABLE` for a `timestamptz`. Its other overloads (`timestamp`, `date`,
+            // `time`, `interval`) are `IMMUTABLE`, and none of them has an `ExpressionType`.
             Self::ExtractEpochMs(_) => ExpressionVolatility::Stable,
 
             // `json_scalar` is syntax without a `pg_proc` entry. Postgres accepts it as an index

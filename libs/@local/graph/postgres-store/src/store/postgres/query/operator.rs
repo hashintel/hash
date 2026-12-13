@@ -11,7 +11,7 @@
 //! # File layout
 //!
 //! `operator.bin` begins with header lists of length-prefixed UTF-8 strings (`u8` entry count, each
-//! entry a `u8` byte length followed by its UTF-8 bytes), followed by packed 7-byte rows:
+//! entry a `u8` byte length followed by its UTF-8 bytes), followed by packed 8-byte rows:
 //!
 //! | Header list | Entries                                                  |
 //! | ----------- | -------------------------------------------------------- |
@@ -30,6 +30,7 @@
 //! | 4    | `result`           | `type_code` (`2 * scalar_index + is_array`)         |
 //! | 5    | `left_argument`    | `type_code`                                         |
 //! | 6    | `right_argument`   | `type_code`                                         |
+//! | 7    | `volatility`       | `0` immutable, `1` stable, `2` volatile             |
 //!
 //! Compile-time evaluation checks the `operators` and `types` headers against [`OperatorName`] and
 //! [`ScalarType`] in variant order and fails the build if either enum drifts from `operator.bin`.
@@ -43,7 +44,7 @@ use core::{
     mem,
 };
 
-use crate::store::postgres::query::Transpile;
+use crate::store::postgres::query::{ExpressionVolatility, Transpile};
 
 /// Binary SQL operator tracked in the resolution table.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -284,6 +285,8 @@ pub struct Operator {
     pub left_argument: CatalogType,
     /// Type of the right operand after implicit coercion or untyped-literal inference.
     pub right_argument: CatalogType,
+    /// `pg_proc.provolatile` of the backing function.
+    pub volatility: ExpressionVolatility,
 }
 
 const SOURCE: &[u8] = include_bytes!("operator.bin");
@@ -332,9 +335,18 @@ const FUNCTION_SOURCE: &[u8] = match SOURCE {
     source => skip_names(skip_names(source, &OperatorName::NAMES), &ScalarType::NAMES),
 };
 
-const ROW_LEN: usize = 7;
+const ROW_LEN: usize = 8;
 
-/// Decoded `functions` header list paired with the raw 7-byte operator rows.
+const fn volatility_from_code(code: u8) -> ExpressionVolatility {
+    match code {
+        0 => ExpressionVolatility::Immutable,
+        1 => ExpressionVolatility::Stable,
+        2 => ExpressionVolatility::Volatile,
+        _ => panic!("`operator.bin` has a volatility that is not `0`, `1` or `2`"),
+    }
+}
+
+/// Decoded `functions` header list paired with the raw 8-byte operator rows.
 const FUNCTIONS: ([&str; FUNCTION_SOURCE[0] as usize], &[[u8; ROW_LEN]]) = {
     // the leading byte gave the array length in the type signature above.
     let Some((_, mut rest)) = FUNCTION_SOURCE.split_first() else {
@@ -367,6 +379,7 @@ static OPERATORS: [Operator; FUNCTIONS.1.len()] = {
             result,
             left_argument,
             right_argument,
+            volatility,
         ] = rows[index];
 
         Operator {
@@ -377,6 +390,7 @@ static OPERATORS: [Operator; FUNCTIONS.1.len()] = {
             result: CatalogType::from_code(result),
             left_argument: CatalogType::from_code(left_argument),
             right_argument: CatalogType::from_code(right_argument),
+            volatility: volatility_from_code(volatility),
         }
     })
 };
@@ -389,7 +403,7 @@ const COMMON_RESULTS: [Option<CatalogType>; mem::variant_count::<OperatorName>()
     let mut index = 0;
 
     while index < rows.len() {
-        let [name, _, _, _, result, _, _] = rows[index];
+        let [name, _, _, _, result, _, _, _] = rows[index];
         let common = &mut results[name as usize];
 
         // rows are sorted by name: the first row of a name follows a row of another name.

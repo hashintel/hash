@@ -1,11 +1,9 @@
-use core::num::NonZero;
-
 use super::{Operand, output_column};
 use crate::store::postgres::query::{
-    BinaryExpression, CatalogType, Collation, Constant, Expression, ExpressionKind, Function,
-    Operator, OperatorName, Parameter, PostgresType, QuantifiedExpression, QuantifiedOperator,
-    ScalarType, SelectStatement, UnaryExpression, UnaryOperator, VariadicExpression,
-    VariadicOperator,
+    BinaryExpression, BitWidth, CatalogType, Collation, Constant, Expression, ExpressionKind,
+    Function, Operator, OperatorName, Parameter, PostgresType, QuantifiedExpression,
+    QuantifiedOperator, ScalarType, SelectStatement, UnaryExpression, UnaryOperator,
+    VariadicExpression, VariadicOperator,
 };
 
 // branch free version lowers to vectorized SIMD comparisons here
@@ -89,6 +87,8 @@ impl TextFormat {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExpressionType {
     /// Type could not be determined statically from the expression or its operands.
+    ///
+    /// Represents a value of a non-composite type.
     Unknown,
     /// Uncast `NULL` literal.
     ///
@@ -123,7 +123,7 @@ pub enum ExpressionType {
         ///
         /// A `bit(n)` column or cast has a width. An operator or function result has none, and
         /// neither does the common type of `bit` values of different widths.
-        width: Option<NonZero<u32>>,
+        width: Option<BitWidth>,
     },
     EntityEdgeKind,
     EdgeDirection,
@@ -372,9 +372,17 @@ impl ExpressionType {
             // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTION-STRING-TO-ARRAY
             Function::StringToArray(string, delimiter) => Self::array(Self::TEXT)
                 .apply_collation([&string.info.r#type, &delimiter.info.r#type]),
-            // `min` and `max` return the type of their input.
+            // `min` and `max` return the type of their input, and resolve an untyped input as
+            // `text`.
             // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
-            Function::Min(argument) | Function::Max(argument) => argument.info.r#type.clone(),
+            // - https://www.postgresql.org/docs/current/typeconv-func.html
+            Function::Min(argument) | Function::Max(argument) => {
+                if argument.is_sql_unknown() {
+                    Self::TEXT
+                } else {
+                    argument.info.r#type.clone()
+                }
+            }
             Function::JsonExtract(target, _) => {
                 // `->` returns `json` rather than `jsonb` for a `json` target (which we currently
                 // don't support)
@@ -577,6 +585,9 @@ impl ExpressionType {
             ExpressionKind::Grouped(inner) | ExpressionKind::Window(inner, _) => {
                 inner.info.r#type.clone()
             }
+            // an untyped operand stays `unknown` under `COLLATE` and hands the collation to the
+            // type Postgres resolves it to, which `Untyped` cannot state.
+            ExpressionKind::Collate(inner, _) if inner.is_sql_unknown() => Self::Unknown,
             &ExpressionKind::Collate(ref inner, collation) => {
                 inner.info.r#type.clone().with_collation(collation)
             }

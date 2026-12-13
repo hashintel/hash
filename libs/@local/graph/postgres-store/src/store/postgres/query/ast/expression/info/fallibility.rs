@@ -156,7 +156,13 @@ const fn is_fallible_unary(unary: &UnaryExpression) -> bool {
 )]
 fn is_fallible_binary(binary: &BinaryExpression) -> bool {
     let is_integer = |operand: &Expression| operand.info.r#type.is_integer();
-    let is_row = |operand: &Expression| operand.info.r#type.is_row();
+    // an array operator compares the elements of its operands.
+    // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/arrayfuncs.c
+    let compares_records = |operand: &Expression| {
+        let r#type = &operand.info.r#type;
+
+        r#type.is_row() || r#type.element().is_some_and(ExpressionType::is_row)
+    };
 
     // Postgres converts each operand to the argument type of the resolved operator, such as
     // `numeric` to `float8` in `numeric = float8`, which overflows.
@@ -180,7 +186,9 @@ fn is_fallible_binary(binary: &BinaryExpression) -> bool {
         | BinaryOperator::GreaterOrEqual
         | BinaryOperator::Less
         | BinaryOperator::LessOrEqual => {
-            binary.operator.is_none() || is_row(&binary.left) || is_row(&binary.right)
+            binary.operator.is_none()
+                || compares_records(&binary.left)
+                || compares_records(&binary.right)
         }
 
         // `->` and `->>` return `NULL` instead of erroring on missing keys or indices.
@@ -189,6 +197,8 @@ fn is_fallible_binary(binary: &BinaryExpression) -> bool {
 
         // `||` accepts any pair of `text` or `jsonb` values, but errors on arrays of
         // incompatible dimensions; operands of unknown type are treated conservatively.
+        // `vector || vector` errors on a result past 16,000 dimensions, which does not count.
+        // - https://github.com/pgvector/pgvector/blob/v0.8.1/src/vector.c
         // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
         // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
         // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
@@ -203,11 +213,14 @@ fn is_fallible_binary(binary: &BinaryExpression) -> bool {
             is_array_or_unknown(&binary.left) || is_array_or_unknown(&binary.right)
         }
 
-        // `@>` and `&&` accept any two arrays, ranges, or `jsonb` values.
+        // `@>` and `&&` accept any two arrays, ranges, or `jsonb` values, and compare the elements
+        // of arrays, where `record` comparison errors on fields of dissimilar types.
         // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
         // - https://www.postgresql.org/docs/current/functions-range.html#RANGE-OPERATORS-TABLE
         // - https://www.postgresql.org/docs/current/datatype-json.html#JSON-CONTAINMENT
-        BinaryOperator::Contains | BinaryOperator::Overlap => false,
+        BinaryOperator::Contains | BinaryOperator::Overlap => {
+            compares_records(&binary.left) || compares_records(&binary.right)
+        }
 
         // `&` and `|` accept any two integers, but error on bit strings of mismatched length.
         // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-OP-TABLE

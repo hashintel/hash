@@ -16,7 +16,7 @@ use super::{
     ParameterIndex,
     ast::{ColumnName, ColumnReference, TableName, TableReference},
     nullability::Nullability,
-    postgres_type::PostgresType,
+    postgres_type::{BitWidth, PostgresType},
 };
 use crate::store::postgres::query::{Constant, Expression, JoinType};
 
@@ -1338,7 +1338,7 @@ impl FilterColumn<'_> for PropertyTypeEmbeddings {
 }
 
 // `embedding_bits` columns hold one bit per component of a 3072-dimensional embedding.
-const EMBEDDING_BITS: NonZero<u32> = NonZero::new(3072).expect("should be non-zero");
+const EMBEDDING_BITS: BitWidth = BitWidth::new(3072).expect("should be a width `bit` accepts");
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum EntityTypeEmbeddings {

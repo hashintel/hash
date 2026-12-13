@@ -53,7 +53,7 @@ pub use self::{
     compile::{Distinctness, SelectCompiler, SelectCompilerError, StatementShape},
     nullability::Nullability,
     operator::{CatalogType, Operator, OperatorName, ScalarType},
-    postgres_type::PostgresType,
+    postgres_type::{BitWidth, PostgresType},
     simplify::{ParameterCompactor, Parenthesizer, RetainedParameters, Simplifier},
     table::{
         Alias, Column, DatabaseColumn, ForeignKeyReference, JsonField, ReferenceTable, Relation,

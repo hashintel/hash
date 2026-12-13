@@ -3,12 +3,12 @@ use std::collections::HashMap;
 
 use super::{ParameterCompactor, Parenthesizer, Simplifier};
 use crate::store::postgres::query::{
-    Aliased, BinaryOperator, Collation, ColumnName, ColumnReference, CommonTableExpression,
-    Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType, Fold as _,
-    FromItem, Function, Identifier, OrderByClause, ParameterIndex, PostgresType, SelectClause,
-    SelectExpression, SelectStatement, SimpleSelect, SortBy, SortDirection, Statement, Table,
-    TextFormat, TextLiteral, Transpile as _, UnaryExpression, UnaryOperator, VariadicExpression,
-    VariadicOperator, WithClause,
+    Aliased, BinaryOperator, BitWidth, Collation, ColumnName, ColumnReference,
+    CommonTableExpression, Constant, Expression, ExpressionKind, ExpressionNullability,
+    ExpressionType, Fold as _, FromItem, Function, Identifier, OrderByClause, ParameterIndex,
+    PostgresType, SelectClause, SelectExpression, SelectStatement, SimpleSelect, SortBy,
+    SortDirection, Statement, Table, TextFormat, TextLiteral, Transpile as _, UnaryExpression,
+    UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition, WithClause,
     table::{EntityEditionCache, EntityEditions, EntityIds, OntologyIds},
 };
 
@@ -388,6 +388,41 @@ fn statement_constant_sort_key() {
 }
 
 #[test]
+fn statement_named_sort_key() {
+    let direct_types =
+        || Aliased::table(Table::EntityEditionCache).column(&EntityEditionCache::DirectTypes);
+    let statement = |key: Expression| {
+        SelectStatement::builder()
+            .select_clause(
+                SimpleSelect::builder()
+                    .distinct_on(key.clone())
+                    .selects(vec![SelectExpression::Expression {
+                        expression: operand(1).negate(),
+                        output_name: Some(Identifier::from("c1")),
+                    }])
+                    .build(),
+            )
+            .order_by(OrderByClause::builder().sort_by(SortBy::ascending(key)))
+            .build()
+    };
+
+    // a bare `"c1"` would name the output column.
+    assert_eq!(
+        Simplifier::simplify_select_statement(statement(operand(1).coalesce(operand(1))))
+            .transpile_to_string(),
+        "SELECT DISTINCT ON(COALESCE(\"c1\", \"c1\")) -(\"c1\") AS \"c1\"\nORDER BY \
+         COALESCE(\"c1\", \"c1\") ASC"
+    );
+    // a qualified column is never the name of an output column.
+    assert_eq!(
+        Simplifier::simplify_select_statement(statement(direct_types().coalesce(direct_types())))
+            .transpile_to_string(),
+        "SELECT DISTINCT ON(\"entity_edition_cache\".\"direct_types\") -(\"c1\") AS \"c1\"\nORDER \
+         BY \"entity_edition_cache\".\"direct_types\" ASC"
+    );
+}
+
+#[test]
 fn fold_non_null_override() {
     let native = typed_parameter(1, PostgresType::Uuid, ExpressionNullability::NonNull);
     let coerced = Expression::case_when(
@@ -736,6 +771,72 @@ fn case_when_dead_aggregate() {
         Expression::case_when([(Constant::Boolean(false).into(), count())], Some(count())),
         "count(*)",
     );
+
+    // a window call is no aggregate of the query.
+    assert_simplified_sql(
+        count()
+            .window(WindowDefinition::builder().build())
+            .coalesce(count()),
+        "COALESCE(count(*) OVER (), count(*))",
+    );
+
+    // without the column in its argument, the aggregate would belong to the query it is written
+    // in.
+    let direct_types =
+        || Aliased::table(Table::EntityEditionCache).column(&EntityEditionCache::DirectTypes);
+    assert_simplified_sql(
+        Expression::from(Function::Count(Some(Box::new(Expression::case_when(
+            [(Constant::Boolean(true).into(), Constant::U32(1).into())],
+            Some(direct_types()),
+        ))))),
+        r#"count(CASE WHEN TRUE THEN 1 ELSE "entity_edition_cache"."direct_types" END)"#,
+    );
+
+    // Postgres computes an aggregate that no branch selects, and the division with it.
+    let maximum = || {
+        Expression::from(Function::Max(Box::new(
+            Expression::from(Constant::U32(1)).divide(direct_types()),
+        )))
+        .cast(PostgresType::Int8)
+    };
+    let counted = || Expression::from(Function::Count(Some(Box::new(direct_types()))));
+    for expression in [
+        Expression::case_when(
+            [(nullable_bool(1), counted()), (nullable_bool(1), maximum())],
+            Some(Constant::U32(0).into()),
+        ),
+        Expression::case_when(
+            [
+                (non_null_bool(1), counted()),
+                (non_null_bool(1).not(), Constant::U32(0).into()),
+            ],
+            Some(maximum()),
+        ),
+        counted().coalesce(maximum()),
+    ] {
+        let sql = expression.transpile_to_string();
+        assert_simplified_sql(expression, &sql);
+    }
+}
+
+#[test]
+fn quantified_composite_operand() {
+    let null_of = |r#type| Expression::from(Constant::Null).cast(r#type);
+    let row = || Expression::row([Constant::U32(1).into(), null_of(PostgresType::Int4)]);
+    let rows = || {
+        SelectStatement::from(
+            SimpleSelect::builder()
+                .selects(vec![SelectExpression::new(row())])
+                .build(),
+        )
+    };
+
+    // a row constructor on the left of a subquery is a list of fields, one per output column. the
+    // `CASE` compares as one composite value and stays.
+    assert_simplified_sql(
+        Expression::case_when([(Constant::Boolean(true).into(), row())], None).r#in(rows()),
+        "CASE WHEN TRUE THEN ROW(1, (NULL::int4)) END = ANY(SELECT ROW(1, (NULL::int4)))",
+    );
 }
 
 #[test]
@@ -1008,7 +1109,7 @@ fn cast_width_and_collation() {
 
     // a cast to `bit(n)` is redundant only for an operand of that width.
     let bit = |width| PostgresType::Bit {
-        width: NonZero::new(width).expect("should be non-zero"),
+        width: BitWidth::new(width).expect("should be a width `bit` accepts"),
     };
     let bits = typed_parameter(1, bit(3), ExpressionNullability::NonNull);
     assert_simplified_sql(bits.clone().cast(bit(3)), "($1::bit(3))");
@@ -1205,6 +1306,13 @@ fn coalesce_type_and_nullability() {
             Some(text_parameter(2)),
         ),
         r#"(($2::text) COLLATE "C")"#,
+    );
+    // an untyped `NULL` keeps the collation stated on it, which only the fallback itself states.
+    assert_simplified_sql(
+        Expression::from(text("a"))
+            .coalesce(Expression::from(Constant::Null).collate(Collation::C))
+            .less(text_parameter(1)),
+        r#"COALESCE('a'::text, (NULL COLLATE "C")) < ($1::text)"#,
     );
     // a collation stated on the argument of `to_jsonb` ends there.
     assert_simplified_sql(
@@ -1475,7 +1583,7 @@ fn parenthesize_precedence_and_associativity() {
             .clone()
             .bitwise_or(second.clone())
             .bitwise_and(third.clone()),
-        r#"("c1" | "c2") & "c3""#,
+        r#""c1" | "c2" & "c3""#,
     );
     assert_parenthesized_sql(
         first
@@ -1497,7 +1605,7 @@ fn parenthesize_precedence_and_associativity() {
     let jsonb = |index| typed_parameter(index, PostgresType::JsonB, ExpressionNullability::NonNull);
     assert_parenthesized_sql(
         jsonb(1).concatenate(jsonb(2)).json_extract("key"),
-        "(($1::jsonb) || ($2::jsonb))->'key'",
+        "($1::jsonb) || ($2::jsonb)->'key'",
     );
     assert_parenthesized_sql(
         first
@@ -1516,11 +1624,11 @@ fn parenthesize_precedence_and_associativity() {
     );
     assert_parenthesized_sql(
         first.clone().equal(second.clone()).is_null(),
-        r#"("c1" = "c2") IS NULL"#,
+        r#""c1" = "c2" IS NULL"#,
     );
     assert_parenthesized_sql(
         first.clone().equal(second.clone()).is_not_null(),
-        r#"("c1" = "c2") IS NOT NULL"#,
+        r#""c1" = "c2" IS NOT NULL"#,
     );
     assert_parenthesized_sql(
         first.clone().not().equal(Constant::Boolean(false)),
@@ -1956,6 +2064,14 @@ fn case_when_undetermined_unresolved_results() {
     let null_of = |r#type| Expression::from(Constant::Null).cast(r#type);
     let unchanged = [
         Expression::case_when([(Constant::Boolean(false).into(), untyped_column())], None),
+        // a row has a known type and no cast that restores it.
+        Expression::case_when(
+            [(
+                Constant::Boolean(false).into(),
+                Expression::row([Constant::U32(1).into(), null_of(PostgresType::Int4)]),
+            )],
+            None,
+        ),
         Expression::case_when(
             [
                 (Constant::Boolean(false).into(), Constant::U32(1).into()),

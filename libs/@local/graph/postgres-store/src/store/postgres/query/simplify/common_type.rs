@@ -4,9 +4,9 @@ use crate::store::postgres::query::{Expression, ExpressionType};
 /// Common SQL type resolved across `CASE` branches or `COALESCE` arguments.
 ///
 /// Rewrites that drop a branch must preserve this type. [`Self::coerce`] casts a surviving branch
-/// when the dropped branch was the one that determined it. A type that is or contains
-/// [`ExpressionType::Unknown`] is undetermined and performs no cast. A rewrite then drops a branch
-/// only if [`Self::resolves`] holds for the branches it keeps.
+/// when the dropped branch was the one that determined it. A type without a cast, such as one that
+/// is or contains [`ExpressionType::Unknown`] or a row, is undetermined. A rewrite then drops a
+/// branch only if [`Self::resolves`] holds for the branches it keeps.
 #[derive(PartialEq, Eq)]
 pub(super) struct CommonType(ExpressionType);
 
@@ -31,7 +31,7 @@ impl CommonType {
 
     /// Reports whether a cast cannot restore this type.
     pub(super) fn is_undetermined(&self) -> bool {
-        !self.0.is_known()
+        self.0.to_postgres_type().is_none()
     }
 
     /// Reports whether `kept` still resolves to the same common type without `dropped`.

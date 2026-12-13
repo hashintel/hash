@@ -59,9 +59,23 @@ impl ExpressionCardinality {
             subquery_depth: 0,
         };
 
+        // a window call computes its function over the rows of the window and keeps the row count,
+        // whatever the function. its arguments and its window can still hold an aggregate of the
+        // query, as in `sum(count(*)) OVER ()`.
+        // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS
+        let walked = if let ExpressionKind::Window(call, window) = kind
+            && let ExpressionKind::Function(function) = &call.kind
+        {
+            match visit::r#ref::walk_function(&mut visitor, function) {
+                ControlFlow::Continue(()) => visitor.visit_window_definition(window),
+                ControlFlow::Break(()) => ControlFlow::Break(()),
+            }
+        } else {
+            visit::r#ref::walk_expression_kind(&mut visitor, kind)
+        };
+
         // a break only ends the walk early; the visitor holds the result either way.
-        let (ControlFlow::Continue(()) | ControlFlow::Break(())) =
-            visit::r#ref::walk_expression_kind(&mut visitor, kind);
+        let (ControlFlow::Continue(()) | ControlFlow::Break(())) = walked;
 
         visitor.cardinality
     }
@@ -127,9 +141,8 @@ impl<'ast> Visitor<'ast> for CardinalityVisitor {
             }
 
             // aggregates collapse rows per group and set-returning functions expand rows; dropping
-            // either changes row count. an aggregate called as a window function, such as `count(*)
-            // OVER ()`, keeps the row count and is treated conservatively. inside a subquery both
-            // only affect the row count of that subquery.
+            // either changes row count. inside a subquery both only affect the row count of that
+            // subquery.
             // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
             // - https://www.postgresql.org/docs/current/xfunc-sql.html#XFUNC-SQL-FUNCTIONS-RETURNING-SET
             FunctionKind::Aggregate | FunctionKind::SetReturning => ExpressionCardinality::Query,

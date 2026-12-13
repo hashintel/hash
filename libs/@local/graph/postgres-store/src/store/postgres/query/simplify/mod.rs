@@ -180,9 +180,10 @@
 //! to see or carry the bound values.
 
 use crate::store::postgres::query::{
-    BinaryExpression, BinaryOperator, Constant, Expression, ExpressionCardinality, ExpressionKind,
-    ExpressionNullability, ExpressionType, ExpressionVolatility, Fold, Function, PostgresType,
-    SelectStatement, SimpleSelect, Statement, TextFormat, TextLiteral, UnaryExpression,
+    BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionCardinality,
+    ExpressionKind, ExpressionNullability, ExpressionType, ExpressionVolatility, Fold, Function,
+    NonEmptyVec, PostgresType, QuantifiedExpression, QuantifiedOperand, SelectQuantifier,
+    SelectStatement, SimpleSelect, SortBy, Statement, TextFormat, TextLiteral, UnaryExpression,
     UnaryOperator, VariadicExpression, VariadicOperator, fold,
 };
 
@@ -197,7 +198,7 @@ mod parenthesize;
 mod tests;
 
 use self::{
-    analysis::{is_json_null_literal, is_removable_null},
+    analysis::{is_computed_unselected, is_json_null_literal, is_removable_null},
     case_when::Case,
     common_type::CommonType,
     comparison::Comparison,
@@ -532,10 +533,15 @@ impl Simplifier {
             return common_type.coerce(fallback);
         }
 
+        // Postgres prunes the fallback of a non-null constant itself. behind any other non-null
+        // `x`, an aggregate in the fallback is still computed.
+        let skips_fallback = primary.info.nullability == ExpressionNullability::NonNull
+            && (primary.as_constant().is_some() || !is_computed_unselected(&fallback));
+
         // COALESCE(x, y) => x, for a non-null x
         // COALESCE(x, NULL) => x
         // COALESCE(x, x) => x
-        if (primary.info.nullability == ExpressionNullability::NonNull
+        if (skips_fallback
             || is_removable_null(&fallback)
             || (primary == fallback && primary.info.volatility != ExpressionVolatility::Volatile))
             && keeps_type(&primary, &fallback)
@@ -547,7 +553,8 @@ impl Simplifier {
         // COALESCE(COALESCE(x, y), y) => COALESCE(x, y)
         if let ExpressionKind::Function(Function::Coalesce(inner_primary, inner_fallback)) =
             &primary.kind
-            && (inner_fallback.info.nullability == ExpressionNullability::NonNull
+            && ((inner_fallback.info.nullability == ExpressionNullability::NonNull
+                && !is_computed_unselected(&fallback))
                 || (**inner_fallback == fallback
                     && inner_fallback.info.volatility != ExpressionVolatility::Volatile))
             && keeps_type(&primary, &fallback)
@@ -718,6 +725,32 @@ impl Simplifier {
     }
 }
 
+impl Simplifier {
+    // `ORDER BY` and `DISTINCT ON` look a bare column name up among the output columns first, and
+    // read every other key over the input columns. a key that collapses to a bare name would bind
+    // to an output column of that name.
+    // - https://www.postgresql.org/docs/current/sql-select.html#SQL-ORDERBY
+    fn fold_key(&mut self, key: Expression) -> Expression {
+        let is_name = |key: &Expression| {
+            matches!(
+                key.ungrouped().kind,
+                ExpressionKind::ColumnReference(ColumnReference {
+                    correlation: None,
+                    ..
+                })
+            )
+        };
+
+        let written = (!is_name(&key)).then(|| key.clone());
+        let Ok(folded) = self.fold_expression(key);
+
+        match written {
+            Some(written) if is_name(&folded) => written,
+            Some(_) | None => folded,
+        }
+    }
+}
+
 impl Fold for Simplifier {
     type Output<T> = Result<T, !>;
     type Residual = Result<!, !>;
@@ -738,9 +771,85 @@ impl Fold for Simplifier {
         Ok(select)
     }
 
+    fn fold_select_quantifier(
+        &mut self,
+        quantifier: SelectQuantifier,
+    ) -> Result<SelectQuantifier, !> {
+        Ok(match quantifier {
+            SelectQuantifier::All => SelectQuantifier::All,
+            SelectQuantifier::Distinct => SelectQuantifier::Distinct,
+            SelectQuantifier::DistinctOn(keys) => {
+                let (first, rest) = keys.into_first_and_rest();
+                let mut folded = NonEmptyVec::from(self.fold_key(first));
+
+                for key in rest {
+                    folded.push(self.fold_key(key));
+                }
+
+                SelectQuantifier::DistinctOn(folded)
+            }
+        })
+    }
+
+    fn fold_sort_by(
+        &mut self,
+        SortBy {
+            expression,
+            direction,
+            nulls,
+        }: SortBy,
+    ) -> Result<SortBy, !> {
+        Ok(SortBy {
+            expression: self.fold_key(expression),
+            direction,
+            nulls,
+        })
+    }
+
+    fn fold_quantified_expression(
+        &mut self,
+        quantified: QuantifiedExpression,
+    ) -> Result<QuantifiedExpression, !> {
+        let is_row_constructor =
+            |operand: &Expression| matches!(operand.ungrouped().kind, ExpressionKind::Row(_));
+
+        // Postgres compares a row constructor on the left of a subquery field by field with the
+        // output columns, and any other row-valued operand as one composite value with the single
+        // output column. an operand that collapses to a bare row constructor would change from the
+        // second into the first.
+        // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
+        let composite = (matches!(quantified.right, QuantifiedOperand::Subquery(_))
+            && !is_row_constructor(&quantified.left))
+        .then(|| quantified.left.clone());
+
+        let Ok(mut walked) = fold::walk_quantified_expression(self, quantified);
+
+        if let Some(original) = composite
+            && is_row_constructor(&walked.left)
+        {
+            walked.left = original;
+        }
+
+        Ok(walked)
+    }
+
     fn fold_expression(&mut self, expression: Expression) -> Result<Expression, !> {
         let stated = expression.info.nullability;
+        let cardinality = expression.info.cardinality;
+
+        // an aggregate belongs to the query of the columns in its arguments. a rewrite that
+        // removes the last column from an argument moves the aggregate to the query it is
+        // written in.
+        // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
+        let enclosing =
+            (cardinality == ExpressionCardinality::Enclosing).then(|| expression.clone());
         let Ok(walked) = fold::walk_expression(self, expression);
+
+        if let Some(original) = enclosing
+            && walked.info.cardinality != ExpressionCardinality::Enclosing
+        {
+            return Ok(original);
+        }
 
         // a dead `CASE` arm or `COALESCE` argument is dropped without being evaluated, but an
         // aggregate inside it still makes the enclosing query an aggregate query.
@@ -750,7 +859,7 @@ impl Fold for Simplifier {
         let mut simplified = Self::simplify_node(walked);
 
         if let Some(original) = aggregating
-            && simplified.info.cardinality == ExpressionCardinality::Unaffected
+            && simplified.info.cardinality.join(cardinality) != simplified.info.cardinality
         {
             simplified = original;
         }

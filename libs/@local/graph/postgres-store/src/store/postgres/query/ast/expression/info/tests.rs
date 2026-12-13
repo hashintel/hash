@@ -1,9 +1,9 @@
 use core::num::NonZero;
 
 use crate::store::postgres::query::{
-    Aliased, BinaryExpression, BinaryOperator, CatalogType, Collation, ColumnName, ColumnReference,
-    Constant, Expression, ExpressionCardinality, ExpressionFallibility, ExpressionInfo,
-    ExpressionKind, ExpressionNullability, ExpressionReferences, ExpressionType,
+    Aliased, BinaryExpression, BinaryOperator, BitWidth, CatalogType, Collation, ColumnName,
+    ColumnReference, Constant, Expression, ExpressionCardinality, ExpressionFallibility,
+    ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionReferences, ExpressionType,
     ExpressionVolatility, Fold, FromItem, Function, Identifier, Operator, OperatorName,
     OrderByClause, ParameterIndex, PostgresType, QuantifiedExpression, QuantifiedOperator,
     SamplePercentage, SamplingMethod, ScalarType, SelectClause, SelectExpression, SelectStatement,
@@ -205,19 +205,26 @@ fn cardinality_own_query() {
             .cardinality,
         ExpressionCardinality::Query
     );
+    // an aggregate called as a window function keeps the row count, and an aggregate among its
+    // arguments is still one of the query.
+    let window = |call: Expression| call.window(WindowDefinition::builder().build());
     assert_eq!(
-        count(None)
-            .window(WindowDefinition::builder().build())
+        window(count(None)).info.cardinality,
+        ExpressionCardinality::Unaffected
+    );
+    assert_eq!(
+        window(count(Some(column()))).info.cardinality,
+        ExpressionCardinality::Unaffected
+    );
+    assert_eq!(
+        window(Function::Max(Box::new(count(None))).into())
             .info
             .cardinality,
         ExpressionCardinality::Query
     );
 
     assert_eq!(
-        Expression::from(Function::RowNumber)
-            .window(WindowDefinition::builder().build())
-            .info
-            .cardinality,
+        window(Function::RowNumber.into()).info.cardinality,
         ExpressionCardinality::Unaffected
     );
 }
@@ -495,7 +502,12 @@ fn fallible_implicit_conversions() {
     let mut rows = unknown(6);
     rows.info.r#type = ExpressionType::array(ExpressionType::Row(Box::new([ExpressionType::Int4])));
     rows.info.nullability = ExpressionNullability::NonNull;
-    assert_fallible(&Expression::row([integer()]).r#in(rows));
+    assert_fallible(&Expression::row([integer()]).r#in(rows.clone()));
+    // an array operator compares its elements the same way.
+    assert_fallible(&rows.clone().equal(rows.clone()));
+    assert_fallible(&rows.clone().contains(rows.clone()));
+    assert_fallible(&rows.clone().overlap(rows));
+    assert_infallible(&integers().contains(integers()));
 
     // `CASE` and `COALESCE` convert every result to their common type.
     assert_fallible(&numeric().coalesce(float()));
@@ -697,6 +709,105 @@ fn volatility_join() {
 }
 
 #[test]
+fn operator_volatility() {
+    let volatility = |expression: Expression| expression.info.volatility;
+
+    // `int4pl` is `IMMUTABLE`, while `textanycat` runs the output function of its right operand.
+    assert_eq!(
+        volatility(non_null(ExpressionType::Int4).add(non_null(ExpressionType::Int4))),
+        ExpressionVolatility::Immutable
+    );
+    assert_eq!(
+        volatility(
+            non_null(ExpressionType::TEXT).concatenate(non_null(ExpressionType::TimestampTz))
+        ),
+        ExpressionVolatility::Stable
+    );
+    assert_eq!(
+        volatility(
+            non_null(ExpressionType::Int4)
+                .r#in(non_null(ExpressionType::array(ExpressionType::Int4)))
+        ),
+        ExpressionVolatility::Immutable
+    );
+
+    // an operator that does not resolve hides its function.
+    assert_eq!(
+        volatility(non_null(ExpressionType::Unknown).equal(non_null(ExpressionType::Int4))),
+        ExpressionVolatility::Stable
+    );
+}
+
+#[test]
+fn cast_volatility() {
+    let volatility = |source: ExpressionType, target: PostgresType| {
+        non_null(source).cast(target).info.volatility
+    };
+    let array = |element| PostgresType::Array(Box::new(element));
+
+    for (source, target, expected) in [
+        // `timestamptz_out` and `timestamptz_in` read the session's time zone.
+        (
+            ExpressionType::TimestampTz,
+            PostgresType::Text,
+            ExpressionVolatility::Stable,
+        ),
+        (
+            ExpressionType::TEXT,
+            PostgresType::TimestampTz,
+            ExpressionVolatility::Stable,
+        ),
+        (
+            ExpressionType::TimestampTz,
+            PostgresType::TimestampTz,
+            ExpressionVolatility::Immutable,
+        ),
+        (
+            ExpressionType::Untyped,
+            PostgresType::TimestampTz,
+            ExpressionVolatility::Immutable,
+        ),
+        (
+            ExpressionType::Int4,
+            PostgresType::Text,
+            ExpressionVolatility::Immutable,
+        ),
+        (
+            ExpressionType::Int4,
+            PostgresType::Int8,
+            ExpressionVolatility::Immutable,
+        ),
+        (
+            ExpressionType::Unknown,
+            PostgresType::Text,
+            ExpressionVolatility::Stable,
+        ),
+        // `array_out` is `STABLE`, and an array cast converts its elements.
+        (
+            ExpressionType::array(ExpressionType::Int4),
+            PostgresType::Text,
+            ExpressionVolatility::Stable,
+        ),
+        (
+            ExpressionType::array(ExpressionType::Int4),
+            array(PostgresType::Int8),
+            ExpressionVolatility::Immutable,
+        ),
+        (
+            ExpressionType::array(ExpressionType::TimestampTz),
+            array(PostgresType::Text),
+            ExpressionVolatility::Stable,
+        ),
+    ] {
+        assert_eq!(
+            volatility(source.clone(), target.clone()),
+            expected,
+            "{source:?} to {target:?}"
+        );
+    }
+}
+
+#[test]
 fn subquery_tablesample() {
     // `TABLESAMPLE` selects the same rows for every scan only with `REPEATABLE`.
     let sample = |repeatable_seed: Option<i64>| {
@@ -751,7 +862,7 @@ fn fallible_bitwise_operations() {
     let integer_left = typed_parameter(1, PostgresType::Int4, ExpressionNullability::NonNull);
     let integer_right = typed_parameter(2, PostgresType::Int8, ExpressionNullability::NonNull);
     let bit = PostgresType::Bit {
-        width: NonZero::new(3).expect("should be non-zero"),
+        width: BitWidth::new(3).expect("should be a width `bit` accepts"),
     };
     let bit_left = typed_parameter(1, bit.clone(), ExpressionNullability::NonNull);
     let bit_right = typed_parameter(2, bit, ExpressionNullability::NonNull);
@@ -1825,7 +1936,7 @@ fn concatenate_nullability() {
 #[test]
 fn result_type_bit() {
     let bit = |width| ExpressionType::Bit {
-        width: NonZero::new(width),
+        width: BitWidth::new(width),
     };
     let common = |left, right| non_null(left).coalesce(non_null(right)).info.r#type;
 
@@ -1834,9 +1945,14 @@ fn result_type_bit() {
     assert_eq!(common(bit(3), bit(1)), ExpressionType::Bit { width: None });
     assert_eq!(
         bit(3).to_postgres_type(),
-        NonZero::new(3).map(|width| PostgresType::Bit { width })
+        BitWidth::new(3).map(|width| PostgresType::Bit { width })
     );
     assert_eq!(ExpressionType::Bit { width: None }.to_postgres_type(), None);
+
+    // Postgres has no `bit` type wider than `BitWidth::MAX`.
+    assert_eq!(BitWidth::new(0), None);
+    assert_eq!(BitWidth::new(83_886_080), Some(BitWidth::MAX));
+    assert_eq!(BitWidth::new(83_886_081), None);
 }
 
 #[test]
@@ -1851,9 +1967,10 @@ fn collate_type() {
         text_array.with_collation(Collation::C),
         ExpressionNullability::NonNull,
     );
+    // Postgres carries the collation of an untyped operand into the type it resolves to.
     assert_info(
         &untyped().collate(Collation::C),
-        ExpressionType::Untyped,
+        ExpressionType::Unknown,
         ExpressionNullability::Nullable,
     );
 
@@ -1951,6 +2068,22 @@ fn logarithm_type() {
             function_type(Function::Ln(Box::new(non_null(argument)))),
             result
         );
+    }
+}
+
+#[test]
+fn extremum_type() {
+    for extremum in [Function::Min, Function::Max] {
+        for (argument, result) in [
+            (ExpressionType::Int4, ExpressionType::Int4),
+            (ExpressionType::Unknown, ExpressionType::Unknown),
+            (ExpressionType::Untyped, ExpressionType::TEXT),
+        ] {
+            assert_eq!(
+                function_type(extremum(Box::new(non_null(argument)))),
+                result
+            );
+        }
     }
 }
 

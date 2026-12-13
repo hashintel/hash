@@ -4,6 +4,36 @@ use postgres_types::Type;
 
 use crate::store::postgres::query::Transpile;
 
+/// Number of bits of a `bit(n)` type, between 1 and [`Self::MAX`].
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub struct BitWidth(NonZero<u32>);
+
+impl BitWidth {
+    // `MaxAttrSize * BITS_PER_BYTE`, the largest length `bit` accepts as its type modifier.
+    // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/varbit.c
+    pub const MAX: Self = Self(NonZero::new(83_886_080).expect("should be non-zero"));
+
+    /// Yields `None` for a width of zero or above [`Self::MAX`].
+    #[must_use]
+    pub const fn new(width: u32) -> Option<Self> {
+        match NonZero::new(width) {
+            Some(width) if width.get() <= Self::MAX.0.get() => Some(Self(width)),
+            Some(_) | None => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn get(self) -> NonZero<u32> {
+        self.0
+    }
+}
+
+impl fmt::Display for BitWidth {
+    fn fmt(&self, fmt: &mut Formatter) -> fmt::Result {
+        fmt::Display::fmt(&self.0, fmt)
+    }
+}
+
 /// The Postgres type a value is stored as.
 ///
 /// Storage-level counterpart to the semantic [`ParameterType`]: one variant per Postgres type the
@@ -40,7 +70,7 @@ pub enum PostgresType {
         /// The number of bits, rendered as `bit(n)`.
         ///
         /// A cast to `bit(n)` truncates or zero-pads the value on the right to `n` bits.
-        width: NonZero<u32>,
+        width: BitWidth,
     },
     // `entity_edge_kind` enum
     EntityEdgeKind,

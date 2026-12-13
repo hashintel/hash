@@ -14,7 +14,9 @@ use std::{collections::HashMap, fs};
 use futures::{StreamExt as _, stream};
 use hash_graph_postgres_store::store::{
     AsClient as _,
-    postgres::query::{CatalogType, Operator, OperatorName, ScalarType, Transpile as _},
+    postgres::query::{
+        CatalogType, ExpressionVolatility, Operator, OperatorName, ScalarType, Transpile as _,
+    },
 };
 use tokio_postgres::{Client, error::SqlState};
 
@@ -55,6 +57,7 @@ struct Row {
     function: String,
     result: CatalogType,
     arguments: [CatalogType; 2],
+    volatility: ExpressionVolatility,
 }
 
 impl Row {
@@ -68,6 +71,7 @@ impl Row {
             function: operator.function.to_owned(),
             result: operator.result,
             arguments: [operator.left_argument, operator.right_argument],
+            volatility: operator.volatility,
         })
     }
 }
@@ -78,7 +82,7 @@ impl fmt::Display for Row {
 
         write!(
             fmt,
-            "{} {} {}: {}({}, {}) -> {}",
+            "{} {} {}: {}({}, {}) -> {}, {}",
             operand_name(self.left),
             self.name.as_str(),
             operand_name(self.right),
@@ -86,6 +90,11 @@ impl fmt::Display for Row {
             left_argument.display(),
             right_argument.display(),
             self.result.display(),
+            match self.volatility {
+                ExpressionVolatility::Immutable => "immutable",
+                ExpressionVolatility::Stable => "stable",
+                ExpressionVolatility::Volatile => "volatile",
+            },
         )
     }
 }
@@ -96,6 +105,14 @@ fn type_code(CatalogType { scalar, array }: CatalogType) -> u8 {
 
 fn operand_code(operand: Operand) -> u8 {
     operand.map_or(0, |r#type| 1 + type_code(r#type))
+}
+
+const fn volatility_code(volatility: ExpressionVolatility) -> u8 {
+    match volatility {
+        ExpressionVolatility::Immutable => 0,
+        ExpressionVolatility::Stable => 1,
+        ExpressionVolatility::Volatile => 2,
+    }
 }
 
 fn push_names<'name>(table: &mut Vec<u8>, names: impl ExactSizeIterator<Item = &'name str>) {
@@ -139,6 +156,7 @@ fn encode(rows: &[Row]) -> Vec<u8> {
             type_code(row.result),
             type_code(left_argument),
             type_code(right_argument),
+            volatility_code(row.volatility),
         ]);
     }
 
@@ -444,17 +462,26 @@ async fn type_names(client: &Client, oids: &[u32]) -> HashMap<u32, CatalogType> 
         .collect()
 }
 
-async fn function_names(client: &Client, oids: &[u32]) -> HashMap<u32, String> {
+async fn functions(client: &Client, oids: &[u32]) -> HashMap<u32, (String, ExpressionVolatility)> {
     let rows = client
         .query(
-            "SELECT oid, proname::text FROM pg_proc WHERE oid = ANY($1)",
+            "SELECT oid, proname::text, provolatile::text FROM pg_proc WHERE oid = ANY($1)",
             &[&oids],
         )
         .await
         .expect("the function lookup should succeed");
 
     rows.into_iter()
-        .map(|row| (row.get(0), row.get(1)))
+        .map(|row| {
+            let volatility = match row.get(2) {
+                "i" => ExpressionVolatility::Immutable,
+                "s" => ExpressionVolatility::Stable,
+                "v" => ExpressionVolatility::Volatile,
+                volatility => panic!("`{volatility}` is not a `pg_proc.provolatile`"),
+            };
+
+            (row.get(0), (row.get(1), volatility))
+        })
         .collect()
 }
 
@@ -495,8 +522,8 @@ async fn operator_table() {
         .flat_map(|resolved| iter::once(resolved.result).chain(resolved.arguments))
         .collect();
     let types = type_names(client, &types).await;
-    let functions: Vec<_> = resolved.iter().map(|resolved| resolved.function).collect();
-    let functions = function_names(client, &functions).await;
+    let function_oids: Vec<_> = resolved.iter().map(|resolved| resolved.function).collect();
+    let functions = functions(client, &function_oids).await;
 
     let rows: Vec<_> = cells
         .into_iter()
@@ -505,9 +532,10 @@ async fn operator_table() {
             name,
             left,
             right,
-            function: functions[&resolved.function].clone(),
+            function: functions[&resolved.function].0.clone(),
             result: types[&resolved.result],
             arguments: resolved.arguments.map(|oid| types[&oid]),
+            volatility: functions[&resolved.function].1,
         })
         .collect();
     let table = encode(&rows);

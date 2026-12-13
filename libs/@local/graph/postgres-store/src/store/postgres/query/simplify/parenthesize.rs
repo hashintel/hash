@@ -179,46 +179,9 @@ impl Parenthesizer {
         }
     }
 
-    /// Reports whether `left` chains into `parent` without parentheses, like `a -> b -> c`.
-    #[expect(clippy::wildcard_enum_match_arm, reason = "no other expression chains")]
-    const fn chains_left(left: &Expression, parent: BinaryOperator) -> bool {
-        match &left.kind {
-            ExpressionKind::Binary(BinaryExpression { op: child, .. }) => matches!(
-                (parent, child),
-                (BinaryOperator::BitwiseAnd, BinaryOperator::BitwiseAnd)
-                    | (BinaryOperator::BitwiseOr, BinaryOperator::BitwiseOr)
-                    | (BinaryOperator::Concatenate, BinaryOperator::Concatenate)
-                    | (
-                        BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText,
-                        BinaryOperator::JsonAccess
-                    )
-            ),
-            ExpressionKind::Function(Function::JsonExtract(..)) => matches!(
-                parent,
-                BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText
-            ),
-            _ => false,
-        }
-    }
-
-    fn group_generic_left(left: Expression, chains: bool) -> Expression {
-        Self::group_if(left, |precedence| {
-            precedence < Precedence::GenericOperator
-                || (precedence == Precedence::GenericOperator && !chains)
-        })
-    }
-
-    fn group_json_extract_target(target: Expression) -> Expression {
-        let chains = matches!(
-            target.kind,
-            ExpressionKind::Function(Function::JsonExtract(..))
-                | ExpressionKind::Binary(BinaryExpression {
-                    op: BinaryOperator::JsonAccess,
-                    ..
-                })
-        );
-
-        Self::group_generic_left(target, chains)
+    // every generic operator is left-associative at one tier: `a | b & c` parses as `(a | b) & c`.
+    fn group_generic_left(left: Expression) -> Expression {
+        Self::group_if(left, |precedence| precedence < Precedence::GenericOperator)
     }
 
     /// Parenthesizes functions that transpile as infix JSON operators (`->`, `->>`, `#>>`).
@@ -229,12 +192,11 @@ impl Parenthesizer {
     fn parenthesize_function(function: Function) -> Function {
         match function {
             Function::JsonExtract(target, token) => {
-                Function::JsonExtract(Box::new(Self::group_json_extract_target(*target)), token)
+                Function::JsonExtract(Box::new(Self::group_generic_left(*target)), token)
             }
-            Function::JsonExtractAsText(target, token) => Function::JsonExtractAsText(
-                Box::new(Self::group_json_extract_target(*target)),
-                token,
-            ),
+            Function::JsonExtractAsText(target, token) => {
+                Function::JsonExtractAsText(Box::new(Self::group_generic_left(*target)), token)
+            }
             Function::JsonExtractText(target) => {
                 Function::JsonExtractText(Box::new(Self::strip_group(*target)))
             }
@@ -244,8 +206,9 @@ impl Parenthesizer {
 
     fn parenthesize_unary(UnaryExpression { op, expr }: UnaryExpression) -> UnaryExpression {
         let expr = match op {
+            // a comparison binds tighter than `IS`: `a = b IS NULL` parses as `(a = b) IS NULL`.
             UnaryOperator::IsNull | UnaryOperator::IsNotFalse => {
-                Self::group_if(*expr, |precedence| precedence <= Precedence::Comparison)
+                Self::group_if(*expr, |precedence| precedence < Precedence::Comparison)
             }
             UnaryOperator::Not | UnaryOperator::Negate | UnaryOperator::BitwiseNot => {
                 Self::group_select(*expr)
@@ -297,16 +260,12 @@ impl Parenthesizer {
             | BinaryOperator::Concatenate
             | BinaryOperator::Contains
             | BinaryOperator::Overlap
-            | BinaryOperator::HammingDistance => {
-                let chains = Self::chains_left(&left, op);
-
-                (
-                    Self::group_generic_left(*left, chains),
-                    Self::group_if(*right, |precedence| {
-                        precedence <= Precedence::GenericOperator
-                    }),
-                )
-            }
+            | BinaryOperator::HammingDistance => (
+                Self::group_generic_left(*left),
+                Self::group_if(*right, |precedence| {
+                    precedence <= Precedence::GenericOperator
+                }),
+            ),
             // remaining arithmetic operators are left-associative: `a - b - c` parses as `(a - b) -
             // c`.
             BinaryOperator::Add | BinaryOperator::Subtract => (
@@ -459,7 +418,7 @@ impl Parenthesizer {
                 ..
             } => {
                 let operand = Self::group_if(self.fold_inner(*expr), |precedence| {
-                    precedence <= Precedence::Comparison
+                    precedence < Precedence::Comparison
                 });
 
                 Self::not(operand.is_null())
