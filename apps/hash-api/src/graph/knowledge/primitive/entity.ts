@@ -280,6 +280,8 @@ export const getLatestEntityById = async <
     throw new Error("TODO");
   }
 
+  HashEntity;
+
   const allFilter: Filter[] = [
     {
       equal: [{ path: ["uuid"] }, { parameter: entityUuid }],
