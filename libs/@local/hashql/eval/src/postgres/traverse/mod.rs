@@ -96,10 +96,7 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
     }
 
     fn edition_column(&mut self, column: table::EntityEditions) -> Expression {
-        self.db
-            .projections
-            .entity_edition_column(column)
-            .column(&column)
+        self.db.projections.entity_edition_column(column)
     }
 
     fn entity_ids_column(&mut self, column: table::EntityIds) -> Expression {

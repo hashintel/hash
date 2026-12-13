@@ -23,8 +23,9 @@ pub(crate) use self::{
 
 /// Lazy join planner for entity-backed SQL queries.
 ///
-/// Accessors such as [`Self::entity_edition_column`] record table demands and return a reference to
-/// the joined relation. [`Self::build_from`] assembles the `FROM` tree once at the end.
+/// Accessors such as [`Self::entity_ids`] record table demands and return a reference to the joined
+/// relation. [`Self::entity_edition_column`] records a single column and returns its
+/// [`Expression`]. [`Self::build_from`] assembles the `FROM` tree once at the end.
 #[derive(Debug)]
 pub(crate) struct Projections {
     index: usize,
@@ -87,11 +88,9 @@ impl Projections {
         Correlation::of(Table::EntityEditions).at(alias)
     }
 
-    pub(crate) const fn entity_edition_column(
-        &mut self,
-        column: table::EntityEditions,
-    ) -> AliasedCorrelation<table::EntityEditions> {
+    pub(crate) fn entity_edition_column(&mut self, column: table::EntityEditions) -> Expression {
         self.entity_edition_columns(EntityEditionColumns::single(column))
+            .column(&column)
     }
 
     /// Base `entity_temporal_metadata` relation, present in every query.

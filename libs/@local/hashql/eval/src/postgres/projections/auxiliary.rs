@@ -135,6 +135,8 @@ impl AuxiliaryProjections {
         }
 
         if let Some(alias) = self.entity_edition_cache {
+            // the inner join loses no edition: the store's write paths insert the cache row in the
+            // transaction that creates the edition, and every edition names at least one type.
             core = self
                 .base
                 .build_entity_edition_cache(core, alias, JoinType::Inner);
