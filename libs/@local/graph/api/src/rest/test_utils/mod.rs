@@ -78,7 +78,7 @@ pub(crate) fn apis() -> Vec<Api> {
 }
 
 /// A store pool pointed at a Unix socket that does not exist, so every `acquire` fails.
-fn unconnected_store() -> PostgresStorePool {
+pub(crate) fn unconnected_store() -> PostgresStorePool {
     PostgresStorePool::new(
         &DatabaseConnectionInfo::new(
             DatabaseType::Postgres,
