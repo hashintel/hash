@@ -97,8 +97,9 @@ fn traverse_struct_impl(
 
 /// Resolves a sequence of struct field names within `vertex` to the final field's [`TypeId`].
 ///
-/// Returns [`None`] when no field matches or when union variants disagree on the resolved type.
-/// When `fields` is empty, returns `vertex` unchanged.
+/// Returns [`None`] when no field matches. Looks through generics, type applications and unions,
+/// whose variants must agree on the resolved type. An empty `fields` resolves `vertex` itself the
+/// same way.
 pub(crate) fn traverse_struct(
     env: &Environment<'_>,
     vertex: TypeId,

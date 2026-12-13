@@ -7,468 +7,37 @@ expression: report.to_string()
 fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
     let %2: ?
     let %3: ?
-    let %4: () -> ?
+    let %4: ?
     let %5: ?
+    let %6: ?
+    let %7: () -> ?
+    let %8: ?
 
     bb0(): {
-        %2 = %1.entity_uuid
-        %3 = %1.metadata.archived
-        %4 = ({def@99} as FnPtr)
-        %5 = apply %4
+        %2 = %1.metadata.record_id
+        %3 = %1.metadata.temporal_versioning
+        %4 = %1.properties
+        %5 = input LOAD b
 
-        return %5
+        goto -> bb1(%2)
+    }
+
+    bb1(%8): {
+        %7 = ({def@99} as FnPtr)
+        %8 = apply %7
+        %6 = %1.metadata.archived
+
+        return %6
     }
 }
 ===================================== SQL ======================================
 
 SELECT
-    "entity_editions_0_0_1"."properties" AS "properties",
-    jsonb_build_object(
-        ($6::text),
-        jsonb_build_object(
-            ($3::text),
-            "entity_temporal_metadata_0_0_0"."web_id",
-            ($4::text),
-            "entity_temporal_metadata_0_0_0"."entity_uuid",
-            ($5::text),
-            "entity_temporal_metadata_0_0_0"."draft_id"
-        ),
-        ($7::text),
-        "entity_temporal_metadata_0_0_0"."entity_edition_id"
-    ) AS "record_id",
-    jsonb_build_object(
-        ($10::text),
-        jsonb_build_object(
-            ($8::text),
-            (
-                extract(
-                    EPOCH FROM lower(
-                        "entity_temporal_metadata_0_0_0"."decision_time"
-                    )
-                )
-                * 1000
-            )::int8,
-            ($9::text),
-            CASE
-                WHEN
-                    upper_inf("entity_temporal_metadata_0_0_0"."decision_time")
-                    THEN NULL
-                ELSE
-                    (
-                        extract(EPOCH FROM upper("entity_temporal_metadata_0_0_0"."decision_time"))
-                        * 1000
-                    )::int8
-            END
-        ),
-        ($11::text),
-        jsonb_build_object(
-            ($8::text),
-            (
-                extract(
-                    EPOCH FROM lower(
-                        "entity_temporal_metadata_0_0_0"."transaction_time"
-                    )
-                )
-                * 1000
-            )::int8,
-            ($9::text),
-            CASE
-                WHEN
-                    upper_inf(
-                        "entity_temporal_metadata_0_0_0"."transaction_time"
-                    )
-                    THEN NULL
-                ELSE
-                    (
-                        extract(EPOCH FROM upper("entity_temporal_metadata_0_0_0"."transaction_time"))
-                        * 1000
-                    )::int8
-            END
-        )
-    ) AS "temporal_versioning",
-    "entity_edition_cache_0_0_2"."entity_type_ids" AS "entity_type_ids",
     "entity_editions_0_0_1"."archived" AS "archived",
-    "entity_ids_0_0_3"."read_only" AS "read_only",
-    "entity_editions_0_0_1"."confidence" AS "confidence",
-    "entity_ids_0_0_3"."created_by_id" AS "created_by_id",
-    (
-        extract(EPOCH FROM "entity_ids_0_0_3"."created_at_transaction_time")
-        * 1000
-    )::int8 AS "created_at_transaction_time",
-    (
-        extract(EPOCH FROM "entity_ids_0_0_3"."created_at_decision_time") * 1000
-    )::int8 AS "created_at_decision_time",
-    (
-        extract(
-            EPOCH FROM (
-                CASE
-                    WHEN
-                        pg_input_is_valid(
-                            "entity_ids_0_0_3"."provenance"
-                            ->> 'firstNonDraftCreatedAtTransactionTime',
-                            'timestamptz'
-                        )
-                        THEN
-                            "entity_ids_0_0_3"."provenance"
-                            ->> 'firstNonDraftCreatedAtTransactionTime'
-                END::timestamptz
-            )
-        )
-        * 1000
-    )::int8 AS "first_non_draft_created_at_transaction_time",
-    (
-        extract(
-            EPOCH FROM (
-                CASE
-                    WHEN
-                        pg_input_is_valid(
-                            "entity_ids_0_0_3"."provenance"
-                            ->> 'firstNonDraftCreatedAtDecisionTime',
-                            'timestamptz'
-                        )
-                        THEN
-                            "entity_ids_0_0_3"."provenance"
-                            ->> 'firstNonDraftCreatedAtDecisionTime'
-                END::timestamptz
-            )
-        )
-        * 1000
-    )::int8 AS "first_non_draft_created_at_decision_time",
-    CASE
-        WHEN "entity_ids_0_0_3"."deleted_by_id" IS NULL THEN NULL ELSE
-            jsonb_build_object(
-                ($12::text),
-                "entity_ids_0_0_3"."deleted_by_id",
-                ($13::text),
-                (
-                    extract(
-                        EPOCH FROM "entity_ids_0_0_3"."deleted_at_transaction_time"
-                    )
-                    * 1000
-                )::int8,
-                ($14::text),
-                (
-                    extract(
-                        EPOCH FROM "entity_ids_0_0_3"."deleted_at_decision_time"
-                    )
-                    * 1000
-                )::int8
-            )
-    END AS "provenance_deletion",
-    jsonb_build_object(
-        ($62::text),
-        "entity_editions_0_0_1"."created_by_id",
-        ($63::text),
-        "entity_editions_0_0_1"."provenance" -> 'archivedById',
-        ($64::text),
-        "entity_editions_0_0_1"."provenance" -> 'createdFromDraftId',
-        ($65::text),
-        jsonb_build_object(($59::text), coalesce((
-            SELECT
-                to_jsonb(
-                    array_agg(
-                        jsonb_build_object(
-                            ($25::text),
-                            CASE
-                                WHEN
-                                    "source"."value" ->> 'type' = ($18::text)
-                                    THEN
-                                        jsonb_build_object(($15::text), 'null'::jsonb)
-                            WHEN
-                                "source"."value" ->> 'type' = ($19::text)
-                                THEN jsonb_build_object(($16::text), 'null'::jsonb) WHEN "source"."value" ->> 'type' = ($20::text) THEN jsonb_build_object(($17::text), 'null'::jsonb)
-                            END,
-                            ($6::text),
-                            CASE
-                                WHEN
-                                    "source"."value" ->> 'entityId' IS NULL
-                                    THEN NULL
-                            ELSE
-                                jsonb_build_object(($3::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[1], ($4::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[2], ($5::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[3])
-                            END,
-                            ($26::text),
-                            coalesce(
-                                "source"."value" -> 'authors',
-                                jsonb_build_array()
-                            ),
-                            ($27::text),
-                            CASE
-                                WHEN
-                                    "source"."value" -> 'location' IS NULL
-                                    THEN NULL
-                            ELSE
-                                jsonb_build_object(($22::text), "source"."value" -> 'location' -> 'name', ($23::text), "source"."value" -> 'location' -> 'uri', ($24::text), "source"."value" -> 'location' -> 'description')
-                            END,
-                            ($28::text),
-                            (
-                                extract(
-                                    EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'firstPublished', 'timestamptz') THEN "source"."value" ->> 'firstPublished' END::timestamptz)
-                                )
-                                * 1000
-                            )::int8,
-                            ($29::text),
-                            (
-                                extract(
-                                    EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'lastUpdated', 'timestamptz') THEN "source"."value" ->> 'lastUpdated' END::timestamptz)
-                                )
-                                * 1000
-                            )::int8,
-                            ($30::text),
-                            (
-                                extract(
-                                    EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'loadedAt', 'timestamptz') THEN "source"."value" ->> 'loadedAt' END::timestamptz)
-                                )
-                                * 1000
-                            )::int8
-                        )
-                        ORDER BY "source"."ordinality" ASC
-                    )
-                )
-            FROM
-                jsonb_array_elements(
-                    "entity_editions_0_0_1"."provenance" -> 'sources'
-                ) WITH ORDINALITY AS "source" ("value", "ordinality")
-        ), jsonb_build_array()),
-        ($60::text),
-        CASE
-            WHEN
-                "entity_editions_0_0_1"."provenance" ->> 'actorType'
-                = ($34::text)
-                THEN jsonb_build_object(($31::text), 'null'::jsonb)
-            WHEN
-                "entity_editions_0_0_1"."provenance" ->> 'actorType'
-                = ($35::text)
-                THEN jsonb_build_object(($32::text), 'null'::jsonb)
-            WHEN
-                "entity_editions_0_0_1"."provenance" ->> 'actorType'
-                = ($36::text)
-                THEN jsonb_build_object(($33::text), 'null'::jsonb)
-        END, (
-            $61::text), jsonb_build_object(($25::text
-        ),
-        CASE
-            WHEN
-                "entity_editions_0_0_1"."provenance" -> 'origin' ->> 'type'
-                = ($44::text)
-                THEN jsonb_build_object(($38::text), 'null'::jsonb)
-            WHEN
-                "entity_editions_0_0_1"."provenance" -> 'origin' ->> 'type'
-                = ($45::text)
-                THEN jsonb_build_object(($39::text), 'null'::jsonb)
-            WHEN
-                "entity_editions_0_0_1"."provenance" -> 'origin' ->> 'type'
-                = ($46::text)
-                THEN jsonb_build_object(($40::text), 'null'::jsonb)
-            WHEN
-                "entity_editions_0_0_1"."provenance" -> 'origin' ->> 'type'
-                = ($47::text)
-                THEN jsonb_build_object(($41::text), 'null'::jsonb)
-            WHEN
-                "entity_editions_0_0_1"."provenance" -> 'origin' ->> 'type'
-                = ($48::text)
-                THEN
-                    jsonb_build_object(
-                        ($37::text), coalesce("entity_editions_0_0_1"."provenance" -> 'origin' -> 'stepIds', jsonb_build_array())
-                    )
-            WHEN
-                "entity_editions_0_0_1"."provenance" -> 'origin' ->> 'type'
-                = ($49::text)
-                THEN jsonb_build_object(($42::text), 'null'::jsonb)
-        WHEN
-            "entity_editions_0_0_1"."provenance" -> 'origin' ->> 'type' = ($50::text)
-            THEN jsonb_build_object(($43::text), 'null'::jsonb)
-        END, ($51::text
-        ), "entity_editions_0_0_1"."provenance" -> 'origin' -> 'id', ($52::text
-        ),
-        "entity_editions_0_0_1"."provenance" -> 'origin' -> 'version',
-        ($53::text
-        ),
-        "entity_editions_0_0_1"."provenance" -> 'origin' -> 'semanticVersion',
-        ($54::text
-        ),
-        "entity_editions_0_0_1"."provenance" -> 'origin' -> 'environment',
-        ($55::text
-        ),
-        "entity_editions_0_0_1"."provenance" -> 'origin' -> 'deviceId',
-        ($56::text
-        ),
-        "entity_editions_0_0_1"."provenance" -> 'origin' -> 'sessionId',
-        ($57::text
-        ),
-        "entity_editions_0_0_1"."provenance" -> 'origin' -> 'apiKeyPublicId',
-        ($58::text
-        ), "entity_editions_0_0_1"."provenance" -> 'origin' -> 'userAgent'))
-    ) AS "provenance_edition",
-    "entity_editions_0_0_1"."property_metadata" AS "property_metadata",
-    "entity_has_left_entity_0_0_4"."left_web_id" AS "left_entity_web_id",
-    "entity_has_left_entity_0_0_4"."left_entity_uuid" AS "left_entity_uuid",
-    "entity_has_right_entity_0_0_5"."right_web_id" AS "right_entity_web_id",
-    "entity_has_right_entity_0_0_5"."right_entity_uuid" AS "right_entity_uuid",
-    "entity_has_left_entity_0_0_4"."confidence" AS "left_entity_confidence",
-    "entity_has_right_entity_0_0_5"."confidence" AS "right_entity_confidence",
-    CASE
-        WHEN
-            "entity_has_left_entity_0_0_4"."left_entity_uuid" IS NULL
-            THEN NULL ELSE jsonb_build_object(($59::text), coalesce((
-            SELECT
-                to_jsonb(
-                    array_agg(
-                        jsonb_build_object(
-                            ($25::text),
-                            CASE
-                                WHEN
-                                    "source"."value" ->> 'type' = ($18::text)
-                                    THEN
-                                        jsonb_build_object(($15::text), 'null'::jsonb)
-                            WHEN
-                                "source"."value" ->> 'type' = ($19::text)
-                                THEN jsonb_build_object(($16::text), 'null'::jsonb) WHEN "source"."value" ->> 'type' = ($20::text) THEN jsonb_build_object(($17::text), 'null'::jsonb)
-                            END,
-                            ($6::text),
-                            CASE
-                                WHEN
-                                    "source"."value" ->> 'entityId' IS NULL
-                                    THEN NULL
-                            ELSE
-                                jsonb_build_object(($3::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[1], ($4::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[2], ($5::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[3])
-                            END,
-                            ($26::text),
-                            coalesce(
-                                "source"."value" -> 'authors',
-                                jsonb_build_array()
-                            ),
-                            ($27::text),
-                            CASE
-                                WHEN
-                                    "source"."value" -> 'location' IS NULL
-                                    THEN NULL
-                            ELSE
-                                jsonb_build_object(($22::text), "source"."value" -> 'location' -> 'name', ($23::text), "source"."value" -> 'location' -> 'uri', ($24::text), "source"."value" -> 'location' -> 'description')
-                            END,
-                            ($28::text),
-                            (
-                                extract(
-                                    EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'firstPublished', 'timestamptz') THEN "source"."value" ->> 'firstPublished' END::timestamptz)
-                                )
-                                * 1000
-                            )::int8,
-                            ($29::text),
-                            (
-                                extract(
-                                    EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'lastUpdated', 'timestamptz') THEN "source"."value" ->> 'lastUpdated' END::timestamptz)
-                                )
-                                * 1000
-                            )::int8,
-                            ($30::text),
-                            (
-                                extract(
-                                    EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'loadedAt', 'timestamptz') THEN "source"."value" ->> 'loadedAt' END::timestamptz)
-                                )
-                                * 1000
-                            )::int8
-                        )
-                        ORDER BY "source"."ordinality" ASC
-                    )
-                )
-            FROM
-                jsonb_array_elements(
-                    "entity_has_left_entity_0_0_4"."provenance" -> 'sources'
-                ) WITH ORDINALITY AS "source" ("value", "ordinality")
-        ), jsonb_build_array()))
-    END AS "left_entity_provenance",
-    CASE
-        WHEN
-            "entity_has_right_entity_0_0_5"."right_entity_uuid" IS NULL
-            THEN NULL ELSE jsonb_build_object(($59::text), coalesce((
-            SELECT
-                to_jsonb(
-                    array_agg(
-                        jsonb_build_object(
-                            ($25::text),
-                            CASE
-                                WHEN
-                                    "source"."value" ->> 'type' = ($18::text)
-                                    THEN jsonb_build_object(($15::text), 'null'::jsonb) WHEN "source"."value" ->> 'type' = ($19::text) THEN jsonb_build_object(($16::text), 'null'::jsonb) WHEN "source"."value" ->> 'type' = ($20::text) THEN jsonb_build_object(($17::text), 'null'::jsonb)
-                            END,
-                            ($6::text),
-                            CASE
-                                WHEN
-                                    "source"."value" ->> 'entityId' IS NULL
-                                    THEN NULL ELSE jsonb_build_object(($3::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[1], ($4::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[2], ($5::text), (string_to_array("source"."value" ->> 'entityId', ($21::text)))[3])
-                            END,
-                            ($26::text),
-                            coalesce(
-                                "source"."value" -> 'authors',
-                                jsonb_build_array()
-                            ),
-                            ($27::text),
-                            CASE
-                                WHEN
-                                    "source"."value" -> 'location' IS NULL
-                                    THEN NULL ELSE jsonb_build_object(($22::text), "source"."value" -> 'location' -> 'name', ($23::text), "source"."value" -> 'location' -> 'uri', ($24::text), "source"."value" -> 'location' -> 'description')
-                            END,
-                            ($28::text),
-                            (
-                                extract(EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'firstPublished', 'timestamptz') THEN "source"."value" ->> 'firstPublished' END::timestamptz))
-                                * 1000
-                            )::int8,
-                            ($29::text),
-                            (
-                                extract(EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'lastUpdated', 'timestamptz') THEN "source"."value" ->> 'lastUpdated' END::timestamptz))
-                                * 1000
-                            )::int8,
-                            ($30::text),
-                            (
-                                extract(EPOCH FROM (CASE WHEN pg_input_is_valid("source"."value" ->> 'loadedAt', 'timestamptz') THEN "source"."value" ->> 'loadedAt' END::timestamptz))
-                                * 1000
-                            )::int8
-                        )
-                        ORDER BY "source"."ordinality" ASC
-                    )
-                )
-            FROM
-                jsonb_array_elements(
-                    "entity_has_right_entity_0_0_5"."provenance" -> 'sources'
-                ) WITH ORDINALITY AS "source" ("value", "ordinality")
-        ), jsonb_build_array())
-        )
-    END AS "right_entity_provenance"
+    ("continuation_0_0"."row")."block" AS "continuation_0_0_block",
+    ("continuation_0_0"."row")."locals" AS "continuation_0_0_locals",
+    ("continuation_0_0"."row")."values" AS "continuation_0_0_values"
 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-INNER JOIN "entity_ids" AS "entity_ids_0_0_3"
-    ON
-        "entity_ids_0_0_3"."web_id" = "entity_temporal_metadata_0_0_0"."web_id"
-        AND "entity_ids_0_0_3"."entity_uuid"
-        = "entity_temporal_metadata_0_0_0"."entity_uuid"
-LEFT OUTER JOIN LATERAL (
-    SELECT
-        jsonb_agg(
-            jsonb_build_object(($66::text), "u"."b", ($52::text), "u"."v")
-        ) AS "entity_type_ids"
-    FROM "entity_edition_cache" AS "eec"
-    CROSS JOIN LATERAL
-        unnest(
-            "eec"."base_urls", ("eec"."versions"::text [])
-        ) WITH ORDINALITY AS "u" ("b", "v", "ordinality")
-    WHERE
-        (
-            "eec"."entity_edition_id"
-            = "entity_temporal_metadata_0_0_0"."entity_edition_id"
-        )
-        AND ("u"."ordinality" <= "eec"."direct_types")
-) AS "entity_edition_cache_0_0_2"
-    ON TRUE
-LEFT OUTER JOIN "entity_has_left_entity" AS "entity_has_left_entity_0_0_4"
-    ON
-        "entity_has_left_entity_0_0_4"."web_id"
-        = "entity_temporal_metadata_0_0_0"."web_id"
-        AND "entity_has_left_entity_0_0_4"."entity_uuid"
-        = "entity_temporal_metadata_0_0_0"."entity_uuid"
-LEFT OUTER JOIN "entity_has_right_entity" AS "entity_has_right_entity_0_0_5"
-    ON
-        "entity_has_right_entity_0_0_5"."web_id"
-        = "entity_temporal_metadata_0_0_0"."web_id"
-        AND "entity_has_right_entity_0_0_5"."entity_uuid"
-        = "entity_temporal_metadata_0_0_0"."entity_uuid"
 CROSS JOIN LATERAL (
     SELECT
         "ee"."entity_edition_id" AS "entity_edition_id",
@@ -483,9 +52,29 @@ CROSS JOIN LATERAL (
         "ee"."entity_edition_id"
         = "entity_temporal_metadata_0_0_0"."entity_edition_id"
 ) AS "entity_editions_0_0_1"
+CROSS JOIN LATERAL
+    (
+        SELECT
+            (
+                ROW(
+                    NULL,
+                    1,
+                    ARRAY[8]::int4 [],
+                    ARRAY[
+                        JSONB_BUILD_OBJECT(
+                            ($6::text),
+                            JSONB_BUILD_OBJECT(($3::text), "entity_temporal_metadata_0_0_0"."web_id", ($4::text), "entity_temporal_metadata_0_0_0"."entity_uuid", ($5::text), "entity_temporal_metadata_0_0_0"."draft_id"),
+                            ($7::text),
+                            "entity_temporal_metadata_0_0_0"."entity_edition_id"
+                        )
+                    ]::jsonb []
+                )::continuation
+            ) AS "row"
+    ) AS "continuation_0_0"
 WHERE
     ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange))
     AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange))
+    AND (("continuation_0_0"."row")."filter" IS NOT FALSE)
 
 ================================== Parameters ==================================
 
@@ -496,62 +85,3 @@ $4: Symbol(entity_uuid)
 $5: Symbol(draft_id)
 $6: Symbol(entity_id)
 $7: Symbol(edition_id)
-$8: Symbol(start)
-$9: Symbol(end)
-$10: Symbol(decision_time)
-$11: Symbol(transaction_time)
-$12: Symbol(deleted_by_id)
-$13: Symbol(deleted_at_transaction_time)
-$14: Symbol(deleted_at_decision_time)
-$15: Symbol(webpage)
-$16: Symbol(document)
-$17: Symbol(integration)
-$18: Primitive("webpage")
-$19: Primitive("document")
-$20: Primitive("integration")
-$21: Primitive("~")
-$22: Symbol(name)
-$23: Symbol(uri)
-$24: Symbol(description)
-$25: Symbol(type)
-$26: Symbol(authors)
-$27: Symbol(location)
-$28: Symbol(first_published)
-$29: Symbol(last_updated)
-$30: Symbol(loaded_at)
-$31: Symbol(user)
-$32: Symbol(machine)
-$33: Symbol(ai)
-$34: Primitive("user")
-$35: Primitive("machine")
-$36: Primitive("ai")
-$37: Symbol(step_ids)
-$38: Symbol(web_app)
-$39: Symbol(mobile_app)
-$40: Symbol(browser_extension)
-$41: Symbol(api)
-$42: Symbol(migration)
-$43: Symbol(external)
-$44: Primitive("web-app")
-$45: Primitive("mobile-app")
-$46: Primitive("browser-extension")
-$47: Primitive("api")
-$48: Primitive("flow")
-$49: Primitive("migration")
-$50: Primitive("external")
-$51: Symbol(id)
-$52: Symbol(version)
-$53: Symbol(semantic_version)
-$54: Symbol(environment)
-$55: Symbol(device_id)
-$56: Symbol(session_id)
-$57: Symbol(api_key_public_id)
-$58: Symbol(user_agent)
-$59: Symbol(sources)
-$60: Symbol(actor_type)
-$61: Symbol(origin)
-$62: Symbol(created_by_id)
-$63: Symbol(archived_by_id)
-$64: Symbol(created_from_draft_id)
-$65: Symbol(provided)
-$66: Symbol(base_url)

@@ -101,8 +101,8 @@ impl BitwiseOp {
 /// -(<numeric>) - 1
 /// ```
 ///
-/// Postgres defines `~` only on integer types, whereas `-x - 1` works for arbitrary-width integral
-/// `numeric` values.
+/// Postgres defines no `~` on `numeric`, whereas `-x - 1` works for integral `numeric` values of
+/// any width, up to the limit of `numeric` itself.
 fn numeric_bitwise_not(numeric: Expression) -> Expression {
     numeric
         .grouped()

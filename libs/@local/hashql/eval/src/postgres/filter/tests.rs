@@ -386,7 +386,7 @@ fn island_exit_with_live_out() {
         bb1(result) {
             func = load callee_id;
             result = apply func;
-            return result;
+            return extra;
         }
     });
 
@@ -411,11 +411,12 @@ fn island_exit_switch_int() {
     // on the interpreter.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
         decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
-             rec: ?, temporal: ?, props: ?, cond: Bool,
+             rec: ?, temporal: ?, props: ?, cond: Bool, archived: Bool,
              func: [fn() -> ?], result: ?;
         @proj v_meta = vertex.metadata: ?,
               v_rec = v_meta.record_id: ?,
               v_temporal = v_meta.temporal_versioning: ?,
+              v_archived = v_meta.archived: Bool,
               v_props = vertex.properties: ?;
 
         bb0() {
@@ -426,8 +427,8 @@ fn island_exit_switch_int() {
             if cond then bb1() else bb2();
         },
         bb1() {
-            result = load true;
-            return result;
+            archived = load v_archived;
+            return archived;
         },
         bb2() {
             func = load callee_id;
@@ -536,24 +537,30 @@ fn exec_island_provides() {
 
     let callee_id = DefId::new(99);
 
-    // bb0 accesses entity paths (Postgres-origin), then bb1 uses a closure (Interpreter).
-    // The Postgres island should provide the accessed paths to the Interpreter island.
+    // entity path loads anchor bb0 to Postgres. bb1 reads `archived` after its closure call, on
+    // the interpreter, and the Postgres island provides that path.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: (|types| entity_types::types::entity(types, types.unknown(), None)),
-             uuid: ?, archived: ?, func: [fn() -> ?], result: ?;
-        @proj v_uuid = vertex.entity_uuid: ?,
-              v_metadata = vertex.metadata: ?,
-              v_archived = v_metadata.archived: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             rec: ?, temporal: ?, props: ?, extra: ?, archived: ?,
+             func: [fn() -> ?], result: ?;
+        @proj v_meta = vertex.metadata: ?,
+              v_rec = v_meta.record_id: ?,
+              v_temporal = v_meta.temporal_versioning: ?,
+              v_archived = v_meta.archived: ?,
+              v_props = vertex.properties: ?;
 
         bb0() {
-            uuid = load v_uuid;
-            archived = load v_archived;
-            goto bb1();
+            rec = load v_rec;
+            temporal = load v_temporal;
+            props = load v_props;
+            extra = input.load! "b";
+            goto bb1(rec);
         },
-        bb1() {
+        bb1(result) {
             func = load callee_id;
             result = apply func;
-            return result;
+            archived = load v_archived;
+            return archived;
         }
     });
 
@@ -898,7 +905,7 @@ fn left_entity_filter() {
     });
 
     let fixture = CompilationFixture::new(&heap, env, body);
-    let report = compile_filter_islands(&fixture, &heap);
+    let report = compile_full_query(&fixture, &heap);
 
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();
@@ -1131,18 +1138,24 @@ fn temporal_decision_time_interval() {
 
     let callee_id = DefId::new(99);
 
+    // the record id and property loads anchor bb0 to Postgres, and the interval leaves the island
+    // as the argument of bb1.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
         decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
-             decision: ?, func: [fn() -> ?], result: ?;
+             rec: ?, props: ?, decision: ?, func: [fn() -> ?], result: ?;
         @proj v_meta = vertex.metadata: ?,
+              v_rec = v_meta.record_id: ?,
               v_temporal = v_meta.temporal_versioning: ?,
-              v_decision = v_temporal.decision_time: ?;
+              v_decision = v_temporal.decision_time: ?,
+              v_props = vertex.properties: ?;
 
         bb0() {
+            rec = load v_rec;
+            props = load v_props;
             decision = load v_decision;
-            goto bb1();
+            goto bb1(decision);
         },
-        bb1() {
+        bb1(result) {
             func = load callee_id;
             result = apply func;
             return result;
@@ -1150,7 +1163,7 @@ fn temporal_decision_time_interval() {
     });
 
     let fixture = CompilationFixture::new(&heap, env, body);
-    let report = compile_full_query(&fixture, &heap);
+    let report = compile_filter_islands(&fixture, &heap);
 
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();

@@ -345,7 +345,8 @@ where
 
         let from = db.projections.build_from(&mut db.parameters, db.laterals);
 
-        // PostgreSQL requires a non-empty SELECT list
+        // the SQL standard requires a non-empty SELECT list (an empty one is a PostgreSQL
+        // extension). `columns` holds no descriptor for the placeholder.
         if select_expressions.is_empty() {
             select_expressions.push(SelectExpression::Expression {
                 expression: Expression::from(query::Constant::U32(1)),

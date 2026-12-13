@@ -25,7 +25,7 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
         %6 = ({def@99} as FnPtr)
         %7 = apply %6
 
-        return %7
+        return %5
     }
 }
 ==================== Island (entry: bb0, target: postgres) =====================
@@ -34,7 +34,7 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
     ROW(
         NULL,
         1,
-        ARRAY[7]::int4 [],
+        ARRAY[7, 5]::int4 [],
         ARRAY[
             JSONB_BUILD_OBJECT(
                 ($4::text),
@@ -48,7 +48,8 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
                 ),
                 ($5::text),
                 "entity_temporal_metadata_0_0_0"."entity_edition_id"
-            )
+            ),
+            ($10::jsonb)
         ]::jsonb []
     )::continuation
 )

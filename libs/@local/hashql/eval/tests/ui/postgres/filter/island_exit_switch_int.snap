@@ -9,8 +9,9 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
     let %3: ?
     let %4: ?
     let %5: Boolean
-    let %6: () -> ?
-    let %7: ?
+    let %6: Boolean
+    let %7: () -> ?
+    let %8: ?
 
     bb0(): {
         %2 = %1.metadata.record_id
@@ -22,16 +23,16 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
     }
 
     bb1(): {
-        %7 = true
+        %6 = %1.metadata.archived
 
-        return %7
+        return %6
     }
 
     bb2(): {
-        %6 = ({def@99} as FnPtr)
-        %7 = apply %6
+        %7 = ({def@99} as FnPtr)
+        %8 = apply %7
 
-        return %7
+        return %8
     }
 }
 ==================== Island (entry: bb0, target: postgres) =====================
@@ -67,7 +68,7 @@ CASE
         THEN
             (
                 row(
-                    NULL, 1, ARRAY[]::int4 [], ARRAY[]::jsonb []
+                    "entity_editions_0_0_1"."archived", NULL, NULL, NULL
                 )::continuation
             )
 END

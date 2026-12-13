@@ -217,6 +217,9 @@ impl<'heap, A: Allocator, S: Allocator> OperandLowering<'_, '_, 'heap, '_, A, S>
     /// Lowers a MIR aggregate into its SQL `jsonb` representation.
     ///
     /// ```sql
+    /// -- Unit tuple:
+    /// 'null'::jsonb
+    ///
     /// -- Tuple / List:
     /// jsonb_build_array(<elem_1>, ...)
     ///
