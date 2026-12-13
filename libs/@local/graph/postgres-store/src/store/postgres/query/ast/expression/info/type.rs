@@ -142,6 +142,9 @@ impl ExpressionType {
     };
 
     pub(crate) fn of_integer(int: i128) -> Self {
+        // an integer constant is `int4` if it fits, otherwise `int8` if it fits, otherwise
+        // `numeric`.
+        // - https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-CONSTANTS-NUMERIC
         if i32::try_from(int).is_ok() {
             Self::Int4
         } else if i64::try_from(int).is_ok() {
@@ -158,6 +161,8 @@ impl ExpressionType {
             &Constant::U32(value) => Self::of_integer(i128::from(value)),
             &Constant::U128(value) => i128::try_from(value).map_or(Self::Numeric, Self::of_integer),
             &Constant::I128(value) => Self::of_integer(value),
+            // transpiles as `'<value>'::text`. without the cast a string constant is `unknown`.
+            // - https://www.postgresql.org/docs/current/datatype-pseudo.html
             &Constant::Text(value) => Self::Text {
                 format: TextFormat::classify(value.as_str()),
                 collation: None,
@@ -168,7 +173,13 @@ impl ExpressionType {
 
     pub(crate) fn of_unary(UnaryExpression { op, expr }: &UnaryExpression) -> Self {
         match op {
+            // `IS NULL`, `IS NOT FALSE`, and `NOT` yield `bool`.
+            // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-PRED-TABLE
+            // - https://www.postgresql.org/docs/current/functions-logical.html
             UnaryOperator::IsNull | UnaryOperator::IsNotFalse | UnaryOperator::Not => Self::Bool,
+            // `-` and `~` return the type of their operand.
+            // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-OP-TABLE
+            // - https://www.postgresql.org/docs/current/functions-bitstring.html#FUNCTIONS-BIT-STRING-OP-TABLE
             UnaryOperator::Negate | UnaryOperator::BitwiseNot => expr.info.r#type.clone(),
         }
     }
@@ -202,6 +213,9 @@ impl ExpressionType {
         // this match statement may seem silly, but makes sure that we create a compilation error if
         // the enum changes
         match op {
+            // the operator of `ANY` and `ALL` must yield `bool`, and so does the expression.
+            // - https://www.postgresql.org/docs/current/functions-comparisons.html#FUNCTIONS-COMPARISONS-ANY-SOME
+            // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-ANY-SOME
             QuantifiedOperator::Equal
             | QuantifiedOperator::NotEqual
             | QuantifiedOperator::Greater
@@ -244,6 +258,9 @@ impl ExpressionType {
             return Self::Unknown;
         }
 
+        // Postgres ignores inputs of type `unknown`, and resolves to `text` when every input is
+        // one.
+        // - https://www.postgresql.org/docs/current/typeconv-union-case.html
         branches
             .filter(|branch| !branch.is_sql_unknown())
             .map(|branch| branch.info.r#type.clone())
@@ -265,6 +282,8 @@ impl ExpressionType {
 
     pub(crate) fn of_cast(inner: &Expression, target: &PostgresType) -> Self {
         let this = match (Self::from(target), &inner.info.r#type) {
+            // `uuid` output is always in the standard form.
+            // - https://www.postgresql.org/docs/current/datatype-uuid.html
             (Self::Text { .. }, &Self::Uuid) => Self::Text {
                 format: Some(TextFormat::Uuid),
                 collation: None,
@@ -285,8 +304,14 @@ impl ExpressionType {
     )]
     pub(crate) fn of_function(function: &Function) -> Self {
         match function {
+            // `COALESCE` resolves the common type of its arguments the way `CASE` does.
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/parser/parse_expr.c
             Function::Coalesce(primary, fallback) => Self::of_branches([&**primary, &**fallback]),
 
+            // the `jsonb` form of each function returns `jsonb`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-CREATION-TABLE
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
             Function::JsonBuildArray(_)
             | Function::JsonBuildObject(_)
             | Function::ToJson(_)
@@ -296,25 +321,45 @@ impl ExpressionType {
             | Function::JsonPathQueryFirst(..)
             | Function::JsonPathQueryArray(..)
             | Function::JsonObjectAgg { .. } => Self::JsonB,
+            // transpiles as `ARRAY[...]::<element_type>[]`.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-ARRAY-CONSTRUCTORS
             Function::ArrayLiteral {
                 elements,
                 element_type,
             } => Self::array(Self::from(element_type))
                 .apply_collation(elements.iter().map(|element| &element.info.r#type)),
+            // `count` and `row_number` return `bigint`, and `ExtractEpochMs` transpiles with a cast
+            // to `int8`.
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
+            // - https://www.postgresql.org/docs/current/functions-window.html#FUNCTIONS-WINDOW-TABLE
             Function::Count(_) | Function::RowNumber | Function::ExtractEpochMs(_) => Self::Int8,
+            // `now` returns `timestamp with time zone`.
+            // - https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-TABLE
             Function::Now => Self::TimestampTz,
+            // `jsonb_typeof`, `md5`, and `btrim` return `text`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
             Function::JsonTypeof(argument)
             | Function::Md5(argument)
             | Function::Btrim(argument) => Self::TEXT.apply_collation([&argument.info.r#type]),
+            // `pg_input_is_valid`, the range bound predicates, and `jsonb_contains` return
+            // `boolean`.
+            // - https://www.postgresql.org/docs/current/functions-info.html#FUNCTIONS-INFO-VALIDITY-TABLE
+            // - https://www.postgresql.org/docs/current/functions-range.html#RANGE-FUNCTIONS-TABLE
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSONB-OP-TABLE
             Function::PgInputIsValid(..)
             | Function::LowerInc(_)
             | Function::UpperInc(_)
             | Function::LowerInf(_)
             | Function::UpperInf(_)
             | Function::JsonContains(..) => Self::Bool,
+            // `char_length` returns `integer`.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
             Function::CharLength(_) => Self::Int4,
             // both functions take `float8` and `numeric`, and Postgres converts every other
             // argument to one of the two.
+            // - https://www.postgresql.org/docs/current/functions-math.html#FUNCTIONS-MATH-FUNC-TABLE
             Function::Floor(argument) | Function::Trunc(argument) => {
                 if matches!(argument.info.r#type, Self::Float8 | Self::Numeric) {
                     argument.info.r#type.clone()
@@ -322,12 +367,17 @@ impl ExpressionType {
                     Self::Unknown
                 }
             }
+            // `string_to_array` returns `text[]`.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTION-STRING-TO-ARRAY
             Function::StringToArray(string, delimiter) => Self::array(Self::TEXT)
                 .apply_collation([&string.info.r#type, &delimiter.info.r#type]),
+            // `min` and `max` return the type of their input.
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
             Function::Min(argument) | Function::Max(argument) => argument.info.r#type.clone(),
             Function::JsonExtract(target, _) => {
                 // `->` returns `json` rather than `jsonb` for a `json` target (which we currently
                 // don't support)
+                // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
                 match target.info.r#type {
                     Self::JsonB => Self::JsonB,
                     Self::Unknown
@@ -353,7 +403,11 @@ impl ExpressionType {
                     | Self::Row(_) => Self::Unknown,
                 }
             }
+            // `#>>` and `->>` return `text`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
             Function::JsonExtractText(_) | Function::JsonExtractAsText(..) => Self::TEXT,
+            // `concat_ws` and `regexp_replace` return `text`.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
             Function::ConcatWs {
                 separator,
                 expressions,
@@ -372,6 +426,9 @@ impl ExpressionType {
                 &replacement.info.r#type,
             ]),
             // `substring` returns the input's type for `bit` and `bytea`, not `text`.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-SQL
+            // - https://www.postgresql.org/docs/current/functions-bitstring.html#FUNCTIONS-BIT-STRING-TABLE
+            // - https://www.postgresql.org/docs/current/functions-binarystring.html#FUNCTIONS-BINARYSTRING-SQL
             Function::Substring { string, start } => {
                 if matches!(string.info.r#type, Self::Text { .. }) {
                     Self::TEXT.apply_collation([&string.info.r#type, &start.info.r#type])
@@ -379,6 +436,8 @@ impl ExpressionType {
                     Self::Unknown
                 }
             }
+            // `lower` and `upper` return the element type of a range.
+            // - https://www.postgresql.org/docs/current/functions-range.html#RANGE-FUNCTIONS-TABLE
             Function::Lower(range) | Function::Upper(range) => {
                 // a match may seem silly here, but makes sure that if a new type is added we
                 // revisit this
@@ -407,6 +466,7 @@ impl ExpressionType {
                     | Self::Row(_) => Self::Unknown,
                 }
             }
+            // not derived from the arguments.
             Function::JsonScalar(_)
             | Function::BinaryQuantize(_)
             | Function::Unnest(_)
@@ -452,6 +512,9 @@ impl ExpressionType {
                 conditions,
                 else_result,
             } => Self::of_case(conditions, else_result.as_deref()),
+            // parentheses forward their operand, and a window call returns what its function
+            // returns.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS
             ExpressionKind::Grouped(inner) | ExpressionKind::Window(inner, _) => {
                 inner.info.r#type.clone()
             }
@@ -459,11 +522,15 @@ impl ExpressionType {
                 inner.info.r#type.clone().with_collation(collation)
             }
             ExpressionKind::Cast(inner, target) => Self::of_cast(inner, target),
+            // a subscript yields the element type, whatever the number of dimensions.
+            // - https://www.postgresql.org/docs/current/arrays.html#ARRAYS-ACCESSING
             ExpressionKind::ArrayElement { expr, index: _ } => expr
                 .info
                 .r#type
                 .element()
                 .map_or(Self::Unknown, Self::clone),
+            // a slice of an array has the type of the array.
+            // - https://www.postgresql.org/docs/current/arrays.html#ARRAYS-ACCESSING
             ExpressionKind::ArraySlice {
                 expr,
                 lower: _,
@@ -475,12 +542,17 @@ impl ExpressionType {
                     Self::Unknown
                 }
             }
+            // a row constructor builds an anonymous composite value of its fields.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-ROW-CONSTRUCTORS
             ExpressionKind::Row(fields) => Self::Row(
                 fields
                     .iter()
                     .map(|field| field.info.r#type.clone())
                     .collect(),
             ),
+            // `EXISTS` yields `bool`, and the others transpile to `starts_with`, `=`, and `>`.
+            // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-EXISTS
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
             ExpressionKind::Exists(_)
             | ExpressionKind::StartsWith(..)
             | ExpressionKind::EndsWith(..)

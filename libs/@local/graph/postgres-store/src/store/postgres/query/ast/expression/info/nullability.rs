@@ -36,6 +36,8 @@ impl ExpressionNullability {
     pub(crate) const fn of_constant(constant: &Constant) -> Self {
         match constant {
             Constant::Null => Self::Null,
+            // `'null'::jsonb` is a JSON value and not SQL `NULL`.
+            // - https://www.postgresql.org/docs/current/datatype-json.html#JSON-TYPE-MAPPING-TABLE
             Constant::Boolean(_)
             | Constant::U32(_)
             | Constant::U128(_)
@@ -47,7 +49,14 @@ impl ExpressionNullability {
 
     pub(crate) fn of_unary(UnaryExpression { op, expr }: &UnaryExpression) -> Self {
         match op {
+            // `IS NULL` and `IS NOT FALSE` yield `TRUE` or `FALSE` for every operand, including
+            // `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-PRED-TABLE
             UnaryOperator::IsNull | UnaryOperator::IsNotFalse => Self::NonNull,
+            // `NOT NULL` is `NULL`, and `-` and `~` are strict.
+            // - https://www.postgresql.org/docs/current/functions-logical.html
+            // - https://www.postgresql.org/docs/current/catalog-pg-proc.html
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
             UnaryOperator::Not | UnaryOperator::Negate | UnaryOperator::BitwiseNot => {
                 expr.info.nullability
             }
@@ -62,9 +71,18 @@ impl ExpressionNullability {
             operator,
         }: &BinaryExpression,
     ) -> Self {
+        // every operator function is strict (`proisstrict`), except the three array forms of `||`.
+        // - https://www.postgresql.org/docs/current/catalog-pg-proc.html
+        // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
         let strict = left.info.nullability.propagate(right.info.nullability);
 
         match op {
+            // a comparison of two row constructors is also `NULL` when a `NULL` field leaves it
+            // undecided. composite values and arrays compare a `NULL` field or element as a value,
+            // and are treated the same conservatively.
+            // - https://www.postgresql.org/docs/current/functions-comparisons.html#ROW-WISE-COMPARISON
+            // - https://www.postgresql.org/docs/current/functions-comparisons.html#COMPOSITE-TYPE-COMPARISON
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/arrayfuncs.c
             BinaryOperator::Equal
             | BinaryOperator::NotEqual
             | BinaryOperator::Greater
@@ -80,15 +98,18 @@ impl ExpressionNullability {
                 }
             }
             // missing key yields `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
             BinaryOperator::JsonAccess | BinaryOperator::JsonAccessAsText => strict.missing(),
             BinaryOperator::Concatenate => match operator {
                 // `array_cat` ignores a `NULL` array operand, yielding `NULL` only when both
                 // operands are `NULL`.
+                // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-OPERATORS-TABLE
                 Some(Operator {
                     function: "array_cat",
                     ..
                 }) => left.info.nullability.coalesce(right.info.nullability),
                 // a `NULL` array counts as empty and a `NULL` element is stored in the array.
+                // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/array_userfuncs.c
                 Some(Operator {
                     function: "array_append" | "array_prepend",
                     ..
@@ -138,6 +159,8 @@ impl ExpressionNullability {
 
     pub(crate) fn of_variadic(VariadicExpression { op, exprs }: &VariadicExpression) -> Self {
         match op {
+            // a `NULL` operand yields `NULL` unless another operand decides the result.
+            // - https://www.postgresql.org/docs/current/functions-logical.html
             VariadicOperator::And | VariadicOperator::Or => exprs
                 .iter()
                 .map(|expression| expression.info.nullability)
@@ -160,6 +183,7 @@ impl ExpressionNullability {
             .map(|result| result.info.nullability)
             .chain(
                 // without `ELSE` the expression is `NULL` when no condition holds.
+                // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-CASE
                 else_result.is_none().then_some(Self::Null),
             )
             .reduce(Self::join)
@@ -169,6 +193,7 @@ impl ExpressionNullability {
     pub(crate) const fn of_cast(inner: &Expression, target: &PostgresType) -> Self {
         // casting a `jsonb` value (or an unknown value that might be `jsonb`) to a scalar type
         // turns JSON `null` into SQL `NULL`.
+        // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/jsonb.c
         if matches!(
             inner.info.r#type,
             ExpressionType::JsonB | ExpressionType::Unknown
@@ -192,17 +217,27 @@ impl ExpressionNullability {
     )]
     pub(crate) fn of_function(function: &Function) -> Self {
         match function {
+            // `NULL` only if every argument is `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-conditional.html#FUNCTIONS-COALESCE-NVL-IFNULL
             Function::Coalesce(primary, fallback) => {
                 primary.info.nullability.coalesce(fallback.info.nullability)
             }
 
+            // a `NULL` argument becomes JSON `null` or a `NULL` element of the result.
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/jsonb.c
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-ARRAY-CONSTRUCTORS
             Function::JsonBuildArray(_)
             | Function::JsonBuildObject(_)
-            | Function::ArrayLiteral { .. }
-            | Function::Count(_)
-            | Function::RowNumber
-            | Function::Now => Self::NonNull,
+            | Function::ArrayLiteral { .. } => Self::NonNull,
+            // `count` yields `0` without input rows, and `row_number` and `now` take no argument.
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
+            // - https://www.postgresql.org/docs/current/functions-window.html#FUNCTIONS-WINDOW-TABLE
+            // - https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT
+            Function::Count(_) | Function::RowNumber | Function::Now => Self::NonNull,
 
+            // strict (`proisstrict`), and each yields a value for every non-null argument.
+            // - https://www.postgresql.org/docs/current/catalog-pg-proc.html
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
             Function::ToJson(argument)
             | Function::JsonTypeof(argument)
             | Function::Md5(argument)
@@ -215,38 +250,57 @@ impl ExpressionNullability {
             | Function::CharLength(argument)
             | Function::Floor(argument)
             | Function::Trunc(argument) => argument.info.nullability,
+            // strict in both arguments.
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
             Function::JsonContains(json, value) => {
                 json.info.nullability.propagate(value.info.nullability)
             }
             // a `NULL` delimiter splits the string into individual characters rather than
             // returning `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTION-STRING-TO-ARRAY
             Function::StringToArray(string, _) => string.info.nullability,
             // strict, and an infinite timestamp raises in the `int8` cast.
+            // - https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-EXTRACT
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
             Function::ExtractEpochMs(argument) => argument.info.nullability,
             // an empty range and an unbounded side both yield `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-range.html#RANGE-FUNCTIONS-TABLE
             Function::Lower(range) | Function::Upper(range) => range.info.nullability.missing(),
 
+            // every aggregate except `count` yields `NULL` without input rows.
+            // - https://www.postgresql.org/docs/current/functions-aggregate.html#FUNCTIONS-AGGREGATE-TABLE
             Function::Min(_)
             | Function::Max(_)
-            | Function::JsonExtract(..)
             | Function::JsonAgg(_)
-            | Function::JsonExtractPath(_)
-            | Function::JsonSet { .. }
-            | Function::JsonPathQueryFirst(..)
-            | Function::JsonPathQueryArray(..)
             | Function::JsonObjectAgg { .. }
+            | Function::ArrayAgg { .. } => Self::Nullable,
+            // a missing key, index, or path yields `NULL`, and the text forms turn JSON `null` into
+            // `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-OP-TABLE
+            // - https://www.postgresql.org/docs/current/functions-json.html#FUNCTIONS-JSON-PROCESSING-TABLE
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/jsonfuncs.c
+            Function::JsonExtract(..)
+            | Function::JsonExtractPath(_)
             | Function::JsonExtractText(_)
             | Function::JsonExtractAsText(..)
+            | Function::JsonPathQueryFirst(..) => Self::Nullable,
+            // `substring(<string> FROM <pattern>)` yields `NULL` without a match.
+            // - https://www.postgresql.org/docs/current/functions-matching.html#FUNCTIONS-POSIX-SUBSTRING
+            Function::Substring { .. } => Self::Nullable,
+            // yield one row per element, and a `NULL` element or JSON `null` yields `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-array.html#ARRAY-FUNCTIONS-TABLE
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/backend/utils/adt/jsonfuncs.c
+            Function::Unnest(_) | Function::JsonArrayElementsText(_) => Self::Nullable,
+
+            // not derived from the arguments, treated conservatively.
+            Function::JsonSet { .. }
+            | Function::JsonPathQueryArray(..)
             | Function::ConcatWs { .. }
             | Function::RegexpReplace { .. }
-            | Function::Substring { .. }
             | Function::JsonScalar(_)
             | Function::BinaryQuantize(_)
-            | Function::Unnest(_)
             | Function::ArrayPositions(..)
-            | Function::ArrayAgg { .. }
             | Function::JsonArrayElements(_)
-            | Function::JsonArrayElementsText(_)
             | Function::Ln(_)
             | Function::JsonEach(_)
             | Function::L2Normalize(_)
@@ -264,6 +318,10 @@ impl ExpressionNullability {
     /// Nullability of an expression of `kind`, read from its operands.
     ///
     /// A column reference and a parameter hold no nullability and yield [`Self::Nullable`].
+    #[expect(
+        clippy::match_same_arms,
+        reason = "the arms with a comment state the grounds of their own answer"
+    )]
     pub(crate) fn of(kind: &ExpressionKind) -> Self {
         match kind {
             ExpressionKind::Constant(constant) => Self::of_constant(constant),
@@ -280,18 +338,32 @@ impl ExpressionNullability {
                 inner.info.nullability
             }
             ExpressionKind::Cast(inner, target) => Self::of_cast(inner, target),
-            ExpressionKind::ColumnReference(_)
-            | ExpressionKind::Parameter(_)
-            | ExpressionKind::Window(..)
-            | ExpressionKind::ArrayElement { .. }
-            | ExpressionKind::ArraySlice { .. }
-            | ExpressionKind::Row(_) => Self::Nullable,
+            ExpressionKind::ColumnReference(_) | ExpressionKind::Parameter(_) => Self::Nullable,
+            // not derived from the function and its frame, treated conservatively.
+            ExpressionKind::Window(..) => Self::Nullable,
+            // a subscript outside the array bounds yields `NULL`.
+            // - https://www.postgresql.org/docs/current/arrays.html#ARRAYS-ACCESSING
+            ExpressionKind::ArrayElement { .. } => Self::Nullable,
+            // a slice is `NULL` only if the array or a bound is `NULL`, treated conservatively.
+            // - https://www.postgresql.org/docs/current/arrays.html#ARRAYS-ACCESSING
+            ExpressionKind::ArraySlice { .. } => Self::Nullable,
+            // `IS NULL` holds for a row whose fields are all `NULL`.
+            // - https://www.postgresql.org/docs/current/functions-comparison.html#FUNCTIONS-COMPARISON-PRED-TABLE
+            ExpressionKind::Row(_) => Self::Nullable,
+            // `EXISTS` yields `TRUE` or `FALSE` for every subquery.
+            // - https://www.postgresql.org/docs/current/functions-subquery.html#FUNCTIONS-SUBQUERY-EXISTS
             ExpressionKind::Exists(_) => Self::NonNull,
+            // transpile to `starts_with`, `right`, `length`, `strpos`, `=`, and `>`, which are all
+            // strict.
+            // - https://www.postgresql.org/docs/current/functions-string.html#FUNCTIONS-STRING-OTHER
+            // - https://github.com/postgres/postgres/blob/REL_18_1/src/include/catalog/pg_proc.dat
             ExpressionKind::StartsWith(left, right)
             | ExpressionKind::EndsWith(left, right)
             | ExpressionKind::ContainsSegment(left, right) => {
                 left.info.nullability.propagate(right.info.nullability)
             }
+            // a field of a non-null row can be `NULL`.
+            // - https://www.postgresql.org/docs/current/sql-expressions.html#FIELD-SELECTION
             ExpressionKind::FieldAccess { expr, field: _ } => expr.info.nullability.missing(),
             ExpressionKind::Select(statement) => Self::of_scalar_subquery(statement),
         }
