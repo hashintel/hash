@@ -5,6 +5,7 @@ use alloc::alloc::Global;
 
 use hashql_core::{
     heap::Heap,
+    module::std_lib::core::option::types::option,
     symbol::sym,
     r#type::{
         TypeId,
@@ -1842,6 +1843,93 @@ fn eq_unsafe_union_opaque_with_repr() {
     ));
 }
 
+/// `Uuid` vs `Integer`: JSON strings and numbers are disjoint, matching interpreter inequality.
+#[test]
+fn eq_safe_opaque_vs_disjoint_primitive() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        uuid_ty,
+        builder.integer()
+    ));
+}
+
+/// `Option<Uuid>` vs `None`: `Some<Uuid>` is a JSON string and `None` is `null`.
+#[test]
+fn eq_safe_option_vs_none() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+    let none_ty = builder.opaque(sym::path::core::option::None, builder.null());
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        option(&builder, uuid_ty),
+        none_ty
+    ));
+}
+
+#[test]
+fn eq_safe_option_vs_option() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        option(&builder, uuid_ty),
+        option(&builder, uuid_ty)
+    ));
+}
+
+/// `Option<Uuid>` vs `Uuid`: `Some(uuid)` and `uuid` share a JSON string and collide in `jsonb`.
+#[test]
+fn eq_unsafe_option_vs_inner() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        option(&builder, uuid_ty),
+        uuid_ty
+    ));
+}
+
+/// `Option<Option<Uuid>>` vs `None`: `Some(None)` and `None` are both `null`.
+#[test]
+fn eq_unsafe_nested_option_vs_none() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+    let none_ty = builder.opaque(sym::path::core::option::None, builder.null());
+    let nested = option(&builder, option(&builder, uuid_ty));
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        nested,
+        none_ty
+    ));
+}
+
 /// Opaque with a compound repr: `Opaque("TaggedPair", (Int, String))` vs `(Int, String)`.
 ///
 /// The opaque wraps a tuple. Compared against a bare tuple of the same shape,
@@ -2121,10 +2209,7 @@ fn serialization_safe_union_struct_and_primitive() {
     assert!(is_serialization_safe(&env, union_ty));
 }
 
-/// Union containing an opaque is rejected.
-///
-/// The opaque's repr is likely a subtype of another variant, making them
-/// indistinguishable in jsonb.
+/// `Uuid | String`: a JSON string decodes as either variant.
 #[test]
 fn serialization_unsafe_union_with_opaque() {
     let heap = Heap::new();
@@ -2138,12 +2223,9 @@ fn serialization_unsafe_union_with_opaque() {
     assert!(!is_serialization_safe(&env, union_ty));
 }
 
-/// Union containing an opaque alongside an unrelated type is still rejected.
-///
-/// Even though `Uuid` (repr `String`) and `Int` have different jsonb representations,
-/// we reject conservatively because proving safety would require subtype checking.
+/// `Uuid | Integer`: a JSON string decodes as `Uuid` alone, and a JSON number as `Integer` alone.
 #[test]
-fn serialization_unsafe_union_opaque_with_unrelated() {
+fn serialization_safe_union_opaque_disjoint() {
     let heap = Heap::new();
     let env = Environment::new(&heap);
     let builder = TypeBuilder::synthetic(&env);
@@ -2151,7 +2233,57 @@ fn serialization_unsafe_union_opaque_with_unrelated() {
     let uuid_ty = builder.opaque("Uuid", builder.string());
     let union_ty = builder.union([uuid_ty, builder.integer()]);
 
-    assert!(!is_serialization_safe(&env, union_ty));
+    assert!(is_serialization_safe(&env, union_ty));
+}
+
+#[test]
+fn serialization_safe_option() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+
+    assert!(is_serialization_safe(&env, option(&builder, uuid_ty)));
+}
+
+/// `Option<Option<Uuid>>`: `Some(None)` and `None` both serialize to `null`.
+#[test]
+fn serialization_unsafe_nested_option() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let uuid_ty = builder.opaque("Uuid", builder.string());
+    let nested = option(&builder, option(&builder, uuid_ty));
+
+    assert!(!is_serialization_safe(&env, nested));
+}
+
+/// `Option<Uuid | String>`: the union inside `Some` is checked as well.
+#[test]
+fn serialization_unsafe_option_of_unsafe_union() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let str_ty = builder.string();
+    let uuid_ty = builder.opaque("Uuid", str_ty);
+    let inner = builder.union([uuid_ty, str_ty]);
+
+    assert!(!is_serialization_safe(&env, option(&builder, inner)));
+}
+
+/// `Option<(a: Integer)>`: an opaque beside a variant that is no scalar is refused.
+#[test]
+fn serialization_unsafe_option_of_struct() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let struct_ty = builder.r#struct([("a", builder.integer())]);
+
+    assert!(!is_serialization_safe(&env, option(&builder, struct_ty)));
 }
 
 /// Union of struct and dict is rejected (both serialize as jsonb objects).

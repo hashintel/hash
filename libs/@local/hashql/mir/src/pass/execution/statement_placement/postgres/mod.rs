@@ -37,8 +37,11 @@ use crate::{
     visit::Visitor as _,
 };
 
+mod json_kind;
 #[cfg(test)]
 mod tests;
+
+pub use self::json_kind::JsonKindSet;
 
 const fn is_supported_constant(constant: &Constant<'_>) -> bool {
     match constant {
@@ -291,10 +294,13 @@ fn is_equality_safe_inner<'heap, A: Allocator>(
                 name: rhs_name,
                 repr: rhs_repr,
             }),
-        ) => lhs_name == rhs_name && is_equality_safe(env, guard, lhs_repr, rhs_repr),
-        // The type is not safely comparable, because the semantic representation differs in jsonb,
-        // and opaque type identifiers are not preserved in JSONB.
-        (&TypeKind::Opaque(_), _) | (_, &TypeKind::Opaque(_)) => false,
+        ) if lhs_name == rhs_name => is_equality_safe(env, guard, lhs_repr, rhs_repr),
+        // The interpreter never compares these as equal, because their names differ or only one of
+        // them has a name. jsonb drops the name and compares the wrapped values. It gives the same
+        // answer only when no value of one side serializes to a JSON value of the other.
+        (&TypeKind::Opaque(_), _) | (_, &TypeKind::Opaque(_)) => JsonKindSet::of(env, lhs.id)
+            .zip(JsonKindSet::of(env, rhs.id))
+            .is_some_and(|(lhs, rhs)| lhs.is_disjoint(rhs)),
 
         // "onion" values are always removed, so shouldn't even exist
         (TypeKind::Apply(_) | TypeKind::Generic(_), _)
@@ -495,8 +501,8 @@ impl<'heap, A: Allocator> Supported<'heap> for PostgresSupported<'_, 'heap, A> {
 /// Recursive type visitor that rejects types not safely deserializable from jsonb.
 ///
 /// Walks the type tree and breaks at unions containing representational collisions:
-/// opaques (whose nominal identity is lost in jsonb), struct + dict (both jsonb objects),
-/// or tuple + list (both jsonb arrays).
+/// an opaque (whose nominal identity is lost in jsonb) beside a variant it shares a JSON type with,
+/// struct + dict (both jsonb objects), or tuple + list (both jsonb arrays).
 struct TypeSerializationSafety<'guard, 'env, 'heap, A: Allocator = Global> {
     env: &'env Environment<'heap>,
     guard: &'guard mut RecursiveVisitorGuard<'heap, A>,
@@ -529,7 +535,8 @@ impl<'heap, A: Allocator> r#type::visit::Visitor<'heap>
 
     fn visit_union(&mut self, union: Type<'heap, r#type::kind::UnionType>) -> Self::Result {
         // A union is serialization-safe only if its variants are distinguishable in jsonb:
-        // 1. No opaque variant (nominal identity is erased; repr likely overlaps other variants)
+        // 1. With an opaque variant (whose nominal identity is erased), every JSON value decodes as
+        //    at most one variant
         // 2. No struct + dict coexistence (both serialize as jsonb objects; the open/closed struct
         //    distinction is a type-level constraint only, values are always complete)
         // 3. No tuple + list coexistence (both serialize as jsonb arrays)
@@ -539,20 +546,14 @@ impl<'heap, A: Allocator> r#type::visit::Visitor<'heap>
         let mut has_struct = false;
         let mut has_tuple = false;
         let mut has_list = false;
+        let mut has_opaque = false;
 
         for &variant in union.kind.variants {
             let variant = Peel::semantic(self.env, variant);
 
             match variant.kind {
-                // Opaque types are rejected outright in unions. The opaque's repr is
-                // typically a subtype of another variant (e.g., Uuid's repr String is
-                // subsumed by a String variant), making the two indistinguishable in
-                // jsonb. Checking this precisely would require building a synthetic
-                // union from the peeled repr types and re-running simplification to
-                // detect whether any variants collapse, which is too expensive for a
-                // placement predicate.
                 TypeKind::Opaque(_) => {
-                    return ControlFlow::Break(());
+                    has_opaque = true;
                 }
                 TypeKind::Intrinsic(IntrinsicType::Dict(_)) => {
                     has_dict = true;
@@ -579,6 +580,26 @@ impl<'heap, A: Allocator> r#type::visit::Visitor<'heap>
 
             if (has_dict && has_struct) || (has_tuple && has_list) {
                 return ControlFlow::Break(());
+            }
+        }
+
+        if has_opaque {
+            // Deciding whether an opaque's repr is a subtype of another variant, as `Uuid` is of
+            // `String`, would take a simplification of the union of the peeled variants. Disjoint
+            // JSON types are a cheaper sufficient condition. A variant that reaches anything but
+            // scalars, such as a struct, is refused.
+            let mut seen = JsonKindSet::EMPTY;
+
+            for &variant in union.kind.variants {
+                let Some(kinds) = JsonKindSet::of(self.env, variant) else {
+                    return ControlFlow::Break(());
+                };
+
+                if !seen.is_disjoint(kinds) {
+                    return ControlFlow::Break(());
+                }
+
+                seen = seen.union(kinds);
             }
         }
 

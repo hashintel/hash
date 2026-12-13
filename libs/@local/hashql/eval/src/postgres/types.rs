@@ -13,8 +13,6 @@ use hashql_core::{
 };
 use hashql_mir::body::{Body, constant::Constant, operand::Operand};
 
-use super::compare::ScalarOrderingDomain;
-
 /// Navigates a type structure along a sequence of struct field names.
 ///
 /// Yields `Continue(Some(id))` when the path resolves to a concrete type, `Continue(None)` when the
@@ -253,6 +251,17 @@ impl IntegerType {
     }
 }
 
+/// Known JSON scalar type shared by two `jsonb` ordering operands.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum ScalarOrderingDomain {
+    /// Both operands are JSON numbers and compare as `numeric`.
+    Numeric,
+    /// Both operands are JSON strings and compare as `text` by code point.
+    Text,
+    /// Both operands are JSON booleans and compare as `bool`, with `FALSE` before `TRUE`.
+    Bool,
+}
+
 impl ScalarOrderingDomain {
     pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Option<Self> {
         match resolve_type_domain(env, type_id, 0, |primitive| match primitive {
@@ -283,6 +292,84 @@ impl ScalarOrderingDomain {
             Operand::Constant(
                 Constant::Primitive(Primitive::Null) | Constant::FnPtr(_) | Constant::Unit,
             ) => None,
+        }
+    }
+}
+
+/// Reports whether HashQL `null` is a value of `type_id`.
+///
+/// Looks through opaque types, generics, type applications and the variants of a union.
+fn admits_null(env: &Environment<'_>, type_id: TypeId, depth: usize) -> bool {
+    if depth > 32 {
+        return false;
+    }
+
+    match env.r#type(type_id).kind {
+        TypeKind::Primitive(primitive) => *primitive == PrimitiveType::Null,
+        &TypeKind::Opaque(OpaqueType {
+            name: _,
+            repr: base,
+        })
+        | &TypeKind::Generic(Generic { base, arguments: _ })
+        | &TypeKind::Apply(Apply {
+            base,
+            substitutions: _,
+        }) => admits_null(env, base, depth + 1),
+        TypeKind::Union(union_type) => union_type
+            .variants
+            .iter()
+            .any(|&variant| admits_null(env, variant, depth + 1)),
+        TypeKind::Intersection(_)
+        | TypeKind::Struct(_)
+        | TypeKind::Tuple(_)
+        | TypeKind::Intrinsic(_)
+        | TypeKind::Closure(_)
+        | TypeKind::Param(_)
+        | TypeKind::Infer(_)
+        | TypeKind::Never
+        | TypeKind::Unknown => false,
+    }
+}
+
+/// Value that SQL `NULL` stands for in an operand of [`equality()`].
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum NullDomain {
+    /// The operand has no value, and a comparison with it evaluates to `NULL`.
+    Unknown,
+    /// HashQL `null`, the value `jsonb` encodes as `'null'::jsonb`.
+    ///
+    /// A nullable column stores `null` as `NULL`, and a `jsonb` path evaluates to `NULL` for a key
+    /// the object omits.
+    Null,
+}
+
+impl NullDomain {
+    pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Self {
+        if admits_null(env, type_id, 0) {
+            Self::Null
+        } else {
+            Self::Unknown
+        }
+    }
+
+    pub(crate) fn of_operand<'heap>(
+        env: &Environment<'heap>,
+        body: &Body<'heap>,
+        operand: &Operand<'heap>,
+    ) -> Self {
+        match operand {
+            Operand::Place(place) => Self::of_type(env, place.type_id(&body.local_decls)),
+            Operand::Constant(Constant::Primitive(Primitive::Null) | Constant::Unit) => Self::Null,
+            Operand::Constant(
+                Constant::Int(_)
+                | Constant::Primitive(
+                    Primitive::Boolean(_)
+                    | Primitive::Integer(_)
+                    | Primitive::Float(_)
+                    | Primitive::String(_),
+                )
+                | Constant::FnPtr(_),
+            ) => Self::Unknown,
         }
     }
 }

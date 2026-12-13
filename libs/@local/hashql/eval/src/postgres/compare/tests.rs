@@ -3,10 +3,19 @@ use hash_graph_postgres_store::store::postgres::query::{
     ParameterIndex, Table, TextFormat, Transpile as _, table::EntityIds,
 };
 
-use super::{ComparisonOrdering, ScalarOrderingDomain, equality, ordering};
+use super::{ComparisonOrdering, EqualityOperand, NullMeaning, ScalarOrderingDomain, ordering};
 use crate::postgres::coerce::{Coerce as _, Numeric};
 
 const ENTITIES: Aliased<EntityIds> = Aliased::of(Table::EntityIds, "entities");
+
+fn equality(operator: EqualityOperator, left: Expression, right: Expression) -> Expression {
+    let unknown = |expression| EqualityOperand {
+        expression,
+        null: NullMeaning::Unknown,
+    };
+
+    super::equality(operator, unknown(left), unknown(right))
+}
 
 fn parameter(
     index: usize,
@@ -336,5 +345,89 @@ fn equality_continuation_null_guard() {
         equality(EqualityOperator::NotEqual, jsonb(), continuation()).transpile_to_string(),
         "CASE WHEN ((($1::continuation))::text) IS NULL THEN NULL ELSE \
          COALESCE(((NULL::continuation)) != (($1::continuation)), TRUE) END"
+    );
+}
+
+fn optional(expression: Expression) -> EqualityOperand {
+    EqualityOperand {
+        expression,
+        null: NullMeaning::Null,
+    }
+}
+
+fn draft_id() -> Expression {
+    parameter(1, ExpressionType::Uuid, ExpressionNullability::Nullable)
+}
+
+#[test]
+fn equality_optional_with_null() {
+    let null = || optional(Expression::from(Constant::JsonNull));
+
+    let equal = super::equality(EqualityOperator::Equal, optional(draft_id()), null());
+    assert_eq!(equal.info.nullability, ExpressionNullability::NonNull);
+    assert_eq!(equal.transpile_to_string(), "(($1::uuid)) IS NULL");
+
+    let not_equal = super::equality(EqualityOperator::NotEqual, null(), optional(draft_id()));
+    assert_eq!(not_equal.info.nullability, ExpressionNullability::NonNull);
+    assert_eq!(not_equal.transpile_to_string(), "(($1::uuid)) IS NOT NULL");
+
+    let path = parameter(1, ExpressionType::JsonB, ExpressionNullability::Nullable);
+    assert_eq!(
+        super::equality(EqualityOperator::Equal, optional(path), null()).transpile_to_string(),
+        "(((($1::jsonb)) IS NULL) OR ((($1::jsonb)) = ('null'::jsonb)))"
+    );
+}
+
+#[test]
+fn equality_optional_with_value() {
+    let value = || EqualityOperand {
+        expression: parameter(2, ExpressionType::Uuid, ExpressionNullability::NonNull),
+        null: NullMeaning::Unknown,
+    };
+
+    assert_eq!(
+        super::equality(EqualityOperator::Equal, optional(draft_id()), value())
+            .transpile_to_string(),
+        "((($1::uuid)) = (($2::uuid))) AND ((($1::uuid)) IS NOT NULL)"
+    );
+    assert_eq!(
+        super::equality(EqualityOperator::NotEqual, value(), optional(draft_id()))
+            .transpile_to_string(),
+        "(((($2::uuid)) != (($1::uuid))) OR ((($1::uuid)) IS NULL))"
+    );
+
+    let nullable = EqualityOperand {
+        expression: parameter(2, ExpressionType::Uuid, ExpressionNullability::Nullable),
+        null: NullMeaning::Unknown,
+    };
+    assert_eq!(
+        super::equality(EqualityOperator::Equal, optional(draft_id()), nullable)
+            .transpile_to_string(),
+        "((($1::uuid)) = (($2::uuid))) AND ((((($1::uuid)) IS NOT NULL) OR ((($2::uuid)) IS \
+         NULL)))"
+    );
+}
+
+#[test]
+fn equality_optional_pair() {
+    let other = || {
+        optional(parameter(
+            2,
+            ExpressionType::Uuid,
+            ExpressionNullability::Nullable,
+        ))
+    };
+
+    assert_eq!(
+        super::equality(EqualityOperator::Equal, optional(draft_id()), other())
+            .transpile_to_string(),
+        "((((($1::uuid)) = (($2::uuid))) AND ((($1::uuid)) IS NOT NULL) AND ((($2::uuid)) IS NOT \
+         NULL)) OR (((($1::uuid)) IS NULL) AND ((($2::uuid)) IS NULL)))"
+    );
+    assert_eq!(
+        super::equality(EqualityOperator::NotEqual, optional(draft_id()), other())
+            .transpile_to_string(),
+        "((((($1::uuid)) != (($2::uuid))) OR ((($1::uuid)) IS NULL) OR ((($2::uuid)) IS NULL))) \
+         AND (NOT(((($1::uuid)) IS NULL) AND ((($2::uuid)) IS NULL)))"
     );
 }
