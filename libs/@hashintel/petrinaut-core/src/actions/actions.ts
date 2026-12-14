@@ -23,7 +23,8 @@ import {
 } from "../document/arc-endpoints";
 import { generateArcId } from "../document/arc-id";
 import { followNameChanges, readCodeNames } from "../document/code-names";
-import { toPetrinautId } from "../document/petrinaut-id";
+import { elementsOfEnumType, enumValuesOf } from "../document/enum-types";
+import { generatePetrinautId, toPetrinautId } from "../document/petrinaut-id";
 import {
   getPlaceDynamicsEquationIds,
   placeUsesDifferentialEquation,
@@ -56,7 +57,10 @@ import {
   type MutationActionInput,
 } from "./action-schemas";
 import { generateDefaultTransitionKernelCode } from "./default-codes";
-import { migrateScenarioRowsForTypeEdit } from "./schema-migration";
+import {
+  migrateScenarioRowsForTypeEdit,
+  renamedEnumValues,
+} from "./schema-migration";
 
 import type { ResolvedLibraries } from "../composition/libraries";
 import type {
@@ -1316,8 +1320,29 @@ export function createPetrinautActions(
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
+            const previousValues = type.values;
             assignUpdate(type, parsed.update);
             colorSchema.parse(type);
+            // The values of an enum type changed: the stored cells of every
+            // attribute that names it follow.
+            if (parsed.update.values !== undefined) {
+              const renamedValues = renamedEnumValues(
+                previousValues ?? [],
+                parsed.update.values,
+              );
+              for (const owner of net.types) {
+                for (const [index, element] of owner.elements.entries()) {
+                  if (element.enumTypeId === type.id) {
+                    migrateScenarioRowsForTypeEdit(sdcpn, owner.id, {
+                      kind: "changeType",
+                      index,
+                      element,
+                      renamedValues,
+                    });
+                  }
+                }
+              }
+            }
             break;
           }
         }
@@ -1355,16 +1380,33 @@ export function createPetrinautActions(
             for (const [index, element] of type.elements.entries()) {
               if (element.id === parsed.elementId) {
                 const previousElementType = element.type;
+                const previousValues = enumValuesOf(element, net.types);
                 Object.assign(element, parsed.update);
+                // An enum says where its values come from in one way, and
+                // no other type says it at all.
+                if (element.type !== "enum") {
+                  delete element.values;
+                  delete element.enumTypeId;
+                } else if (parsed.update.enumTypeId !== undefined) {
+                  delete element.values;
+                } else if (parsed.update.values !== undefined) {
+                  delete element.enumTypeId;
+                }
                 colorSchema.parse(type);
                 if (
-                  parsed.update.type !== undefined &&
-                  parsed.update.type !== previousElementType
+                  (parsed.update.type !== undefined &&
+                    parsed.update.type !== previousElementType) ||
+                  parsed.update.values !== undefined ||
+                  parsed.update.enumTypeId !== undefined
                 ) {
                   migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
                     kind: "changeType",
                     index,
                     element,
+                    renamedValues: renamedEnumValues(
+                      previousValues,
+                      enumValuesOf(element, net.types),
+                    ),
                   });
                 }
                 break;
@@ -1447,6 +1489,20 @@ export function createPetrinautActions(
         for (const [index, type] of net.types.entries()) {
           if (type.id === parsed.typeId) {
             net.types.splice(index, 1);
+            // The attributes that named a removed enum type keep its values
+            // as their own, so no token loses the value it holds.
+            if (type.values !== undefined) {
+              for (const { element } of elementsOfEnumType(
+                net.types,
+                type.id,
+              )) {
+                delete element.enumTypeId;
+                element.values = type.values.map((value) => ({
+                  ...value,
+                  id: generatePetrinautId(),
+                }));
+              }
+            }
             break;
           }
         }

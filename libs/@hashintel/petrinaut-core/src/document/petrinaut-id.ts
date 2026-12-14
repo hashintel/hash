@@ -143,12 +143,30 @@ const canonicalizeTransition = (transition: Transition): Transition =>
     outputArcs: mapUnlessUnchanged(transition.outputArcs, canonicalizeArc),
   });
 
+const canonicalizeEnumValues = <Holder extends Pick<Color, "values">>(
+  holder: Holder,
+): Partial<Holder> =>
+  holder.values === undefined
+    ? {}
+    : ({
+        values: mapUnlessUnchanged(holder.values, (value) =>
+          assignChanged(value, { id: toPetrinautId(value.id) }),
+        ),
+      } as Partial<Holder>);
+
 const canonicalizeColor = (color: Color): Color =>
   assignChanged(color, {
     id: toPetrinautId(color.id),
     elements: mapUnlessUnchanged(color.elements, (element) =>
-      assignChanged(element, { id: toPetrinautId(element.id) }),
+      assignChanged(element, {
+        id: toPetrinautId(element.id),
+        ...(element.enumTypeId === undefined
+          ? {}
+          : { enumTypeId: toPetrinautId(element.enumTypeId) }),
+        ...canonicalizeEnumValues(element),
+      }),
     ),
+    ...canonicalizeEnumValues(color),
   });
 
 const canonicalizeDifferentialEquation = (

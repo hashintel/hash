@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getParameterValueError } from "../document/parameter-values";
 import {
   colorElementSchema as currentColorElementSchema,
+  enumValueSchema as currentEnumValueSchema,
   colorSchema as currentColorSchema,
   componentInstanceSchema as currentComponentInstanceSchema,
   componentReferenceSchema,
@@ -81,10 +82,16 @@ const transitionSchema = z.object({
   y: z.number().optional(),
 });
 
+const enumValuesSchema = z
+  .array(z.object({ ...currentEnumValueSchema.shape, id: z.string() }))
+  .optional();
+
 const colorElementSchema = z.object({
   ...currentColorElementSchema.shape,
   id: z.string(),
   name: z.string(),
+  values: enumValuesSchema,
+  enumTypeId: z.string().optional(),
 });
 
 const colorSchema = z.object({
@@ -93,7 +100,9 @@ const colorSchema = z.object({
   name: z.string(),
   iconSlug: z.string().optional(),
   displayColor: z.string().optional(),
-  elements: z.array(colorElementSchema),
+  // A file leaves the key out on an enum type, which has no elements.
+  elements: z.array(colorElementSchema).optional().default([]),
+  values: enumValuesSchema,
 });
 
 const differentialEquationSchema = z.object({

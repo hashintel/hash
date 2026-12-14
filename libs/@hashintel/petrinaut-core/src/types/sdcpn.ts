@@ -23,12 +23,47 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-export type ColorElementType =
+/** The element types whose values need nothing but the type's name to be read. */
+export type ScalarElementType =
   | "real"
   | "integer"
   | "boolean"
   | "uuid"
   | "string";
+
+export type ColorElementType = ScalarElementType | "enum";
+
+/**
+ * One value of an enum. Code and stored token values call it by `name`;
+ * `title` is free text for readers. Its position in the list is its ordinal,
+ * which is what a frame buffer stores.
+ */
+export type EnumValue = {
+  id: ID;
+  /** What code writes, as the string `"<name>"`, in snake_case and unique in its enum. */
+  name: string;
+  title?: string;
+};
+
+/**
+ * One typed attribute of a coloured token.
+ *
+ * An `enum` attribute takes one of a fixed list of values. It says which in
+ * one of two ways, never both: `values` lists them on the attribute itself,
+ * and `enumTypeId` names an enum type of the same net (a `Color` with
+ * `values`), which several attributes can share. `inlineEnumTypes` replaces
+ * the second form with the first, so code that computes reads `values` alone.
+ */
+export type ColorElement = {
+  id: ID;
+  /** What code reads the attribute by, in snake_case and unique in its type. */
+  name: string;
+  type: ColorElementType;
+  /** For an `enum` attribute that lists its own values: those values, in order. */
+  values?: EnumValue[];
+  /** For an `enum` attribute that takes the values of an enum type: that type's id. */
+  enumTypeId?: ID;
+};
 
 /**
  * Runtime value of one token attribute. `uuid` elements are represented as a
@@ -36,7 +71,9 @@ export type ColorElementType =
  * JSON) they are stored as canonical lowercase 36-character strings.
  * `string` elements are plain JS strings everywhere; frame buffers store
  * them as 64-bit references into a per-run string pool (see
- * `tokens/string-pool.ts`).
+ * `tokens/string-pool.ts`). `enum` elements are the name of their value, a
+ * JS string, everywhere but in a frame buffer, which stores the value's
+ * ordinal in one byte.
  */
 export type TokenAttributeValue = number | boolean | bigint | string;
 
@@ -179,12 +216,13 @@ export type Color = {
   description?: string;
   iconSlug: string; // e.g., "circle", "square"
   displayColor: string; // e.g., "#FF0000"
-  elements: {
-    id: ID;
-    /** What code reads the attribute by, in snake_case and unique in its type. */
-    name: string;
-    type: ColorElementType;
-  }[];
+  elements: ColorElement[];
+  /**
+   * Present on an enum type: the values an attribute of this type can take,
+   * in order. An enum type has no `elements` and colours no place; attributes
+   * name it through `enumTypeId`.
+   */
+  values?: EnumValue[];
 };
 
 export type Parameter = {

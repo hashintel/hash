@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { colorElementSchema } from "../schemas/entity-schemas";
 import { computeTokenSlotLayout } from "./token-layout";
 import { coerceTokenAttributeValue } from "./token-values";
-import { COLOR_ELEMENT_TYPES, TYPE_POLICIES } from "./type-policies";
+import {
+  COLOR_ELEMENT_TYPES,
+  SCALAR_ELEMENT_TYPES,
+  TYPE_POLICIES,
+  typePolicyOf,
+} from "./type-policies";
 
 import type { Color, ColorElementType } from "../types/sdcpn";
 import type { PhysicalKind } from "./type-policies";
@@ -14,6 +19,14 @@ const element = (type: ColorElementType): ColorElement => ({
   id: `${type}_element`,
   name: `${type}_element`,
   type,
+  ...(type === "enum"
+    ? {
+        values: [
+          { id: "first", name: "first" },
+          { id: "second", name: "second" },
+        ],
+      }
+    : {}),
 });
 
 /** Byte width and alignment of each physical kind in the packed layout. */
@@ -34,9 +47,12 @@ const PHYSICAL_WIDTHS: Record<
  * every touchpoint is defined.
  */
 describe("TYPE_POLICIES", () => {
-  it("covers exactly the canonical ColorElementType list", () => {
+  it("covers exactly the scalar types, and the canonical list adds enum", () => {
     expect(Object.keys(TYPE_POLICIES).sort()).toEqual(
-      [...COLOR_ELEMENT_TYPES].sort(),
+      [...SCALAR_ELEMENT_TYPES].sort(),
+    );
+    expect([...COLOR_ELEMENT_TYPES].sort()).toEqual(
+      [...SCALAR_ELEMENT_TYPES, "enum"].sort(),
     );
   });
 
@@ -47,7 +63,7 @@ describe("TYPE_POLICIES", () => {
   });
 
   describe.each(COLOR_ELEMENT_TYPES)("%s", (type) => {
-    const policy = TYPE_POLICIES[type];
+    const policy = typePolicyOf(element(type));
 
     it("has every field populated", () => {
       expect(Object.keys(PHYSICAL_WIDTHS)).toContain(policy.physicalKind);
@@ -104,5 +120,41 @@ describe("TYPE_POLICIES", () => {
       // The parsed empty-input value must itself coerce cleanly.
       expect(policy.coerce(parsed, "conformance")).toBe(parsed);
     });
+  });
+});
+
+describe("enum policies", () => {
+  const status = element("enum");
+  const policy = typePolicyOf(status);
+
+  it("defaults to the first value and stores each value as its ordinal", () => {
+    expect(policy.defaultValue).toBe("first");
+    expect(policy.encodeNumberSlot?.("second")).toBe(1);
+    expect(policy.decodeNumberSlot?.(1)).toBe("second");
+    // An ordinal past the last value reads as the default.
+    expect(policy.decodeNumberSlot?.(7)).toBe("first");
+  });
+
+  it("types the attribute as the union of its value names", () => {
+    expect(policy.tsInputType).toBe('"first" | "second"');
+    expect(policy.defaultValueSource).toBe('"first"');
+  });
+
+  it("refuses a value the enum does not have", () => {
+    expect(() => coerceTokenAttributeValue(status, "third", "status")).toThrow(
+      'status must be one of "first", "second".',
+    );
+    expect(() => coerceTokenAttributeValue(status, 1, "status")).toThrow();
+  });
+
+  it("gives the attributes of one enum the same policy", () => {
+    expect(typePolicyOf({ type: "enum", values: status.values })).toBe(policy);
+  });
+
+  it("has no valid value before its enum type is resolved", () => {
+    const unresolved = { id: "e", name: "e", type: "enum" as const };
+    expect(() =>
+      coerceTokenAttributeValue(unresolved, "first", "status"),
+    ).toThrow("status is an enum without values.");
   });
 });

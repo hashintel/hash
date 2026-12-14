@@ -72,6 +72,9 @@ export type WgslValue =
 export const wgslStringBailReason =
   "string values need a 64-bit string-pool id, and WGSL integers are 32-bit";
 
+/** Why an `enum` value has no WGSL form yet: the shader would read and write its ordinal, which nothing emits. */
+export const wgslEnumBailReason = "enum values are not compiled to WGSL";
+
 /** Why a `uuid` value has no WGSL form; the probe's placeholder token reader gives the same reason. */
 export const wgslUuidBailReason =
   "uuid values are 128-bit, which WGSL cannot represent";

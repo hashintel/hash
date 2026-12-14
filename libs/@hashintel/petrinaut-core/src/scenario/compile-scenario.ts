@@ -9,6 +9,7 @@
  * result is the input a run starts from; no runtime under `simulation/`
  * imports this folder.
  */
+import { inlineEnumTypesOf } from "../document/enum-types";
 import { parseParameterValue } from "../document/parameter-values";
 import {
   buildScenarioCodeContext,
@@ -184,7 +185,7 @@ export const prepareScenarioCompiler = (
     "real",
   );
   const paramById = new Map(netParameters.map((p) => [p.id, p]));
-  const typeById = new Map(types.map((t) => [t.id, t]));
+  const typeById = new Map(inlineEnumTypesOf(types).map((t) => [t.id, t]));
 
   // Empty expressions keep the default and unknown parameter ids are ignored.
   const preparedOverrides: {

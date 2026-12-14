@@ -1,14 +1,12 @@
 import { createUserKeyedRecord, getOwn } from "../validation/record-keys";
-import { TYPE_POLICIES } from "./type-policies";
+import {
+  typePolicyOf,
+  type ElementTypeSpec,
+  type StoredTokenAttributeValue,
+} from "./type-policies";
 import { formatUuid } from "./uuid";
 
-import type {
-  Color,
-  ColorElementType,
-  TokenAttributeValue,
-  TokenRecord,
-} from "../types/sdcpn";
-import type { StoredTokenAttributeValue } from "./type-policies";
+import type { Color, TokenAttributeValue, TokenRecord } from "../types/sdcpn";
 
 type ColorElement = Color["elements"][number];
 
@@ -27,10 +25,11 @@ export function describeTokenValuesForError(values: unknown): string {
   );
 }
 
+/** The value an attribute takes when none is given: for an enum, its first value. */
 export function defaultTokenAttributeValue(
-  type: ColorElementType,
+  element: ElementTypeSpec,
 ): TokenAttributeValue {
-  return TYPE_POLICIES[type].defaultValue;
+  return typePolicyOf(element).defaultValue;
 }
 
 export function coerceTokenAttributeValue(
@@ -38,7 +37,7 @@ export function coerceTokenAttributeValue(
   value: unknown,
   context: string,
 ): TokenAttributeValue {
-  const policy = TYPE_POLICIES[element.type];
+  const policy = typePolicyOf(element);
   // Nullish values resolve to the type's default before coercion (e.g.
   // undefined/null → "" for string elements).
   return policy.coerce(value ?? policy.defaultValue, context);
@@ -56,7 +55,7 @@ export function coerceToStoredTokenAttributeValue(
   value: unknown,
   context: string,
 ): StoredTokenAttributeValue {
-  const policy = TYPE_POLICIES[element.type];
+  const policy = typePolicyOf(element);
   let coerced: TokenAttributeValue;
   try {
     coerced = coerceTokenAttributeValue(element, value, context);
@@ -99,7 +98,7 @@ export function decodeTokenAttributeValue(
   element: ColorElement,
   encodedValue: number,
 ): TokenAttributeValue {
-  const decodeNumberSlot = TYPE_POLICIES[element.type].decodeNumberSlot;
+  const decodeNumberSlot = typePolicyOf(element).decodeNumberSlot;
   if (!decodeNumberSlot) {
     throw new Error(
       `decodeTokenAttributeValue received ${element.type} element "${element.name}"; ${element.type} fields are decoded in token-layout.ts`,
@@ -110,8 +109,8 @@ export function decodeTokenAttributeValue(
 
 /**
  * Encodes a token attribute value into its frame buffer slot representation
- * (booleans are stored as 0/1, integers are rounded, uuids stay bigints for
- * the two-lane writer in `token-layout.ts`).
+ * (booleans are stored as 0/1, integers are rounded, enum values as their
+ * ordinal, uuids stay bigints for the two-lane writer in `token-layout.ts`).
  *
  * `string` elements are not encodable without a `StringPool` and throw here —
  * callers with string fields intern first (`encodeTokenToBytes`).
@@ -127,6 +126,10 @@ export function encodeTokenAttributeValue(
     );
   }
   const coerced = coerceTokenAttributeValue(element, value, context);
+  const encodeNumberSlot = typePolicyOf(element).encodeNumberSlot;
+  if (encodeNumberSlot) {
+    return encodeNumberSlot(coerced);
+  }
   return typeof coerced === "boolean"
     ? coerced
       ? 1

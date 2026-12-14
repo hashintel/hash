@@ -1,4 +1,5 @@
 import { flattenComponentInstancesForSimulation } from "../../composition/flatten-component-instances";
+import { inlineEnumTypes } from "../../document/enum-types";
 import {
   deriveDefaultParameterValues,
   mergeParameterValues,
@@ -134,7 +135,9 @@ export function createEventSimulation(
   const trace = createReadableStore<EventTraceSummary>(EMPTY_SUMMARY);
   const events = createEventStream<EventSimulationEvent>();
   const extensions = config.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
-  const sanitizedSdcpn = sanitizeSDCPNForExtensions(config.sdcpn, extensions);
+  const sanitizedSdcpn = inlineEnumTypes(
+    sanitizeSDCPNForExtensions(config.sdcpn, extensions),
+  );
 
   // The store's frame layout has to match the worker's, which flattens
   // component instances before building the run.

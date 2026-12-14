@@ -1,5 +1,5 @@
 import { coerceTokenRecord } from "../../tokens/token-values";
-import { TYPE_POLICIES } from "../../tokens/type-policies";
+import { typePolicyOf } from "../../tokens/type-policies";
 import { createUserKeyedRecord } from "../../validation/record-keys";
 import {
   describeValue,
@@ -43,7 +43,7 @@ const compileTokenRecord = (
   );
   const token = createUserKeyedRecord<InitialTokenAttributeValue>();
   for (const element of elements) {
-    token[element.name] = TYPE_POLICIES[element.type].encodeAtRest(
+    token[element.name] = typePolicyOf(element).encodeAtRest(
       coerced[element.name]!,
     );
   }

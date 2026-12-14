@@ -351,11 +351,36 @@ const convertNet = (
       (arcs) => mapRecords(arcs, convertArc),
     ),
   );
+  // The values of an enum, on an enum type or on an attribute. A file can
+  // write a value that has nothing but a name as that name.
+  const convertEnumValues = (holder: Raw, owner: string): Raw =>
+    mapKey(holder, "values", (values) =>
+      Array.isArray(values)
+        ? values.map((given: unknown) => {
+            const value = typeof given === "string" ? { name: given } : given;
+            if (!isRecord(value)) {
+              return value;
+            }
+            const enumValue = entity(
+              value,
+              keyFor(value, `value:${scope}/${owner}/${nameOf(value)}`),
+            );
+            return Object.keys(enumValue).length === 1 &&
+              typeof enumValue.name === "string"
+              ? enumValue.name
+              : enumValue;
+          })
+        : values,
+    );
+
   convert("types", "type", (type) =>
-    mapKey(type, "elements", (elements) =>
+    mapKey(convertEnumValues(type, nameOf(type)), "elements", (elements) =>
       mapRecords(elements, (element) =>
         entity(
-          element,
+          convertEnumValues(
+            reference(element, "enumTypeId", "enumType", own.keys),
+            `${nameOf(type)}/${nameOf(element)}`,
+          ),
           keyFor(
             element,
             `attribute:${scope}/${nameOf(type)}/${nameOf(element)}`,

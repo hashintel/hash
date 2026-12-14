@@ -9,6 +9,7 @@
  * The emitter imports no TypeScript compiler, so this runs on the main
  * thread; the authoring side type-checked the body already.
  */
+import { inlineEnumTypes } from "../document/enum-types";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   type PetrinautExtensionSettings,
@@ -66,7 +67,9 @@ export const compileStateConstraintIndicator = (
   sdcpn: SDCPN,
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
 ): HirMetricArtifact | null => {
-  const sanitized = sanitizeSDCPNForExtensions(sdcpn, extensions);
+  const sanitized = inlineEnumTypes(
+    sanitizeSDCPNForExtensions(sdcpn, extensions),
+  );
   const context = buildMetricContext(sanitized, extensions, "boolean");
   const indicator = wrapHirAsIndicator(constraint.hir);
   const program = emitBufferMetricJs(indicator, context);

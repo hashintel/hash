@@ -29,6 +29,7 @@ import { resolveComponent } from "../composition/interfaces";
  * order, which matches the engine's `CompiledTransition.inputPlaces`.
  */
 import { getArcEndpoint } from "../document/arc-endpoints";
+import { inlineEnumTypesOf } from "../document/enum-types";
 import {
   createArcPlaceResolver,
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -67,7 +68,23 @@ export type HirParameterInfo = {
 export type HirTokenElementInfo = {
   name: string;
   type: ColorElementType;
+  /** For an `enum` attribute: its values, in ordinal order. */
+  values?: Color["elements"][number]["values"];
 };
+
+/**
+ * What code sees of a colour's attributes. An enum attribute that names an
+ * enum type has no values here: `inlineEnumTypes` runs before a context is
+ * built.
+ */
+const toElementInfos = (
+  elements: Color["elements"] | undefined,
+): HirTokenElementInfo[] =>
+  (elements ?? []).map((element) => ({
+    name: element.name,
+    type: element.type,
+    ...(element.values ? { values: element.values } : {}),
+  }));
 
 /** A place, as seen from a transition through its arcs (merged by name). */
 export type HirPlaceBinding = {
@@ -318,10 +335,7 @@ function collectArcs(
     }
 
     const name = getArcPlaceDisplayName(arc, sdcpn, net);
-    const elements = color.elements.map((element) => ({
-      name: element.name,
-      type: element.type,
-    }));
+    const elements = toElementInfos(color.elements);
 
     // Last arc with a given name wins, matching the runtime's object-key
     // overwrite when building `input`.
@@ -375,10 +389,14 @@ function collectColors(
   sdcpn: SDCPN,
   extensions: PetrinautExtensionSettings,
 ): Map<string, Color> {
+  // A context is also built from a document the editor holds, where enum
+  // types have not been inlined yet.
   const allColors = extensions.colors
     ? [
-        ...sdcpn.types,
-        ...(sdcpn.components ?? []).flatMap((component) => component.types),
+        ...inlineEnumTypesOf(sdcpn.types),
+        ...(sdcpn.components ?? []).flatMap((component) =>
+          inlineEnumTypesOf(component.types),
+        ),
       ]
     : [];
   return new Map(allColors.map((color) => [color.id, color]));
@@ -405,10 +423,7 @@ export function buildDynamicsContext(
   return {
     surface: "dynamics",
     parameters: toParameterInfos(extensions.parameters ? net.parameters : []),
-    elements: color.elements.map((element) => ({
-      name: element.name,
-      type: element.type,
-    })),
+    elements: toElementInfos(color.elements),
     arity: equation.arity,
   };
 }
@@ -429,12 +444,7 @@ export function buildVisualizerContext(
   return {
     surface: "visualizer",
     parameters: toParameterInfos(extensions.parameters ? net.parameters : []),
-    elements: color
-      ? color.elements.map((element) => ({
-          name: element.name,
-          type: element.type,
-        }))
-      : null,
+    elements: color ? toElementInfos(color.elements) : null,
   };
 }
 
@@ -495,10 +505,7 @@ export function buildMetricContext(
     const color = place.colorId ? colorById.get(place.colorId) : undefined;
     placesByName.set(place.name, {
       name: place.name,
-      elements: (color?.elements ?? []).map((element) => ({
-        name: element.name,
-        type: element.type,
-      })),
+      elements: toElementInfos(color?.elements),
     });
   }
   return {
@@ -549,17 +556,16 @@ export function buildScenarioCodeContext(
   places: readonly Place[],
   types: readonly Color[],
 ): HirScenarioCodeContext {
-  const colorById = new Map(types.map((color) => [color.id, color]));
+  const colorById = new Map(
+    inlineEnumTypesOf([...types]).map((color) => [color.id, color]),
+  );
   const placesByName = new Map<string, HirScenarioPlaceInfo>();
   for (const place of places) {
     const color = place.colorId ? colorById.get(place.colorId) : undefined;
     placesByName.set(place.name, {
       name: place.name,
       colored: color !== undefined,
-      elements: (color?.elements ?? []).map((element) => ({
-        name: element.name,
-        type: element.type,
-      })),
+      elements: toElementInfos(color?.elements),
     });
   }
   return {

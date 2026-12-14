@@ -1,3 +1,7 @@
+import {
+  computeTokenSlotLayout,
+  type TokenSlotLayout,
+} from "../tokens/token-layout";
 /**
  * Buffer-ABI JavaScript emission for lambdas, transition kernels and
  * metrics.
@@ -21,10 +25,7 @@
  * Only emit from functions whose typecheck produced no errors: the emitter
  * relies on attribute/place validity established by `typecheckHir`.
  */
-import {
-  computeTokenSlotLayout,
-  type TokenSlotLayout,
-} from "../tokens/token-layout";
+import { enumValueNamesOf } from "../tokens/type-policies";
 import { foldHir } from "./analyze";
 import { walkHir } from "./hir";
 
@@ -135,6 +136,63 @@ function isMixedOutputValue(
   return (
     value.kind === "scalar" || value.kind === "dist" || value.kind === "mixed"
   );
+}
+
+/** Token attributes in the shape the layout takes, which only reads their type. */
+const toLayoutElements = (elements: readonly HirTokenElementInfo[]) =>
+  elements.map((element, index) => ({ id: String(index), ...element }));
+
+/**
+ * An expression for the name of the enum value whose ordinal `ordinalCode`
+ * reads: a chain of comparisons against constants, which allocates nothing.
+ * An ordinal past the last value reads as the first, as the decoder does.
+ */
+function enumNameOfOrdinalCode(
+  names: readonly string[],
+  ordinalCode: string,
+): string {
+  const fallback = JSON.stringify(names[0] ?? "");
+  const chain = names
+    .slice(1)
+    .map(
+      (name, index) =>
+        `${ordinalCode} === ${index + 1} ? ${JSON.stringify(name)} : `,
+    )
+    .join("");
+  return `(${chain}${fallback})`;
+}
+
+/**
+ * An expression for the ordinal of the enum value `valueCode` names. A
+ * string literal resolves here, to a constant; anything else is compared at
+ * run time, and a string that names no value of the enum throws.
+ */
+function enumOrdinalOfNameCode(
+  attribute: string,
+  names: readonly string[],
+  valueCode: string,
+): string {
+  const failure = `(() => { throw new TypeError(${JSON.stringify(
+    `\`${attribute}\` must be one of ${names
+      .map((name) => JSON.stringify(name))
+      .join(", ")}`,
+  )}); })()`;
+  let literal: unknown;
+  try {
+    literal = JSON.parse(valueCode);
+  } catch {
+    literal = undefined;
+  }
+  if (typeof literal === "string") {
+    const ordinal = names.indexOf(literal);
+    return ordinal === -1 ? failure : String(ordinal);
+  }
+  const chain = names
+    .map(
+      (name, ordinal) => `__name === ${JSON.stringify(name)} ? ${ordinal} : `,
+    )
+    .join("");
+  return `((__name) => ${chain}${failure})(${valueCode})`;
 }
 
 function quoteKey(key: string): string {
@@ -256,13 +314,7 @@ class BufferEmitter {
   private readonly layoutBySlot = new Map<HirArcSlot, TokenSlotLayout>();
 
   private layoutOf(elements: readonly HirTokenElementInfo[]): TokenSlotLayout {
-    return computeTokenSlotLayout(
-      elements.map((element, index) => ({
-        id: String(index),
-        name: element.name,
-        type: element.type,
-      })),
-    );
+    return computeTokenSlotLayout(toLayoutElements(elements));
   }
 
   private slotLayout(slot: HirArcSlot): TokenSlotLayout {
@@ -342,7 +394,16 @@ class BufferEmitter {
         };
       }
       case "u8":
-        return { kind: "scalar", code: `(u8[${base}] !== 0)` };
+        return {
+          kind: "scalar",
+          code:
+            layoutField.element.type === "enum"
+              ? enumNameOfOrdinalCode(
+                  enumValueNamesOf(layoutField.element),
+                  `u8[${base}]`,
+                )
+              : `(u8[${base}] !== 0)`,
+        };
       case "u64":
         return {
           kind: "scalar",
@@ -922,13 +983,7 @@ export function emitBufferKernelJs(
     let byteBase = 0;
 
     for (const slot of context.outputSlots) {
-      const layout = computeTokenSlotLayout(
-        slot.elements.map((element, index) => ({
-          id: String(index),
-          name: element.name,
-          type: element.type,
-        })),
-      );
+      const layout = computeTokenSlotLayout(toLayoutElements(slot.elements));
       const entry = result.fields.get(slot.name);
       if (!entry) {
         return null;
@@ -1025,6 +1080,15 @@ export function emitBufferKernelJs(
               break;
             case "boolean":
               writes.push(`outU8[${at}] = (${value.code}) ? 1 : 0;`);
+              break;
+            case "enum":
+              writes.push(
+                `outU8[${at}] = ${enumOrdinalOfNameCode(
+                  element.name,
+                  enumValueNamesOf(element),
+                  value.code,
+                )};`,
+              );
               break;
             case "string":
               writes.push(
@@ -1168,13 +1232,7 @@ export function emitBufferDynamicsJs(
   if (!tokensParam || !Number.isInteger(arity) || arity < 1) {
     return null;
   }
-  const layout = computeTokenSlotLayout(
-    elements.map((element, index) => ({
-      id: String(index),
-      name: element.name,
-      type: element.type,
-    })),
-  );
+  const layout = computeTokenSlotLayout(toLayoutElements(elements));
   const realFields = layout.fields.filter(
     (field) => field.element.type === "real",
   );

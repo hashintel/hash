@@ -1,3 +1,4 @@
+import { inlineEnumTypes } from "../../document/enum-types";
 import {
   createTransitionLogicAvailabilityReader,
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -222,7 +223,9 @@ export function checkSDCPN(
     }
   }
 
-  const sanitized = sanitizeSDCPNForExtensions(sdcpn, extensions);
+  const sanitized = inlineEnumTypes(
+    sanitizeSDCPNForExtensions(sdcpn, extensions),
+  );
   const metricContext = buildMetricContext(sanitized, extensions);
   const metricShapes: Record<string, MetricShape> = {};
   for (const metric of sanitized.metrics ?? []) {

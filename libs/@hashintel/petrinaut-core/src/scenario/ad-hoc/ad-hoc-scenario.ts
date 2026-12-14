@@ -43,6 +43,7 @@
  * values don't use `i`/`count` are legal there.
  */
 
+import { enumValuesOf } from "../../document/enum-types";
 import {
   scenarioParameterIdFromName,
   toPetrinautId,
@@ -69,7 +70,9 @@ import type {
   AdHocValue,
   AdHocVariable,
   Color,
+  ColorElement,
   ColorElementType,
+  EnumValue,
   Parameter,
   Place,
   Scenario,
@@ -766,16 +769,19 @@ function inlinePlaceVariables(
  * The neutral expression an empty slot synthesizes as, per element type: an
  * empty cell means "the zero value", never a compile error. UUIDs get the
  * nil UUID — `Uuid.generate()` is kernel-only, and nil is the engine's uuid
- * default too.
+ * default too. An enum gets its first value, which is the engine's default.
  */
 export const adHocNeutralExpression = (
   type: ColorElementType | "ratio",
+  values: readonly Pick<EnumValue, "name">[] = [],
 ): string => {
   switch (type) {
     case "boolean":
       return "false";
     case "string":
       return '""';
+    case "enum":
+      return JSON.stringify(values[0]?.name ?? "");
     case "uuid":
       return '"00000000-0000-0000-0000-000000000000"';
     default:
@@ -828,13 +834,17 @@ function withNeutralAdHocExpressions(
             ? context.types.find((type) => type.id === place.colorId)
             : undefined;
           const elements = colour?.elements ?? [];
+          const neutralOf = (element: ColorElement | undefined): string =>
+            element === undefined
+              ? adHocNeutralExpression("real")
+              : adHocNeutralExpression(
+                  element.type,
+                  enumValuesOf(element, context.types),
+                );
           const cellNeutral = (column: number): string =>
-            adHocNeutralExpression(elements[column]?.type ?? "real");
+            neutralOf(elements[column]);
           const columnNeutral = (field: string): string =>
-            adHocNeutralExpression(
-              elements.find((element) => element.name === field)?.type ??
-                "real",
-            );
+            neutralOf(elements.find((element) => element.name === field));
           return [
             placeId,
             {
@@ -1956,7 +1966,12 @@ function generateInitialStateCode(
           ? source(shared, adHocParameterName.column(placeKey, name))
           : cell
             ? source(cell, adHocParameterName.cell(placeKey, rowIndex, name))
-            : adHocNeutralExpression(element ? element.type : "real");
+            : element
+              ? adHocNeutralExpression(
+                  element.type,
+                  enumValuesOf(element, context.types),
+                )
+              : adHocNeutralExpression("real");
         return `${JSON.stringify(name)}: ${cellSource}`;
       });
       return `{ ${fields.join(", ")} }`;

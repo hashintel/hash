@@ -10,6 +10,7 @@
  * discrete attribute, ...) and on runtime compilation paths where no
  * TypeScript checker runs.
  */
+import { enumValueNamesOf } from "../tokens/type-policies";
 import {
   formatHirType,
   HIR_TYPE_BOOL,
@@ -88,9 +89,11 @@ const INT_MATH_FNS = new Set<HirMathFn>([
 
 /** The HIR type of a token attribute or parameter of the given colour type. */
 export function hirTypeOfAttribute(
-  attribute: Pick<HirTokenElementInfo, "type">,
+  attribute: Pick<HirTokenElementInfo, "type" | "values">,
 ): HirType {
   switch (attribute.type) {
+    case "enum":
+      return { kind: "string", values: enumValueNamesOf(attribute) };
     case "real":
       return HIR_TYPE_REAL;
     case "integer":
@@ -200,6 +203,15 @@ function joinTypes(left: HirType, right: HirType): HirType {
     return left;
   }
   if (left.kind === right.kind) {
+    if (left.kind === "string" && right.kind === "string") {
+      // One of the values of either side, or any string once a side is one.
+      return left.values && right.values
+        ? {
+            kind: "string",
+            values: [...new Set([...left.values, ...right.values])],
+          }
+        : HIR_TYPE_STRING;
+    }
     if (left.kind === "array" && right.kind === "array") {
       return {
         kind: "array",
@@ -352,7 +364,7 @@ class Typechecker {
       case "boolLit":
         return HIR_TYPE_BOOL;
       case "stringLit":
-        return HIR_TYPE_STRING;
+        return { kind: "string", values: [expr.value] };
       case "stringCall": {
         const targetType = this.infer(expr.target, env);
         const argumentType = this.infer(expr.argument, env);
@@ -623,6 +635,7 @@ class Typechecker {
                 }`,
               );
             }
+            this.checkEnumEquality(expr, leftType, rightType);
             return HIR_TYPE_BOOL;
           case "<":
           case "<=":
@@ -970,6 +983,39 @@ class Typechecker {
     return left.kind !== right.kind;
   }
 
+  /**
+   * Reports `==` and `!=` between strings that are each one of a known set
+   * of values when the two sets share none: a value the enum does not have,
+   * which a typo produces.
+   */
+  private checkEnumEquality(
+    expr: Extract<HirExpr, { kind: "binary" }>,
+    leftType: HirType,
+    rightType: HirType,
+  ): void {
+    if (
+      leftType.kind !== "string" ||
+      rightType.kind !== "string" ||
+      !leftType.values ||
+      !rightType.values
+    ) {
+      return;
+    }
+    const rightValues = new Set(rightType.values);
+    if (leftType.values.some((value) => rightValues.has(value))) {
+      return;
+    }
+    this.report(
+      expr.span,
+      "hir:unknown-enum-value",
+      `\`${expr.op}\` compares ${formatHirType(leftType)} with ${formatHirType(
+        rightType,
+      )}, which it is never equal to — the result is always ${
+        expr.op === "==" ? "false" : "true"
+      }.`,
+    );
+  }
+
   private expectNumeric(
     expr: Extract<HirExpr, { kind: "binary" }>,
     leftType: HirType,
@@ -1312,6 +1358,25 @@ class Typechecker {
               keySpan,
               "hir:type-mismatch",
               `\`${tokenField.name}\` is a uuid attribute — provide a uuid (\`Uuid.generate()\`, \`Uuid.from(...)\`, an input token's uuid), a UUID string, or omit it to auto-generate.`,
+            );
+          }
+          continue;
+        }
+        if (element.type === "enum") {
+          const names = enumValueNamesOf(element);
+          const given =
+            tokenField.type.kind === "string" ? tokenField.type.values : null;
+          if (
+            tokenField.type.kind !== "unknown" &&
+            !given?.every((value) => names.includes(value))
+          ) {
+            this.report(
+              keySpan,
+              "hir:unknown-enum-value",
+              `\`${tokenField.name}\` is one of ${formatHirType({
+                kind: "string",
+                values: names,
+              })} but received ${formatHirType(tokenField.type)}.`,
             );
           }
           continue;

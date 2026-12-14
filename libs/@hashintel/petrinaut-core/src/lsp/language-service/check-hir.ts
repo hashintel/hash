@@ -107,6 +107,7 @@ export const HIR_DIAGNOSTIC_CODES: Record<string, number> = {
   "hir:count-only-input": 99093,
   "hir:deprecated-length": 99094,
   "hir:dynamics-arity": 99095,
+  "hir:unknown-enum-value": 99096,
 };
 
 /** Codes for syntax that still works but has a standard replacement: shown

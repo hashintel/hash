@@ -186,10 +186,24 @@ export {
 } from "./tokens/token-values";
 export {
   COLOR_ELEMENT_TYPES,
+  enumValueNamesOf,
+  MAX_ENUM_VALUES,
+  SCALAR_ELEMENT_TYPES,
   TYPE_POLICIES,
+  typePolicyOf,
+  type ElementTypeSpec,
   type StoredTokenAttributeValue,
   type TypePolicy,
 } from "./tokens/type-policies";
+export {
+  elementsOfEnumType,
+  enumTypesOf,
+  enumValuesOf,
+  inlineEnumTypes,
+  inlineEnumTypesOf,
+  isEnumType,
+  tokenTypesOf,
+} from "./document/enum-types";
 export {
   computeTokenSlotLayout,
   createTokenRegionViews,

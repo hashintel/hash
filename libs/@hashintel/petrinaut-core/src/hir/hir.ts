@@ -92,8 +92,12 @@ export type HirType =
     }
   /** A 128-bit identifier attribute (surfaced to user code as `bigint`). */
   | { kind: "uuid" }
-  /** An interned string attribute. */
-  | { kind: "string" }
+  /**
+   * A string. With `values` it is one of those and nothing else: the type of
+   * an enum attribute, of a string literal (one value) and of a choice
+   * between such.
+   */
+  | { kind: "string"; values?: readonly string[] }
   /** A probability distribution over reals. */
   | { kind: "distribution" }
   /** `null` / `undefined` (visualizer surface): an index past the end, or a
@@ -567,7 +571,9 @@ export function formatHirType(type: HirType): string {
     case "uuid":
       return "uuid";
     case "string":
-      return "string";
+      return type.values
+        ? type.values.map((value) => JSON.stringify(value)).join(" | ")
+        : "string";
     case "distribution":
       return "Distribution";
     case "null":

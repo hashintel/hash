@@ -4,6 +4,7 @@ import {
 } from "../../composition/flatten-component-instances";
 import { sourceItemId } from "../../composition/scoped-id";
 import { getArcEndpointPlaceId } from "../../document/arc-endpoints";
+import { inlineEnumTypes } from "../../document/enum-types";
 import {
   deriveDefaultParameterValues,
   mergeParameterValues,
@@ -609,7 +610,9 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
     maxTime,
   } = input;
   const extensions = input.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
-  const sanitizedSdcpn = sanitizeSDCPNForExtensions(input.sdcpn, extensions);
+  const sanitizedSdcpn = inlineEnumTypes(
+    sanitizeSDCPNForExtensions(input.sdcpn, extensions),
+  );
 
   // Simulation trust boundary: ids, parameter names and colour
   // element names key records and reach compiled code from here on. The

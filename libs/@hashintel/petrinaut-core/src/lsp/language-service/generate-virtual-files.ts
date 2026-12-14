@@ -25,16 +25,16 @@ import {
   type AdHocValue,
 } from "../../scenario/ad-hoc/ad-hoc-scenario";
 import { SCENARIO_HELPER_TYPE_DECLARATIONS } from "../../scenario/helpers";
-import { TYPE_POLICIES } from "../../tokens/type-policies";
+import { TYPE_POLICIES, typePolicyOf } from "../../tokens/type-policies";
 import { applyFormWrapper } from "./create-language-service-host";
 import { getItemFilePath, VISUALIZER_JSX_PACKAGE } from "./file-paths";
 
 import type { ConstraintSpace } from "../../constraints/constraint";
 import type {
   Color,
-  ColorElementType,
   InputArc,
   OutputArc,
+  ScalarElementType,
   SDCPN,
   ScenarioParameter,
 } from "../../types/sdcpn";
@@ -54,8 +54,13 @@ function sanitizeColorId(colorId: string): string {
  * parameter type (not a `ColorElementType`), so it is handled here rather
  * than in the type-policy registry.
  */
-function toTsType(type: ColorElementType | "ratio"): string {
+function toTsType(type: ScalarElementType | "ratio"): string {
   return type === "ratio" ? "number" : TYPE_POLICIES[type].tsInputType;
+}
+
+/** The TypeScript type of a token attribute: for an enum, the union of its value names. */
+function toElementTsType(element: Color["elements"][number]): string {
+  return typePolicyOf(element).tsInputType;
 }
 
 /**
@@ -101,7 +106,7 @@ function toKernelOutputTokenType(
       if (element.type === "real" && stochasticityEnabled) {
         return `  ${element.name}: number | Distribution;`;
       }
-      const policy = TYPE_POLICIES[element.type];
+      const policy = typePolicyOf(element);
       return `  ${element.name}${policy.kernelOutputOptional ? "?" : ""}: ${
         policy.tsKernelOutputType
       };`;
@@ -248,7 +253,7 @@ function parametersDefsFile(
 /** A colour's token record as the `Color_<id>` type. */
 function colorDefsFile(color: Color): VirtualFile {
   const properties = color.elements
-    .map((el) => `  ${el.name}: ${toTsType(el.type)};`)
+    .map((el) => `  ${el.name}: ${toElementTsType(el)};`)
     .join("\n");
   return {
     content: `export type Color_${sanitizeColorId(color.id)} = {\n${properties}\n}`,
@@ -684,7 +689,7 @@ export function generateVisualizerVirtualFiles(
 function buildScenarioScopePrefix(
   scenarioEntries: ReadonlyArray<{
     name: string;
-    type: ColorElementType | "ratio";
+    type: ScalarElementType | "ratio";
   }>,
 ): string {
   const scenarioProps = scenarioEntries
@@ -1223,7 +1228,7 @@ export function generateAdHocSessionFiles(
       addValue(
         { kind: "column", placeId, column },
         shared,
-        toTsType(elements[column]!.type),
+        toElementTsType(elements[column]!),
         fullRowScope,
       );
     }
@@ -1245,7 +1250,7 @@ export function generateAdHocSessionFiles(
         addValue(
           { kind: "cell", placeId, row: rowIndex, column },
           cell,
-          toTsType(element.type),
+          toElementTsType(element),
           fullRowScope,
         );
       }
