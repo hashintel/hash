@@ -20,7 +20,7 @@ import type {
 
 /** One fusion, as flat place ids. */
 export type FusionGroup = {
-  /** The fusion's name, which the fused place takes. */
+  /** What messages call the fusion: its `fusionLabel`. */
   name: string;
   placeIds: ID[];
 };
@@ -130,7 +130,7 @@ const reconcile = (
 ): boolean => {
   const disagree = (on: string) =>
     new Error(
-      `Fusion \`${fusionName}\` joins places \`${fused.name}\` and \`${member.name}\` ${on}.`,
+      `The fusion of \`${fusionName}\` joins places \`${fused.name}\` and \`${member.name}\` ${on}.`,
     );
   const typeOf = (place: Place) =>
     place.colorId
@@ -203,12 +203,12 @@ const redirectArcs = <Arc extends InputArc | OutputArc>(
 /**
  * Applies the fusion groups to a flat net in place: merged places leave
  * `net.places`, arcs move to the fused place, and the fused place takes on
- * what its members declare and its fusion's name.
+ * what its members declare. It stays the place that leads its set, under
+ * that place's id and name: the anchor of the outermost fusion, else the
+ * first port of that fusion.
  *
- * `groups` lists a net's fusions after those of its instances: a place that
- * is fused inside its component and again in the net above goes by the name
- * of the outer fusion. `equationKeys` says which flat equations are copies
- * of one definition, which fused places may both run.
+ * `equationKeys` says which flat equations are copies of one definition,
+ * which fused places may both run.
  */
 export const applyFusions = (
   net: FlatNet,
@@ -228,24 +228,12 @@ export const applyFusions = (
       const member = placeById.get(id);
       if (!fused || !member) {
         throw new Error(
-          `Fusion \`${group.name}\` names a place that is not in the flattened net.`,
+          `The fusion of \`${group.name}\` names a place that is not in the flattened net.`,
         );
       }
       if (reconcile(net, fused, member, group.name, equationKeys)) {
         dynamicsDonors.set(fusedId, id);
       }
-    }
-  }
-  // A fusion names the fused place when that place is one of its own
-  // members, not a place fused in from the net above.
-  for (const { name, placeIds } of groups) {
-    const [first] = placeIds;
-    const fused =
-      first === undefined
-        ? undefined
-        : placeById.get(aliases.get(first) ?? first);
-    if (fused && placeIds.includes(fused.id)) {
-      fused.name = name;
     }
   }
   net.places = net.places.filter((place) => !aliases.has(place.id));
