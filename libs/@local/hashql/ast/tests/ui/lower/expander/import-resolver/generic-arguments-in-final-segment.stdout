@@ -1,29 +1,29 @@
-Expr#4294967040@13
+Expr#4294967040@12
   ExprKind (Call)
-    CallExpr#4294967040@13
-      Expr#4294967040@8
+    CallExpr#4294967040@12
+      Expr#4294967040@7
         ExprKind (Path)
-          Path#4294967040@8 (rooted: true)
-            PathSegment#4294967040@7 (name: core)
-            PathSegment#4294967040@7 (name: math)
-            PathSegment#4294967040@7 (name: add)
+          Path#4294967040@7 (rooted: true)
+            PathSegment#4294967040@6 (name: core)
+            PathSegment#4294967040@6 (name: math)
+            PathSegment#4294967040@6 (name: add)
               PathSegmentArgument (GenericArgument)
-                GenericArgument#4294967040@6
-                  Type#4294967040@5
+                GenericArgument#4294967040@5
+                  Type#4294967040@4
                     TypeKind (Path)
-                      Path#4294967040@5 (rooted: true)
-                        PathSegment#4294967040@4 (name: kernel)
-                        PathSegment#4294967040@4 (name: type)
-                        PathSegment#4294967040@4 (name: Number)
-      Argument#4294967040@10
-        Expr#4294967040@10
+                      Path#4294967040@4 (rooted: true)
+                        PathSegment#4294967040@3 (name: kernel)
+                        PathSegment#4294967040@3 (name: type)
+                        PathSegment#4294967040@3 (name: Number)
+      Argument#4294967040@9
+        Expr#4294967040@9
           ExprKind (Literal)
-            LiteralExpr#4294967040@9
+            LiteralExpr#4294967040@8
               Primitive (Integer)
                 Integer (2)
-      Argument#4294967040@12
-        Expr#4294967040@12
+      Argument#4294967040@11
+        Expr#4294967040@11
           ExprKind (Literal)
-            LiteralExpr#4294967040@11
+            LiteralExpr#4294967040@10
               Primitive (Integer)
                 Integer (3)

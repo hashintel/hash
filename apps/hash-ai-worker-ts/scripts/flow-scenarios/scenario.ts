@@ -9,8 +9,8 @@ import type {
 } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
 export type StepExpectation = {
-  /** The step's status. Defaults to `COMPLETED`. */
-  status?: `${FlowStepStatus}`;
+  /** The step's status, or `NOT RUN` for a step that must not run at all. Defaults to `COMPLETED`. */
+  status?: `${FlowStepStatus}` | "NOT RUN";
   /** Expected payload values (the `value`, not the `{ kind, value }` wrapper) by output name, compared exactly. */
   outputs?: Record<string, unknown>;
   /** Outputs the step must not produce, such as the branch an If didn't take. */

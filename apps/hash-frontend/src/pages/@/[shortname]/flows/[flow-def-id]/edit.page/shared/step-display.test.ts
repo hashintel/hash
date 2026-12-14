@@ -21,7 +21,11 @@ describe("getListedActionGroups", () => {
       ["People", ["Ask a person"]],
       ["Messages", ["Send email", "Draft email"]],
       ["Documents", ["Fetch file"]],
-      ["Entities", ["Find entities", "Create entity", "Update entity"]],
+      ["Research", ["Enrich company", "Enrich person"]],
+      [
+        "Entities",
+        ["Find entities", "Read entity", "Create entity", "Update entity"],
+      ],
       ["Lists", ["Filter list", "Find", "Order by", "Take first", "Aggregate"]],
       ["Flow control", ["If", "Classify", "For each"]],
     ]);
@@ -34,7 +38,7 @@ describe("getListedActionGroups", () => {
           .flatMap(({ actions }) => actions)
           .filter(isUpcomingAction),
       ),
-    ).toEqual(["Ask a person", "Send email"]);
+    ).toEqual(["Ask a person"]);
   });
 
   it("leaves For each out inside a for-each step, also from a search", () => {
@@ -55,6 +59,7 @@ describe("searchListedActions", () => {
 
   it("matches anywhere in a name", () => {
     expect(labelsOf(searchListedActions("entity"))).toEqual([
+      "Read entity",
       "Create entity",
       "Update entity",
     ]);

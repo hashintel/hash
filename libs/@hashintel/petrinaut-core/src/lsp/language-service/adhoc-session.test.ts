@@ -26,7 +26,7 @@ const SDCPN = createSDCPN({
     },
   ],
   places: [{ id: "pl1", name: "Space", colorId: "c1" }],
-  parameters: [{ id: "p1", variableName: "planet_radius", type: "real" }],
+  parameters: [{ id: "p1", name: "planet_radius", type: "real" }],
 });
 
 const SESSION_ID = "adhoc1";

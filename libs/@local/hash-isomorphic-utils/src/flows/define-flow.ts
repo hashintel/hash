@@ -19,6 +19,7 @@ import type { EntityUuid } from "@blockprotocol/type-system";
  */
 type ActionDefinitionShape = {
   readonly actionDefinitionId: string;
+  readonly typeParameters?: { readonly [name: string]: readonly PayloadKind[] };
   readonly inputs: readonly ({
     readonly name: string;
     readonly array: boolean;
@@ -37,6 +38,8 @@ type ActionDefinitionShape = {
     | { readonly payloadKind: PayloadKind }
     /** A derived kind (see `KindFrom`). */
     | { readonly kindFrom: string }
+    /** A type parameter's kind (see `TypeParameterKind`). */
+    | { readonly typeParameter: string }
   ))[];
 };
 
@@ -195,13 +198,34 @@ type NoUnknownInputs<Action extends ActionDefinitionShape, InputRefs> = {
 };
 
 /**
+ * The kind a step must give each of an action's type parameters: one of the kinds the parameter allows. Required
+ * exactly when the action has type parameters.
+ */
+type StepTypeArguments<
+  Action extends ActionDefinitionShape,
+  TypeArguments,
+> = Action["typeParameters"] extends infer TypeParameters extends {
+  readonly [name: string]: readonly PayloadKind[];
+}
+  ? {
+      typeArguments: TypeArguments & {
+        [Name in keyof TypeParameters]: TypeParameters[Name][number];
+      } & {
+        [Name in Exclude<keyof TypeArguments, keyof TypeParameters>]: never;
+      };
+    }
+  : { typeArguments?: never };
+
+/**
  * The refs `step()` returns for a step's outputs.
  *
- * An output with a derived kind gets the kind of the ref given to its kind source.
+ * An output with a derived kind gets the kind of the ref given to its kind source, and one whose kind is a type
+ * parameter the kind given to it in `TypeArguments`.
  */
 export type StepOutputs<
   Action extends ActionDefinitionShape,
   InputRefs = unknown,
+  TypeArguments = unknown,
 > = {
   [Output in Action["outputs"][number] as Output["name"]]: Output extends {
     readonly payloadKind: infer Kind extends PayloadKind;
@@ -215,16 +239,28 @@ export type StepOutputs<
           Output["array"],
           Output["required"]
         >
-      : never;
+      : Output extends { readonly typeParameter: infer Parameter }
+        ? Ref<
+            Parameter extends keyof TypeArguments
+              ? TypeArguments[Parameter] & PayloadKind
+              : never,
+            Output["array"],
+            Output["required"]
+          >
+        : never;
 };
 
 /**
  * The type of `step()`: adds an action step, and returns refs to its outputs.
  *
  * `InputRefs` is inferred from the refs given as inputs, so that a derived kind can be typed by the ref given to its
- * kind source.
+ * kind source, and `TypeArguments` from the kinds given to the action's type parameters.
  */
-export type AddStep = <Action extends ActionDefinitionShape, InputRefs>(
+export type AddStep = <
+  Action extends ActionDefinitionShape,
+  InputRefs,
+  TypeArguments extends Record<string, PayloadKind> = Record<never, never>,
+>(
   id: string,
   action: Action,
   options: {
@@ -233,9 +269,10 @@ export type AddStep = <Action extends ActionDefinitionShape, InputRefs>(
       StepInputs<Action> &
       DerivedKindInputs<Action, InputRefs> &
       NoUnknownInputs<Action, InputRefs>;
+    typeArguments?: TypeArguments;
     retryCount?: number;
-  },
-) => { outputs: StepOutputs<Action, InputRefs> };
+  } & StepTypeArguments<Action, TypeArguments>,
+) => { outputs: StepOutputs<Action, InputRefs, TypeArguments> };
 
 type AddForEach = <Kind extends PayloadKind, CollectedKind extends PayloadKind>(
   id: string,
@@ -438,7 +475,7 @@ export const defineFlow = <
     const step: AddStep = (
       stepId,
       action,
-      { description, inputs, retryCount },
+      { description, inputs, typeArguments, retryCount },
     ) => {
       steps.push({
         kind: "action",
@@ -458,6 +495,7 @@ export const defineFlow = <
             },
           ),
         ),
+        ...(typeArguments === undefined ? {} : { typeArguments }),
         ...(retryCount === undefined ? {} : { retryCount }),
       });
 
@@ -467,7 +505,7 @@ export const defineFlow = <
             name,
             createRef({ kind: "step-output", stepId, outputName: name }),
           ]),
-        ) as StepOutputs<typeof action>,
+        ) as StepOutputs<typeof action, unknown, never>,
       };
     };
 

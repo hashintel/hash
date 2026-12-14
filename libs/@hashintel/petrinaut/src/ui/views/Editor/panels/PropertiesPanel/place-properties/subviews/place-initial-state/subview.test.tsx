@@ -32,7 +32,7 @@ const color: Color = {
   name: "Item",
   iconSlug: "circle",
   displayColor: "#3366ff",
-  elements: [{ elementId: "value", name: "value", type: "real" }],
+  elements: [{ id: "value", name: "value", type: "real" }],
 };
 
 const Harness = ({ typed }: { typed: boolean }) => {

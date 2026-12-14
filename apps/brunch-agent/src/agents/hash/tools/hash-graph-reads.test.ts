@@ -82,8 +82,8 @@ const definition = {
     kernel: "y".repeat(1_500),
   })),
   parameters: [
-    { id: "p1", variableName: "lead_time", defaultValue: "5" },
-    { id: "p2", variableName: "risk", defaultValue: "0.1" },
+    { id: "p1", name: "lead_time", defaultValue: "5" },
+    { id: "p2", name: "risk", defaultValue: "0.1" },
   ],
   types: [],
 };
@@ -331,7 +331,7 @@ test("a part read by path that is too large is outlined one level down, each par
   expect(wholeLine).toContain("outlined one level down");
   expect(wholeLine).toContain("{places: <array of 40, ");
   expect(wholeLine).toContain(
-    `parameters: [{id: "p1", variableName: "lead_time", defaultValue: "5"}`,
+    `parameters: [{id: "p1", name: "lead_time", defaultValue: "5"}`,
   );
 });
 

@@ -6,7 +6,6 @@ import * as JExpr from "../JExpr/index.js";
 import * as Expression from "./Expression.js";
 import * as Operators from "./Operators.js";
 import * as Query from "./Query.js";
-import * as Structural from "./Structural.js";
 import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
@@ -40,7 +39,10 @@ describe("query_types", () => {
 
   test("vertex", () => {
     const graph = entities(
-      Expression.input("axis", Result.getOrThrow(Structural.type(BigInt))),
+      Expression.input(
+        "axis",
+        Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
+      ),
     );
     const piped = pipe(
       graph,
@@ -67,7 +69,7 @@ describe("query_types", () => {
   test("predicate_inputs", () => {
     const flag = Expression.input(
       "flag",
-      Result.getOrThrow(Structural.type(Boolean)),
+      Result.getOrThrow(TypeExpression.Structural.type(Boolean)),
       true,
     );
     const filtered = pipe(

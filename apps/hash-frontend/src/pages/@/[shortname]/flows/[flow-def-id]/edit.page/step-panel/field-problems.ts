@@ -29,17 +29,23 @@ export const getPathInSource = (problem: Problem) =>
 
 /**
  * Splits a step's problems into those about each of `inputNames`, shown next to its field, and the rest, which are
- * about the step as a whole or an input it doesn't show.
+ * about the step as a whole or an input it doesn't show. Those about the step's type arguments go with
+ * `typeArgumentsInputName`, the input whose field sets them, if there's one.
  */
 export const getFieldProblems = (
   problems: Problem[],
   inputNames: string[],
+  typeArgumentsInputName?: string,
 ): { byInputName: Map<string, Problem[]>; stepProblems: Problem[] } => {
   const byInputName = new Map<string, Problem[]>();
   const stepProblems: Problem[] = [];
 
   for (const problem of problems) {
-    const inputName = getInputPath(problem)?.inputName;
+    const inputName =
+      getInputPath(problem)?.inputName ??
+      (getPathInStep(problem)[0] === "typeArguments"
+        ? typeArgumentsInputName
+        : undefined);
 
     if (inputName === undefined || !inputNames.includes(inputName)) {
       stepProblems.push(problem);

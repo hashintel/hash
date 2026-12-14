@@ -10,7 +10,7 @@ fn {closure#3}(%0: ()) -> ::graph::temporal::PinnedTransactionTimeTemporalAxes |
     }
 }
 
-thunk get_axis:0() -> () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes) {
+thunk get_axis'0() -> () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes) {
     let %0: () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes)
     let %1: ()
 
@@ -27,7 +27,7 @@ thunk get_axis:0() -> () -> (::graph::temporal::PinnedTransactionTimeTemporalAxe
     let %1: ::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes
 
     bb0(): {
-        %0 = apply (get_axis:0 as FnPtr)
+        %0 = apply (get_axis'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -46,7 +46,7 @@ fn {closure#3}(%0: ()) -> ::graph::temporal::PinnedTransactionTimeTemporalAxes |
     }
 }
 
-thunk get_axis:0() -> () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes) {
+thunk get_axis'0() -> () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes) {
     let %0: () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes)
 
     bb0(): {
@@ -78,7 +78,7 @@ fn {closure#3}(%0: ()) -> ::graph::temporal::PinnedTransactionTimeTemporalAxes |
     }
 }
 
-thunk get_axis:0() -> () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes) {
+thunk get_axis'0() -> () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes) {
     let %0: () -> (::graph::temporal::PinnedTransactionTimeTemporalAxes | ::graph::temporal::PinnedDecisionTimeTemporalAxes)
 
     bb0(): {

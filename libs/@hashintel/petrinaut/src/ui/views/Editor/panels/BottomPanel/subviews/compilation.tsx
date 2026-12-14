@@ -220,7 +220,7 @@ export const CompilationContent: React.FC = () => {
         for (const parameter of petriNetDefinition.parameters) {
           const value = Number(parameter.defaultValue);
           if (Number.isFinite(value)) {
-            parameterValues[parameter.variableName] = value;
+            parameterValues[parameter.name] = value;
           }
         }
         setReport(
