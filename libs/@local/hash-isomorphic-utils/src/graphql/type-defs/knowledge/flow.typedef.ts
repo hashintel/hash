@@ -324,7 +324,8 @@ export const flowTypedef = gql`
   extend type Query {
     """
     The open requests that name the viewer among the people asked and haven't expired, from the running flow runs the
-    viewer can see. A request that names no one, such as an AI step's question, isn't included.
+    viewer can see whose workflow is verified as still running. A request that names no one, such as an AI step's
+    question, isn't included.
     """
     getMyOpenInputRequests(
       """

@@ -157,8 +157,8 @@ const getAnswerLabel = (
 };
 
 /**
- * The run's name, which opens the step in the run once the link to it is known, or what stands in for it: the number
- * of entities a decision asks the viewer to look at, which the run shows.
+ * A link to the step in its run, as plain text until the flow's web is known. The run shows the step's question and
+ * the entities a decision asks the viewer to look at.
  */
 const RunLink = ({
   runHref,
@@ -166,7 +166,8 @@ const RunLink = ({
   children,
 }: {
   runHref: string | undefined;
-  label: string;
+  /** An accessible name that starts with the visible text, for a link whose text alone doesn't say where it goes. */
+  label?: string;
   children: string;
 }) =>
   runHref ? (
@@ -215,9 +216,7 @@ const ApprovalRow = ({
   return (
     <div className={cx(row, formOpen && reviewing)}>
       <div className={meta}>
-        <RunLink runHref={runHref} label={`Open the step in ${flowRunName}`}>
-          {flowRunName}
-        </RunLink>
+        <RunLink runHref={runHref}>{flowRunName}</RunLink>
         {expiry && !sent && (
           <span className={cx(expiry.state === "soon" && soon)}>
             {expiry.label}
@@ -261,7 +260,7 @@ const ApprovalRow = ({
             {entityCount > 0 && (
               <RunLink
                 runHref={runHref}
-                label={`See the entities in ${flowRunName}`}
+                label={`${entityCount} ${entityCount === 1 ? "entity" : "entities"} to look at in ${flowRunName}`}
               >
                 {`${entityCount} ${entityCount === 1 ? "entity" : "entities"}`}
               </RunLink>

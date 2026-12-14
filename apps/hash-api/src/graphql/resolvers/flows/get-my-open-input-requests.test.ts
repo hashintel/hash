@@ -90,7 +90,7 @@ const resolve = (args: { cursor?: string | null; limit?: number } = {}) =>
     {
       authentication: { actorId: viewer },
       dataSources: {},
-      logger: { warn: vi.fn() },
+      logger: { debug: vi.fn() },
     } as never,
     {} as never,
   );
