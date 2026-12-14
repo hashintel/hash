@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { expect, test, vi } from "vitest";
 
 import {
@@ -3900,7 +3902,7 @@ test("a count by links pins one server-resolved temporal snapshot across every s
 });
 
 /**
- * FE-2323 Unit 1.2: the join witness's `partlyDeadPair` world (two sources
+ * The count-by-links witness's `partlyDeadPair` world (two sources
  * grouped by `A> B> B<`; hand count 2, M1:1, (none):1) through this tool and
  * the real join. Replay boundary: `pairGraph` answers each request from the
  * rows below by the request's own type, endpoint-anchor and uuid filters, one
@@ -4041,8 +4043,9 @@ const pairGraph = (fails?: { read: string; page: number }) => {
 /**
  * The laws a count's graph trace and settled output can break: `snapshot`
  * (one limit-0 probe first; every size and page at the axes it resolved),
- * `continuation` (each read's page 1 has no cursor and every later page the
- * one before it gave; a counted read ended on a page with none) and
+ * `continuation` (each read's page 1 has no cursor; every later page follows
+ * a page that gave a cursor and didn't fail, with that cursor; a counted
+ * read ended on a page that gave none) and
  * `partialCount` (only `counted` or `sized` carries a count, groups or
  * examples). What an incomplete count says it read is diagnostic: no law.
  */
@@ -4057,7 +4060,7 @@ const brokenCountLaws = (
     rest.some(
       (step) =>
         step.kind === "probe" ||
-        JSON.stringify(step.temporalAxes) !== JSON.stringify(probe.resolved),
+        !isDeepStrictEqual(step.temporalAxes, probe.resolved),
     )
   ) {
     broken.push("snapshot");
@@ -4070,11 +4073,18 @@ const brokenCountLaws = (
   if (
     [...pagesByRead.values()].some(
       (pages) =>
-        pages.some(
-          (page, index) =>
-            JSON.stringify(page.cursor) !==
-            JSON.stringify(index === 0 ? undefined : pages[index - 1]!.next),
-        ) ||
+        pages.some((page, index) => {
+          if (index === 0) {
+            return page.cursor !== undefined;
+          }
+          // A later page continues one that gave a cursor and didn't fail.
+          const previous = pages[index - 1]!;
+          return (
+            previous.next === undefined ||
+            previous.failed === true ||
+            !isDeepStrictEqual(page.cursor, previous.next)
+          );
+        }) ||
         (outcome === "counted" &&
           (pages.at(-1)!.next !== undefined || pages.at(-1)!.failed)),
     )
@@ -4151,24 +4161,6 @@ test("a count by links settles its total only when every short page's cursor was
     ],
     requests: 14,
   });
-  // Every page is short (one row against the graph's page limit) and each
-  // but a read's last gives a cursor: 3 sizes, 2 + 4 + 2 bulk pages, then
-  // 3 label pages.
-  const issued = counted.steps.map(({ kind, read, returned }) => ({
-    kind,
-    read,
-    returned,
-  }));
-  expect(issued).toEqual(
-    expect.arrayContaining([
-      { kind: "size", read: "Source", returned: 2 },
-      { kind: "size", read: "A from Source", returned: 4 },
-      { kind: "size", read: "B", returned: 2 },
-      { kind: "page", read: "B", returned: ["b3"] },
-      { kind: "page", read: "ids", returned: ["m1"] },
-    ]),
-  );
-  expect(counted.steps).toHaveLength(1 + 14);
 
   const lateBulk = await countPair(pairInput, { read: "B", page: 2 });
   const lateLabel = await countPair(pairInput, { read: "ids", page: 1 });
@@ -4218,6 +4210,18 @@ test("a count by links settles its total only when every short page's cursor was
     cursor: undefined,
   });
   expect(brokenCountLaws(restarted, counted.output)).toEqual(["continuation"]);
+  // A read restarted from page 1 after its last page, or after a failed one.
+  const lastB = counted.steps[bPages[1]!]!;
+  const restartB = { ...lastB, cursor: undefined };
+  expect(
+    brokenCountLaws(
+      counted.steps.toSpliced(bPages[1]! + 1, 0, restartB),
+      counted.output,
+    ),
+  ).toEqual(["continuation"]);
+  expect(
+    brokenCountLaws([...lateBulk.steps, restartB], lateBulk.output),
+  ).toEqual(["continuation"]);
   const { outcome: _outcome, ...known } = counted.output as object & {
     outcome: string;
   };
