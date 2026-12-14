@@ -116,7 +116,8 @@ const isVerifiedRunning = async (
   try {
     return (await getEndedRecordHeaderOfFlowRun(flowRun, context)) === null;
   } catch (error) {
-    context.logger.warn(
+    /* Debug, not warn: the Inbox count polls this, and a forged run would log on every poll. */
+    context.logger.debug(
       `Left flow run ${flowRun.flowRunEntityId} out of the open requests: ${(error as Error).message}`,
     );
 
