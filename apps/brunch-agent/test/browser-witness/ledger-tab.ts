@@ -18,7 +18,11 @@ import {
 } from "@earendil-works/pi-ai";
 import { type Page } from "@playwright/test";
 
-import { type SDCPN, toPetrinautId } from "@hashintel/petrinaut-core";
+import {
+  normalizeSDCPN,
+  type SDCPN,
+  toPetrinautId,
+} from "@hashintel/petrinaut-core";
 
 import { netCalls } from "../../src/shared/conversation/net-changes.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
@@ -1115,7 +1119,8 @@ const ledgerTabShowsRestrictionTiming = async () => {
 const ledgerShowInNet = async () => {
   const page = await fixture.openAssistant(
     "/",
-    savedDocument("show-in-net", hillcrestNet),
+    // Stored in the shape the editor saves a net in.
+    savedDocument("show-in-net", normalizeSDCPN(hillcrestNet)),
   );
   const observed: Record<string, unknown> = {};
   const inNet = "The Reservoir place holds the stored volume.";
