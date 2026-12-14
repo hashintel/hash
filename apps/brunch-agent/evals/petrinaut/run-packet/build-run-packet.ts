@@ -1,6 +1,6 @@
 import { brunchTools, petrinautUserMessageText } from "@hashintel/brunch-agent";
 
-import { reasoningMsWithin } from "../../../src/server/observe-turn-chronology.ts";
+import { reasoningMsWithin } from "../../../src/server/reasoning-ms-within.ts";
 import {
   requestedModelOf,
   turnErrorOf,
