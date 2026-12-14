@@ -14,7 +14,12 @@ import { renderVisualizerHir } from "./render-visualizer-hir";
 import { sampleParameters, sampleTokens } from "./visualizer-parity-fixture";
 import fixture from "./visualizer-parity.fixture.json";
 
-import type { HirVisualizerContext, SDCPN } from "@hashintel/petrinaut-core";
+import type {
+  HirVisualizerContext,
+  SDCPN,
+  VisualizerScene,
+} from "@hashintel/petrinaut-core";
+import type { ReactElement } from "react";
 
 const context: HirVisualizerContext = {
   surface: "visualizer",
@@ -61,6 +66,59 @@ describe("renderVisualizerHir", () => {
       expect(markup).toContain('<circle cx="1" r="5"></circle>');
     },
   );
+
+  it("hands a scene to the 3D viewport as data, with the models its code declares", () => {
+    const lowered = lowerVisualizerToHir(
+      `return (
+        <Visualizer.Scene navigation="orbit" models={{ Crate: "/models/crate.glb" }}>
+          {tokens.map((token, index) => (
+            <group key={index} position={[token.x, 0, 0]}>
+              <sphere radius={0.5} color="#2563eb" />
+              <model name="Crate" size={2} />
+            </group>
+          ))}
+        </Visualizer.Scene>
+      );`,
+      context,
+    );
+    if (!lowered.ok) {
+      throw new Error(lowered.diagnostics.map((item) => item.message).join());
+    }
+    const draw = (x: number) =>
+      renderVisualizerHir(
+        lowered.view,
+        { tokens: [{ x }] },
+        {},
+        { width: 400, height: 240 },
+      ) as ReactElement<{
+        scene: VisualizerScene;
+        models: ReadonlyMap<string, string>;
+      }>;
+
+    const { scene, models } = draw(3).props;
+    expect(scene.options.navigation).toBe("orbit");
+    expect(scene.nodes).toEqual([
+      expect.objectContaining({
+        kind: "group",
+        position: [3, 0, 0],
+        children: [
+          expect.objectContaining({ kind: "sphere", radius: 0.5 }),
+          expect.objectContaining({ kind: "model", name: "Crate", size: 2 }),
+        ],
+      }),
+    ]);
+    expect([...models]).toEqual([["Crate", "/models/crate.glb"]]);
+    // The table is the code's, so every frame carries the same one.
+    expect(draw(4).props.models).toBe(models);
+  });
+
+  it("refuses in a scene a value its code could not be checked for", () => {
+    expect(() =>
+      render(
+        `return <Visualizer.Scene><box position={tokens.map((token) => token.x)} /></Visualizer.Scene>;`,
+      ),
+    ).toThrow("`position` of `<box>` takes three numbers");
+  });
 
   it("retains nested SVG viewports in existing drawings", () => {
     expect(
