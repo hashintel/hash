@@ -296,13 +296,41 @@ impl ScalarOrderingDomain {
     }
 }
 
+struct Ancestors<'parent> {
+    id: TypeId,
+    parent: Option<&'parent Self>,
+}
+
+impl Ancestors<'_> {
+    fn contains(&self, id: TypeId) -> bool {
+        let mut current = Some(self);
+
+        while let Some(ancestor) = current {
+            if ancestor.id == id {
+                return true;
+            }
+
+            current = ancestor.parent;
+        }
+
+        false
+    }
+}
+
 /// Reports whether HashQL `null` is a value of `type_id`.
 ///
 /// Looks through opaque types, generics, type applications and the variants of a union.
-fn admits_null(env: &Environment<'_>, type_id: TypeId, depth: usize) -> bool {
-    if depth > 32 {
+fn admits_null(env: &Environment<'_>, type_id: TypeId, parent: Option<&Ancestors<'_>>) -> bool {
+    // a type that contains itself through opaque types and unions alone has no values beyond
+    // those of its other members.
+    if parent.is_some_and(|ancestors| ancestors.contains(type_id)) {
         return false;
     }
+
+    let ancestors = Ancestors {
+        id: type_id,
+        parent,
+    };
 
     match env.r#type(type_id).kind {
         TypeKind::Primitive(primitive) => *primitive == PrimitiveType::Null,
@@ -314,11 +342,11 @@ fn admits_null(env: &Environment<'_>, type_id: TypeId, depth: usize) -> bool {
         | &TypeKind::Apply(Apply {
             base,
             substitutions: _,
-        }) => admits_null(env, base, depth + 1),
+        }) => admits_null(env, base, Some(&ancestors)),
         TypeKind::Union(union_type) => union_type
             .variants
             .iter()
-            .any(|&variant| admits_null(env, variant, depth + 1)),
+            .any(|&variant| admits_null(env, variant, Some(&ancestors))),
         TypeKind::Intersection(_)
         | TypeKind::Struct(_)
         | TypeKind::Tuple(_)
@@ -345,7 +373,7 @@ pub(crate) enum NullDomain {
 
 impl NullDomain {
     pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Self {
-        if admits_null(env, type_id, 0) {
+        if admits_null(env, type_id, None) {
             Self::Null
         } else {
             Self::Unknown
@@ -428,7 +456,7 @@ mod tests {
     use hashql_core::{
         heap::{Heap, SymbolAllocator as _},
         symbol::sym,
-        r#type::{TypeBuilder, environment::Environment},
+        r#type::{TypeBuilder, builder::lazy, environment::Environment},
         value::{Integer, Primitive},
     };
     use hashql_mir::{
@@ -437,7 +465,7 @@ mod tests {
         intern::Interner,
     };
 
-    use super::{ArithmeticDomain, IntegerType, ScalarOrderingDomain};
+    use super::{ArithmeticDomain, IntegerType, NullDomain, ScalarOrderingDomain};
 
     #[test]
     fn integer_domain_unions_and_opaques() {
@@ -551,5 +579,45 @@ mod tests {
             ArithmeticDomain::of_type(&env, types.unknown()),
             ArithmeticDomain::ExactNumeric
         );
+    }
+
+    #[test]
+    fn null_domain_below_opaques() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let types = TypeBuilder::synthetic(&env);
+
+        let mut nullable = types.union([types.string(), types.null()]);
+        let mut string = types.string();
+
+        for _ in 0..64 {
+            nullable = types.opaque("Box", nullable);
+            string = types.opaque("Box", string);
+        }
+
+        assert_eq!(NullDomain::of_type(&env, nullable), NullDomain::Null);
+        assert_eq!(NullDomain::of_type(&env, string), NullDomain::Unknown);
+    }
+
+    /// `newtype Chain = Chain | Null`: every value is some number of `Chain` around `null`.
+    #[test]
+    fn null_domain_of_recursive_opaque() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let types = TypeBuilder::synthetic(&env);
+
+        let null = types.null();
+        let chain = types.opaque(
+            "Chain",
+            lazy(|chain, types| types.union([chain.value(), null])),
+        );
+        let string = types.string();
+        let endless = types.opaque(
+            "Endless",
+            lazy(|endless, types| types.union([endless.value(), string])),
+        );
+
+        assert_eq!(NullDomain::of_type(&env, chain), NullDomain::Null);
+        assert_eq!(NullDomain::of_type(&env, endless), NullDomain::Unknown);
     }
 }

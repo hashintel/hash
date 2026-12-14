@@ -1,6 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    BinaryOperator, Constant, EqualityOperator, Expression, ExpressionKind, ExpressionType,
-    PostgresType,
+    BinaryOperator, Constant, EqualityOperator, Expression, ExpressionKind, ExpressionNullability,
+    ExpressionType, PostgresType,
 };
 
 use super::{OperandPlacement, binary, coerce_to, is_comparable, is_lossless_numeric_pair};

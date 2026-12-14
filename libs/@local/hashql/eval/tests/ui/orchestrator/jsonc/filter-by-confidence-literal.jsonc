@@ -1,0 +1,14 @@
+// Compare the optional `confidence` with a number literal. The friend-of link holds
+// `Some(Confidence(0.7))`, which does not equal a bare `0.7`, so no entity matches.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.confidence",
+        { "#literal": 0.7 }
+      ]
+    ]
+  ]
+]

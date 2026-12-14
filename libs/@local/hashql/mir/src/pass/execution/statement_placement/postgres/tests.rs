@@ -1606,10 +1606,9 @@ fn eq_safe_recursive_vs_finite() {
     ));
 }
 
-/// Equality with a constant operand is always accepted.
+/// Equality of a dict with an integer constant is accepted.
 ///
-/// Constants are scalars or null in jsonb, so they never cause representational collisions.
-/// The `Place == Constant` path skips the type-walking check entirely.
+/// A constant has the primitive type of its value, and a dict never serializes to a scalar.
 #[test]
 fn eq_place_vs_constant_accepted() {
     let heap = Heap::new();
@@ -1642,6 +1641,96 @@ fn eq_place_vs_constant_accepted() {
 
     assert_placement(
         "eq_place_vs_constant_accepted",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
+/// Equality of an opaque value with a constant of its representation is rejected.
+///
+/// The interpreter never compares `Count(42)` equal to `42`. `jsonb` drops the name and does.
+#[test]
+fn eq_opaque_place_vs_constant_rejected() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: ([Opaque "Count"; Int]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             count: [Opaque "Count"; Int],
+             result: Bool;
+        @proj env_count = env.0: [Opaque "Count"; Int];
+
+        bb0() {
+            count = load env_count;
+            result = bin.== count 42;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "eq_opaque_place_vs_constant_rejected",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
+/// Equality of an option with the `null` constant is rejected.
+///
+/// `None` is opaque over `null`, and the interpreter never compares it equal to a bare `null`.
+#[test]
+fn eq_option_place_vs_null_constant_rejected() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: ([Union
+                 [Opaque sym::path::core::option::None; Null],
+                 [Opaque sym::path::core::option::Some; String]]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             option: [Union
+                 [Opaque sym::path::core::option::None; Null],
+                 [Opaque sym::path::core::option::Some; String]],
+             result: Bool;
+        @proj env_option = env.0: [Union
+            [Opaque sym::path::core::option::None; Null],
+            [Opaque sym::path::core::option::Some; String]];
+
+        bb0() {
+            option = load env_option;
+            result = bin.== option null;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "eq_option_place_vs_null_constant_rejected",
         "postgres",
         &body,
         &context,

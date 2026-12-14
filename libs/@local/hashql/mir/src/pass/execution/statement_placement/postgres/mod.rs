@@ -4,13 +4,15 @@ use core::{alloc::Allocator, ops::ControlFlow};
 use hashql_core::{
     debug_panic,
     id::{Id as _, bit_vec::DenseBitSet},
+    span::SpanId,
     sync::lock::LocalLock,
     r#type::{
-        self, Type, TypeId,
+        self, PartialType, Type, TypeId,
         environment::Environment,
-        kind::{IntrinsicType, TypeKind},
+        kind::{IntrinsicType, PrimitiveType, TypeKind},
         visit::{RecursiveVisitorGuard, Visitor as _},
     },
+    value::Primitive,
 };
 
 use super::{
@@ -129,11 +131,38 @@ impl Peel {
     }
 }
 
+/// Type of the value an operand evaluates to.
+///
+/// A constant has the primitive type of its value. Yields `None` for a function pointer.
+fn operand_type<'heap>(
+    env: &Environment<'heap>,
+    locals: &LocalSlice<LocalDecl>,
+    operand: &Operand<'heap>,
+) -> Option<TypeId> {
+    let primitive = match operand {
+        Operand::Place(place) => return Some(place.type_id(locals)),
+        Operand::Constant(Constant::Int(value)) if value.is_bool() => PrimitiveType::Boolean,
+        Operand::Constant(Constant::Int(_) | Constant::Primitive(Primitive::Integer(_))) => {
+            PrimitiveType::Integer
+        }
+        Operand::Constant(Constant::Primitive(Primitive::Float(_))) => PrimitiveType::Number,
+        Operand::Constant(Constant::Primitive(Primitive::String(_))) => PrimitiveType::String,
+        Operand::Constant(Constant::Primitive(Primitive::Boolean(_))) => PrimitiveType::Boolean,
+        Operand::Constant(Constant::Primitive(Primitive::Null) | Constant::Unit) => {
+            PrimitiveType::Null
+        }
+        Operand::Constant(Constant::FnPtr(_)) => return None,
+    };
+
+    Some(env.intern_type(PartialType {
+        span: SpanId::SYNTHETIC,
+        kind: env.intern_kind(TypeKind::Primitive(primitive)),
+    }))
+}
+
 /// Checks whether an equality comparison between two operands is safe for Postgres.
 ///
-/// Constant operands are always safe because they serialize to scalars or null in jsonb,
-/// which never collide with compound types. When both operands are places, delegates to
-/// [`is_equality_safe`] for type-level checking.
+/// Compares the types of the operands with [`is_equality_safe`].
 fn is_equality_safe_operand<'heap, A: Allocator>(
     env: &Environment<'heap>,
     locals: &LocalSlice<LocalDecl>,
@@ -141,25 +170,16 @@ fn is_equality_safe_operand<'heap, A: Allocator>(
     lhs: &Operand<'heap>,
     rhs: &Operand<'heap>,
 ) -> bool {
-    match (lhs, rhs) {
-        (Operand::Place(lhs), Operand::Place(rhs)) => {
-            is_equality_safe(env, guard, lhs.type_id(locals), rhs.type_id(locals))
-        }
-        // Constants are scalars (int, primitive, fnptr) or null (unit) in jsonb, so they never
-        // cause representational collisions with compound types.
-        (
-            Operand::Constant(
-                Constant::Int(_) | Constant::Primitive(_) | Constant::Unit | Constant::FnPtr(_),
-            ),
-            _,
-        )
-        | (
-            _,
-            Operand::Constant(
-                Constant::Int(_) | Constant::Primitive(_) | Constant::Unit | Constant::FnPtr(_),
-            ),
-        ) => true,
-    }
+    let (Some(lhs), Some(rhs)) = (
+        operand_type(env, locals, lhs),
+        operand_type(env, locals, rhs),
+    ) else {
+        // Function pointers can reach this check because equality safety runs before operand
+        // supportedness. The subsequent `is_supported_operand` call will reject them.
+        return true;
+    };
+
+    is_equality_safe(env, guard, lhs, rhs)
 }
 
 /// Checks whether an equality comparison between two types can be safely evaluated in Postgres.
