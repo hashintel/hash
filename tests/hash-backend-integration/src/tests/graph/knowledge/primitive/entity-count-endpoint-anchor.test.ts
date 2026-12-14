@@ -55,8 +55,9 @@ type RecordedRequest = Omit<QueryEntitySubgraphRequest, "filter"> & {
  * The `queryEntitySubgraph` requests Brunch's count tool sends for two counts
  * by links, as `brunch-hash-graph-reads.endpoint-anchor.test.ts` in
  * `apps/hash-frontend` records them from the tool and pins them. Its web and
- * type ids are placeholders, and each read after the `limit: 0` snapshot probe
- * names the snapshot it resolved by a marker.
+ * type ids are placeholders. Each count's requests start with the `limit: 0`
+ * snapshot probe; each read after it, in no particular order, names the
+ * snapshot the probe resolved by a marker.
  */
 const fixture = JSON.parse(
   readFileSync(
@@ -69,10 +70,7 @@ const fixture = JSON.parse(
     string
   >;
   resolvedTemporalAxesMarker: string;
-  counts: Record<
-    "stepZero" | "repeatedHop",
-    { input: unknown; requests: RecordedRequest[] }
-  >;
+  counts: Record<"stepZero" | "repeatedHop", RecordedRequest[]>;
 };
 
 /** `value` with each string equal to a key of `bindings` replaced by its value. */
@@ -157,21 +155,24 @@ const reachingInTwoHops = (
  * starting end (the endpoint anchor) only where that can't change the count.
  * The law: at the same actor, resolved snapshot, web scope and flags, the
  * anchored link read the count tool sends and the same request without the
- * anchor give every qualifying source the same links. The anchored read may,
- * and here must, read fewer links: an anchor that pruned nothing would pass
- * the law without being tested by it. A link read the tool sends unanchored,
- * because its type is reused at a later hop, would lose a needed edge if it
- * were anchored; and an anchor on the wrong endpoint, on legitimate data,
- * takes a qualifying source's links away.
+ * anchor give every qualifying source the same outgoing links. The anchored
+ * read may, and here must, read fewer links: an anchor that pruned nothing
+ * would pass the law without being tested by it. A link read the tool sends
+ * unanchored, because its type is reused at a later hop, would lose a needed
+ * edge if it were anchored; and an anchor on the wrong endpoint, on
+ * legitimate data, takes a qualifying source's links away.
  *
  * The requests are the tool's own, recorded by the frontend test that pins
  * the fixture: nothing here builds a count request. This test only binds the
  * fixture's placeholders to the web and types it creates, and removes, moves
  * or adds the one anchor clause the comparisons need.
  *
- * Observed but not asserted, since no product rule settles them: whether the
- * counted read matches an entity of a subtype of the counted type, and how
- * the graph treats a draft link from a draft-only source.
+ * What it shows is limited to outgoing links of the rows the graph returns to
+ * this one user in this world: it doesn't settle how every kind of edition
+ * (a draft of a live entity, an archived one) or every permission arrangement
+ * behaves. Whether the counted read and the anchor match an entity of a
+ * subtype of the counted type is logged, not asserted: no product rule
+ * settles it, and the law covers whichever way the graph answers.
  */
 describe("Count by links endpoint anchor against the graph", () => {
   let testUser: User;
@@ -183,7 +184,10 @@ describe("Count by links endpoint anchor against the graph", () => {
   let stepLinkType: EntityTypeWithMetadata;
   let repeatedLinkType: EntityTypeWithMetadata;
 
-  /** Base ids of the world's entities, by role. */
+  /**
+   * The world's entities by role, with the ids the graph gave them: a draft's
+   * includes its draft part. Compare them by `base`.
+   */
   const ids = {} as Record<
     | "source"
     | "draftOnlySource"
@@ -198,11 +202,12 @@ describe("Count by links endpoint anchor against the graph", () => {
     | "sourceToTargetStoredOutside"
     | "otherToTarget"
     | "subtypeToTarget"
+    | "draftOnlyToTarget"
     | "sourceToMiddle"
     | "middleToEnd",
-    string
-  > & { draftOnlyToTarget?: string };
-  let draftLinkRejection: string | undefined;
+    EntityId
+  >;
+  const base = (role: keyof typeof ids) => baseId(ids[role]);
 
   const authentication = () => ({ actorId: testUser.accountId });
 
@@ -246,34 +251,31 @@ describe("Count by links endpoint anchor against the graph", () => {
   const create = async (
     type: EntityTypeWithMetadata,
     { webId, draft }: { webId?: WebId; draft?: boolean } = {},
-  ) => {
-    const entity = await createEntity(graphContext, authentication(), {
-      webId: webId ?? testUser.accountId,
-      entityTypeIds: [type.schema.$id],
-      properties: { value: {} },
-      ...(draft === undefined ? {} : { draft }),
-    });
-    return baseId(entity.metadata.recordId.entityId);
-  };
+  ) =>
+    (
+      await createEntity(graphContext, authentication(), {
+        webId: webId ?? testUser.accountId,
+        entityTypeIds: [type.schema.$id],
+        properties: { value: {} },
+        ...(draft === undefined ? {} : { draft }),
+      })
+    ).metadata.recordId.entityId;
 
   const link = async (
     type: EntityTypeWithMetadata,
-    left: string,
-    right: string,
+    leftEntityId: EntityId,
+    rightEntityId: EntityId,
     { webId, draft }: { webId?: WebId; draft?: boolean } = {},
-  ) => {
-    const linkEntity = await createLinkEntity(graphContext, authentication(), {
-      webId: webId ?? testUser.accountId,
-      entityTypeIds: [type.schema.$id],
-      properties: { value: {} },
-      linkData: {
-        leftEntityId: left as EntityId,
-        rightEntityId: right as EntityId,
-      },
-      ...(draft === undefined ? {} : { draft }),
-    });
-    return baseId(linkEntity.metadata.recordId.entityId);
-  };
+  ) =>
+    (
+      await createLinkEntity(graphContext, authentication(), {
+        webId: webId ?? testUser.accountId,
+        entityTypeIds: [type.schema.$id],
+        properties: { value: {} },
+        linkData: { leftEntityId, rightEntityId },
+        ...(draft === undefined ? {} : { draft }),
+      })
+    ).metadata.recordId.entityId;
 
   beforeAll(async () => {
     await ensureSystemGraphIsInitialized({
@@ -332,6 +334,13 @@ describe("Count by links endpoint anchor against the graph", () => {
       ids.subtypeSource,
       ids.target,
     );
+    // A draft link from the draft-only source, named by its full draft id.
+    ids.draftOnlyToTarget = await link(
+      stepLinkType,
+      ids.draftOnlySource,
+      ids.target,
+      { draft: true },
+    );
     // A readable link from the source, stored outside the counted web.
     ids.sourceToTargetStoredOutside = await link(
       stepLinkType,
@@ -342,18 +351,6 @@ describe("Count by links endpoint anchor against the graph", () => {
     // Two hops over the same link type; the second starts at a non-source.
     ids.sourceToMiddle = await link(repeatedLinkType, ids.source, ids.middle);
     ids.middleToEnd = await link(repeatedLinkType, ids.middle, ids.end);
-
-    // A draft link from a draft-only source, where the graph allows one.
-    try {
-      ids.draftOnlyToTarget = await link(
-        stepLinkType,
-        ids.draftOnlySource,
-        ids.target,
-        { draft: true },
-      );
-    } catch (error) {
-      draftLinkRejection = (error as Error).message;
-    }
 
     return async () => {
       await deleteKratosIdentity({
@@ -371,21 +368,32 @@ describe("Count by links endpoint anchor against the graph", () => {
       [fixture.placeholders.repeatedLinkType, repeatedLinkType.schema.$id],
     ]);
     const [probe, ...rest] = bound(
-      fixture.counts[countName].requests,
+      fixture.counts[countName],
       placeholderBindings,
     ) as RecordedRequest[];
-    expect(probe).toMatchObject({ limit: 0 });
     const { subgraph } = await queryEntitySubgraph(
       { graphApi },
       authentication(),
       probe as QueryEntitySubgraphRequest,
     );
-    return bound(
+    const requests = bound(
       rest,
       new Map([
         [fixture.resolvedTemporalAxesMarker, subgraph.temporalAxes.resolved],
       ]),
     ) as RecordedRequest[];
+    const readOf = (type: EntityTypeWithMetadata) => {
+      const request = requests.find((candidate) =>
+        reads(candidate, type.schema.$id),
+      );
+      if (request === undefined) {
+        throw new Error(
+          `The fixture's ${countName} count has no read of ${type.schema.title}.`,
+        );
+      }
+      return request;
+    };
+    return { readOf };
   };
 
   /** Every page of one read, from the first to the last cursor. */
@@ -428,20 +436,10 @@ describe("Count by links endpoint anchor against the graph", () => {
     );
 
   const stepZeroReads = async () => {
-    const requests = await boundRequests("stepZero");
-    const countedRequest = requests.find((request) =>
-      reads(request, sourceType.schema.$id),
-    );
-    const anchoredRequest = requests.find((request) =>
-      reads(request, stepLinkType.schema.$id),
-    );
-    expect(requests).toHaveLength(2);
-    expect(anchoredRequest?.filter.all.filter(isEndpointAnchor)).toHaveLength(
-      1,
-    );
+    const { readOf } = await boundRequests("stepZero");
     return {
-      countedRequest: countedRequest!,
-      anchoredRequest: anchoredRequest!,
+      countedRequest: readOf(sourceType),
+      anchoredRequest: readOf(stepLinkType),
     };
   };
 
@@ -450,53 +448,58 @@ describe("Count by links endpoint anchor against the graph", () => {
     const sources = await readSources(countedRequest);
     const anchored = await readLinks(anchoredRequest);
     const reference = await readLinks(withoutEndpointAnchor(anchoredRequest));
+    const referenceLinks = contributions(sources, reference);
+    const referenceLinkIds = reference.map(({ linkId }) => linkId);
+    const anchoredLinkIds = anchored.map(({ linkId }) => linkId);
+
+    // Premises: the rows the law is about are there to compare. The source
+    // and the draft-only source are counted, and the unanchored read gives
+    // the source both of its links in the counted web (the one to an entity
+    // in another web included) and the draft-only source its draft link.
+    expect(sources.has(base("source")), "premise: the source is counted").toBe(
+      true,
+    );
+    expect(
+      sources.has(base("draftOnlySource")),
+      "premise: the draft-only source is counted",
+    ).toBe(true);
+    expect(
+      referenceLinks[base("source")],
+      "premise: the source's unanchored links",
+    ).toEqual([base("sourceToTarget"), base("sourceToOutside")].sort());
+    expect(
+      referenceLinks[base("draftOnlySource")],
+      "premise: the draft-only source's unanchored links",
+    ).toEqual([base("draftOnlyToTarget")]);
 
     // The law.
-    expect(contributions(sources, anchored)).toEqual(
-      contributions(sources, reference),
-    );
+    expect(contributions(sources, anchored)).toEqual(referenceLinks);
 
-    // What the reference holds for the sources whose behaviour is settled:
-    // both of the source's links in the counted web, the one to an entity in
-    // another web included, but not its link stored outside that web.
-    expect(contributions(sources, reference)[ids.source]).toEqual(
-      [ids.sourceToTarget, ids.sourceToOutside].sort(),
-    );
-    const referenceLinkIds = reference.map(({ linkId }) => linkId);
-    expect(referenceLinkIds).not.toContain(ids.sourceToTargetStoredOutside);
-    // ... although the user can read that link.
+    // The anchor prunes: the other type's link is read only without it.
+    expect(sources.has(base("otherSource"))).toBe(false);
+    expect(referenceLinkIds).toContain(base("otherToTarget"));
+    expect(anchoredLinkIds).not.toContain(base("otherToTarget"));
+
+    // The web scope applies to links too: the source's link stored outside
+    // the counted web is read by neither, though the user can read it.
+    expect(referenceLinkIds).not.toContain(base("sourceToTargetStoredOutside"));
     const outgoing = await getEntityOutgoingLinks(
       graphContext,
       authentication(),
-      { entityId: ids.source as EntityId },
+      { entityId: ids.source },
     );
     expect(
       outgoing.map((entity) => baseId(entity.metadata.recordId.entityId)),
-    ).toContain(ids.sourceToTargetStoredOutside);
+    ).toContain(base("sourceToTargetStoredOutside"));
 
-    // The anchor prunes: the other type's link is read only without it.
-    const anchoredLinkIds = anchored.map(({ linkId }) => linkId);
-    expect(sources.has(ids.otherSource)).toBe(false);
-    expect(referenceLinkIds).toContain(ids.otherToTarget);
-    expect(anchoredLinkIds).not.toContain(ids.otherToTarget);
-    expect(new Set(anchoredLinkIds).size).toBeLessThan(
-      new Set(referenceLinkIds).size,
-    );
-
-    // Observations, not product rules.
+    // An observation, not a product rule.
     logger.info(
-      `Endpoint anchor observations: ${JSON.stringify({
-        subtypeSourceCounted: sources.has(ids.subtypeSource),
-        subtypeLinkAnchored: anchoredLinkIds.includes(ids.subtypeToTarget),
-        subtypeLinkUnanchored: referenceLinkIds.includes(ids.subtypeToTarget),
-        draftOnlySourceCounted: sources.has(ids.draftOnlySource),
-        draftLinkRejection,
-        draftLinkAnchored:
-          ids.draftOnlyToTarget !== undefined &&
-          anchoredLinkIds.includes(ids.draftOnlyToTarget),
-        draftLinkUnanchored:
-          ids.draftOnlyToTarget !== undefined &&
-          referenceLinkIds.includes(ids.draftOnlyToTarget),
+      `Endpoint anchor subtype observation: ${JSON.stringify({
+        subtypeSourceCounted: sources.has(base("subtypeSource")),
+        subtypeLinkAnchored: anchoredLinkIds.includes(base("subtypeToTarget")),
+        subtypeLinkUnanchored: referenceLinkIds.includes(
+          base("subtypeToTarget"),
+        ),
       })}`,
     );
   });
@@ -528,25 +531,18 @@ describe("Count by links endpoint anchor against the graph", () => {
       }),
     );
 
-    expect(reference[ids.source]).toHaveLength(2);
-    expect(wrongEndpoint).not.toHaveProperty(ids.source);
-    expect(wrongEndpoint).not.toEqual(reference);
+    expect(reference[base("source")]).toHaveLength(2);
+    expect(wrongEndpoint[base("source")]).toBeUndefined();
   });
 
   it("leaves a link type reused at a later hop unanchored, which anchoring would break", async () => {
-    const requests = await boundRequests("repeatedHop");
-    const countedRequest = requests.find((request) =>
-      reads(request, sourceType.schema.$id),
-    )!;
-    const linkRequest = requests.find((request) =>
-      reads(request, repeatedLinkType.schema.$id),
-    )!;
-    expect(requests).toHaveLength(2);
+    const { readOf } = await boundRequests("repeatedHop");
+    const linkRequest = readOf(repeatedLinkType);
     expect(linkRequest.filter.all.filter(isEndpointAnchor)).toEqual([]);
 
-    const sources = await readSources(countedRequest);
+    const sources = await readSources(readOf(sourceType));
     const sent = reachingInTwoHops(sources, await readLinks(linkRequest));
-    expect([...sent]).toEqual([ids.source]);
+    expect([...sent]).toEqual([base("source")]);
 
     // The step-0 count's anchor clause, added to this read: the second hop
     // starts at a non-source, so its link drops out and the source with it.

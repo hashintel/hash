@@ -108,9 +108,14 @@ const emptyPage = (initial: unknown) =>
     },
   }) as unknown as QueryEntitySubgraphQuery;
 
+/** The same values in a fixed order, whatever order they were sent in. */
+const unordered = (values: readonly unknown[]) =>
+  values.map((value) => JSON.stringify(value)).sort();
+
 /**
- * The `queryEntitySubgraph` requests the count tool sends, in order, with each
- * use of the probed snapshot named by the marker. Every size reports one
+ * The `queryEntitySubgraph` requests the count tool sends: the snapshot probe
+ * it awaits first, then the reads it runs concurrently, in a fixed order, with
+ * each use of the probed snapshot named by the marker. Every size reports one
  * match, so the tool reads every page; every page is empty, so it looks up no
  * labels. Each `summarizeEntities` size must select what a page request does,
  * so the fixture keeps the page requests only.
@@ -143,14 +148,15 @@ const recordedRequests = async (input: unknown) => {
     signal: new AbortController().signal,
   } as PetrinautAiAutomaticToolExecuteParams);
   expect(output).toMatchObject({ outcome: "counted", count: 0 });
-  // JSON, as the fixture holds it: `undefined` members drop out.
-  const requests = JSON.parse(JSON.stringify(pages)) as {
-    filter: unknown;
-  }[];
-  expect(JSON.parse(JSON.stringify(sizeFilters))).toEqual(
-    requests.slice(1).map(({ filter }) => filter),
+  const [probe, ...reads] = pages as { filter: unknown }[];
+  expect(unordered(sizeFilters)).toEqual(
+    unordered(reads.map(({ filter }) => filter)),
   );
-  return requests;
+  // JSON, as the fixture holds it: `undefined` members drop out.
+  return [
+    probe,
+    ...unordered(reads).map((read) => JSON.parse(read)),
+  ] as unknown[];
 };
 
 test("the count tool still sends the requests the graph comparison replays", async () => {
@@ -158,28 +164,11 @@ test("the count tool still sends the requests the graph comparison replays", asy
     placeholders,
     resolvedTemporalAxesMarker,
     counts: {
-      stepZero: {
-        input: counts.stepZero,
-        requests: await recordedRequests(counts.stepZero),
-      },
-      repeatedHop: {
-        input: counts.repeatedHop,
-        requests: await recordedRequests(counts.repeatedHop),
-      },
+      stepZero: await recordedRequests(counts.stepZero),
+      repeatedHop: await recordedRequests(counts.repeatedHop),
     },
   };
-
-  // Both kinds of link read are there: one limited to sources at its left
-  // end, one not.
-  const { stepZero, repeatedHop } = captured.counts;
-  expect(JSON.stringify(stepZero.requests)).toContain(
-    `{"path":["leftEntity","type","versionedUrl"]},{"parameter":"${placeholders.sourceType}"}`,
-  );
-  expect(JSON.stringify(repeatedHop.requests)).not.toMatch(
-    /"(leftEntity|rightEntity)"/,
-  );
-
-  expect(captured).toEqual(
+  expect(JSON.parse(JSON.stringify(captured))).toEqual(
     JSON.parse(readFileSync(fixturePath, "utf8")) as unknown,
   );
 });

@@ -396,6 +396,7 @@
         "TEST_COVERAGE"
       ],
       "affectedBy": [
+        "@tests/hash-backend-integration",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
