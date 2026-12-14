@@ -8,11 +8,20 @@
  * normalizers, or `hashBaseEntityId`. Production ids are built from symbols
  * (`w~base`, `w~base~draft`) and never parsed back.
  *
+ * Every comparison goes through one checker, `brokenLaws`, which names the law
+ * an observation breaks: `ofType`, `count`, `edition` (which editions are the
+ * examples), `label` (an example's label is its own edition's), `membership`
+ * (a source counts once under each end it reaches) and `none` (once under
+ * `(none)` when it reaches no end). The checker is calibrated on a hand-pinned
+ * observation of the `partlyDeadPair` world by corrupting one fact at a time.
+ *
  * Limits: rows are those already delivered to the join. The fake graph pages
  * prefiltered rows, so it says nothing about how HASH matches selectors,
  * anchors endpoints or authorizes webs. Group slicing, refusal, incomplete
  * and cancellation are covered in `join-count.test.ts`.
  */
+import { isDeepStrictEqual } from "node:util";
+
 import { describe, expect, test } from "vitest";
 
 import {
@@ -102,6 +111,43 @@ const links: readonly LinkRow[] = [
   link("b5", "B", "u", "t"),
 ];
 
+/** A symbolic graph: node editions, and link editions between bases. */
+type World = {
+  readonly nodes: readonly NodeRow[];
+  readonly links: readonly LinkRow[];
+};
+
+/** The discriminating world: every shape above, in one graph. */
+const joinWorld: World = { nodes, links };
+
+/** The rows of `world` whose base is one of `bases`, all their editions. */
+const subsetOf = (world: World, bases: readonly string[]): World => ({
+  nodes: world.nodes.filter((row) => bases.includes(row.base)),
+  links: world.links.filter((row) => bases.includes(row.base)),
+});
+
+/**
+ * Two sources grouped by `A> B> B<`: s3 reaches m1 by two walks
+ * (s3→m1→t←m1, and s3→m1→m1←m1 over m1's self link) beside a branch that dies
+ * at m3; s4's branches to m3 and m4 both die. Hand count: 2 sources, m1:1,
+ * (none):1. Neither has a draft: `joinWorld`'s s7 separates the example
+ * edition from group membership.
+ */
+const partlyDeadPair = subsetOf(joinWorld, [
+  "s3",
+  "s4",
+  "m1",
+  "m3",
+  "m4",
+  "t",
+  "a5",
+  "a6",
+  "a7",
+  "a8",
+  "b1",
+  "b3",
+]);
+
 type Order = "live first" | "drafts first";
 
 /** The rows in base order, each base's editions live first or reversed. */
@@ -174,11 +220,15 @@ type Expected = {
  * ANDed on whether any walk ends; each qualifying base counted once under
  * every distinct final base, or once under `(none)`.
  */
-const witness = (query: Query, order: Order): Expected => {
+const witness = (
+  query: Query,
+  order: Order,
+  { nodes: worldNodes, links: worldLinks }: World = joinWorld,
+): Expected => {
   const sources = representatives(
-    deliver(nodes, order).filter((row) => row.counted),
+    deliver(worldNodes, order).filter((row) => row.counted),
   );
-  const edges = representatives(deliver(links, order));
+  const edges = representatives(deliver(worldLinks, order));
   const ends = (start: string, hops: string) => {
     let walks = [start];
     for (const hop of hops.split(" ")) {
@@ -239,31 +289,107 @@ const toEntity = (row: NodeRow | LinkRow): HashJoinEntity => ({
  * The rows a read by this selector delivers: bulk reads unlabelled, as the
  * page adapter gives them; a lookup by base id every edition, labelled.
  */
-const rowsFor = (selector: HashJoinSelector, order: Order) => {
+const rowsFor = (
+  selector: HashJoinSelector,
+  order: Order,
+  { nodes: worldNodes, links: worldLinks }: World = joinWorld,
+) => {
   if ("entityIds" in selector) {
-    return nodes
+    return worldNodes
       .filter((row) => selector.entityIds.includes(idOf({ base: row.base })))
       .map((row) => Object.assign(toEntity(row), { label: row.label }));
   }
   const [type] = selector.entityTypes ?? [];
   return type === "Source"
-    ? deliver(nodes, order)
+    ? deliver(worldNodes, order)
         .filter((row) => row.counted)
         .map(toEntity)
-    : deliver(links, order)
+    : deliver(worldLinks, order)
         .filter((row) => row.linkType === type)
         .map(toEntity);
 };
 
-/** The row-level join's answer in the witness's shape. */
-const joined = (query: Query, order: Order): Expected => {
+/** What a join or a paged count answered, keyed as the witness keys it. */
+type Observation = {
+  readonly ofType: number;
+  readonly count: number;
+  readonly examples: readonly {
+    readonly entityId: string;
+    readonly label?: string;
+  }[];
+  readonly groups?: Readonly<Record<string, number>>;
+};
+
+const laws = [
+  "ofType",
+  "count",
+  "edition",
+  "label",
+  "membership",
+  "none",
+] as const;
+
+type Law = (typeof laws)[number];
+
+/**
+ * The laws `observed` breaks against the witness's `expected`, each with what
+ * it expected and got; none when they agree on every fact. `label` applies
+ * only to labelled observations: each example must carry its own edition's
+ * label in `labels`, whatever edition it is. It never throws, so a broken law
+ * can't be mistaken for a crash.
+ */
+const brokenLaws = (
+  observed: Observation,
+  expected: Expected,
+  labels?: World,
+): { law: Law; expected: unknown; actual: unknown }[] => {
+  const entityGroups = (groups?: Readonly<Record<string, number>>) =>
+    groups === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(groups).filter(([key]) => key !== none),
+        );
+  const facts: Record<Law, readonly [unknown, unknown]> = {
+    ofType: [expected.ofType, observed.ofType],
+    count: [expected.count, observed.count],
+    edition: [
+      expected.examples,
+      observed.examples.map(({ entityId }) => entityId),
+    ],
+    label:
+      labels === undefined
+        ? [undefined, undefined]
+        : [
+            observed.examples.map(
+              ({ entityId }) =>
+                labels.nodes.find((row) => idOf(row) === entityId)?.label,
+            ),
+            observed.examples.map(({ label }) => label),
+          ],
+    membership: [entityGroups(expected.groups), entityGroups(observed.groups)],
+    none: [expected.groups?.[none], observed.groups?.[none]],
+  };
+  return laws.flatMap((law) => {
+    const [want, got] = facts[law];
+    return isDeepStrictEqual(want, got)
+      ? []
+      : [{ law, expected: want, actual: got }];
+  });
+};
+
+/** The row-level join's answer. */
+const joined = (
+  query: Query,
+  order: Order,
+  world: World = joinWorld,
+): Observation => {
   const result = hashEntityJoinCount(
     toInput(query),
-    rowsFor({ entityTypes: ["Source"] }, order),
+    rowsFor({ entityTypes: ["Source"] }, order, world),
     new Map(
       (["A", "B"] as const).map((type) => [
         type,
-        rowsFor({ entityTypes: [type] }, order),
+        rowsFor({ entityTypes: [type] }, order, world),
       ]),
     ),
   );
@@ -273,7 +399,7 @@ const joined = (query: Query, order: Order): Expected => {
   return {
     ofType: result.ofType,
     count: result.count,
-    examples: result.examples.map(({ entityId }) => entityId),
+    examples: result.examples.map(({ entityId }) => ({ entityId })),
     ...(result.groups === undefined
       ? {}
       : {
@@ -292,51 +418,55 @@ const allExamples = ["s1", "s2", "s3", "s4", "s5", "s6", "s7~d2", "s8~d1"].map(
 describe("the join against an independent walk", () => {
   // Hand-checked, so the witness is pinned as well as the join.
   test.for(
-    orders.flatMap((order) => [
-      {
+    orders.flatMap(
+      (
         order,
-        name: "parallel links count once; s6 takes its draft link to u",
-        query: { groupBy: "A>" },
-        expected: {
-          ofType: 8,
-          count: 8,
-          examples: allExamples,
-          groups: {
-            "w~m1": 3,
-            "w~m2": 1,
-            "w~m3": 2,
-            "w~m4": 2,
-            "w~u": 1,
-            [none]: 2,
+      ): { order: Order; name: string; query: Query; expected: Expected }[] => [
+        {
+          order,
+          name: "parallel links count once; s6 takes its draft link to u",
+          query: { groupBy: "A>" },
+          expected: {
+            ofType: 8,
+            count: 8,
+            examples: allExamples,
+            groups: {
+              "w~m1": 3,
+              "w~m2": 1,
+              "w~m3": 2,
+              "w~m4": 2,
+              "w~u": 1,
+              [none]: 2,
+            },
           },
         },
-      },
-      {
-        order,
-        name: "a diamond counts once; a partly dead branch adds no (none)",
-        query: { where: ["A> B>"], groupBy: "A> B>" },
-        expected: {
-          ofType: 8,
-          count: 4,
-          examples: ["w~s1", "w~s2", "w~s3", "w~s6"],
-          groups: { "w~t": 4, "w~m1": 3 },
+        {
+          order,
+          name: "a diamond counts once; a partly dead branch adds no (none)",
+          query: { where: ["A> B>"], groupBy: "A> B>" },
+          expected: {
+            ofType: 8,
+            count: 4,
+            examples: ["w~s1", "w~s2", "w~s3", "w~s6"],
+            groups: { "w~t": 4, "w~m1": 3 },
+          },
         },
-      },
-      {
-        order,
-        name: "a wholly dead pair (s4), like one dead hop (s7), is (none)",
-        query: { where: ["A>", "!A> B>"], groupBy: "A> B>" },
-        expected: {
-          ofType: 8,
-          count: 2,
-          examples: ["w~s4", "w~s7~d2"],
-          groups: { [none]: 2 },
+        {
+          order,
+          name: "a wholly dead pair (s4), like one dead hop (s7), is (none)",
+          query: { where: ["A>", "!A> B>"], groupBy: "A> B>" },
+          expected: {
+            ofType: 8,
+            count: 2,
+            examples: ["w~s4", "w~s7~d2"],
+            groups: { [none]: 2 },
+          },
         },
-      },
-    ]),
+      ],
+    ),
   )("$name, $order", ({ query, order, expected }) => {
     expect(witness(query, order), "witness").toEqual(expected);
-    expect(joined(query, order), "join").toEqual(expected);
+    expect(brokenLaws(joined(query, order), expected), "join").toEqual([]);
   });
 
   const queries: readonly Query[] = [
@@ -355,39 +485,63 @@ describe("the join against an independent walk", () => {
       queries.map((query) => ({ order, query, name: JSON.stringify(query) })),
     ),
   )("agrees on $name, $order", ({ query, order }) => {
-    expect(joined(query, order)).toEqual(witness(query, order));
+    expect(brokenLaws(joined(query, order), witness(query, order))).toEqual([]);
   });
 });
 
+/**
+ * Bulk reads page `pageSize` rows at a time, live first; a lookup by id is one
+ * page of every edition, labelled.
+ */
+const graphOf = (pageSize: number, world: World): HashJoinGraph<number> => ({
+  size: (selector) =>
+    Promise.resolve(rowsFor(selector, "live first", world).length),
+  page: (selector, _limit, cursor = 0) => {
+    const rows = rowsFor(selector, "live first", world);
+    const end = "entityIds" in selector ? rows.length : cursor + pageSize;
+    return Promise.resolve({
+      entities: rows.slice(cursor, end),
+      ...(end < rows.length ? { cursor: end } : {}),
+    });
+  },
+});
+
+/** The paged count's answer, through `runHashEntityJoinCount`. */
+const counted = async (query: Query, pageSize: number, world: World) => {
+  const result = await runHashEntityJoinCount(
+    { ...toInput(query), maxGroups: 500 },
+    "default",
+    graphOf(pageSize, world),
+    new AbortController().signal,
+  );
+  if (result.outcome !== "counted") {
+    throw new Error(`Expected a count, got ${result.outcome}.`);
+  }
+  expect(result.otherGroups, "otherGroups").toBeUndefined();
+  return {
+    ofType: result.ofType,
+    count: result.count,
+    examples: result.examples,
+    ...(result.groups === undefined
+      ? {}
+      : {
+          groups: Object.fromEntries(
+            result.groups.map((group) => [
+              group.kind === "none" ? none : group.entity.entityId,
+              group.count,
+            ]),
+          ),
+        }),
+  } satisfies Observation;
+};
+
 describe("the paged count against the independent walk", () => {
   const query: Query = { where: ["A>", "!B<"], groupBy: "A> B>" };
-
-  /** Bulk reads page `pageSize` rows at a time; a lookup by id is one page. */
-  const graphOf = (pageSize: number): HashJoinGraph<number> => ({
-    size: (selector) => Promise.resolve(rowsFor(selector, "live first").length),
-    page: (selector, _limit, cursor = 0) => {
-      const rows = rowsFor(selector, "live first");
-      const end = "entityIds" in selector ? rows.length : cursor + pageSize;
-      return Promise.resolve({
-        entities: rows.slice(cursor, end),
-        ...(end < rows.length ? { cursor: end } : {}),
-      });
-    },
-  });
 
   test.for([1, 3])(
     "counts, groups and labels the exact example editions, %i rows a page",
     async (pageSize) => {
       // A label lookup by base id returns s7's unmatched d1 beside the d2 it counted.
-      const result = await runHashEntityJoinCount(
-        { ...toInput(query), maxGroups: 500 },
-        "default",
-        graphOf(pageSize),
-        new AbortController().signal,
-      );
-      if (result.outcome !== "counted") {
-        throw new Error(`Expected a count, got ${result.outcome}.`);
-      }
       const expected = witness(query, "live first");
       expect(expected).toEqual({
         ofType: 8,
@@ -395,24 +549,137 @@ describe("the paged count against the independent walk", () => {
         examples: ["w~s2", "w~s3", "w~s4", "w~s6", "w~s7~d2"],
         groups: { "w~t": 3, "w~m1": 2, [none]: 2 },
       });
-      expect({
-        ofType: result.ofType,
-        count: result.count,
-        examples: result.examples,
-        groups: Object.fromEntries(
-          (result.groups ?? []).map((group) => [
-            group.kind === "none" ? none : group.entity.entityId,
-            group.count,
-          ]),
+      expect(
+        brokenLaws(
+          await counted(query, pageSize, joinWorld),
+          expected,
+          joinWorld,
         ),
-        otherGroups: result.otherGroups,
-      }).toEqual({
-        ...expected,
-        examples: expected.examples.map((entityId) => ({
-          entityId,
-          label: nodes.find((row) => idOf(row) === entityId)?.label,
-        })),
-      });
+      ).toEqual([]);
     },
   );
+});
+
+/**
+ * The checker must reject each wrong answer under the law it breaks, and only
+ * that law: one fact of a passing observation is corrupted at a time.
+ */
+describe("the checker against corrupted counts", () => {
+  type Corruption = {
+    readonly name: string;
+    readonly law: Law;
+    readonly corrupt: (observed: Observation) => Observation;
+  };
+  const corrupted = async (
+    query: Query,
+    world: World,
+    hand: Expected,
+    corruptions: readonly Corruption[],
+  ) => {
+    const expected = witness(query, "live first", world);
+    expect(expected, "witness").toEqual(hand);
+    const observed = await counted(query, 1, world);
+    expect(brokenLaws(observed, expected, world), "baseline").toEqual([]);
+    return corruptions.map(({ name, corrupt }) => ({
+      name,
+      laws: brokenLaws(corrupt(observed), expected, world).map(
+        ({ law }) => law,
+      ),
+    }));
+  };
+  const lawsOf = (corruptions: readonly Corruption[]) =>
+    corruptions.map(({ name, law }) => ({ name, laws: [law] }));
+
+  test("groups of the partly dead pair: m1 once, (none) once", async () => {
+    const withGroups =
+      (groups: Record<string, number>) =>
+      (observed: Observation): Observation => ({ ...observed, groups });
+    const corruptions: readonly Corruption[] = [
+      {
+        name: "s3 counted under m1 once per walk",
+        law: "membership",
+        corrupt: withGroups({ "w~m1": 2, [none]: 1 }),
+      },
+      {
+        name: "s3's dead branch adds a (none)",
+        law: "none",
+        corrupt: withGroups({ "w~m1": 1, [none]: 2 }),
+      },
+      {
+        name: "s4's dead frontier dropped",
+        law: "none",
+        corrupt: withGroups({ "w~m1": 1 }),
+      },
+      {
+        name: "s3 grouped under its dead branch's m3",
+        law: "membership",
+        corrupt: withGroups({ "w~m1": 1, "w~m3": 1, [none]: 1 }),
+      },
+      {
+        name: "a source counted twice",
+        law: "count",
+        corrupt: (observed) => ({ ...observed, count: 3 }),
+      },
+    ];
+    expect(
+      await corrupted(
+        { groupBy: "A> B> B<" },
+        partlyDeadPair,
+        {
+          ofType: 2,
+          count: 2,
+          examples: ["w~s3", "w~s4"],
+          groups: { "w~m1": 1, [none]: 1 },
+        },
+        corruptions,
+      ),
+    ).toEqual(lawsOf(corruptions));
+  });
+
+  test("s7's example: its draft d2, labelled as d2", async () => {
+    // s7 is counted live and as d3 and d2; d1 doesn't match the counted read.
+    const s7 =
+      (example: Observation["examples"][number]) =>
+      (observed: Observation): Observation => ({
+        ...observed,
+        examples: observed.examples.map((other) =>
+          other.entityId === "w~s7~d2" ? example : other,
+        ),
+      });
+    const corruptions: readonly Corruption[] = [
+      {
+        name: "d1's label on d2",
+        law: "label",
+        corrupt: s7({ entityId: "w~s7~d2", label: "S7 d1" }),
+      },
+      {
+        name: "the live label on d2",
+        law: "label",
+        corrupt: s7({ entityId: "w~s7~d2", label: "S7" }),
+      },
+      {
+        name: "no label on d2",
+        law: "label",
+        corrupt: s7({ entityId: "w~s7~d2" }),
+      },
+      {
+        name: "the unmatched d1, labelled as itself",
+        law: "edition",
+        corrupt: s7({ entityId: "w~s7~d1", label: "S7 d1" }),
+      },
+      {
+        name: "the live edition, labelled as itself",
+        law: "edition",
+        corrupt: s7({ entityId: "w~s7", label: "S7" }),
+      },
+    ];
+    expect(
+      await corrupted(
+        { where: ["A>", "!A> B>"] },
+        joinWorld,
+        { ofType: 8, count: 2, examples: ["w~s4", "w~s7~d2"] },
+        corruptions,
+      ),
+    ).toEqual(lawsOf(corruptions));
+  });
 });
