@@ -35,6 +35,17 @@ describe("parseEntityIdTarget", () => {
     });
   });
 
+  test("upper-case entity id", () => {
+    const upperCase = draftEntityIdA.toUpperCase() as EntityId;
+
+    expect(parseEntityIdTarget(upperCase)).toEqual({
+      entityId: upperCase,
+      webId: webUuid,
+      entityUuid: entityUuidA,
+      draftId: draftUuid,
+    });
+  });
+
   test("malformed entity id rejection", () => {
     expect(() =>
       parseEntityIdTarget("not-a-valid-entity-id" as EntityId),

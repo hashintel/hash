@@ -23,6 +23,9 @@ export type ParsedEntityIdTarget = {
 /**
  * Validates `entityId` and extracts its `webId`, `entityUuid`, and optional `draftId`.
  *
+ * Extracted UUIDs are normalized to lowercase to match HashQL UUID comparisons, while `entityId`
+ * preserves its original casing.
+ *
  * Rejects malformed UUIDs, extra `~`-delimited segments, and trailing empty draft segments such as
  * `"<webUuid>~<entityUuid>~"`.
  *
@@ -40,6 +43,8 @@ export const parseEntityIdTarget = (
     throw new Error(`Invalid entityId: ${entityId}`);
   }
 
-  const [webId, entityUuid, draftId] = splitEntityId(entityId);
+  const [webId, entityUuid, draftId] = splitEntityId(
+    entityId.toLowerCase() as EntityId,
+  );
   return { entityId, webId, entityUuid, draftId };
 };

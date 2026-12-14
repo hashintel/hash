@@ -43,6 +43,9 @@ declare const graph: Expression.Expression<
   Inputs.Empty
 >;
 declare const flag: boolean;
+declare const either:
+  | { readonly baseUrl: string }
+  | { readonly baseUrl: string; readonly unsafePartialEntities: true };
 
 describe("run", () => {
   test("service", () => {
@@ -126,6 +129,18 @@ describe("run", () => {
     expectTypeOf(
       Client.runPromise(rows, {}, { baseUrl: "http://localhost:4000" }),
     ).toEqualTypeOf<Promise<Whole>>();
+    // Explicit type arguments without `O` still accept `baseUrl` and return whole entities.
+    expectTypeOf(
+      Client.runPromise<typeof query, { readonly count: bigint }>(
+        query,
+        { count: 1n },
+        { baseUrl: "http://localhost:4000" },
+      ),
+    ).toEqualTypeOf<Promise<Answer>>();
+    // A union of option types distributes to the union of their output types.
+    expectTypeOf(Client.runPromise(rows, {}, either)).toEqualTypeOf<
+      Promise<Whole | Partial>
+    >();
     // A program without an entity answers the same value either way.
     expectTypeOf(
       Client.run(query, { count: 1n }, { unsafePartialEntities: true }),

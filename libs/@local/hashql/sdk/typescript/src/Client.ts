@@ -92,18 +92,19 @@ export declare namespace Output {
   export type Of<P> = Output<Program.Program.Type<P>>;
 
   /**
-   * The output of a run of program `P` with the options `O`.
+   * Output type for running program `P` with options `O`.
    *
-   * It is {@link Of} when `O` leaves {@link RunOptions.unsafePartialEntities | `unsafePartialEntities`} out or sets it to `false`, and {@link PartialEntities} otherwise. Options whose `unsafePartialEntities` is a `boolean` TypeScript does not know give {@link PartialEntities}, because a whole entity is also a value of that type.
+   * Resolves to {@link Of} when `O` omits {@link RunOptions.unsafePartialEntities | `unsafePartialEntities`} or sets it to `false`, and to {@link PartialEntities} otherwise. A non-literal `boolean` resolves to {@link PartialEntities} because every whole entity is assignable to the partial type. When `O` is a union of option types, distributes over each member.
    */
-  export type With<
-    P,
-    O extends RunOptions,
-  > = "unsafePartialEntities" extends keyof O
-    ? [O["unsafePartialEntities"]] extends [false | undefined]
-      ? Of<P>
-      : PartialEntities<Program.Program.Type<P>>
-    : Of<P>;
+  export type With<P, O extends RunOptions> =
+    // `O extends O` distributes over a union of option types.
+    O extends O
+      ? "unsafePartialEntities" extends keyof O
+        ? [O["unsafePartialEntities"]] extends [false | undefined]
+          ? Of<P>
+          : PartialEntities<Program.Program.Type<P>>
+        : Of<P>
+      : never;
 }
 
 /**
@@ -361,7 +362,7 @@ export interface RunPromiseOptions extends RunOptions {
 export const runPromise = <
   P extends Program.Program.Any,
   const V extends Program.Value.Inputs<Program.Program.Inputs<P>>,
-  const O extends RunPromiseOptions = RunOptions.Whole,
+  const O extends RunPromiseOptions = RunPromiseOptions & RunOptions.Whole,
 >(
   program: P,
   values: V & Program.Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
