@@ -314,15 +314,25 @@ impl<A: Allocator> PolicyTranslationUnit<'_, A> {
             }
         }
 
+        let permit_capacity = if blank_permit {
+            0
+        } else {
+            permit_constraints.len()
+                + usize::from(!optimization_data.permitted_entity_uuids.is_empty())
+                + usize::from(!optimization_data.permitted_web_ids.is_empty())
+        };
+
         // lower only surviving constraints to SQL.
-        let mut permits = Some(permit_constraints)
-            .filter(|constraints| !constraints.is_empty())
-            .map(|constraints| {
-                constraints
+        let mut permits = (permit_capacity > 0).then(|| {
+            let mut expressions = Vec::with_capacity(permit_capacity);
+            expressions.extend(
+                permit_constraints
                     .into_iter()
-                    .map(|constraint| self.convert_resource_constraint(constraint))
-                    .collect()
-            });
+                    .map(|constraint| self.convert_resource_constraint(constraint)),
+            );
+
+            expressions
+        });
 
         if !blank_permit {
             self.optimize(&mut permits, optimization_data);

@@ -144,7 +144,7 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
     }
 
     fn eval_entity_ids_timestamp(&mut self, key: &'static str) -> Expression {
-        eval_jsonb_timestamp_as_epoch_ms(&self.entity_ids_column(table::EntityIds::Provenance), key)
+        eval_jsonb_timestamp_as_epoch_ms(self.entity_ids_column(table::EntityIds::Provenance), key)
     }
 
     fn eval_provenance_deletion(&mut self) -> Expression {
@@ -192,12 +192,12 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             Path::LeftProvenance => {
                 let edge = self.eval_link_entity(&Path::LeftUuid);
                 let provenance = self.left_entity_column(table::EntityHasLeftEntity::Provenance);
-                eval_property_provenance(self.db, edge, &provenance)
+                eval_property_provenance(self.db, edge, provenance)
             }
             Path::RightProvenance => {
                 let edge = self.eval_link_entity(&Path::RightUuid);
                 let provenance = self.right_entity_column(table::EntityHasRightEntity::Provenance);
-                eval_property_provenance(self.db, edge, &provenance)
+                eval_property_provenance(self.db, edge, provenance)
             }
         }
     }
@@ -241,11 +241,11 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             ]),
             Path::ProvidedSources => {
                 let provenance = self.edition_provenance();
-                eval_sources(self.db, &provenance)
+                eval_sources(self.db, provenance)
             }
             Path::ProvidedActorType => {
                 let provenance = self.edition_provenance();
-                eval_actor_type(self.db, &provenance)
+                eval_actor_type(self.db, provenance)
             }
             Path::ProvidedOrigin => self.eval_composite([
                 (sym::r#type, EntityPath::OriginType),
@@ -260,9 +260,9 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             ]),
             Path::OriginType => {
                 let provenance = self.edition_provenance();
-                eval_origin_type(self.db, &provenance)
+                eval_origin_type(self.db, provenance)
             }
-            Path::OriginField(key) => eval_origin_field(&self.edition_provenance(), key),
+            Path::OriginField(key) => eval_origin_field(self.edition_provenance(), key),
         }
     }
 
