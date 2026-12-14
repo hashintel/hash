@@ -28,6 +28,7 @@ pub(crate) use self::{
 };
 
 /// Which side of a binary comparison the primary operand occupies.
+#[derive(Copy, Clone)]
 enum OperandPlacement {
     Left,
     Right,

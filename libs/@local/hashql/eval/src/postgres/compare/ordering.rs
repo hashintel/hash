@@ -235,9 +235,10 @@ pub(crate) fn ordering(
 
         (Some(left_type), Some(PostgresType::JsonB)) => {
             let target = jsonb_ordering_target(left_type);
-            let right = coerce_to(right, target.clone());
+            let is_text = target == PostgresType::Text;
+            let right = coerce_to(right, target);
 
-            if target == PostgresType::Text {
+            if is_text {
                 binary(operator, collate(left), collate(right))
             } else {
                 binary(operator, left, right)
@@ -245,9 +246,10 @@ pub(crate) fn ordering(
         }
         (Some(PostgresType::JsonB), Some(right_type)) => {
             let target = jsonb_ordering_target(right_type);
-            let left = coerce_to(left, target.clone());
+            let is_text = target == PostgresType::Text;
+            let left = coerce_to(left, target);
 
-            if target == PostgresType::Text {
+            if is_text {
                 binary(operator, collate(left), collate(right))
             } else {
                 binary(operator, left, right)

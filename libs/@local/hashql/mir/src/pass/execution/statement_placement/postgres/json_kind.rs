@@ -1,7 +1,10 @@
-use hashql_core::r#type::{
-    TypeId,
-    environment::Environment,
-    kind::{Apply, Generic, OpaqueType, PrimitiveType, TypeKind, UnionType},
+use hashql_core::{
+    id::bit_vec::{BitRelations as _, FiniteBitSet},
+    r#type::{
+        TypeId,
+        environment::Environment,
+        kind::{Apply, Generic, OpaqueType, PrimitiveType, TypeKind, UnionType},
+    },
 };
 
 struct Ancestors<'parent> {
@@ -25,79 +28,93 @@ impl Ancestors<'_> {
     }
 }
 
-/// The JSON scalar types that the values of a type serialize to in jsonb.
-///
-/// jsonb keeps the value that an opaque type wraps and drops the name of the type. Types whose sets
-/// are disjoint have no JSON value in common. A JSON value therefore decodes as at most one of
-/// them, and jsonb never compares a value of one as equal to a value of another.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub struct JsonKindSet(u8);
+#[derive(Debug, Copy, Clone, hashql_core::id::Id)]
+#[id(const)]
+pub(crate) enum JsonKind {
+    Null,
+    Boolean,
+    Number,
+    String,
+}
 
-impl JsonKindSet {
-    pub const BOOLEAN: Self = Self(0b0010);
-    pub const EMPTY: Self = Self(0);
-    pub const NULL: Self = Self(0b0001);
-    /// `Integer` and `Number` both serialize to a JSON number.
-    pub const NUMBER: Self = Self(0b0100);
-    pub const STRING: Self = Self(0b1000);
-
-    #[must_use]
-    pub const fn contains(self, other: Self) -> bool {
-        self.0 & other.0 == other.0 && other.0 != 0
-    }
-
-    #[must_use]
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
-    #[must_use]
-    pub const fn is_disjoint(self, other: Self) -> bool {
-        self.0 & other.0 == 0
-    }
-
-    const fn from_primitive(primitive: PrimitiveType) -> Self {
+const impl From<PrimitiveType> for JsonKind {
+    fn from(primitive: PrimitiveType) -> Self {
         match primitive {
-            PrimitiveType::Null => Self::NULL,
-            PrimitiveType::Boolean => Self::BOOLEAN,
-            PrimitiveType::Integer | PrimitiveType::Number => Self::NUMBER,
-            PrimitiveType::String => Self::STRING,
+            PrimitiveType::Null => Self::Null,
+            PrimitiveType::Boolean => Self::Boolean,
+            PrimitiveType::Integer | PrimitiveType::Number => Self::Number,
+            PrimitiveType::String => Self::String,
         }
     }
+}
 
-    /// Returns the JSON scalar types that the values of `id` serialize to.
+/// JSON scalar types that values of a HashQL type serialize to in `jsonb`.
+///
+/// `jsonb` keeps the value an opaque type wraps and drops the type's name. Types with disjoint
+/// sets share no JSON value. A JSON value decodes as at most one of them, and `jsonb` never
+/// compares a value of one equal to a value of another.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct JsonKindSet(FiniteBitSet<JsonKind, u8>);
+
+impl JsonKindSet {
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self(FiniteBitSet::from_slice(&[]))
+    }
+
+    /// Collects the JSON scalar types that values of `id` serialize to.
     ///
-    /// The set is the union over the primitive types that `id` reaches through opaque types and
-    /// unions. Returns `None` when `id` reaches any other type that way, such as a struct, a list
-    /// or an unresolved type.
+    /// Unions the primitive types reachable from `id` through opaque types and unions. Yields
+    /// `None` when `id` reaches a non-scalar or unresolved type (such as a struct or list).
     #[must_use]
     pub fn of(env: &Environment<'_>, id: TypeId) -> Option<Self> {
         Self::collect(env, id, None)
     }
 
+    #[must_use]
+    pub const fn contains(self, other: Self) -> bool {
+        self.0.is_superset(&other.0)
+    }
+
+    #[must_use]
+    pub const fn union(mut self, other: Self) -> Self {
+        self.0.union(&other.0);
+        self
+    }
+
+    #[must_use]
+    pub const fn is_disjoint(mut self, other: Self) -> bool {
+        self.0.intersect(&other.0);
+        self.0.is_empty()
+    }
+
     fn collect(env: &Environment<'_>, id: TypeId, parent: Option<&Ancestors<'_>>) -> Option<Self> {
-        // A type that contains itself through opaque types and unions alone has no values beyond
+        // a type that contains itself through opaque types and unions alone has no values beyond
         // those of its other members.
         if parent.is_some_and(|ancestors| ancestors.contains(id)) {
-            return Some(Self::EMPTY);
+            return Some(Self(FiniteBitSet::from_slice(&[])));
         }
 
         let ancestors = Ancestors { id, parent };
 
         match env.r#type(id).kind {
-            &TypeKind::Primitive(primitive) => Some(Self::from_primitive(primitive)),
+            &TypeKind::Primitive(primitive) => {
+                Some(Self(FiniteBitSet::from_slice(&[primitive.into()])))
+            }
             &TypeKind::Opaque(OpaqueType { repr: base, .. })
             | &TypeKind::Apply(Apply { base, .. })
             | &TypeKind::Generic(Generic { base, .. }) => {
                 Self::collect(env, base, Some(&ancestors))
             }
             TypeKind::Union(UnionType { variants }) => {
-                variants.iter().try_fold(Self::EMPTY, |kinds, &variant| {
-                    Self::collect(env, variant, Some(&ancestors))
-                        .map(|variant| kinds.union(variant))
-                })
+                variants
+                    .iter()
+                    .try_fold(Self(FiniteBitSet::from_slice(&[])), |kinds, &variant| {
+                        Self::collect(env, variant, Some(&ancestors))
+                            .map(|variant| kinds.union(variant))
+                    })
             }
-            TypeKind::Never => Some(Self::EMPTY),
+            TypeKind::Never => Some(Self(FiniteBitSet::from_slice(&[]))),
             TypeKind::Intersection(_)
             | TypeKind::Struct(_)
             | TypeKind::Tuple(_)

@@ -331,7 +331,7 @@ fn admits_null(env: &Environment<'_>, type_id: TypeId, depth: usize) -> bool {
     }
 }
 
-/// Value that SQL `NULL` stands for in an operand of [`equality()`].
+/// Value that SQL `NULL` stands for in an operand of [`super::compare::equality()`].
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub(crate) enum NullDomain {
     /// The operand has no value, and a comparison with it evaluates to `NULL`.
@@ -437,8 +437,7 @@ mod tests {
         intern::Interner,
     };
 
-    use super::{ArithmeticDomain, IntegerType};
-    use crate::postgres::compare::ScalarOrderingDomain;
+    use super::{ArithmeticDomain, IntegerType, ScalarOrderingDomain};
 
     #[test]
     fn integer_domain_unions_and_opaques() {

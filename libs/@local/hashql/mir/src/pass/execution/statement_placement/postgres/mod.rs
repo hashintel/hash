@@ -587,8 +587,9 @@ impl<'heap, A: Allocator> r#type::visit::Visitor<'heap>
             // Deciding whether an opaque's repr is a subtype of another variant, as `Uuid` is of
             // `String`, would take a simplification of the union of the peeled variants. Disjoint
             // JSON types are a cheaper sufficient condition. A variant that reaches anything but
-            // scalars, such as a struct, is refused.
-            let mut seen = JsonKindSet::EMPTY;
+            // scalars, such as a struct, is refused. This - again - is conservative, but makes sure
+            // that semantic collapse does not introduce ambiguity.
+            let mut seen = JsonKindSet::empty();
 
             for &variant in union.kind.variants {
                 let Some(kinds) = JsonKindSet::of(self.env, variant) else {

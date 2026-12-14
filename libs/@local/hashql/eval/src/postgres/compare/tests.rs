@@ -3,15 +3,18 @@ use hash_graph_postgres_store::store::postgres::query::{
     ParameterIndex, Table, TextFormat, Transpile as _, table::EntityIds,
 };
 
-use super::{ComparisonOrdering, EqualityOperand, NullMeaning, ScalarOrderingDomain, ordering};
-use crate::postgres::coerce::{Coerce as _, Numeric};
+use super::{ComparisonOrdering, EqualityOperand, ordering};
+use crate::postgres::{
+    coerce::{Coerce as _, Numeric},
+    types::{NullDomain, ScalarOrderingDomain},
+};
 
 const ENTITIES: Aliased<EntityIds> = Aliased::of(Table::EntityIds, "entities");
 
 fn equality(operator: EqualityOperator, left: Expression, right: Expression) -> Expression {
     let unknown = |expression| EqualityOperand {
         expression,
-        null: NullMeaning::Unknown,
+        null: NullDomain::Unknown,
     };
 
     super::equality(operator, unknown(left), unknown(right))
@@ -351,7 +354,7 @@ fn equality_continuation_null_guard() {
 fn optional(expression: Expression) -> EqualityOperand {
     EqualityOperand {
         expression,
-        null: NullMeaning::Null,
+        null: NullDomain::Null,
     }
 }
 
@@ -382,7 +385,7 @@ fn equality_optional_with_null() {
 fn equality_optional_with_value() {
     let value = || EqualityOperand {
         expression: parameter(2, ExpressionType::Uuid, ExpressionNullability::NonNull),
-        null: NullMeaning::Unknown,
+        null: NullDomain::Unknown,
     };
 
     assert_eq!(
@@ -398,7 +401,7 @@ fn equality_optional_with_value() {
 
     let nullable = EqualityOperand {
         expression: parameter(2, ExpressionType::Uuid, ExpressionNullability::Nullable),
-        null: NullMeaning::Unknown,
+        null: NullDomain::Unknown,
     };
     assert_eq!(
         super::equality(EqualityOperator::Equal, optional(draft_id()), nullable)

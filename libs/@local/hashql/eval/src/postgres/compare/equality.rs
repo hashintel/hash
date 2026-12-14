@@ -49,9 +49,9 @@ fn is_null(operand: Expression) -> Expression {
     }
 }
 
-/// Condition under which a [`NullMeaning::Null`] operand holds HashQL `null`.
+/// Condition under which a [`NullDomain::Null`] operand holds HashQL `null`.
 ///
-/// A [`NullMeaning::Null`] operand represents HashQL `null` as SQL `NULL` or `'null'::jsonb`.
+/// A [`NullDomain::Null`] operand represents HashQL `null` as SQL `NULL` or `'null'::jsonb`.
 /// Separating the statically known cases lets [`null_equality`] fold comparisons with a constant
 /// `null` into a single test or boolean literal and skip the both-`null` branch when an operand can
 /// never be `null`.
@@ -94,13 +94,15 @@ impl NullCondition {
         let is_nullable = operand.info.nullability != ExpressionNullability::NonNull;
         let is_jsonb = operand.info.r#type == ExpressionType::JsonB;
 
-        let tests = is_nullable
-            .then(|| is_null(operand.clone()))
-            .into_iter()
-            .chain(is_jsonb.then(|| binary(BinaryOperator::Equal, operand.clone(), json_null())))
-            .collect();
-
-        Expression::disjunction(tests).map_or(Self::Never, Self::If)
+        match (is_nullable, is_jsonb) {
+            (false, false) => Self::Never,
+            (true, false) => Self::If(is_null(operand.clone())),
+            (false, true) => Self::If(binary(BinaryOperator::Equal, operand.clone(), json_null())),
+            (true, true) => Self::If(Expression::any(vec![
+                is_null(operand.clone()),
+                binary(BinaryOperator::Equal, operand.clone(), json_null()),
+            ])),
+        }
     }
 }
 
@@ -122,23 +124,22 @@ fn jsonb_equality_target(native: &Expression, native_type: PostgresType) -> Post
     }
 }
 
-/// Builds an `IS NULL` disjunction for nullable [`NullMeaning::Unknown`] operands.
+/// Builds an `IS NULL` disjunction for nullable [`NullDomain::Unknown`] operands.
 ///
 /// ```sql
 /// (<left>) IS NULL OR (<right>) IS NULL
 /// ```
 ///
-/// Yields `None` when no operand is both nullable and [`NullMeaning::Unknown`].
-fn null_guard(operands: [&EqualityOperand; 2]) -> Option<Expression> {
-    Expression::disjunction(
-        operands
-            .into_iter()
-            .filter(|operand| {
-                operand.null == NullDomain::Unknown && operand.expression.info.is_nullable()
-            })
-            .map(|operand| is_null(operand.expression.clone()))
-            .collect(),
-    )
+/// Yields `None` when no operand is both nullable and [`NullDomain::Unknown`].
+fn null_guard(left: &EqualityOperand, right: &EqualityOperand) -> Option<Expression> {
+    match [left, right].map(|operand| {
+        (operand.null == NullDomain::Unknown && operand.expression.info.is_nullable())
+            .then(|| is_null(operand.expression.clone()))
+    }) {
+        [None, None] => None,
+        [Some(guard), None] | [None, Some(guard)] => Some(guard),
+        [Some(left), Some(right)] => Some(Expression::any(vec![left, right])),
+    }
 }
 
 /// Compares `native` against `candidate` after coercing `candidate` to `target`.
@@ -154,16 +155,21 @@ fn null_guard(operands: [&EqualityOperand; 2]) -> Option<Expression> {
 /// END
 /// ```
 ///
-/// Omits `<null_guard>` when it is `None`, and orders `<native>` and `<coerced>` according to
-/// `placement`.
+/// Omits `<null_guard>` when neither operand is a nullable [`NullDomain::Unknown`], and orders
+/// `<native>` and `<coerced>` according to `placement`.
 fn native_equality(
     operator: EqualityOperator,
-    native: Expression,
-    candidate: Expression,
+    native: EqualityOperand,
+    candidate: EqualityOperand,
     target: PostgresType,
     placement: OperandPlacement,
-    null_guard: Option<Expression>,
 ) -> Expression {
+    let (left, right) = placement.orient(&native, &candidate);
+    let null_guard = null_guard(left, right);
+
+    let native = native.expression;
+    let candidate = candidate.expression;
+
     match operator {
         EqualityOperator::Equal => {
             let nullability = native
@@ -221,24 +227,19 @@ fn native_equality(
 /// Unformatted text delegates to [`native_equality`] with [`PostgresType::Uuid`].
 fn uuid_text_equality(
     operator: EqualityOperator,
-    uuid: Expression,
-    text: Expression,
+    uuid: EqualityOperand,
+    text: EqualityOperand,
     placement: OperandPlacement,
-    null_guard: Option<Expression>,
 ) -> Expression {
-    if has_uuid_format(&text) {
-        let (left, right) = placement.orient(uuid, Uuid::coerce(text).into_expression());
+    if has_uuid_format(&text.expression) {
+        let (left, right) = placement.orient(
+            uuid.expression,
+            Uuid::coerce(text.expression).into_expression(),
+        );
 
         binary(binary_operator(operator), left, right)
     } else {
-        native_equality(
-            operator,
-            uuid,
-            text,
-            PostgresType::Uuid,
-            placement,
-            null_guard,
-        )
+        native_equality(operator, uuid, text, PostgresType::Uuid, placement)
     }
 }
 
@@ -256,11 +257,16 @@ fn uuid_text_equality(
 /// Non-numeric `jsonb` values compare unequal (`=` yields `FALSE` and `!=` yields `TRUE`).
 fn float_jsonb_equality(
     operator: EqualityOperator,
-    float: Expression,
-    jsonb: Expression,
+    float: EqualityOperand,
+    jsonb: EqualityOperand,
     placement: OperandPlacement,
-    null_guard: Option<Expression>,
 ) -> Expression {
+    let (left, right) = placement.orient(&float, &jsonb);
+    let null_guard = null_guard(left, right);
+
+    let float = float.expression;
+    let jsonb = jsonb.expression;
+
     let is_number = json_type_is(&jsonb, JsonType::Number);
     let (left, right) = placement.orient(
         Numeric::coerce(float).into_expression(),
@@ -283,19 +289,18 @@ fn float_jsonb_equality(
 
 /// Compares the SQL values of `left` and `right`, which [`lift`] has typed.
 ///
-/// On a row where both operands are non-`NULL`, the result is never `NULL`. The result is `NULL`
-/// where `null_guard` holds. Where an operand outside `null_guard` is `NULL`, the result is `NULL`
-/// or the operands compare unequal.
+/// When both operands are non-`NULL`, the result is never `NULL`. When a [`NullDomain::Unknown`]
+/// operand is `NULL`, the result is `NULL`. When a [`NullDomain::Null`] operand is `NULL`, the
+/// result is `NULL` or the operands compare unequal.
 fn value_equality(
     operator: EqualityOperator,
-    left: Expression,
-    right: Expression,
-    null_guard: Option<Expression>,
+    left: EqualityOperand,
+    right: EqualityOperand,
 ) -> Expression {
     let binary_operator = binary_operator(operator);
 
-    let left_type = left.info.r#type.to_postgres_type();
-    let right_type = right.info.r#type.to_postgres_type();
+    let left_type = left.expression.info.r#type.to_postgres_type();
+    let right_type = right.expression.info.r#type.to_postgres_type();
 
     match (left_type, right_type) {
         // After `lift`, an untyped operand is guaranteed to be `NULL`. Emit `NULL::bool` directly
@@ -309,48 +314,48 @@ fn value_equality(
             // to_jsonb(<left>) <op> to_jsonb(<right>)
             binary(
                 binary_operator,
-                Jsonb::coerce(left).into_expression(),
-                Jsonb::coerce(right).into_expression(),
+                Jsonb::coerce(left.expression).into_expression(),
+                Jsonb::coerce(right.expression).into_expression(),
             )
         }
 
         // Postgres compares two `jsonb` values by JSON type and value: `1 = "1"` is `FALSE`.
         (Some(PostgresType::JsonB), Some(PostgresType::JsonB)) => {
-            binary(binary_operator, left, right)
+            binary(binary_operator, left.expression, right.expression)
         }
 
         // `float8` cannot distinguish 2⁵³ from 2⁵³ + 1, and `numeric` can overflow `float8`.
         // Compare both sides as `numeric`.
         (Some(PostgresType::Float8), Some(PostgresType::Int8 | PostgresType::Numeric)) => binary(
             binary_operator,
-            Numeric::coerce(left).into_expression(),
-            right,
+            Numeric::coerce(left.expression).into_expression(),
+            right.expression,
         ),
         (Some(PostgresType::Int8 | PostgresType::Numeric), Some(PostgresType::Float8)) => binary(
             binary_operator,
-            left,
-            Numeric::coerce(right).into_expression(),
+            left.expression,
+            Numeric::coerce(right.expression).into_expression(),
         ),
 
         (Some(PostgresType::Float8), Some(PostgresType::JsonB)) => {
-            float_jsonb_equality(operator, left, right, OperandPlacement::Left, null_guard)
+            float_jsonb_equality(operator, left, right, OperandPlacement::Left)
         }
         (Some(PostgresType::JsonB), Some(PostgresType::Float8)) => {
-            float_jsonb_equality(operator, right, left, OperandPlacement::Right, null_guard)
+            float_jsonb_equality(operator, right, left, OperandPlacement::Right)
         }
 
         // `text = text` omits an explicit collation so Postgres can use an index on either side.
         (Some(left_type), Some(right_type))
             if left_type == right_type || is_lossless_numeric_pair(&left_type, &right_type) =>
         {
-            binary(binary_operator, left, right)
+            binary(binary_operator, left.expression, right.expression)
         }
 
         (Some(PostgresType::Uuid), Some(PostgresType::Text)) => {
-            uuid_text_equality(operator, left, right, OperandPlacement::Left, null_guard)
+            uuid_text_equality(operator, left, right, OperandPlacement::Left)
         }
         (Some(PostgresType::Text), Some(PostgresType::Uuid)) => {
-            uuid_text_equality(operator, right, left, OperandPlacement::Right, null_guard)
+            uuid_text_equality(operator, right, left, OperandPlacement::Right)
         }
 
         (Some(PostgresType::TimestampTz), Some(PostgresType::Text)) => native_equality(
@@ -359,7 +364,6 @@ fn value_equality(
             right,
             PostgresType::TimestampTz,
             OperandPlacement::Left,
-            null_guard,
         ),
         (Some(PostgresType::Text), Some(PostgresType::TimestampTz)) => native_equality(
             operator,
@@ -367,45 +371,30 @@ fn value_equality(
             left,
             PostgresType::TimestampTz,
             OperandPlacement::Right,
-            null_guard,
         ),
 
         (Some(left_type), Some(PostgresType::JsonB)) => {
-            let target = jsonb_equality_target(&left, left_type);
+            let target = jsonb_equality_target(&left.expression, left_type);
 
-            native_equality(
-                operator,
-                left,
-                right,
-                target,
-                OperandPlacement::Left,
-                null_guard,
-            )
+            native_equality(operator, left, right, target, OperandPlacement::Left)
         }
         (Some(PostgresType::JsonB), Some(right_type)) => {
-            let target = jsonb_equality_target(&right, right_type);
+            let target = jsonb_equality_target(&right.expression, right_type);
 
-            native_equality(
-                operator,
-                right,
-                left,
-                target,
-                OperandPlacement::Right,
-                null_guard,
-            )
+            native_equality(operator, right, left, target, OperandPlacement::Right)
         }
 
         // Fall back to comparing both operands as `jsonb`. Values with identical JSON
         // representations compare equal, and `NULL` still propagates.
         (Some(_), Some(_)) => binary(
             binary_operator,
-            Jsonb::coerce(left).into_expression(),
-            Jsonb::coerce(right).into_expression(),
+            Jsonb::coerce(left.expression).into_expression(),
+            Jsonb::coerce(right.expression).into_expression(),
         ),
     }
 }
 
-/// Compares two operands whose `NULL` is [`NullMeaning::Null`].
+/// Compares two operands whose `NULL` is [`NullDomain::Null`].
 ///
 /// ```sql
 /// -- For `=`:
@@ -443,7 +432,17 @@ fn null_equality(op: EqualityOperator, left: Expression, right: Expression) -> E
             .then(|| is_null(operand.clone()))
     });
 
-    let comparison = value_equality(op, left, right, None);
+    let comparison = value_equality(
+        op,
+        EqualityOperand {
+            expression: left,
+            null: NullDomain::Null,
+        },
+        EqualityOperand {
+            expression: right,
+            null: NullDomain::Null,
+        },
+    );
 
     // `=` and `!=` already compare the `'null'::jsonb` of two non-null operands as a value.
     if let [None, None] = nullable {
@@ -475,7 +474,7 @@ fn null_equality(op: EqualityOperator, left: Expression, right: Expression) -> E
     }
 }
 
-/// Compares a [`NullMeaning::Null`] operand (`optional`) with a [`NullMeaning::Unknown`] one.
+/// Compares a [`NullDomain::Null`] operand (`optional`) with a [`NullDomain::Unknown`] one.
 ///
 /// ```sql
 /// -- For `=`:
@@ -492,37 +491,46 @@ fn optional_equality(
     optional: Expression,
     other: Expression,
     placement: OperandPlacement,
-    null_guard: Option<Expression>,
 ) -> Expression {
     let is_nullable =
         |operand: &Expression| operand.info.nullability != ExpressionNullability::NonNull;
 
     let optional_null = is_nullable(&optional).then(|| is_null(optional.clone()));
-    let other_null = is_nullable(&other).then(|| is_null(other.clone()));
+    let other_null =
+        (optional_null.is_some() && is_nullable(&other)).then(|| is_null(other.clone()));
 
-    let (left, right) = placement.orient(optional, other);
-    let comparison = value_equality(operator, left, right, null_guard);
+    let (left, right) = placement.orient(
+        EqualityOperand {
+            expression: optional,
+            null: NullDomain::Null,
+        },
+        EqualityOperand {
+            expression: other,
+            null: NullDomain::Unknown,
+        },
+    );
+    let comparison = value_equality(operator, left, right);
 
     let Some(optional_null) = optional_null else {
         return comparison;
     };
 
-    let mut terms = vec![comparison];
-
     match operator {
         EqualityOperator::Equal => {
-            let mut decided = vec![optional_null.not()];
-            decided.extend(other_null);
-            terms.extend(Expression::disjunction(decided));
+            let decided = match other_null {
+                Some(other_null) => Expression::any(vec![optional_null.not(), other_null]),
+                None => optional_null.not(),
+            };
 
-            Expression::all(terms)
+            Expression::all(vec![comparison, decided])
         }
         EqualityOperator::NotEqual => {
-            let mut unequal = vec![optional_null];
-            unequal.extend(other_null.map(Expression::not));
-            terms.extend(Expression::conjunction(unequal));
+            let unequal = match other_null {
+                Some(other_null) => Expression::all(vec![optional_null, other_null.not()]),
+                None => optional_null,
+            };
 
-            Expression::any(terms)
+            Expression::any(vec![comparison, unequal])
         }
     }
 }
@@ -535,8 +543,8 @@ fn optional_equality(
 /// pair containing a type without Postgres comparison operators (`jsonpath` and `jsonpath[]`),
 /// converts both operands to `jsonb` and compares their JSON representations.
 ///
-/// If an operand whose `NULL` is [`NullMeaning::Unknown`] is `NULL`, the result is `NULL`. A `NULL`
-/// operand whose `NULL` is [`NullMeaning::Null`] holds `null`. It compares equal to another such
+/// If an operand whose `NULL` is [`NullDomain::Unknown`] is `NULL`, the result is `NULL`. A `NULL`
+/// operand whose `NULL` is [`NullDomain::Null`] holds `null`. It compares equal to another such
 /// operand that holds `null`, whether as `NULL` or as `'null'::jsonb`. Every other value compares
 /// unequal to it. If coercion fails on a non-`NULL` value, the operands compare unequal (`=` yields
 /// `FALSE` and `!=` yields `TRUE`).
@@ -554,12 +562,8 @@ pub(crate) fn equality(
         null: right.null,
     };
 
-    let null_guard = null_guard([&left, &right]);
-
     match (left.null, right.null) {
-        (NullDomain::Unknown, NullDomain::Unknown) => {
-            value_equality(operator, left.expression, right.expression, null_guard)
-        }
+        (NullDomain::Unknown, NullDomain::Unknown) => value_equality(operator, left, right),
         (NullDomain::Null, NullDomain::Null) => {
             null_equality(operator, left.expression, right.expression)
         }
@@ -568,14 +572,12 @@ pub(crate) fn equality(
             left.expression,
             right.expression,
             OperandPlacement::Left,
-            null_guard,
         ),
         (NullDomain::Unknown, NullDomain::Null) => optional_equality(
             operator,
             right.expression,
             left.expression,
             OperandPlacement::Right,
-            null_guard,
         ),
     }
 }

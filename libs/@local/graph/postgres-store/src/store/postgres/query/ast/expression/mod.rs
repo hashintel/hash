@@ -45,10 +45,12 @@ pub enum EqualityOperator {
 }
 
 impl EqualityOperator {
+    #[must_use]
     pub const fn is_eq(self) -> bool {
         matches!(self, Self::Equal)
     }
 
+    #[must_use]
     pub const fn is_ne(self) -> bool {
         matches!(self, Self::NotEqual)
     }
