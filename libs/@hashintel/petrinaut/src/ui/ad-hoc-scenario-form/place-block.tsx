@@ -71,13 +71,13 @@ const placeNameButtonStyle = css({
   borderRadius: "xs",
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
   cursor: "pointer",
   _hover: { backgroundColor: "neutral.s10" },
   _focus: {
-    outline: "[2px solid {colors.blue.s70}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[-2px]",
-    backgroundColor: "blue.s05",
+    backgroundColor: "white",
   },
 });
 
@@ -94,7 +94,7 @@ const chevronStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  color: "neutral.s100",
+  color: "neutral.s70",
   width: "[12px]",
   flexShrink: "0",
   transition: "[transform 0.12s ease]",
@@ -117,14 +117,14 @@ const summaryStyle = css({
   flexShrink: "0",
   fontFamily: "mono",
   textStyle: "xxs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   whiteSpace: "nowrap",
 });
 
 // A place that actually holds tokens must be pickable out of the list at a
 // glance: its summary reads in full ink, empty places stay quiet.
 const summaryFilledStyle = css({
-  color: "neutral.s110",
+  color: "neutral.s80",
 });
 
 // Collapse with pure CSS: the wrapper is a one-row grid whose track
@@ -155,7 +155,7 @@ const placeNameStyle = css({
   padding: "[2px 0]",
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 // An uncoloured place is one line: a fixed-width title, then the count
@@ -309,7 +309,7 @@ const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
         <span
           aria-hidden="true"
           className={colourDotStyle}
-          style={{ backgroundColor: "#ccc" }}
+          style={{ backgroundColor: "var(--colors-neutral-s40)" }}
         />
         <span>{place.name}</span>
       </span>

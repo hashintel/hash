@@ -52,8 +52,8 @@ export const styles = sva({
       containerType: "inline-size",
       // A loaded image gets the neutral fill and border on every tone
       "&[data-loaded='true']": {
-        backgroundColor: "neutral.s40",
-        borderColor: "neutral.s40",
+        backgroundColor: "neutral.s30",
+        borderColor: "neutral.s30",
       },
     },
     image: {
@@ -140,18 +140,18 @@ export const styles = sva({
     tone: {
       neutral: {
         root: {
-          backgroundColor: "neutral.s20",
-          color: "neutral.s110",
-          borderColor: "neutral.s40",
+          backgroundColor: "neutral.s15",
+          color: "neutral.s80",
+          borderColor: "neutral.s30",
         },
         icon: {
-          color: "neutral.s85",
+          color: "neutral.s50",
         },
       },
       brand: {
         root: {
-          backgroundColor: "blue.s100",
-          color: "fg.onSolid",
+          backgroundColor: "blue.s50",
+          color: "blue.s50.fg",
           borderColor: "[white]",
           fontWeight: "[530]",
         },
@@ -175,10 +175,10 @@ export const styles = sva({
             pointerEvents: "none",
           },
           "&:hover::after": {
-            backgroundColor: "neutral.a60",
+            backgroundColor: "neutral.a40",
           },
           "&:active::after": {
-            backgroundColor: "neutral.a80",
+            backgroundColor: "neutral.a50",
           },
           "&:active": {
             transform: "[scale(0.99)]",
@@ -187,7 +187,7 @@ export const styles = sva({
             outline: "[2px solid transparent]",
             outlineOffset: "[2px]",
             boxShadow:
-              "[0 0 0 2px var(--colors-white), 0 0 0 4px var(--colors-blue-s90)]",
+              "[0 0 0 2px var(--colors-white), 0 0 0 4px var(--colors-blue-s50)]",
           },
           _motionReduce: {
             transition: "[none]",
@@ -225,7 +225,7 @@ export const styles = sva({
       imageLoaded: false,
       css: {
         root: {
-          "&:hover::after": { backgroundColor: "neutral.a45" },
+          "&:hover::after": { backgroundColor: "neutral.a30" },
         },
       },
     },

@@ -41,7 +41,7 @@ export const chartTheme = {
     /** "Under assumption" / median / info (was `#64ade6`). */
     info: token.var("colors.status.info.bg.solid"),
     /** Mean line (was `#ffce5c`). */
-    mean: token.var("colors.yellow.s90"),
+    mean: token.var("colors.yellow.s30"),
     /** "Above assumption" / over (was `#ff9c5e`). */
     warning: token.var("colors.status.warning.bg.solid"),
     /** Worst band (was `#ff8870`). */

@@ -6,10 +6,10 @@ import { css } from "@hashintel/ds-helpers/css";
 const consentCardStyle = css({
   width: "full",
   padding: "4",
-  border: "[1px solid {colors.neutral.a40}]",
+  border: "[1px solid {colors.neutral.a30}]",
   borderRadius: "[12px]",
-  backgroundColor: "neutral.s00",
-  color: "neutral.s115",
+  backgroundColor: "white",
+  color: "neutral.s80",
   boxShadow:
     "[0 0 0 1px rgba(0,0,0,0.02), 0 2px 6px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.09)]",
   _focus: { outline: "none" },
@@ -20,13 +20,13 @@ const disclosureHeadingStyle = css({
   lineHeight: "tight",
 });
 const disclosureCopyStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontSize: "xs",
   lineHeight: "relaxed",
 });
 const disclosureConsentStyle = css({
   width: "full",
-  color: "neutral.s115",
+  color: "neutral.s80",
 });
 const consentActionStyle = css({
   paddingX: "2.5",
@@ -40,7 +40,7 @@ const disclosureActionsStyle = css({
 });
 const disclosureStatusStyle = css({
   minHeight: "[18px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   fontSize: "xs",
   lineHeight: "relaxed",
 });
@@ -89,7 +89,7 @@ export const VoiceInterviewDisclosure = ({
       </h3>
       <p
         className={css({
-          color: "neutral.s90",
+          color: "neutral.s60",
           textStyle: "sm",
           marginBottom: "3",
         })}
@@ -198,7 +198,7 @@ export const VoiceInterviewRetry = ({
         </p>
       </div>
       <details className={css({ marginTop: "2", textStyle: "xs" })}>
-        <summary className={css({ cursor: "pointer", color: "neutral.s90" })}>
+        <summary className={css({ cursor: "pointer", color: "neutral.s60" })}>
           Technical details
         </summary>
         <p

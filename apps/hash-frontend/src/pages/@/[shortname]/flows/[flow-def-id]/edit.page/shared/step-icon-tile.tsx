@@ -4,18 +4,15 @@ import { css, cx } from "@hashintel/ds-helpers/css";
 import type { StepTone } from "./step-display";
 import type { IconName } from "@hashintel/ds-components";
 
-/**
- * The tile and icon steps the designs give each hue so that none looks weaker than another: yellow's tile is a step
- * deeper, and purple's and pink's icons lighter, than the rest.
- */
+/** Each hue's tile is its lightest step, with the icon in that step's text color. */
 const tones: Record<StepTone, string> = {
-  yellow: css({ bg: "yellow.s35", color: "yellow.s110" }),
-  blue: css({ bg: "blue.s25", color: "blue.s110" }),
-  pink: css({ bg: "pink.s25", color: "pink.s100" }),
-  orange: css({ bg: "orange.s25", color: "orange.s110" }),
-  green: css({ bg: "green.s25", color: "green.s110" }),
-  purple: css({ bg: "purple.s25", color: "purple.s90" }),
-  neutral: css({ bg: "neutral.s25", color: "neutral.s105" }),
+  yellow: css({ bg: "yellow.s20", color: "yellow.s20.fg" }),
+  blue: css({ bg: "blue.s20", color: "blue.s20.fg" }),
+  pink: css({ bg: "pink.s20", color: "pink.s20.fg" }),
+  orange: css({ bg: "orange.s20", color: "orange.s20.fg" }),
+  green: css({ bg: "green.s20", color: "green.s20.fg" }),
+  purple: css({ bg: "purple.s20", color: "purple.s20.fg" }),
+  neutral: css({ bg: "neutral.s20", color: "neutral.s70" }),
 };
 
 const tile = css({

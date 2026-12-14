@@ -60,7 +60,7 @@ export const OutlineConnectionLine: ConnectionLineComponent<NodeType> = ({
           orient="auto"
           markerUnits="userSpaceOnUse"
         >
-          <path d="M 0,0 L 10,5 L 0,10 Z" fill="var(--colors-blue-s80)" />
+          <path d="M 0,0 L 10,5 L 0,10 Z" fill="var(--colors-blue-s30)" />
         </marker>
       </defs>
       <path
@@ -70,7 +70,7 @@ export const OutlineConnectionLine: ConnectionLineComponent<NodeType> = ({
         strokeDasharray={connectionStatus === "valid" ? undefined : "5 4"}
         markerEnd={`url(#${markerId})`}
         style={{
-          stroke: "var(--colors-blue-s80)",
+          stroke: "var(--colors-blue-s30)",
           strokeWidth: 2,
           ...connectionLineStyle,
         }}

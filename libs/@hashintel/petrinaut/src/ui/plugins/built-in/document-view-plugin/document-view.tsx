@@ -51,7 +51,7 @@ const paneTitleStyle = css({
   textStyle: "xxs",
   fontWeight: "medium",
   textTransform: "uppercase",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 /**

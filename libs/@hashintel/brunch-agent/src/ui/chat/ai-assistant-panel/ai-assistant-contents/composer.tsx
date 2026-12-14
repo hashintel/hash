@@ -38,8 +38,8 @@ const composerStyle = css({
   padding: "1",
   transition: "[border-color 150ms ease, box-shadow 150ms ease]",
   _focusWithin: {
-    borderColor: "blue.s50",
-    boxShadow: "[0 0 0 2px {colors.blue.a10}]",
+    borderColor: "blue.s30",
+    boxShadow: "[0 0 0 2px {colors.blue.a20}]",
   },
   "@media (prefers-reduced-motion: reduce)": {
     transition: "[none]",
@@ -81,11 +81,11 @@ const composerTextareaStyle = css({
     transition: "[none]",
   },
   _placeholder: {
-    color: "neutral.s70",
+    color: "neutral.s40",
   },
   _disabled: {
     cursor: "not-allowed",
-    color: "neutral.s90",
+    color: "neutral.s60",
   },
 });
 
@@ -93,7 +93,7 @@ const composerHintStyle = css({
   flex: "1",
   paddingX: "2",
   paddingBottom: "1",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   textAlign: "left",
 });

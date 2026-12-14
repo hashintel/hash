@@ -50,7 +50,7 @@ const scrollbarStyle = css({
 });
 const thumbStyle = css({
   borderRadius: "full",
-  backgroundColor: "neutral.a60",
+  backgroundColor: "neutral.a40",
   "&[data-orientation=horizontal]": { height: "[100%]" },
   "&[data-orientation=vertical]": { width: "[100%]" },
 });

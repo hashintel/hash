@@ -40,7 +40,7 @@ const backdrop = css({
   position: "fixed",
   inset: "0",
   zIndex: "popover",
-  bg: "neutral.a80",
+  bg: "neutral.a50",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",

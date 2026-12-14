@@ -14,7 +14,7 @@ const valueStyle = css({
 
 const emptyValueStyle = css({
   textStyle: "base",
-  color: "neutral.s95",
+  color: "neutral.s60",
 });
 
 interface PropertyValueProps {

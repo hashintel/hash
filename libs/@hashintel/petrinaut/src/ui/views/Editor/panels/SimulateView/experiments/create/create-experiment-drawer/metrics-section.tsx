@@ -41,7 +41,7 @@ const headerStyle = css({
 
 const countStyle = css({
   textStyle: "sm",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 /**

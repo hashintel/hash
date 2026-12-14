@@ -32,7 +32,7 @@ import type {
 import type { SDCPN, SelectionItem } from "@hashintel/petrinaut-core";
 
 const noticeStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
   marginBottom: "3",
 });
@@ -41,15 +41,15 @@ const basisStyle = css({
   fontSize: "sm",
   lineHeight: "[1.55]",
   borderWidth: "thin",
-  borderColor: "blue.s50",
-  backgroundColor: "blue.s05",
+  borderColor: "blue.s20",
+  backgroundColor: "white",
   borderRadius: "md",
   padding: "3",
   marginBottom: "4",
   "& h2": { fontWeight: "semibold", marginBottom: "2" },
   "& h3": { fontWeight: "medium", marginTop: "2" },
   "& ul": { listStyleType: "disc", paddingLeft: "5" },
-  "& blockquote": { color: "neutral.s100", fontStyle: "italic" },
+  "& blockquote": { color: "neutral.s70", fontStyle: "italic" },
 });
 
 /** Why the selected net elements are modelled as they are, from the Ledger. */
@@ -116,11 +116,11 @@ const formStyle = css({
   flexDirection: "column",
   gap: "2",
   padding: "2",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   borderWidth: "thin",
-  borderColor: "neutral.s40",
+  borderColor: "neutral.s30",
   fontSize: "sm",
-  "& blockquote": { color: "neutral.s90", fontStyle: "italic" },
+  "& blockquote": { color: "neutral.s60", fontStyle: "italic" },
 });
 
 const noPending: PendingCommentsState = { comments: [], sending: "idle" };
@@ -279,7 +279,7 @@ export const BrunchLedgerPane = ({
         position: "relative",
         minWidth: "0",
         userSelect: "text",
-        color: "neutral.s110",
+        color: "neutral.s80",
         paddingX: "2",
         paddingBottom: "3",
       })}
@@ -294,7 +294,7 @@ export const BrunchLedgerPane = ({
               alignItems: "center",
               gap: "2",
               fontSize: "xs",
-              color: "neutral.s90",
+              color: "neutral.s60",
               marginBottom: "3",
             })}
           >

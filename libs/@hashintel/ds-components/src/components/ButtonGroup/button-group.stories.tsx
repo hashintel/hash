@@ -61,7 +61,7 @@ const sectionClass = css({
 const sectionHeadingClass = css({
   textStyle: "sm",
   fontWeight: "semibold",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const rowClass = css({
@@ -93,7 +93,7 @@ const exampleClass = css({
 
 const labelClass = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const shortLabels = ["One", "Two", "Three"];

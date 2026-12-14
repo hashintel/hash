@@ -20,7 +20,7 @@ const panelStyle = css({
   minHeight: "[0]",
   height: "full",
   overflow: "hidden",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   borderLeft: "[1px solid {colors.neutral.bd.subtle}]",
   "[data-simulation-workspace][data-fullscreen=true] &": {
     borderLeftWidth: "[0]",

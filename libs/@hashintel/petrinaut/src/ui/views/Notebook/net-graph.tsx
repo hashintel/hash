@@ -44,12 +44,12 @@ const shapeStyle = cva({
   },
   variants: {
     role: {
-      selected: { fill: "neutral.s00", stroke: "neutral.s115" },
-      dependency: { fill: "blue.s20", stroke: "blue.s90" },
-      dependent: { fill: "orange.s20", stroke: "orange.s90" },
-      both: { fill: "purple.s20", stroke: "purple.s90" },
-      plain: { fill: "neutral.s00", stroke: "neutral.s45" },
-      muted: { fill: "neutral.s00", stroke: "neutral.s35" },
+      selected: { fill: "white", stroke: "neutral.s80" },
+      dependency: { fill: "blue.s20", stroke: "blue.s50" },
+      dependent: { fill: "orange.s20", stroke: "orange.s50" },
+      both: { fill: "purple.s20", stroke: "purple.s50" },
+      plain: { fill: "white", stroke: "neutral.s30" },
+      muted: { fill: "white", stroke: "neutral.s20" },
     },
   },
 });
@@ -72,12 +72,12 @@ const labelStyle = cva({
   },
   variants: {
     role: {
-      selected: { fill: "neutral.s115", fontWeight: "semibold" },
-      dependency: { fill: "blue.s110" },
-      dependent: { fill: "orange.s115" },
-      both: { fill: "purple.s115" },
-      plain: { fill: "neutral.s110" },
-      muted: { fill: "neutral.s90" },
+      selected: { fill: "neutral.s80", fontWeight: "semibold" },
+      dependency: { fill: "blue.s20.fg" },
+      dependent: { fill: "orange.s60" },
+      both: { fill: "purple.s20.fg" },
+      plain: { fill: "neutral.s80" },
+      muted: { fill: "neutral.s60" },
     },
   },
 });
@@ -86,10 +86,10 @@ const edgeStyle = cva({
   base: { fill: "[none]" },
   variants: {
     role: {
-      incoming: { stroke: "blue.s90", strokeWidth: "[1.5]" },
-      outgoing: { stroke: "orange.s90", strokeWidth: "[1.5]" },
-      plain: { stroke: "neutral.s45", strokeWidth: "[1]" },
-      muted: { stroke: "neutral.s35", strokeWidth: "[1]" },
+      incoming: { stroke: "blue.s50", strokeWidth: "[1.5]" },
+      outgoing: { stroke: "orange.s50", strokeWidth: "[1.5]" },
+      plain: { stroke: "neutral.s30", strokeWidth: "[1]" },
+      muted: { stroke: "neutral.s20", strokeWidth: "[1]" },
     },
     isBackEdge: {
       true: { strokeDasharray: "[3 3]" },
@@ -102,10 +102,10 @@ const arrowFillStyle = cva({
   base: {},
   variants: {
     role: {
-      incoming: { fill: "blue.s90" },
-      outgoing: { fill: "orange.s90" },
-      plain: { fill: "neutral.s45" },
-      muted: { fill: "neutral.s35" },
+      incoming: { fill: "blue.s50" },
+      outgoing: { fill: "orange.s50" },
+      plain: { fill: "neutral.s30" },
+      muted: { fill: "neutral.s20" },
     },
   },
 });

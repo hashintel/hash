@@ -11,7 +11,7 @@ import type { NodeType } from "./react-flow-types";
 import type { MiniMapNodeProps } from "@xyflow/react";
 
 const miniMapClassName = css({
-  backgroundColor: "white.a95",
+  backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 25%)]",
   borderRadius: "md",
   backdropFilter: "[blur(20px)]",
   "& svg": {

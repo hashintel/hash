@@ -41,18 +41,18 @@ const headlineStyle = css({
 const headlineValueStyle = css({
   textStyle: "xl",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const headlineLabelStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 // One line, always present, so the rows beneath never move as steps land.
 const stepLineStyle = css({
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
   minHeight: "[18px]",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -61,9 +61,9 @@ const stepLineStyle = css({
 
 const verdictStyle = css({
   fontWeight: "semibold",
-  "&[data-verdict='clear']": { color: "green.s100" },
-  "&[data-verdict='limited']": { color: "orange.s100" },
-  "&[data-verdict='infeasible']": { color: "neutral.s70" },
+  "&[data-verdict='clear']": { color: "green.s50" },
+  "&[data-verdict='limited']": { color: "orange.s50" },
+  "&[data-verdict='infeasible']": { color: "neutral.s40" },
 });
 
 const breakdownStyle = css({
@@ -86,7 +86,7 @@ const rowStyle = css({
 const rowNameStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s110",
+  color: "neutral.s80",
   minWidth: "[0]",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -95,7 +95,7 @@ const rowNameStyle = css({
 
 const rowRateStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   textAlign: "right",
   whiteSpace: "nowrap",
 });
@@ -112,9 +112,9 @@ const barTrackStyle = css({
 const barFillStyle = css({
   height: "full",
   borderRadius: "full",
-  backgroundColor: "green.s90",
+  backgroundColor: "green.s50",
   "[data-animate=true] &": { transition: "[width 160ms ease-out]" },
-  "&[data-below='true']": { backgroundColor: "orange.s80" },
+  "&[data-below='true']": { backgroundColor: "orange.s30" },
 });
 
 // The dashed mark on every bar: a step counts as limited when the constraint
@@ -126,12 +126,12 @@ const thresholdMarkStyle = css({
   width: "[0]",
   borderLeftWidth: "[1px]",
   borderLeftStyle: "dashed",
-  borderLeftColor: "neutral.s100",
+  borderLeftColor: "neutral.s70",
 });
 
 const noteStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 export const StudyConstraintsCard = ({

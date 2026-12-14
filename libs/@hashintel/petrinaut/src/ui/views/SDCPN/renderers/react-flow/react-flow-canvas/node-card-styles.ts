@@ -57,7 +57,7 @@ export const iconContainerBaseStyle = cx(
     justifyContent: "center",
     flexShrink: "0",
     textStyle: "2xl",
-    color: "neutral.s80",
+    color: "neutral.s50",
     position: "relative",
   }),
 );
@@ -70,7 +70,7 @@ export const iconBadgeStyle = cx(
     bottom: "[-2px]",
     right: "[-2px]",
     textStyle: "xs",
-    "--node-fill": "var(--colors-neutral-s00)",
+    "--node-fill": "var(--colors-white)",
     backgroundColor: "[var(--node-fill)]",
     borderRadius: "[50%]",
     width: "[16px]",
@@ -103,7 +103,7 @@ export const nodeSubtitleStyle = cx(
   "node-text",
   css({
     textStyle: "xs",
-    "--node-text": "var(--colors-neutral-a90)",
+    "--node-text": "var(--colors-neutral-a60)",
     color: "[var(--node-text)]",
     overflow: "hidden",
     textOverflow: "ellipsis",

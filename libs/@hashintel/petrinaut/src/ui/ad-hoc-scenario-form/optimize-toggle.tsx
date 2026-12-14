@@ -21,24 +21,24 @@ const pillStyle = cva({
     backgroundColor: "neutral.s10",
     textStyle: "xxs",
     fontWeight: "medium",
-    color: "neutral.s90",
+    color: "neutral.s60",
     cursor: "pointer",
     whiteSpace: "nowrap",
     transition:
       "[background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease]",
-    _hover: { backgroundColor: "neutral.s20" },
+    _hover: { backgroundColor: "neutral.s15" },
     _focusVisible: {
-      outline: "[2px solid {colors.blue.s50}]",
+      outline: "[2px solid {colors.blue.s20}]",
       outlineOffset: "[1px]",
     },
   },
   variants: {
     on: {
       true: {
-        backgroundColor: "purple.s100",
-        borderColor: "purple.s100",
+        backgroundColor: "purple.s50",
+        borderColor: "purple.s50",
         color: "white",
-        _hover: { backgroundColor: "purple.s110" },
+        _hover: { backgroundColor: "purple.s60" },
       },
     },
   },
@@ -50,7 +50,7 @@ const knobStyle = cva({
     width: "[8px]",
     height: "[8px]",
     borderRadius: "full",
-    backgroundColor: "neutral.s60",
+    backgroundColor: "neutral.s40",
     transition: "[background-color 0.15s ease]",
   },
   variants: {

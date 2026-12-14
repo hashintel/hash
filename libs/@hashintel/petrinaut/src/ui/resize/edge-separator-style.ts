@@ -98,7 +98,7 @@ export const edgeSeparatorStyle = cva({
       transition: "[background-color 0.3s ease]",
     },
     "&[data-separator=hover]::after": { backgroundColor: "neutral.a30" },
-    "&[data-separator=active]::after": { backgroundColor: "blue.a40" },
+    "&[data-separator=active]::after": { backgroundColor: "blue.a20" },
     // Where the separator of a group crosses that of a group inside it, a
     // press takes both, and the library marks both. Each then shows the
     // cursor of the two axes.
@@ -113,7 +113,7 @@ export const edgeSeparatorStyle = cva({
       true: {
         "&[data-separator=active]::after": {
           backgroundImage:
-            "[linear-gradient(var(--line-direction), transparent 2px, {colors.blue.a40} 2px 3px, transparent 3px), linear-gradient(var(--line-direction), transparent 2px, {colors.blue.a70} 2px 3px, transparent 3px), linear-gradient(var(--line-direction), transparent 2px, {colors.neutral.s00} 2px 3px, transparent 3px)]",
+            "[linear-gradient(var(--line-direction), transparent 2px, {colors.blue.a20} 2px 3px, transparent 3px), linear-gradient(var(--line-direction), transparent 2px, {colors.blue.a30} 2px 3px, transparent 3px), linear-gradient(var(--line-direction), transparent 2px, {colors.white} 2px 3px, transparent 3px)]",
         },
       },
     },

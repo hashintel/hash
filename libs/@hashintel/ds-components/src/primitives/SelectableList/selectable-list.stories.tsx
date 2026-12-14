@@ -232,7 +232,7 @@ export const Sizes: Story = {
           <span
             className={css({
               textStyle: "xs",
-              color: "neutral.s80",
+              color: "neutral.s50",
               fontWeight: "medium",
             })}
           >
@@ -245,7 +245,7 @@ export const Sizes: Story = {
               gap: "[8px]",
             })}
           >
-            <span className={css({ textStyle: "xs", color: "neutral.s80" })}>
+            <span className={css({ textStyle: "xs", color: "neutral.s50" })}>
               items
             </span>
             <StaticMenu>
@@ -266,7 +266,7 @@ export const Sizes: Story = {
               gap: "[8px]",
             })}
           >
-            <span className={css({ textStyle: "xs", color: "neutral.s80" })}>
+            <span className={css({ textStyle: "xs", color: "neutral.s50" })}>
               single item
             </span>
             <StaticMenu>
@@ -284,7 +284,7 @@ export const Sizes: Story = {
               gap: "[8px]",
             })}
           >
-            <span className={css({ textStyle: "xs", color: "neutral.s80" })}>
+            <span className={css({ textStyle: "xs", color: "neutral.s50" })}>
               items=[] (no emptyState)
             </span>
             <StaticMenu>
@@ -298,7 +298,7 @@ export const Sizes: Story = {
               gap: "[8px]",
             })}
           >
-            <span className={css({ textStyle: "xs", color: "neutral.s80" })}>
+            <span className={css({ textStyle: "xs", color: "neutral.s50" })}>
               items=[] with emptyState
             </span>
             <StaticMenu>

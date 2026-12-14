@@ -31,10 +31,10 @@ const searchInputStyle = css({
   minWidth: "0",
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
   outline: "none",
   _placeholder: {
-    color: "neutral.s80",
+    color: "neutral.s50",
   },
 });
 
@@ -43,9 +43,9 @@ const matchCountStyle = css({
   py: "1.5",
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s80",
+  color: "neutral.s50",
   borderBottomWidth: "thin",
-  borderBottomColor: "neutral.a20",
+  borderBottomColor: "neutral.a15",
 });
 
 const resultListStyle = css({
@@ -67,7 +67,7 @@ const resultRowStyle = cva({
     cursor: "pointer",
     textStyle: "sm",
     fontWeight: "medium",
-    color: "neutral.s115",
+    color: "neutral.s80",
     transition: "[background-color 100ms ease-out]",
     _focus: {
       outline: "none",
@@ -106,14 +106,14 @@ const resultNameStyle = css({
 });
 
 const highlightStyle = css({
-  color: "blue.s100",
+  color: "blue.s50",
   fontWeight: "semibold",
 });
 
 const resultCategoryStyle = css({
   flexShrink: 0,
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const emptyResultsStyle = css({
@@ -121,13 +121,13 @@ const emptyResultsStyle = css({
   alignItems: "center",
   justifyContent: "center",
   textStyle: "sm",
-  color: "neutral.s65",
+  color: "neutral.s40",
   px: "3",
   py: "6",
 });
 
 const ICON_SIZE = 12;
-const DEFAULT_ICON_COLOR = "#9ca3af";
+const DEFAULT_ICON_COLOR = "var(--colors-neutral-s50)";
 
 /** What the search calls an entity of each type, at the right of its row. */
 const categories: Record<EntityItem["type"], string> = {

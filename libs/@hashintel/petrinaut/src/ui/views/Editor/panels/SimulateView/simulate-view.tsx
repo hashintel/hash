@@ -28,7 +28,7 @@ const containerStyle = css({
   flexDirection: "row",
   width: "full",
   height: "full",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const sidebarStyle = css({
@@ -36,10 +36,10 @@ const sidebarStyle = css({
   flexDirection: "column",
   gap: "[2px]",
   padding: "[12px]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   borderRightWidth: "[1px]",
   borderRightStyle: "solid",
-  borderRightColor: "neutral.s40",
+  borderRightColor: "neutral.s30",
   flexShrink: 0,
 });
 

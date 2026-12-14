@@ -29,12 +29,12 @@ const Controlled = (props: Omit<TextAreaProps, "onChange">) => {
 const headingClass = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 const labelClass = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 // subtle grey backdrop (matches the TextInput stories) so the transparent

@@ -52,7 +52,7 @@ const customTooltipContent = (
           width: "[24px]",
           height: "[24px]",
           borderRadius: "md",
-          backgroundColor: "blue.s85",
+          backgroundColor: "blue.s40",
           color: "white",
         })}
       >

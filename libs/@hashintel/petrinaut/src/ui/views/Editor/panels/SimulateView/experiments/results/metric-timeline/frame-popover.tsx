@@ -40,7 +40,7 @@ const popoverStyle = css({
   borderStyle: "solid",
   borderColor: "neutral.bd.subtle",
   borderRadius: "md",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   boxShadow:
     "[0 10px 24px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.04)]",
   pointerEvents: "auto",
@@ -70,13 +70,13 @@ const detailHeaderStyle = css({
 const detailTitleStyle = css({
   textStyle: "xs",
   fontWeight: "semibold",
-  color: "neutral.s120",
+  color: "neutral.s90",
   whiteSpace: "nowrap",
 });
 
 const detailMetaStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   whiteSpace: "nowrap",
 });
 
@@ -84,7 +84,7 @@ const scalarValueStyle = css({
   textStyle: "lg",
   fontWeight: "semibold",
   fontVariantNumeric: "tabular-nums",
-  color: "neutral.s120",
+  color: "neutral.s90",
   padding: "2",
   borderWidth: "[1px]",
   borderStyle: "solid",

@@ -38,7 +38,7 @@ const headerStyle = css({
   justifyContent: "space-between",
   gap: "2",
   minHeight: "[26px]",
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
   fontWeight: "medium",
 });
@@ -48,13 +48,13 @@ const stepsStyle = css({ display: "flex", gap: "1" });
 const optionsStyle = css({ display: "flex", flexWrap: "wrap", gap: "1.5" });
 
 const questionStyle = css({
-  color: "neutral.s120",
+  color: "neutral.s90",
   fontSize: "sm",
   lineHeight: "[1.45]",
 });
 
 const noteStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontSize: "xs",
   lineHeight: "[1.45]",
 });

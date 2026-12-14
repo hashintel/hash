@@ -79,13 +79,13 @@ const PARAMETERS_HELP =
 // The ds Button has no purple tone; the optimizer's Stop wears the
 // optimizing purple over the subtle variant.
 const stopButtonStyle = css({
-  color: "purple.s110",
-  backgroundColor: "purple.s10",
-  borderColor: "purple.s60",
+  color: "purple.s60",
+  backgroundColor: "white",
+  borderColor: "purple.s30",
   flexShrink: "0",
   "&:not([aria-disabled=true]):hover": {
     backgroundColor: "purple.s20",
-    borderColor: "purple.s80",
+    borderColor: "purple.s40",
   },
 });
 

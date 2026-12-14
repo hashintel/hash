@@ -62,7 +62,7 @@ const summaryStyle = css({
   _focusVisible: {
     outline: "none",
     _after: {
-      outline: "[2px solid {colors.blue.s70}]",
+      outline: "[2px solid {colors.blue.s30}]",
       outlineOffset: "[-2px]",
     },
   },

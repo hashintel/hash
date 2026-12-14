@@ -8,7 +8,7 @@ export const stageRecipe = sva({
       marginBottom: "4",
       paddingInline: "1",
       paddingBottom: "1",
-      background: "neutral.a20",
+      background: "neutral.a15",
       border: "1px solid {colors.bd.subtle}",
       borderRadius: "[calc((var(--radii-2xl) + var(--radii-3xl)) / 2)]",
     },
@@ -21,7 +21,7 @@ export const stageRecipe = sva({
     },
     preview: {
       minHeight: "[200px]",
-      background: "neutral.s00",
+      background: "white",
       border: "1px solid {colors.bd.subtle}",
       borderRadius: "2xl",
       display: "flex",
@@ -34,7 +34,7 @@ export const stageRecipe = sva({
     },
     code: {
       minHeight: "[200px]",
-      background: "neutral.s00",
+      background: "white",
       border: "1px solid {colors.bd.subtle}",
       borderRadius: "2xl",
       margin: "0",

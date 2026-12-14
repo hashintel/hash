@@ -76,7 +76,7 @@ const titleStyle = css({
 const selectedNameStyle = css({
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s115",
+  color: "neutral.s80",
   overflowWrap: "anywhere",
 });
 
@@ -94,8 +94,8 @@ const sectionTitleStyle = cva({
   },
   variants: {
     direction: {
-      upstream: { color: "blue.s100" },
-      downstream: { color: "orange.s100" },
+      upstream: { color: "blue.s50" },
+      downstream: { color: "orange.s50" },
     },
   },
 });
@@ -108,7 +108,7 @@ const nodeRowStyle = css({
   paddingX: "1.5",
   borderRadius: "lg",
   textStyle: "sm",
-  color: "neutral.s115",
+  color: "neutral.s80",
   cursor: "pointer",
   textAlign: "left",
   backgroundColor: "[transparent]",
@@ -123,7 +123,7 @@ const nodeKindStyle = css({
   flexShrink: 0,
   textStyle: "xs",
   fontFamily: "mono",
-  color: "purple.s100",
+  color: "purple.s50",
 });
 
 const nodeNameStyle = css({
@@ -139,7 +139,7 @@ const iconStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const hintStyle = css({

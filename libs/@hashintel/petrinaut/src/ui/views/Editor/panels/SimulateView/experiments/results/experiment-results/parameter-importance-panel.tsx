@@ -43,7 +43,7 @@ const headerRowStyle = css({
 
 const headerCellStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   whiteSpace: "nowrap",
   "&[data-align='right']": { textAlign: "right" },
 });
@@ -65,12 +65,12 @@ const rowStyle = css({
 
 const nameStyle = css({
   textStyle: "xs",
-  color: "neutral.s110",
+  color: "neutral.s80",
   minWidth: "[0]",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  "[data-estimated='false'] &": { color: "neutral.s70" },
+  "[data-estimated='false'] &": { color: "neutral.s40" },
 });
 
 const barCellStyle = css({
@@ -84,7 +84,7 @@ const barTrackStyle = css({
   position: "relative",
   flex: "[1]",
   height: "[8px]",
-  backgroundColor: "neutral.s20",
+  backgroundColor: "neutral.s15",
   borderRadius: "full",
   overflow: "hidden",
 });
@@ -93,26 +93,26 @@ const barFillStyle = css({
   display: "block",
   height: "full",
   borderRadius: "full",
-  backgroundColor: "blue.s100",
+  backgroundColor: "blue.s50",
   "[data-animate=true] &": { transition: "[width 160ms ease-out]" },
   "[data-below-floor='true'] &": { opacity: "[0.25]" },
 });
 
 const barValueStyle = css({
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
   minWidth: "[2.5rem]",
   textAlign: "right",
   whiteSpace: "nowrap",
-  "[data-estimated='false'] &": { color: "neutral.s70" },
+  "[data-estimated='false'] &": { color: "neutral.s40" },
 });
 
 const correlationStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   textAlign: "right",
   whiteSpace: "nowrap",
-  "&[data-known='false']": { color: "neutral.s70" },
+  "&[data-known='false']": { color: "neutral.s40" },
 });
 
 const HELP =

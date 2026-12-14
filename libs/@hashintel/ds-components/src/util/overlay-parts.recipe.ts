@@ -61,8 +61,8 @@ export const overlayPartsStyles = sva({
     header: {
       flex: "[0 0 auto]",
       backgroundColor: "white",
-      borderTop: "[1px solid {colors.neutral.s50}]",
-      borderInline: "[1px solid {colors.neutral.s50}]",
+      borderTop: "[1px solid {colors.neutral.s40}]",
+      borderInline: "[1px solid {colors.neutral.s40}]",
       borderTopRadius: "[var(--panel-card-radius, {radii.lg})]",
       borderBottomWidth: "1px",
       borderBottomStyle: "solid",
@@ -89,9 +89,9 @@ export const overlayPartsStyles = sva({
       float: "start",
       marginLeft: "-0.5",
       marginRight: "2",
-      color: "neutral.s90",
+      color: "neutral.s60",
       flex: "[0 0 auto]",
-      backgroundColor: "neutral.s25",
+      backgroundColor: "neutral.s20",
       borderRadius: "full",
       padding: "1",
       alignSelf: "flex-start",
@@ -129,8 +129,8 @@ export const overlayPartsStyles = sva({
       overflow: "auto",
       scrollbarWidth: "[thin]",
       background: "white",
-      borderInline: "[1px solid {colors.neutral.s50}]",
-      borderBottom: "[1px solid {colors.neutral.s50}]",
+      borderInline: "[1px solid {colors.neutral.s40}]",
+      borderBottom: "[1px solid {colors.neutral.s40}]",
       color: "fg.body",
       textStyle: "sm",
       paddingX: "[var(--panel-horizontal-padding)]",
@@ -151,7 +151,7 @@ export const overlayPartsStyles = sva({
         overflow: "hidden",
       },
       _focusVisible: {
-        outlineColor: "neutral.a50",
+        outlineColor: "neutral.a40",
       },
     },
     footer: {
@@ -204,7 +204,7 @@ export const overlayPartsStyles = sva({
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      background: "white.a110",
+      background: "[color-mix(in srgb, {colors.white}, transparent 10%)]",
       zIndex: "[1]",
       borderRadius: "[inherit]",
     },
@@ -242,7 +242,7 @@ export const overlayPartsStyles = sva({
       lg: {
         loadingSpinner: {
           height: "[45px !important]",
-          color: "neutral.s115",
+          color: "neutral.s80",
         },
         headerMain: { display: "flex", alignItems: "flex-start", gap: "2" },
         titleIcon: { marginRight: "0" },
@@ -251,7 +251,7 @@ export const overlayPartsStyles = sva({
       xl: {
         loadingSpinner: {
           height: "[50px !important]",
-          color: "neutral.s115",
+          color: "neutral.s80",
         },
         headerMain: { display: "flex", alignItems: "flex-start", gap: "2" },
         titleIcon: { marginRight: "0" },
@@ -260,7 +260,7 @@ export const overlayPartsStyles = sva({
       fullScreen: {
         loadingSpinner: {
           height: "[50px !important]",
-          color: "neutral.s110",
+          color: "neutral.s80",
         },
         headerMain: { display: "flex", alignItems: "flex-start", gap: "2" },
         titleIcon: { marginRight: "0" },
@@ -275,20 +275,20 @@ export const overlayPartsStyles = sva({
       },
       plain: {
         header: {
-          borderBottomColor: "neutral.s20",
+          borderBottomColor: "neutral.s15",
         },
         body: {
           borderBottom: "none",
           "&:last-child": {
             borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
-            borderBottom: "[1px solid {colors.neutral.s50}]",
+            borderBottom: "[1px solid {colors.neutral.s40}]",
           },
         },
         footer: {
           backgroundColor: "white",
-          borderTop: "[1px solid {colors.neutral.s20}]",
-          borderInline: "[1px solid {colors.neutral.s50}]",
-          borderBottom: "[1px solid {colors.neutral.s50}]",
+          borderTop: "[1px solid {colors.neutral.s15}]",
+          borderInline: "[1px solid {colors.neutral.s40}]",
+          borderBottom: "[1px solid {colors.neutral.s40}]",
           borderBottomRadius: "[var(--panel-card-radius, {radii.lg})]",
         },
       },

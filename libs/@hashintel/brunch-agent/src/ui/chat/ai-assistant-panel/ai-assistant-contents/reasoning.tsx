@@ -32,10 +32,10 @@ const reasoningHeaderStyle = css({
   maxWidth: "full",
   padding: "[2px 6px 2px 2px]",
   borderRadius: "md",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
-  _hover: { color: "neutral.s90", backgroundColor: "neutral.a20" },
-  _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
+  _hover: { color: "neutral.s60", backgroundColor: "neutral.a15" },
+  _focusVisible: { outline: "[2px solid {colors.blue.s50}]" },
   "&[data-state=closed] svg[data-chevron]": { transform: "[rotate(90deg)]" },
   "&[data-state=open] svg[data-chevron]": { transform: "[rotate(180deg)]" },
 });
@@ -50,7 +50,7 @@ const reasoningElapsedStyle = css({
   flexShrink: "[0]",
   whiteSpace: "nowrap",
   fontVariantNumeric: "tabular-nums",
-  color: "neutral.s80",
+  color: "neutral.s50",
   fontWeight: "normal",
 });
 
@@ -58,7 +58,7 @@ const reasoningBodyStyle = cva({
   base: {
     position: "relative",
     overflow: "hidden",
-    color: "neutral.s90",
+    color: "neutral.s60",
     fontSize: "sm",
     fontWeight: "medium",
     lineHeight: "[1.5]",
@@ -97,7 +97,7 @@ const reasoningLoadingStyle = css({
   alignItems: "center",
   gap: "2",
   minHeight: "6",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const formatElapsedTime = (elapsedMs: number): string => {

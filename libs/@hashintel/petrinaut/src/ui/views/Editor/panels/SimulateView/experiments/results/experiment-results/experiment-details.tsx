@@ -28,17 +28,17 @@ const listStyle = css({
   columnGap: "4",
   rowGap: "2",
   margin: "0",
-  "& dt": { color: "neutral.s90" },
+  "& dt": { color: "neutral.s60" },
   "& dd": {
     margin: "0",
     textAlign: "right",
     overflowWrap: "anywhere",
     fontVariantNumeric: "tabular-nums",
-    color: "neutral.s120",
+    color: "neutral.s90",
   },
 });
 
-const helpStyle = css({ color: "neutral.s90", margin: "0" });
+const helpStyle = css({ color: "neutral.s60", margin: "0" });
 
 export const ExperimentDetails = ({
   experiment,

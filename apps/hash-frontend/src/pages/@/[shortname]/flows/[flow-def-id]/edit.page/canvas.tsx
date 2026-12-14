@@ -111,9 +111,9 @@ const ghostCard = css({
   boxSizing: "border-box",
   borderWidth: "1px",
   borderStyle: "dashed",
-  borderColor: "neutral.s70",
+  borderColor: "neutral.s40",
   borderRadius: "lg",
-  bg: "neutral.s00",
+  bg: "white",
   opacity: "[0.5]",
   pointerEvents: "none",
 });

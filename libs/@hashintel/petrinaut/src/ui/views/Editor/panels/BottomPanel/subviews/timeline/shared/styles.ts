@@ -26,8 +26,8 @@ export const legendContainerStyle = css({
 export const tooltipStyle = css({
   position: "absolute",
   pointerEvents: "none",
-  backgroundColor: "[rgba(0, 0, 0, 0.85)]",
-  color: "neutral.s00",
+  backgroundColor: "[color-mix(in srgb, {colors.black}, transparent 15%)]",
+  color: "white",
   padding: "[6px 10px]",
   borderRadius: "md",
   textStyle: "xs",

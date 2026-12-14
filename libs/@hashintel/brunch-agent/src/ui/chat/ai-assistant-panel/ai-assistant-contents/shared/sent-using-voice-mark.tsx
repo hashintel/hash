@@ -11,7 +11,7 @@ export const SentUsingVoiceMark = () => (
       display: "inline-flex",
       flexShrink: 0,
       marginTop: "[4px]",
-      color: "neutral.s80",
+      color: "neutral.s50",
     })}
   >
     <AiVoiceModeIcon size={12} />

@@ -19,7 +19,7 @@ const scenarioInfoStyle = css({
   alignItems: "center",
   gap: "1.5",
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontStyle: "italic",
   paddingY: "2",
   paddingInlineEnd: "2",

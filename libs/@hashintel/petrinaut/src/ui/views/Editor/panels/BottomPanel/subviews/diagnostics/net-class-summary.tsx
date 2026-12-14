@@ -24,7 +24,7 @@ const labelStyle = css({
   fontWeight: "medium",
   letterSpacing: "smallCaps",
   textTransform: "uppercase",
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 const valueStyle = css({
@@ -32,14 +32,14 @@ const valueStyle = css({
   marginTop: "[2px]",
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const noteStyle = css({
   margin: "[0]",
   marginTop: "[2px]",
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 /** How one value of a dimension reads, and what it means for a run. */

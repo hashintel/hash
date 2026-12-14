@@ -13,7 +13,7 @@ export const fieldStyle = css({
 export const labelStyle = css({
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 export const gridStyle = css({

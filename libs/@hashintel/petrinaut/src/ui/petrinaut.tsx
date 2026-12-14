@@ -52,7 +52,7 @@ const editorRootStyle = css({
   position: "relative",
   height: "full",
   overflow: "clip",
-  backgroundColor: "neutral.s25",
+  backgroundColor: "neutral.s20",
 });
 
 export type PetrinautProps = {

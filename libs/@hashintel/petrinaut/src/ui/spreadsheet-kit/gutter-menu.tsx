@@ -28,7 +28,7 @@ const menuItemStyle = css({
   paddingX: "2.5",
   paddingY: "1",
   textStyle: "xs",
-  color: "neutral.s110",
+  color: "neutral.s80",
   cursor: "pointer",
   textAlign: "left",
   outline: "none",
@@ -37,11 +37,11 @@ const menuItemStyle = css({
 });
 
 const destructiveItemStyle = css({
-  color: "red.s100",
+  color: "red.s50",
 });
 
 const disabledItemStyle = css({
-  color: "neutral.s70",
+  color: "neutral.s40",
   cursor: "default",
   _hover: { backgroundColor: "[transparent]" },
 });
@@ -49,7 +49,7 @@ const disabledItemStyle = css({
 const menuMarkStyle = css({
   width: "[14px]",
   fontFamily: "mono",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 export interface GutterMenuItem {

@@ -44,7 +44,7 @@ const bodyStyle = css({
 });
 
 const hintStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
 });
 
@@ -60,19 +60,19 @@ const linkStyle = css({
   minWidth: "0",
   height: "[26px]",
   borderWidth: "thin",
-  borderColor: "neutral.s20",
+  borderColor: "neutral.s15",
   borderRadius: "md",
   paddingX: "2",
   textStyle: "sm",
-  color: "neutral.s100",
+  color: "neutral.s70",
   textOverflow: "ellipsis",
-  background: "neutral.s00",
+  background: "white",
   transition: "[border-color 150ms ease]",
-  _focusVisible: { borderColor: "blue.s60", outline: "none" },
+  _focusVisible: { borderColor: "blue.s20", outline: "none" },
 });
 
 const alertStyle = css({
-  color: "red.s100",
+  color: "red.s50",
   textStyle: "xs",
 });
 

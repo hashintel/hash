@@ -50,10 +50,10 @@ const caretButtonStyle = cva({
     padding: "[0]",
     backgroundColor: "[transparent]",
     borderWidth: "[0]",
-    color: "neutral.s80",
+    color: "neutral.s50",
     cursor: "pointer",
     transition: "[transform 150ms ease-out]",
-    _hover: { color: "neutral.s115" },
+    _hover: { color: "neutral.s80" },
   },
   variants: {
     expanded: {
@@ -75,7 +75,7 @@ const kindStyle = css({
   textStyle: "xs",
   fontFamily: "mono",
   fontWeight: "medium",
-  color: "purple.s100",
+  color: "purple.s50",
   whiteSpace: "nowrap",
 });
 
@@ -83,7 +83,7 @@ const nameStyle = css({
   flexShrink: 0,
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s115",
+  color: "neutral.s80",
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -91,7 +91,7 @@ const nameStyle = css({
 });
 
 const nameMarkStyle = css({
-  backgroundColor: "yellow.s40",
+  backgroundColor: "yellow.s20",
   color: "[inherit]",
   borderRadius: "xs",
 });
@@ -100,7 +100,7 @@ const countStyle = css({
   flexShrink: 0,
   textStyle: "xxs",
   fontFamily: "mono",
-  color: "neutral.s90",
+  color: "neutral.s60",
   cursor: "default",
   paddingLeft: "1",
 });

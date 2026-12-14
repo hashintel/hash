@@ -19,10 +19,10 @@ import type { TransitionNodeType } from "./react-flow-types";
 import type { NodeProps } from "@xyflow/react";
 
 const transitionCardStyle = css({
-  "--node-border": "var(--colors-neutral-s70)",
-  "--node-fill": "var(--colors-neutral-s00)",
+  "--node-border": "var(--colors-neutral-s40)",
+  "--node-fill": "var(--colors-white)",
   _hover: {
-    "--node-border": "var(--colors-neutral-s100)",
+    "--node-border": "var(--colors-neutral-s70)",
   },
 });
 
@@ -31,7 +31,7 @@ const transitionIconContainerStyle = css({
 });
 
 const stochasticBadgeStyle = css({
-  color: "blue.s60",
+  color: "blue.s20",
 });
 
 const firingIndicatorStyle = css({
@@ -39,7 +39,7 @@ const firingIndicatorStyle = css({
   top: "[-8px]",
   right: "[-8px]",
   textStyle: "base",
-  color: "yellow.s60",
+  color: "yellow.s20",
   opacity: "[0]",
   transform: "scale(0.5)",
 });

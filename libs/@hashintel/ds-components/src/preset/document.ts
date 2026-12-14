@@ -25,7 +25,7 @@ export const documentSurfaceStyles = {
   colorPalette: "neutral",
   focusRingColor: "colorPalette.bd.solid",
   fontFamily: "body",
-  bg: "neutral.s00",
+  bg: "white",
   color: "fg.heading",
   "--roundness-factor": "1",
   "--leading-factor": "1",

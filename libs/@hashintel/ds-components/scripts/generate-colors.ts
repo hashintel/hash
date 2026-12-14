@@ -67,7 +67,7 @@ const paletteSources: readonly PaletteSource[] = [
   },
   {
     name: "orange",
-    kind: "bright",
+    kind: "normal",
     solids: {
       s20: "#ffe0cf",
       s30: "#ffba94",
@@ -139,57 +139,6 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function getSrgbChannel(color: Color, channel: "r" | "g" | "b"): number {
-  return color.srgb[channel] ?? 0;
-}
-
-function toRgba(color: Color): string {
-  const r = clamp(Math.round(getSrgbChannel(color, "r") * 255), 0, 255);
-  const g = clamp(Math.round(getSrgbChannel(color, "g") * 255), 0, 255);
-  const b = clamp(Math.round(getSrgbChannel(color, "b") * 255), 0, 255);
-  const a = clamp(Math.round(color.alpha * 1000) / 1000, 0, 1);
-  return `rgba(${r}, ${g}, ${b}, ${a})`;
-}
-
-function interpolateColorRgba(colorA: string, colorB: string): string {
-  let a: Color;
-  const b = new Color(colorB);
-
-  if (colorA === "transparent" || colorA === "rgba(0, 0, 0, 0)") {
-    a = new Color(b);
-    a.alpha = 0;
-  } else {
-    a = new Color(colorA);
-  }
-
-  const mid = a.mix(b, 0.5, { space: "oklch" });
-  return toRgba(mid);
-}
-
-function extrapolateColorRgba(colorA: string, colorB: string): string {
-  const a = new Color(colorA);
-  const b = new Color(colorB);
-
-  const aOklch = a.to("oklch");
-  const bOklch = b.to("oklch");
-
-  const dL = bOklch.get("l") - aOklch.get("l");
-  const dC = bOklch.get("c") - aOklch.get("c");
-  const hA = aOklch.get("h") || 0;
-  const hB = bOklch.get("h") || 0;
-  const dH = hB - hA;
-  const dAlpha = b.alpha - a.alpha;
-
-  const result = new Color("oklch", [
-    clamp(bOklch.get("l") + dL, 0, 1),
-    Math.max(0, bOklch.get("c") + dC),
-    (hB + dH) % 360,
-  ]);
-  result.alpha = clamp(b.alpha + dAlpha, 0, 1);
-
-  return toRgba(result);
-}
-
 /**
  * How far, in 8-bit levels, an alpha color's unrounded blend over its backdrop
  * may sit from its solid. The slack keeps renderers that blend in float and
@@ -218,6 +167,9 @@ const darkLightnessStops: readonly Stop[] = [
   { at: 0.326, value: [0.918] },
   { at: 0, value: [1] },
 ];
+
+/** From this step up, an accent step's `fg` token is always `white`. */
+const firstWhiteFgStep = 50;
 
 /** The surface each mode's alpha scale is matched against. */
 const modes = [
@@ -378,10 +330,11 @@ const assertRendersAs = (
  * falls along a scale, so a step nearer the backdrop is at least as transparent
  * as every step further from it.
  *
- * Each solid step of an accent palette nests an `fg` token for text on it:
- * `white` or the palette's last step, whichever has the higher WCAG contrast
- * ratio against the step in that mode. Both candidates flip in dark mode, so
- * one is always light and the other dark.
+ * Each solid step of an accent palette nests an `fg` token for text on it.
+ * From `s50` up it is `white`. Below that it is `white` or the palette's last
+ * step, whichever has the higher WCAG contrast ratio against the step in that
+ * mode. Both candidates flip in dark mode, so one is always light and the
+ * other dark.
  */
 const generateBaseTokens = ({
   name,
@@ -412,6 +365,7 @@ const generateBaseTokens = ({
 
       const surface = [backdrop, backdrop, backdrop];
       fgValues[condition] =
+        Number(solidKey.slice(1)) < firstWhiteFgStep &&
         contrast(solid, ink[condition]) > contrast(solid, surface)
           ? `{colors.${name}.${inkKey}}`
           : "{colors.white}";
@@ -526,72 +480,29 @@ function writeColorFile(palette: ColorPalette): void {
 }
 
 /**
- * Generate black and white as mode-relative pole tokens: they invert in dark
- * mode (white ↔ black), matching the neutral scale's s00/a125 endpoints, so
- * "white" always means "the surface pole" and "black" "the ink pole".
- * Scales use a00-a120 with half-steps (a05, a15, ..., a115) interpolated in OKLCH.
+ * Generate the pole tokens. `white` is the surface: pure white, and pure
+ * black in dark mode. `black` is the ink: the darkest neutral step, which
+ * inverts with the neutral scale. `pureBlack` is true black, inverting to
+ * white, for the rare case where the neutral ink is not dark enough.
  * Truly static shadows/scrims must use literal rgba values instead.
  */
 function generateStaticColorTokens(): string {
-  const alphas = [
-    0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95,
-  ];
-
-  function buildAlphaScale(r: number, g: number, b: number): string[] {
-    const values: string[] = [];
-    for (let i = 0; i < alphas.length; i++) {
-      const a = alphas[i]!;
-      values.push(`rgba(${r}, ${g}, ${b}, ${a})`);
-
-      if (i < alphas.length - 1) {
-        const currentVal = `rgba(${r}, ${g}, ${b}, ${a})`;
-        const nextVal = `rgba(${r}, ${g}, ${b}, ${alphas[i + 1]})`;
-        values.push(
-          interpolateColorRgba(a === 0 ? "transparent" : currentVal, nextVal),
-        );
-      }
-    }
-
-    // a125: extrapolate from a115 → a120 delta
-    const lastIdx = alphas.length - 1;
-    const a115Val = `rgba(${r}, ${g}, ${b}, ${alphas[lastIdx - 1]})`;
-    const a120Val = `rgba(${r}, ${g}, ${b}, ${alphas[lastIdx]})`;
-    const a115Mid = interpolateColorRgba(a115Val, a120Val);
-    values.push(extrapolateColorRgba(a115Mid, a120Val));
-
-    return values;
+  const neutral = paletteSources.find(({ kind }) => kind === "neutral");
+  const darkestNeutral = Object.keys(neutral?.solids ?? {}).at(-1);
+  if (!neutral || !darkestNeutral) {
+    throw new Error("black needs a neutral palette to point at");
   }
 
-  function buildSemanticLines(light: string[], dark: string[]): string {
-    const lines: string[] = [];
-    for (let i = 0; i < light.length; i++) {
-      const key = `a${String(i * 5).padStart(2, "0")}`;
-      lines.push(
-        `  ${key}: { value: { _light: "${light[i]}", _dark: "${dark[i]}" } },`,
-      );
-    }
-    return lines.join("\n");
-  }
-
-  const blackScale = buildAlphaScale(0, 0, 0);
-  const whiteScale = buildAlphaScale(255, 255, 255);
-
-  const blackLines = buildSemanticLines(blackScale, whiteScale);
-  const whiteLines = buildSemanticLines(whiteScale, blackScale);
+  const pureWhite = toOklch({ channels: [255, 255, 255], alpha: 255 });
+  const pureBlack = toOklch({ channels: [0, 0, 0], alpha: 255 });
 
   return `import { defineSemanticTokens } from "@pandacss/dev";
 
-const black = defineSemanticTokens.colors({
-  DEFAULT: { value: { _light: "#000000", _dark: "#ffffff" } },
-${blackLines}
+export const staticColors = defineSemanticTokens.colors({
+  white: { value: { _light: "${pureWhite}", _dark: "${pureBlack}" } },
+  black: { value: "{colors.${neutral.name}.${darkestNeutral}}" },
+  pureBlack: { value: { _light: "${pureBlack}", _dark: "${pureWhite}" } },
 });
-
-const white = defineSemanticTokens.colors({
-  DEFAULT: { value: { _light: "#ffffff", _dark: "#000000" } },
-${whiteLines}
-});
-
-export const staticColors = { black, white };
 `;
 }
 
@@ -618,7 +529,7 @@ export const palettes = {
   ${colorExports},
 };
 
-/** Black/white pole tokens (invert in dark mode) with alpha scales. */
+/** The white, black and pureBlack pole tokens, which invert in dark mode. */
 export { staticColors };
 
 /** Re-export individual palettes for direct import. */

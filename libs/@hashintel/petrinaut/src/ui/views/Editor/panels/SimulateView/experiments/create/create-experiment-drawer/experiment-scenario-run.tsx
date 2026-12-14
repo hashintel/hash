@@ -39,7 +39,7 @@ import type {
 
 const emptyMessageStyle = css({
   textStyle: "sm",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const groupStyle = css({ display: "contents" });
@@ -48,7 +48,7 @@ const computedStatePreviewStyle = css({
   display: "flex",
   flexDirection: "column",
   maxHeight: "[320px]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   borderWidth: "[1px]",
   borderStyle: "solid",
   borderColor: "neutral.bd.subtle",
@@ -57,10 +57,10 @@ const computedStatePreviewStyle = css({
 
 const noticeStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
-  backgroundColor: "[rgb(217 119 6 / 0.08)]",
+  color: "orange.s20.fg",
+  backgroundColor: "orange.a20",
   border: "1px solid",
-  borderColor: "[rgb(217 119 6 / 0.35)]",
+  borderColor: "orange.a30",
   borderRadius: "sm",
   paddingX: "2",
   paddingY: "1.5",

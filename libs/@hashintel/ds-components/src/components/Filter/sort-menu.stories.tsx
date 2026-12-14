@@ -56,7 +56,10 @@ const sorters = [
 type Key = (typeof sorters)[number]["sortKey"];
 type Value = { sortKey: Key; direction: SortDirection };
 
-const labelStyle = { fontSize: 13, color: "#667" } as const;
+const labelStyle = {
+  fontSize: 13,
+  color: "var(--colors-neutral-s80)",
+} as const;
 
 const Example = ({
   columnLabel,
@@ -198,7 +201,7 @@ export const Default: Story = {
                 font: "inherit",
                 padding: "4px 10px",
                 borderRadius: token.var("radii.full"),
-                border: "1px dashed #99a",
+                border: "1px dashed var(--colors-neutral-s50)",
                 background: "none",
                 cursor: "pointer",
               }}

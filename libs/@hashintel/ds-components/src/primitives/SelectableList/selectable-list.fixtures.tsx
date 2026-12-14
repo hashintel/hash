@@ -135,7 +135,7 @@ const itemWithCustomText: Item = {
       className={css({
         fontStyle: "italic",
         fontWeight: "semibold",
-        color: "red.s80",
+        color: "red.s30",
         textDecoration: "underline",
       })}
     >
@@ -299,7 +299,7 @@ export const groupedItems: ItemOrGroup<Item>[] = [
           textTransform: "uppercase",
           letterSpacing: "smallCaps",
           fontWeight: "semibold",
-          color: "red.s80",
+          color: "red.s30",
         })}
       >
         ✦ Custom group label ✦
@@ -375,7 +375,7 @@ const customButtonStyle = css({
   backgroundColor: "white",
   cursor: "pointer",
   "&:hover": {
-    backgroundColor: "neutral.a25",
+    backgroundColor: "neutral.a20",
   },
 });
 

@@ -34,7 +34,7 @@ const tableStyle = css({
   display: "flex",
   flexDirection: "column",
   width: "full",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const tableHeaderStyle = css({
@@ -62,7 +62,7 @@ const tableHeaderCellStyle = css({
   alignItems: "center",
   height: "full",
   overflow: "hidden",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontWeight: "medium",
   lineHeight: "[12px]",
@@ -83,7 +83,7 @@ const tableRowStyle = cva({
     borderBottomColor: "neutral.bd.subtle",
     transition: "[background-color 0.1s ease]",
     _hover: {
-      backgroundColor: "neutral.s20",
+      backgroundColor: "neutral.s15",
     },
   },
   variants: {
@@ -96,9 +96,9 @@ const tableRowStyle = cva({
 const selectedRowStyle = css({
   "&[aria-selected=true]": {
     backgroundColor: "neutral.s30",
-    boxShadow: "[inset 3px 0 0 {colors.neutral.s120}]",
-    "& [role=cell]": { color: "neutral.s120" },
-    "& [role=cell] > span": { color: "neutral.s120" },
+    boxShadow: "[inset 3px 0 0 {colors.neutral.s90}]",
+    "& [role=cell]": { color: "neutral.s90" },
+    "& [role=cell] > span": { color: "neutral.s90" },
     _hover: { backgroundColor: "neutral.s40" },
   },
 });
@@ -107,7 +107,7 @@ const selectableTableRowStyle = css({
   cursor: "pointer",
   outline: "none",
   _focusVisible: {
-    outline: "[2px solid {colors.neutral.s90}]",
+    outline: "[2px solid {colors.neutral.s60}]",
     outlineOffset: "[-2px]",
   },
 });
@@ -128,11 +128,11 @@ const tableCellTextStyle = css({
 });
 
 const tableCellTextEmphasisStyle = css({
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const tableCellTextSubtleStyle = css({
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const tableEmptyStateStyle = css({
@@ -140,7 +140,7 @@ const tableEmptyStateStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "sm",
 });
 

@@ -28,7 +28,7 @@ const arcTypeLabels: Record<InputArc["type"], string> = {
 
 const readOnlyFieldStyle = css({
   textStyle: "base",
-  color: "neutral.s110",
+  color: "neutral.s80",
 });
 
 export const ArcMainContent: React.FC = () => {

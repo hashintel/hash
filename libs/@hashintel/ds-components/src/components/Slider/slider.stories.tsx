@@ -98,12 +98,12 @@ const captionClass = css({
   justifyContent: "space-between",
   columnGap: "[12px]",
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   whiteSpace: "nowrap",
 });
 
 const readoutClass = css({
-  color: "neutral.s70",
+  color: "neutral.s40",
   fontVariantNumeric: "tabular-nums",
 });
 

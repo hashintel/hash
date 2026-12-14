@@ -3355,7 +3355,7 @@ describe("AiAssistantContents", () => {
       container.querySelector('[data-role="assistant"]');
 
     expect(userMessage()?.className).not.toContain("bg-c_neutral.bg.subtle");
-    expect(userBubble()?.className).toContain("bg-c_neutral.a20");
+    expect(userBubble()?.className).toContain("bg-c_neutral.a15");
     expect(assistantMessage()?.className).toContain("p_[6px_0]");
   });
 

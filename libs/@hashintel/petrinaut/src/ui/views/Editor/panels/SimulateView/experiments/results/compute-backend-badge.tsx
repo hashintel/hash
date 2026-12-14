@@ -28,11 +28,11 @@ const badgeStyle = css({
   textStyle: "xs",
   lineHeight: "[18px]",
   fontWeight: "medium",
-  color: "neutral.s110",
+  color: "neutral.s80",
   backgroundColor: "neutral.s10",
   "&[data-tone=active]": {
-    color: "blue.s100",
-    backgroundColor: "blue.s10",
+    color: "blue.s20.fg",
+    backgroundColor: "blue.s20",
   },
 });
 

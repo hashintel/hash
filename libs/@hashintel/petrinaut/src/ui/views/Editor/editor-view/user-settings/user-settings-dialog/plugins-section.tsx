@@ -6,7 +6,7 @@ import { PluginRow, type PluginRowProps } from "./plugins-section/plugin-row";
 
 const tableStyle = css({
   marginTop: "3",
-  border: "[1px solid {colors.neutral.s40}]",
+  border: "[1px solid {colors.neutral.s30}]",
   borderRadius: "2xl",
   overflow: "hidden",
   // The rows animate their colours, chevrons and disclosures; nothing moves
@@ -24,7 +24,7 @@ const tableHeaderStyle = css({
   paddingX: "3",
   paddingY: "2",
   background: "neutral.s10",
-  borderBottom: "[1px solid {colors.neutral.s40}]",
+  borderBottom: "[1px solid {colors.neutral.s30}]",
   textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.fg.subtle",

@@ -9,7 +9,7 @@
 /* addon-docs paints its page wrapper with the static Storybook light theme;
    let the token surface drive it so docs pages follow the light/dark class */
 .sbdocs.sbdocs-wrapper {
-  background: var(--colors-neutral-s00, #ffffff);
+  background: var(--colors-white, #ffffff);
 }
 
 .hash-docs-root {

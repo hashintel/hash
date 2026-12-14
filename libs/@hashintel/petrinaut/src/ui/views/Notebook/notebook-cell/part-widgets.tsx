@@ -166,18 +166,18 @@ export const WidgetPart: React.FC<{
 const inlineInputStyle = css({
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s115",
+  color: "neutral.s80",
   backgroundColor: "[transparent]",
   borderWidth: "[1px]",
   borderStyle: "solid",
   borderColor: "[transparent]",
   borderRadius: "sm",
   paddingX: "1",
-  _hover: { borderColor: "neutral.s40" },
+  _hover: { borderColor: "neutral.s30" },
   _focus: {
-    borderColor: "blue.s70",
+    borderColor: "blue.s30",
     outline: "[none]",
-    backgroundColor: "neutral.s00",
+    backgroundColor: "white",
   },
 });
 
@@ -247,14 +247,14 @@ export const PartTextField: React.FC<{
 const inlineSelectStyle = css({
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s115",
+  color: "neutral.s80",
   backgroundColor: "[transparent]",
   borderWidth: "[1px]",
   borderStyle: "solid",
-  borderColor: "neutral.s40",
+  borderColor: "neutral.s30",
   borderRadius: "sm",
   paddingX: "0.5",
-  _focus: { borderColor: "blue.s70", outline: "[none]" },
+  _focus: { borderColor: "blue.s30", outline: "[none]" },
 });
 
 /** Inline enum/reference select for one field of a cell. */

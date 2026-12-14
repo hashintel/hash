@@ -46,7 +46,7 @@ const frameStyle = css({
   borderColor: "neutral.bd.subtle",
   borderRadius: "md",
   overflow: "hidden",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const canvasStyle = css({

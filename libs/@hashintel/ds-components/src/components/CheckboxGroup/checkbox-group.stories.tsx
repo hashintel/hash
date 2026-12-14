@@ -69,7 +69,7 @@ type Story = StoryObj<Props>;
 const headingClass = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s90",
+  color: "neutral.s60",
   marginBottom: "[8px]",
 });
 
@@ -81,7 +81,7 @@ const sectionClass = css({
 
 const subHeadingClass = css({
   textStyle: "xs",
-  color: "neutral.s70",
+  color: "neutral.s40",
   marginBottom: "[6px]",
 });
 

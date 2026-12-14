@@ -47,13 +47,13 @@ export const styles = sva({
         "[inset 0 0 0 var(--form-border-width) rgb(from var(--form-border-color) calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
       borderRadius: "[var(--sc-radius)]",
       backgroundColor:
-        "[rgb(from {colors.neutral.s20} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
+        "[rgb(from {colors.neutral.s15} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
       userSelect: "none",
       "&[data-disabled]": {
         backgroundColor:
-          "[rgb(from {colors.neutral.s15} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
+          "[rgb(from {colors.neutral.s10} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
         boxShadow:
-          "[inset 0 0 0 1px rgb(from {colors.neutral.s20} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
+          "[inset 0 0 0 1px rgb(from {colors.neutral.s15} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
       },
     },
     item: {
@@ -107,7 +107,7 @@ export const styles = sva({
         color: "fg.muted.hover",
         "&::before": {
           backgroundColor:
-            "[rgb(from {colors.neutral.s25} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
+            "[rgb(from {colors.neutral.s20} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
         },
       },
       "&[data-state='checked']": {
@@ -153,10 +153,10 @@ export const styles = sva({
       borderRadius: "[var(--sc-radius)]",
       backgroundColor: "neutral.s05",
       border:
-        "[1px solid rgb(from {colors.neutral.s60} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
+        "[1px solid rgb(from {colors.neutral.s40} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
       "&[data-disabled]": {
         border:
-          "[1px solid rgb(from {colors.neutral.s40} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
+          "[1px solid rgb(from {colors.neutral.s30} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
       },
     },
     tooltipTrigger: {
@@ -234,11 +234,11 @@ export const styles = sva({
           backgroundColor:
             "[color-mix(in srgb, {colors.neutral.s10} 15%, transparent)]",
           boxShadow:
-            "[inset 0 1px 2.5px {colors.neutral.a50}, inset 0 0 1px {colors.neutral.a45}]",
+            "[inset 0 1px 2.5px {colors.neutral.a40}, inset 0 0 1px {colors.neutral.a30}]",
           "&[data-disabled]": {
             backgroundColor: "[transparent]",
             boxShadow:
-              "[inset 0 1px 2.5px {colors.neutral.a30}, inset 0 0 1px {colors.neutral.a25}]",
+              "[inset 0 1px 2.5px {colors.neutral.a30}, inset 0 0 1px {colors.neutral.a20}]",
           },
         },
         // The embossed track is a deeper recess than default's, so the selected
@@ -309,10 +309,10 @@ export const styles = sva({
       css: {
         root: {
           boxShadow:
-            "[inset 0 1px 2px {colors.neutral.a50}, inset 0 0 1px {colors.neutral.a45}]",
+            "[inset 0 1px 2px {colors.neutral.a40}, inset 0 0 1px {colors.neutral.a30}]",
           "&[data-disabled]": {
             boxShadow:
-              "[inset 0 1px 2px {colors.neutral.a30}, inset 0 0 1px {colors.neutral.a25}]",
+              "[inset 0 1px 2px {colors.neutral.a30}, inset 0 0 1px {colors.neutral.a20}]",
           },
         },
       },

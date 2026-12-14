@@ -39,7 +39,7 @@ const headerStyle = css({
   // property to different values are settled by their order in the
   // stylesheet, and that order follows the paths of the source files.
   zIndex: "[2]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   flexShrink: "0",
   "&[data-inactive] > :not([data-scroll-fade])": { opacity: "[0.6]" },
 });
@@ -65,7 +65,7 @@ const titleButtonStyle = css({
   borderRadius: "xs",
   "&[tabindex='-1']": { cursor: "default" },
   _focusVisible: {
-    outline: "[2px solid {colors.blue.s70}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[2px]",
   },
 });

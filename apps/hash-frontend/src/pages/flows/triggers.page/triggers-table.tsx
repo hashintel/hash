@@ -30,7 +30,7 @@ const table = css({
     textStyle: "xs",
     fontWeight: "medium",
     color: "fg.body",
-    bg: "neutral.s20",
+    bg: "neutral.s15",
     borderBottomWidth: "1px",
     borderBottomStyle: "solid",
     borderBottomColor: "bd.subtle",
@@ -51,9 +51,9 @@ const table = css({
 const triggerRow = css({
   cursor: "pointer",
   /* The designed hover fill is the header's, which no semantic token has. */
-  _hover: { bg: "neutral.s20" },
+  _hover: { bg: "neutral.s15" },
 });
-const openRow = css({ bg: "neutral.s20" });
+const openRow = css({ bg: "neutral.s15" });
 /* The design's lighter fill for the trigger being added. */
 const newTriggerRow = css({ bg: "neutral.s10" });
 const newTriggerText = css({ color: "fg.subtle" });

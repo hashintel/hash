@@ -525,9 +525,9 @@ const containerStyle = css({
   padding: "3",
   borderWidth: "thin",
   borderStyle: "solid",
-  borderColor: "neutral.a20",
+  borderColor: "neutral.a15",
   borderRadius: "lg",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 const actionsStyle = css({ display: "flex", gap: "2", flexWrap: "wrap" });
 
@@ -603,7 +603,7 @@ export const createBrunchMutationApprovalWidget = (
             <li key={description}>{description}</li>
           ))}
         </ul>
-        <p className={css({ textStyle: "xs", color: "neutral.s90" })}>
+        <p className={css({ textStyle: "xs", color: "neutral.s60" })}>
           Associated arcs or references may also be removed. Always allow
           applies to destructive edits in this conversation only, until you
           leave or reload.
@@ -654,7 +654,7 @@ export const createBrunchSaveApprovalWidget = (
           )}
         </p>
         {lastSavedTime !== null && (
-          <p className={css({ textStyle: "xs", color: "neutral.s90" })}>
+          <p className={css({ textStyle: "xs", color: "neutral.s60" })}>
             Last saved {new Date(lastSavedTime).toLocaleString()}
           </p>
         )}

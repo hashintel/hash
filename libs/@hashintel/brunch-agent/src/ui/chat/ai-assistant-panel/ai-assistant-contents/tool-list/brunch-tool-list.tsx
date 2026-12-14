@@ -24,11 +24,11 @@ const statusDotStyle = css({
   height: "[6px]",
   borderRadius: "full",
   flexShrink: 0,
-  backgroundColor: "yellow.s90",
-  '&[data-tool-status="ok"]': { backgroundColor: "green.s90" },
-  '&[data-tool-status="error"]': { backgroundColor: "red.s90" },
+  backgroundColor: "yellow.s30",
+  '&[data-tool-status="ok"]': { backgroundColor: "green.s50" },
+  '&[data-tool-status="error"]': { backgroundColor: "red.s50" },
   '&[data-tool-status="cancelled"], &[data-tool-status="no-result"]': {
-    backgroundColor: "neutral.s80",
+    backgroundColor: "neutral.s50",
     height: "[2px]",
   },
 });
@@ -45,7 +45,7 @@ const toolItemStyle = cva({
     border: "none",
     borderRadius: "md",
     backgroundColor: "[transparent]",
-    color: "neutral.s90",
+    color: "neutral.s60",
     textStyle: "xs",
     fontWeight: "medium",
     textAlign: "left",
@@ -53,7 +53,7 @@ const toolItemStyle = cva({
     _enabled: {
       cursor: "pointer",
     },
-    _hover: { backgroundColor: "neutral.a20" },
+    _hover: { backgroundColor: "neutral.a15" },
     "& svg[data-chevron]": {
       marginLeft: "auto",
       transition: "[transform 150ms ease-out]",
@@ -68,19 +68,19 @@ const toolItemStyle = cva({
   variants: {
     tone: {
       danger: {
-        color: "red.s100",
+        color: "red.s50",
       },
       info: {
-        color: "neutral.s100",
+        color: "neutral.s70",
       },
       neutral: {
-        color: "neutral.s90",
+        color: "neutral.s60",
       },
       pending: {
-        color: "neutral.s90",
+        color: "neutral.s60",
       },
       success: {
-        color: "neutral.s90",
+        color: "neutral.s60",
       },
     },
     group: {
@@ -90,9 +90,9 @@ const toolItemStyle = cva({
         minHeight: "[0]",
         padding: "[2px 6px 2px 2px]",
         gap: "1",
-        color: "neutral.s80",
-        _hover: { color: "neutral.s90" },
-        _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
+        color: "neutral.s50",
+        _hover: { color: "neutral.s60" },
+        _focusVisible: { outline: "[2px solid {colors.blue.s50}]" },
         "& svg[data-chevron]": { marginLeft: "0" },
       },
     },

@@ -75,7 +75,7 @@ const singleLabel = css({
   color: "fg.heading",
 });
 const simulatorActiveIcon = css({
-  color: "blue.s90",
+  color: "blue.s50",
 });
 const barControlsRow = css({
   display: "flex",

@@ -32,7 +32,7 @@ const aiCtaModalStyle = css({
   borderWidth: "thin",
   borderStyle: "solid",
   borderColor: "neutral.a30",
-  backgroundColor: "white.a95",
+  backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 25%)]",
   boxShadow:
     "[0px 20px 60px rgba(15, 23, 42, 0.14), 0px 2px 8px rgba(15, 23, 42, 0.06)]",
   textAlign: "center",
@@ -54,8 +54,9 @@ const aiCtaModalIconStyle = css({
   height: "[56px]",
   borderRadius: "3xl",
   backgroundColor: "blue.s20",
-  boxShadow: "[0px 0px 0px 8px rgba(42, 128, 200, 0.08)]",
-  color: "blue.s90",
+  boxShadow:
+    "[0px 0px 0px 8px color-mix(in srgb, {colors.blue.a20} 40%, transparent)]",
+  color: "blue.s20.fg",
 });
 
 const aiCtaModalCopyStyle = css({
@@ -67,7 +68,7 @@ const aiCtaModalCopyStyle = css({
 
 const aiCtaModalTitleStyle = css({
   margin: "0",
-  color: "neutral.s110",
+  color: "neutral.s80",
   textStyle: "2xl",
   fontWeight: "semibold",
 });
@@ -80,7 +81,7 @@ const aiCtaModalInputStyle = css({
   "& > div": {
     minHeight: "[56px]",
     borderRadius: "[18px]",
-    backgroundColor: "neutral.s00",
+    backgroundColor: "white",
   },
 });
 

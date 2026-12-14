@@ -12,7 +12,7 @@ const triggerStyle = cva({
     cursor: "pointer",
     transition: "[all 0.2s ease]",
     backgroundColor: "[transparent]",
-    color: "neutral.s110",
+    color: "neutral.s80",
     height: "8",
     paddingX: "[6px]",
     textStyle: "xl",
@@ -20,7 +20,7 @@ const triggerStyle = cva({
       transition: "[transform 0.2s ease]",
     },
     _hover: {
-      color: "neutral.s120",
+      color: "neutral.s90",
       "& > *": {
         transform: "[scale(1.05)]",
       },
@@ -34,9 +34,9 @@ const triggerStyle = cva({
   variants: {
     isActive: {
       true: {
-        color: "[#3b82f6]",
+        color: "blue.s50",
         _hover: {
-          color: "[#2563eb]",
+          color: "blue.s60",
         },
       },
     },

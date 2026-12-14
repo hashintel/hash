@@ -15,7 +15,7 @@ export const VisualizerLoading = () => (
       justifyContent: "center",
       padding: "[6px]",
       borderRadius: "[8px]",
-      backgroundColor: "[rgba(255, 255, 255, 0.72)]",
+      backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 30%)]",
       backdropFilter: "[blur(8px) saturate(140%)]",
       pointerEvents: "none",
     })}

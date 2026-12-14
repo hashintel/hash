@@ -44,7 +44,7 @@ const transitionIconStyle = css({
   width: "[28px]",
   height: "[28px]",
   flexShrink: "0",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const transitionTextStyle = css({
@@ -60,19 +60,19 @@ const transitionLabelStyle = css({
 
 const transitionTypeStyle = css({
   textStyle: "xs",
-  "--node-text": "var(--colors-neutral-a90)",
+  "--node-text": "var(--colors-neutral-a60)",
   color: "[var(--node-text)]",
 });
 
 const stochasticIconStyle = css({
-  color: "blue.s60",
+  color: "blue.s20",
 });
 
 const firingIndicatorStyle = css({
   position: "absolute",
   top: "[-8px]",
   right: "[-8px]",
-  color: "yellow.s60",
+  color: "yellow.s20",
   opacity: "[0]",
   transform: "scale(0.5)",
 });

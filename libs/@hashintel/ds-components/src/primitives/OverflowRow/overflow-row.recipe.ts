@@ -26,7 +26,8 @@ export const styles = sva({
       // `ringRoom` variant), so non-interactive rows render untouched.
       "--overflow-row-ring-room": "[0px]",
       "&:has([data-ghost]:focus-visible)": {
-        outline: "[2px solid var(--colors-black-a40)]",
+        outline:
+          "[2px solid color-mix(in srgb, var(--colors-black), transparent 80%)]",
         outlineOffset: "[2px]",
       },
     },
@@ -92,7 +93,7 @@ export const styles = sva({
       flexShrink: "0",
       whiteSpace: "nowrap",
       marginLeft: "[1px]",
-      color: "neutral.s110",
+      color: "neutral.s80",
       display: "inline-flex",
     },
     summary: {
@@ -140,7 +141,7 @@ export const styles = sva({
         caretColor: "[transparent]",
       },
       _placeholder: {
-        color: "[var(--form-placeholder-color, {colors.neutral.s80})]",
+        color: "[var(--form-placeholder-color, {colors.neutral.s50})]",
       },
     },
     // The focus anchor keyboard control needs when no visible input was

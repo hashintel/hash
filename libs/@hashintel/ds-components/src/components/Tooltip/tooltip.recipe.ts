@@ -25,7 +25,7 @@ export const contentStyles = cva({
   variants: {
     variant: {
       dark: {
-        backgroundColor: "neutral.s120/94",
+        backgroundColor: "neutral.s90/94",
         color: "white",
       },
       light: {

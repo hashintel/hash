@@ -40,11 +40,11 @@ const metricRowStyle = css({
   borderStyle: "solid",
   borderColor: "neutral.bd.subtle",
   borderRadius: "md",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   overflow: "hidden",
   "&[data-objective=true]": {
-    borderColor: "purple.s60",
-    backgroundColor: "purple.s10",
+    borderColor: "purple.s30",
+    backgroundColor: "white",
   },
 });
 
@@ -74,10 +74,10 @@ const metricCollapseButtonStyle = css({
   padding: "[0]",
   border: "[none]",
   background: "[transparent]",
-  color: "neutral.s120",
+  color: "neutral.s90",
   cursor: "pointer",
   _focusVisible: {
-    outline: "[2px solid {colors.neutral.s100}]",
+    outline: "[2px solid {colors.neutral.s70}]",
     outlineOffset: "[2px]",
   },
 });
@@ -114,7 +114,7 @@ const metricKindTriggerLabelStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  color: "neutral.s100",
+  color: "neutral.s70",
   textStyle: "sm",
   fontWeight: "medium",
 });
@@ -146,7 +146,7 @@ const metricSpecificFieldsStyle = css({
 
 const codeDiagnosticStyle = css({
   textStyle: "xs",
-  color: "red.s100",
+  color: "red.s50",
   whiteSpace: "pre-wrap",
 });
 

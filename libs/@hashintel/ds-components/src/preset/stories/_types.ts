@@ -32,13 +32,6 @@ export type AccentAlphaStep = ColorToken extends infer T
     : never
   : never;
 
-/** Alpha steps of the `black` and `white` poles. */
-export type PoleAlphaStep = ColorToken extends infer T
-  ? T extends `black.a${infer S}`
-    ? `a${S}`
-    : never
-  : never;
-
 export type PaletteName = ColorToken extends infer T
   ? T extends `${infer P}.s20`
     ? P

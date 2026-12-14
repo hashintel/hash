@@ -33,7 +33,7 @@ const legendControlStyle = css({
   width: "[100%]",
   minWidth: "[0]",
   boxSizing: "border-box",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   borderWidth: "[1px]",
   borderStyle: "solid",
   borderColor: "[transparent]",
@@ -45,7 +45,7 @@ const legendControlStyle = css({
   },
   _focusWithin: {
     borderColor: "neutral.bd.subtle.hover",
-    boxShadow: "[0px 0px 0px 2px {colors.neutral.a20}]",
+    boxShadow: "[0px 0px 0px 2px {colors.neutral.a15}]",
   },
 });
 
@@ -76,7 +76,7 @@ const countTriggerStyle = css({
   cursor: "pointer",
   outline: "[0]",
   _focusVisible: {
-    boxShadow: "[0 0 0 1.5px {colors.neutral.a80}]",
+    boxShadow: "[0 0 0 1.5px {colors.neutral.a50}]",
   },
 });
 
@@ -88,11 +88,11 @@ const legendInputStyle = css({
   border: "[0]",
   outline: "[0]",
   backgroundColor: "[transparent]",
-  color: "neutral.s120",
+  color: "neutral.s90",
   textStyle: "xs",
   fontWeight: "medium",
   _placeholder: {
-    color: "neutral.s80",
+    color: "neutral.s50",
   },
 });
 
@@ -106,11 +106,11 @@ const triggerButtonStyle = css({
   border: "[0]",
   borderRadius: "sm",
   backgroundColor: "[transparent]",
-  color: "neutral.s90",
+  color: "neutral.s60",
   cursor: "pointer",
   _hover: {
-    backgroundColor: "neutral.s20",
-    color: "neutral.s120",
+    backgroundColor: "neutral.s15",
+    color: "neutral.s90",
   },
 });
 

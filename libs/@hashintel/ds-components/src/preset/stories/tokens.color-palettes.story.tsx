@@ -7,7 +7,6 @@ import type {
   AccentSolidStep,
   AlphaStep,
   PaletteName,
-  PoleAlphaStep,
   SolidStep,
 } from "./_types";
 import type { Token } from "@hashintel/ds-helpers/tokens";
@@ -91,33 +90,18 @@ const accentAlphaSteps: readonly AccentAlphaStep[] = [
   "a70",
 ];
 
-const poleAlphaSteps: readonly PoleAlphaStep[] = [
-  "a00",
-  "a05",
-  "a10",
-  "a15",
-  "a20",
-  "a25",
-  "a30",
-  "a35",
-  "a40",
-  "a45",
-  "a50",
-  "a55",
-  "a60",
-  "a65",
-  "a70",
-  "a75",
-  "a80",
-  "a85",
-  "a90",
-  "a95",
-  "a100",
-  "a105",
-  "a110",
-  "a115",
-  "a120",
-  "a125",
+const poles: readonly { name: string; role: string; labelToken: Token }[] = [
+  { name: "white", role: "the surface", labelToken: "colors.black" },
+  {
+    name: "black",
+    role: "the ink, the darkest neutral step",
+    labelToken: "colors.white",
+  },
+  {
+    name: "pureBlack",
+    role: "true black, for where the neutral ink is not dark enough",
+    labelToken: "colors.white",
+  },
 ];
 
 const stepNumber = (step: string): number => Number(step.slice(1));
@@ -134,12 +118,6 @@ const paletteLabelToken = (palette: string, step: string): Token => {
   return stepNumber(step) < 60 ? "colors.black" : "colors.white";
 };
 
-/** A pole's alpha scale covers its backdrop from `a70` (50%) up. */
-const poleLabelToken = (pole: "black" | "white", step: string): Token => {
-  const covers = stepNumber(step) >= 70;
-  return covers === (pole === "black") ? "colors.white" : "colors.black";
-};
-
 const swatchStyles = css({
   width: "[32px]",
   height: "[32px]",
@@ -149,6 +127,18 @@ const swatchStyles = css({
   justifyContent: "center",
   fontSize: "[7px]",
   fontWeight: "medium",
+});
+
+const poleSwatchStyles = css({
+  width: "[96px]",
+  height: "[32px]",
+  borderRadius: "md",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  textStyle: "xs",
+  fontWeight: "medium",
+  boxShadow: "[inset 0 0 0 1px rgba(128,128,128,0.25)]",
 });
 
 const swatchGapStyles = css({
@@ -329,43 +319,25 @@ export const ColorPalettesDemo = () => (
 
     <VStack gap="4" css={{ alignItems: "flex-start" }}>
       <h2 className={css({ textStyle: "lg", fontWeight: "semibold" })}>
-        Black &amp; White (invert in dark mode)
+        White, Black &amp; Pure Black (invert in dark mode)
       </h2>
-      <VStack gap="4" css={{ alignItems: "flex-start" }}>
-        <VStack gap="2" css={{ alignItems: "flex-start" }}>
-          <h3 className={css({ textStyle: "base", fontWeight: "medium" })}>
-            Black
-          </h3>
-          <Box css={{ p: "4", borderRadius: "md", bg: "white" }}>
-            <HStack gap="1">
-              {poleAlphaSteps.map((step) => (
-                <ColorSwatch
-                  key={step}
-                  colorName="black"
-                  step={step}
-                  labelToken={poleLabelToken("black", step)}
-                />
-              ))}
-            </HStack>
-          </Box>
-        </VStack>
-        <VStack gap="2" css={{ alignItems: "flex-start" }}>
-          <h3 className={css({ textStyle: "base", fontWeight: "medium" })}>
-            White
-          </h3>
-          <Box css={{ p: "4", borderRadius: "md", bg: "black" }}>
-            <HStack gap="1">
-              {poleAlphaSteps.map((step) => (
-                <ColorSwatch
-                  key={step}
-                  colorName="white"
-                  step={step}
-                  labelToken={poleLabelToken("white", step)}
-                />
-              ))}
-            </HStack>
-          </Box>
-        </VStack>
+      <VStack gap="2" css={{ alignItems: "flex-start" }}>
+        {poles.map(({ name, role, labelToken }) => (
+          <HStack key={name} gap="3" css={{ alignItems: "center" }}>
+            <div
+              className={poleSwatchStyles}
+              style={{
+                backgroundColor: token(`colors.${name}` as Token),
+                color: token(labelToken),
+              }}
+            >
+              {name}
+            </div>
+            <span className={css({ textStyle: "sm", color: "fg.body" })}>
+              {role}
+            </span>
+          </HStack>
+        ))}
       </VStack>
     </VStack>
   </VStack>

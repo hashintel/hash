@@ -17,7 +17,7 @@ export const summaryRow = cva({
 
 export const summaryCount = cva({
   base: {
-    color: "neutral.s90",
+    color: "neutral.s60",
     whiteSpace: "nowrap",
   },
 });
@@ -31,18 +31,18 @@ export const summaryAction = cva({
     marginLeft: "[auto]",
     font: "[inherit]",
     fontWeight: "[450]",
-    color: "neutral.s100",
+    color: "neutral.s70",
     cursor: "pointer",
     borderRadius: "sm",
     whiteSpace: "nowrap",
     lineHeight: "[round(1em, 1px)]",
     _hover: {
-      color: "neutral.s110",
+      color: "neutral.s80",
       textDecoration: "underline",
     },
     "&:focus:not(:focus-visible)": { outline: "none" },
     _focusVisible: {
-      outline: "[1px solid var(--colors-neutral-s80)]",
+      outline: "[1px solid var(--colors-neutral-s50)]",
       outlineOffset: "[3px]",
     },
   },

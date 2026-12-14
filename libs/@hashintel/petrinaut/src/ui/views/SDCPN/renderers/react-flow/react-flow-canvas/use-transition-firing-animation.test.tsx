@@ -156,7 +156,7 @@ describe("a transition that fired", () => {
         [
           {
             backgroundColor:
-              "color-mix(in srgb, var(--node-fill) 25%, var(--colors-neutral-s25))",
+              "color-mix(in srgb, var(--node-fill) 25%, var(--colors-neutral-s20))",
             offset: 0,
           },
         ],

@@ -13,12 +13,12 @@ const headerStyle = css({
   gap: "1",
   minHeight: "[28px]",
   paddingY: "1",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 const titleStyle = css({
   fontSize: "[var(--form-heading-size, 12px)]",
   fontWeight: "semibold",
-  color: "neutral.a100",
+  color: "neutral.a70",
   textTransform: "[var(--form-heading-case, none)]",
   letterSpacing: "[var(--form-heading-spacing, normal)]",
 });
