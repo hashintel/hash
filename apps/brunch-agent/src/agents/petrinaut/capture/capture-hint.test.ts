@@ -44,6 +44,18 @@ vi.mock(import("./capture-hint/parse-spans.ts"), async (importOriginal) => {
   };
 });
 
+/**
+ * A place name of the most characters a name holds, one word so it is
+ * matched as written, and distinct for each index.
+ */
+const longPlaceName = (index: number): string =>
+  `Tank${"x".repeat(25)}${index
+    .toString(26)
+    .replace(/./g, (digit) =>
+      String.fromCharCode(97 + Number.parseInt(digit, 26)),
+    )
+    .padStart(3, "a")}`;
+
 const entityEntry = (name: string, kind: string) => [
   "entity/create",
   { name, kind, origin: "stated", status: "confirmed" },
@@ -746,7 +758,7 @@ describe("buildCaptureHint past its limits on history", () => {
 
   const place = (index: number) => ({
     id: `p${index}`,
-    name: `Tank ${index}`,
+    name: `Tank${index}`,
     colorId: null,
     dynamicsEnabled: false,
     x: 0,
@@ -911,8 +923,11 @@ describe("buildCaptureHint past its limits on history", () => {
       `Tank ${index} `.padEnd(message.length, "x");
     const entities = 100;
     const places = Math.ceil(
-      (captureHintMaxNameChars + 1) / message.length - entities,
+      (captureHintMaxNameChars + 1 - entities * message.length) /
+        longPlaceName(0).length,
     );
+    const nameChars =
+      entities * message.length + places * longPlaceName(0).length;
     const { hint, ms } = await timedHint(
       historyOf({
         entries: Array.from({ length: entities }, (_entry, index) =>
@@ -922,7 +937,7 @@ describe("buildCaptureHint past its limits on history", () => {
           ...emptyNet,
           places: Array.from({ length: places }, (_place, index) => ({
             ...place(index),
-            name: longName(entities + index),
+            name: longPlaceName(index),
           })),
         },
       }),
@@ -931,10 +946,10 @@ describe("buildCaptureHint past its limits on history", () => {
     expect(hint?.attributes).toEqual({
       cut: "names",
       "known-names": String(entities + places),
-      "name-chars": String((entities + places) * message.length),
+      "name-chars": String(nameChars),
     });
     expect(hint?.body).toContain(
-      `This hint links no Ledger entity or net element by name: their names come to ${(entities + places) * message.length} characters, more than the ${captureHintMaxNameChars} it matches against the message.`,
+      `This hint links no Ledger entity or net element by name: their names come to ${nameChars} characters, more than the ${captureHintMaxNameChars} it matches against the message.`,
     );
   });
 
@@ -1128,7 +1143,7 @@ describe("buildCaptureHint at and past each budget", () => {
     parameters: [],
   };
 
-  const place = (index: number, name = `Tank ${index}`) => ({
+  const place = (index: number, name = `Tank${index}`) => ({
     id: `p${index}`,
     name,
     colorId: null,
@@ -1440,7 +1455,7 @@ describe("buildCaptureHint at and past each budget", () => {
             ...emptyNet,
             places: Array.from(
               { length: captureHintMaxNames - captureHintMaxEntities },
-              (_place, index) => place(index, `Place ${index}`),
+              (_place, index) => place(index, `Place${index}`),
             ),
           },
         }),
@@ -1453,8 +1468,10 @@ describe("buildCaptureHint at and past each budget", () => {
       // Names as long as the message, so each could match it.
       const longName = (index: number) =>
         `Tank ${index} `.padEnd(message.length, "x");
-      const names = captureHintMaxNameChars / message.length;
-      expect(Number.isInteger(names)).toBe(true);
+      const entityChars = "Tank 3".length + 99 * message.length;
+      const places = Math.floor(
+        (captureHintMaxNameChars - entityChars) / longPlaceName(0).length,
+      );
       const { hint } = await timedHint({
         history: historyOf({
           entries: [
@@ -1465,8 +1482,8 @@ describe("buildCaptureHint at and past each budget", () => {
           ],
           net: {
             ...emptyNet,
-            places: Array.from({ length: names - 100 }, (_place, index) =>
-              place(index, longName(100 + index)),
+            places: Array.from({ length: places }, (_place, index) =>
+              place(index, longPlaceName(index)),
             ),
           },
         }),
@@ -1493,13 +1510,12 @@ describe("buildCaptureHint at and past each budget", () => {
   });
 
   describe("names shown", () => {
-    const netWithParameter = (variableName: string) => ({
+    const netWithParameter = (name: string) => ({
       ...emptyNet,
       parameters: [
         {
           id: "k1",
-          name: "Spare",
-          variableName,
+          name,
           type: "real",
           defaultValue: "1",
         },

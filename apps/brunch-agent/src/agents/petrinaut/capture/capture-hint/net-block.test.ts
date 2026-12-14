@@ -64,7 +64,6 @@ const emptyNet: NetStructure = {
 const parameter = (name: string, defaultValue: string) => ({
   id: `p-${name}`,
   name,
-  variableName: name.replace(/\s+/g, "_"),
   type: "real" as const,
   defaultValue,
 });
@@ -147,7 +146,7 @@ describe("values the net may not hold", () => {
       state: stopsAt,
       net: {
         ...emptyNet,
-        parameters: [parameter("cut out", "5.4")],
+        parameters: [parameter("cut_out", "5.4")],
         transitions: [
           transition("t1", "Stop", {
             lambdaCode: "return input.Level[0].level >= parameters.cut_out;",
@@ -161,7 +160,7 @@ describe("values the net may not hold", () => {
   test("a value in a parameter nothing reads is listed, naming the parameter", () => {
     const result = block({
       state: stopsAt,
-      net: { ...emptyNet, parameters: [parameter("cut out", "5.4")] },
+      net: { ...emptyNet, parameters: [parameter("cut_out", "5.4")] },
     });
     expect(result.values).toEqual([
       {
@@ -181,8 +180,8 @@ describe("values the net may not hold", () => {
       net: {
         ...emptyNet,
         parameters: [
-          parameter("starts max", "6"),
-          parameter("reservoir depth", "6"),
+          parameter("starts_max", "6"),
+          parameter("reservoir_depth", "6"),
         ],
       },
     });
@@ -226,8 +225,8 @@ describe("values the net may not hold", () => {
       state: stopsAt,
       net: {
         ...emptyNet,
-        parameters: [parameter("cut out", "5.4")],
-        scenarios: [scenario({ parameterOverrides: { "p-cut out": "5.4" } })],
+        parameters: [parameter("cut_out", "5.4")],
+        scenarios: [scenario({ parameterOverrides: { "p-cut_out": "5.4" } })],
       },
     });
     expect(result.values[0]?.idleIn).toEqual([
@@ -238,8 +237,8 @@ describe("values the net may not hold", () => {
   test("a value in a parameter only a metric reads is held when the metric reads state", () => {
     const net = (code: string): NetStructure => ({
       ...emptyNet,
-      parameters: [parameter("cut out", "5.4")],
-      metrics: [metric("Margin to cut-out", code)],
+      parameters: [parameter("cut_out", "5.4")],
+      metrics: [metric("MarginToCutOut", code)],
     });
     expect(
       quotes(
@@ -263,7 +262,7 @@ describe("values the net may not hold", () => {
       },
     ]);
     expect(unread.idleParameters).toEqual(["cut_out"]);
-    expect(unread.idleMetrics).toEqual(["Margin to cut-out"]);
+    expect(unread.idleMetrics).toEqual(["MarginToCutOut"]);
   });
 
   test("a range is placed in an unread parameter only when both its ends are", () => {
@@ -276,8 +275,8 @@ describe("values the net may not hold", () => {
       net: {
         ...emptyNet,
         parameters: [
-          parameter("extra hours lower", "8"),
-          parameter("extra hours upper", "14"),
+          parameter("extra_hours_lower", "8"),
+          parameter("extra_hours_upper", "14"),
         ],
       },
     });
@@ -295,13 +294,13 @@ describe("values the net may not hold", () => {
   test("a value written in a metric that reads no state is listed, naming the metric", () => {
     const result = block({
       state: stopsAt,
-      net: { ...emptyNet, metrics: [metric("Cut-out", "return 5.4;")] },
+      net: { ...emptyNet, metrics: [metric("CutOut", "return 5.4;")] },
     });
     expect(result.values).toEqual([
       {
         quote: "5.4 m",
         claim: "c1",
-        idleIn: [{ kind: "metric", name: "Cut-out" }],
+        idleIn: [{ kind: "metric", name: "CutOut" }],
       },
     ]);
   });
@@ -311,12 +310,12 @@ describe("values the net may not hold", () => {
       state: ledger({}),
       net: {
         ...emptyNet,
-        places: [place("p1", "Free agents")],
+        places: [place("p1", "FreeAgents")],
         parameters: [parameter("agents", "6"), parameter("spare", "2")],
         scenarios: [
           scenario({
             scenarioParameters: [
-              { type: "integer", identifier: "agents", default: 7 },
+              { id: "sp1", name: "agents", type: "integer", default: 7 },
             ],
             parameterOverrides: {
               "p-agents": "scenario.agents",
@@ -347,7 +346,7 @@ describe("values the net may not hold", () => {
       scenarios: [
         scenario({
           scenarioParameters: [
-            { type: "real", identifier: "monday_handle", default: 540 },
+            { id: "sp1", name: "monday_handle", type: "real", default: 540 },
           ],
           parameterOverrides: { "p-handle": "scenario.monday_handle" },
         }),
@@ -390,7 +389,7 @@ describe("values the net may not hold", () => {
       state: reservoir([claim("c1", "Level arrives every 5 minutes.", ["e1"])]),
       net: {
         ...emptyNet,
-        places: [place("p1", "Received level", "Updated every 5 minutes.")],
+        places: [place("p1", "ReceivedLevel", "Updated every 5 minutes.")],
       },
     });
     expect(result.values).toEqual([
@@ -406,7 +405,7 @@ describe("values the net may not hold", () => {
       net: {
         ...emptyNet,
         transitions: [
-          transition("t1", "Comms fail", {
+          transition("t1", "CommsFail", {
             lambdaCode: "return tokens.Age[0].seconds >= 1800; // half an hour",
           }),
         ],
@@ -498,9 +497,9 @@ describe("parameters nothing reads and metrics that read no state", () => {
     const net: NetStructure = {
       ...emptyNet,
       parameters: [
-        parameter("cut out", "5.4"),
-        parameter("starts per hour", "6"),
-        { ...parameter("reserve", "1.5"), variableName: "fire_reserve" },
+        parameter("cut_out", "5.4"),
+        parameter("starts_per_hour", "6"),
+        parameter("fire_reserve", "1.5"),
       ],
       transitions: [
         transition("t1", "Stop", {
@@ -512,17 +511,17 @@ describe("parameters nothing reads and metrics that read no state", () => {
       metrics: [
         metric("Level", "return state.places.Level.tokens[0].level;"),
         metric("Target", "return 54;"),
-        metric("Starts allowed", "return parameters.starts_per_hour;"),
+        metric("StartsAllowed", "return parameters.starts_per_hour;"),
       ],
     };
     const result = block({ state: ledger({}), net });
     expect(result.idleParameters).toEqual(["starts_per_hour"]);
-    expect(result.idleMetrics).toEqual(["Target", "Starts allowed"]);
+    expect(result.idleMetrics).toEqual(["Target", "StartsAllowed"]);
     expect(renderNetBlock(result)).toBe(
       [
         "The net so far: 0 places · 1 transition · 0 types · 0 equations · 3 parameters (2 read) · 3 metrics · 0 scenarios · no initial state set",
         "Parameters nothing seems to read yet: `starts_per_hour`",
-        'Metrics that seem to read no state yet: "Target", "Starts allowed"',
+        'Metrics that seem to read no state yet: "Target", "StartsAllowed"',
       ].join("\n"),
     );
   });
@@ -603,9 +602,15 @@ describe("entities the net may have no element for", () => {
     });
     const net = {
       ...emptyNet,
-      transitions: [transition("t1", "Start duty pump")],
-      parameters: [parameter("cut out level", "5.4")],
+      transitions: [transition("t1", "StartDutyPump")],
+      parameters: [parameter("cut_out_level", "5.4")],
     };
+    expect(ids(block({ state, net }))).toEqual([]);
+  });
+
+  test("an entity a numbered element is named after is not listed", () => {
+    const state = ledger({ entities: [entity("e1", "Tank 3", "resource")] });
+    const net = { ...emptyNet, places: [place("p3", "Tank3")] };
     expect(ids(block({ state, net }))).toEqual([]);
   });
 
@@ -693,10 +698,10 @@ describe("renderNetBlock", () => {
     const net: NetStructure = {
       ...emptyNet,
       parameters: Array.from({ length: 4 }, (_, index) =>
-        parameter(`spare ${index + 1}`, "1"),
+        parameter(`spare_${index + 1}`, "1"),
       ),
       metrics: Array.from({ length: 4 }, (_, index) =>
-        metric(`Constant ${index + 1}`, "return 1;"),
+        metric(`Constant${index + 1}`, "return 1;"),
       ),
     };
     const lines = renderNetBlock(block({ state, net })).split("\n");
@@ -707,7 +712,7 @@ describe("renderNetBlock", () => {
       '- "for 4 hours" (c3)',
       "- and 2 more",
       "Parameters nothing seems to read yet: `spare_1`, `spare_2`, and 2 more",
-      'Metrics that seem to read no state yet: "Constant 1", "Constant 2", and 2 more',
+      'Metrics that seem to read no state yet: "Constant1", "Constant2", and 2 more',
       "Entities that may have no net element yet:",
       "- e4 Machine 4 (resource): usually a place",
       "- e3 Machine 3 (resource): usually a place",
@@ -773,7 +778,7 @@ describe("a net past the hint's limits", () => {
     const net: NetStructure = {
       ...emptyNet,
       places: Array.from({ length: 1_000 }, (_, index) =>
-        place(`p${index}`, "x".repeat(1_000)),
+        place(`p${index}`, `Place${index}`, "x".repeat(1_000)),
       ),
     };
     const size = measureNet(net);

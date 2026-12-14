@@ -7,6 +7,7 @@ import {
 } from "@hashintel/brunch-agent";
 
 import { latestNetDefinition } from "../../../../shared/conversation/net-changes.ts";
+import { identifierWords } from "./identifier-words.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
 
@@ -149,7 +150,9 @@ const keyedNames = (
   longest: number,
 ): { key: string; thing: KnownThing }[] =>
   known.flatMap((thing) => {
-    const key = nameKey(thing.name);
+    const key = nameKey(
+      thing.source === "net" ? identifierWords(thing.name) : thing.name,
+    );
     return key !== "" && key.length <= longest ? [{ key, thing }] : [];
   });
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   type KnownThing,
+  matchedNameChars,
   matchKnownNames,
   nameMatchers,
   readKnownThings,
@@ -83,6 +84,47 @@ describe("matching known names", () => {
         element("1a2b", "Refill", "transition"),
       ]),
     ).toEqual(["1a2b"]);
+  });
+
+  test("links a net element by the words of its PascalCase or snake_case name", () => {
+    expect(
+      namesIn(
+        "Tank 3 fills slowly; the reservoir level and arrival rate rise.",
+        [
+          element("p3", "Tank3"),
+          element("p1", "ReservoirLevel"),
+          element("k1", "arrival_rate", "parameter"),
+        ],
+      ),
+    ).toEqual(["p3", "p1", "k1"]);
+  });
+
+  test("links a net element named in one word", () => {
+    expect(namesIn("The pump trips.", [element("t1", "Pump")])).toEqual(["t1"]);
+  });
+
+  test("links no net element whose words appear apart or in another order", () => {
+    expect(
+      namesIn("The level of the reservoir and the rate of arrival.", [
+        element("p1", "ReservoirLevel"),
+        element("k1", "arrival_rate", "parameter"),
+      ]),
+    ).toEqual([]);
+    expect(
+      namesIn("The level reservoir.", [element("p1", "ReservoirLevel")]),
+    ).toEqual([]);
+  });
+
+  test("splits only net elements' names, not Ledger entities'", () => {
+    expect(
+      namesIn("The reservoir level rose.", [entity("e1", "ReservoirLevel")]),
+    ).toEqual([]);
+  });
+
+  test("counts a net element's name by the words it is matched as", () => {
+    expect(matchedNameChars([element("p1", "ReservoirLevel")])).toBe(
+      "reservoir level".length,
+    );
   });
 
   test("one name's matches do not overlap, so a name past the first match still counts", () => {

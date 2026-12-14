@@ -1,3 +1,4 @@
+import { identifierWords } from "../identifier-words.ts";
 import {
   mayRead,
   namesReadFrom,
@@ -29,7 +30,7 @@ export interface NetLayers {
 /** A parameter nothing reads, or a metric that reads no state. */
 export interface IdleElement {
   readonly kind: "parameter" | "metric";
-  /** A parameter's variable name, a scenario parameter's identifier or a metric's name. */
+  /** The element's name, as code reads a parameter or a scenario parameter by it. */
   readonly name: string;
 }
 
@@ -54,13 +55,13 @@ export interface NetHoldings {
    * each number in each element once, in the order they are written.
    */
   readonly idleNumbers: readonly IdleNumber[];
-  /** Variable names of parameters nothing reads, components' included. */
+  /** Names of parameters nothing reads, components' included. */
   readonly idleParameters: readonly string[];
   /** Names of metrics whose code reads no state. */
   readonly idleMetrics: readonly string[];
   /** Element ids, components' elements included. */
   readonly ids: ReadonlySet<string>;
-  /** Element names, and parameters' variable names, as words. */
+  /** Element names as words. */
   readonly names: readonly string[];
 }
 
@@ -135,13 +136,6 @@ const initialContent = ({ initialState }: Scenario): unknown =>
   initialState.type === "adhoc"
     ? initialState.content.places
     : initialState.content;
-
-/** Split a camelCase or snake_case identifier into words. */
-const identifierWords = (identifier: string): string =>
-  identifier
-    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .trim();
 
 const readFrom = (
   codes: readonly string[],
@@ -288,9 +282,7 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
         part === net ? rootCode : behaviourCode(part),
         "parameters",
       );
-      return part.parameters.filter(({ variableName }) =>
-        mayRead(read, variableName),
-      );
+      return part.parameters.filter(({ name }) => mayRead(read, name));
     }),
   );
   const readIds = new Set([...readParameters].map(({ id }) => id));
@@ -299,14 +291,14 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
     numbersInCode(parameter.defaultValue).map((number) => ({
       number,
       read: readParameters.has(parameter),
-      name: parameter.variableName,
+      name: parameter.name,
     })),
   );
   // Root code is read once; each scenario adds only its own.
   const rootScenarioRead = readFrom(rootCode, "scenario");
   const parameterNames = new Map<string, string>();
-  for (const { id, variableName } of parameters)
-    if (!parameterNames.has(id)) parameterNames.set(id, variableName);
+  for (const { id, name } of parameters)
+    if (!parameterNames.has(id)) parameterNames.set(id, name);
   const parameterName = (id: string): string => parameterNames.get(id) ?? id;
   const scenarioNumbers = scenarios.flatMap((scenario) => {
     const overrides = Object.entries(scenario.parameterOverrides);
@@ -329,10 +321,10 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
           name: parameterName(id),
         })),
       ),
-      ...scenario.scenarioParameters.map(({ identifier, default: number }) => ({
+      ...scenario.scenarioParameters.map(({ name, default: number }) => ({
         number,
-        read: mayRead(readScenario, identifier),
-        name: identifier,
+        read: mayRead(readScenario, name),
+        name,
       })),
     ];
   });
@@ -391,13 +383,10 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
     idleNumbers,
     idleParameters: parameters
       .filter((parameter) => !readParameters.has(parameter))
-      .map(({ variableName }) => variableName),
+      .map(({ name }) => name),
     idleMetrics: idleMetrics.map(({ name }) => name),
     ids: new Set(items.map(({ id }) => id)),
-    names: [
-      ...items.map(({ name }) => name),
-      ...parameters.map(({ variableName }) => variableName),
-    ].map(identifierWords),
+    names: items.map(({ name }) => identifierWords(name)),
   };
 };
 

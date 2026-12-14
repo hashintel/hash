@@ -176,7 +176,7 @@ const net = {
   places: [
     {
       id: "0b6a3c2e-4f1d-4e8a-9c3b-5d2e1f0a7b61",
-      name: "Flowbind in quarantine",
+      name: "FlowbindInQuarantine",
       colorId: null,
       dynamicsEnabled: false,
     },
@@ -187,8 +187,7 @@ const net = {
   parameters: [
     {
       id: "7c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
-      name: "Release days",
-      variableName: "release_days",
+      name: "release_days",
       type: "real",
       defaultValue: "4",
     },
