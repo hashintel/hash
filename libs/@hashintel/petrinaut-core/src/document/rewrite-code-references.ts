@@ -22,36 +22,40 @@
  * as `queue` of `const queue = input.Queue`.
  */
 
+/**
+ * What a former name is looked up in for the name it has now. A map is one.
+ * `get` is asked for a name only where the code reads the net by it.
+ */
+export type NameLookup = Pick<ReadonlyMap<string, string>, "get" | "size">;
+
 export type CodeRenames = {
   /**
    * Places by the name code reads them by: a key of `input`, of
    * `state.places`, and of the record a kernel or a scenario's code returns.
    * A port of an instance is named `<instance>::<port>`.
    */
-  places?: ReadonlyMap<string, string>;
+  places?: NameLookup;
   /** What is read after `parameters.`. */
-  parameters?: ReadonlyMap<string, string>;
+  parameters?: NameLookup;
   /** What is read after `scenario.`. */
-  scenarioParameters?: ReadonlyMap<string, string>;
+  scenarioParameters?: NameLookup;
   /**
    * Token attributes: any other property read with a dot, and any key of a
    * record or of a destructuring pattern. A property read straight off a
    * place is not one, nor off a local that holds a place:
    * `input.Queue.count` is the number of its tokens.
    */
-  attributes?: ReadonlyMap<string, string>;
+  attributes?: NameLookup;
 };
 
-/** The maps of `renames` that are there, one per kind of name. */
-export const renameMaps = (
-  renames: CodeRenames,
-): ReadonlyMap<string, string>[] =>
+/** The lookups of `renames` that are there, one per kind of name. */
+const nameLookups = (renames: CodeRenames): NameLookup[] =>
   [
     renames.places,
     renames.parameters,
     renames.scenarioParameters,
     renames.attributes,
-  ].filter((map) => map !== undefined);
+  ].filter((lookup) => lookup !== undefined);
 
 type Token =
   | { kind: "word"; text: string; from: number; to: number }
@@ -423,7 +427,7 @@ const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
 const declarations: ReadonlySet<string> = new Set(["const", "let", "var"]);
 
 /** What the keys of a pattern are looked up in where none of them is a name the net gives. */
-const noRenames: ReadonlyMap<string, string> = new Map();
+const noRenames: NameLookup = new Map();
 
 type Edit = { from: number; to: number; text: string };
 
@@ -473,7 +477,7 @@ export const rewriteCodeReferences = (
   renames: CodeRenames,
   { jsx = false }: { jsx?: boolean } = {},
 ): RewrittenCode => {
-  const hasRenames = renameMaps(renames).some((map) => map.size > 0);
+  const hasRenames = nameLookups(renames).some((lookup) => lookup.size > 0);
   if (!hasRenames || code.trim() === "") {
     return { code, count: 0, read: true };
   }
@@ -711,8 +715,8 @@ export const rewriteCodeReferences = (
     );
   };
 
-  /** The map a name read after `owner.` is looked up in, where the owner is one the net gives. */
-  const ownedBy = (index: number): ReadonlyMap<string, string> | undefined => {
+  /** What a name read after `owner.` is looked up in, where the owner is one the net gives. */
+  const ownedBy = (index: number): NameLookup | undefined => {
     // `index` is the token of the owner's last word: `input`, `parameters`,
     // `scenario`, or the `places` of `state.places`.
     if (ownsPlaces(index)) {
@@ -767,7 +771,7 @@ export const rewriteCodeReferences = (
   }
 
   // `const { name } = owner`: the keys of the pattern are names of the owner.
-  const patternOwners = new Map<number, ReadonlyMap<string, string>>();
+  const patternOwners = new Map<number, NameLookup>();
   for (const [index, token] of tokens.entries()) {
     if (!isPunctuation(token, "}") || !isPunctuation(tokens[index + 1], "=")) {
       continue;

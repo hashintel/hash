@@ -288,6 +288,83 @@ describe("settleEntityNames", () => {
       "not_2",
     ]);
   });
+
+  it("numbers each of many entities with one name from where the last stopped", () => {
+    const names = settleEntityNames(
+      Array.from({ length: 2000 }, () => ({
+        kind: "place" as const,
+        name: "Queue",
+      })),
+    );
+
+    expect(names).toEqual([
+      "Queue",
+      ...Array.from({ length: 1999 }, (_, index) => `Queue${index + 2}`),
+    ]);
+  });
+
+  it("gives each entity the name a count from its own start gives it", () => {
+    const longest = "A".repeat(ENTITY_NAME_MAX_LENGTH);
+    const texts = [
+      "Queue",
+      "Queue2",
+      "Queue99",
+      "queue",
+      "rate",
+      "rate_2",
+      "param1",
+      "in",
+      "waiting line",
+      longest,
+      `${longest.slice(1)}9`,
+    ];
+    const kinds = ["place", "parameter", "transition"] as const;
+    const entities = Array.from({ length: 600 }, (_, index) => ({
+      kind: kinds[index % kinds.length]!,
+      name: texts[(index * 7) % texts.length]!,
+    }));
+
+    // The names that stand, then a count of its own for each of the others.
+    const taken = new Set<string>();
+    const standing = entities.map(({ kind, name }) => {
+      if (!isEntityName(kind, name) || taken.has(name)) {
+        return undefined;
+      }
+      taken.add(name);
+      return name;
+    });
+    const counted = standing.map((name, index) => {
+      if (name !== undefined) {
+        return name;
+      }
+      const { kind, name: desired } = entities[index]!;
+      const unique = uniqueEntityName(kind, desired, taken);
+      taken.add(unique);
+      return unique;
+    });
+
+    const settled = settleEntityNames(entities);
+
+    expect(settled).toEqual(counted);
+    expect(new Set(settled).size).toBe(entities.length);
+  });
+
+  it("starts the count again where adding one to the number changes nothing", () => {
+    // Two below 2^53: the count reaches 2^53, and adding one gives it back.
+    const name = "Queue9007199254740990";
+
+    expect(
+      settleEntityNames(
+        Array.from({ length: 5 }, () => ({ kind: "place" as const, name })),
+      ),
+    ).toEqual([
+      "Queue9007199254740990",
+      "Queue9007199254740991",
+      "Queue9007199254740992",
+      "Queue90071992547409902",
+      "Queue90071992547409903",
+    ]);
+  });
 });
 
 describe("newEntityName", () => {

@@ -210,6 +210,74 @@ export const formatEntityName = (
 };
 
 /**
+ * Where a count goes on from, once numbers were found taken: by the words a
+ * number is written after and that number, the next number worth trying.
+ * It holds for as long as names are only added to what is taken.
+ */
+type NameCounts = Map<string, number>;
+
+const numberedEntityName = (
+  kind: EntityNameKind,
+  desired: string,
+  taken: ReadonlySet<string>,
+  counts?: NameCounts,
+): string => {
+  const formatted = formatEntityName(kind, desired);
+  const isFree = (candidate: string) =>
+    !taken.has(candidate) && !isReservedEntityName(candidate);
+  if (isFree(formatted)) {
+    return formatted;
+  }
+  const snake = entityNameCases[kind] === "snake";
+  const ending = /^(.*?)(_?)(\d+)$/u.exec(formatted);
+  // A number too large to add one to is no number to count on from. It stays
+  // among the words, and the count starts at two.
+  const numbered =
+    ending && Number.isSafeInteger(Number(ending[3]) + 1) ? ending : null;
+  let stem = numbered ? numbered[1]! : formatted;
+  // A snake_case name sets its number apart, unless it already carries one
+  // written straight after its last word, as `param1` does.
+  let separator = snake && (!numbered || numbered[2] === "_") ? "_" : "";
+  let number = numbered ? Number(numbered[3]) + 1 : 2;
+
+  /** The numbers passed on the way to `number`, each by its key in `counts`. */
+  const passed: string[] = [];
+  /** Notes that the count goes on from `number` after each number passed. */
+  const notePassed = () => {
+    for (const key of passed) {
+      counts?.set(key, number);
+    }
+    passed.length = 0;
+  };
+
+  for (;;) {
+    const suffix = `${separator}${number}`;
+    const words = cut(stem, ENTITY_NAME_MAX_LENGTH - suffix.length);
+    // No name holds a space, so the key reads one way only.
+    const key = `${words}${separator} ${number}`;
+    const next = counts?.get(key);
+    if (next !== undefined) {
+      passed.push(key);
+      number = next;
+    } else if (isFree(`${words}${suffix}`)) {
+      notePassed();
+      return `${words}${suffix}`;
+    } else if (Number.isSafeInteger(number)) {
+      passed.push(key);
+      number += 1;
+    } else {
+      // Adding one to this number gives the same number back, so the count
+      // cannot go on. It starts again at two, after the whole name as its
+      // words.
+      notePassed();
+      stem = formatted;
+      separator = snake ? "_" : "";
+      number = 2;
+    }
+  }
+};
+
+/**
  * `desired` where no entity has it, or `desired` with the first number that
  * makes it free: `Queue` gives `Queue2`, and `arrival_rate` gives
  * `arrival_rate_2`. A number already at the end is counted on from, so
@@ -223,34 +291,7 @@ export const uniqueEntityName = (
   kind: EntityNameKind,
   desired: string,
   taken: ReadonlySet<string>,
-): string => {
-  const formatted = formatEntityName(kind, desired);
-  const isFree = (candidate: string) =>
-    !taken.has(candidate) && !isReservedEntityName(candidate);
-  if (isFree(formatted)) {
-    return formatted;
-  }
-  const ending = /^(.*?)(_?)(\d+)$/u.exec(formatted);
-  // A number too large to add one to is no number to count on from: adding
-  // one gives the same number back, and no candidate would ever be free. It
-  // stays among the words, and the count starts at two.
-  const numbered =
-    ending && Number.isSafeInteger(Number(ending[3]) + 1) ? ending : null;
-  const stem = numbered ? numbered[1]! : formatted;
-  // A snake_case name sets its number apart, unless it already carries one
-  // written straight after its last word, as `param1` does.
-  const separator =
-    entityNameCases[kind] === "snake" && (!numbered || numbered[2] === "_")
-      ? "_"
-      : "";
-  for (let number = numbered ? Number(numbered[3]) + 1 : 2; ; number++) {
-    const suffix = `${separator}${number}`;
-    const candidate = `${cut(stem, ENTITY_NAME_MAX_LENGTH - suffix.length)}${suffix}`;
-    if (isFree(candidate)) {
-      return candidate;
-    }
-  }
-};
+): string => numberedEntityName(kind, desired, taken);
 
 /**
  * The name each of `entities` takes where they share one namespace, in their
@@ -273,12 +314,15 @@ export const settleEntityNames = (
     taken.add(name);
     return name;
   });
+  // One count for all of them, so a name many entities share is numbered
+  // from where the last of them stopped.
+  const counts: NameCounts = new Map();
   return settled.map((name, index) => {
     if (name !== undefined) {
       return name;
     }
     const { kind, name: desired } = entities[index]!;
-    const unique = uniqueEntityName(kind, desired, taken);
+    const unique = numberedEntityName(kind, desired, taken, counts);
     taken.add(unique);
     return unique;
   });

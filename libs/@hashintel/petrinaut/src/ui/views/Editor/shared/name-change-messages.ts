@@ -127,7 +127,9 @@ export const unrewrittenCodeMessage = (
     ),
   ];
   const where = labels.length > 0 ? `, in ${upToThree(labels)}` : "";
-  const broken = unrewritten.filter(({ resolves }) => !resolves);
+  const broken = unrewritten.filter(
+    (code) => !(code.cause === "shared name" && code.resolves),
+  );
   const inDiagnostics =
     broken.length > 0 &&
     broken.every(
