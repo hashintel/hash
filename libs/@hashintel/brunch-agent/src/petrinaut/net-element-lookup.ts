@@ -115,9 +115,11 @@ const lookups = new WeakMap<NetStructure, NetElementLookup>();
  * read shows, indexed once per net object. An address
  * carries only an ID, which may be one the model invented, and it names every
  * element whose stored ID is one of that ID's `storedIdForms`, the same rule
- * `namesId` applies. Petrinaut stores the ID the model writes and checks none
- * against the net it joins, so a place and a transition, or two places, can
- * hold one ID: the address names each of them, and no kind is preferred.
+ * `namesId` applies. Petrinaut refuses an action that gives an ID the
+ * document holds to another object, but keeps an ID two objects already
+ * share, as a document stored or a file written before IDs were checked may
+ * have them: a place and a transition, or two places, can hold one ID. The
+ * address names each of them, and no kind is preferred.
  * Elements of one kind holding one ID are found once, as the editor selects
  * them by kind and ID.
  *
