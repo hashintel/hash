@@ -12,7 +12,7 @@ To use a component, place an **instance** of it: pick the component from the cub
 
 A component with more than four ports starts **folded**: its card keeps its base height, says how many ports go in and out, and its arcs and fusion links meet its edges. The chevron in the card's header unfolds it to show every port with its pin and name, and folds it again. The card unfolds downward, so its header stays where it is.
 
-A component can carry its own **icon** and **colour**. Open the options on its row in the **Nets** panel, choose an SVG file under **Icon** and a colour under **Color**. The icon's shape is drawn in one colour, the component's or the default grey, in place of the cube on the card of each instance and beside the component's name in the **Nets** panel. An instance of an interface wears the icon and colour of the implementation it runs, then the interface's own. An icon is plain shapes: its SVG may hold only `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline` and `polygon` elements. A file with any other element, such as `use`, `defs`, `title` or `style`, is refused, and the message names the element to remove. **Remove** takes the icon away again, and an export without visual information leaves both out.
+A component can carry its own **title**, **icon** and **colour**. Open the options on its row in the **Nets** panel, type a [title](drawing-a-net.md#names-and-titles) under **Title**, choose an SVG file under **Icon** and a colour under **Color**. The **Nets** and **Components** panels show the title, with the component's name below it in the **Nets** panel. The icon's shape is drawn in one colour, the component's or the default grey, in place of the cube on the card of each instance and beside the component's name in the **Nets** panel. An instance of an interface wears the icon and colour of the implementation it runs, then the interface's own. An icon is plain shapes: its SVG may hold only `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline` and `polygon` elements. A file with any other element, such as `use`, `defs`, `title` or `style`, is refused, and the message names the element to remove. **Remove** takes the icon away again, and an export without visual information leaves both out.
 
 A transition of the net can connect to a port with an arc, as to any place. The arc reaches the place inside the instance.
 
@@ -29,7 +29,7 @@ Input ports pin the left edge of an instance, output ports the right, two-way po
 
 ## Fusing places
 
-Drag between a place and an instance's port, or between the ports of two instances, to **fuse** them. The fusion draws as a dashed line with a knot in the middle; click it to see its name and the fused places. A new fusion is named **Fusion 1**, **Fusion 2** and so on: rename it in its properties. A fusion always has a name, so an empty one is refused.
+Drag between a place and an instance's port, or between the ports of two instances, to **fuse** them. The fusion draws as a dashed line with a knot in the middle; click it to see the fused places. A fusion has no name of its own. Its properties and the messages about it call it by the place it joins the ports to, such as `Buffer`, or by its first port, such as `Stage1.In`, where it joins ports alone.
 
 - A fusion joins any number of ports and at most one place of the net itself, which gives the fused place its initial marking and visualizer. Dragging a second place onto a fusion is refused with a notice; fuse the ports with the place you already have.
 - Dragging onto a port or place that is already fused adds to that fusion. Fusing two fused things merges their fusions.
@@ -39,13 +39,13 @@ Drag between a place and an instance's port, or between the ports of two instanc
 
 The fused places must agree: the same token type, the same capacity where one is set, and the same differential equations on the places that have dynamics. A transition can reach a fused place through one arc of each kind: two arcs of the same kind from one transition onto places of one fusion are an error, and one of them has to go. Problems turn the fusion's line red, or amber for a warning. They are listed in the fusion's properties and in the **Diagnostics** tab under **Composition**, with notes for a fusion nothing fills or nothing empties, and the errors and warnings count in the bottom bar's diagnostics indicator.
 
-When the net runs, each fusion is one place, shown under the fusion's name: tokens a component puts into its port are in the fused place, and a transition of another component takes them from there.
+When the net runs, each fusion is one place, shown under the name of the place it joins the ports to, or of its first port where it joins ports alone: tokens a component puts into its port are in the fused place, and a transition of another component takes them from there.
 
 ## Interfaces and implementations
 
 An **interface** is a component with ports and parameters but no body: it says what a component looks like from outside without saying how it works. Add a component, mark its places as ports, then open its options in the **Nets** panel (the gear on its row) and tick **Interface**. Its row shows a puzzle piece. An interface holds no transitions or instances; remove them before ticking the box. An interface cannot implement an interface: ticking the box clears what the component implemented.
 
-A component **implements** an interface when its options tick that interface under **Implements**. It needs every port the interface declares, matched by name and holding the same token type, and every parameter, matched by variable name; it may have more of each. A port used against the direction the interface declares is a warning. Problems show in the **Diagnostics** tab under **Composition**; click one to open the component or select the instance it is about.
+A component **implements** an interface when its options tick that interface under **Implements**. It needs every port the interface declares, matched by name and holding the same token type, and every parameter, matched by name; it may have more of each. A port used against the direction the interface declares is a warning. Problems show in the **Diagnostics** tab under **Composition**; click one to open the component or select the instance it is about.
 
 An instance of an interface runs an **implementation**:
 

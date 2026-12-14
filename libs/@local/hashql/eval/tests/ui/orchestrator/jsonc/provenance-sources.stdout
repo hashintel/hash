@@ -1,0 +1,89 @@
+[
+  {
+    "metadata": {
+      "provenance": {
+        "edition": {
+          "provided": {
+            "sources": [
+              {
+                "authors": [
+                  "Ada",
+                  "Grace"
+                ],
+                "entity_id": {
+                  "draft_id": null,
+                  "entity_uuid": "<uuid:0>",
+                  "web_id": "<uuid:1>"
+                },
+                "first_published": 1577934245000,
+                "last_updated": 1609556645678,
+                "loaded_at": 1641089045000,
+                "location": {
+                  "description": "A page",
+                  "name": "Example",
+                  "uri": "https://example.com/"
+                },
+                "type": {
+                  "webpage": null
+                }
+              },
+              {
+                "authors": [],
+                "entity_id": null,
+                "first_published": null,
+                "last_updated": null,
+                "loaded_at": null,
+                "location": null,
+                "type": {
+                  "document": null
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+]
+---
+query executed: body 3, block bb0
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter accepted: body 2
+row accepted
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected
+row received
+filter started: body 2
+island entered: body 2, island 0, target interpreter
+filter rejected: body 2
+row rejected

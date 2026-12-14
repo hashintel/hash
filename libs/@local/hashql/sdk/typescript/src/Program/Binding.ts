@@ -29,8 +29,7 @@ export const decodeName = (
   name: string,
 ): Result.Result<Ident.Ident, ProgramError.Construction> =>
   pipe(
-    name,
-    Ident.decodeResult,
+    Ident.makeResult({ value: name }),
     Result.mapError((cause) =>
       ProgramError.Construction.invalidBindingName(name, cause),
     ),

@@ -10,7 +10,7 @@ fn {closure#5}(%0: (), %1: Integer, %2: Integer) -> Boolean {
     }
 }
 
-thunk compute:0() -> (Integer, Integer) -> Boolean {
+thunk compute'0() -> (Integer, Integer) -> Boolean {
     let %0: (Integer, Integer) -> Boolean
     let %1: ()
 
@@ -27,7 +27,7 @@ thunk compute:0() -> (Integer, Integer) -> Boolean {
     let %1: Boolean
 
     bb0(): {
-        %0 = apply (compute:0 as FnPtr)
+        %0 = apply (compute'0 as FnPtr)
         %1 = apply %0.0 %0.1 1 2
 
         return %1
@@ -45,7 +45,7 @@ fn {closure#5}(%0: (), %1: Integer, %2: Integer) -> Boolean {
     }
 }
 
-thunk compute:0() -> (Integer, Integer) -> Boolean {
+thunk compute'0() -> (Integer, Integer) -> Boolean {
     let %0: (Integer, Integer) -> Boolean
     let %1: ()
 

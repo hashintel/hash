@@ -2,6 +2,7 @@ import { use } from "react";
 
 import { css, cva, cx } from "@hashintel/ds-helpers/css";
 import {
+  entityLabel,
   isInterface,
   sameComponent,
   type ComponentReference,
@@ -147,7 +148,7 @@ const ComponentRow: React.FC<{
         />
       </span>
       <span className={textStyle}>
-        <span className={nameStyle}>{component.name}</span>
+        <span className={nameStyle}>{entityLabel(component)}</span>
         {component.description ? (
           <span className={descriptionStyle}>{component.description}</span>
         ) : null}

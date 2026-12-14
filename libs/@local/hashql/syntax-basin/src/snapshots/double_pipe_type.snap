@@ -1,0 +1,14 @@
+---
+source: libs/@local/hashql/syntax-basin/src/tests.rs
+expression: Int || String
+---
+error[basin::double-type-operator]: Doubled type operator
+  ╭▸ 
+1 │ Int || String
+  │     ━━ use `|` for union types, not `||`
+  ╰╴
+help: replace `||` with `|`
+  ╭╴
+1 - Int || String
+1 + Int | String
+  ╰╴
