@@ -1,7 +1,6 @@
 use core::alloc::{Allocator, AllocatorNightly};
 
 use hash_graph_postgres_store::store::postgres::query::{Expression, ExpressionType};
-use hashql_core::heap::CollectIn as _;
 use hashql_mir::body::terminator::SwitchTargets;
 
 use self::{
@@ -75,15 +74,11 @@ impl SwitchLowering<'_, '_> {
             .has_otherwise()
             .then(|| results.pop().unwrap_or_else(|| unreachable!()));
 
-        let start = results.len() - targets.values().len();
-        let branches: Vec<_, _> = results.drain(start..).collect_in(alloc.clone());
-        debug_assert_eq!(branches.len(), targets.values().len());
-
         let is_boolean = discriminant_kind == Some(IntegerType::Boolean)
             || discriminant.info.r#type == ExpressionType::Bool;
 
-        let (branches, else_branch) = if is_boolean {
-            match BooleanSwitchBranches::classify(targets.values(), branches, else_branch) {
+        let else_branch = if is_boolean {
+            match BooleanSwitchBranches::classify(targets.values(), results, else_branch) {
                 BooleanSwitchBranches::Two {
                     then_branch,
                     else_branch,
@@ -108,20 +103,18 @@ impl SwitchLowering<'_, '_> {
                     results.push(lowered);
                     return;
                 }
-                BooleanSwitchBranches::NonBoolean {
-                    branches,
-                    else_branch,
-                } => (branches, else_branch),
+                BooleanSwitchBranches::NonBoolean { else_branch } => else_branch,
             }
         } else {
-            (branches, else_branch)
+            else_branch
         };
 
+        let start = results.len() - targets.values().len();
         let lowered = IntegerSwitch {
             discriminant,
             discriminant_kind,
             values: targets.values(),
-            branches,
+            branches: results.drain(start..),
             else_branch,
         }
         .lower_in(alloc);

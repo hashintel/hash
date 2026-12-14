@@ -1,7 +1,8 @@
-use core::alloc::Allocator;
+use alloc::vec::Drain;
+use core::alloc::{Allocator, AllocatorNightly};
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, Expression, ExpressionKind, ExpressionNullability, PostgresType,
+    self, Expression, ExpressionKind, ExpressionType,
 };
 use hashql_core::heap::CollectIn as _;
 
@@ -12,91 +13,18 @@ use crate::postgres::{
     types::IntegerType,
 };
 
-/// Partition of compiled integer [`SwitchInt`] arms into pure-return predicates vs general trees.
-///
-/// [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
-enum IntegerSwitchArms<A: Allocator> {
-    AllReturns {
-        arms: Vec<(u128, Expression), A>,
-        else_filter: Option<Expression>,
-    },
-    General {
-        arms: Vec<(u128, ContinuationTree<A>), A>,
-        else_branch: Option<ContinuationTree<A>>,
-    },
-}
-
-impl<A: Allocator> IntegerSwitchArms<A> {
-    fn classify_in(
-        values: &[u128],
-        branches: impl IntoIterator<Item = ContinuationTree<A>, IntoIter: ExactSizeIterator>,
-        else_branch: Option<ContinuationTree<A>>,
-        alloc: A,
-    ) -> Self
-    where
-        A: Clone,
-    {
-        let mut branches = branches.into_iter();
-
-        let mut return_arms = Vec::with_capacity_in(branches.len(), alloc.clone());
-        let mut iter = values.iter().copied().zip(branches.by_ref());
-
-        for (value, branch) in &mut iter {
-            match branch {
-                ContinuationTree::Return { filter } => return_arms.push((value, filter)),
-                // we cannot specialize into a simple filter and must fall back to the general
-                // switch form.
-                other @ (ContinuationTree::IslandExit { .. }
-                | ContinuationTree::Null
-                | ContinuationTree::Switch { .. }) => {
-                    let mut general_arms: Vec<_, _> = return_arms
-                        .into_iter()
-                        .map(|(arm_value, filter)| (arm_value, ContinuationTree::Return { filter }))
-                        .collect_in(alloc);
-
-                    general_arms.push((value, other));
-                    general_arms.extend(iter);
-
-                    return Self::General {
-                        arms: general_arms,
-                        else_branch,
-                    };
-                }
-            }
-        }
-
-        match else_branch {
-            None => Self::AllReturns {
-                arms: return_arms,
-                else_filter: None,
-            },
-            Some(ContinuationTree::Return { filter }) => Self::AllReturns {
-                arms: return_arms,
-                else_filter: Some(filter),
-            },
-            Some(other) => Self::General {
-                arms: return_arms
-                    .into_iter()
-                    .map(|(value, filter)| (value, ContinuationTree::Return { filter }))
-                    .collect_in(alloc),
-                else_branch: Some(other),
-            },
-        }
-    }
-}
-
 /// Multi-way integer [`SwitchInt`] lowering state.
 ///
 /// [`SwitchInt`]: hashql_mir::body::terminator::SwitchInt
-pub(super) struct IntegerSwitch<'targets, A: Allocator> {
+pub(super) struct IntegerSwitch<'targets, 'results, A: Allocator + AllocatorNightly> {
     pub discriminant: Expression,
     pub discriminant_kind: Option<IntegerType>,
     pub values: &'targets [u128],
-    pub branches: Vec<ContinuationTree<A>, A>,
+    pub branches: Drain<'results, ContinuationTree<A>, A>,
     pub else_branch: Option<ContinuationTree<A>>,
 }
 
-impl<A: Allocator> IntegerSwitch<'_, A> {
+impl<A: Allocator + AllocatorNightly> IntegerSwitch<'_, '_, A> {
     fn coerce_discriminant(&mut self) {
         let discriminant = core::mem::replace(
             &mut self.discriminant,
@@ -110,9 +38,9 @@ impl<A: Allocator> IntegerSwitch<'_, A> {
                 discriminant
             };
 
-        let discriminant = match discriminant.info.r#type.to_postgres_type() {
-            Some(PostgresType::Int4 | PostgresType::Int8) => discriminant,
-            Some(PostgresType::Numeric)
+        let discriminant = match &discriminant.info.r#type {
+            ExpressionType::Int4 | ExpressionType::Int8 => discriminant,
+            ExpressionType::Numeric
                 if matches!(
                     discriminant.ungrouped().kind,
                     ExpressionKind::Constant(
@@ -124,14 +52,77 @@ impl<A: Allocator> IntegerSwitch<'_, A> {
             {
                 discriminant
             }
-            Some(PostgresType::Bool) => BitwiseNumeric::coerce(discriminant).into_expression(),
-            Some(PostgresType::JsonB) if self.discriminant_kind != Some(IntegerType::Integer) => {
+            ExpressionType::Bool => BitwiseNumeric::coerce(discriminant).into_expression(),
+            ExpressionType::JsonB if self.discriminant_kind != Some(IntegerType::Integer) => {
                 BitwiseNumeric::coerce(discriminant).into_expression()
             }
-            Some(_) | None => IntegralNumeric::coerce(discriminant).into_expression(),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Float8
+            | ExpressionType::Numeric
+            | ExpressionType::Text { .. }
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonB
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => IntegralNumeric::coerce(discriminant).into_expression(),
         };
 
         self.discriminant = SIMPLIFIER.rewrite_expression(discriminant);
+    }
+
+    fn lower_all_returns(
+        discriminant: &Expression,
+        values: &[u128],
+        branches: Drain<'_, ContinuationTree<A>, A>,
+        else_branch: Option<ContinuationTree<A>>,
+    ) -> ContinuationTree<A> {
+        let null_guard = discriminant.info.is_nullable().then(|| {
+            (
+                discriminant.clone().grouped().is_null(),
+                Expression::from(query::Constant::Boolean(false)),
+            )
+        });
+
+        let arms_iter = values.iter().copied().zip(branches).map(|(value, branch)| {
+            let ContinuationTree::Return { filter } = branch else {
+                unreachable!("all_returns verified every branch is Return");
+            };
+
+            (
+                discriminant
+                    .clone()
+                    .grouped()
+                    .equal(Expression::from(query::Constant::I128(value.cast_signed()))),
+                fold_boolean(filter),
+            )
+        });
+
+        let else_expression = match else_branch {
+            None => Expression::from(query::Constant::Boolean(false)),
+            Some(ContinuationTree::Return { filter }) => fold_boolean(filter),
+            Some(
+                ContinuationTree::IslandExit { .. }
+                | ContinuationTree::Null
+                | ContinuationTree::Switch { .. },
+            ) => unreachable!("all_returns verified else_branch is None or Return"),
+        };
+
+        ContinuationTree::Return {
+            filter: Expression::case_when(
+                hashql_core::iter::chain_exact(null_guard, arms_iter),
+                Some(else_expression),
+            ),
+        }
     }
 
     /// Lowers a multi-way integer switch into a pure-filter `CASE` or [`ContinuationTree::Switch`].
@@ -159,6 +150,8 @@ impl<A: Allocator> IntegerSwitch<'_, A> {
             else_branch,
         } = self;
 
+        debug_assert_eq!(branches.len(), values.len());
+
         if discriminant.is_null_constant() {
             return ContinuationTree::reject();
         }
@@ -183,65 +176,39 @@ impl<A: Allocator> IntegerSwitch<'_, A> {
             return else_branch.unwrap_or_else(ContinuationTree::reject);
         }
 
-        let is_nullable = discriminant.info.nullability != ExpressionNullability::NonNull;
+        let all_returns = branches
+            .as_slice()
+            .iter()
+            .all(|branch| matches!(branch, ContinuationTree::Return { .. }))
+            && matches!(else_branch, None | Some(ContinuationTree::Return { .. }));
 
-        match IntegerSwitchArms::classify_in(values, branches, else_branch, alloc.clone()) {
-            IntegerSwitchArms::AllReturns { arms, else_filter } => {
-                let null_guard = is_nullable.then(|| {
-                    (
-                        discriminant.clone().grouped().is_null(),
-                        Expression::from(query::Constant::Boolean(false)),
-                    )
-                });
-                let arms_iter = arms.into_iter().map(|(value, filter)| {
-                    (
-                        discriminant
-                            .clone()
-                            .grouped()
-                            .equal(Expression::from(query::Constant::I128(value.cast_signed()))),
-                        fold_boolean(filter),
-                    )
-                });
+        if all_returns {
+            return Self::lower_all_returns(&discriminant, values, branches, else_branch);
+        }
 
-                let else_expression = else_filter.map_or_else(
-                    || Expression::from(query::Constant::Boolean(false)),
-                    fold_boolean,
-                );
+        let null_guard = discriminant.info.is_nullable().then(|| {
+            (
+                discriminant.clone().grouped().is_null(),
+                ContinuationTree::reject(),
+            )
+        });
+        let arms_iter = values.iter().copied().zip(branches).map(|(value, branch)| {
+            (
+                discriminant
+                    .clone()
+                    .grouped()
+                    .equal(Expression::from(query::Constant::I128(value.cast_signed()))),
+                branch,
+            )
+        });
 
-                ContinuationTree::Return {
-                    filter: Expression::case_when(
-                        hashql_core::iter::chain_exact(null_guard, arms_iter),
-                        Some(else_expression),
-                    ),
-                }
-            }
-            IntegerSwitchArms::General { arms, else_branch } => {
-                let null_guard = is_nullable.then(|| {
-                    (
-                        discriminant.clone().grouped().is_null(),
-                        ContinuationTree::reject(),
-                    )
-                });
-
-                let arms_iter = arms.into_iter().map(|(value, branch)| {
-                    (
-                        discriminant
-                            .clone()
-                            .grouped()
-                            .equal(Expression::from(query::Constant::I128(value.cast_signed()))),
-                        branch,
-                    )
-                });
-
-                ContinuationTree::Switch {
-                    conditions: hashql_core::iter::chain_exact(null_guard, arms_iter)
-                        .collect_in(alloc.clone()),
-                    else_branch: Some(Box::new_in(
-                        else_branch.unwrap_or_else(ContinuationTree::reject),
-                        alloc,
-                    )),
-                }
-            }
+        ContinuationTree::Switch {
+            conditions: hashql_core::iter::chain_exact(null_guard, arms_iter)
+                .collect_in(alloc.clone()),
+            else_branch: Some(Box::new_in(
+                else_branch.unwrap_or_else(ContinuationTree::reject),
+                alloc,
+            )),
         }
     }
 }

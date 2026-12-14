@@ -27,7 +27,6 @@ pub(super) enum BooleanSwitchBranches<A: Allocator> {
         else_branch: Option<ContinuationTree<A>>,
     },
     NonBoolean {
-        branches: Vec<ContinuationTree<A>, A>,
         else_branch: Option<ContinuationTree<A>>,
     },
 }
@@ -35,36 +34,26 @@ pub(super) enum BooleanSwitchBranches<A: Allocator> {
 impl<A: Allocator> BooleanSwitchBranches<A> {
     pub(super) fn classify(
         values: &[u128],
-        mut branches: Vec<ContinuationTree<A>, A>,
+        results: &mut Vec<ContinuationTree<A>, A>,
         else_branch: Option<ContinuationTree<A>>,
     ) -> Self {
+        debug_assert!(results.len() >= values.len());
+
         match values {
-            [0, 1] => {
-                debug_assert_eq!(branches.len(), 2);
-                Self::Two {
-                    then_branch: branches.pop(),
-                    else_branch: branches.pop(),
-                }
-            }
-            [0] => {
-                debug_assert_eq!(branches.len(), 1);
-                Self::Two {
-                    then_branch: else_branch,
-                    else_branch: branches.pop(),
-                }
-            }
-            [1] => {
-                debug_assert_eq!(branches.len(), 1);
-                Self::Two {
-                    then_branch: branches.pop(),
-                    else_branch,
-                }
-            }
-            [] => Self::Single { else_branch },
-            _ => Self::NonBoolean {
-                branches,
+            [0, 1] => Self::Two {
+                then_branch: results.pop(),
+                else_branch: results.pop(),
+            },
+            [0] => Self::Two {
+                then_branch: else_branch,
+                else_branch: results.pop(),
+            },
+            [1] => Self::Two {
+                then_branch: results.pop(),
                 else_branch,
             },
+            [] => Self::Single { else_branch },
+            _ => Self::NonBoolean { else_branch },
         }
     }
 }
