@@ -1554,6 +1554,83 @@ test("an entity read whose wire payload exceeds 12 MiB returns an oversized refu
   );
 });
 
+/** The UTF-8 bytes the platform's JSON serializer gives `value`. */
+const wireBytes = (value: unknown) =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
+
+test.each([
+  // Each zero is one byte on the wire.
+  ["small numbers", [0, 0, 0, 0]],
+  // Escapes and lone surrogates take more bytes than their characters encode to.
+  [
+    "escaped and multibyte text",
+    'He said "hi"\n\t\\ \u0007 — naïve 日本 😀 \ud800',
+  ],
+  [
+    "nested lists, objects and tiny primitives",
+    { a: [0, 1, -0, true, false, null, [], {}], ключ: { é: -0.5 } },
+  ],
+])(
+  "an entity read carrying %s is returned at and one byte under the 12 MiB wire limit, and refused one byte over it",
+  async (_name, samples) => {
+    const samplesUrl = "https://hash.ai/@alice/types/property-type/samples/";
+    const notesUrl = "https://hash.ai/@alice/types/property-type/notes/";
+    const read = (notes: string) =>
+      run(
+        () =>
+          Promise.resolve({
+            queryEntitySubgraph: {
+              ...response.queryEntitySubgraph,
+              subgraph: {
+                ...response.queryEntitySubgraph.subgraph,
+                vertices: {
+                  ...response.queryEntitySubgraph.subgraph.vertices,
+                  [`${aliceWebId}~${supplierUuid}`]: {
+                    "2026-10-26T00:00:00Z": entity({
+                      entityId: `${aliceWebId}~${supplierUuid}`,
+                      editionId: "edition-2",
+                      properties: {
+                        [nameUrl]: "Acme Parts",
+                        [samplesUrl]: samples,
+                        [notesUrl]: notes,
+                      },
+                    }),
+                  },
+                },
+              },
+            },
+          } as unknown as QueryEntitySubgraphQuery),
+        {},
+      );
+
+    // The read has no cursor, so its wire size is fixed but for the ASCII
+    // notes, each character of which is one byte.
+    const unpadded = (await read("")) as HashEntityReadResult;
+    expect(unpadded.cursor).toBeUndefined();
+    const padTo = (bytes: number) => "n".repeat(bytes - wireBytes(unpadded));
+
+    for (const bytes of [
+      hashEntityReadMaxPayloadBytes - 1,
+      hashEntityReadMaxPayloadBytes,
+    ]) {
+      const output = await read(padTo(bytes));
+      expect(output).not.toHaveProperty("refused");
+      expect(wireBytes(output)).toBe(bytes);
+    }
+
+    const over = await read(padTo(hashEntityReadMaxPayloadBytes + 1));
+    expect(over).toEqual({
+      refused: true,
+      payloadBytes: expect.any(Number),
+      matched: 1,
+      linked: 1,
+    });
+    expect((over as { payloadBytes: number }).payloadBytes).toBeGreaterThan(
+      hashEntityReadMaxPayloadBytes,
+    );
+  },
+);
+
 test("browser property projection preserves own __proto__ keys without mutating the object prototype", async () => {
   const codeUrl = "https://hash.ai/@alice/types/property-type/code/";
   const protoProps = JSON.parse(
@@ -3822,6 +3899,94 @@ test("a count by links pins one server-resolved temporal snapshot across every s
   });
 });
 
+test("an entity type read is returned at and one byte under the 12 MiB wire limit, and refused one byte over it", async () => {
+  const unitUrl = "https://hash.ai/@alice/types/property-type/unit/";
+  const readingUrl = "https://hash.ai/@alice/types/property-type/reading/";
+  const measuresTypeId = "https://hash.ai/@h/types/entity-type/measures/v/1";
+  const gaugeTypeId = "https://hash.ai/@h/types/entity-type/gauge/v/1";
+  const sensorTypeId = "https://hash.ai/@alice/types/entity-type/sensor/v/1";
+  const read = (description: string) =>
+    runTool(
+      createHashEntityTypeReadTool(
+        () =>
+          Promise.resolve({
+            queryEntityTypes: {
+              entityTypes: [
+                {
+                  schema: {
+                    $id: sensorTypeId,
+                    title: "Sensor",
+                    description,
+                    properties: {
+                      [unitUrl]: { $ref: `${unitUrl}v/1` },
+                      [readingUrl]: { items: { $ref: `${readingUrl}v/2` } },
+                    },
+                    links: {
+                      [measuresTypeId]: {
+                        items: { oneOf: [{ $ref: gaugeTypeId }] },
+                      },
+                    },
+                  },
+                  metadata: { webId: aliceWebId },
+                },
+                {
+                  // No description, so the result leaves it out.
+                  schema: { $id: gaugeTypeId, title: "Gauge", properties: {} },
+                  metadata: { webId: hWebId },
+                },
+              ],
+              closedEntityTypes: [],
+              definitions: {
+                dataTypes: {},
+                entityTypes: {
+                  [measuresTypeId]: { title: "Measures" },
+                },
+                propertyTypes: {
+                  // No description, so the result leaves it out.
+                  [`${unitUrl}v/1`]: { title: "Unit" },
+                  [`${readingUrl}v/2`]: {
+                    title: "Reading",
+                    description: 'A value it "read", in °C.',
+                  },
+                },
+              },
+            },
+          } as unknown as QueryEntityTypesQuery),
+        () => reader,
+      ),
+      {},
+    );
+
+  // The read has no cursor, so its wire size is fixed but for the ASCII
+  // description, each character of which is one byte.
+  const unpadded = (await read("")) as HashEntityTypeReadResult;
+  expect(unpadded.cursor).toBeUndefined();
+  expect(unpadded.entityTypes.map(({ title }) => title)).toEqual([
+    "Sensor",
+    "Gauge",
+  ]);
+  const padTo = (bytes: number) => "d".repeat(bytes - wireBytes(unpadded));
+
+  for (const bytes of [
+    hashEntityReadMaxPayloadBytes - 1,
+    hashEntityReadMaxPayloadBytes,
+  ]) {
+    const output = await read(padTo(bytes));
+    expect(output).not.toHaveProperty("refused");
+    expect(wireBytes(output)).toBe(bytes);
+  }
+
+  const over = await read(padTo(hashEntityReadMaxPayloadBytes + 1));
+  expect(over).toEqual({
+    refused: true,
+    payloadBytes: expect.any(Number),
+    types: 2,
+  });
+  expect((over as { payloadBytes: number }).payloadBytes).toBeGreaterThan(
+    hashEntityReadMaxPayloadBytes,
+  );
+});
+
 test("entity type reads exceeding 12 MiB settle a structured oversized refusal, and count tools bound join labels and guard raw payload size", async () => {
   const hugeTypeResponse = {
     queryEntityTypes: {
@@ -3858,13 +4023,18 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
   const sharedPropUrl = "https://hash.ai/@h/types/property-type/shared-notes/";
   const sharedPropVersioned = `${sharedPropUrl}v/1`;
   const sharedDesc = "s".repeat(600 * 1024);
+  // Counts the types the projection reaches, each of which reads its schema.
+  let typesReached = 0;
   const repeatedTypesResponse = {
     queryEntityTypes: {
       entityTypes: Array.from({ length: 1_000 }, (_, index) => ({
-        schema: {
-          $id: `https://hash.ai/@h/types/entity-type/t-${index}/v/1`,
-          title: `Type ${index}`,
-          properties: { [sharedPropUrl]: { $ref: sharedPropVersioned } },
+        get schema() {
+          typesReached += 1;
+          return {
+            $id: `https://hash.ai/@h/types/entity-type/t-${index}/v/1`,
+            title: `Type ${index}`,
+            properties: { [sharedPropUrl]: { $ref: sharedPropVersioned } },
+          };
         },
         metadata: { webId: hWebId },
       })),
@@ -3896,6 +4066,11 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
       types: 1_000,
     });
     expect(stringifySpy).not.toHaveBeenCalled();
+    // It stops within a type of the first whose shared description crosses
+    // the limit, not after expanding all 1,000.
+    expect(typesReached).toBeLessThanOrEqual(
+      Math.ceil(hashEntityReadMaxPayloadBytes / sharedDesc.length) + 1,
+    );
   } finally {
     stringifySpy.mockRestore();
   }

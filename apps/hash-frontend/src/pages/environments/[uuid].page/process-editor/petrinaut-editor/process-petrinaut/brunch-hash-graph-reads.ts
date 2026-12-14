@@ -866,10 +866,17 @@ export type QueryEntitySubgraph = (
 const utf8ByteLength = (text: string) => new TextEncoder().encode(text).length;
 
 /**
- * Lower-bound UTF-8 byte count of `value`'s JSON, stopping as soon as it
- * passes `limit` so large or repeated strings (such as shared property
+ * Lower bound on the UTF-8 byte count of `value`'s JSON, stopping as soon as
+ * it passes `limit` so large or repeated strings (such as shared property
  * descriptions across 1,000 entity types) don't allocate a huge JSON string
- * before being refused.
+ * before being refused. A result over `limit` proves the JSON is too; one at
+ * or under it proves nothing, so the caller serializes to decide.
+ *
+ * Its domain is the JSON-shaped results these tools build: plain objects and
+ * arrays of strings, numbers, booleans, `null`, and object fields that are
+ * `undefined` (which JSON leaves out, so they count nothing). Strings and keys
+ * count their unescaped UTF-8 bytes, which escaping only adds to, and
+ * numbers, booleans, `null` and brackets count exactly what JSON writes.
  */
 const jsonBytesAtMost = (value: unknown, limit: number): number => {
   let bytes = 0;
@@ -884,7 +891,8 @@ const jsonBytesAtMost = (value: unknown, limit: number): number => {
       }
       bytes += utf8ByteLength(here) + 2;
     } else if (Array.isArray(here)) {
-      bytes += here.length + 1;
+      // `[a,b]`: brackets and a comma between items; `[]` is 2.
+      bytes += Math.max(here.length + 1, 2);
       if (bytes > limit) {
         break;
       }
@@ -892,8 +900,12 @@ const jsonBytesAtMost = (value: unknown, limit: number): number => {
         pending.push(item);
       }
     } else if (typeof here === "object" && here !== null) {
-      const entries = Object.entries(here as Record<string, unknown>);
-      bytes += 1 + entries.length * 4;
+      const entries = Object.entries(here as Record<string, unknown>).filter(
+        ([, item]) => item !== undefined,
+      );
+      // `{"k":v,"l":w}`: braces, a key's quotes and colon, and a comma
+      // between entries; `{}` is 2.
+      bytes += Math.max(entries.length * 4 + 1, 2);
       for (const [key, item] of entries) {
         if (bytes + key.length > limit) {
           return bytes + key.length;
@@ -901,8 +913,14 @@ const jsonBytesAtMost = (value: unknown, limit: number): number => {
         bytes += utf8ByteLength(key);
         pending.push(item);
       }
-    } else {
-      bytes += 5;
+    } else if (typeof here === "number") {
+      // JSON writes a finite number as `String` does, and any other as `null`.
+      bytes += Number.isFinite(here) ? String(here).length : 4;
+    } else if (typeof here === "boolean") {
+      bytes += here ? 4 : 5;
+    } else if (here === null || here === undefined) {
+      // An array writes `undefined` as `null`.
+      bytes += 4;
     }
   }
   return bytes;
@@ -1140,66 +1158,50 @@ const hashEntityTypeReadResult = (
   const closedById = new Map(
     (closedEntityTypes ?? []).map((closed) => [closed.$id, closed]),
   );
-  // Track expanded UTF-8 bytes incrementally so shared descriptions repeated
-  // across up to 1,000 types stop immediately at `maxPayloadBytes` instead of
-  // materializing and serializing hundreds of megabytes first.
-  const propDefBytesCache = new Map<string, number>();
-  const propertyDefBytes = (
-    ref: string,
-    title: string | undefined,
-    description: string | undefined,
-  ) => {
-    const cached = propDefBytesCache.get(ref);
-    if (cached !== undefined) {
-      return cached;
-    }
-    let bytes = 0;
-    if (title !== undefined) {
-      bytes += title.length + 12;
-    }
-    if (description !== undefined) {
-      bytes += description.length + 18;
-    }
-    propDefBytesCache.set(ref, bytes);
-    return bytes;
+  // Count a lower bound on the result's UTF-8 bytes as it is built, so shared
+  // descriptions repeated across up to 1,000 types stop at `maxPayloadBytes`
+  // instead of materializing and serializing hundreds of megabytes first. Each
+  // piece counts at most what it adds to the JSON, so a refusal here means the
+  // result is over the limit; one that fits is still measured whole.
+  // `{"entityTypes":[]}`: a cursor or `hasMore` only adds to it.
+  let estimatedBytes = jsonBytesAtMost({ entityTypes: [] }, maxPayloadBytes);
+  /** Adds `piece`'s bytes, and a comma unless it is its list's first item. */
+  const overLimitWith = (piece: unknown, first: boolean) => {
+    estimatedBytes +=
+      (first ? 0 : 1) +
+      jsonBytesAtMost(piece, maxPayloadBytes - estimatedBytes);
+    return estimatedBytes > maxPayloadBytes;
   };
-  let estimatedBytes = 32;
+  const refusal = () => ({
+    refused: true as const,
+    payloadBytes: estimatedBytes,
+    types: entityTypes.length,
+  });
   const projected: HashEntityTypeReadResult["entityTypes"] = [];
   for (const { schema, metadata } of entityTypes) {
     const closed = closedById.get(schema.$id);
     const properties = closed?.properties ?? schema.properties;
     const links = closed?.links ?? schema.links ?? {};
-    estimatedBytes +=
-      schema.$id.length +
-      schema.title.length +
-      (typeof schema.description === "string" ? schema.description.length : 0) +
-      96;
-    if (estimatedBytes > maxPayloadBytes) {
-      return {
-        refused: true as const,
-        payloadBytes: estimatedBytes,
-        types: entityTypes.length,
-      };
+    const own =
+      isOwnedOntologyElementMetadata(metadata) &&
+      ownWebIds.has(metadata.webId as WebId);
+    const projectedType: HashEntityTypeReadResult["entityTypes"][number] = {
+      entityTypeId: schema.$id,
+      title: schema.title,
+      description: schema.description,
+      ...(own ? {} : { external: true as const }),
+      properties: [],
+      links: [],
+    };
+    if (overLimitWith(projectedType, projected.length === 0)) {
+      return refusal();
     }
-    const projectedProperties: HashEntityTypeReadResult["entityTypes"][number]["properties"] =
-      [];
     // A type's properties and links are hash maps in the graph, so they are
     // listed by key; each link's destinations keep their schema's order.
     for (const [baseUrl, value] of byKey(Object.entries(properties))) {
       const ref = "items" in value ? value.items.$ref : value.$ref;
       const propertyDef = definitions?.propertyTypes[ref];
-      estimatedBytes +=
-        baseUrl.length +
-        24 +
-        propertyDefBytes(ref, propertyDef?.title, propertyDef?.description);
-      if (estimatedBytes > maxPayloadBytes) {
-        return {
-          refused: true as const,
-          payloadBytes: estimatedBytes,
-          types: entityTypes.length,
-        };
-      }
-      projectedProperties.push({
+      const projectedProperty = {
         baseUrl,
         ...(propertyDef?.title === undefined
           ? {}
@@ -1207,10 +1209,14 @@ const hashEntityTypeReadResult = (
         ...(propertyDef?.description === undefined
           ? {}
           : { description: propertyDef.description }),
-      });
+      };
+      if (
+        overLimitWith(projectedProperty, projectedType.properties.length === 0)
+      ) {
+        return refusal();
+      }
+      projectedType.properties.push(projectedProperty);
     }
-    const projectedLinks: HashEntityTypeReadResult["entityTypes"][number]["links"] =
-      [];
     for (const [linkEntityTypeId, value] of byKey(Object.entries(links))) {
       const title =
         definitions?.entityTypes[linkEntityTypeId as VersionedUrl]?.title;
@@ -1218,38 +1224,19 @@ const hashEntityTypeReadResult = (
         "oneOf" in value.items
           ? value.items.oneOf.map(({ $ref }) => $ref)
           : undefined;
-      const destinationsBytes =
-        destinations === undefined
-          ? 0
-          : destinations.reduce((sum, id) => sum + id.length + 3, 0);
-      estimatedBytes +=
-        linkEntityTypeId.length + (title?.length ?? 0) + destinationsBytes + 48;
-      if (estimatedBytes > maxPayloadBytes) {
-        return {
-          refused: true as const,
-          payloadBytes: estimatedBytes,
-          types: entityTypes.length,
-        };
-      }
-      projectedLinks.push({
+      const projectedLink = {
         linkEntityTypeId,
         ...(title === undefined ? {} : { title }),
         ...(destinations === undefined
           ? {}
           : { destinationEntityTypeIds: destinations }),
-      });
+      };
+      if (overLimitWith(projectedLink, projectedType.links.length === 0)) {
+        return refusal();
+      }
+      projectedType.links.push(projectedLink);
     }
-    const own =
-      isOwnedOntologyElementMetadata(metadata) &&
-      ownWebIds.has(metadata.webId as WebId);
-    projected.push({
-      entityTypeId: schema.$id,
-      title: schema.title,
-      description: schema.description,
-      ...(own ? {} : { external: true as const }),
-      properties: projectedProperties,
-      links: projectedLinks,
-    });
+    projected.push(projectedType);
   }
   return {
     entityTypes: projected,
