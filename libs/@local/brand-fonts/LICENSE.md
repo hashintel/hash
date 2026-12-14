@@ -20,20 +20,11 @@ The notices embedded in the HASH Mono files read:
 >
 > KH Teka is a trademark of Kurppa Hosk AB, Sweden.
 
-HASH uses the fonts under a license from KH Type, on the terms of the [KH Type EULA]. HASH also has a custom license with Eidra, which allows HASH to make its own modifications to the fonts. A copy of that agreement is kept beside the font files, because it must accompany the fonts whenever they are passed to someone working on HASH's behalf. The agreement is KH Type's document and is reproduced unchanged, so it does not mention HASH Sans or HASH Mono by name. It governs them as derivatives of KH Teka and KH Teka Mono.
+HASH uses the fonts under a custom license from KH Type, which extends the terms of the default [KH Type EULA] with a variety of specific provisions. Dispensation has also been granted for HASH to make specific modifications to the fonts.
 
-The license is non-exclusive, non-transferable and non-assignable, so HASH cannot extend it to anyone else. **Nothing in this repository grants you a right to use, copy, modify or distribute the font files.**
+HASH employees and contractors should see our [typography guidelines](https://hash.design/foundations/type) for more information. **Nothing in this repository grants any external third-party a right to copy, modify or distribute these font files.** Usage rights are provided only in the context of the HASH application itself.
 
-Two groups may use the files:
-
-- HASH.
-- A third party working on HASH's behalf, such as a contractor. The [KH Type EULA] binds them. They may use the fonts for that work only, and must delete the files when the work ends.
-
-The agreement states the limits on that use. Among them:
-
-> You may not sell, distribute or give away any modified or unmodified version of the fonts, either privately or publicly.
-
-To use KH Teka or KH Teka Mono in your own work, obtain a license from [KH Type].
+If you a third-party looking to use KH Teka or KH Teka Mono in your own work, obtain a license from [KH Type] directly.
 
 ## Everything else
 

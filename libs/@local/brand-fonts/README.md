@@ -4,18 +4,7 @@ HASH's brand typefaces, HASH Sans and HASH Mono, for the apps and Storybooks in 
 
 ## Licensing
 
-The font files are proprietary. HASH Sans is a derivative of [KH Teka](https://khtype.com) and HASH Mono is a derivative of KH Teka Mono. HASH licenses both from KH Type under the [KH Type EULA](./hash-sans/KH-Type-EULA.pdf). [LICENSE.md](./LICENSE.md) states who may use the files. Read the EULA before changing how the fonts are used. It sets four rules for this repository:
-
-- **Never publish the fonts.** The EULA forbids distributing them, and forbids embedding them in a software product whose users would then use them. Import this package from an app that is never published, or from the Storybook configuration of a published package. Never import it from the source of a published package such as `@hashintel/ds-components` or `@hashintel/petrinaut`: a library build embeds the fonts its source imports in the stylesheet it ships.
-- **Leave the font files as is.** The EULA forbids modifying, converting and renaming the fonts, and allows only subsetting the character set. HASH has a custom license with Eidra that allows it to make its own modifications, and HASH Sans and HASH Mono are the result. To request any changes to the font files propose them internally.
-- **Check the domain before a new deployment.** The standard KH Type web license covers one domain and its subdomains. Before a site on another domain loads this stylesheet, confirm that HASH's license covers that domain.
-- **Keep the EULA with the fonts.** It must accompany the font files when they are passed to anyone working on HASH's behalf. That person deletes the files when the work ends.
-
-Two checks enforce the first rule. The published packages' lint rules reject an `@local/*` import from their source. [`check-package-fonts.mjs`](./check-package-fonts.mjs) runs when one of them is packed, and fails if a font from this package is among the files about to be published.
-
-### Outside HASH
-
-HASH's license does not extend to you. Before you build or deploy an app or Storybook from this repository, remove its `@local/brand-fonts/hash-sans.css` import. The interface then uses the system fonts.
+The font files are proprietary. **HASH Sans** is a derivative of [KH Teka](https://khtype.com/typeface/kh-teka/) and **HASH Mono** is a derivative of [KH Teka Mono](https://khtype.com/typeface/kh-teka-mono/). HASH licenses both from KH Type under a custom agreement. [LICENSE.md](./LICENSE.md) states who may use the files. See our [typography guidelines](https://hash.design/foundations/type) for more information. HASH's _unlimited_ license agreement with the foundry covers all employees and contractors using these fonts on behalf of HASH. No third-party usage rights are granted to any other external party, other than as consumers of our applications and libraries in the context of its use specifically.
 
 ## Usage
 
