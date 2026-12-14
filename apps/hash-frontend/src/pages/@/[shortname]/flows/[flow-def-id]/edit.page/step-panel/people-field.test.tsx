@@ -24,7 +24,14 @@ const users = vi.hoisted(() =>
   })),
 );
 
-const useUsers = vi.hoisted(() => vi.fn(() => ({ users, loading: false })));
+const useUsers = vi.hoisted(() =>
+  vi.fn(
+    (): { users?: typeof users; loading: boolean; refetch?: () => void } => ({
+      users,
+      loading: false,
+    }),
+  ),
+);
 
 vi.mock("../../../../../../../components/hooks/use-users", () => ({
   useUsers,
@@ -52,6 +59,19 @@ const renderPeople = (ids: string[]) => {
   );
   return editor;
 };
+
+it("offers retry instead of clearing saved reviewers when the directory fails", () => {
+  const refetch = vi.fn();
+  useUsers.mockReturnValueOnce({ loading: false, refetch });
+  const ids = users.map(({ entity }) => entity.metadata.recordId.entityId);
+  const editor = renderPeople(ids);
+  expect(screen.queryByText("Clear people")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(refetch).toHaveBeenCalledOnce();
+  expect(editor.getState().flowDefinition.steps[0]).toMatchObject({
+    inputs: { assignees: { payload: { value: ids } } },
+  });
+});
 
 it("keeps saved reviewers while the cached directory is incomplete", () => {
   useUsers.mockReturnValueOnce({ users: users.slice(0, 1), loading: true });
