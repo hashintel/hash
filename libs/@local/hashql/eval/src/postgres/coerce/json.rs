@@ -23,10 +23,15 @@ impl Coerce for Jsonb {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::JsonB) | None => expression,
-            Some(_) => element(expression).to_jsonb(),
-        })
+        Coerced::new(
+            if expression.info.r#type == ExpressionType::JsonB
+                || !expression.info.r#type.has_postgres_type()
+            {
+                expression
+            } else {
+                element(expression).to_jsonb()
+            },
+        )
     }
 }
 
@@ -52,12 +57,31 @@ impl Coerce for JsonObjectKey {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Text) => expression,
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Text { .. } => expression,
             // <expression> #>> '{}'::text[]
-            Some(PostgresType::JsonB) => expression.json_extract_text(),
+            ExpressionType::JsonB => expression.json_extract_text(),
             // (<expression>)::text
-            None | Some(_) => expression.grouped().cast(PostgresType::Text),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Int4
+            | ExpressionType::Int8
+            | ExpressionType::Float8
+            | ExpressionType::Numeric
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => expression.grouped().cast(PostgresType::Text),
         })
     }
 }

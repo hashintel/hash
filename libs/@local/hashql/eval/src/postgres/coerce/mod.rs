@@ -40,7 +40,7 @@ pub(crate) use self::{
 /// `NULL` expressions and expressions already carrying a [`PostgresType`] unchanged.
 pub(super) fn lift(expression: Expression) -> Expression {
     if expression.info.nullability == ExpressionNullability::Null
-        || expression.info.r#type.to_postgres_type().is_some()
+        || expression.info.r#type.has_postgres_type()
     {
         expression
     } else {
@@ -141,10 +141,13 @@ fn parse(text: Expression, target: PostgresType) -> Expression {
 pub(super) fn parse_string(expression: Expression, target: PostgresType) -> Expression {
     let expression = lift(expression);
 
-    match expression.info.r#type.to_postgres_type() {
-        Some(r#type) if r#type == target => expression,
-        Some(PostgresType::Text) => parse(expression, target),
-        Some(PostgresType::JsonB) => {
+    if expression.info.r#type.is_postgres_type(&target) {
+        return expression;
+    }
+
+    match &expression.info.r#type {
+        ExpressionType::Text { .. } => parse(expression, target),
+        ExpressionType::JsonB => {
             let is_string = json_type_is(&expression, JsonType::String);
             let text = expression.json_extract_text();
             let is_valid = text.clone().pg_input_is_valid(target.clone());
@@ -152,7 +155,26 @@ pub(super) fn parse_string(expression: Expression, target: PostgresType) -> Expr
 
             guarded_cast(Expression::case_when([(is_input, text)], None), target)
         }
-        None | Some(_) => null(target),
+        ExpressionType::Unknown
+        | ExpressionType::Untyped
+        | ExpressionType::Array(_)
+        | ExpressionType::Bool
+        | ExpressionType::Int4
+        | ExpressionType::Int8
+        | ExpressionType::Float8
+        | ExpressionType::Numeric
+        | ExpressionType::Uuid
+        | ExpressionType::TimestampTz
+        | ExpressionType::TstzRange
+        | ExpressionType::JsonPath
+        | ExpressionType::Vector { .. }
+        | ExpressionType::Bit { .. }
+        | ExpressionType::EntityEdgeKind
+        | ExpressionType::EdgeDirection
+        | ExpressionType::PrincipalType
+        | ExpressionType::PolicyEffect
+        | ExpressionType::Continuation
+        | ExpressionType::Row(_) => null(target),
     }
 }
 
@@ -203,9 +225,9 @@ impl Coerce for Bool {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Bool) => expression,
-            Some(PostgresType::JsonB) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Bool => expression,
+            ExpressionType::JsonB => {
                 // CASE WHEN jsonb_typeof(<expr>) = 'boolean' THEN (<expr>)::bool END
                 let is_boolean = json_type_is(&expression, JsonType::Boolean);
 
@@ -214,16 +236,30 @@ impl Coerce for Bool {
                     None,
                 )
             }
-            Some(PostgresType::Int4 | PostgresType::Int8 | PostgresType::Numeric) => {
+            ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Numeric => {
                 // (<expr>) != 0
                 expression.grouped().not_equal(Constant::U32(0))
             }
             // (<expr>) != 0::float8
-            Some(PostgresType::Float8) => expression
+            ExpressionType::Float8 => expression
                 .grouped()
                 .not_equal(Expression::from(Constant::U32(0)).cast(PostgresType::Float8)),
-            Some(PostgresType::Text) => parse(expression, PostgresType::Bool),
-            None | Some(_) => null(PostgresType::Bool),
+            ExpressionType::Text { .. } => parse(expression, PostgresType::Bool),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Bool),
         })
     }
 }
@@ -254,17 +290,35 @@ impl Coerce for Text {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Text) => expression,
-            Some(PostgresType::JsonB) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Text { .. } => expression,
+            ExpressionType::JsonB => {
                 // CASE WHEN jsonb_typeof(<expr>) = 'string' THEN <expr> #>> '{}'::text[] END
                 let is_string = json_type_is(&expression, JsonType::String);
 
                 Expression::case_when([(is_string, expression.json_extract_text())], None)
             }
             // (<expr>)::text
-            Some(PostgresType::Uuid) => expression.grouped().cast(PostgresType::Text),
-            None | Some(_) => null(PostgresType::Text),
+            ExpressionType::Uuid => expression.grouped().cast(PostgresType::Text),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Int4
+            | ExpressionType::Int8
+            | ExpressionType::Float8
+            | ExpressionType::Numeric
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Text),
         })
     }
 }
@@ -280,24 +334,44 @@ impl Coerce for Uuid {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Uuid) => expression,
-            Some(PostgresType::Text) if has_uuid_format(&expression) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Uuid => expression,
+            ExpressionType::Text {
+                format: Some(TextFormat::Uuid),
+            } => {
                 // (<expr>)::uuid
                 expression.grouped().cast(PostgresType::Uuid)
             }
-            Some(PostgresType::Text) => {
+            ExpressionType::Text { .. } => {
                 let uuid = parse(expression.clone(), PostgresType::Uuid);
 
                 canonical_uuid(expression, uuid)
             }
-            Some(PostgresType::JsonB) => {
+            ExpressionType::JsonB => {
                 let text = expression.clone().json_extract_text();
                 let uuid = parse_string(expression, PostgresType::Uuid);
 
                 canonical_uuid(text, uuid)
             }
-            None | Some(_) => null(PostgresType::Uuid),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Int4
+            | ExpressionType::Int8
+            | ExpressionType::Float8
+            | ExpressionType::Numeric
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Uuid),
         })
     }
 }

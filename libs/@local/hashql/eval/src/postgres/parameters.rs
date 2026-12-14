@@ -10,7 +10,6 @@ use alloc::alloc::Global;
 use core::{
     alloc::Allocator,
     fmt::{self, Display},
-    mem,
 };
 
 use hash_graph_postgres_store::store::postgres::query::{
@@ -318,17 +317,24 @@ impl<'heap, A: Allocator> Parameters<'heap, A> {
         self.get_or_insert(ParameterValue::TemporalAxis(axis))
     }
 
-    pub(crate) fn retain(&mut self, retained: &RetainedParameters)
-    where
-        A: Clone,
-    {
-        let allocator = self.reverse.allocator().clone();
-        let previous = mem::replace(&mut self.reverse, IdVec::new_in(allocator));
-
+    pub(crate) fn retain(&mut self, retained: &RetainedParameters) {
         self.lookup.clear();
-        for parameter in retained.retain(previous) {
-            let index = self.reverse.push(parameter);
-            self.lookup.insert(parameter, index);
+
+        let raw = self.reverse.as_raw_mut();
+        let len = raw.len();
+
+        let mut write = 0_usize;
+        for read in retained.retain(0..len) {
+            let parameter = raw[read];
+            raw[write] = parameter;
+
+            self.lookup
+                .insert(parameter, ParameterId::from_usize(write));
+            write += 1;
+        }
+
+        if write < len {
+            self.reverse.truncate(ParameterId::from_usize(write));
         }
     }
 
