@@ -251,10 +251,11 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 | -------------------------- | -------------------------------------------------------------------- |
 | **Nodes**                  | All places and transitions. Click to select and open properties.     |
 | **Token Types**            | Token types (colours). Click **+** to create a new type.             |
+| **Enums**                  | Lists of values that Enum dimensions share. Click **+** to create.   |
 | **Differential Equations** | ODE definitions for continuous dynamics. Click **+** to create.      |
 | **Parameters**             | Global parameters available in all user code. Click **+** to create. |
 
-A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
+A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types and Enums need colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
 A row shows the object's name. An object with a [title](#names-and-titles) shows the title, with its name below it.
 
