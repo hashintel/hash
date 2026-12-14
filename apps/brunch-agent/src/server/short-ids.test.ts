@@ -24,8 +24,10 @@ import {
 
 const place = "a3f91c2e-6b1d-4c3a-9e2f-0d7b8a6c5e41";
 const transition = "7c04d9b1-2a3e-4f5b-8c6d-1e2f3a4b5c6d";
-const collidingA = "5e5e5e11-1111-4111-8111-111111111111";
-const collidingB = "5e5e5e22-2222-4222-8222-222222222222";
+const collidingA = "11111111-1111-4111-8111-1111115e5e5e";
+const collidingB = "22222222-2222-4222-8222-2222225e5e5e";
+const placeAlias = `@${place.slice(-6)}`;
+const transitionAlias = `@${transition.slice(-6)}`;
 const uuidShape =
   /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
 
@@ -36,7 +38,10 @@ test("a UUID in a string value, in an object key and twice in a compound id is s
   const table = aliasTableOf([text]);
   const shortened = shortenText(text, table);
   expect(JSON.parse(shortened)).toEqual({
-    "@a3f91c": { placeId: "@a3f91c", arcId: "arc__@a3f91c-@7c04d9" },
+    [placeAlias]: {
+      placeId: placeAlias,
+      arcId: `arc__${placeAlias}-${transitionAlias}`,
+    },
   });
   expect(expandText(shortened, table)).toBe(text);
 });
@@ -44,18 +49,37 @@ test("a UUID in a string value, in an object key and twice in a compound id is s
 test("two UUIDs sharing an alias both stay whole, and the shared alias names neither", () => {
   const text = `${collidingA} ${collidingB} ${place}`;
   const table = aliasTableOf([text]);
-  expect(shortenText(text, table)).toBe(`${collidingA} ${collidingB} @a3f91c`);
-  expect(expandText("@5e5e5e and @a3f91c", table)).toBe(`@5e5e5e and ${place}`);
+  expect(shortenText(text, table)).toBe(
+    `${collidingA} ${collidingB} ${placeAlias}`,
+  );
+  expect(expandText(`@5e5e5e and ${placeAlias}`, table)).toBe(
+    `@5e5e5e and ${place}`,
+  );
+});
+
+test("version 7 UUIDs made in the same millisecond each get their own alias", () => {
+  const sameMillisecond = [
+    "019b1f2c-8a40-7d21-9c3e-5f1a2b3c4d5e",
+    "019b1f2c-8a40-7e07-a1b2-c3d4e5f60718",
+    "019b1f2c-8a40-7f9a-8e7d-6c5b4a392817",
+  ];
+  const text = sameMillisecond.join(" ");
+  const table = aliasTableOf([text]);
+  const shortened = shortenText(text, table);
+  expect(shortened).not.toMatch(uuidShape);
+  expect(new Set(shortened.split(" ")).size).toBe(sameMillisecond.length);
+  for (const uuid of sameMillisecond)
+    expect(expandText(`@${uuid.slice(-6)}`, table)).toBe(uuid);
 });
 
 test("expansion leaves unmarked, coloured, longer and unknown tokens as written", () => {
   const table = aliasTableOf([place]);
   for (const written of [
     "100000",
-    "a3f91c",
-    "#a3f91c",
-    "@a3f91c7",
-    "@A3F91C",
+    placeAlias.slice(1),
+    `#${placeAlias.slice(1)}`,
+    `${placeAlias}7`,
+    placeAlias.toUpperCase(),
     "@b0b0b0",
   ]) {
     expect(expandText(written, table)).toBe(written);
@@ -198,13 +222,18 @@ const fixture = () => {
       seen.push(context);
       return fauxAssistantMessage(
         [
-          fauxText("Connecting @a3f91c."),
+          fauxText(`Connecting ${placeAlias}.`),
           fauxToolCall(
             "browser",
             {
-              "@a3f91c": "@7c04d9",
-              arcs: [{ id: "@a3f91c-@7c04d9", colour: "#a3f91c" }],
-              newId: "@a3f91c7",
+              [placeAlias]: transitionAlias,
+              arcs: [
+                {
+                  id: `${placeAlias}-${transitionAlias}`,
+                  colour: `#${placeAlias.slice(1)}`,
+                },
+              ],
+              newId: `${placeAlias}7`,
             },
             { id: "call-2" },
           ),
@@ -218,8 +247,8 @@ const fixture = () => {
 
 const expandedArguments = {
   [place]: transition,
-  arcs: [{ id: `${place}-${transition}`, colour: "#a3f91c" }],
-  newId: "@a3f91c7",
+  arcs: [{ id: `${place}-${transition}`, colour: `#${placeAlias.slice(1)}` }],
+  newId: `${placeAlias}7`,
 };
 
 test.each(["stream", "streamSimple"] as const)(
@@ -239,7 +268,7 @@ test.each(["stream", "streamSimple"] as const)(
     expect(JSON.stringify(withoutThinkingAndImages(sent))).not.toMatch(
       uuidShape,
     );
-    expect(JSON.stringify(sent)).toContain("@a3f91c");
+    expect(JSON.stringify(sent)).toContain(placeAlias);
 
     const end = events.find((event) => event.type === "toolcall_end");
     expect(end?.type === "toolcall_end" && end.toolCall.arguments).toEqual(
@@ -264,7 +293,7 @@ test.each(["stream", "streamSimple"] as const)(
         event.type === "toolcall_delta" ? [event.delta] : [],
       )
       .join("");
-    expect(deltas).toContain("@a3f91c");
+    expect(deltas).toContain(placeAlias);
     expect(deltas).not.toMatch(uuidShape);
   },
 );
@@ -308,19 +337,22 @@ const scripted = (deltas: string[], textEnd: boolean, terminal: boolean) => {
   const faux = fauxProvider({ provider: "anthropic" });
   const text = deltas.join("");
   const message = fauxAssistantMessage([
-    fauxThinking("Thinking about @a3f91c."),
+    fauxThinking(`Thinking about ${placeAlias}.`),
     fauxText(text),
   ]);
   const stream = new AssistantMessageEventStream();
   const partial = message;
   stream.push({ type: "start", partial });
   stream.push({ type: "thinking_start", contentIndex: 0, partial });
-  for (const delta of ["Thinking about @a3", "f91c."])
+  for (const delta of [
+    `Thinking about ${placeAlias.slice(0, 3)}`,
+    `${placeAlias.slice(3)}.`,
+  ])
     stream.push({ type: "thinking_delta", contentIndex: 0, delta, partial });
   stream.push({
     type: "thinking_end",
     contentIndex: 0,
-    content: "Thinking about @a3f91c.",
+    content: `Thinking about ${placeAlias}.`,
     partial,
   });
   stream.push({ type: "text_start", contentIndex: 1, partial });
@@ -360,7 +392,7 @@ const readText = async (deltas: string[], textEnd = true, terminal = true) => {
 };
 
 test("an alias split across deltas at any point streams as its UUID, agreeing with text_end, done and result()", async () => {
-  const text = "Place @a3f91c is first.";
+  const text = `Place ${placeAlias} is first.`;
   const expanded = `Place ${place} is first.`;
   const splits: string[][] = [];
   for (let first = 0; first <= text.length; first += 1) {
@@ -390,25 +422,32 @@ test("an alias split across deltas at any point streams as its UUID, agreeing wi
 });
 
 test("an alias at the very end of the text is expanded when the block ends", async () => {
-  const read = await readText("Rename @a3f91c".split(""));
+  const read = await readText(`Rename ${placeAlias}`.split(""));
   expect(read.joined).toBe(`Rename ${place}`);
   expect(read.end).toBe(`Rename ${place}`);
 });
 
 test("a text block the stream ends without closing releases its held alias before done", async () => {
-  const read = await readText(["Stopped at @a3f9", "1c"], false);
+  const read = await readText(
+    [`Stopped at ${placeAlias.slice(0, 5)}`, placeAlias.slice(5)],
+    false,
+  );
   expect(read.joined).toBe(`Stopped at ${place}`);
   expect(read.done).toBe(`Stopped at ${place}`);
 });
 
 test("a stream that ends without done or error releases its held alias", async () => {
-  const read = await readText(["Stopped at @a3f9", "1c"], false, false);
+  const read = await readText(
+    [`Stopped at ${placeAlias.slice(0, 5)}`, placeAlias.slice(5)],
+    false,
+    false,
+  );
   expect(read.joined).toBe(`Stopped at ${place}`);
   expect(read.result).toBe(`Stopped at ${place}`);
 });
 
 test("longer, unknown and email-like tokens stream as written, nothing lost or reordered", async () => {
-  const text = "Keep @a3f91c7, @b0b0b0 and x@decade.com; then @a3f9 and @";
+  const text = `Keep ${placeAlias}7, @b0b0b0 and x@decade.com; then ${placeAlias.slice(0, 5)} and @`;
   const reads = await Promise.all(
     [text.split(""), [text]].map((deltas) => readText(deltas)),
   );
@@ -427,15 +466,15 @@ test("thinking deltas and thinking parts pass through unchanged", async () => {
   const thinking = read.events
     .flatMap((event) => (event.type === "thinking_delta" ? [event.delta] : []))
     .join("");
-  expect(thinking).toBe("Thinking about @a3f91c.");
+  expect(thinking).toBe(`Thinking about ${placeAlias}.`);
   const end = read.events.find((event) => event.type === "thinking_end");
   expect(end?.type === "thinking_end" && end.content).toBe(
-    "Thinking about @a3f91c.",
+    `Thinking about ${placeAlias}.`,
   );
   const done = read.events.find((event) => event.type === "done");
   expect(done?.type === "done" && done.message.content[0]).toEqual({
     type: "thinking",
-    thinking: "Thinking about @a3f91c.",
+    thinking: `Thinking about ${placeAlias}.`,
   });
 });
 
@@ -450,18 +489,22 @@ const textResponse = (text: string) => {
 };
 
 test("a compaction summary read through result() alone holds the UUID", async () => {
-  const result = await textResponse("Summary: @a3f91c was renamed.").result();
+  const result = await textResponse(
+    `Summary: ${placeAlias} was renamed.`,
+  ).result();
   expect(result.content).toEqual([
     { type: "text", text: `Summary: ${place} was renamed.` },
   ]);
 });
 
 test("a task child's reply recorded from its text deltas holds the UUID and no alias", async () => {
-  const stream = textResponse("The place @a3f91c now feeds @a3f91c.");
+  const stream = textResponse(
+    `The place ${placeAlias} now feeds ${placeAlias}.`,
+  );
   const deltas: string[] = [];
   for await (const event of stream)
     if (event.type === "text_delta") deltas.push(event.delta);
   expect(deltas.length).toBeGreaterThan(2);
   expect(deltas.join("")).toBe(`The place ${place} now feeds ${place}.`);
-  expect(deltas.join("")).not.toContain("@a3f91c");
+  expect(deltas.join("")).not.toContain(placeAlias);
 });

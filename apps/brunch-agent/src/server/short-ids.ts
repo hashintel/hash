@@ -18,7 +18,7 @@ import type {
 } from "@earendil-works/pi-ai";
 
 /**
- * Each UUID in a model request is shown to the model as `@` plus its first six
+ * Each UUID in a model request is shown to the model as `@` plus its last six
  * characters, and each such alias the model writes in its text or a tool
  * call's arguments is read back as the UUID. The table is built from one
  * request alone and expands that request's response, so nothing outside the
@@ -33,7 +33,7 @@ const uuidPattern =
   /(?<![0-9a-fA-F])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F])/g;
 const aliasPattern = /@[0-9a-fA-F]{6}(?![0-9A-Za-z])/g;
 
-const aliasOf = (uuid: string) => `@${uuid.slice(0, 6)}`;
+const aliasOf = (uuid: string) => `@${uuid.slice(-6)}`;
 
 /** Two different UUIDs sharing an alias both stay whole, and the alias names neither. */
 export const aliasTableOf = (texts: Iterable<string>): AliasTable => {
