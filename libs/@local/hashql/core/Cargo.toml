@@ -57,6 +57,10 @@ zerocopy = ["dep:zerocopy"]
 [lints]
 workspace = true
 
+[[bin]]
+name = "hashql-stdlib"
+path = "src/bin/stdlib.rs"
+
 [[bench]]
 name    = "type_system"
 harness = false

@@ -58,8 +58,8 @@ const definition = {
     kernel: "y".repeat(1_500),
   })),
   parameters: [
-    { id: "p1", variableName: "lead_time", defaultValue: "5" },
-    { id: "p2", variableName: "risk", defaultValue: "0.1" },
+    { id: "p1", name: "lead_time", defaultValue: "5" },
+    { id: "p2", name: "risk", defaultValue: "0.1" },
   ],
   types: [],
 };

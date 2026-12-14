@@ -5,13 +5,12 @@
  */
 import { Result, pipe } from "effect";
 
-import * as StructuralSyntax from "../internal/structural.js";
+import * as $Expression from "../internal/expression.js";
 import * as AST from "../Program/AST/index.js";
 import * as Expression from "../Program/Expression.js";
 
 import type * as Referential from "../internal/referential.js";
 import type * as Inputs from "../Program/Inputs.js";
-import type * as Structural from "../Program/Structural.js";
 import type * as Type from "../Type.js";
 import type * as Context from "./Context.js";
 
@@ -35,16 +34,19 @@ export const nominalValue = <N extends string, T extends Type.Any>(
   Expression.adaptCallable(
     expression,
     (self): Context.NominalCall<N, T> =>
-      <const V extends Structural.Value<T> & Structural.Value.Any>(
-        value: Structural.Value.Exact<T, V>,
+      <
+        const V extends Expression.Structural.Value<T> &
+          Expression.Structural.Value.Any,
+      >(
+        value: Expression.Structural.Value.Exact<T, V>,
       ): Expression.Expression<
         Type.Opaque<N, T>,
-        Structural.Value.Requirements<V>
+        Expression.Structural.Value.Requirements<V>
       > =>
         pipe(
           {
             callee: Expression.toNode(self),
-            argument: StructuralSyntax.valueNode(value),
+            argument: $Expression.valueNode(value),
           },
           Result.all,
           Result.map(
@@ -52,7 +54,7 @@ export const nominalValue = <N extends string, T extends Type.Any>(
           ),
           Expression.fromResult<
             Type.Opaque<N, T>,
-            Structural.Value.Requirements<V>
+            Expression.Structural.Value.Requirements<V>
           >,
         ),
   );

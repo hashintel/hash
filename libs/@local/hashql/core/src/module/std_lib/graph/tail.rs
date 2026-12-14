@@ -42,7 +42,7 @@ impl<'heap> StandardLibraryModule<'heap> for Tail {
 
         func(
             &mut def,
-            sym::path::graph_tail_collect,
+            sym::path::graph::tail::collect,
             [sym::collect],
             decl,
         );

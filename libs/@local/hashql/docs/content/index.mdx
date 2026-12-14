@@ -245,7 +245,7 @@ The `eq` function we have been using comes from the standard library, as the nam
 import * as Draft from "@local/hashql/Draft";
 
 Draft.program({}, ($) => {
-  const { cmp } = $.modules();
+  const { cmp } = $.modules().core;
   const { same } = $.import(cmp, { eq: "same" });
   const foo = $.let("foo", 2n);
 
@@ -275,7 +275,7 @@ Why have a dedicated import form when we could use `let`? A `*` import brings ev
   </Accordion>
 </Accordions>
 
-Draft spells this operation `$.import`. `$.modules().cmp` selects the comparison module, and `{ eq: "same" }` selects `eq` under its new local name.
+Draft spells this operation `$.import`. `$.modules().core.cmp` selects the comparison module, and `{ eq: "same" }` selects `eq` under its new local name.
 
 <Callout type="warn" title="Important">
 

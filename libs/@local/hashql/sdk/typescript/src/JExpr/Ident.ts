@@ -1,7 +1,7 @@
 /**
  * Single HashQL identifiers and their source spelling.
  *
- * An {@link Ident} stores its kind and its value without backticks, like `Ident` in `hashql-core`. Use {@link decodeResult} to read source syntax such as `foo`, `+`, <code>\`+\`</code> or <code>\`https://example.com/\`</code>, and {@link compile} to write it back. Paths, field access and the `_` placeholder are wider string expressions rather than identifiers.
+ * An {@link Ident} stores a name. HashQL reads any name between backticks, such as <code>\`https://example.com/\`</code>, and reads a word such as `foo` or an operator such as `+` without them. Use {@link make} for a name, {@link decodeResult} to read source syntax, and {@link compile} to write a name back as source. Paths, field access and the `_` placeholder are wider string expressions rather than identifiers.
  *
  * @since 0.1.0
  * @module
@@ -17,76 +17,41 @@ import {
   flow,
 } from "effect";
 
-import { xidContinue, xidStart } from "../internal/character-class.js";
 import * as Grammar from "../internal/ident-parser.js";
-import * as Parser from "../internal/parser.js";
+import * as Overflow from "../internal/overflow.js";
 import { characterClass, exactly } from "../internal/schema-arbitrary.js";
 
+import type * as Parser from "../internal/parser.js";
 import type * as ParserError from "./ParserError.js";
 import type { Arbitrary, Option } from "effect";
 import type { ParseOptions } from "effect/SchemaAST";
 
-const lexicalStart = new RegExp(xidStart.pattern, "u");
-const lexicalContinue = new RegExp(xidContinue.pattern, "u");
-const symbolCharacter = new RegExp(Grammar.symbolCharacter.pattern, "u");
-const lexicalPattern = `(?:${xidStart.pattern}${xidContinue.pattern}*|_${xidContinue.pattern}+)`;
-const symbolPattern = `(?:${Grammar.symbolCharacter.pattern})+`;
-
-const LexicalSchema: $Schema.TaggedStruct<
-  "Lexical",
-  { value: $Schema.String }
-> = $Schema.TaggedStruct("Lexical", {
-  value: exactly(lexicalPattern, () =>
-    lexicalPattern
-      .replaceAll(xidStart.pattern, characterClass(lexicalStart))
-      .replaceAll(xidContinue.pattern, characterClass(lexicalContinue)),
-  ),
-});
-
-const SymbolSchema: $Schema.TaggedStruct<"Symbol", { value: $Schema.String }> =
-  $Schema.TaggedStruct("Symbol", {
-    value: exactly(symbolPattern, () =>
-      symbolPattern.replace(
-        Grammar.symbolCharacter.pattern,
-        characterClass(symbolCharacter),
-      ),
-    ),
-  });
-
-const BaseUrlSchema: $Schema.TaggedStruct<
-  "BaseUrl",
-  { value: $Schema.String }
-> = $Schema.TaggedStruct("BaseUrl", {
-  value: exactly(
-    `(?:${Grammar.urlCharacter.pattern})+`,
-    () => String.raw`https?://[a-z]+\.[a-z]+/`,
-  ).check(
-    $Schema.makeFilter(
-      flow(Parser.eof(Grammar.baseUrlValue).parse, Result.isSuccess),
-      { expected: "an HTTP(S) URL ending in /" },
-    ),
-  ),
-});
+const quotedCharacter = new RegExp(Grammar.quotedCharacter.pattern, "u");
+const namePattern = `(?:${Grammar.quotedCharacter.pattern})+`;
 
 /**
- * Schema for identifier objects with unquoted values.
+ * Schema for identifier objects, each holding a name.
  *
- * `Arbitrary.schema(SchemaFromSelf)` generates every identifier kind. Derivation computes and caches character ranges from the runtime's Unicode tables on first use.
+ * A name is one or more characters, none of them whitespace, a separator, an apostrophe, a backtick, or a control, format, private-use or unassigned character. Character membership follows the JavaScript runtime's Unicode tables. `Arbitrary.schema(SchemaFromSelf)` generates names, and its derivation computes and caches character ranges from those tables on first use.
  *
  * @category Schemas
  * @since 0.1.0
  */
-export const SchemaFromSelf: $Schema.toTaggedUnion<
-  "_tag",
-  readonly [typeof LexicalSchema, typeof SymbolSchema, typeof BaseUrlSchema]
-> = $Schema
-  .Union([LexicalSchema, SymbolSchema, BaseUrlSchema])
-  .pipe($Schema.toTaggedUnion("_tag"));
+export const SchemaFromSelf: $Schema.Struct<{
+  readonly value: $Schema.String;
+}> = $Schema.Struct({
+  value: exactly(namePattern, () =>
+    namePattern.replace(
+      Grammar.quotedCharacter.pattern,
+      characterClass(quotedCharacter),
+    ),
+  ),
+});
 
 /**
  * Codec between source syntax and an identifier object.
  *
- * Decoding accepts exactly one identifier. Encoding quotes symbol and base-URL identifiers. {@link make} validates the decoded object rather than source text. Arbitrary generation uses the decoded {@link SchemaFromSelf}.
+ * Decoding accepts exactly one identifier, quoted or not. Encoding writes the name between backticks. {@link make} validates the decoded object rather than source text. Arbitrary generation uses the decoded {@link SchemaFromSelf}.
  *
  * @category Schemas
  * @since 0.1.0
@@ -115,26 +80,17 @@ export const Schema: $Schema.decodeTo<
 );
 
 /**
- * The decoded form of an identifier, with its kind in `_tag` and its value without backticks.
+ * The decoded form of an identifier: its name, without the backticks of a quoted spelling.
  *
- * A {@link Ident.Lexical | `Lexical`} value follows Unicode XID rules, with `_` permitted before one or more continuation characters. A {@link Ident.Symbol | `Symbol`} contains ASCII operator characters or non-ASCII punctuation and symbols. Lexical and symbol values retain their Unicode spelling, because normalizing can produce text HashQL does not parse, such as U+1FEF becoming a backtick. HashQL compares identifiers by their {@link name} instead. Character membership follows the JavaScript runtime's Unicode tables. A {@link Ident.BaseUrl | `BaseUrl`} retains the source spelling of a validated HTTP(S) URL ending in `/`. An object literal remains unchecked until {@link make} validates it.
+ * A name retains its Unicode spelling, because normalizing can produce text HashQL does not parse, such as U+1FEF becoming a backtick. HashQL compares identifiers by their {@link name} instead. An object literal remains unchecked until {@link make} validates it.
  *
  * @category Models
  * @since 0.1.0
  */
-export type Ident = Ident.Lexical | Ident.Symbol | Ident.BaseUrl;
+export interface Ident extends $Schema.Schema.Type<typeof SchemaFromSelf> {}
 
 export declare namespace Ident {
-  /** An unquoted name whose value follows the lexical identifier grammar. */
-  export interface Lexical extends $Schema.Schema.Type<typeof LexicalSchema> {}
-
-  /** An operator name stored without its source backticks. */
-  export interface Symbol extends $Schema.Schema.Type<typeof SymbolSchema> {}
-
-  /** A base-URL name stored without its source backticks. */
-  export interface BaseUrl extends $Schema.Schema.Type<typeof BaseUrlSchema> {}
-
-  /** Identifier source text, with backticks around a quoted symbol or base URL. */
+  /** Identifier source text, a name between backticks or a bare word or operator. */
   export type Encoded = (typeof Schema)["Encoded"];
 }
 
@@ -142,18 +98,18 @@ export declare namespace Ident {
 type MakeIn = (typeof Schema)["~type.make.in"];
 
 /**
- * Checks an identifier object, such as `{ _tag: "Symbol", value: "+" }`, against its kind's pattern.
+ * Checks an identifier object, such as `{ value: "+" }`, whose value is a name.
  *
- * Use {@link decodeResult} for source text. Without `_tag`, the result takes the kind whose pattern matches `value`.
+ * Use {@link decodeResult} for source text. A name has no backticks, so the source text <code>\`+\`</code> is not a name. Unknown keys fail unless `options.parseOptions` sets `onExcessProperty`.
  *
- * @throws `Error` If `value` is not valid for the given kind. The error's `cause` is a {@link SchemaIssue.Issue}.
+ * @throws `Error` If `value` is not a name. The error's `cause` is a {@link SchemaIssue.Issue}.
  *
  * @category Constructors
  * @since 0.1.0
  */
 // oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
 export const make: (input: MakeIn, options?: $Schema.MakeOptions) => Ident =
-  SchemaParser.make(Schema);
+  Overflow.make(Schema);
 
 /**
  * Checks an identifier object like {@link make}, failing the synchronous effect with the issue instead of throwing.
@@ -165,7 +121,19 @@ export const make: (input: MakeIn, options?: $Schema.MakeOptions) => Ident =
 export const makeEffect: (
   input: MakeIn,
   options?: $Schema.MakeOptions,
-) => Effect.Effect<Ident, SchemaIssue.Issue> = SchemaParser.makeEffect(Schema);
+) => Effect.Effect<Ident, SchemaIssue.Issue> = Overflow.makeEffect(Schema);
+
+/**
+ * Checks an identifier object like {@link make}, returning the issue as the failure of a `Result` instead of throwing.
+ *
+ * @category Constructors
+ * @since 0.1.0
+ */
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
+export const makeResult: (
+  input: MakeIn,
+  options?: $Schema.MakeOptions,
+) => Result.Result<Ident, SchemaIssue.Issue> = Overflow.makeResult(Schema);
 
 /**
  * Checks an identifier object like {@link make}, returning `None` if validation fails.
@@ -177,7 +145,7 @@ export const makeEffect: (
 export const makeOption: (
   input: MakeIn,
   options?: $Schema.MakeOptions,
-) => Option.Option<Ident> = SchemaParser.makeOption(Schema);
+) => Option.Option<Ident> = Overflow.makeOption(Schema);
 
 /**
  * Parses one identifier with typed reasons and a UTF-16 error offset, preserving its spelling.
@@ -214,7 +182,7 @@ export const arbitrary: () => Arbitrary.Arbitrary<Sample> =
 /**
  * Decodes exactly one identifier from source text.
  *
- * A symbol can be bare or backticked. A base URL requires backticks. Any other text, including surrounding whitespace or a `::` separator, fails with a {@link SchemaIssue.Issue} in the returned `Result`.
+ * A word that follows Unicode XID rules can be bare or between backticks, and so can an operator: `.`, `[]`, or a run of the ASCII characters `! # $ % & * + - / < = > ? @ \ ^ | ~` and of Unicode symbols in the general categories Sm and So. Every other name requires backticks. Any other text, including surrounding whitespace or a bare `::` separator, fails with a {@link SchemaIssue.Issue} in the returned `Result`.
  *
  * @example <caption>Decode an operator and print it back.</caption>
  * ```ts
@@ -223,7 +191,7 @@ export const arbitrary: () => Arbitrary.Arbitrary<Sample> =
  * import { Result } from "effect";
  *
  * const plus = Result.getOrThrow(JExpr.Ident.decodeResult("+"));
- * assert.deepEqual(plus, { _tag: "Symbol", value: "+" });
+ * assert.deepEqual(plus, { value: "+" });
  * assert.equal(JExpr.Ident.compile(plus), "`+`");
  * assert.ok(Result.isFailure(JExpr.Ident.decodeResult("user.name")));
  * ```
@@ -241,7 +209,7 @@ export const decodeResult: (
 /**
  * Writes an identifier as source text.
  *
- * Quotes symbols and base URLs in backticks, so the bare `+` decodes and compiles to <code>\`+\`</code>, while lexical values keep their spelling.
+ * Writes every name between backticks, so the bare `foo` decodes and compiles to <code>\`foo\`</code>. HashQL reads both spellings as one name.
  *
  * Nothing validates the value first.
  *

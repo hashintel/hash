@@ -1,0 +1,39 @@
+---
+source: libs/@local/hashql/eval/src/postgres/filter/tests.rs
+expression: report.to_string()
+---
+===================================== MIR ======================================
+
+fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
+    let %2: String
+    let %3: String
+    let %4: Boolean
+
+    bb0(): {
+        %2 = %1.metadata.provenance.edition.archived_by_id
+        %3 = input LOAD value
+        %4 = %2 == %3
+
+        return %4
+    }
+}
+==================== Island (entry: bb0, target: postgres) =====================
+
+(
+    ROW(
+        COALESCE(
+            (
+                (
+                    TO_JSONB(
+                        "entity_editions_0_0_1"."provenance" -> 'archivedById'
+                    )
+                    = TO_JSONB(($1::jsonb))
+                )::bool
+            ),
+            FALSE
+        ),
+        NULL,
+        NULL,
+        NULL
+    )::continuation
+)

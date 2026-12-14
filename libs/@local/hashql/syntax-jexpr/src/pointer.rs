@@ -6,7 +6,7 @@ use core::{
 };
 use std::sync::OnceLock;
 
-use rowan::{GreenNode, GreenToken};
+use hashql_syntax_core::{GreenTree, cst::GreenToken};
 use text_size::{TextRange, TextSize};
 
 use crate::{
@@ -178,12 +178,12 @@ impl fmt::Display for JsonPointer {
 
 /// Resolves byte ranges in a J-Expr document to RFC 6901 JSON Pointers.
 pub struct JsonPointers {
-    tree: GreenNode,
+    tree: GreenTree,
     index: OnceLock<PointerIndex<Global>>,
 }
 
 impl JsonPointers {
-    pub(crate) const fn from_green(tree: GreenNode) -> Self {
+    pub(crate) const fn from_tree(tree: GreenTree) -> Self {
         Self {
             tree,
             index: OnceLock::new(),
@@ -195,10 +195,7 @@ impl JsonPointers {
     pub fn resolve(&self, range: TextRange) -> Option<JsonPointer> {
         let index = self.index.get_or_init(|| {
             PointerIndex::build_in(
-                cst::SyntaxNodeData {
-                    data: &self.tree,
-                    offset: TextSize::new(0),
-                },
+                cst::SyntaxNodeData::new(self.tree.green(), TextSize::new(0)),
                 Global,
             )
         });

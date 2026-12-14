@@ -49,24 +49,64 @@ impl<'heap> StandardLibraryModule<'heap> for SpecialForm {
     ) -> ModuleDef<'heap, S> {
         let mut def = ModuleDef::new_in(context.alloc.clone());
 
-        Self::make(context, &mut def, sym::path::r#if, [sym::r#if]);
-        Self::make(context, &mut def, sym::path::r#as, [sym::r#as]);
-        Self::make(context, &mut def, sym::path::r#let, [sym::r#let]);
-        Self::make(context, &mut def, sym::path::r#type, [sym::r#type]);
-        Self::make(context, &mut def, sym::path::newtype, [sym::newtype]);
-        Self::make(context, &mut def, sym::path::r#use, [sym::r#use]);
-        Self::make(context, &mut def, sym::path::r#fn, [sym::r#fn]);
-        Self::make(context, &mut def, sym::path::input, [sym::input]);
         Self::make(
             context,
             &mut def,
-            sym::path::access,
+            sym::path::kernel::special_form::r#if,
+            [sym::r#if],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::r#as,
+            [sym::r#as],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::r#let,
+            [sym::r#let],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::r#type,
+            [sym::r#type],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::newtype,
+            [sym::newtype],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::r#use,
+            [sym::r#use],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::r#fn,
+            [sym::r#fn],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::input,
+            [sym::input],
+        );
+        Self::make(
+            context,
+            &mut def,
+            sym::path::kernel::special_form::access,
             [sym::access, sym::symbol::dot],
         );
         Self::make(
             context,
             &mut def,
-            sym::path::index,
+            sym::path::kernel::special_form::index,
             [sym::index, sym::symbol::brackets],
         );
 

@@ -57,11 +57,11 @@ describe("compile", () => {
     expect(
       emit(new AST.Tuple([one, one], new TAST.Tuple([integer, integer]))),
     ).toBe(
-      '{"#tuple":[{"#literal":1},{"#literal":1}],"#type":"(Integer, Integer)"}',
+      '{"#tuple":[{"#literal":1},{"#literal":1}],"#type":"(`Integer`, `Integer`)"}',
     );
     expect(
       emit(new AST.Struct([[ident, one]], new TAST.Struct([[ident, integer]]))),
-    ).toBe('{"#struct":{"x":{"#literal":1}},"#type":"(x: Integer)"}');
+    ).toBe('{"#struct":{"`x`":{"#literal":1}},"#type":"(`x`: `Integer`)"}');
     expect(
       emit(
         new AST.Let(
@@ -70,7 +70,9 @@ describe("compile", () => {
           integer,
         ),
       ),
-    ).toBe('["::kernel::special_form::let","x","Integer",{"#literal":1},"x"]');
+    ).toBe(
+      '["::kernel::special_form::let","`x`","`Integer`",{"#literal":1},"`x`"]',
+    );
   });
 
   test("closure", () => {
@@ -108,7 +110,7 @@ describe("compile", () => {
         ),
       ),
     ).toBe(
-      '["::kernel::special_form::fn",{"#struct":{"T":"Integer","U":"_"}},{"#struct":{"x":"T","y":"_"}},"U","x"]',
+      '["::kernel::special_form::fn",{"#struct":{"`T`":"`Integer`","`U`":"_"}},{"#struct":{"`x`":"`T`","`y`":"_"}},"`U`","`x`"]',
     );
     expect(
       emit(
@@ -118,7 +120,7 @@ describe("compile", () => {
         ),
       ),
     ).toBe(
-      '["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{}},"_","x"]',
+      '["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{}},"_","`x`"]',
     );
   });
 
@@ -160,11 +162,11 @@ describe("compile", () => {
     }
 
     const open = [
-      '["::kernel::special_form::use","::core::math","*",',
-      '["::kernel::special_form::newtype","x","Integer",',
-      '["::kernel::special_form::type","x","Integer",',
-      '["::kernel::special_form::let","x","y",',
-      '["::kernel::special_form::let","x",',
+      '["::kernel::special_form::use","::`core`::`math`","*",',
+      '["::kernel::special_form::newtype","`x`","`Integer`",',
+      '["::kernel::special_form::type","`x`","`Integer`",',
+      '["::kernel::special_form::let","`x`","y",',
+      '["::kernel::special_form::let","`x`",',
       '["::kernel::special_form::if",{"#literal":true},',
     ].join("");
     const close = ',{"#literal":0}],"y"]]]]]';
