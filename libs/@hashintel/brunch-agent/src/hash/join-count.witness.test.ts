@@ -15,6 +15,11 @@
  * `(none)` when it reaches no end). The checker is calibrated on a hand-pinned
  * observation of the `partlyDeadPair` world by corrupting one fact at a time.
  *
+ * Generated histories (the last suite) page small symbolic worlds through
+ * `runHashEntityJoinCount` with a fixed seed, check the same laws plus the top
+ * `maxGroups` cutoff (`cutoff`, `rank`, `omitted`, `groupLabel`), and count
+ * the cases they reach; fast-check shrinks a failure and prints a replay path.
+ *
  * Limits: rows are those already delivered to the join. The fake graph pages
  * prefiltered rows, so it says nothing about how HASH matches selectors,
  * anchors endpoints or authorizes webs. Group slicing, refusal, incomplete
@@ -22,6 +27,7 @@
  */
 import { isDeepStrictEqual } from "node:util";
 
+import { fc } from "@fast-check/vitest";
 import { describe, expect, test } from "vitest";
 
 import {
@@ -32,7 +38,10 @@ import {
   runHashEntityJoinCount,
 } from "./join-count";
 
-import type { HashEntityCountInput } from "./graph-reads";
+import type {
+  HashEntityCountInput,
+  HashEntityCountJoinResult,
+} from "./graph-reads";
 
 type Edition = { readonly base: string; readonly draft?: string };
 /** A node edition, and whether the counted selector matches it. */
@@ -609,5 +618,423 @@ describe("the checker against corrupted counts", () => {
     expect(lawsWithS7({ entityId: "w~s7~d1", label: "S7 d1" })).toEqual([
       "edition",
     ]);
+  });
+});
+
+/** A paged count that answered, as `runHashEntityJoinCount` returns it. */
+type CountedAnswer = Extract<HashEntityCountJoinResult, { outcome: "counted" }>;
+
+/** How many rows each successive page of a read gives, cycling. */
+type Partitions = Readonly<Record<"Source" | "A" | "B" | "ids", number[]>>;
+
+/**
+ * Like `graphOf`, but each read pages by its own partition, and every page it
+ * serves is recorded by read (`Source`, `A`, `B`, or `ids` for a lookup by id).
+ */
+const partitionedGraph = (
+  world: World,
+  order: Order,
+  partitions: Partitions,
+  pages: string[],
+): HashJoinGraph<{ readonly at: number; readonly page: number }> => {
+  const keyOf = (selector: HashJoinSelector) =>
+    "entityIds" in selector
+      ? "ids"
+      : selector.entityTypes?.[0] === "A" || selector.entityTypes?.[0] === "B"
+        ? selector.entityTypes[0]
+        : "Source";
+  return {
+    size: (selector) => Promise.resolve(rowsFor(selector, order, world).length),
+    page: (selector, _limit, cursor = { at: 0, page: 0 }) => {
+      const key = keyOf(selector);
+      const rows = rowsFor(selector, order, world);
+      const sizes = partitions[key];
+      const end = cursor.at + (sizes[cursor.page % sizes.length] ?? 1);
+      pages.push(key);
+      return Promise.resolve({
+        entities: rows.slice(cursor.at, end),
+        ...(end < rows.length
+          ? { cursor: { at: end, page: cursor.page + 1 } }
+          : {}),
+      });
+    },
+  };
+};
+
+/** A generated history: a world, how it is delivered, and one count over it. */
+type History = {
+  readonly world: World;
+  readonly order: Order;
+  readonly query: Query;
+  readonly maxGroups: number;
+  readonly maxExamples: number;
+  readonly partitions: Partitions;
+};
+
+/**
+ * The witness's key for a group citing `entityId`: the base id of the stored
+ * edition it names, or the id itself for an entity with no stored row.
+ */
+const groupKey = (rowById: ReadonlyMap<string, NodeRow>, entityId: string) => {
+  const cited = rowById.get(entityId);
+  return cited === undefined ? entityId : idOf({ base: cited.base });
+};
+
+/**
+ * The laws a paged answer breaks against the witness when only the top
+ * `maxGroups` entity groups are listed. Ranking is judged pairwise, never by
+ * re-sorting: every retained group outranks every omitted one (a larger count,
+ * or an equal count and a lesser base id). `omitted` tallies the omitted
+ * groups and their membership mass (a source counts once under each group),
+ * not distinct sources. `groupLabel`: a group cites an edition of its own
+ * base with that edition's label, and is `unread` only when its base has no
+ * row at all.
+ */
+const brokenTopGroupLaws = (
+  answer: CountedAnswer,
+  expected: Expected,
+  { world, maxGroups }: Pick<History, "world" | "maxGroups">,
+) => {
+  if (expected.groups === undefined) {
+    return answer.groups === undefined && answer.otherGroups === undefined
+      ? []
+      : [{ law: "membership", expected: undefined, actual: answer.groups }];
+  }
+  const rowById = new Map(world.nodes.map((row) => [idOf(row), row]));
+  const listed = (answer.groups ?? []).flatMap((group) =>
+    group.kind === "none"
+      ? []
+      : [{ key: groupKey(rowById, group.entity.entityId), group }],
+  );
+  const expectedCount = (key: string) => expected.groups?.[key];
+  const entityGroups = Object.entries(expected.groups).filter(
+    ([key]) => key !== none,
+  );
+  const listedKeys = new Set(listed.map(({ key }) => key));
+  const omitted = entityGroups.filter(([key]) => !listedKeys.has(key));
+  const outranks = (kept: string, dropped: readonly [string, number]) => {
+    const keptCount = expectedCount(kept) ?? 0;
+    return (
+      keptCount > dropped[1] ||
+      (keptCount === dropped[1] && kept.localeCompare(dropped[0]) < 0)
+    );
+  };
+  const hasRows = (key: string) =>
+    world.nodes.some((row) => idOf({ base: row.base }) === key);
+  const facts = {
+    none: [
+      expected.groups[none],
+      answer.groups?.find(({ kind }) => kind === "none")?.count,
+    ],
+    membership: [
+      Object.fromEntries(listed.map(({ key }) => [key, expectedCount(key)])),
+      Object.fromEntries(listed.map(({ key, group }) => [key, group.count])),
+    ],
+    cutoff: [Math.min(maxGroups, entityGroups.length), listed.length],
+    rank: [
+      [],
+      listed.flatMap(({ key }) =>
+        omitted
+          .filter((dropped) => !outranks(key, dropped))
+          .map(
+            ([droppedKey, count]) =>
+              `${key} (${expectedCount(key)}) kept over ${droppedKey} (${count})`,
+          ),
+      ),
+    ],
+    omitted: [
+      omitted.length === 0
+        ? undefined
+        : {
+            groups: omitted.length,
+            count: omitted.reduce((sum, [, count]) => sum + count, 0),
+          },
+      answer.otherGroups,
+    ],
+    groupLabel: [
+      listed.map(({ key, group }) => ({
+        key,
+        kind: hasRows(key) ? "entity" : "unread",
+        label:
+          group.kind === "entity"
+            ? rowById.get(group.entity.entityId)?.label
+            : undefined,
+      })),
+      listed.map(({ key, group }) => ({
+        key,
+        kind: group.kind,
+        label: group.kind === "entity" ? group.entity.label : undefined,
+      })),
+    ],
+  } satisfies Record<string, readonly [unknown, unknown]>;
+  return Object.entries(facts).flatMap(([law, [want, got]]) =>
+    isDeepStrictEqual(want, got) ? [] : [{ law, expected: want, actual: got }],
+  );
+};
+
+/**
+ * Every law a history's paged count breaks against the witness, and the
+ * pages it was served. `maxExamples` keeps the first qualifying sources.
+ */
+const checkHistory = async (history: History) => {
+  const { world, order, query, maxGroups, maxExamples, partitions } = history;
+  const pages: string[] = [];
+  const answer = await runHashEntityJoinCount(
+    { ...toInput(query), maxGroups, maxExamples },
+    "default",
+    partitionedGraph(world, order, partitions, pages),
+    new AbortController().signal,
+  );
+  const expected = witness(query, order, world);
+  if (answer.outcome !== "counted") {
+    return {
+      expected,
+      pages,
+      broken: [{ law: "outcome", expected: "counted", actual: answer }],
+    };
+  }
+  const { groups: _groups, ...ungrouped } = expected;
+  return {
+    expected,
+    answer,
+    pages,
+    broken: [
+      ...brokenLaws(
+        {
+          ofType: answer.ofType,
+          count: answer.count,
+          examples: answer.examples,
+        },
+        { ...ungrouped, examples: expected.examples.slice(0, maxExamples) },
+        world,
+      ),
+      ...brokenTopGroupLaws(answer, expected, history),
+    ],
+  };
+};
+
+const nodeBases = ["n0", "n1", "n2", "n3"] as const;
+type Draft = "d1" | "d2" | undefined;
+type PerEdition<Value> = Readonly<Record<"live" | "d1" | "d2", Value>>;
+
+/** Some editions of a base, live first when present: maybe none, unread. */
+const editionsArbitrary = (minLength: number) =>
+  fc.subarray<Draft>([undefined, "d1", "d2"], { minLength });
+
+/** One value for each edition a base might have. */
+const perEdition = <Value>(
+  value: fc.Arbitrary<Value>,
+): fc.Arbitrary<PerEdition<Value>> =>
+  fc.record({ live: value, d1: value, d2: value });
+
+const pathArbitrary = fc
+  .array(fc.constantFrom("A>", "A<", "B>", "B<"), {
+    minLength: 1,
+    maxLength: 3,
+  })
+  .map((hops) => hops.join(" "));
+
+const queryArbitrary: fc.Arbitrary<Query> = fc
+  .record({
+    where: fc.array(
+      fc
+        .tuple(fc.boolean(), pathArbitrary)
+        .map(([negated, path]) => (negated ? `!${path}` : path)),
+      { maxLength: 2 },
+    ),
+    groupBy: fc.option(pathArbitrary, { nil: undefined }),
+  })
+  .map(({ where, groupBy }) => ({
+    ...(where.length === 0 ? {} : { where }),
+    ...(groupBy === undefined ? {} : { groupBy }),
+  }));
+
+/** A node's editions, and which of them the counted read matches. */
+const nodeArbitrary = fc.record({
+  counted: perEdition(fc.boolean()),
+  drafts: editionsArbitrary(0),
+});
+
+/**
+ * Small symbolic histories: four nodes (base order shuffled) whose editions
+ * each may or may not match the counted read, `u` reached but never stored,
+ * and up to seven links whose editions may each join different ends.
+ */
+const historyArbitrary: fc.Arbitrary<History> = fc.record({
+  world: fc
+    .record({
+      nodeOrder: fc.shuffledSubarray([...nodeBases], {
+        minLength: nodeBases.length,
+      }),
+      nodes: fc.record({
+        n0: nodeArbitrary,
+        n1: nodeArbitrary,
+        n2: nodeArbitrary,
+        n3: nodeArbitrary,
+      }),
+      links: fc.array(
+        fc.record({
+          linkType: fc.constantFrom("A" as const, "B" as const),
+          ends: perEdition(
+            fc.record({
+              from: fc.constantFrom(...nodeBases),
+              to: fc.constantFrom(...nodeBases, "u"),
+            }),
+          ),
+          drafts: editionsArbitrary(1),
+        }),
+        { maxLength: 7 },
+      ),
+    })
+    .map(({ nodeOrder, nodes: nodeEditions, links: linkEditions }): World => ({
+      nodes: nodeOrder.flatMap((base) =>
+        nodeEditions[base].drafts.map((draft) =>
+          nodeRow(base, draft, nodeEditions[base].counted[draft ?? "live"]),
+        ),
+      ),
+      links: linkEditions.flatMap(({ linkType, ends, drafts }, index) =>
+        drafts.map((draft) => {
+          const { from, to } = ends[draft ?? "live"];
+          return link(`l${index}`, linkType, from, to, draft);
+        }),
+      ),
+    })),
+  order: fc.constantFrom(...orders),
+  query: queryArbitrary,
+  maxGroups: fc.integer({ min: 1, max: 3 }),
+  maxExamples: fc.integer({ min: 0, max: 3 }),
+  partitions: fc.record({
+    Source: fc.array(fc.integer({ min: 1, max: 3 }), {
+      minLength: 1,
+      maxLength: 3,
+    }),
+    A: fc.array(fc.integer({ min: 1, max: 3 }), { minLength: 1, maxLength: 3 }),
+    B: fc.array(fc.integer({ min: 1, max: 3 }), { minLength: 1, maxLength: 3 }),
+    ids: fc.array(fc.integer({ min: 1, max: 3 }), {
+      minLength: 1,
+      maxLength: 3,
+    }),
+  }),
+});
+
+/** The cases a history reached, judged on its world, witness and answer. */
+const reachedCases = (
+  { world, order, query }: History,
+  { expected, answer, pages }: Awaited<ReturnType<typeof checkHistory>>,
+) => {
+  const followed = new Set(
+    [...(query.where ?? []), query.groupBy ?? ""].flatMap((path) =>
+      [...path.matchAll(/[AB]/gu)].map(([type]) => type),
+    ),
+  );
+  const followedLinks = world.links.filter(({ linkType }) =>
+    followed.has(linkType),
+  );
+  const links = representatives(deliver(followedLinks, order));
+  const rowById = new Map(world.nodes.map((row) => [idOf(row), row]));
+  const listed = (answer?.groups ?? []).flatMap((group) =>
+    group.kind === "none" ? [] : [groupKey(rowById, group.entity.entityId)],
+  );
+  const listedCounts = (answer?.groups ?? []).flatMap((group) =>
+    group.kind === "none" ? [] : [group.count],
+  );
+  const [firstHop] = query.groupBy?.split(" ") ?? [];
+  const groups = Object.entries(expected.groups ?? {});
+  return {
+    "split source edition": (answer?.examples ?? []).some(({ entityId }) => {
+      const cited = rowById.get(entityId);
+      return (
+        cited?.draft !== undefined &&
+        world.nodes.filter((row) => row.base === cited.base && row.counted)
+          .length > 1
+      );
+    }),
+    "split link edition": followedLinks.some((one) =>
+      followedLinks.some(
+        (two) =>
+          two.base === one.base && (two.from !== one.from || two.to !== one.to),
+      ),
+    ),
+    "parallel links": links.some((one, index) =>
+      links
+        .slice(index + 1)
+        .some(
+          (two) =>
+            two.linkType === one.linkType &&
+            two.from === one.from &&
+            two.to === one.to,
+        ),
+    ),
+    "dead path":
+      firstHop !== undefined &&
+      (witness(
+        { where: [...(query.where ?? []), firstHop], groupBy: query.groupBy },
+        order,
+        world,
+      ).groups?.[none] ?? 0) > 0,
+    "source under several groups":
+      groups.reduce((sum, [, count]) => sum + count, 0) > expected.count,
+    "cutoff tie":
+      answer?.otherGroups !== undefined &&
+      groups.some(
+        ([key, count]) =>
+          key !== none &&
+          !listed.includes(key) &&
+          count === Math.min(...listedCounts),
+      ),
+    "omitted mass above omitted groups":
+      (answer?.otherGroups?.count ?? 0) > (answer?.otherGroups?.groups ?? 0),
+    "paged label lookup": pages.filter((key) => key === "ids").length > 1,
+  };
+};
+
+/**
+ * A cutoff tie that random worlds rarely build. n1 counts as its draft d1, and
+ * its link l3's draft d1 moves l3 to n0. Grouped by `A>`: n3 2 (n0, n1 by l4),
+ * u 2 (n0, n1), n0 1 (n1). With one group listed, n3 stays over u (equal
+ * count, lesser id), and the two omitted groups carry three memberships from
+ * two sources. Labels are looked up one row a page.
+ */
+const cutoffTieHistory: History = {
+  world: {
+    nodes: [source("n0"), source("n1"), source("n1", "d1"), other("n3")],
+    links: [
+      link("l0", "A", "n0", "n3"),
+      link("l1", "A", "n0", "u"),
+      link("l2", "A", "n1", "u"),
+      link("l3", "A", "n1", "n3"),
+      link("l3", "A", "n1", "n0", "d1"),
+      link("l4", "A", "n1", "n3", "d1"),
+    ],
+  },
+  order: "live first",
+  query: { groupBy: "A>" },
+  maxGroups: 1,
+  maxExamples: 2,
+  partitions: { Source: [1], A: [2, 1], B: [1], ids: [1] },
+};
+
+/**
+ * Fixed, so every run checks the same histories; a failure prints its
+ * shrunk history with this seed and a `path` that replays it directly.
+ */
+const generatedRuns = { seed: 2323, numRuns: 1000 };
+
+describe("the paged count against the witness on generated histories", () => {
+  test("breaks no law, and reaches every case", async () => {
+    const reached = new Map<string, number>();
+    await fc.assert(
+      fc.asyncProperty(historyArbitrary, async (history) => {
+        const checked = await checkHistory(history);
+        expect(checked.broken).toEqual([]);
+        for (const [name, hit] of Object.entries(
+          reachedCases(history, checked),
+        )) {
+          reached.set(name, (reached.get(name) ?? 0) + Number(hit));
+        }
+      }),
+      { ...generatedRuns, examples: [[cutoffTieHistory]] },
+    );
+    expect([...reached].filter(([, hits]) => hits === 0)).toEqual([]);
   });
 });

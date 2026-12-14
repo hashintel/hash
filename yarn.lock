@@ -6881,6 +6881,7 @@ __metadata:
   dependencies:
     "@ai-sdk/react": "npm:3.0.289"
     "@ark-ui/react": "npm:5.40.0"
+    "@fast-check/vitest": "catalog:"
     "@flue/sdk": "npm:2.3.0"
     "@hashintel/ds-components": "workspace:*"
     "@hashintel/ds-helpers": "workspace:*"
