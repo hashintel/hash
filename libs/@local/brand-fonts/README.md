@@ -1,6 +1,6 @@
 # `@local/brand-fonts`
 
-HASH's brand typefaces, HASH Sans and HASH Mono, for the apps and Storybooks in this repository.
+HASH's brand typefaces, `HASH Sans` and `HASH Mono`, for the apps and Storybooks in this repository.
 
 ## Licensing
 

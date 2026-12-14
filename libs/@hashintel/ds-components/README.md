@@ -94,7 +94,7 @@ To use your own font, load it and set the variable on `:root`, or on any ancesto
 
 The value goes at the front of the token's font stack, and the system fonts follow it for any glyph your font lacks. To have another font cover those glyphs, load it and list it second in the value: `"My Sans", "My Fallback"`.
 
-This repository's Storybooks set the variables to HASH's brand typefaces, which live in `libs/@local/brand-fonts`. Their license forbids redistributing them, so nothing under `src` or `docs` may import them: see that package's README.
+This repository's Storybooks set the variables to HASH's brand typefaces, which live in `libs/@local/brand-fonts`. Those font files are proprietary (see that package's `LICENSE.md`) and must stay out of the published package, so nothing under `src` or `docs` may import them. `build:pack` runs `check-package-fonts.mjs` from that package, which fails if a brand font is among the files about to be published.
 
 ## Published Component Docs (MDX)
 

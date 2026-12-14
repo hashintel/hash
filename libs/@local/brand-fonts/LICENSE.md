@@ -24,7 +24,7 @@ HASH uses the fonts under a custom license from KH Type, which extends the terms
 
 HASH employees and contractors should see our [typography guidelines](https://hash.design/foundations/type) for more information. **Nothing in this repository grants any external third-party a right to copy, modify or distribute these font files.** Usage rights are provided only in the context of the HASH application itself.
 
-If you a third-party looking to use KH Teka or KH Teka Mono in your own work, obtain a license from [KH Type] directly.
+If you are a third-party looking to use KH Teka or KH Teka Mono in your own work, obtain a license from [KH Type] directly.
 
 ## Everything else
 
