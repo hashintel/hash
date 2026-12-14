@@ -66,7 +66,8 @@ export const satellitesWithAttraction: {
       {
         id: ATTRACTION_EQUATION_ID,
         colorId: SATELLITE_COLOR_ID,
-        name: "Mutual Attraction",
+        name: "MutualAttraction",
+        title: "Mutual Attraction",
         arity: 2,
         code: attractionDynamicsCode,
       },
@@ -75,8 +76,8 @@ export const satellitesWithAttraction: {
       ...base.parameters,
       {
         id: ATTRACTION_CONSTANT_ID,
-        name: "Attraction Constant",
-        variableName: "attraction_constant",
+        name: "attraction_constant",
+        title: "Attraction Constant",
         type: "real",
         defaultValue: "20000.0",
       },

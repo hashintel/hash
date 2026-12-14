@@ -5,6 +5,7 @@ import {
   maxCategoryNameLength,
   minCategories,
 } from "./category.js";
+import { checkSendEmailStep } from "./email-address.js";
 import { checkEnrichPersonStep } from "./enrich-person.js";
 import { checkQueryInput } from "./entity-query.js";
 import {
@@ -65,6 +66,7 @@ export type AiFlowActionDefinitionId =
   | "queryEntities"
   | "readEntity"
   | "researchEntities"
+  | "sendEmail"
   | "takeFirst"
   | "updateEntity"
   | "webSearch"
@@ -1398,6 +1400,63 @@ const aiFlowActionDefinitionsAsConst = {
       },
     ],
     check: checkClassifyStep,
+  },
+  sendEmail: {
+    actionDefinitionId: "sendEmail",
+    activitySettings: {
+      ...defaultActivitySettings,
+      heartbeatTimeoutSeconds: 10,
+      handlesCancellation: true,
+    },
+    name: "Send Email",
+    description:
+      "Send one plain-text email to one address. A retry never sends an email that may already have been sent: the step fails instead. Resetting the run to before the step runs it, and sends its email, again.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "to",
+        description: "The recipient's email address: one address.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "subject",
+        description: "The email's subject line, on one line.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "body",
+        description:
+          "The email's body, in plain text with line breaks: HTML and Markdown are sent as written, not formatted.",
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "replyTo",
+        description:
+          "The address replies go to. If omitted, replies go to the configured sender.",
+        required: false,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "messageId",
+        description: "The ID the email provider gave the email.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkSendEmailStep,
   },
   takeFirst: {
     actionDefinitionId: "takeFirst",

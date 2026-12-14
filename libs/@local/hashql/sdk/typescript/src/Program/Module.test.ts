@@ -106,7 +106,7 @@ describe("module_exports", () => {
     expect(Object.getPrototypeOf(exports.types)).toBeNull();
     expect(
       TypeSyntax.compile(Result.getOrThrow(exports.types[name].syntax)),
-    ).toBe("::exports::__proto__");
+    ).toBe("::`exports`::`__proto__`");
   });
 
   test("nonenumerable_exports", () => {
@@ -173,7 +173,7 @@ describe("module_exports", () => {
   test("qualified_call", () => {
     expect.hasAssertions();
     expect(compile(prelude.remainder(dividend, divisor))).toBe(
-      '["::core::math::rem",{"#literal":7},{"#literal":3}]',
+      '["::`core`::`math`::`rem`",{"#literal":7},{"#literal":3}]',
     );
   });
 
@@ -196,7 +196,7 @@ describe("module_exports", () => {
           TypeExpression.toType(aliases.types.Sequence(aliases.types.Whole)),
         ),
       ),
-    ).toBe("::kernel::type::List<::kernel::type::Integer>");
+    ).toBe("::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>");
   });
 
   test("type_and_constructor", () => {
@@ -208,9 +208,9 @@ describe("module_exports", () => {
       TypeSyntax.compile(
         Result.getOrThrow(TypeExpression.toType(uuid.types.Uuid)),
       ),
-    ).toBe("::core::uuid::Uuid");
+    ).toBe("::`core`::`uuid`::`Uuid`");
     expect(compile(uuid.values.Uuid(text))).toBe(
-      '["::core::uuid::Uuid",{"#literal":"6b118660-f68e-4f4f-a3ec-e79639ca16fd"}]',
+      '["::`core`::`uuid`::`Uuid`",{"#literal":"6b118660-f68e-4f4f-a3ec-e79639ca16fd"}]',
     );
   });
 
@@ -220,10 +220,10 @@ describe("module_exports", () => {
     expect(
       TypeSyntax.compile(Result.getOrThrow(TypeExpression.toType(nested))),
     ).toBe(
-      "::kernel::type::List<::kernel::type::List<::kernel::type::Integer>>",
+      "::`kernel`::`type`::`List`<::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>>",
     );
     expect(compile(Expression.input("values", nested))).toBe(
-      '["::kernel::special_form::input","values","::kernel::type::List<::kernel::type::List<::kernel::type::Integer>>"]',
+      '["::kernel::special_form::input","`values`","::`kernel`::`type`::`List`<::`kernel`::`type`::`List`<::`kernel`::`type`::`Integer`>>"]',
     );
   });
 
@@ -235,7 +235,7 @@ describe("module_exports", () => {
       }),
     );
     expect(compile(operators.values["%"](dividend, divisor))).toBe(
-      '["::core::math::`%`",{"#literal":7},{"#literal":3}]',
+      '["::`core`::`math`::`%`",{"#literal":7},{"#literal":3}]',
     );
   });
 });
@@ -258,17 +258,17 @@ describe("module_relocation", () => {
     );
     expect(
       compile(local.modules.arithmetic.values.rem(dividend, divisor)),
-    ).toBe('["local::arithmetic::rem",{"#literal":7},{"#literal":3}]');
+    ).toBe('["`local`::`arithmetic`::`rem`",{"#literal":7},{"#literal":3}]');
     expect(
       TypeSyntax.compile(
         Result.getOrThrow(local.types.Sequence(prelude.Integer).syntax),
       ),
-    ).toBe("local::Sequence<::kernel::type::Integer>");
+    ).toBe("`local`::`Sequence`<::`kernel`::`type`::`Integer`>");
     expect(
       TypeSyntax.compile(Result.getOrThrow(local.types.Integer.syntax)),
-    ).toBe("local::Integer");
+    ).toBe("`local`::`Integer`");
     expect(compile(local.values.Uuid("id"))).toBe(
-      '["local::Uuid",{"#literal":"id"}]',
+      '["`local`::`Uuid`",{"#literal":"id"}]',
     );
   });
 
@@ -291,9 +291,9 @@ describe("module_relocation", () => {
     );
     expect(
       compile(second.modules.arithmetic.values.rem(dividend, divisor)),
-    ).toBe('["second::arithmetic::rem",{"#literal":7},{"#literal":3}]');
+    ).toBe('["`second`::`arithmetic`::`rem`",{"#literal":7},{"#literal":3}]');
     expect(compile(math.values.rem(dividend, divisor))).toBe(
-      '["::core::math::rem",{"#literal":7},{"#literal":3}]',
+      '["::`core`::`math`::`rem`",{"#literal":7},{"#literal":3}]',
     );
   });
 
@@ -361,9 +361,9 @@ describe("module_construction", () => {
     );
     const { __proto__: prototypeExport } = unusual.values;
     expect(Object.hasOwn(unusual.values, "__proto__")).toBe(true);
-    expect(compile(prototypeExport)).toBe('"::example::__proto__"');
+    expect(compile(prototypeExport)).toBe('"::`example`::`__proto__`"');
     expect(compile(unusual.values.constructor)).toBe(
-      '"::example::constructor"',
+      '"::`example`::`constructor`"',
     );
   });
 
@@ -532,10 +532,10 @@ describe("module_protocols", () => {
       TypeExpression.reference<Type.PrimitiveInteger>(path("::Integer")),
     );
     expect(viewed.pipe((module) => JExpr.Path.compile(module.path))).toBe(
-      "::child",
+      "::`child`",
     );
     expect(joined.pipe((module) => JExpr.Path.compile(module.path))).toBe(
-      "::child",
+      "::`child`",
     );
     equivalent(viewed, child);
     equivalent(joined, child);
@@ -553,11 +553,11 @@ describe("module_protocols", () => {
     );
     const relocated = Result.getOrThrow(Module.relocate(parent, path("local")));
     expect(relocated.pipe((module) => JExpr.Path.compile(module.path))).toBe(
-      "local",
+      "`local`",
     );
     expect(
       relocated.modules.child.pipe((module) => JExpr.Path.compile(module.path)),
-    ).toBe("local::child");
+    ).toBe("`local`::`child`");
     expect(
       [
         relocated.modules.child,

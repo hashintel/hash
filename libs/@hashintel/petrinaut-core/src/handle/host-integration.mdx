@@ -123,6 +123,16 @@ proper.
   handle converts its document the same way before `doc()` returns it.
   Mutations, commands and assistant tools convert the ids they receive, so a
   document that keeps older ids misses those lookups.
+- **Names follow the rule of their kind and are unique in their namespace.**
+  `normalizeSDCPN` and `createJsonDocHandle` settle the names of the document
+  they are given with `normalizeEntityNames`: a name that is any other text
+  is written in the case of its kind, a name another entity of the namespace
+  has takes a number, the name the entity came with becomes its `title`, and
+  the code that read it is rewritten. No id changes, and a document whose
+  names stand is returned as it is. `migrateSDCPN` does what `normalizeSDCPN`
+  does and also returns the entities that took another name. A custom handle
+  settles its document the same way before `doc()` returns it. Where it does
+  not, the editor lists each name under **Names** in Diagnostics.
 - **`subscribe` returns an unsubscribe function** and tolerates it being
   called after disposal.
 
@@ -186,11 +196,22 @@ for a plain place. `endpoint` is the explicit form and is required for
 component ports: `{ kind: "place", placeId }` or
 `{ kind: "componentPort", componentInstanceId, portPlaceId }`.
 
-`normalizeSDCPN()` fills defaults and converts ids, and checks nothing else: an arc naming a missing
+`normalizeSDCPN()` fills defaults, converts ids and settles names, and checks nothing else: an arc naming a missing
 place, a duplicate id, or a non-finite weight passes through and fails later,
 inside the simulation engine. The file-import path
 (`parseSDCPNFile`) validates; the handle path does not. See
 [Contract gaps](doc:core.handle/contract-gaps#validation-and-versioning).
+
+A file can leave the ids out. `serializeSDCPN` writes a document whose names
+all stand without an `id`, each reference holding a name under the key a file
+uses for one: `place`, `type`, `equation`, `instance`, `port`, `parameter`,
+and a component as its bare name. `parseSDCPNFile` reads that form, the form
+with ids, and a file that mixes them (`named-references.ts`). An object read
+without an `id` takes `toPetrinautId` of its net, its kind and its name, so
+the same file gives the same ids on every read, and a file written and read
+back holds the same net under other ids. A host that keeps something beside
+a document by entity id passes the document itself to the handle, which
+keeps its ids, and uses a file only to exchange a net.
 
 The reverse mapping is host-specific. It receives converted ids: store them
 as the host's keys, as below, or translate them back through a lookup from
@@ -461,8 +482,8 @@ const logistics: Library = {
       parameters: [
         {
           id: "rate",
-          name: "Rate",
-          variableName: "rate",
+          name: "rate",
+          title: "Rate",
           type: "real",
           defaultValue: "1",
         },
@@ -623,7 +644,7 @@ refused. Of the others, these go through:
 | `addComponentInstance`                                                   | `component` names one of a library on offer, and so does an `implementation` it names. |
 | `updateComponentInstance`                                                | A `component` or an `implementation` it names is one of a library on offer.            |
 | `updateComponentInstancePosition`, `removeComponentInstance`             | Always.                                                                                |
-| `addFusion`, `updateFusion`, `removeFusion`                              | Always.                                                                                |
+| `addFusion`, `removeFusion`                                              | Always.                                                                                |
 | `addFusionMember`, `removeFusionMember`, `replaceFusionMember`           | Always.                                                                                |
 | `deleteItemsByIds`                                                       | Every item is a component instance or a fusion.                                        |
 | `commitNodePositions`, `updatePlacePosition`, `updateTransitionPosition` | Always.                                                                                |
