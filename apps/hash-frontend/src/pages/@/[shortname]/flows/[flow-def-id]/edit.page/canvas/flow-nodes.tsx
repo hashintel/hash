@@ -1,4 +1,4 @@
-import { Handle, Position } from "@xyflow/react";
+import { Handle, MiniMap, Position } from "@xyflow/react";
 
 import { Button, Icon, Tooltip } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
@@ -26,6 +26,7 @@ import type {
   ActionStepNode,
   CardPath,
   CardRun,
+  FlowNode,
   ForEachStepNode,
   StartNode as StartNodeType,
   TriggerNode as TriggerNodeType,
@@ -34,6 +35,30 @@ import type { IconName } from "@hashintel/ds-components";
 import type { FlowDefinitionDiagnosticWithStepId } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 import type { NodeProps } from "@xyflow/react";
 import type { ReactNode } from "react";
+
+const getMiniMapColor = ({ data }: FlowNode) => {
+  if (!("step" in data)) {
+    return "var(--colors-neutral-s80)";
+  }
+
+  /* Keep the steps inside an expanded For each distinct from their box. */
+  const shade = "collapsed" in data && !data.collapsed ? "s35" : "s90";
+  return `var(--colors-${getStepDisplay(data.step).tone}-${shade})`;
+};
+
+export const FlowMiniMap = ({ coveredRight }: { coveredRight: number }) => (
+  <MiniMap<FlowNode>
+    position="top-right"
+    pannable
+    zoomable
+    nodeColor={getMiniMapColor}
+    nodeStrokeColor={(node) =>
+      node.selected ? "var(--colors-neutral-s125)" : "none"
+    }
+    nodeStrokeWidth={10}
+    style={{ marginRight: coveredRight + 15 }}
+  />
+);
 
 const ports = css({
   "& .react-flow__handle": {
