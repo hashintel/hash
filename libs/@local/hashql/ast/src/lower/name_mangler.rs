@@ -8,20 +8,18 @@
 //! The name mangler traverses the AST and:
 //!
 //! 1. Maintains separate namespaces for value-level and type-level identifiers
-//! 2. Generates unique mangled names by appending `:n` suffixes to symbols
+//! 2. Generates unique mangled names by appending `'n` suffixes to symbols
 //! 3. Tracks scoping information to properly manage name visibility
 //! 4. Preserves the relationship between original and mangled names
 //!
 //! # Name Mangling Strategy
 //!
-//! Mangled symbols in HashQL follow the pattern `<symbol>:<count>`, where:
+//! Mangled symbols in HashQL follow the pattern `<symbol>'<count>`, where:
 //!   - `<symbol>` is the original identifier
-//!   - `:<count>` is a unique numeric suffix
+//!   - `'<count>` is a unique numeric suffix
 //!
-//! This approach exploits the fact that a colon followed by a number is invalid in:
-//!   - Lexical identifiers (which follow Rust's identifier rules)
-//!   - Symbols (which explicitly exclude colons)
-//!   - `BaseUrl`s (which must end with a slash, not a colon)
+//! User-written identifiers cannot contain `'`, reserving `'` exclusively for compiler-internal
+//! identifiers and name mangling so mangled names never collide with user identifiers.
 //!
 //! # Scope Management
 //!
@@ -143,9 +141,9 @@ struct MangledSignature<'heap> {
 /// After mangling:
 ///
 /// ```text
-/// let x:0 = 1 in
-/// let x:1 = 2 in
-///     x:1 + x:1;
+/// let x'0 = 1 in
+/// let x'1 = 2 in
+///     x'1 + x'1;
 /// ```
 pub struct NameMangler<'heap> {
     heap: &'heap Heap,
@@ -169,15 +167,14 @@ impl<'heap> NameMangler<'heap> {
 
     /// Mangles a symbol by appending a unique suffix.
     ///
-    /// The mangling pattern is `<symbol>:<count>` where count is a unique number
-    /// for each original symbol. This exploits the fact that `:` followed by a number
-    /// is invalid in regular identifiers, symbols, and `BaseUrl`s, ensuring the mangled
-    /// name will not conflict with any valid user-defined identifier.
+    /// The mangling pattern is `<symbol>'<count>`, where `count` is a unique counter for each
+    /// original symbol. User-written identifiers cannot contain `'`, preventing collisions with
+    /// user-defined names.
     fn mangle(&mut self, symbol: &mut Symbol<'heap>) -> Symbol<'heap> {
         let count = self.counter.entry(*symbol).or_insert(0);
 
         let mut mangled = symbol.as_str().to_owned();
-        mangled.push(':');
+        mangled.push('\'');
 
         // Unwrapping here is fine, because the formatter for numbers is infallible and the
         // underlying write implementation is infallible as well.

@@ -31,7 +31,10 @@ pub mod types {
                 uuid: std_lib::core::uuid::types::uuid(ty),
             });
 
-        ty.opaque(sym::path::ActorGroupEntityUuid, uuid)
+        ty.opaque(
+            sym::path::graph::types::principal::actor_group::ActorGroupEntityUuid,
+            uuid,
+        )
     }
 }
 

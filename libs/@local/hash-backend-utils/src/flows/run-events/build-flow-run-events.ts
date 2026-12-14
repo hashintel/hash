@@ -131,16 +131,11 @@ export const buildFlowRunEvents = (
   const scheduledEventIdsByActivityId = new Map<string, string>();
   const reportedForEachStepIds = new Set<string>();
   const skippedStepIds = new Set<string>();
-  /**
-   * Each input request from its first signal, with whether a `decision` request has taken an answer, and the outputs
-   * the answer gives, or the run has stopped waiting for one.
-   */
   const inputRequestsById = new Map<
     string,
     {
       request: ExternalInputRequestSignal;
       stepRun: FlowRunEventStepRun;
-      decided: boolean;
       decisionOutputs?: StepOutput[];
       closed: boolean;
     }
@@ -727,7 +722,6 @@ export const buildFlowRunEvents = (
             inputRequestsById.set(request.requestId, {
               request,
               stepRun,
-              decided: false,
               closed: false,
             });
 
@@ -742,20 +736,14 @@ export const buildFlowRunEvents = (
             );
             const requested = inputRequestsById.get(response.requestId);
 
-            /*
-             * A decision keeps the first answer it accepts and ignores every other, and any once the run has stopped
-             * waiting, as the workflow does (see `setInputRequestHandlers`), so the run shows only the answer its step
-             * got.
-             */
-            let decisionOutputs: StepOutput[] | undefined;
-
+            /* Match the workflow: only the first accepted answer to an open decision counts. */
             if (
               requested?.request.type === "decision" ||
               response.type === "decision"
             ) {
               if (
                 requested?.request.type !== "decision" ||
-                requested.decided ||
+                requested.decisionOutputs ||
                 requested.closed
               ) {
                 break;
@@ -767,9 +755,10 @@ export const buildFlowRunEvents = (
                 break;
               }
 
-              requested.decided = true;
-              decisionOutputs = getDecisionOutputs(requested.request, accepted);
-              requested.decisionOutputs = decisionOutputs;
+              requested.decisionOutputs = getDecisionOutputs(
+                requested.request,
+                accepted,
+              );
             }
 
             const requestStepRun = requested?.stepRun;
@@ -783,13 +772,13 @@ export const buildFlowRunEvents = (
 
             const awaitingStep = stepsAwaitingDecisions.get(response.requestId);
 
-            if (decisionOutputs && awaitingStep) {
+            if (requested?.decisionOutputs && awaitingStep) {
               stepsAwaitingDecisions.delete(response.requestId);
               addEvent({
                 kind: "attemptSucceeded",
                 stepRun: awaitingStep.stepRun,
                 attempt: awaitingStep.attempt,
-                outputs: decisionOutputs,
+                outputs: requested.decisionOutputs,
               });
             }
             break;

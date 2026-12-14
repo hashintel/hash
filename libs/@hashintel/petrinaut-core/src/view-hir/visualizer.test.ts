@@ -82,7 +82,7 @@ describe("the view HIR", () => {
         name: "Grid",
         iconSlug: "circle",
         displayColor: "#000000",
-        elements: [{ elementId: "columns", name: "columns", type: "real" }],
+        elements: [{ id: "columns", name: "columns", type: "real" }],
       }),
       gridContext,
     );

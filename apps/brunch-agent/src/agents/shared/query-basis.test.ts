@@ -603,7 +603,7 @@ test("query_basis reads the calls and reflections recorded before a component wa
   });
 });
 
-test("query_basis finds a fusion by its name or its ID, and never mistakes it for an arc", () => {
+test("query_basis finds a fusion by the place that leads it or by its ID, and never mistakes it for an arc", () => {
   const readWithFusions = {
     ...read,
     output: {
@@ -613,8 +613,8 @@ test("query_basis finds a fusion by its name or its ID, and never mistakes it fo
         definition: {
           ...definition,
           fusions: [
-            { id: "belt", name: "Belt", members: [] },
-            { id: "spare", name: "Spare", members: [] },
+            { id: "belt", members: [{ kind: "place", placeId: "queue" }] },
+            { id: "spare", members: [] },
           ],
         },
       },
@@ -628,7 +628,7 @@ test("query_basis finds a fusion by its name or its ID, and never mistakes it fo
   const find = (query: { kind: "fusion"; name?: string; id?: string }) =>
     queryBasis({ snapshot: history, browser, query });
 
-  expect(find({ kind: "fusion", name: "Belt" })).toMatchObject({
+  expect(find({ kind: "fusion", name: "Queue" })).toMatchObject({
     disposition: "basis-absent",
     target: { id: "belt" },
   });

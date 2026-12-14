@@ -6,7 +6,7 @@ fn {closure#6}(%0: (), %1: Boolean) -> Boolean {
     }
 }
 
-thunk f1:0() -> (Boolean) -> Boolean {
+thunk f1'0() -> (Boolean) -> Boolean {
     let %0: (Boolean) -> Boolean
     let %1: ()
 
@@ -23,14 +23,14 @@ fn {closure#8}(%0: (), %1: Boolean) -> Boolean {
     let %3: Boolean
 
     bb0(): {
-        %2 = apply (f1:0 as FnPtr)
+        %2 = apply (f1'0 as FnPtr)
         %3 = apply %2.0 %2.1 %1
 
         return %3
     }
 }
 
-thunk f2:0() -> (Boolean) -> Boolean {
+thunk f2'0() -> (Boolean) -> Boolean {
     let %0: (Boolean) -> Boolean
     let %1: ()
 
@@ -47,7 +47,7 @@ thunk f2:0() -> (Boolean) -> Boolean {
     let %1: Boolean
 
     bb0(): {
-        %0 = apply (f2:0 as FnPtr)
+        %0 = apply (f2'0 as FnPtr)
         %1 = apply %0.0 %0.1 true
 
         return %1
@@ -61,7 +61,7 @@ fn {closure#6}(%0: (), %1: Boolean) -> Boolean {
     }
 }
 
-thunk f1:0() -> (Boolean) -> Boolean {
+thunk f1'0() -> (Boolean) -> Boolean {
     let %0: (Boolean) -> Boolean
     let %1: ()
 
@@ -93,7 +93,7 @@ fn {closure#8}(%0: (), %1: Boolean) -> Boolean {
     }
 }
 
-thunk f2:0() -> (Boolean) -> Boolean {
+thunk f2'0() -> (Boolean) -> Boolean {
     let %0: (Boolean) -> Boolean
     let %1: ()
 

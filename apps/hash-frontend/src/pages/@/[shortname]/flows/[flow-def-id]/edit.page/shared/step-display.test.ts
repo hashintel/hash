@@ -40,7 +40,7 @@ describe("getListedActionGroups", () => {
           .flatMap(({ actions }) => actions)
           .filter(isUpcomingAction),
       ),
-    ).toEqual(["Send email"]);
+    ).toEqual([]);
   });
 
   it("offers only the review data as values, but keeps If's values on both paths", () => {

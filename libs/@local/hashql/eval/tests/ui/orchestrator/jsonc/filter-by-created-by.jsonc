@@ -7,7 +7,7 @@
     ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
       ["==",
         "vertex.metadata.provenance.created_by_id",
-        ["input", "creator_uuid", "::graph::types::knowledge::entity::CreatedById"]
+        ["input", "creator_uuid", "::graph::types::principal::actor::ActorEntityUuid"]
       ]
     ]
   ]
