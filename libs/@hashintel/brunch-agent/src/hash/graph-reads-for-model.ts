@@ -250,7 +250,12 @@ export const hashEntityReadForModel = (
     entities.flatMap(({ entityTypeIds }) => entityTypeIds),
   )) {
     const title = titleOf(id);
-    typesByTitle.set(title, [...(typesByTitle.get(title) ?? []), id]);
+    const ids = typesByTitle.get(title);
+    if (ids) {
+      ids.push(id);
+    } else {
+      typesByTitle.set(title, [id]);
+    }
   }
   const headingOf = (id: string) => {
     const title = titleOf(id);
