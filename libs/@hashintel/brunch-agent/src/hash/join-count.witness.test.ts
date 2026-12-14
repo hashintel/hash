@@ -378,18 +378,14 @@ const brokenLaws = (
 };
 
 /** The row-level join's answer. */
-const joined = (
-  query: Query,
-  order: Order,
-  world: World = joinWorld,
-): Observation => {
+const joined = (query: Query, order: Order): Observation => {
   const result = hashEntityJoinCount(
     toInput(query),
-    rowsFor({ entityTypes: ["Source"] }, order, world),
+    rowsFor({ entityTypes: ["Source"] }, order),
     new Map(
       (["A", "B"] as const).map((type) => [
         type,
-        rowsFor({ entityTypes: [type] }, order, world),
+        rowsFor({ entityTypes: [type] }, order),
       ]),
     ),
   );
@@ -549,13 +545,12 @@ describe("the paged count against the independent walk", () => {
         examples: ["w~s2", "w~s3", "w~s4", "w~s6", "w~s7~d2"],
         groups: { "w~t": 3, "w~m1": 2, [none]: 2 },
       });
-      expect(
-        brokenLaws(
-          await counted(query, pageSize, joinWorld),
-          expected,
-          joinWorld,
-        ),
-      ).toEqual([]);
+      const observed = await counted(query, pageSize, joinWorld);
+      expect(brokenLaws(observed, expected, joinWorld)).toEqual([]);
+      // An example cites its id and label only: no `external` mark, nothing else.
+      expect(observed.examples).toEqual(
+        observed.examples.map(({ entityId, label }) => ({ entityId, label })),
+      );
     },
   );
 });
@@ -585,6 +580,10 @@ describe("the checker against corrupted counts", () => {
       "none",
     ]);
     expect(lawsWith({ "w~m1": 1 }), "s4's dead frontier").toEqual(["none"]);
+    const lawsOf = (corrupted: Observation) =>
+      brokenLaws(corrupted, expected).map(({ law }) => law);
+    expect(lawsOf({ ...observed, count: 3 })).toEqual(["count"]);
+    expect(lawsOf({ ...observed, ofType: 3 })).toEqual(["ofType"]);
   });
 
   test("s7's example is its draft d2, with d2's label", async () => {
