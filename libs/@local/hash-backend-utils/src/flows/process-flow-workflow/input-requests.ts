@@ -137,21 +137,17 @@ export const setInputRequestHandlers = ({
         return;
       }
 
-      /* A decision keeps the first answer it accepts, and ignores every other. */
+      /* A request keeps the first answer it takes, as its events show, and a decision takes only one it accepts. */
       if (
-        inputRequestRecord.request.type === "decision" &&
-        (inputRequestRecord.response ||
+        inputRequestRecord.response ||
+        (inputRequestRecord.request.type === "decision" &&
           !getAcceptedDecision(inputRequestRecord.request, response))
       ) {
         return;
       }
 
-      const firstResponse = !inputRequestRecord.response;
       inputRequestRecord.response = response;
-
-      if (firstResponse) {
-        saveOpenInputRequests();
-      }
+      saveOpenInputRequests();
     },
   );
 
