@@ -78,6 +78,7 @@ export const styles = sva({
       color: "var(--banner-text-color)",
     },
     description: {
+      textStyle: "sm",
       color: "var(--banner-text-color)",
     },
     actions: {
