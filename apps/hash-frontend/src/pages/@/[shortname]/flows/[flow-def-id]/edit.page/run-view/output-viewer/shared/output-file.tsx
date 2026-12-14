@@ -39,7 +39,7 @@ const stage = css({
   justifyContent: "center",
   alignItems: "flex-start",
   p: "6",
-  bg: "neutral.s20",
+  bg: "neutral.s15",
 });
 const preview = css({ position: "relative", width: "full" });
 /* The previews' search, which nothing here opens. */

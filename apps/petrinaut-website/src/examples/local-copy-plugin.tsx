@@ -12,7 +12,7 @@ import { saveNetInStorage } from "../main/app/local-storage-demo/use-local-stora
 import { navigationStateToSharedSearch } from "./navigation-search";
 
 const copyFailedStyle = css({
-  color: "red.s100",
+  color: "red.s50",
   textStyle: "xs",
   whiteSpace: "nowrap",
 });

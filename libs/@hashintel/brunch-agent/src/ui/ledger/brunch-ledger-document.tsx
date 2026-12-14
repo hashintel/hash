@@ -49,15 +49,15 @@ const recordStyle = css({
   // content, the word is in Chrome's accessibility tree but not in the DOM
   // text that selections and comment quotes take.
   "&[data-ledger-change]": {
-    backgroundColor: "green.s10",
+    backgroundColor: "green.s20",
     boxDecorationBreak: "clone",
   },
   "&[data-ledger-change]::before": {
     marginRight: "1",
     paddingX: "1",
     borderRadius: "sm",
-    backgroundColor: "green.s20",
-    color: "green.s110",
+    backgroundColor: "green.s30",
+    color: "green.s30.fg",
     fontSize: "xxs",
     fontStyle: "normal",
     fontWeight: "semibold",
@@ -68,8 +68,8 @@ const recordStyle = css({
   "&[data-ledger-change=added]::before": { content: '"New"' },
   "&[data-ledger-change=updated]::before": { content: '"Updated"' },
   "&[data-traced]": {
-    backgroundColor: "blue.s40",
-    boxShadow: "[0 0 0 2px {colors.blue.s70}]",
+    backgroundColor: "blue.s20",
+    boxShadow: "[0 0 0 2px {colors.blue.s30}]",
     boxDecorationBreak: "clone",
     paddingX: "0.5",
     fontWeight: "medium",
@@ -77,20 +77,20 @@ const recordStyle = css({
   "&[data-commented]": {
     textDecorationLine: "underline",
     textDecorationStyle: "dashed",
-    textDecorationColor: "yellow.s90",
+    textDecorationColor: "yellow.s30",
     textUnderlineOffset: "[3px]",
   },
 });
 
-const qualifierStyle = css({ color: "neutral.s90" });
+const qualifierStyle = css({ color: "neutral.s60" });
 
-const reflectionStyle = css({ color: "neutral.s100", fontStyle: "italic" });
+const reflectionStyle = css({ color: "neutral.s70", fontStyle: "italic" });
 
 const notInVersionStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
   borderWidth: "thin",
-  borderColor: "neutral.s40",
+  borderColor: "neutral.s30",
   borderRadius: "sm",
   paddingX: "1",
   whiteSpace: "nowrap",
@@ -100,8 +100,8 @@ const openMarkStyle = css({
   marginLeft: "1",
   paddingX: "1.5",
   borderRadius: "full",
-  backgroundColor: "yellow.s40",
-  color: "neutral.s120",
+  backgroundColor: "yellow.s20",
+  color: "yellow.s20.fg",
   fontSize: "xxs",
   fontWeight: "medium",
   lineHeight: "[1.5]",
@@ -116,10 +116,10 @@ const noteStyle = css({
   paddingX: "2",
   paddingY: "1.5",
   borderLeftWidth: "[2px]",
-  borderColor: "yellow.s60",
-  backgroundColor: "yellow.s10",
+  borderColor: "yellow.s20",
+  backgroundColor: "white",
   borderRadius: "sm",
-  "& blockquote": { color: "neutral.s90", fontStyle: "italic" },
+  "& blockquote": { color: "neutral.s60", fontStyle: "italic" },
 });
 
 /** The user's comments on the Ledger, as the document shows them. */

@@ -23,7 +23,7 @@ const contentStyle = css({
   overflow: "hidden",
   display: "flex",
   flexDirection: "column",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   borderRadius: "lg",
   boxShadow:
     "[0px 6px 12px -4px rgba(0, 0, 0, 0.12), 0px 2px 4px -1px rgba(0, 0, 0, 0.04), 0px 0px 0px 1px rgba(0, 0, 0, 0.06)]",
@@ -49,17 +49,17 @@ const actionButtonStyle = css({
   border: "[0]",
   borderRadius: "md",
   backgroundColor: "[transparent]",
-  color: "neutral.s110",
+  color: "neutral.s80",
   cursor: "pointer",
   textStyle: "xs",
   fontWeight: "medium",
   whiteSpace: "nowrap",
   _hover: {
-    backgroundColor: "neutral.s20",
-    color: "neutral.s125",
+    backgroundColor: "neutral.s15",
+    color: "black",
   },
   _disabled: {
-    color: "neutral.s70",
+    color: "neutral.s40",
     cursor: "not-allowed",
     _hover: {
       backgroundColor: "[transparent]",
@@ -82,7 +82,7 @@ const itemStyle = css({
   minHeight: "[34px]",
   padding: "[5px 44px 5px 6px]",
   borderRadius: "md",
-  color: "neutral.s115",
+  color: "neutral.s80",
   cursor: "pointer",
   outline: "none",
   _highlighted: {
@@ -93,7 +93,7 @@ const itemStyle = css({
     },
   },
   _selected: {
-    color: "neutral.s125",
+    color: "black",
   },
   _focusWithin: {
     "& .timelineLegendOnlyAction": {
@@ -110,14 +110,14 @@ const itemStyle = css({
 });
 
 const hiddenItemStyle = css({
-  color: "neutral.s85",
+  color: "neutral.s50",
 });
 
 const itemIndicatorStyle = css({
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  color: "blue.s100",
+  color: "blue.s50",
   "&[hidden]": {
     display: "none",
   },
@@ -145,14 +145,14 @@ const itemActionStyle = css({
   border: "[0]",
   borderRadius: "sm",
   backgroundColor: "[transparent]",
-  color: "neutral.s100",
+  color: "neutral.s70",
   cursor: "pointer",
   textStyle: "xs",
   fontWeight: "medium",
   whiteSpace: "nowrap",
   _hover: {
-    backgroundColor: "neutral.s20",
-    color: "neutral.s125",
+    backgroundColor: "neutral.s15",
+    color: "black",
   },
 });
 
@@ -161,14 +161,14 @@ const onlyActionStyle = css({
   right: "1.5",
   top: "[50%]",
   transform: "[translateY(-50%)]",
-  color: "blue.s90",
+  color: "blue.s50",
   opacity: 0,
   pointerEvents: "none",
 });
 
 const emptyStyle = css({
   padding: "2",
-  color: "neutral.s85",
+  color: "neutral.s50",
   textStyle: "xs",
 });
 
@@ -176,7 +176,7 @@ const truncationNoteStyle = css({
   padding: "[6px 8px]",
   borderTopWidth: "thin",
   borderColor: "neutral.bd.subtle",
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
 });
 

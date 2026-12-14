@@ -33,7 +33,7 @@ import {
 } from "./diagnostics/styles";
 
 const emptyMessageStyle = css({
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontStyle: "italic",
 });
 
@@ -44,12 +44,12 @@ const itemGroupStyle = css({
 const subTypeStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s105",
+  color: "neutral.s70",
   marginBottom: "[2px]",
 });
 
 const positionStyle = css({
-  color: "neutral.s100",
+  color: "neutral.s70",
   marginLeft: "[8px]",
 });
 

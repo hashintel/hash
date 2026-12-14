@@ -24,7 +24,7 @@ import {
 
 const migrationNoteStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   margin: "[0]",
 });
 

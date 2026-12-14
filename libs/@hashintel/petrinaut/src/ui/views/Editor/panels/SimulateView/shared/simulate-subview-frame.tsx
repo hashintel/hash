@@ -10,7 +10,7 @@ const mainContainerStyle = css({
   flex: "1",
   minWidth: "[0]",
   height: "full",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const headerStyle = css({
@@ -22,13 +22,13 @@ const headerStyle = css({
   paddingY: "[12px]",
   borderBottomWidth: "[1px]",
   borderBottomStyle: "solid",
-  borderBottomColor: "neutral.s40",
+  borderBottomColor: "neutral.s30",
 });
 
 const headerTitleStyle = css({
   textStyle: "base",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const contentStyle = css({
@@ -37,7 +37,7 @@ const contentStyle = css({
   flexDirection: "column",
   minHeight: "[0]",
   overflowY: "auto",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 type SimulateSubviewFrameProps = {

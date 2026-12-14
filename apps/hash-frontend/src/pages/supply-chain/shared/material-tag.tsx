@@ -29,8 +29,8 @@ const card = css({
   display: "inline-flex",
   alignItems: "center",
   gap: "2",
-  bg: "neutral.s120",
-  color: "neutral.s00",
+  bg: "neutral.s90",
+  color: "white",
   borderRadius: "md",
   boxShadow: "lg",
   px: "2",
@@ -49,12 +49,12 @@ const copyButton = css({
   h: "4",
   w: "4",
   borderRadius: "sm",
-  color: "neutral.s40",
+  color: "neutral.s30",
   cursor: "pointer",
   transition: "colors",
-  _hover: { color: "neutral.s00" },
+  _hover: { color: "white" },
 });
-const copiedIcon = css({ color: "neutral.s00" });
+const copiedIcon = css({ color: "white" });
 
 type Side = "top" | "bottom" | "right";
 

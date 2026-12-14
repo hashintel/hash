@@ -1,32 +1,251 @@
 /**
- * Palette contrast category:
- * - "normal": dark colors at step 9 (blue, red, green, etc.) — white fg on solid
- * - "bright": light/vivid colors at step 9 (yellow, orange, etc.) — dark fg on solid
- * - "neutral": gray-scale palettes — solid uses black/white instead of step 9
+ * Palette category:
+ * - "normal": accent palettes, whose vivid color is `s50`
+ * - "bright": accent palettes whose vivid color is a light step, `s30` (yellow)
+ * - "neutral": the gray scale, which runs `s05`–`s90` and has no `fg` tokens
  */
 export type PaletteKind = "normal" | "bright" | "neutral";
 
+type Step = { value: string };
+
+const transparent: Step = { value: "transparent" };
+
 /**
- * Returns the foreground color to use on a "solid" background (bg.solid / bgSolid.solid).
- * Uses explicit _light/_dark values because solid backgrounds (s90 for colored,
- * s125 for neutral) don't fully invert at the crossover zone.
- *
- * - normal: s90 is dark/vivid in both modes → light text in both
- * - bright: s90 is vivid/light in light mode (dark text), vivid in dark mode (light text)
- * - neutral: solid is s125 which fully inverts → s00 auto-flips correctly
+ * The neutral scale has five steps lighter than `s40`, so each background tier
+ * gets its own rest step and moves one or two steps toward the ink on hover and
+ * press.
  */
-function fgOnSolid(
-  kind: PaletteKind,
-  ps: (step: string) => { value: string },
-): { value: string } | { value: { _light: string; _dark: string } } {
-  switch (kind) {
-    case "bright":
-      return { value: { _dark: ps("s00").value, _light: ps("s125").value } };
-    case "normal":
-    case "neutral":
-      return ps("s00");
-  }
-}
+const createNeutralSet = (ps: (step: string) => Step) => {
+  const solid = {
+    DEFAULT: ps("s90"),
+    hover: ps("s80"),
+    active: ps("s80"),
+    disabled: ps("s40"),
+  };
+
+  return {
+    bg: {
+      min: {
+        DEFAULT: transparent,
+        hover: ps("a05"),
+        active: ps("a10"),
+        disabled: transparent,
+      },
+      surface: {
+        DEFAULT: ps("a10"),
+        hover: ps("a15"),
+        active: ps("a20"),
+        disabled: ps("a05"),
+      },
+      subtle: {
+        DEFAULT: ps("a30"),
+        hover: ps("a40"),
+        active: ps("a50"),
+        disabled: ps("a15"),
+      },
+      shaded: {
+        DEFAULT: ps("a40"),
+        hover: ps("a50"),
+        active: ps("a60"),
+        disabled: ps("a30"),
+      },
+      solid,
+    },
+    bgSolid: {
+      min: {
+        DEFAULT: { value: "{colors.white}" },
+        hover: ps("s05"),
+        active: ps("s10"),
+        disabled: { value: "{colors.white}" },
+      },
+      surface: {
+        DEFAULT: ps("s10"),
+        hover: ps("s15"),
+        active: ps("s20"),
+        disabled: ps("s05"),
+      },
+      subtle: {
+        DEFAULT: ps("s30"),
+        hover: ps("s40"),
+        active: ps("s50"),
+        disabled: ps("s15"),
+      },
+      shaded: {
+        DEFAULT: ps("s40"),
+        hover: ps("s50"),
+        active: ps("s60"),
+        disabled: ps("s30"),
+      },
+      solid,
+    },
+    fg: {
+      max: { value: "{colors.black}" },
+      onSolid: { value: "{colors.white}" },
+      heading: ps("s90"),
+      body: {
+        DEFAULT: ps("s80"),
+        hover: ps("s90"),
+        disabled: ps("s60"),
+      },
+      muted: {
+        DEFAULT: ps("s70"),
+        hover: ps("s80"),
+        disabled: ps("s50"),
+      },
+      subtle: {
+        DEFAULT: ps("s60"),
+        hover: ps("s70"),
+        disabled: ps("s40"),
+      },
+      link: {
+        DEFAULT: ps("s80"),
+        hover: ps("s90"),
+        active: ps("s80"),
+        disabled: ps("s60"),
+      },
+    },
+    bd: {
+      subtle: {
+        DEFAULT: ps("a30"),
+        hover: ps("a40"),
+        active: ps("a40"),
+        disabled: ps("a15"),
+      },
+      solid: {
+        DEFAULT: ps("a40"),
+        hover: ps("a50"),
+        active: ps("a50"),
+        disabled: ps("a30"),
+      },
+      strong: {
+        DEFAULT: ps("a50"),
+        hover: ps("a60"),
+        active: ps("a60"),
+        disabled: ps("a40"),
+      },
+    },
+  };
+};
+
+/**
+ * An accent scale has one light tint, `s20`. The surface tier is unfilled at
+ * rest and takes that tint on hover and press; the subtle tier rests on it.
+ * Borders start a step beyond it so they stay visible on a tinted fill.
+ */
+const createAccentSet = (
+  ps: (step: string) => Step,
+  solidSteps: { rest: string; pressed: string; disabled: string },
+) => {
+  const solid = {
+    DEFAULT: ps(solidSteps.rest),
+    hover: ps(solidSteps.pressed),
+    active: ps(solidSteps.pressed),
+    disabled: ps(solidSteps.disabled),
+  };
+
+  return {
+    bg: {
+      min: {
+        DEFAULT: transparent,
+        hover: ps("a20"),
+        active: ps("a30"),
+        disabled: transparent,
+      },
+      surface: {
+        DEFAULT: transparent,
+        hover: ps("a20"),
+        active: ps("a20"),
+        disabled: transparent,
+      },
+      subtle: {
+        DEFAULT: ps("a20"),
+        hover: ps("a30"),
+        active: ps("a40"),
+        disabled: ps("a20"),
+      },
+      shaded: {
+        DEFAULT: ps("a30"),
+        hover: ps("a40"),
+        active: ps("a40"),
+        disabled: ps("a20"),
+      },
+      solid,
+    },
+    bgSolid: {
+      min: {
+        DEFAULT: { value: "{colors.white}" },
+        hover: ps("s20"),
+        active: ps("s30"),
+        disabled: { value: "{colors.white}" },
+      },
+      surface: {
+        DEFAULT: { value: "{colors.white}" },
+        hover: ps("s20"),
+        active: ps("s20"),
+        disabled: { value: "{colors.white}" },
+      },
+      subtle: {
+        DEFAULT: ps("s20"),
+        hover: ps("s30"),
+        active: ps("s40"),
+        disabled: ps("s20"),
+      },
+      shaded: {
+        DEFAULT: ps("s30"),
+        hover: ps("s40"),
+        active: ps("s40"),
+        disabled: ps("s20"),
+      },
+      solid,
+    },
+    fg: {
+      max: ps("s70"),
+      onSolid: ps(`${solidSteps.rest}.fg`),
+      heading: ps("s70"),
+      body: {
+        DEFAULT: ps("s60"),
+        hover: ps("s70"),
+        disabled: ps("s40"),
+      },
+      muted: {
+        DEFAULT: ps("s50"),
+        hover: ps("s60"),
+        disabled: ps("s30"),
+      },
+      subtle: {
+        DEFAULT: ps("s40"),
+        hover: ps("s50"),
+        disabled: ps("s30"),
+      },
+      link: {
+        DEFAULT: ps("s60"),
+        hover: ps("s70"),
+        active: ps("s60"),
+        disabled: ps("s40"),
+      },
+    },
+    bd: {
+      subtle: {
+        DEFAULT: ps("a30"),
+        hover: ps("a40"),
+        active: ps("a40"),
+        disabled: ps("a20"),
+      },
+      solid: {
+        DEFAULT: ps("a40"),
+        hover: ps("a50"),
+        active: ps("a50"),
+        disabled: ps("a30"),
+      },
+      strong: {
+        DEFAULT: ps("a50"),
+        hover: ps("a60"),
+        active: ps("a60"),
+        disabled: ps("a40"),
+      },
+    },
+  };
+};
 
 /**
  * Creates the bg/fg/bd semantic structure referencing a specific palette.
@@ -46,120 +265,26 @@ export function createSemanticSet(
 ) {
   const ps = (step: string) => ({ value: `{${palette}.${step}}` });
 
-  const solidAccentStep = kind === "neutral" ? "s125" : "s90";
-  const solidAccent = {
-    DEFAULT: ps(solidAccentStep),
-    hover: kind === "neutral" ? ps("s120") : ps("s100"),
-    active: kind === "neutral" ? ps("s120") : ps("s100"),
-    disabled: ps("s60"),
-  };
-
-  return {
-    bg: {
-      min: {
-        DEFAULT: ps("a00"),
-        hover: ps("a05"),
-        active: ps("a10"),
-        disabled: ps("a00"),
-      },
-      surface: {
-        DEFAULT: ps("a10"),
-        hover: ps("a15"),
-        active: ps("a20"),
-        disabled: ps("a05"),
-      },
-      subtle: {
-        DEFAULT: ps("a30"),
-        hover: ps("a40"),
-        active: ps("a50"),
-        disabled: ps("a15"),
-      },
-      shaded: {
-        DEFAULT: ps("a50"),
-        hover: ps("a60"),
-        active: ps("a65"),
-        disabled: ps("a30"),
-      },
-      solid: solidAccent,
-    },
-    bgSolid: {
-      min: {
-        DEFAULT: ps("s00"),
-        hover: ps("s05"),
-        active: ps("s10"),
-        disabled: ps("s00"),
-      },
-      surface: {
-        DEFAULT: ps("s10"),
-        hover: ps("s15"),
-        active: ps("s20"),
-        disabled: ps("s05"),
-      },
-      subtle: {
-        DEFAULT: ps("s30"),
-        hover: ps("s40"),
-        active: ps("s50"),
-        disabled: ps("s15"),
-      },
-      shaded: {
-        DEFAULT: ps("s50"),
-        hover: ps("s60"),
-        active: ps("s65"),
-        disabled: ps("s30"),
-      },
-      solid: solidAccent,
-    },
-    fg: {
-      max: ps("s125"),
-      onSolid: fgOnSolid(kind, ps),
-      heading: ps("s120"),
-      body: {
-        DEFAULT: ps("s115"),
-        hover: ps("s120"),
-        disabled: ps("s90"),
-      },
-      muted: {
-        DEFAULT: ps("s100"),
-        hover: ps("s110"),
-        disabled: ps("s80"),
-      },
-      subtle: {
-        DEFAULT: ps("s90"),
-        hover: ps("s100"),
-        disabled: ps("s70"),
-      },
-      link: {
-        DEFAULT: ps("s110"),
-        hover: ps("s120"),
-        active: ps("s110"),
-        disabled: ps("s90"),
-      },
-    },
-    bd: {
-      subtle: {
-        DEFAULT: ps("a40"),
-        hover: ps("a50"),
-        active: ps("a50"),
-        disabled: ps("a20"),
-      },
-      solid: {
-        DEFAULT: ps("a60"),
-        hover: ps("a70"),
-        active: ps("a70"),
-        disabled: ps("a40"),
-      },
-      strong: {
-        DEFAULT: ps("a80"),
-        hover: ps("a90"),
-        active: ps("a90"),
-        disabled: ps("a60"),
-      },
-    },
-  };
+  switch (kind) {
+    case "neutral":
+      return createNeutralSet(ps);
+    case "bright":
+      return createAccentSet(ps, {
+        rest: "s30",
+        pressed: "s40",
+        disabled: "s20",
+      });
+    case "normal":
+      return createAccentSet(ps, {
+        rest: "s50",
+        pressed: "s60",
+        disabled: "s30",
+      });
+  }
 }
 
 /**
- * Wraps a base palette (s00-s120, a00-a120 scale) with semantic tokens (bg, fg, bd).
+ * Wraps a base palette (solid and alpha scales) with semantic tokens (bg, fg, bd).
  * This allows colorPalette switching to work - each palette has the full structure.
  */
 export function withSemantics<T extends Record<string, unknown>>(

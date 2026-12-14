@@ -104,7 +104,7 @@ export const flashInvalidInput = (input: Element) => {
     return;
   }
   input.animate(
-    [{ backgroundColor: "var(--colors-neutral-s25, #f4f4f4)", offset: 0 }],
+    [{ backgroundColor: "var(--colors-neutral-s20, #f4f4f4)", offset: 0 }],
     { duration: 300, easing: "ease-out" },
   );
 };

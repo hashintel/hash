@@ -109,16 +109,22 @@ import { token, type Token } from "@hashintel/ds-helpers/tokens";
 
 ## Color Token Naming
 
-### Black & White (mode-relative poles)
+### White, Black & Pure Black (mode-relative poles)
 
-Base colors with alpha scales (steps of 5). These invert in dark mode
-(`white` → `#000000`, `black` → `#ffffff`, alpha scales likewise) — `white`
-means "the surface pole", `black` "the ink pole":
+Three single tokens, which invert in dark mode:
 
 ```
-black, black.a00–a125
-white, white.a00–a125
+white       # the surface: pure white, and pure black in dark mode
+black       # the ink: the darkest neutral step, `neutral.s90`
+pureBlack   # true black, and white in dark mode
 ```
+
+Use `black` by default. `pureBlack` strays from the neutral palette, so each
+use of it needs a reason the neutral ink cannot meet.
+
+For a translucent white or ink, mix the token with `transparent`, giving the
+transparency as the percentage:
+`[color-mix(in srgb, {colors.white}, transparent 25%)]`.
 
 Truly static shadows and scrims must use literal rgba values instead of these
 tokens.
@@ -141,7 +147,21 @@ The light-mode solids are the hex values listed in the script. The script derive
 
 Each alpha step renders as the solid step of the same number when laid over the mode's surface, white in light mode and black in dark mode. It is as transparent as that allows, so steps nearer the surface are more transparent. A solid with an sRGB channel at the far end from the surface (0 in light mode, 255 in dark mode) has no transparent equivalent, so its alpha step is opaque.
 
-Each solid step of an accent palette also has an `fg` token for text placed on it, such as `red.s50.fg`. It resolves to `white` or to the palette's `s70`, whichever has the higher WCAG contrast ratio against the step in that mode. Both candidates flip in dark mode, so one is always light and the other dark. `neutral` has no `fg` tokens.
+Each solid step of an accent palette also has an `fg` token for text placed on it, such as `red.s50.fg`. From `s50` up it is `white`. Below that it resolves to `white` or to the palette's `s70`, whichever has the higher WCAG contrast ratio against the step in that mode. Both candidates flip in dark mode, so one is always light and the other dark. `neutral` has no `fg` tokens.
+
+#### Picking steps
+
+The steps the components use for each role:
+
+| Role                              | Accent palette                                        | Neutral                                                                                   |
+| --------------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Tinted fill                       | `s20`, then `s30` on hover                            | `s10`–`s30`                                                                               |
+| Border                            | `s30` on an `s20` fill, one step beyond the fill      | `s30` for dividers, `s40` for field borders, `s50` for their hover                        |
+| Solid fill                        | `s50`, `s60` on hover, `s70` pressed (yellow: `s30`)  | `s90`                                                                                     |
+| Text on a fill of the palette     | the fill step's `fg`                                  | `white` on `s80` and `s90`                                                                |
+| Colored text on a neutral surface | `s60` at body size, `s50` for short or large emphasis | `s90` headings, `s80` body, `s70` secondary, `s60` hints, `s50` placeholders and disabled |
+
+An accent palette has one light tint, `s20`. An element that needs a lighter fill than that, such as a bordered container holding neutral text, takes `white` and carries its tone in the border.
 
 ### Semantic Sets (`bg.*`, `bgSolid.*`, `fg.*`, `bd.*`)
 

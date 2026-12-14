@@ -10,7 +10,7 @@ export const containerStyles = css({
   display: "flex",
   flexDirection: "column",
   minHeight: "0",
-  backgroundColor: "neutral.s25",
+  backgroundColor: "neutral.s20",
   borderRadius: "xl",
   overflow: "hidden",
   boxShadow:
@@ -26,7 +26,7 @@ export const headerTitleStyles = css({
   ...formSizes.variants.sizes.xs,
   paddingY: "[calc(var(--form-padding-y) + var(--form-border-width))]",
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s80",
   textTransform: "uppercase",
   letterSpacing: "smallCaps",
 });

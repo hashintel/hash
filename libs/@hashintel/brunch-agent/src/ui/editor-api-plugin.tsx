@@ -64,7 +64,7 @@ const BrunchPlugin = definePetrinautPlugin({
 
 const connectingStyle = css({
   margin: "auto",
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontSize: "sm",
 });
 
@@ -134,8 +134,8 @@ export const brunchPlugin = BrunchPlugin(useBrunchPlugin);
 const missingPluginStyle = css({
   padding: "2",
   borderRadius: "md",
-  backgroundColor: "red.a10",
-  color: "neutral.s100",
+  backgroundColor: "red.a20",
+  color: "red.s20.fg",
   fontSize: "xs",
   lineHeight: "relaxed",
 });

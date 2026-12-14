@@ -235,7 +235,7 @@
 /* Story canvas: default text color, background, and padding around stories */
 body {
   color: var(--colors-fg-heading);
-  background-color: var(--colors-neutral-s00);
+  background-color: var(--colors-white);
 }
 
 #storybook-root {

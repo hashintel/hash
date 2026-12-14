@@ -31,23 +31,23 @@ const icons = {
 };
 const levelTheme = {
   off: css({
-    "--budget-color": "token(colors.neutral.s100)",
+    "--budget-color": "token(colors.neutral.s70)",
     "--budget-tint": "token(colors.neutral.a10)",
   }),
   quick: css({
-    "--budget-color": "token(colors.orange.s90)",
+    "--budget-color": "token(colors.orange.s50)",
     "--budget-tint": "token(colors.orange.a20)",
   }),
   standard: css({
-    "--budget-color": "token(colors.blue.s90)",
+    "--budget-color": "token(colors.blue.s50)",
     "--budget-tint": "token(colors.blue.a20)",
   }),
   thorough: css({
-    "--budget-color": "token(colors.green.s90)",
+    "--budget-color": "token(colors.green.s50)",
     "--budget-tint": "token(colors.green.a20)",
   }),
   deep: css({
-    "--budget-color": "token(colors.purple.s90)",
+    "--budget-color": "token(colors.purple.s50)",
     "--budget-tint": "token(colors.purple.a20)",
   }),
 };
@@ -101,8 +101,8 @@ export const InterviewBudgetControl = ({
           transition: "[background-color 260ms ease-out, color 260ms ease-out]",
           '&[data-budget-level="off"]': {
             backgroundColor: "[transparent !important]",
-            color: "neutral.s80 !important",
-            boxShadow: "[inset 0 0 0 1px token(colors.neutral.a40)]",
+            color: "neutral.s50 !important",
+            boxShadow: "[inset 0 0 0 1px token(colors.neutral.a30)]",
           },
           _hover: { filter: "[saturate(1.15) brightness(0.97)]" },
           _motionReduce: {
@@ -141,11 +141,11 @@ export const InterviewBudgetControl = ({
               width: "[324px]",
               maxWidth: "[calc(100vw - 24px)]",
               padding: "[14px 16px 12px]",
-              border: "[1px solid token(colors.neutral.a20)]",
+              border: "[1px solid token(colors.neutral.a15)]",
               borderRadius: "[16px]",
-              backgroundColor: "neutral.s00",
+              backgroundColor: "white",
               boxShadow:
-                "[0 0 0 1px token(colors.neutral.a05), 0 2px 6px token(colors.neutral.a10), 0 12px 32px token(colors.neutral.a20)]",
+                "[0 0 0 1px token(colors.neutral.a05), 0 2px 6px token(colors.neutral.a10), 0 12px 32px token(colors.neutral.a15)]",
             })}`}
           >
             <div
@@ -163,7 +163,7 @@ export const InterviewBudgetControl = ({
                   fontWeight: "semibold",
                   letterSpacing: "[0.02em]",
                   textTransform: "uppercase",
-                  color: "neutral.s100",
+                  color: "neutral.s70",
                 })}
               >
                 Interview length
@@ -179,7 +179,7 @@ export const InterviewBudgetControl = ({
                 {config.name}
                 <small
                   className={css({
-                    color: "neutral.s80",
+                    color: "neutral.s50",
                     textStyle: "xs",
                     fontWeight: "medium",
                     marginLeft: "[5px]",
@@ -243,8 +243,11 @@ export const InterviewBudgetControl = ({
                       height: "[3px]",
                       marginLeft: "[-1.5px]",
                       borderRadius: "full",
-                      backgroundColor: "neutral.a40",
-                      "&[data-filled]": { backgroundColor: "white.a80" },
+                      backgroundColor: "neutral.a30",
+                      "&[data-filled]": {
+                        backgroundColor:
+                          "[color-mix(in srgb, {colors.white}, transparent 40%)]",
+                      },
                     })}
                     style={{ left: `${stopPercent(index)}%` }}
                   />
@@ -293,7 +296,7 @@ export const InterviewBudgetControl = ({
                   },
                   "&:focus-visible + span": {
                     boxShadow:
-                      "[0 0 0 3px token(colors.neutral.s00), 0 0 0 5px token(colors.blue.s90)]",
+                      "[0 0 0 3px token(colors.white), 0 0 0 5px token(colors.blue.s50)]",
                   },
                   "&:hover + span, &:active + span": {
                     transform: "[scale(1.06)]",
@@ -324,7 +327,7 @@ export const InterviewBudgetControl = ({
                   color: "white",
                   backgroundColor: "var(--budget-color)",
                   boxShadow:
-                    "[0 0 0 3px token(colors.neutral.s00), 0 2px 6px token(colors.neutral.a40), 0 6px 16px color-mix(in srgb, var(--budget-color) 28%, transparent)]",
+                    "[0 0 0 3px token(colors.white), 0 2px 6px token(colors.neutral.a30), 0 6px 16px color-mix(in srgb, var(--budget-color) 28%, transparent)]",
                   transition:
                     "[left 380ms cubic-bezier(0.34, 1.3, 0.64, 1), transform 160ms ease-out, background-color 260ms ease-out, box-shadow 260ms ease-out]",
                   _motionReduce: { transition: "[none]" },
@@ -364,14 +367,14 @@ export const InterviewBudgetControl = ({
                     cursor: "pointer",
                     fontSize: "xs",
                     fontWeight: "medium",
-                    color: "neutral.s80",
+                    color: "neutral.s50",
                     whiteSpace: "nowrap",
                     borderRadius: "sm",
                     '&[aria-pressed="true"]': {
                       color: "var(--budget-color) !important",
                       fontWeight: "semibold !important",
                     },
-                    _hover: { color: "neutral.s115" },
+                    _hover: { color: "neutral.s80" },
                   })}
                 >
                   {interviewBudgetLevelsConfig[stop].name}
@@ -382,7 +385,7 @@ export const InterviewBudgetControl = ({
               className={css({
                 fontSize: "xs",
                 lineHeight: "[1.45]",
-                color: "neutral.s100",
+                color: "neutral.s70",
                 margin: "[12px 0 0]",
                 minHeight: "[18px]",
               })}
@@ -495,7 +498,7 @@ export const InterviewBudgetPill = ({
               width: "[232px]",
               padding: "[10px 12px]",
               borderRadius: "[10px]",
-              backgroundColor: "neutral.s120",
+              backgroundColor: "neutral.s90",
               color: "neutral.s30",
               textStyle: "sm",
               fontWeight: "medium",
@@ -505,7 +508,7 @@ export const InterviewBudgetPill = ({
               <b
                 className={css({
                   display: "block",
-                  color: "neutral.s00",
+                  color: "white",
                   fontWeight: "semibold",
                 })}
               >
@@ -520,7 +523,7 @@ export const InterviewBudgetPill = ({
               className={css({
                 margin: "[6px 0 0]",
                 paddingTop: "[6px]",
-                borderTop: "[1px solid token(colors.neutral.s100)]",
+                borderTop: "[1px solid token(colors.neutral.s70)]",
               })}
             >
               {note}
@@ -540,11 +543,11 @@ export const InterviewBudgetPill = ({
             lineHeight: "[16px]",
             fontVariantNumeric: "tabular-nums",
             whiteSpace: "nowrap",
-            color: "neutral.s80",
+            color: "neutral.s50",
             borderRadius: "[4px]",
             cursor: "default",
             transition: "[color 300ms ease-out]",
-            "&[data-near-cap]": { color: "orange.s90 !important" },
+            "&[data-near-cap]": { color: "orange.s50 !important" },
             _motionReduce: { transition: "[none]" },
           })}
         >

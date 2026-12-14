@@ -30,7 +30,7 @@ const panelStyle = css({
 const libraryNameStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s85",
+  color: "neutral.s50",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -52,7 +52,7 @@ const rowStyle = cva({
     p: "1",
     borderRadius: "lg",
     textAlign: "left",
-    color: "neutral.s115",
+    color: "neutral.s80",
     cursor: "grab",
     transition: "[background-color 100ms ease-out]",
     _hover: { backgroundColor: "neutral.bg.surface.hover" },
@@ -65,9 +65,9 @@ const rowStyle = cva({
   variants: {
     armed: {
       true: {
-        backgroundColor: "blue.s30",
-        _hover: { backgroundColor: "blue.s40" },
-        _focusVisible: { backgroundColor: "blue.s40" },
+        backgroundColor: "blue.s20",
+        _hover: { backgroundColor: "blue.s30" },
+        _focusVisible: { backgroundColor: "blue.s30" },
       },
     },
   },
@@ -76,7 +76,7 @@ const rowStyle = cva({
 const glyphStyle = css({
   flexShrink: 0,
   display: "flex",
-  color: "neutral.s70",
+  color: "neutral.s40",
 });
 
 const textStyle = css({
@@ -95,7 +95,7 @@ const nameStyle = css({
 
 const descriptionStyle = css({
   textStyle: "xs",
-  color: "neutral.s85",
+  color: "neutral.s50",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -103,7 +103,7 @@ const descriptionStyle = css({
 
 const noteStyle = css({
   textStyle: "xs",
-  color: "neutral.s85",
+  color: "neutral.s50",
 });
 
 /**

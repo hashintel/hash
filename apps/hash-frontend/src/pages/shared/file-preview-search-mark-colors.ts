@@ -4,5 +4,5 @@
  */
 export const searchMarkColors = {
   hit: "#e6f4fe", // blue.bgSolid.subtle
-  currentHit: "#77bdf3", // blue.s75
+  currentHit: "#77bdf3", // blue.s30
 };

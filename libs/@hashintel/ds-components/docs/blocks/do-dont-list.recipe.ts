@@ -34,10 +34,10 @@ export const doDontListRecipe = sva({
   variants: {
     tone: {
       do: {
-        mark: { color: "green.s80" },
+        mark: { color: "green.s30" },
       },
       dont: {
-        mark: { color: "red.s80" },
+        mark: { color: "red.s30" },
       },
     },
   },

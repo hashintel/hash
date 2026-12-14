@@ -32,7 +32,7 @@ const messageStyle = cva({
     fontSize: "sm",
     fontWeight: "medium",
     lineHeight: "[1.5]",
-    color: "neutral.s100",
+    color: "neutral.s70",
     userSelect: "text",
   },
   variants: {
@@ -71,7 +71,7 @@ const userTextStyle = css({
   alignItems: "flex-start",
   gap: "1.5",
   alignSelf: "flex-end",
-  backgroundColor: "neutral.a20",
+  backgroundColor: "neutral.a15",
   borderRadius: "lg",
   padding: "[10px]",
   whiteSpace: "pre-wrap",
@@ -84,7 +84,7 @@ const answerStyle = css({
   backgroundColor: "blue.a20",
   borderRadius: "lg",
   padding: "[10px]",
-  color: "neutral.s100",
+  color: "blue.s20.fg",
   overflowWrap: "anywhere",
   '&[data-streaming="true"]': {
     animation: "[petrinautComposerActionSwap 180ms ease-out]",
@@ -95,7 +95,7 @@ const answerStyle = css({
   "[data-work-status] &": {
     alignSelf: "stretch",
     maxWidth: "full",
-    backgroundColor: "neutral.s00",
+    backgroundColor: "white",
     border: "[1px solid {colors.neutral.a30}]",
   },
 });
@@ -114,7 +114,7 @@ const systemNoteStyle = css({
 
 const systemNoteIconStyle = css({
   flexShrink: 0,
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 const stoppedNoteStyle = css({
@@ -122,7 +122,7 @@ const stoppedNoteStyle = css({
   marginTop: "1.5",
   paddingY: "1",
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const spokenLinePartTypes = new Set([
@@ -402,7 +402,7 @@ const BrunchMessage = memo(
             className={css({
               display: "flex",
               gap: "1",
-              color: "neutral.s80",
+              color: "neutral.s50",
             })}
             data-answer-actions
           >

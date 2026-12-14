@@ -27,7 +27,7 @@ const pageStyle = css({
 const introStyle = css({
   maxWidth: "[560px]",
   textStyle: "sm",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const columnsStyle = css({
@@ -56,7 +56,7 @@ const gridBoxStyle = css({
 const gridTitleStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const gridRowStyle = css({
@@ -70,7 +70,7 @@ const containedPairStyle = css({
   padding: "[8px]",
   borderWidth: "[1px]",
   borderStyle: "dashed",
-  borderColor: "blue.s50",
+  borderColor: "blue.s20",
   borderRadius: "[6px]",
 });
 
@@ -92,7 +92,7 @@ const sparseLabelStyle = css({
   alignItems: "center",
   paddingX: "[8px]",
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const sectionHeaderStyle = css({
@@ -104,15 +104,15 @@ const sectionHeaderStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
   textAlign: "left",
-  color: "neutral.s120",
-  backgroundColor: "neutral.s20",
+  color: "neutral.s90",
+  backgroundColor: "neutral.s15",
   borderWidth: "[1px]",
   borderStyle: "solid",
   borderColor: "neutral.bd.subtle",
   borderRadius: "[4px]",
   cursor: "pointer",
   _focus: {
-    outline: "[2px solid {colors.blue.s50}]",
+    outline: "[2px solid {colors.blue.s20}]",
     outlineOffset: "[1px]",
   },
 });
@@ -126,7 +126,7 @@ const cellStyle = cva({
     height: "[28px]",
     paddingX: "[8px]",
     textStyle: "xs",
-    color: "neutral.s120",
+    color: "neutral.s90",
     backgroundColor: "neutral.s05",
     borderWidth: "[1px]",
     borderStyle: "solid",
@@ -134,7 +134,7 @@ const cellStyle = cva({
     borderRadius: "[4px]",
     cursor: "pointer",
     _focus: {
-      outline: "[2px solid {colors.blue.s50}]",
+      outline: "[2px solid {colors.blue.s20}]",
       outlineOffset: "[1px]",
     },
   },
@@ -143,16 +143,16 @@ const cellStyle = cva({
       plain: {},
       header: {
         fontWeight: "medium",
-        backgroundColor: "neutral.s20",
+        backgroundColor: "neutral.s15",
       },
       gutter: {
         minWidth: "[36px]",
         paddingX: "[0px]",
-        backgroundColor: "neutral.s20",
+        backgroundColor: "neutral.s15",
       },
       strip: {
         gridColumn: "[1 / -1]",
-        backgroundColor: "neutral.s20",
+        backgroundColor: "neutral.s15",
       },
     },
   },

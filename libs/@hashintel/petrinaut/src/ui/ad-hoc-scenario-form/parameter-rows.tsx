@@ -34,8 +34,8 @@ const defaultDisplayStyle = css({
   alignItems: "baseline",
   gap: "1.5",
   // The value sits a step darker than the tag, still lighter than an
-  // override's neutral.s110.
-  color: "neutral.s100",
+  // override's neutral.s80.
+  color: "neutral.s70",
 });
 
 const defaultTagStyle = css({
@@ -43,7 +43,7 @@ const defaultTagStyle = css({
   fontWeight: "medium",
   textTransform: "uppercase",
   letterSpacing: "smallCaps",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const parameterOptimizeCellStyle = css({

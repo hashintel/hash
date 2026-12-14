@@ -42,7 +42,7 @@ const sections = css({
 const heading = css({
   textStyle: "sm",
   fontWeight: "[600]",
-  color: "[#3f3f46]",
+  color: "neutral.s80",
   marginBottom: "[8px]",
 });
 
@@ -55,7 +55,7 @@ const row = css({
 
 const caption = css({
   textStyle: "xs",
-  color: "[#71717a]",
+  color: "neutral.s70",
   marginBottom: "[4px]",
 });
 

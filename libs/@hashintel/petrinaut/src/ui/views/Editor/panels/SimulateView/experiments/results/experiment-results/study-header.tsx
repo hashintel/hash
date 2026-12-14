@@ -17,7 +17,7 @@ const headerStyle = css({
   minWidth: "[0]",
   minHeight: "[24px]",
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontVariantNumeric: "tabular-nums",
 });
 

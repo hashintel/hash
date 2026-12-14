@@ -108,7 +108,7 @@ export const styles = sva({
     track: {
       flex: "1",
       borderRadius: "full",
-      backgroundColor: "neutral.a40",
+      backgroundColor: "neutral.a30",
       overflow: "hidden",
       "&[data-orientation=horizontal]": {
         height: "var(--slider-track-size)",
@@ -117,7 +117,7 @@ export const styles = sva({
         width: "var(--slider-track-size)",
       },
       "&[data-disabled]": {
-        backgroundColor: "neutral.a25",
+        backgroundColor: "neutral.a20",
       },
     },
     range: {
@@ -132,12 +132,12 @@ export const styles = sva({
       width: "[2px]",
       height: "[2px]",
       borderRadius: "full",
-      backgroundColor: "neutral.s90",
+      backgroundColor: "neutral.s60",
       "&[data-filled]": {
         backgroundColor: "white",
       },
       "&[data-disabled]:not([data-filled])": {
-        backgroundColor: "neutral.s60",
+        backgroundColor: "neutral.s40",
       },
     },
     thumb: {
@@ -149,7 +149,7 @@ export const styles = sva({
       font: "inherit",
       cursor: "inherit",
       borderRadius: "full",
-      border: "[1px solid {colors.neutral.s80}]",
+      border: "[1px solid {colors.neutral.s50}]",
       backgroundColor: "white",
       outline: "none",
       transition:
@@ -161,18 +161,19 @@ export const styles = sva({
         left: "0",
       },
       "&:hover:not([data-disabled]):not([data-dragging])": {
-        borderColor: "neutral.s90",
+        borderColor: "neutral.s60",
       },
       "&[data-dragging]": {
         zIndex: "[1]",
-        borderColor: "neutral.s90",
+        borderColor: "neutral.s60",
         scale: "var(--slider-thumb-grow)",
         transition:
           "[border-color 0.15s ease, scale 0.2s cubic-bezier(0.05, 0, 0, 1)]",
       },
       "&:focus-visible:not([data-pointer-focus])": {
         zIndex: "[1]",
-        outline: "[2px solid {colors.black.a60}]",
+        outline:
+          "[2px solid color-mix(in srgb, {colors.black}, transparent 60%)]",
         // Panda's `outline: none` carries a 2px offset
         outlineOffset: "0",
       },
@@ -186,8 +187,8 @@ export const styles = sva({
         transition: "[none]",
       },
       "&[data-disabled]": {
-        borderColor: "neutral.s50",
-        backgroundColor: "neutral.s20",
+        borderColor: "neutral.s40",
+        backgroundColor: "neutral.s15",
       },
     },
     thumbLabel: {
@@ -195,7 +196,7 @@ export const styles = sva({
       paddingX: "1.5",
       paddingY: "1",
       borderRadius: "md",
-      backgroundColor: "neutral.s120",
+      backgroundColor: "neutral.s90",
       color: "white",
       fontVariantNumeric: "tabular-nums",
       whiteSpace: "nowrap",
@@ -203,7 +204,7 @@ export const styles = sva({
       transition:
         "[opacity 0.15s ease, scale 0.1s cubic-bezier(0.4, 0, 1, 1), bottom 0.1s cubic-bezier(0.4, 0, 1, 1), right 0.1s cubic-bezier(0.4, 0, 1, 1)]",
       "[data-disabled] > &": {
-        backgroundColor: "neutral.s110",
+        backgroundColor: "neutral.s80",
       },
       // Undoes the dragged thumb's growth, so the label keeps its size and gap
       "[data-dragging] > &": {
@@ -341,42 +342,42 @@ export const styles = sva({
     tone: {
       neutral: {
         range: {
-          backgroundColor: "neutral.s115",
-          "&[data-disabled]": { backgroundColor: "neutral.s65" },
+          backgroundColor: "neutral.s80",
+          "&[data-disabled]": { backgroundColor: "neutral.s40" },
         },
       },
       brand: {
         range: {
-          backgroundColor: "blue.s85",
-          "&[data-disabled]": { backgroundColor: "blue.s55" },
+          backgroundColor: "blue.s40",
+          "&[data-disabled]": { backgroundColor: "blue.s20" },
         },
         thumb: {
-          borderColor: "blue.s80",
+          borderColor: "blue.s30",
           "&:hover:not([data-disabled]):not([data-dragging])": {
-            borderColor: "blue.s90",
+            borderColor: "blue.s50",
           },
-          "&[data-dragging]": { borderColor: "blue.s90" },
+          "&[data-dragging]": { borderColor: "blue.s50" },
           "&:focus-visible:not([data-pointer-focus])": {
-            outline: "[2px solid {colors.blue.a60}]",
+            outline: "[2px solid {colors.blue.a40}]",
           },
-          "&[data-disabled]": { borderColor: "blue.s50" },
+          "&[data-disabled]": { borderColor: "blue.s20" },
         },
       },
       success: {
         range: {
-          backgroundColor: "green.s80",
-          "&[data-disabled]": { backgroundColor: "green.s55" },
+          backgroundColor: "green.s40",
+          "&[data-disabled]": { backgroundColor: "green.s20" },
         },
         thumb: {
-          borderColor: "green.s80",
+          borderColor: "green.s30",
           "&:hover:not([data-disabled]):not([data-dragging])": {
-            borderColor: "green.s90",
+            borderColor: "green.s50",
           },
-          "&[data-dragging]": { borderColor: "green.s90" },
+          "&[data-dragging]": { borderColor: "green.s50" },
           "&:focus-visible:not([data-pointer-focus])": {
-            outline: "[2px solid {colors.green.a60}]",
+            outline: "[2px solid {colors.green.a40}]",
           },
-          "&[data-disabled]": { borderColor: "green.s50" },
+          "&[data-disabled]": { borderColor: "green.s20" },
         },
       },
     },
@@ -448,19 +449,19 @@ export const styles = sva({
     invalid: {
       true: {
         range: {
-          backgroundColor: "red.s90",
-          "&[data-disabled]": { backgroundColor: "red.s55" },
+          backgroundColor: "red.s50",
+          "&[data-disabled]": { backgroundColor: "red.s20" },
         },
         thumb: {
-          borderColor: "red.s80",
+          borderColor: "red.s30",
           "&:hover:not([data-disabled]):not([data-dragging])": {
-            borderColor: "red.s90",
+            borderColor: "red.s50",
           },
-          "&[data-dragging]": { borderColor: "red.s90" },
+          "&[data-dragging]": { borderColor: "red.s50" },
           "&:focus-visible:not([data-pointer-focus])": {
-            outline: "[2px solid {colors.red.a60}]",
+            outline: "[2px solid {colors.red.a40}]",
           },
-          "&[data-disabled]": { borderColor: "red.s50" },
+          "&[data-disabled]": { borderColor: "red.s20" },
         },
       },
       false: {},
@@ -472,12 +473,12 @@ export const styles = sva({
       tone: "neutral",
       css: {
         thumb: {
-          backgroundColor: "neutral.s115",
+          backgroundColor: "neutral.s80",
           "&:hover:not([data-disabled]):not([data-dragging])": {
-            backgroundColor: "neutral.s125",
+            backgroundColor: "black",
           },
-          "&[data-dragging]": { backgroundColor: "neutral.s125" },
-          "&[data-disabled]": { backgroundColor: "neutral.s65" },
+          "&[data-dragging]": { backgroundColor: "black" },
+          "&[data-disabled]": { backgroundColor: "neutral.s40" },
         },
       },
     },
@@ -486,12 +487,12 @@ export const styles = sva({
       tone: "brand",
       css: {
         thumb: {
-          backgroundColor: "blue.s85",
+          backgroundColor: "blue.s40",
           "&:hover:not([data-disabled]):not([data-dragging])": {
-            backgroundColor: "blue.s95",
+            backgroundColor: "blue.s50",
           },
-          "&[data-dragging]": { backgroundColor: "blue.s95" },
-          "&[data-disabled]": { backgroundColor: "blue.s55" },
+          "&[data-dragging]": { backgroundColor: "blue.s50" },
+          "&[data-disabled]": { backgroundColor: "blue.s20" },
         },
       },
     },
@@ -500,12 +501,12 @@ export const styles = sva({
       tone: "success",
       css: {
         thumb: {
-          backgroundColor: "green.s80",
+          backgroundColor: "green.s40",
           "&:hover:not([data-disabled]):not([data-dragging])": {
-            backgroundColor: "green.s90",
+            backgroundColor: "green.s50",
           },
-          "&[data-dragging]": { backgroundColor: "green.s90" },
-          "&[data-disabled]": { backgroundColor: "green.s55" },
+          "&[data-dragging]": { backgroundColor: "green.s50" },
+          "&[data-disabled]": { backgroundColor: "green.s20" },
         },
       },
     },
@@ -514,12 +515,12 @@ export const styles = sva({
       invalid: true,
       css: {
         thumb: {
-          backgroundColor: "red.s90",
+          backgroundColor: "red.s50",
           "&:hover:not([data-disabled]):not([data-dragging])": {
-            backgroundColor: "red.s100",
+            backgroundColor: "red.s60",
           },
-          "&[data-dragging]": { backgroundColor: "red.s100" },
-          "&[data-disabled]": { backgroundColor: "red.s55" },
+          "&[data-dragging]": { backgroundColor: "red.s60" },
+          "&[data-disabled]": { backgroundColor: "red.s20" },
         },
       },
     },

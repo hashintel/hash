@@ -48,8 +48,8 @@ const handleStyle = cva({
     overflow: "visible",
     touchAction: "none",
     _hover: { color: "neutral.a30" },
-    _active: { color: "blue.a40" },
-    _focusVisible: { color: "blue.a40", outline: "none" },
+    _active: { color: "blue.a20" },
+    _focusVisible: { color: "blue.a20", outline: "none" },
   },
   variants: {
     corner: {

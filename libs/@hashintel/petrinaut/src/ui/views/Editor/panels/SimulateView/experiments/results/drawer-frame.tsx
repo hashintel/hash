@@ -67,7 +67,7 @@ const sectionFrameStyle = css({
   minWidth: "[0]",
   minHeight: "[0]",
   height: "full",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 // The frame header's progress bar is the section header's bottom edge.
@@ -87,7 +87,7 @@ const sectionFooterStyle = css({
   paddingY: "3",
   borderTopWidth: "[1px]",
   borderTopStyle: "solid",
-  borderTopColor: "neutral.s40",
+  borderTopColor: "neutral.s30",
 });
 
 const sectionFooterGroupStyle = css({
@@ -130,11 +130,11 @@ const noteRowStyle = css({
   alignItems: "center",
   minWidth: "[0]",
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  "&[data-tone=error]": { color: "red.s100" },
+  "&[data-tone=error]": { color: "red.s50" },
 });
 
 export type DrawerFrameProps = {

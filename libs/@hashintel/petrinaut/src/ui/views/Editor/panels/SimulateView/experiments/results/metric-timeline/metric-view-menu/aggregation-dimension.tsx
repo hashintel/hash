@@ -19,7 +19,7 @@ const headingStyle = css({
   fontWeight: "medium",
   letterSpacing: "smallCaps",
   textTransform: "uppercase",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const controlsStyle = css({

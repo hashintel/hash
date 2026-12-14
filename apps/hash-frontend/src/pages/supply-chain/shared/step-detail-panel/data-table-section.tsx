@@ -41,7 +41,7 @@ const modalLayer = css({
 const modalBackdrop = css({
   position: "absolute",
   inset: "0",
-  bg: "neutral.a50",
+  bg: "neutral.a40",
 });
 const modalDialog = css({
   position: "relative",

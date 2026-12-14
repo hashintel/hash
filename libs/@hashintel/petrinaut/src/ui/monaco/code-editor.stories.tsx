@@ -27,7 +27,7 @@ const containerStyle = css({
 const labelStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const Frame = ({ children }: { children: ReactNode }) => (

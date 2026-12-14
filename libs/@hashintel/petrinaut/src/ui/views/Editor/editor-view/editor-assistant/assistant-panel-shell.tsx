@@ -59,8 +59,8 @@ const cardStyle = cva({
     flexDirection: "column",
     height: "full",
     overflow: "hidden",
-    backgroundColor: "neutral.s00",
-    borderLeft: "[1px solid {colors.neutral.s40}]",
+    backgroundColor: "white",
+    borderLeft: "[1px solid {colors.neutral.s30}]",
     borderRadius: "[0]",
     // Neither is laid out, so the browser eases them itself when the panel
     // docks or floats.
@@ -115,7 +115,7 @@ const headerLabelStyle = css({
     _active: { cursor: "grabbing" },
   },
   _focusVisible: {
-    outline: "[2px solid {colors.blue.s50}]",
+    outline: "[2px solid {colors.blue.s20}]",
     outlineOffset: "[-2px]",
   },
   '&[data-icon-motion="true"] > svg': {
@@ -162,9 +162,9 @@ const actionsStyle = css({
 
 const buttonStyle = css({
   position: "relative",
-  color: "neutral.s90",
+  color: "neutral.s60",
   _hover: {
-    color: "neutral.s110",
+    color: "neutral.s80",
   },
 });
 

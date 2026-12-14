@@ -24,7 +24,7 @@ const mediaStyle = css({
   width: "full",
   aspectRatio: "[16 / 9]",
   overflow: "hidden",
-  backgroundColor: "neutral.s20",
+  backgroundColor: "neutral.s15",
   flexShrink: "[0]",
 });
 
@@ -57,7 +57,7 @@ const bodyTextStyle = css({
   fontSize: "sm",
   fontWeight: "normal",
   lineHeight: "[1.6]",
-  color: "neutral.s115",
+  color: "neutral.s80",
   marginTop: "2",
   marginBottom: "[0]",
   marginX: "auto",
@@ -83,7 +83,7 @@ const footerContentStyle = css({
 });
 
 const tertiaryFooterLinkStyle = css({
-  color: "neutral.s80 !important",
+  color: "neutral.s50 !important",
 });
 
 const progressGroupStyle = css({
@@ -116,13 +116,13 @@ const dotStyle = css({
   width: "[8px]",
   height: "[8px]",
   borderRadius: "full",
-  backgroundColor: "neutral.s70",
+  backgroundColor: "neutral.s40",
   transition: "[background-color 150ms ease, width 150ms ease]",
   padding: "[0]",
   border: "[none]",
   cursor: "pointer",
   "&[data-active=true]": {
-    backgroundColor: "neutral.s90",
+    backgroundColor: "neutral.s60",
     width: "[20px]",
   },
 });

@@ -20,7 +20,7 @@ const sectionListStyle = css({
     borderBottomWidth: "[1px]",
     borderBottomStyle: "solid",
     borderBottomColor:
-      "[var(--petrinaut-panel-divider-color, {colors.neutral.a20})]",
+      "[var(--petrinaut-panel-divider-color, {colors.neutral.a15})]",
   },
 });
 
@@ -46,7 +46,7 @@ const stackedSectionStyle = css({
 });
 const stackedContentStyle = css({
   paddingBottom: "2",
-  borderBottom: "[1px solid {colors.neutral.a20}]",
+  borderBottom: "[1px solid {colors.neutral.a15}]",
   "&[data-part=content]": { overflow: "visible" },
 });
 
@@ -81,7 +81,7 @@ const headerStyle = css({
   position: "sticky",
   top: "[0]",
   zIndex: "[2]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   // Extend padding so the opaque background fully covers content scrolling
   // underneath the sticky header (incl. the section's own border-bottom).
   paddingTop: "3",
@@ -96,7 +96,7 @@ const headerStyle = css({
     right: "[0]",
     height: "[12px]",
     background:
-      "[linear-gradient(to bottom, var(--colors-neutral-s00), transparent)]",
+      "[linear-gradient(to bottom, var(--colors-white), transparent)]",
     pointerEvents: "none",
   },
 });

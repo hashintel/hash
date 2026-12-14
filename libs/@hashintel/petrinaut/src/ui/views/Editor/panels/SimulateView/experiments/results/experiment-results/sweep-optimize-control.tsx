@@ -23,11 +23,11 @@ import type { SweepObjective } from "../../sweep-optimizer";
 import type { PetrinautOptimizationDirection } from "@hashintel/petrinaut-core/optimization";
 
 const buttonStyle = css({
-  color: "purple.s110",
-  backgroundColor: "purple.s10",
-  borderColor: "purple.s60",
+  color: "purple.s60",
+  backgroundColor: "white",
+  borderColor: "purple.s30",
   flexShrink: "0",
-  _hover: { backgroundColor: "purple.s20", borderColor: "purple.s80" },
+  _hover: { backgroundColor: "purple.s20", borderColor: "purple.s40" },
 });
 
 const formStyle = css({
@@ -44,7 +44,7 @@ const formStyle = css({
 
 const errorStyle = css({
   gridColumn: "[1 / -1]",
-  color: "red.s100",
+  color: "red.s50",
 });
 
 const directionItems: {

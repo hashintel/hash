@@ -152,11 +152,13 @@ export const styles = sva({
         root: {
           backgroundColor: "var(--banner-solid)",
           borderColor: "var(--banner-solid)",
-          "--banner-text-color": "var(--colors-fg-on-solid)",
-          "--banner-dismiss-hover-color": "var(--colors-fg-on-solid)",
-          "--banner-dismiss-hover-bg": "var(--colors-white-a20)",
+          "--banner-text-color": "var(--colors-color-palette-fg-on-solid)",
+          "--banner-dismiss-hover-color":
+            "var(--colors-color-palette-fg-on-solid)",
+          "--banner-dismiss-hover-bg":
+            "color-mix(in srgb, var(--colors-white), transparent 90%)",
           "& [data-banner-actions] .banner-action-button": {
-            backgroundColor: "neutral.s00",
+            backgroundColor: "white",
             borderColor: "[transparent]",
             color: "var(--banner-solid)",
             "&:not([aria-disabled=true]):hover": {
@@ -188,7 +190,7 @@ export const styles = sva({
           backgroundColor: "colorPalette.bgSolid.min",
           borderColor: "colorPalette.bd.solid",
           "--banner-dismiss-color": "var(--colors-fg-max)",
-          "--banner-dismiss-hover-bg": "var(--colors-neutral-a40)",
+          "--banner-dismiss-hover-bg": "var(--colors-neutral-a30)",
         },
       },
     },
@@ -204,7 +206,7 @@ export const styles = sva({
       variant: "solid",
       css: {
         root: {
-          "--banner-solid": "var(--colors-neutral-s120)",
+          "--banner-solid": "var(--colors-neutral-s90)",
           "--banner-text-color": "var(--colors-fg-on-solid)",
         },
       },
@@ -212,30 +214,31 @@ export const styles = sva({
     {
       tone: "brand",
       variant: "solid",
-      css: { root: { "--banner-solid": "var(--colors-blue-s110)" } },
+      css: { root: { "--banner-solid": "var(--colors-blue-s50)" } },
     },
     {
       tone: "error",
       variant: "solid",
       css: {
-        root: { "--banner-solid": "var(--colors-red-s110)" },
+        root: { "--banner-solid": "var(--colors-red-s50)" },
         defaultIcon: { color: "var(--banner-text-color)" },
       },
     },
     {
       tone: "success",
       variant: "solid",
-      css: { root: { "--banner-solid": "var(--colors-green-s110)" } },
+      css: { root: { "--banner-solid": "var(--colors-green-s50)" } },
     },
     {
       tone: "warning",
       variant: "solid",
       css: {
         root: {
-          "--banner-solid": "var(--colors-yellow-s100)",
+          "--banner-solid": "var(--colors-yellow-s30)",
           "--banner-text-color": "var(--colors-yellow-fg-on-solid)",
           "--banner-dismiss-hover-color": "var(--colors-yellow-fg-on-solid)",
-          "--banner-dismiss-hover-bg": "[rgba(0, 0, 0, 0.05)]",
+          "--banner-dismiss-hover-bg":
+            "color-mix(in srgb, var(--colors-black), transparent 95%)",
           "& [data-banner-actions] .banner-action-button": {
             backgroundColor: "white",
             color: "fg.max",

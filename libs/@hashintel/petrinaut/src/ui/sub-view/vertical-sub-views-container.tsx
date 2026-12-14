@@ -43,7 +43,7 @@ const expandedSectionStyle = css({
   position: "absolute",
   inset: "[0]",
   zIndex: "[1]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 /**
@@ -92,7 +92,7 @@ const resizeHandleStyle = css({
   position: "relative",
   borderTopWidth: "thin",
   borderTopColor:
-    "[var(--petrinaut-panel-divider-color, {colors.neutral.a20})]",
+    "[var(--petrinaut-panel-divider-color, {colors.neutral.a15})]",
   cursor: "ns-resize",
   "--grab-size": `[${fineGrabSize}px]`,
   "@media (pointer: coarse)": {
@@ -108,10 +108,10 @@ const resizeHandleStyle = css({
   backgroundColor: "[transparent]",
   transition: "[background-color 0.15s ease]",
   "&[data-separator=hover]": {
-    backgroundColor: "neutral.a40",
+    backgroundColor: "neutral.a30",
   },
   "&[data-separator=active]": {
-    backgroundColor: "blue.s60",
+    backgroundColor: "blue.s30",
     outlineWidth: "[2px]",
     outlineStyle: "solid",
     outlineColor: "blue.s20",

@@ -25,7 +25,7 @@ const progressStyle = css({
   flexShrink: "0",
   textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
-  color: "neutral.s95",
+  color: "neutral.s60",
   whiteSpace: "nowrap",
 });
 

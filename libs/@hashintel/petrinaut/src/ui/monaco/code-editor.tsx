@@ -43,15 +43,15 @@ const multiLineContainerStyle = cva({
       "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
     },
     _focusWithin: {
-      boxShadow: "[0px 0px 0px 2px {colors.neutral.a25}]",
+      boxShadow: "[0px 0px 0px 2px {colors.neutral.a20}]",
     },
   },
   variants: {
     hasError: {
       true: {
-        borderColor: "red.s90",
+        borderColor: "red.s50",
         _focusWithin: {
-          boxShadow: "[0px 0px 0px 2px {colors.red.a25}]",
+          boxShadow: "[0px 0px 0px 2px {colors.red.a20}]",
         },
       },
     },
@@ -83,7 +83,7 @@ const singleLineContainerStyle = cva({
     },
     _focusWithin: {
       borderColor: "neutral.bd.subtle",
-      boxShadow: "[0px 0px 0px 2px {colors.neutral.a25}]",
+      boxShadow: "[0px 0px 0px 2px {colors.neutral.a20}]",
     },
   },
   variants: {
@@ -96,11 +96,11 @@ const singleLineContainerStyle = cva({
     },
     hasError: {
       true: {
-        borderColor: "red.s90",
-        _hover: { borderColor: "red.s90" },
+        borderColor: "red.s50",
+        _hover: { borderColor: "red.s50" },
         _focusWithin: {
-          borderColor: "red.s90",
-          boxShadow: "[0px 0px 0px 2px {colors.red.a25}]",
+          borderColor: "red.s50",
+          boxShadow: "[0px 0px 0px 2px {colors.red.a20}]",
         },
       },
     },
@@ -143,7 +143,7 @@ const singleLineLoadingStyle = css({
   height: "full",
   width: "full",
   paddingLeft: "[12px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "sm",
   opacity: "[0.3]",
 });
@@ -154,7 +154,7 @@ const placeholderStyle = css({
   left: "[12px]",
   fontSize: "xs",
   fontFamily: "['JetBrains Mono Variable', monospace]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   pointerEvents: "none",
   zIndex: "[1]",
   lineHeight: "[16px]",

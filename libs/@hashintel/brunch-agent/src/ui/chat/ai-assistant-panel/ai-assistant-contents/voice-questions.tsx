@@ -24,11 +24,11 @@ const sectionStyle = css({
   gap: "2",
   padding: "3",
   borderTop: "[1px solid {colors.neutral.bd.subtle}]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const titleStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
   fontWeight: "medium",
 });
@@ -43,13 +43,13 @@ const questionsStyle = css({
 });
 
 const labelStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
   fontWeight: "medium",
 });
 
 const textStyle = css({
-  color: "neutral.s120",
+  color: "neutral.s90",
   fontSize: "sm",
   lineHeight: "[1.45]",
 });
@@ -58,7 +58,7 @@ const answersStyle = css({
   margin: "[0]",
   paddingLeft: "4",
   listStyle: "disc",
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontSize: "xs",
   lineHeight: "[1.45]",
 });

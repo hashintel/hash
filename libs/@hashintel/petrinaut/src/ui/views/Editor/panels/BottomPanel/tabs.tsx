@@ -44,7 +44,7 @@ const panelStyle = cva({
     flex: "[1]",
     overflowY: "auto",
     _focusVisible: {
-      outline: "[2px solid {colors.blue.s70}]",
+      outline: "[2px solid {colors.blue.s30}]",
       outlineOffset: "[-2px]",
     },
   },

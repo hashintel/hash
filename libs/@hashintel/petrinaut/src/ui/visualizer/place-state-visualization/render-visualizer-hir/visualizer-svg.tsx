@@ -32,8 +32,8 @@ const controlsStyle = css({
   zIndex: "[1]",
   padding: "[2px]",
   borderRadius: "[8px]",
-  backgroundColor: "[rgba(255, 255, 255, 0.58)]",
-  color: "neutral.s100",
+  backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 40%)]",
+  color: "neutral.s70",
   "& svg": { filter: "[drop-shadow(0 1px 0 rgba(255, 255, 255, 0.35))]" },
   pointerEvents: "none",
   backdropFilter: "[blur(10px) saturate(140%)]",
@@ -227,7 +227,7 @@ export const VisualizerSvg = ({
             tooltip="Pan and zoom"
             className={css({
               "&[aria-pressed='true']": {
-                color: "blue.s80",
+                color: "blue.s20.fg",
                 backgroundColor: "blue.s20",
               },
             })}

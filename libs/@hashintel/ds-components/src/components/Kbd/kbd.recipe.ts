@@ -47,7 +47,7 @@ export const styles = sva({
     variant: {
       outline: {
         keycap: {
-          color: "neutral.s110",
+          color: "neutral.s80",
           backgroundColor: "bg.surface",
           borderColor: "bd.solid",
         },

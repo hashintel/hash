@@ -81,7 +81,7 @@ const solidSurfaceStyles = css({
   paddingX: "3",
   paddingY: "2",
   borderRadius: "md",
-  backgroundColor: "neutral.s120",
+  backgroundColor: "neutral.s90",
   color: "white",
 });
 

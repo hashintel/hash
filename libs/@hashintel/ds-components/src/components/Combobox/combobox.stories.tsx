@@ -195,7 +195,7 @@ const headingStyle: React.CSSProperties = {
 const subheadingStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 500,
-  color: "#666",
+  color: "var(--colors-neutral-s80)",
 };
 
 // The single, no-new-values arm of the props union, which scopes `value` and

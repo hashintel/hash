@@ -14,7 +14,7 @@ import { DynamicsTable } from "./dynamics-table";
 
 const hintStyle = css({
   textStyle: "xs",
-  color: "neutral.s95",
+  color: "neutral.s60",
   paddingY: "2",
 });
 

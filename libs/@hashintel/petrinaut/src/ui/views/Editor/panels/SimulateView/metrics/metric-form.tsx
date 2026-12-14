@@ -19,7 +19,7 @@ const nameInputStyle = css({
 const codeFieldDescriptionStyle = css({
   '& [data-part="description"]': {
     textStyle: "xs",
-    color: "neutral.s80",
+    color: "neutral.s50",
     marginBottom: "3",
   },
 });

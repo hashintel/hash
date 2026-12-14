@@ -26,7 +26,7 @@ type OnHighlight = (action: AddableAction | null) => void;
 
 const highlightedActionIo = css({
   pt: "1.5",
-  borderTop: "1px solid {colors.neutral.s35}",
+  borderTop: "1px solid {colors.neutral.s30}",
   textStyle: "sm",
   color: "fg.muted",
 });

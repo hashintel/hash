@@ -36,7 +36,7 @@ const overlayStyle = css({
 });
 
 const lineStyle = css({
-  stroke: "blue.s90",
+  stroke: "blue.s50",
   strokeWidth: "[1.5]",
   fill: "[none]",
   strokeLinejoin: "round",

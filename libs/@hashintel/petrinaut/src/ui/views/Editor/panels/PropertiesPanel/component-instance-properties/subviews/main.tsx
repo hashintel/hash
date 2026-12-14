@@ -37,7 +37,7 @@ import { useComponentInstancePropertiesContext } from "../context";
 
 const paramVarNameStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontFamily: "mono",
 });
 
@@ -45,7 +45,7 @@ const paramFieldLabelStyle = css({
   "& :is(label, legend)": {
     textStyle: "xs",
     fontWeight: "medium",
-    color: "neutral.s100",
+    color: "neutral.s70",
   },
 });
 

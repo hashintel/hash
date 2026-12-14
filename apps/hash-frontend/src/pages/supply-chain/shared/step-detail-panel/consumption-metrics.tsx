@@ -159,7 +159,7 @@ const pillIcon = css({
   alignItems: "center",
   gap: "1",
 });
-const pillActive = css({ bg: "neutral.s120", color: "neutral.s00" });
+const pillActive = css({ bg: "neutral.s90", color: "white" });
 const pillInactive = css({
   bg: "bg.subtle",
   color: "fg.muted",

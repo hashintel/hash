@@ -6,7 +6,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import type { OpenAIVoiceConfig } from "@hashintel/brunch-agent/ui";
 
 const sectionStyle = css({
-  border: "[1px solid {colors.neutral.s40}]",
+  border: "[1px solid {colors.neutral.s30}]",
   borderRadius: "2xl",
   overflow: "hidden",
   marginTop: "3",
@@ -17,7 +17,7 @@ const sectionTitleStyle = css({
   paddingX: "3",
   paddingY: "2",
   background: "neutral.s10",
-  borderBottom: "[1px solid {colors.neutral.s40}]",
+  borderBottom: "[1px solid {colors.neutral.s30}]",
   textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.fg.subtle",

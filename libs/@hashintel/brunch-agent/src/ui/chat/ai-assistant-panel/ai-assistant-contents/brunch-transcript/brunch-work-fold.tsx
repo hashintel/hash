@@ -23,11 +23,11 @@ const triggerStyle = css({
   border: "none",
   borderRadius: "md",
   backgroundColor: "[transparent]",
-  _hover: { backgroundColor: "neutral.a20" },
-  _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
+  _hover: { backgroundColor: "neutral.a15" },
+  _focusVisible: { outline: "[2px solid {colors.blue.s50}]" },
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s70",
   textAlign: "left",
   cursor: "pointer",
   "& [data-chevron]": {
@@ -37,7 +37,7 @@ const triggerStyle = css({
   "&[data-state=open] [data-chevron]": { transform: "[rotate(180deg)]" },
   "&[data-working=true] [data-label]": {
     backgroundImage:
-      "[linear-gradient(110deg, {colors.neutral.s100} 35%, {colors.neutral.s60} 50%, {colors.neutral.s100} 65%)]",
+      "[linear-gradient(110deg, {colors.neutral.s70} 35%, {colors.neutral.s40} 50%, {colors.neutral.s70} 65%)]",
     backgroundSize: "[200% 100%]",
     backgroundClip: "text",
     color: "[transparent]",
@@ -58,7 +58,7 @@ const workIconSlotStyle = css({
   flexShrink: 0,
 });
 const spinnerStyle = css({
-  color: "blue.s90",
+  color: "blue.s50",
   "@media (prefers-reduced-motion: reduce)": {
     animation: "[none !important]",
   },

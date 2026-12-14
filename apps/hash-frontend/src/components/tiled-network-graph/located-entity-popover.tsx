@@ -174,7 +174,7 @@ const cardStyles = css({
   borderRadius: "md",
   borderWidth: "1px",
   borderStyle: "solid",
-  borderColor: "neutral.s40",
+  borderColor: "neutral.s30",
   boxShadow: "md",
 });
 
@@ -193,7 +193,7 @@ const headerStyles = css({
 const titleStyles = css({
   textStyle: "base",
   fontWeight: "[700]",
-  color: "neutral.s120",
+  color: "neutral.s90",
   lineClamp: "2",
 });
 
@@ -230,7 +230,7 @@ const chipIconStyles = css({
   flexShrink: "0",
   fontSize: "xs",
   lineHeight: "none",
-  color: "neutral.s110",
+  color: "neutral.s80",
   transform: "[translateY(-0.25px)]",
 });
 
@@ -241,7 +241,7 @@ const chipLabelStyles = css({
   fontSize: "xs",
   fontWeight: "medium",
   lineHeight: "none",
-  color: "neutral.s110",
+  color: "neutral.s80",
 });
 
 // A little extra space before the dot (beyond the chip's base gap) sets the
@@ -265,7 +265,7 @@ const moreTypesStyles = css({
   fontWeight: "medium",
   fontStyle: "italic",
   lineHeight: "none",
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 // The node's connection count, on its own line under the header as a tiny grey
@@ -279,7 +279,7 @@ const connectionCountStyles = css({
   marginTop: "[-2px]",
   fontSize: "xxs",
   lineHeight: "none",
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 /** "3 connections" / "1 connection", with a "+" when the ego-graph is capped. */
@@ -300,7 +300,7 @@ const connectionSectionStyles = css({
   paddingTop: "2",
   borderTopWidth: "1px",
   borderTopStyle: "solid",
-  borderTopColor: "neutral.s40",
+  borderTopColor: "neutral.s30",
 });
 
 // The two endpoint rows, stacked with no gap so the gutters' rail segments meet
@@ -335,7 +335,7 @@ const gutterStyles = css({
 const railLineStyles = css({
   flexGrow: "[1]",
   width: "[1.5px]",
-  backgroundColor: "neutral.s60",
+  backgroundColor: "neutral.s40",
 });
 
 // Balances a marker against its line segment so the marker centres in the row.
@@ -349,7 +349,7 @@ const sourceDotStyles = css({
   width: "[7px]",
   height: "[7px]",
   borderRadius: "full",
-  backgroundColor: "neutral.s90",
+  backgroundColor: "neutral.s60",
 });
 
 // The target marker: a small downward triangle the rail points into (the link's
@@ -371,12 +371,12 @@ const endpointStyles = css({
 const endpointIconStyles = css({
   flexShrink: "0",
   fontSize: "sm",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const endpointLabelStyles = css({
   minWidth: "0",
-  color: "neutral.s110",
+  color: "neutral.s80",
   fontSize: "sm",
   truncate: true,
 });
@@ -396,13 +396,13 @@ const endpointButtonStyles = css({
   border: "none",
   padding: "0",
   cursor: "pointer",
-  color: "neutral.s110",
+  color: "neutral.s80",
   fontFamily: "[inherit]",
   fontWeight: "[inherit]",
   fontSize: "sm",
   textAlign: "left",
-  _hover: { color: "blue.s90" },
-  _focusVisible: { color: "blue.s90", outline: "none" },
+  _hover: { color: "blue.s50" },
+  _focusVisible: { color: "blue.s50", outline: "none" },
   "&:hover [data-endpoint-affordance], &:focus-visible [data-endpoint-affordance]":
     { opacity: "1" },
 });
@@ -419,7 +419,7 @@ const endpointAffordanceStyles = css({
   display: "inline-flex",
   flexShrink: "0",
   alignItems: "center",
-  color: "blue.s90",
+  color: "blue.s50",
   opacity: "0",
 });
 
@@ -438,7 +438,7 @@ const propertyRowStyles = css({
   paddingY: "1.5",
   borderTopWidth: "1px",
   borderTopStyle: "solid",
-  borderTopColor: "neutral.s40",
+  borderTopColor: "neutral.s30",
   // Drop the first row's divider so the table has no outer top (or bottom)
   // border, keeping only the dividers between rows.
   "&:first-child": {
@@ -449,7 +449,7 @@ const propertyRowStyles = css({
 const propertyKeyStyles = css({
   minWidth: "0",
   flex: "[1 1 auto]",
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontSize: "sm",
   overflowWrap: "anywhere",
   lineClamp: "2",
@@ -458,7 +458,7 @@ const propertyKeyStyles = css({
 const propertyValueStyles = css({
   minWidth: "0",
   flex: "[1 1 50%]",
-  color: "neutral.s120",
+  color: "neutral.s90",
   fontSize: "sm",
   fontWeight: "semibold",
   textAlign: "right",
@@ -473,8 +473,8 @@ const incompletePropertiesStyles = css({
   paddingTop: "1.5",
   borderTopWidth: "1px",
   borderTopStyle: "solid",
-  borderTopColor: "neutral.s40",
-  color: "neutral.s90",
+  borderTopColor: "neutral.s30",
+  color: "neutral.s60",
   fontSize: "xs",
   fontStyle: "italic",
   "&:first-child": {
@@ -657,7 +657,7 @@ export const LocatedEntityPopover = ({
                       height: 0,
                       borderLeft: "3.5px solid transparent",
                       borderRight: "3.5px solid transparent",
-                      borderTop: "5px solid var(--colors-neutral-s90)",
+                      borderTop: "5px solid var(--colors-neutral-s60)",
                     }}
                   />
                   <span className={gutterSpacerStyles} />

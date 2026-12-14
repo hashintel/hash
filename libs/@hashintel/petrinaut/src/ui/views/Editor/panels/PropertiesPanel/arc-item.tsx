@@ -138,7 +138,8 @@ export const ArcItem = ({
               <div
                 className={arcDotStyle}
                 style={{
-                  backgroundColor: place?.color ?? color ?? "#d4d4d4",
+                  backgroundColor:
+                    place?.color ?? color ?? "var(--colors-neutral-s40)",
                 }}
               />
               {place?.name ?? label ?? value}

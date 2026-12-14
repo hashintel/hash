@@ -40,7 +40,7 @@ const itemStyle = cva({
     borderRadius: "lg",
     textStyle: "sm",
     fontWeight: "medium",
-    color: "neutral.s115",
+    color: "neutral.s80",
     cursor: "pointer",
     transition: "[background-color 100ms ease-out]",
     _hover: {
@@ -68,13 +68,13 @@ const itemStyle = cva({
   variants: {
     active: {
       true: {
-        backgroundColor: "blue.s30",
+        backgroundColor: "blue.s20",
         fontWeight: "semibold",
         _hover: {
-          backgroundColor: "blue.s40",
+          backgroundColor: "blue.s30",
         },
         _focus: {
-          backgroundColor: "blue.s40",
+          backgroundColor: "blue.s30",
         },
       },
     },
@@ -86,7 +86,7 @@ const iconStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  color: "neutral.s70",
+  color: "neutral.s40",
 });
 
 const nameStyle = css({

@@ -16,16 +16,16 @@ const entityButtonStyle = css({
   textAlign: "left",
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s115",
+  color: "neutral.s80",
   _hover: {
-    color: "neutral.s120",
+    color: "neutral.s90",
   },
 });
 
 const countStyle = css({
   fontWeight: "normal",
-  color: "neutral.s100",
-  "&[data-errors]": { color: "[#dc2626]" },
+  color: "neutral.s70",
+  "&[data-errors]": { color: "red.s60" },
 });
 
 const expandedContentStyle = css({

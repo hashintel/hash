@@ -10,7 +10,7 @@ export const VoiceInputProvenance = ({ brief }: { brief: VoiceBrief }) => (
       alignSelf: "stretch",
       maxWidth: "full",
       textStyle: "xs",
-      color: "neutral.s80",
+      color: "neutral.s50",
       "&[open] > summary [data-chevron]": { transform: "[rotate(90deg)]" },
     })}
     aria-busy={brief.state === "streaming"}
@@ -28,8 +28,8 @@ export const VoiceInputProvenance = ({ brief }: { brief: VoiceBrief }) => (
         cursor: "pointer",
         textAlign: "right",
         listStyleType: "none",
-        _hover: { backgroundColor: "neutral.a20", color: "neutral.s100" },
-        _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
+        _hover: { backgroundColor: "neutral.a15", color: "neutral.s70" },
+        _focusVisible: { outline: "[2px solid {colors.blue.s50}]" },
         "&::-webkit-details-marker": { display: "none" },
         "& [data-chevron]": { transition: "[transform 150ms ease]" },
       })}
@@ -84,7 +84,7 @@ export const VoiceInputProvenance = ({ brief }: { brief: VoiceBrief }) => (
           borderRight: "[2px solid {colors.neutral.a30}]",
           "& > div": { display: "flex", flexDirection: "column", gap: "[1px]" },
           "& dt": {
-            color: "neutral.s80",
+            color: "neutral.s50",
             fontSize: "xxs",
             fontWeight: "semibold",
             letterSpacing: "[0.02em]",
@@ -92,7 +92,7 @@ export const VoiceInputProvenance = ({ brief }: { brief: VoiceBrief }) => (
           },
           "& dd": {
             margin: "0",
-            color: "neutral.s90",
+            color: "neutral.s60",
             overflowWrap: "anywhere",
           },
         })}

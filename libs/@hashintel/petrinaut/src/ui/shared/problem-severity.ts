@@ -7,9 +7,9 @@ import type { ProblemSeverity } from "@hashintel/petrinaut-core";
  * attribute selector, so it wins over a colour the element's own class sets.
  */
 export const problemTextStyle = css({
-  "&[data-severity=error]": { color: "red.s100" },
-  "&[data-severity=warning]": { color: "orange.s110" },
-  "&[data-severity=info]": { color: "neutral.s95" },
+  "&[data-severity=error]": { color: "red.s50" },
+  "&[data-severity=warning]": { color: "orange.s60" },
+  "&[data-severity=info]": { color: "neutral.s60" },
 });
 
 /**
@@ -20,7 +20,7 @@ export const problemStrokeColor = (
   severity: ProblemSeverity | null | undefined,
 ): string | undefined =>
   severity === "error"
-    ? "var(--colors-red-s100)"
+    ? "var(--colors-red-s50)"
     : severity === "warning"
-      ? "var(--colors-orange-s110)"
+      ? "var(--colors-orange-s60)"
       : undefined;

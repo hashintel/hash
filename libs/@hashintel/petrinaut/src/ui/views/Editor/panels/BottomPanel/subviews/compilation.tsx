@@ -25,7 +25,7 @@ const rootStyle = css({
 });
 
 const mutedStyle = css({
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontStyle: "italic",
 });
 
@@ -48,22 +48,22 @@ const pillStyle = css({
 });
 
 const pillReadyStyle = css({
-  backgroundColor: "green.s30",
-  color: "green.s110",
+  backgroundColor: "green.s20",
+  color: "green.s20.fg",
 });
 
 const pillBlockedStyle = css({
   backgroundColor: "neutral.s30",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const pillWarnStyle = css({
-  backgroundColor: "orange.s30",
-  color: "orange.s110",
+  backgroundColor: "orange.s20",
+  color: "orange.s20.fg",
 });
 
 const factStyle = css({
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const groupTitleStyle = css({
@@ -71,7 +71,7 @@ const groupTitleStyle = css({
   fontWeight: "semibold",
   letterSpacing: "smallCaps",
   textTransform: "uppercase",
-  color: "neutral.s105",
+  color: "neutral.s70",
 });
 
 const listStyle = css({
@@ -93,7 +93,7 @@ const reasonButtonStyle = css({
   border: "none",
   borderRadius: "sm",
   background: "[transparent]",
-  color: "neutral.s115",
+  color: "neutral.s80",
   cursor: "pointer",
   _hover: { backgroundColor: "neutral.a10" },
 });
@@ -103,13 +103,13 @@ const reasonStaticStyle = css({
   alignItems: "baseline",
   gap: "1.5",
   padding: "[2px 4px]",
-  color: "neutral.s115",
+  color: "neutral.s80",
 });
 
 const codeStyle = css({
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
   flexShrink: "[0]",
 });
 
@@ -125,7 +125,7 @@ const itemRowStyle = css({
   background: "[transparent]",
   textAlign: "left",
   cursor: "pointer",
-  color: "neutral.s115",
+  color: "neutral.s80",
   _hover: { backgroundColor: "neutral.a10" },
 });
 
@@ -141,7 +141,7 @@ const itemNameStyle = css({
 
 const detailStyle = css({
   paddingLeft: "[4px]",
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontFamily: "mono",
   textStyle: "xs",
   wordBreak: "break-word",

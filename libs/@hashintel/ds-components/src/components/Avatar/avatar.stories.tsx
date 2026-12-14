@@ -39,14 +39,14 @@ const grid = css({
 const columnLabelClass = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s70",
+  color: "neutral.s40",
   textAlign: "center",
 });
 
 const rowLabelClass = css({
   justifySelf: "end",
   textStyle: "xs",
-  color: "neutral.s70",
+  color: "neutral.s40",
   whiteSpace: "nowrap",
 });
 

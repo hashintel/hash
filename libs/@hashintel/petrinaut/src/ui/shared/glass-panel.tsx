@@ -4,8 +4,8 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 
 const panelStyle = css({
   position: "relative",
-  backgroundColor: "neutral.s00",
-  borderColor: "neutral.s40",
+  backgroundColor: "white",
+  borderColor: "neutral.s30",
   borderStyle: "solid",
   // The border lies outside the size the panel is given. The strip of the
   // separator that resizes a docked panel is centred on it.

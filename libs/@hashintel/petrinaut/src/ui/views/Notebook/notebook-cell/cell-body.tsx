@@ -56,7 +56,7 @@ const arcListStyle = css({
   gap: "0.5",
   textStyle: "xs",
   fontFamily: "mono",
-  color: "neutral.s115",
+  color: "neutral.s80",
 });
 
 const mutedStyle = css({
@@ -219,7 +219,7 @@ const arcJumpStyle = css({
   padding: "[0]",
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s115",
+  color: "neutral.s80",
   _hover: { textDecoration: "underline" },
 });
 

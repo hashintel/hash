@@ -5,12 +5,12 @@ import { css } from "@hashintel/ds-helpers/css";
 import { definePetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 
 const feedbackButtonStyle = css({
-  backgroundColor: "purple.a85 !important",
-  borderColor: "purple.a100 !important",
+  backgroundColor: "purple.a40 !important",
+  borderColor: "purple.a50 !important",
   color: "white !important",
   _hover: {
-    backgroundColor: "purple.a80 !important",
-    borderColor: "purple.a85 !important",
+    backgroundColor: "purple.a30 !important",
+    borderColor: "purple.a40 !important",
   },
 });
 

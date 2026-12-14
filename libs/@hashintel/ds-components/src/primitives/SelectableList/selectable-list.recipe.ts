@@ -79,7 +79,7 @@ export const styles = sva({
     },
     emptyContainer: {
       textAlign: "center",
-      color: "neutral.s80",
+      color: "neutral.s50",
       paddingX: "1",
       paddingY: "[var(--selectable-list-item-padding-y)]",
     },

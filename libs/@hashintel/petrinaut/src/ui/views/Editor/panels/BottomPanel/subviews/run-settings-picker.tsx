@@ -43,19 +43,19 @@ const triggerStyle = css({
   border: "none",
   borderRadius: "md",
   backgroundColor: "[transparent]",
-  color: "neutral.s120",
+  color: "neutral.s90",
   textStyle: "sm",
   cursor: "pointer",
   transition: "[background-color 0.12s ease, box-shadow 0.12s ease]",
-  _hover: { backgroundColor: "neutral.s25" },
+  _hover: { backgroundColor: "neutral.s20" },
   _focusVisible: {
     outlineWidth: "[2px]",
     outlineStyle: "solid",
-    outlineColor: "blue.s50",
+    outlineColor: "blue.s20",
     outlineOffset: "[1px]",
   },
   "&[data-state=open]": {
-    backgroundColor: "neutral.s00",
+    backgroundColor: "white",
     boxShadow:
       "[0 0 0 1px var(--colors-neutral-bd-subtle), 0 1px 2px rgba(0, 0, 0, 0.06)]",
   },
@@ -63,7 +63,7 @@ const triggerStyle = css({
 
 const triggerIconStyle = css({
   flexShrink: 0,
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 // The details give way first, then the name: the button stays inside the
@@ -88,7 +88,7 @@ const detailsStyle = css({
 
 const chevronStyle = css({
   flexShrink: 0,
-  color: "neutral.s100",
+  color: "neutral.s70",
   transition: "[transform 0.15s ease]",
   "[data-state=open] > &": { transform: "rotate(180deg)" },
 });

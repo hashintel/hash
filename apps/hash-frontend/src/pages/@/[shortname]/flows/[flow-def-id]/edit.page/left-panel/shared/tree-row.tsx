@@ -43,7 +43,7 @@ const staticRowLabel = css({
   px: "[9px]",
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 const staticRowText = css({ truncate: true });
 const stepCountLabel = css({

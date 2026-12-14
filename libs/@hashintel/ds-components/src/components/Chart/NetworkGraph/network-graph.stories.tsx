@@ -147,7 +147,7 @@ const frameStyles = css({
   height: "[80vh]",
   borderWidth: "1px",
   borderStyle: "solid",
-  borderColor: "neutral.s20",
+  borderColor: "neutral.s15",
   borderRadius: "md",
   overflow: "hidden",
 });
@@ -159,7 +159,7 @@ const centreStyles = css({
   gap: "3",
   width: "full",
   height: "full",
-  color: "neutral.s60",
+  color: "neutral.s40",
   textStyle: "sm",
 });
 
@@ -190,9 +190,9 @@ const buttonStyles = css({
   borderRadius: "sm",
   borderWidth: "1px",
   borderStyle: "solid",
-  borderColor: "neutral.s20",
+  borderColor: "neutral.s15",
   backgroundColor: "white",
-  color: "neutral.s60",
+  color: "neutral.s40",
   textStyle: "xs",
   cursor: "pointer",
 });
@@ -201,7 +201,7 @@ const zoomReadoutStyles = css({
   display: "flex",
   alignItems: "center",
   paddingX: "2",
-  color: "neutral.s60",
+  color: "neutral.s40",
   fontFamily: "mono",
   textStyle: "xs",
   fontVariantNumeric: "tabular-nums",

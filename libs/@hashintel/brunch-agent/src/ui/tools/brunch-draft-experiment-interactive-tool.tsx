@@ -72,11 +72,11 @@ const containerStyle = css({
   borderStyle: "solid",
   borderColor: "neutral.a30",
   borderRadius: "lg",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const statusStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
   fontWeight: "medium",
   letterSpacing: "smallCaps",
@@ -84,19 +84,19 @@ const statusStyle = css({
 });
 
 const titleStyle = css({
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontSize: "sm",
   fontWeight: "semibold",
 });
 
 const bodyStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontSize: "sm",
   lineHeight: "relaxed",
 });
 
 const sectionLabelStyle = css({
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontWeight: "medium",
   marginTop: "1",
@@ -107,7 +107,7 @@ const listStyle = css({
   flexDirection: "column",
   gap: "1",
   paddingLeft: "4",
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontSize: "xs",
   lineHeight: "relaxed",
   listStyleType: "disc",
@@ -118,7 +118,7 @@ const tagStyle = css({
   paddingX: "1",
   borderRadius: "sm",
   backgroundColor: "neutral.a10",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontWeight: "medium",
 });
@@ -126,8 +126,8 @@ const tagStyle = css({
 const noticeStyle = css({
   padding: "2",
   borderRadius: "md",
-  backgroundColor: "yellow.a10",
-  color: "neutral.s100",
+  backgroundColor: "yellow.a20",
+  color: "yellow.s20.fg",
   fontSize: "xs",
   lineHeight: "relaxed",
 });
@@ -135,8 +135,8 @@ const noticeStyle = css({
 const errorStyle = css({
   padding: "2",
   borderRadius: "md",
-  backgroundColor: "red.a10",
-  color: "neutral.s100",
+  backgroundColor: "red.a20",
+  color: "red.s20.fg",
   fontSize: "xs",
   lineHeight: "relaxed",
 });

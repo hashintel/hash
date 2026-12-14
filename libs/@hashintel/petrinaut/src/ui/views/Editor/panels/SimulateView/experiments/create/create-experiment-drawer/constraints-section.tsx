@@ -77,7 +77,7 @@ const rowStyle = css({
   minWidth: "[0]",
   borderRadius: "lg",
   _focusVisible: {
-    outline: "[2px solid {colors.neutral.a25}]",
+    outline: "[2px solid {colors.neutral.a20}]",
     outlineOffset: "[4px]",
   },
 });
@@ -88,14 +88,14 @@ const removeButtonStyle = css({
 
 const diagnosticStyle = css({
   textStyle: "xs",
-  color: "red.s100",
+  color: "red.s50",
   whiteSpace: "pre-wrap",
   gridColumn: "[1 / -1]",
 });
 
 const emptyStyle = css({
   textStyle: "sm",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const thresholdStyle = css({
@@ -113,12 +113,12 @@ const thresholdLabelStyle = css({
   alignItems: "center",
   gap: "1",
   textStyle: "sm",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const hintStyle = css({
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const constraintGroups = [

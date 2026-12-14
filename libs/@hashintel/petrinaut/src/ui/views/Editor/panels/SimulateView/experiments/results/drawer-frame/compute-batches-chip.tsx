@@ -45,13 +45,13 @@ const chipStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
   fontVariantNumeric: "tabular-nums",
-  color: "neutral.s100",
+  color: "neutral.s70",
   backgroundColor: "neutral.s10",
   cursor: "pointer",
   whiteSpace: "nowrap",
-  _hover: { backgroundColor: "neutral.s20" },
+  _hover: { backgroundColor: "neutral.s15" },
   "&[data-idle=true]": {
-    color: "neutral.s70",
+    color: "neutral.s40",
     cursor: "default",
     _hover: { backgroundColor: "neutral.s10" },
   },
@@ -72,8 +72,8 @@ const computingDotStyle = css({
   width: "[6px]",
   height: "[6px]",
   borderRadius: "full",
-  backgroundColor: "blue.s100",
-  "[data-idle=true] > &": { backgroundColor: "neutral.s50" },
+  backgroundColor: "blue.s50",
+  "[data-idle=true] > &": { backgroundColor: "neutral.s40" },
 });
 
 const listStyle = css({
@@ -97,7 +97,7 @@ const labelStyle = css({
   alignItems: "center",
   gap: "1",
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -109,8 +109,8 @@ const dotStyle = css({
   height: "[6px]",
   borderRadius: "full",
   flexShrink: "0",
-  backgroundColor: "neutral.s60",
-  "&[data-tone=priority]": { backgroundColor: "blue.s100" },
+  backgroundColor: "neutral.s40",
+  "&[data-tone=priority]": { backgroundColor: "blue.s50" },
 });
 
 const trackStyle = css({
@@ -124,14 +124,14 @@ const trackStyle = css({
 const fillStyle = css({
   height: "full",
   borderRadius: "full",
-  backgroundColor: "neutral.s90",
+  backgroundColor: "neutral.s60",
   "[data-animate=true] &": { transition: "[width 160ms ease-out]" },
-  "&[data-tone=priority]": { backgroundColor: "blue.s100" },
+  "&[data-tone=priority]": { backgroundColor: "blue.s50" },
 });
 
 const countStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   fontVariantNumeric: "tabular-nums",
   textAlign: "right",
   whiteSpace: "nowrap",

@@ -57,7 +57,7 @@ const typeColumnStyle = css({
 
 const emptyStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontStyle: "italic",
   padding: "2",
   backgroundColor: "neutral.a05",

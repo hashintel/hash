@@ -226,7 +226,7 @@ const headingStyle: React.CSSProperties = {
 const subheadingStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 500,
-  color: "#666",
+  color: "var(--colors-neutral-s80)",
 };
 
 const stateRows: Array<{
@@ -757,7 +757,7 @@ const CustomRenderDemo = (args: SingleSelectProps) => {
             fontSize: 24,
             fontWeight: 700,
             fontStyle: "italic",
-            color: "#3b4a6b",
+            color: "var(--colors-neutral-s80)",
           }}
         >
           I would like{" "}
@@ -771,7 +771,7 @@ const CustomRenderDemo = (args: SingleSelectProps) => {
             aria-label="Fruit"
           />
         </span>
-        <span style={{ fontSize: 11, color: "#667788" }}>
+        <span style={{ fontSize: 11, color: "var(--colors-neutral-s70)" }}>
           size=lg inside 11px text still inherits:{" "}
           <Select
             variant="naked"

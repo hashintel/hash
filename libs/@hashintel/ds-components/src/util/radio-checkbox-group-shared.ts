@@ -112,14 +112,14 @@ export const styles = cva({
       },
       blockWithBorder: {
         flexDirection: "column",
-        border: "[1px solid var(--colors-neutral-s45)]",
+        border: "[1px solid var(--colors-neutral-s40)]",
         borderRadius: "[var(--group-radius)]",
 
         "& > *": {
           paddingBlock: "[var(--group-padding-y)]",
           paddingLeft: "[var(--group-padding-left)]",
           paddingRight: "[var(--group-padding-right)]",
-          borderTop: "[1px solid var(--colors-neutral-s45)]",
+          borderTop: "[1px solid var(--colors-neutral-s40)]",
           width: "[100%]",
           marginBlock: "[0 !important]",
         },

@@ -59,9 +59,9 @@ const chipDisabledStyle = css({
 
 const dismissStyle = css({
   flexShrink: 0,
-  color: "neutral.s80",
+  color: "neutral.s50",
   _hover: {
-    color: "neutral.s110",
+    color: "neutral.s80",
   },
 });
 

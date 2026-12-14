@@ -38,7 +38,7 @@ const sectionInnerStyle = css({
 const sectionLabelStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s70",
   paddingX: "2",
   paddingTop: "2",
   paddingBottom: "1.5",
@@ -56,7 +56,7 @@ const menuItemStyle = cva({
     borderRadius: "lg",
     textStyle: "sm",
     fontWeight: "medium",
-    color: "neutral.s120",
+    color: "neutral.s90",
     backgroundColor: "[transparent]",
     border: "none",
     cursor: "pointer",
@@ -88,7 +88,7 @@ const menuItemStyle = cva({
 
 const menuItemIconStyle = css({
   textStyle: "sm",
-  color: "neutral.s100",
+  color: "neutral.s70",
   flexShrink: 0,
 });
 
@@ -100,7 +100,7 @@ const menuItemTextStyle = css({
 });
 
 const checkIconStyle = css({
-  color: "blue.s50",
+  color: "blue.s20",
 });
 
 const hiddenStyle = css({ visibility: "hidden" });
@@ -121,7 +121,7 @@ const speedButtonStyle = cva({
     minWidth: "0",
     textStyle: "sm",
     fontWeight: "medium",
-    color: "neutral.s120",
+    color: "neutral.s90",
     backgroundColor: "[transparent]",
     border: "none",
     borderRadius: "lg",
@@ -418,7 +418,7 @@ export const PlaybackSettingsMenu = ({
                             <span
                               style={{
                                 fontSize: "12px",
-                                color: "var(--colors-neutral-s100)",
+                                color: "var(--colors-neutral-s70)",
                               }}
                             >
                               {settings.endUnit}

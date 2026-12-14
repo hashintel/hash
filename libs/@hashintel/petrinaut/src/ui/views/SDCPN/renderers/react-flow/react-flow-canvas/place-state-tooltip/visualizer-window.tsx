@@ -16,7 +16,7 @@ const panelStyle = css({
   position: "absolute",
   display: "flex",
   flexDirection: "column",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   border: "[1px solid {colors.neutral.bd.subtle}]",
   borderRadius: "[14px]",
   boxShadow: "[0 8px 24px rgba(0, 0, 0, 0.16)]",
@@ -27,7 +27,7 @@ const panelStyle = css({
   transition: "[box-shadow 140ms ease, filter 140ms ease]",
   _hover: { boxShadow: "[0 9px 26px rgba(0, 0, 0, 0.18)]" },
   "&[data-editing='true']": {
-    outline: "[2px solid {colors.blue.s80}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[3px]",
   },
   "&[data-muted='true']:not(:hover)": { filter: "[grayscale(0.35)]" },
@@ -63,9 +63,9 @@ const controlsStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  color: "neutral.s100",
+  color: "neutral.s70",
   "& svg": { filter: "[drop-shadow(0 1px 0 rgba(255, 255, 255, 0.35))]" },
-  backgroundColor: "[rgba(255, 255, 255, 0.58)]",
+  backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 40%)]",
   backdropFilter: "[blur(10px) saturate(140%)]",
   borderRadius: "[8px]",
   padding: "[2px]",
@@ -75,7 +75,7 @@ const controlsStyle = css({
   transition: "[opacity 140ms ease-out]",
   "[data-animated='false'] &": { transition: "[none]" },
   "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
-  "&:has(:focus-visible)": { outline: "[2px solid {colors.blue.s80}]" },
+  "&:has(:focus-visible)": { outline: "[2px solid {colors.blue.s30}]" },
 });
 
 const dragHandleStyle = css({
@@ -93,7 +93,7 @@ const dragHandleStyle = css({
   touchAction: "none",
   userSelect: "none",
   _active: { cursor: "grabbing" },
-  _focusVisible: { outline: "[2px solid {colors.blue.s80}]" },
+  _focusVisible: { outline: "[2px solid {colors.blue.s30}]" },
 });
 
 const contentStyle = css({
@@ -111,7 +111,7 @@ const connectorStyle = css({
   zIndex: "[1000]",
   overflow: "visible",
   pointerEvents: "none",
-  color: "neutral.s110",
+  color: "neutral.s80",
 });
 
 export const VisualizerWindow = ({
@@ -265,7 +265,7 @@ export const VisualizerWindow = ({
             tooltip={fixed ? "Follow place" : "Fix position on screen"}
             className={css({
               "&[aria-pressed='true']": {
-                color: "blue.s80",
+                color: "blue.s20.fg",
                 backgroundColor: "blue.s20",
               },
             })}

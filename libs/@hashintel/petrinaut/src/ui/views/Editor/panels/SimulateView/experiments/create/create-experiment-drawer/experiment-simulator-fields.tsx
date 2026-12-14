@@ -22,7 +22,7 @@ import { fieldStyle, labelStyle } from "./form-field-styles";
 
 const unitStyle = css({
   fontWeight: "normal",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const itemStyle = css({

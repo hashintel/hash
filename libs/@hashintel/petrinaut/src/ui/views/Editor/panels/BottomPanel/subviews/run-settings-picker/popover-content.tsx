@@ -35,7 +35,7 @@ const sectionStyle = css({
 const sectionLabelStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s70",
   paddingX: "2",
   paddingTop: "2",
   paddingBottom: "1.5",
@@ -52,7 +52,7 @@ const simulatorItemStyle = cva({
     borderRadius: "lg",
     border: "none",
     backgroundColor: "[transparent]",
-    color: "neutral.s120",
+    color: "neutral.s90",
     textAlign: "left",
     cursor: "pointer",
     _hover: { backgroundColor: "neutral.s10" },
@@ -101,7 +101,7 @@ const simulatorDescriptionStyle = css({
 
 const checkIconStyle = css({
   flexShrink: 0,
-  color: "blue.s50",
+  color: "blue.s20",
 });
 
 const fieldsStyle = css({
@@ -121,7 +121,7 @@ const fieldLabelStyle = css({
   minWidth: "0",
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const unitStyle = css({

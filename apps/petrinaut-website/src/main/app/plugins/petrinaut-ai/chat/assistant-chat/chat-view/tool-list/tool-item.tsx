@@ -24,7 +24,7 @@ const toolTextStyle = css({
 
 const toolDetailStyle = css({
   display: "block",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
 });
 
@@ -33,7 +33,7 @@ const toolSubItemListStyle = css({
   flexDirection: "column",
   gap: "1",
   padding: "[4px 8px 8px 30px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontWeight: "medium",
 });
@@ -56,7 +56,7 @@ const toolItemStyle = cva({
     borderWidth: "thin",
     borderStyle: "solid",
     borderRadius: "lg",
-    color: "neutral.s90",
+    color: "neutral.s60",
     fontSize: "sm",
     fontWeight: "medium",
     textAlign: "left",
@@ -75,12 +75,13 @@ const toolItemStyle = cva({
     tone: {
       danger: {
         backgroundColor: "red.s20",
-        borderColor: "red.a40",
+        borderColor: "red.a30",
+        color: "red.s20.fg",
       },
       info: {
-        backgroundColor: "[#eff9ff]",
-        borderColor: "[#bee6ff]",
-        color: "[#0666c6]",
+        backgroundColor: "blue.s20",
+        borderColor: "blue.a30",
+        color: "blue.s20.fg",
       },
       neutral: {
         backgroundColor: "neutral.s10",
@@ -88,11 +89,13 @@ const toolItemStyle = cva({
       },
       pending: {
         backgroundColor: "yellow.s20",
-        borderColor: "yellow.a40",
+        borderColor: "yellow.a30",
+        color: "yellow.s20.fg",
       },
       success: {
         backgroundColor: "green.s20",
-        borderColor: "green.a40",
+        borderColor: "green.a30",
+        color: "green.s20.fg",
       },
     },
     link: {
@@ -119,19 +122,23 @@ const toolStatusStyle = cva({
   variants: {
     tone: {
       danger: {
-        backgroundColor: "red.s90",
+        backgroundColor: "red.s50",
+        color: "red.s50.fg",
       },
       info: {
-        backgroundColor: "[#2a80c8]",
+        backgroundColor: "blue.s50",
+        color: "blue.s50.fg",
       },
       neutral: {
-        backgroundColor: "neutral.s90",
+        backgroundColor: "neutral.s60",
       },
       pending: {
-        backgroundColor: "yellow.s90",
+        backgroundColor: "yellow.s30",
+        color: "yellow.s30.fg",
       },
       success: {
-        backgroundColor: "green.s90",
+        backgroundColor: "green.s50",
+        color: "green.s50.fg",
       },
     },
     state: {
@@ -139,12 +146,12 @@ const toolStatusStyle = cva({
         backgroundColor: "white",
         borderWidth: "thin",
         borderStyle: "dashed",
-        borderColor: "blue.s70",
-        color: "blue.s70",
+        borderColor: "blue.s30",
+        color: "blue.s30",
       },
       complete: {},
       error: {
-        backgroundColor: "red.s90",
+        backgroundColor: "red.s50",
       },
     },
   },

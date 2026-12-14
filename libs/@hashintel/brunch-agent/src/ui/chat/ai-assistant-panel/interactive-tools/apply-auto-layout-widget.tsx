@@ -32,7 +32,7 @@ const widgetStyle = css({
 const summaryStyle = css({
   fontSize: "sm",
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const ApplyAutoLayoutWidget = ({

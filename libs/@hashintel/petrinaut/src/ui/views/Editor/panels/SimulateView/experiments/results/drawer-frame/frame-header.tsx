@@ -43,7 +43,7 @@ const rootStyle = css({
   paddingBottom: "[14px]",
   paddingLeft: "5",
   paddingRight: "5",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   containerType: "inline-size",
   containerName: "frame-header",
 });
@@ -62,7 +62,7 @@ const titleRowStyle = css({
 const titleStyle = css({
   textStyle: "base",
   fontWeight: "semibold",
-  color: "neutral.s120",
+  color: "neutral.s90",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -120,7 +120,7 @@ const scrollingLineStyle = css({
     animationFillMode: "both",
   },
   _focusVisible: {
-    outline: "[2px solid {colors.blue.s50}]",
+    outline: "[2px solid {colors.blue.s20}]",
     outlineOffset: "[1px]",
   },
 });
@@ -162,12 +162,12 @@ const progressTrackStyle = css({
   right: "[0]",
   bottom: "[0]",
   height: "[2px]",
-  backgroundColor: "neutral.s20",
+  backgroundColor: "neutral.s15",
 });
 
 const progressFillStyle = css({
   height: "full",
-  backgroundColor: "neutral.s120",
+  backgroundColor: "neutral.s90",
   "[data-animate=true] &": {
     transition: "[width 160ms ease-out]",
   },
@@ -185,7 +185,7 @@ const statStyle = css({
   minWidth: "[0]",
   paddingX: "3",
   textStyle: "xs",
-  color: "neutral.s120",
+  color: "neutral.s90",
   // One row of the strip: the label line, its gap and the value line.
   "&[data-density=full]": { height: "[32px]" },
   "&[data-density=full]:first-child": { paddingLeft: "[0]" },
@@ -216,7 +216,7 @@ const statStyle = css({
 const statLabelStyle = css({
   textStyle: "xs",
   lineHeight: "[12px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   whiteSpace: "nowrap",
   "&[data-density=compact]": { display: "none" },
   "@container frame-header (max-width: 859px)": { display: "none" },
@@ -270,13 +270,13 @@ const pillStyle = css({
   borderRadius: "full",
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s110",
+  color: "neutral.s80",
   backgroundColor: "neutral.s10",
   fontVariantNumeric: "tabular-nums",
   whiteSpace: "nowrap",
-  "&[data-tone=active]": { color: "blue.s100", backgroundColor: "blue.s10" },
-  "&[data-tone=done]": { color: "green.s100", backgroundColor: "green.s10" },
-  "&[data-tone=error]": { color: "red.s100", backgroundColor: "red.s10" },
+  "&[data-tone=active]": { color: "blue.s20.fg", backgroundColor: "blue.s20" },
+  "&[data-tone=done]": { color: "green.s20.fg", backgroundColor: "green.s20" },
+  "&[data-tone=error]": { color: "red.s20.fg", backgroundColor: "red.s20" },
 });
 
 const pillTextStyle = css({
@@ -289,10 +289,10 @@ const pillDotStyle = css({
   height: "[6px]",
   borderRadius: "full",
   flexShrink: "0",
-  backgroundColor: "neutral.s60",
-  "[data-tone=active] > &": { backgroundColor: "blue.s100" },
-  "[data-tone=done] > &": { backgroundColor: "green.s90" },
-  "[data-tone=error] > &": { backgroundColor: "red.s100" },
+  backgroundColor: "neutral.s40",
+  "[data-tone=active] > &": { backgroundColor: "blue.s50" },
+  "[data-tone=done] > &": { backgroundColor: "green.s50" },
+  "[data-tone=error] > &": { backgroundColor: "red.s50" },
 });
 
 /** A value's short form for a narrow header, with the widest text it can be. */

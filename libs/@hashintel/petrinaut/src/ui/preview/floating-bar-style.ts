@@ -15,7 +15,7 @@ export const floatingBarStyle = css({
   padding: "0.5",
   overflow: "hidden",
   borderWidth: "thin",
-  borderColor: "neutral.s40",
+  borderColor: "neutral.s30",
   borderRadius: "xl",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });

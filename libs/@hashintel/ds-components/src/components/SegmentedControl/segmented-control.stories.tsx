@@ -119,12 +119,12 @@ const examples: Example[] = [
 const headingClass = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 const labelClass = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 export const Default: Story = {
@@ -184,7 +184,7 @@ export const Sizes: Story = {
             className={css({
               width: "[40px]",
               textStyle: "xs",
-              color: "neutral.s80",
+              color: "neutral.s50",
             })}
           >
             {size}

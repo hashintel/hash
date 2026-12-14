@@ -34,14 +34,14 @@ const rowStyle = css({
 const labelStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s110",
+  color: "neutral.s80",
   whiteSpace: "nowrap",
 });
 
 const codeStyle = css({
   textStyle: "xs",
   fontFamily: "mono",
-  color: "neutral.s100",
+  color: "neutral.s70",
   minWidth: "[0]",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -50,7 +50,7 @@ const codeStyle = css({
 
 const thresholdStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const KIND_CHIP: Record<

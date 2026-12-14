@@ -1,5 +1,9 @@
 import { cva } from "@hashintel/ds-helpers/css";
 
+// Hover shade lightness: shifts by 0.06 on white, rising to 0.1 at l <= 0.8.
+const shadedLightness =
+  "calc(l - min(0.1, 0.06 + (1 - l) * (1 - l)) * sign(l - 0.5))";
+
 export const directionSuffix = cva({
   base: {
     display: "inline-flex",
@@ -26,28 +30,26 @@ export const directionToggle = cva({
     width: "[100%]",
     height: "[100%]",
     background: "[transparent]",
-    color: "neutral.s110",
+    color: "neutral.s80",
     cursor: "pointer",
     outline: "none",
     borderRadius: "sm",
     padding: "0",
     transition: "[background 0.1s ease, color 0.1s ease]",
     "&:hover": {
-      background:
-        "[oklch(from var(--item-bg, {colors.white}) calc(l - 0.1 * sign(l - 0.5)) c h)]",
-      color: "neutral.s120",
+      background: `[oklch(from var(--item-bg, {colors.white}) ${shadedLightness} c h)]`,
+      color: "neutral.s90",
     },
     "&:focus": {
-      background:
-        "[oklch(from var(--item-bg, {colors.white}) calc(l - 0.1 * sign(l - 0.5)) c h)]",
-      color: "neutral.s120",
+      background: `[oklch(from var(--item-bg, {colors.white}) ${shadedLightness} c h)]`,
+      color: "neutral.s90",
     },
   },
 });
 
 export const placeholderLabel = cva({
   base: {
-    color: "neutral.s110",
+    color: "neutral.s80",
   },
 });
 
@@ -122,8 +124,7 @@ export const triggerDirectionToggle = cva({
     margin: "[-3px]",
     transition: "[background 0.1s ease]",
     "&:hover": {
-      background:
-        "[oklch(from var(--button-bg, {colors.neutral.s00}) calc(l - 0.1 * sign(l - 0.5)) c h)]",
+      background: `[oklch(from var(--button-bg, {colors.white}) ${shadedLightness} c h)]`,
     },
   },
   variants: {

@@ -24,7 +24,7 @@ const MONTH_ABBREVIATIONS = [
 // supply-chain `.hash-ds-root` scope so the vars resolve.
 //
 // Light surface (matches the distribution chart's tooltip) — preferred for
-// readability over the previous dark `neutral.s120` pill.
+// readability over the previous dark `neutral.s90` pill.
 export const TOOLTIP_CONTENT_STYLE: CSSProperties = {
   fontSize: 14,
   borderRadius: 8,

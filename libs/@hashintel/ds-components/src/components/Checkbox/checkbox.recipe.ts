@@ -12,15 +12,15 @@ export const styles = sva({
       cursor: "pointer",
       "&[data-disabled]": {
         cursor: "unset",
-        color: "neutral.s75",
+        color: "neutral.s40",
       },
       "&[data-focus-visible] [data-part='control']": {
-        outline: "[1px solid var(--colors-neutral-s80)]",
+        outline: "[1px solid var(--colors-neutral-s50)]",
       },
       "&:hover:not([data-disabled]) [data-part='control'][data-state='unchecked']":
         {
-          backgroundColor: "neutral.a20",
-          borderColor: "neutral.a70",
+          backgroundColor: "neutral.a15",
+          borderColor: "neutral.a50",
         },
     },
     firstLine: {
@@ -36,10 +36,10 @@ export const styles = sva({
       width: "var(--checkbox-size)",
       height: "var(--checkbox-size)",
       marginBlock: "[calc((1lh - var(--checkbox-size)) / 2)]",
-      color: "neutral.s00",
+      color: "white",
       backgroundColor: "white",
       borderRadius: "sm",
-      border: "[1px solid var(--colors-neutral-a60)]",
+      border: "[1px solid var(--colors-neutral-a40)]",
       transition: "[background-color 0.07s ease, border-color 0.07s ease]",
       // Zero-width strut: the checkbox's baseline is its label's, not the tick's bottom edge
       _before: { content: "'\\200B'", width: "0" },
@@ -47,8 +47,8 @@ export const styles = sva({
         boxShadow: "[inset 0 1px 1px var(--colors-neutral-a30)]",
       },
       "&[data-disabled]": {
-        backgroundColor: "neutral.a20",
-        borderColor: "neutral.a45",
+        backgroundColor: "neutral.a15",
+        borderColor: "neutral.a30",
         boxShadow: "[none]",
       },
     },
@@ -83,60 +83,60 @@ export const styles = sva({
       neutral: {
         control: {
           "&[data-state='checked'], &[data-state='indeterminate']": {
-            backgroundColor: "neutral.s120",
-            borderColor: "neutral.s120",
+            backgroundColor: "neutral.s90",
+            borderColor: "neutral.s90",
           },
           "&[data-disabled][data-state='checked'], &[data-disabled][data-state='indeterminate']":
             {
-              backgroundColor: "neutral.s90 !important",
-              borderColor: "neutral.s90 !important",
+              backgroundColor: "neutral.s60 !important",
+              borderColor: "neutral.s60 !important",
             },
         },
         root: {
           "&:hover:not([data-disabled]) [data-part='control'][data-state='checked'], &:hover:not([data-disabled]) [data-part='control'][data-state='indeterminate']":
             {
-              backgroundColor: "neutral.s110",
-              borderColor: "neutral.s110",
+              backgroundColor: "neutral.s80",
+              borderColor: "neutral.s80",
             },
         },
       },
       brand: {
         control: {
           "&[data-state='checked'], &[data-state='indeterminate']": {
-            backgroundColor: "blue.s85",
-            borderColor: "blue.s85",
+            backgroundColor: "blue.s40",
+            borderColor: "blue.s40",
           },
           "&[data-disabled][data-state='checked'], &[data-disabled][data-state='indeterminate']":
             {
-              backgroundColor: "blue.s55 !important",
-              borderColor: "blue.s55 !important",
+              backgroundColor: "blue.s20 !important",
+              borderColor: "blue.s20 !important",
             },
         },
         root: {
           "&:hover:not([data-disabled]) [data-part='control'][data-state='checked'], &:hover:not([data-disabled]) [data-part='control'][data-state='indeterminate']":
             {
-              backgroundColor: "blue.s75",
-              borderColor: "blue.s75",
+              backgroundColor: "blue.s30",
+              borderColor: "blue.s30",
             },
         },
       },
       success: {
         control: {
           "&[data-state='checked'], &[data-state='indeterminate']": {
-            backgroundColor: "green.s85",
-            borderColor: "green.s85",
+            backgroundColor: "green.s40",
+            borderColor: "green.s40",
           },
           "&[data-disabled][data-state='checked'], &[data-disabled][data-state='indeterminate']":
             {
-              backgroundColor: "green.s55 !important",
-              borderColor: "green.s55 !important",
+              backgroundColor: "green.s20 !important",
+              borderColor: "green.s20 !important",
             },
         },
         root: {
           "&:hover:not([data-disabled]) [data-part='control'][data-state='checked'], &:hover:not([data-disabled]) [data-part='control'][data-state='indeterminate']":
             {
-              backgroundColor: "green.s70",
-              borderColor: "green.s70",
+              backgroundColor: "green.s30",
+              borderColor: "green.s30",
             },
         },
       },
@@ -145,17 +145,17 @@ export const styles = sva({
       true: {
         root: {
           "&[data-focus-visible] [data-part='control']": {
-            outline: "[1px solid var(--colors-red-s50)]",
+            outline: "[1px solid var(--colors-red-s20)]",
           },
           "&:hover:not([data-disabled]) [data-part='control'][data-state='unchecked']":
             {
-              borderColor: "red.a60 !important",
+              borderColor: "red.a20 !important",
             },
         },
         control: {
-          borderColor: "red.s70 !important",
+          borderColor: "red.s30 !important",
           "&[data-state='unchecked']": {
-            boxShadow: "[inset 0px 1px 1px var(--colors-red-a30)]",
+            boxShadow: "[inset 0px 1px 1px var(--colors-red-a20)]",
           },
         },
       },

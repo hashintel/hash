@@ -125,9 +125,9 @@ const voiceModeStyle = css({
 
 const headerButtonStyle = css({
   position: "relative",
-  color: "neutral.s90",
+  color: "neutral.s60",
   _hover: {
-    color: "neutral.s110",
+    color: "neutral.s80",
   },
 });
 
@@ -151,7 +151,7 @@ const emptyStyle = css({
   justifyContent: "center",
   gap: "2",
   minHeight: "[240px]",
-  color: "neutral.s90",
+  color: "neutral.s60",
   textAlign: "center",
   textStyle: "sm",
   fontWeight: "medium",
@@ -165,7 +165,7 @@ const composerWrapStyle = css({
   gap: "2",
   padding: "3",
   borderTop: "[1px solid {colors.neutral.bd.subtle}]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   // A tall question dock scrolls inside a capped footer, so the composer and
   // its buttons stay on screen in a short panel.
   flexShrink: 1,
@@ -188,7 +188,7 @@ const composerWrapStyle = css({
 const reviewFooterStyle = css({
   padding: "3",
   borderTop: "[1px solid {colors.neutral.bd.subtle}]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   flexShrink: 0,
   "&:has(> form > div:empty)": { display: "none" },
 });

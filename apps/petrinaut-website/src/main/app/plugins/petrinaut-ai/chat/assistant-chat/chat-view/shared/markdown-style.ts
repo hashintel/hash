@@ -16,7 +16,7 @@ export const markdownStyle = css({
     marginTop: "3",
     marginBottom: "1",
     fontWeight: "semibold",
-    color: "neutral.s110",
+    color: "neutral.s80",
   },
   "& h1": {
     textStyle: "base",
@@ -44,7 +44,7 @@ export const markdownStyle = css({
     marginY: "1",
   },
   "& a": {
-    color: "blue.s90",
+    color: "blue.s50",
     textDecorationLine: "underline",
     textUnderlineOffset: "[2px]",
   },
@@ -55,7 +55,7 @@ export const markdownStyle = css({
     borderLeftStyle: "solid",
     borderLeftColor: "neutral.a40",
     paddingLeft: "3",
-    color: "neutral.s90",
+    color: "neutral.s60",
   },
   "& pre": {
     marginY: "2",
@@ -64,13 +64,13 @@ export const markdownStyle = css({
     borderStyle: "solid",
     borderColor: "neutral.a30",
     borderRadius: "md",
-    backgroundColor: "neutral.s20",
+    backgroundColor: "neutral.s15",
     padding: "2",
   },
   "& :not(pre) > code": {
     fontFamily: "mono",
     fontSize: "xs",
-    backgroundColor: "neutral.s20",
+    backgroundColor: "neutral.s15",
     borderWidth: "thin",
     borderStyle: "solid",
     borderColor: "neutral.a30",

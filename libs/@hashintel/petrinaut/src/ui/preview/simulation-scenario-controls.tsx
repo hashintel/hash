@@ -45,7 +45,7 @@ const scenarioLabelStyle = css({
   textStyle: "xxs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  color: "neutral.a100",
+  color: "neutral.a70",
   letterSpacing: "smallCaps",
   flexShrink: "0",
 });
@@ -68,7 +68,7 @@ const sectionTitleStyle = css({
   textStyle: "xxs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  color: "neutral.a100",
+  color: "neutral.a70",
   letterSpacing: "smallCaps",
 });
 
@@ -98,7 +98,7 @@ const parameterRowStyle = css({
   paddingY: "2",
   paddingX: "1",
   borderBottomWidth: "thin",
-  borderBottomColor: "neutral.a25",
+  borderBottomColor: "neutral.a20",
   "&:last-child": { borderBottomWidth: "0" },
 });
 
@@ -109,7 +109,7 @@ const parameterNameStyle = css({
 
 const parameterVariableStyle = css({
   textStyle: "xs",
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontFamily: "mono",
 });
 
@@ -131,7 +131,7 @@ const ratioSliderStyle = css({ width: "[120px]" });
 
 const emptyMessageStyle = css({
   textStyle: "xs",
-  color: "neutral.s85",
+  color: "neutral.s50",
   fontStyle: "italic",
 });
 

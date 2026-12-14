@@ -38,7 +38,7 @@ export const filterRecipe = sva({
       width: "[fit-content]",
       maxWidth: "[100%]",
       whiteSpace: "nowrap",
-      background: "white.a100",
+      background: "[color-mix(in srgb, {colors.white}, transparent 20%)]",
       fontWeight: "medium",
       borderRadius: "[var(--filter-radius)]",
       overflow: "clip",
@@ -47,7 +47,7 @@ export const filterRecipe = sva({
       "--filter-divider": "var(--form-divider-color)",
       "--filter-remove-divider": "var(--form-divider-color)",
       "--filter-hover-border": "var(--form-border-color-hover)",
-      "--filter-pressed-border": "var(--colors-neutral-s70)",
+      "--filter-pressed-border": "var(--colors-neutral-s60)",
       "--filter-pressed-shadow": "inset 0 1px 2px rgba(0,0,0,0.03)",
       "--filter-input-hover-bg": "var(--colors-neutral-a10)",
       "--filter-ring": "var(--form-focus-ring-color)",
@@ -55,12 +55,12 @@ export const filterRecipe = sva({
       "--filter-input-padding-x": "var(--filter-padding-x)",
       "--filter-dropdown-max-width": "var(--dropdown-max-width, 500px)",
       _hover: {
-        "--filter-outer-border": "var(--colors-neutral-s60)",
+        "--filter-outer-border": "var(--colors-neutral-s50)",
         "--filter-divider": "var(--colors-neutral-s50)",
         "--filter-remove-divider": "var(--colors-neutral-s50)",
       },
       "&:focus-within": {
-        "--filter-outer-border": "var(--colors-neutral-s60)",
+        "--filter-outer-border": "var(--colors-neutral-s50)",
       },
       "&:has([data-part=remove]:hover:not(:disabled))": {
         "--filter-outer-border": "var(--filter-hover-border)",
@@ -104,7 +104,7 @@ export const filterRecipe = sva({
         transition:
           "[background var(--form-transition), border-color var(--form-transition)]",
         "&:hover:not(:disabled)": {
-          background: "neutral.a25",
+          background: "neutral.a20",
           "--filter-outer-border": "var(--filter-hover-border)",
         },
         "&:hover:not(:disabled) + *": {
@@ -115,10 +115,10 @@ export const filterRecipe = sva({
           boxShadow: "[var(--filter-pressed-shadow)]",
         },
         "&[data-state=open]": {
-          background: "neutral.a20",
+          background: "neutral.a15",
         },
         "&[data-state=open]:hover": {
-          background: "neutral.a25",
+          background: "neutral.a20",
         },
         "&[data-state=open]:not(:hover)": {
           "--filter-outer-border": "var(--filter-pressed-border)",
@@ -149,7 +149,7 @@ export const filterRecipe = sva({
       border: "none",
       background: "[transparent]",
       font: "inherit",
-      color: "neutral.s110",
+      color: "neutral.s80",
       fontWeight: "normal",
       display: "inline-flex",
       alignItems: "center",
@@ -180,16 +180,16 @@ export const filterRecipe = sva({
         cursor: "auto",
       },
       "&:hover:not([data-static])": {
-        background: "neutral.a25",
+        background: "neutral.a20",
       },
       "&[data-state=open], &[data-state=open]:hover": {
         boxShadow: "[var(--filter-pressed-shadow)]",
       },
       "&[data-state=open]": {
-        background: "neutral.a20",
+        background: "neutral.a15",
       },
       "&[data-state=open]:hover": {
-        background: "neutral.a25",
+        background: "neutral.a20",
       },
       "&[data-state=open]:not(:hover)": {
         "--filter-divider": "var(--filter-pressed-border)",
@@ -219,7 +219,7 @@ export const filterRecipe = sva({
         pointerEvents: "none",
       },
       "&[data-placeholder]": {
-        color: "neutral.s90",
+        color: "neutral.s60",
       },
       "&:last-child": {
         borderInlineEnd:
@@ -259,7 +259,7 @@ export const filterRecipe = sva({
       },
       "&:focus-within": {
         flexShrink: "0.01",
-        background: "neutral.a00",
+        background: "[transparent]",
       },
     },
     input: {
@@ -305,11 +305,11 @@ export const filterRecipe = sva({
         pointerEvents: "none",
       },
       "&:has([data-part=trigger][data-state=open])": {
-        background: "neutral.a20",
+        background: "neutral.a15",
         boxShadow: "[var(--filter-pressed-shadow)]",
       },
       "&:has([data-part=trigger][data-state=open]):hover": {
-        background: "neutral.a25",
+        background: "neutral.a20",
       },
       "&:has([data-part=trigger][data-state=open]):not(:hover)": {
         "--filter-divider": "var(--filter-pressed-border)",
@@ -337,7 +337,7 @@ export const filterRecipe = sva({
       fontWeight: "normal",
       paddingInline: "var(--filter-padding-x)",
       paddingBlock: "var(--form-padding-y)",
-      color: "neutral.s100",
+      color: "neutral.s70",
       borderBlock: "var(--form-border-width) solid var(--filter-outer-border)",
       borderInlineStart: "var(--form-border-width) solid var(--filter-divider)",
       transition: "[border-color var(--form-transition)]",
@@ -362,7 +362,7 @@ export const filterRecipe = sva({
       transition:
         "[background var(--form-transition), border-color var(--form-transition)]",
       _hover: {
-        background: "neutral.a25",
+        background: "neutral.a20",
       },
       "&:hover:not(:disabled)": {
         "--filter-remove-divider": "var(--filter-hover-border)",
@@ -393,7 +393,7 @@ export const filterRecipe = sva({
       flexDirection: "column",
       gap: "0.5",
       background: "white",
-      color: "red.s100",
+      color: "red.s50",
       fontFamily: "body",
       fontWeight: "normal",
       textStyle: "xs",
@@ -401,7 +401,7 @@ export const filterRecipe = sva({
       paddingInline: "2",
       paddingBlock: "1",
       borderRadius: "md",
-      border: "1px solid var(--colors-red-a50)",
+      border: "1px solid var(--colors-red-a20)",
       boxShadow: "[0 2px 6px rgba(0, 0, 0, 0.08)]",
       wordWrap: "break-word",
     },
@@ -426,7 +426,7 @@ export const filterRecipe = sva({
     },
     hintTooltip: {
       background: "white",
-      color: "neutral.s110",
+      color: "neutral.s80",
       fontFamily: "body",
       fontWeight: "normal",
       textStyle: "xs",
@@ -434,7 +434,7 @@ export const filterRecipe = sva({
       paddingInline: "2",
       paddingBlock: "1",
       borderRadius: "md",
-      border: "1px solid var(--colors-neutral-a50)",
+      border: "1px solid var(--colors-neutral-a40)",
       boxShadow: "[0 2px 6px rgba(0, 0, 0, 0.08)]",
       pointerEvents: "none",
     },
@@ -493,26 +493,26 @@ export const filterRecipe = sva({
       true: {
         root: {
           ...formColors.variants.states.invalid,
-          "--filter-divider": "var(--colors-red-s40)",
-          "--filter-remove-divider": "var(--colors-red-s40)",
-          "--filter-pressed-border": "var(--colors-red-s70)",
+          "--filter-divider": "var(--colors-red-s20)",
+          "--filter-remove-divider": "var(--colors-red-s20)",
+          "--filter-pressed-border": "var(--colors-red-s40)",
           _hover: {
             "--filter-outer-border": "var(--form-border-color)",
-            "--filter-divider": "var(--colors-red-s40)",
-            "--filter-remove-divider": "var(--colors-red-s40)",
+            "--filter-divider": "var(--colors-red-s20)",
+            "--filter-remove-divider": "var(--colors-red-s20)",
           },
           "&:focus-within": {
             "--filter-outer-border": "var(--form-border-color)",
           },
         },
-        property: { color: "red.s115" },
+        property: { color: "red.s60" },
         trigger: {
-          color: "red.s115",
-          "&[data-placeholder]": { color: "red.s80" },
+          color: "red.s60",
+          "&[data-placeholder]": { color: "red.s30" },
         },
-        input: { color: "red.s115" },
-        separator: { color: "red.s115" },
-        remove: { color: "neutral.s120" },
+        input: { color: "red.s60" },
+        separator: { color: "red.s60" },
+        remove: { color: "neutral.s90" },
       },
     },
     complete: {
@@ -534,23 +534,23 @@ export const filterRecipe = sva({
           },
         },
         property: {
-          color: "neutral.s90",
-          background: "neutral.a20",
-          "&:disabled": { background: "neutral.a20" },
+          color: "neutral.s60",
+          background: "neutral.a15",
+          "&:disabled": { background: "neutral.a15" },
         },
         trigger: {
           cursor: "auto",
-          color: "neutral.s90",
+          color: "neutral.s60",
           "&:is(:disabled, [data-disabled], [data-static])": {
-            background: "neutral.a20",
+            background: "neutral.a15",
           },
-          _hover: { background: "neutral.a20" },
-          "&[data-placeholder]": { color: "neutral.s80" },
+          _hover: { background: "neutral.a15" },
+          "&[data-placeholder]": { color: "neutral.s50" },
         },
-        input: { color: "neutral.s90" },
-        inputSlot: { background: "neutral.a20" },
-        selectSlot: { color: "neutral.s90" },
-        separator: { color: "neutral.s80", background: "neutral.a20" },
+        input: { color: "neutral.s60" },
+        inputSlot: { background: "neutral.a15" },
+        selectSlot: { color: "neutral.s60" },
+        separator: { color: "neutral.s50", background: "neutral.a15" },
       },
     },
   },
@@ -561,7 +561,7 @@ export const filterRecipe = sva({
       css: {
         root: {
           "&:not(:hover):not(:focus-within)": {
-            "--filter-divider": "var(--colors-red-s30)",
+            "--filter-divider": "var(--colors-red-s20)",
           },
         },
       },

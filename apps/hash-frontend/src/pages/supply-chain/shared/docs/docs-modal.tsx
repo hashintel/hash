@@ -21,7 +21,7 @@ const backdrop = css({
   // Sits above the slide-over (positioner `modal` = 1400) so the docs modal,
   // which can be opened from within the slide-over, renders on top of it.
   zIndex: "[1450]",
-  bg: "neutral.a80",
+  bg: "neutral.a50",
   display: "flex",
   alignItems: "center",
   justifyContent: "center",

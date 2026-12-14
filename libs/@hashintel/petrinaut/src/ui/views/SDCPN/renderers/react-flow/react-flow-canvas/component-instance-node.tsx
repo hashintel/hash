@@ -31,8 +31,8 @@ const cardStyle = cx(
     display: "flex",
     flexDirection: "column",
     boxSizing: "border-box",
-    "--node-border": "var(--colors-neutral-s70)",
-    "--node-fill": "var(--colors-neutral-s00)",
+    "--node-border": "var(--colors-neutral-s40)",
+    "--node-fill": "var(--colors-white)",
     border: "1px solid",
     borderColor: "[var(--node-border)]",
     borderRadius: "lg",
@@ -42,7 +42,7 @@ const cardStyle = cx(
     // and the elevation can sit in one declaration.
     "--node-elevation": "0px 2px 9px rgba(0, 0, 0, 0.04)",
     _hover: {
-      "--node-border": "var(--colors-neutral-s100)",
+      "--node-border": "var(--colors-neutral-s70)",
       "--node-elevation": "0px 4px 11px rgba(0, 0, 0, 0.1)",
     },
   }),
@@ -90,13 +90,13 @@ const glyphFillStyle = cx("node-fill", css({ "--node-fill": "currentColor" }));
 
 /** An instance that nothing runs for says so in the colour of an error. */
 const unboundSubtitleStyle = css({
-  "&[data-severity=error]": { "--node-text": "var(--colors-red-s100)" },
+  "&[data-severity=error]": { "--node-text": "var(--colors-red-s50)" },
 });
 
 /** The cards' text column, grown to push the fold toggle to the header's end. */
 const textStyle = cx(
   nodeTextAreaStyle,
-  css({ flex: "1", color: "neutral.s120" }),
+  css({ flex: "1", color: "neutral.s90" }),
 );
 
 const foldToggleStyle = cx(
@@ -112,11 +112,11 @@ const foldToggleStyle = cx(
     borderRadius: "sm",
     "--node-fill": "transparent",
     backgroundColor: "[var(--node-fill)]",
-    color: "neutral.s90",
+    color: "neutral.s60",
     cursor: "pointer",
     _hover: {
-      "--node-fill": "var(--colors-neutral-s20)",
-      color: "neutral.s115",
+      "--node-fill": "var(--colors-neutral-s15)",
+      color: "neutral.s80",
     },
   }),
 );
@@ -158,7 +158,7 @@ const foldedBodyStyle = cx(
     alignItems: "center",
     padding: "[0 14px]",
     textStyle: "xs",
-    "--node-text": "var(--colors-neutral-a90)",
+    "--node-text": "var(--colors-neutral-a60)",
     color: "[var(--node-text)]",
     transitionProperty: "[opacity]",
   }),
@@ -171,7 +171,7 @@ const portLabelStyle = cx(
     textStyle: "xxs",
     fontWeight: "medium",
     lineHeight: "[1]",
-    "--node-text": "var(--colors-neutral-s105)",
+    "--node-text": "var(--colors-neutral-s70)",
     color: "[var(--node-text)]",
     // An unfolded port has its row to itself, short of the pin on each edge.
     maxWidth: "[calc(100% - 24px)]",

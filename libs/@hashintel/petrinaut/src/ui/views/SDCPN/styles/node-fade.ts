@@ -22,7 +22,7 @@ export const fadedColor = (colour: string): string =>
  * The colour of the canvas, which the editor and the preview paint behind the
  * pane. A cover mixes toward it.
  */
-export const canvasColor = "var(--colors-neutral-s25)";
+export const canvasColor = "var(--colors-neutral-s20)";
 
 /**
  * The shadows of a faded surface with `glow` for its last, for a keyframe.

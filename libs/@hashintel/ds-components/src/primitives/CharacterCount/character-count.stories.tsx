@@ -23,12 +23,12 @@ type Story = StoryObj<React.ComponentProps<typeof CharacterCount>>;
 const headingClass = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 const labelClass = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 // Each example uses the same limit so it is easy to compare the transition from

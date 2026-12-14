@@ -27,7 +27,7 @@ export const BrunchResponseStatus = ({
           flexShrink: 0,
           minWidth: "[0]",
           paddingX: "3",
-          color: "neutral.s90",
+          color: "neutral.s60",
           textStyle: "xs",
         }),
         className,
@@ -39,7 +39,7 @@ export const BrunchResponseStatus = ({
           aria-hidden="true"
           size="xs"
           className={css({
-            color: "blue.s90",
+            color: "blue.s50",
             flexShrink: 0,
             "@media (prefers-reduced-motion: reduce)": {
               animation: "[none !important]",

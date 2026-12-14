@@ -201,7 +201,7 @@ const LongHeaderAndFooterDemo = (args: MenuProps) => {
 const demoLabelStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 500,
-  color: "#666",
+  color: "var(--colors-neutral-s80)",
 };
 
 const LabeledDemo = ({

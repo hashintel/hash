@@ -31,22 +31,22 @@ const cardStyle = css({
   borderRadius: "2xl",
   border: "[1px solid]",
   borderColor: "blue.a30",
-  backgroundColor: "blue.s10",
+  backgroundColor: "white",
   backgroundImage:
-    "[linear-gradient(135deg, var(--colors-blue-a10), transparent 70%)]",
+    "[linear-gradient(135deg, var(--colors-blue-a20), transparent 70%)]",
   fontSize: "sm",
-  color: "neutral.s90",
+  color: "neutral.s60",
   transition: "[border-color 200ms ease, box-shadow 200ms ease]",
   "&[data-pending=true]": {
     boxShadow:
-      "[0 0 0 1px var(--colors-blue-a15), 0 0 14px var(--colors-blue-a20)]",
+      "[0 0 0 1px var(--colors-blue-a20), 0 0 14px var(--colors-blue-a20)]",
   },
   "&[data-tone=optimization]": {
     borderColor: "purple.a30",
-    backgroundColor: "purple.s10",
+    backgroundColor: "white",
     backgroundImage:
-      "[linear-gradient(135deg, var(--colors-purple-a10), transparent 70%)]",
-    boxShadow: "[0 2px 12px var(--colors-purple-a10)]",
+      "[linear-gradient(135deg, var(--colors-purple-a20), transparent 70%)]",
+    boxShadow: "[0 2px 12px var(--colors-purple-a20)]",
   },
   "&[data-tone=optimization][data-pending=true]::after": {
     content: '""',
@@ -55,7 +55,7 @@ const cardStyle = css({
     borderRadius: "[inherit]",
     pointerEvents: "none",
     boxShadow:
-      "[0 0 0 1px var(--colors-purple-a30), 0 0 14px var(--colors-purple-a20)]",
+      "[0 0 0 1px var(--colors-purple-a20), 0 0 14px var(--colors-purple-a20)]",
     animationName: "[petrinautOptimizingGlow]",
     animationDuration: "[2.8s]",
     animationTimingFunction: "ease-in-out",
@@ -66,7 +66,7 @@ const cardStyle = css({
     "&[data-tone=optimization][data-pending=true]::after": {
       animationName: "[none]",
       boxShadow:
-        "[0 0 0 1px var(--colors-purple-a15), 0 0 14px var(--colors-purple-a20)]",
+        "[0 0 0 1px var(--colors-purple-a20), 0 0 14px var(--colors-purple-a20)]",
     },
   },
 });
@@ -84,24 +84,24 @@ const iconStyle = css({
   marginTop: "0.5",
   flexShrink: "0",
   borderRadius: "lg",
-  color: "blue.s100",
-  backgroundColor: "blue.a15",
+  color: "blue.s20.fg",
+  backgroundColor: "blue.a20",
   "[data-tone=optimization] &": {
-    color: "purple.s100",
-    backgroundColor: "purple.a15",
+    color: "purple.s20.fg",
+    backgroundColor: "purple.a20",
   },
 });
 const kindStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "blue.s100",
-  "[data-tone=optimization] &": { color: "purple.s100" },
+  color: "blue.s50",
+  "[data-tone=optimization] &": { color: "purple.s50" },
 });
 const titleStyle = css({
   display: "block",
   textStyle: "sm",
   fontWeight: "semibold",
-  color: "neutral.s120",
+  color: "neutral.s90",
   overflowWrap: "anywhere",
 });
 const metadataStyle = css({
@@ -112,7 +112,7 @@ const metadataStyle = css({
   "& > :not(:first-child)::before": {
     content: '"·"',
     marginRight: "1.5",
-    color: "neutral.s60",
+    color: "neutral.s40",
   },
 });
 const statusStyle = css({
@@ -126,21 +126,21 @@ const statusStyle = css({
   borderRadius: "full",
   textStyle: "xxs",
   fontWeight: "medium",
-  color: "blue.s110",
-  backgroundColor: "blue.a10",
+  color: "blue.s20.fg",
+  backgroundColor: "blue.a20",
   "&[data-status=pending]": {
     "[data-tone=optimization] &": {
-      color: "purple.s110",
-      backgroundColor: "purple.a10",
+      color: "purple.s20.fg",
+      backgroundColor: "purple.a20",
     },
   },
   "&[data-status=complete]": {
-    color: "green.s110",
-    backgroundColor: "green.a10",
+    color: "green.s20.fg",
+    backgroundColor: "green.a20",
   },
-  "&[data-status=error]": { color: "red.s110", backgroundColor: "red.a10" },
+  "&[data-status=error]": { color: "red.s20.fg", backgroundColor: "red.a20" },
   "&[data-status=cancelled]": {
-    color: "neutral.s90",
+    color: "neutral.s60",
     backgroundColor: "neutral.a10",
   },
 });
@@ -157,7 +157,7 @@ const statusDotStyle = css({
 });
 const detailStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontVariantNumeric: "tabular-nums",
   overflowWrap: "anywhere",
 });
@@ -165,15 +165,15 @@ const progressTrackStyle = css({
   height: "[5px]",
   borderRadius: "full",
   overflow: "hidden",
-  backgroundColor: "blue.a15",
-  "[data-tone=optimization] &": { backgroundColor: "purple.a15" },
+  backgroundColor: "blue.a20",
+  "[data-tone=optimization] &": { backgroundColor: "purple.a20" },
 });
 const progressFillStyle = css({
   height: "[100%]",
   borderRadius: "full",
-  backgroundColor: "blue.s90",
+  backgroundColor: "blue.s50",
   transition: "[width 280ms ease-out]",
-  "[data-tone=optimization] &": { backgroundColor: "purple.s90" },
+  "[data-tone=optimization] &": { backgroundColor: "purple.s50" },
   "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
 });
 const metricsStyle = css({
@@ -190,14 +190,14 @@ const metricStyle = css({
   flexDirection: "column",
   minWidth: "[0]",
   overflowWrap: "anywhere",
-  "& > dt": { textStyle: "xs", color: "neutral.s90" },
+  "& > dt": { textStyle: "xs", color: "neutral.s60" },
   "& > dd": {
     margin: "0",
     fontSize: "lg",
     lineHeight: "[24px]",
     fontWeight: "semibold",
     fontVariantNumeric: "tabular-nums",
-    color: "neutral.s120",
+    color: "neutral.s90",
   },
 });
 const actionsStyle = css({
@@ -410,11 +410,11 @@ export const ExperimentExecutionCard = ({
                   variant="ghost"
                   tone="neutral"
                   className={css({
-                    color: "blue.s100",
-                    _hover: { backgroundColor: "blue.a10" },
+                    color: "blue.s50",
+                    _hover: { backgroundColor: "blue.a20" },
                     "[data-tone=optimization] &": {
-                      color: "purple.s100",
-                      _hover: { backgroundColor: "purple.a10" },
+                      color: "purple.s50",
+                      _hover: { backgroundColor: "purple.a20" },
                     },
                   })}
                   iconName="arrowUpRight"

@@ -33,14 +33,14 @@ const tabButtonStyle = cva({
         gap: "1.5",
         padding: "[4px 8px]",
         borderRadius: "md",
-        color: "neutral.s90",
+        color: "neutral.s60",
         fontSize: "xs",
         textTransform: "none",
-        "& [data-mark]": { display: "inline-flex", color: "neutral.s80" },
+        "& [data-mark]": { display: "inline-flex", color: "neutral.s50" },
         "&[aria-selected=true]": {
           backgroundColor: "neutral.bg.subtle",
-          color: "neutral.s120",
-          "& [data-mark]": { color: "neutral.s90" },
+          color: "neutral.s90",
+          "& [data-mark]": { color: "neutral.s60" },
         },
         _hover: { backgroundColor: "neutral.bg.subtle" },
       },
@@ -57,7 +57,7 @@ const tabButtonStyle = cva({
       css: {
         opacity: "[1]",
         backgroundColor: "[rgba(0, 0, 0, 0.08)]",
-        color: "neutral.s125",
+        color: "black",
       },
     },
     {
@@ -65,11 +65,11 @@ const tabButtonStyle = cva({
       active: false,
       css: {
         opacity: "[0.6]",
-        color: "neutral.s105",
+        color: "neutral.s70",
         _hover: {
           opacity: "[1]",
           backgroundColor: "[rgba(0, 0, 0, 0.04)]",
-          color: "neutral.s115",
+          color: "neutral.s80",
         },
       },
     },
@@ -102,7 +102,7 @@ const attentionBadgeStyle = css({
   height: "[16px]",
   paddingX: "[4px]",
   borderRadius: "full",
-  backgroundColor: "blue.s90",
+  backgroundColor: "blue.s50",
   color: "white",
   fontSize: "[9px]",
   lineHeight: "[16px]",
@@ -113,7 +113,7 @@ const attentionMarkerStyle = css({
   width: "[6px]",
   height: "[6px]",
   borderRadius: "full",
-  backgroundColor: "blue.s90",
+  backgroundColor: "blue.s50",
   flexShrink: 0,
 });
 

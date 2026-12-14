@@ -15,7 +15,7 @@ export const searchRow = cva({
     paddingTop: "1.5",
     paddingBottom: "1",
     background: "neutral.s10",
-    borderBottom: "1px solid {colors.neutral.s35}",
+    borderBottom: "1px solid {colors.neutral.s30}",
     "& svg": {
       "--icon-size": "round(1.143em, 2px)",
     },
@@ -26,7 +26,7 @@ export const searchRow = cva({
       paddingTop: "1",
       paddingBottom: "1.5",
       borderBottom: "none",
-      borderTop: "1px solid {colors.neutral.s35}",
+      borderTop: "1px solid {colors.neutral.s30}",
     },
   },
 });
@@ -49,14 +49,14 @@ export const searchInput = cva({
     padding: "0",
     font: "[inherit]",
     color: "[inherit]",
-    _placeholder: { color: "neutral.s80" },
+    _placeholder: { color: "neutral.s50" },
   },
 });
 
 export const searchEmpty = cva({
   base: {
     display: "block",
-    color: "neutral.s90",
+    color: "neutral.s60",
     paddingBlock: "0.5",
   },
 });
