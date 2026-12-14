@@ -274,13 +274,13 @@ describe("runHashqlProgram", () => {
       context,
       entitiesProgram,
       {},
-      { partialEntities: true },
+      { unsafePartialEntities: true },
     );
     const whole = await runHashqlProgram(context, entitiesProgram, {});
 
     expect(runPromiseSpy.mock.calls.map(([, , options]) => options)).toEqual([
-      expect.objectContaining({ partialEntities: true }),
-      expect.not.objectContaining({ partialEntities: true }),
+      expect.objectContaining({ unsafePartialEntities: true }),
+      expect.not.objectContaining({ unsafePartialEntities: true }),
     ]);
     expectTypeOf(partial).toEqualTypeOf<
       Client.Output.PartialEntities<

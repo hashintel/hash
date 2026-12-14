@@ -371,7 +371,7 @@ describe("canUserReadEntity", () => {
     expect(readable).toBe(true);
     expect(mockedSummarizeEntities).not.toHaveBeenCalled();
     const [, program, values, options] = mockedRunHashqlProgram.mock.calls[0]!;
-    expect(options).toEqual({ partialEntities: true });
+    expect(options).toEqual({ unsafePartialEntities: true });
     const compiled = Result.getOrThrow(Program.compile(program));
     expect(compiled).toContain("draft_id");
     expect(compiled).toContain("::core::option::None");

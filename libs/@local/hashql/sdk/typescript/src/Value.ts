@@ -294,7 +294,7 @@ export declare namespace Value {
    *
    * The type does not record which fields a program reads, so it is the same for every program of the type `T`.
    *
-   * @see {@link @local/hashql#Client.RunOptions.partialEntities | `RunOptions.partialEntities`} asks for partial entities.
+   * @see {@link @local/hashql#Client.RunOptions.unsafePartialEntities | `RunOptions.unsafePartialEntities`} asks for partial entities.
    */
   export type PartialEntities<T extends Type.Any> = $PartialEntities<Value<T>>;
 }

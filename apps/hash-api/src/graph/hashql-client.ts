@@ -112,7 +112,7 @@ export type RunHashqlProgramOptions = Client.RunOptions & {
  * Disallows HTTP redirects (`redirect: "error"`), preserves the exact input requirements and output
  * value type of `program`, and logs any returned advisories through `context.logger`.
  *
- * With `options.partialEntities`, the Graph answers each entity with only the fields the program's
+ * With `options.unsafePartialEntities`, the Graph answers each entity with only the fields the program's
  * evaluation fetched, and the output type has every field of an entity optional. A caller that only
  * counts the entities, or tests that one exists, sets it.
  */
@@ -130,7 +130,7 @@ export const runHashqlProgram = async <
 ): Promise<Client.Output.With<P, O>> => {
   // `runPromise` takes the type of its output from the options it receives, which are `options`
   // with the address and the credentials added. TypeScript does not see that both leave
-  // `partialEntities` as the caller gave it.
+  // `unsafePartialEntities` as the caller gave it.
   const output = (await Client.runPromise<P, V, Client.RunPromiseOptions>(
     program,
     values,

@@ -94,9 +94,12 @@ export declare namespace Output {
   /**
    * The output of a run of program `P` with the options `O`.
    *
-   * It is {@link Of} when `O` leaves {@link RunOptions.unsafePartialEntities | `partialEntities`} out or sets it to `false`, and {@link PartialEntities} otherwise. Options whose `partialEntities` is a `boolean` TypeScript does not know give {@link PartialEntities}, because a whole entity is also a value of that type.
+   * It is {@link Of} when `O` leaves {@link RunOptions.unsafePartialEntities | `unsafePartialEntities`} out or sets it to `false`, and {@link PartialEntities} otherwise. Options whose `unsafePartialEntities` is a `boolean` TypeScript does not know give {@link PartialEntities}, because a whole entity is also a value of that type.
    */
-  export type With<P, O extends RunOptions> = "partialEntities" extends keyof O
+  export type With<
+    P,
+    O extends RunOptions,
+  > = "unsafePartialEntities" extends keyof O
     ? [O["unsafePartialEntities"]] extends [false | undefined]
       ? Of<P>
       : PartialEntities<Program.Program.Type<P>>
@@ -113,7 +116,7 @@ export interface RunOptions {
   /**
    * Whether the endpoint answers an entity with only the fields the evaluation of the program fetched. It is `false` by default, and the endpoint then answers an entity with every field.
    *
-   * A program that returns entities to count them, or to test that one exists, reads none of their fields. With `partialEntities` the database then selects no field for it. The output of the run is an {@link Output.PartialEntities}, whose type has every field of an entity optional.
+   * A program that returns entities to count them, or to test that one exists, reads none of their fields. With `unsafePartialEntities` the database then selects no field for it. The output of the run is an {@link Output.PartialEntities}, whose type has every field of an entity optional.
    *
    * The program also computes with the entities as it fetched them. A comparison of two entities compares the fields the evaluation fetched, and two different entities that a filter decided in the database compare equal, because neither has a field.
    */
