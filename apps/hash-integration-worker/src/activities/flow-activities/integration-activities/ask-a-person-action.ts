@@ -121,13 +121,8 @@ const getUserAccountIds = async ({
 };
 
 /**
- * Raises a `decision` request asking people to approve or reject, and returns no outputs: the run waits for the answer,
- * and gives the step its outputs from it (see `ActionDefinition.awaitsDecision`). Raising the request is the last thing
- * it does, so a request is raised only once its inputs have been checked, and if it can't be, the attempt fails and is
- * retried.
- *
- * It doesn't check that the people asked can see the run: someone who can't see it can't answer, and the request
- * expires.
+ * Validate the assignees before raising the request. The workflow waits for the answer and builds the outputs.
+ * We don't yet check whether the assignees can see the run.
  */
 export const createAskAPersonAction =
   ({
