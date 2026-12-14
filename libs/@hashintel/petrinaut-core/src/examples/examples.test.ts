@@ -6,6 +6,7 @@ import {
   createLanguageServers,
   syncLanguageServers,
 } from "../lsp/language-service/language-servers";
+import { checkEntityNames } from "../validation/check-entity-names";
 import {
   bicycleAssembly,
   cafeQueue,
@@ -50,6 +51,14 @@ describe.each(EXAMPLES.map((example) => [example.title, example] as const))(
           itemId: failure.itemId,
           messages: failure.diagnostics.map((diag) => diag.message),
         })),
+      ).toEqual([]);
+    });
+
+    it("names every object in the form of its kind, and no two alike in a namespace", () => {
+      expect(
+        checkEntityNames(example.petriNetDefinition).map(
+          ({ message }) => message,
+        ),
       ).toEqual([]);
     });
 

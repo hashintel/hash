@@ -1,0 +1,16 @@
+// Filter on `edition.provided.actor_type == MachineActorType(#struct { machine: null })`. Only
+// the organization's edition was written for a machine.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.provenance.edition.provided.actor_type",
+        ["::graph::types::principal::actor::MachineActorType",
+          { "#struct": { "machine": { "#literal": null } } }
+        ]
+      ]
+    ]
+  ]
+]

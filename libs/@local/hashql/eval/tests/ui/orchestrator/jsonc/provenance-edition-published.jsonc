@@ -1,0 +1,20 @@
+// Every edition of the person a published draft replaced, rendered whole: the ended live edition,
+// the published edition and the draft's own edition. The ended edition carries `archived_by_id`
+// and the published one carries `created_from_draft_id`, naming the draft's `draft_id`. Both are
+// read from the same JSONB column as `provided`, which holds neither `archivedById` nor
+// `createdFromDraftId`.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["&&",
+        ["==",
+          "vertex.metadata.record_id.entity_id.entity_uuid",
+          ["input", "published_bob_uuid", "::graph::types::knowledge::entity::EntityUuid"]
+        ],
+        ["==", "vertex.link_data", ["None"]]
+      ]
+    ]
+  ]
+]

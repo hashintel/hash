@@ -9,8 +9,8 @@
 
 import { Array, Function, Pipeable, Result, flow, pipe } from "effect";
 
+import * as ExpressionInternal from "../internal/expression.js";
 import * as Relocation from "../internal/relocation.js";
-import * as StructuralSyntax from "../internal/structural.js";
 import * as AST from "./AST/index.js";
 import * as Expression from "./Expression.js";
 
@@ -18,7 +18,7 @@ import type * as Type from "../Type.js";
 import type * as ExpressionType from "./ExpressionType.js";
 import type * as Inputs from "./Inputs.js";
 import type * as ProgramError from "./ProgramError.js";
-import type * as Structural from "./Structural.js";
+import type * as $Structural from "./Structural.js";
 
 type BooleanValue = Expression.Value<Type.PrimitiveBoolean>;
 type Requirements<L, R> = Inputs.Merge<
@@ -60,11 +60,11 @@ export interface Predicate<I> extends Expression.Expression<
 
 const call = <I>(
   path: string,
-  operands: readonly Structural.Value.Any[],
+  operands: readonly Expression.Structural.Value.Any[],
 ): Predicate<I> =>
   pipe(
     operands,
-    Array.map(StructuralSyntax.valueNode),
+    Array.map(ExpressionInternal.valueNode),
     Result.all,
     Result.map((arguments_) => new AST.Call(new AST.Expr(path), arguments_)),
     // oxlint-disable-next-line eslint/no-use-before-define -- syntax construction and predicate decoration are mutually recursive
@@ -102,29 +102,71 @@ const predicate = <I>(
 
 /** The input requirements of two compared operands, either of which may be structural shorthand. */
 type ComparisonRequirements<
-  L extends Structural.Value.Any,
-  R extends Structural.Value.Any,
+  L extends Expression.Structural.Value.Any,
+  R extends Expression.Structural.Value.Any,
 > = Inputs.Merge<
-  Structural.Value.Requirements<L>,
-  Structural.Value.Requirements<R>
+  Expression.Structural.Value.Requirements<L>,
+  Expression.Structural.Value.Requirements<R>
+>;
+
+/** The expression grammar with `"Identity"` matching: no operand widens to a supertype, such as `null` against a nullable union. */
+interface Comparand extends $Structural.Grammar {
+  readonly Leaf: $Structural.Kind<
+    Expression.Grammar,
+    "Leaf",
+    this["Target"],
+    this["Host"]
+  >;
+  readonly Any: Expression.Grammar["Any"];
+  readonly Type: $Structural.Kind<
+    Expression.Grammar,
+    "Type",
+    this["Target"],
+    this["Host"]
+  >;
+  readonly Inputs: $Structural.Kind<
+    Expression.Grammar,
+    "Inputs",
+    this["Target"],
+    this["Host"]
+  >;
+  readonly Handle: $Structural.Kind<
+    Expression.Grammar,
+    "Handle",
+    this["Target"],
+    this["Host"]
+  >;
+  readonly Annotation: readonly [];
+  readonly Match: "Identity";
+  readonly Collections: false;
+}
+
+// Matched per host alternative and per field, so an alternative whose struct carries an extra field fails even where it is assignable to the descriptor without it.
+type Identical<T extends Type.Any, V> = $Structural.Value.Exact<
+  Comparand,
+  T,
+  V
 >;
 
 /** Direct and data-last comparison forms, checking the second supplied operand against the first operand's semantic descriptor. */
 interface Comparison {
-  <const R extends Structural.Value.Any>(
-    right: R & Structural.Value.FixedLength<R>,
-  ): <const L extends Structural.Value.Any>(
+  <const R extends Expression.Structural.Value.Any>(
+    right: R & Expression.Structural.Value.FixedLength<R>,
+  ): <const L extends Expression.Structural.Value.Any>(
     left: L &
-      Structural.Value.Exact<
-        ExpressionType.Normalize<Structural.Value.Type<R>>,
+      Identical<
+        ExpressionType.Normalize<Expression.Structural.Value.Type<R>>,
         L
       >,
   ) => Predicate<ComparisonRequirements<L, R>>;
-  <const L extends Structural.Value.Any, const R extends Structural.Value.Any>(
-    left: L & Structural.Value.FixedLength<L>,
+  <
+    const L extends Expression.Structural.Value.Any,
+    const R extends Expression.Structural.Value.Any,
+  >(
+    left: L & Expression.Structural.Value.FixedLength<L>,
     right: R &
-      Structural.Value.Exact<
-        ExpressionType.Normalize<Structural.Value.Type<L>>,
+      Identical<
+        ExpressionType.Normalize<Expression.Structural.Value.Type<L>>,
         R
       >,
   ): Predicate<ComparisonRequirements<L, R>>;
@@ -134,8 +176,8 @@ const comparison = (path: string): Comparison =>
   Function.dual(
     2,
     <
-      const L extends Structural.Value.Any,
-      const R extends Structural.Value.Any,
+      const L extends Expression.Structural.Value.Any,
+      const R extends Expression.Structural.Value.Any,
     >(
       left: L,
       right: R,

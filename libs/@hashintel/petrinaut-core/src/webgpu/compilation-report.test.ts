@@ -65,7 +65,7 @@ const withStringAttribute: SDCPN = {
     ...type,
     elements: [
       ...type.elements,
-      { elementId: "tag", name: "tag", type: "string" as const },
+      { id: "tag", name: "tag", type: "string" as const },
     ],
   })),
 };
@@ -230,7 +230,7 @@ describe("analyzeCompilation", () => {
               ...type,
               elements: [
                 ...type.elements,
-                { elementId: "el__tag", name: "tag", type: "string" as const },
+                { id: "el__tag", name: "tag", type: "string" as const },
               ],
             }
           : type,
@@ -487,7 +487,7 @@ describe("analyzeCompilation", () => {
     });
 
     expect(report.metricFailure).toMatch(
-      /Metric "Average machine damage" cannot be translated to WGSL: .*concat.*\.$/,
+      /Metric "AverageMachineDamage" cannot be translated to WGSL: .*concat.*\.$/,
     );
   });
 

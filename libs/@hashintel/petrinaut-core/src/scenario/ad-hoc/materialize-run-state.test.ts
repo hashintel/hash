@@ -25,9 +25,9 @@ const SATELLITE: Color = {
   iconSlug: "circle",
   displayColor: "#3676b8",
   elements: [
-    { elementId: "e1", name: "altitude", type: "real" },
-    { elementId: "e2", name: "active", type: "boolean" },
-    { elementId: "e3", name: "tag", type: "uuid" },
+    { id: "e1", name: "altitude", type: "real" },
+    { id: "e2", name: "active", type: "boolean" },
+    { id: "e3", name: "tag", type: "uuid" },
   ],
 };
 
@@ -43,10 +43,25 @@ const SCENARIO: Scenario = {
   id: "scenario-moon",
   name: "Moon Orbit",
   scenarioParameters: [
-    { type: "real", identifier: "launch_rate", default: 0.3 },
-    { type: "integer", identifier: "initialAltitude", default: 20 },
-    { type: "boolean", identifier: "night_mode", default: 0 },
-    { type: "ratio", identifier: "mix", default: 0.5 },
+    {
+      id: "scenario-parameter-launch_rate",
+      type: "real",
+      name: "launch_rate",
+      default: 0.3,
+    },
+    {
+      id: "scenario-parameter-initialAltitude",
+      type: "integer",
+      name: "initialAltitude",
+      default: 20,
+    },
+    {
+      id: "scenario-parameter-night_mode",
+      type: "boolean",
+      name: "night_mode",
+      default: 0,
+    },
+    { id: "scenario-parameter-mix", type: "ratio", name: "mix", default: 0.5 },
   ],
   parameterOverrides: { "param-gravity": "9.81" },
   initialState: { type: "code", content: "return {};" },

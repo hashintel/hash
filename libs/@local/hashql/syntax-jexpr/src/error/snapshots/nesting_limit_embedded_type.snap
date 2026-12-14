@@ -2,11 +2,9 @@
 source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
 expression: "{\"#literal\": 1, \"#type\": \"List<List<List<Int>>>\"}"
 ---
-error[jexpr::parser::string::invalid-type]: Invalid type annotation
+error[jexpr::basin::nesting-limit]: Nesting limit exceeded
   ╭▸ 
 1 │ {"#literal": 1, "#type": "List<List<List<Int>>>"}
-  │                 ┬──────  ━━━━━━━━━━━━━━━━━━━━━━━ type nested more than 3 levels deep
-  │                 │
-  │                 in this `#type` annotation
+  │                          ━━━━━━━━━━━━━━━━━━━━━━━ nested more than 3 levels deep
   │
-  ╰ note: types support paths (`Int`, `List<T>`), tuples (`(A, B)`), structs (`(a: A)`), unions (`A | B`), intersections (`A & B`), and `_`
+  ╰ note: Basin expressions and types nest at most 3 levels deep

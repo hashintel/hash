@@ -15,7 +15,7 @@ import {
   input,
   literal,
 } from "./Expression.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as JExpr from "../JExpr/index.js";
 import type * as Type from "../Type.js";
@@ -554,13 +554,22 @@ describe("key_identity", () => {
   });
 });
 
-const integerType = Result.getOrThrow(Structural.type(BigInt));
-const numberType = Result.getOrThrow(Structural.type(Number));
+const integerType = Result.getOrThrow(TypeExpression.Structural.type(BigInt));
+const numberType = Result.getOrThrow(TypeExpression.Structural.type(Number));
 
 interface Identity extends Type.FunctionSignature {
   readonly type: this["Target"] extends readonly [infer T extends Type.Any]
     ? Type.Function<readonly [T], T>
     : Type.Function<readonly [Type.Never], Type.Never>;
+}
+
+interface Either extends Type.FunctionSignature {
+  readonly type: this["Target"] extends readonly [
+    infer L extends Type.Any,
+    infer R extends Type.Any,
+  ]
+    ? Type.Function<readonly [L, R], Type.Union<readonly [L, R]>>
+    : Type.Function<readonly [Type.Never, Type.Never], Type.Never>;
 }
 
 declare const hostNumber: number;
@@ -618,6 +627,37 @@ describe("primitive", () => {
     fixed(7);
     // @ts-expect-error Objects require explicit construction.
     identity({ field: true });
+  });
+
+  test("generic_union_result", () => {
+    const either = fromJExpr<Type.GenericFunction<Either>, Inputs.Empty>(
+      "either",
+    );
+    const same = either(7, 8);
+    expectTypeOf(same).toEqualTypeOf<
+      Expression<Type.PrimitiveNumber, Inputs.Empty>
+    >();
+    expectTypeOf(either(same, 9)).toEqualTypeOf<
+      Expression<Type.PrimitiveNumber, Inputs.Empty>
+    >();
+    expectTypeOf(either(7, 7n)).toEqualTypeOf<
+      Expression<
+        Type.Union<readonly [Type.PrimitiveNumber, Type.PrimitiveInteger]>,
+        Inputs.Empty
+      >
+    >();
+  });
+
+  test("generic_union_unchanged", () => {
+    type Distinct = Type.Union<[Type.PrimitiveNumber, Type.PrimitiveInteger]>;
+
+    const identity = fromJExpr<Type.GenericFunction<Identity>, Inputs.Empty>(
+      "identity",
+    );
+    const distinct = fromJExpr<Distinct, Inputs.Empty>("distinct");
+    const same = identity(distinct);
+
+    expectTypeOf(same).toEqualTypeOf<Expression<Distinct, Inputs.Empty>>();
   });
 
   test("index_key", () => {
@@ -724,19 +764,7 @@ type Row = Type.Struct<{ readonly count: Type.PrimitiveInteger }>;
 
 const possiblyAbsent = <V>(value: V): V | undefined => value;
 
-const shorthandInput = <
-  const Name extends string,
-  const D extends Structural.Definition,
->(
-  name: Name,
-  definition: D,
-): Expression<
-  Structural.Definition.Type<D>,
-  Readonly<Record<Name, Structural.Definition.Type<D>>>
-> => {
-  const expression = input(name, definition);
-  return expression;
-};
+const either = <A, B>(first: A, _second: B): A | B => first;
 
 describe("structural_input", () => {
   test("default_requirements", () => {
@@ -757,13 +785,6 @@ describe("structural_input", () => {
     input("row", { count: BigInt }, { count: 1n, extra: true });
   });
 
-  test("generic_definition", () => {
-    const count = shorthandInput("count", BigInt);
-    expectTypeOf<Value.Inputs<typeof count>>().toEqualTypeOf<{
-      readonly count: Type.PrimitiveInteger;
-    }>();
-  });
-
   test("uncertain_default", () => {
     const fallback = input("fallback", BigInt);
     const count = input("count", BigInt, possiblyAbsent(fallback));
@@ -778,5 +799,16 @@ describe("structural_input", () => {
     }>();
     // @ts-expect-error Undefined does not make an incompatible defined alternative acceptable.
     input("count", BigInt, possiblyAbsent("x"));
+  });
+
+  test("default_alternatives", () => {
+    const named = { name: "x" };
+    const row = input("row", { name: String }, either(named, named));
+    expectTypeOf<Value.Inputs<typeof row>>().toEqualTypeOf<{
+      readonly row?: Type.Struct<{ readonly name: Type.PrimitiveString }>;
+    }>();
+    const wider = either(named, { name: "x", extra: true });
+    // @ts-expect-error One alternative of the default carries a field the type lacks.
+    input("row", { name: String }, wider);
   });
 });

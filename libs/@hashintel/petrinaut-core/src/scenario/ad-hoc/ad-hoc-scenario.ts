@@ -43,7 +43,10 @@
  * values don't use `i`/`count` are legal there.
  */
 
-import { toPetrinautId } from "../../document/petrinaut-id";
+import {
+  scenarioParameterIdFromName,
+  toPetrinautId,
+} from "../../document/petrinaut-id";
 import { interpretHirExpr } from "../../hir/interpret";
 import { parseHirExpression } from "../../hir/parse-expression";
 import {
@@ -51,6 +54,7 @@ import {
   defineOwn,
   isDangerousRecordKey,
 } from "../../validation/record-keys";
+import { entityLabel } from "../../validation/title";
 
 import type {
   PetrinautOptimizationManifest,
@@ -191,8 +195,10 @@ export function createAdHocTargetLabeler(
   const parameterById = new Map(
     context.netParameters.map((parameter) => [parameter.id, parameter]),
   );
-  const placeName = (placeId: string): string =>
-    placeById.get(placeId)?.name ?? placeId;
+  const placeName = (placeId: string): string => {
+    const place = placeById.get(placeId);
+    return place === undefined ? placeId : entityLabel(place);
+  };
   const elementName = (placeId: string, column: number): string => {
     const place = placeById.get(placeId);
     const colour = place?.colorId ? typeById.get(place.colorId) : undefined;
@@ -215,10 +221,12 @@ export function createAdHocTargetLabeler(
             : `variable ${target.index}`;
         return `${placeName(target.placeId)} › ${name}`;
       }
-      case "netParameter":
-        return (
-          parameterById.get(target.parameterId)?.name ?? target.parameterId
-        );
+      case "netParameter": {
+        const parameter = parameterById.get(target.parameterId);
+        return parameter === undefined
+          ? target.parameterId
+          : entityLabel(parameter);
+      }
       case "cell":
         return `${placeName(target.placeId)} › item ${target.row} › ${elementName(target.placeId, target.column)}`;
       case "column":
@@ -461,7 +469,7 @@ function netParameterDefaults(
 ): Record<string, number | boolean> {
   const defaults: Record<string, number | boolean> = {};
   for (const parameter of context.netParameters) {
-    defaults[parameter.variableName] =
+    defaults[parameter.name] =
       parameter.type === "boolean"
         ? parameter.defaultValue === "true" || parameter.defaultValue === "1"
         : Number(parameter.defaultValue);
@@ -911,7 +919,7 @@ export function createAdHocPlaceTotalResolver(
         ? parameterById.get(entry.parameterId)
         : undefined;
       if (parameter) {
-        optimizedNames.add(`parameters.${parameter.variableName}`);
+        optimizedNames.add(`parameters.${parameter.name}`);
       }
     }
   }
@@ -1114,7 +1122,7 @@ function collectPlan(
     }
     if (includeOptimize && entry.optimize) {
       optimized.push({
-        parameterName: adHocParameterName.netParameter(parameter.variableName),
+        parameterName: adHocParameterName.netParameter(parameter.name),
         itemId: parameter.id,
         target,
         type: parameter.type,
@@ -1124,7 +1132,7 @@ function collectPlan(
             ? parameter.defaultValue
             : entry.expression,
       });
-      optimizedReferenceNames.add(`parameters.${parameter.variableName}`);
+      optimizedReferenceNames.add(`parameters.${parameter.name}`);
     }
   }
 
@@ -1564,8 +1572,9 @@ function resolveOptimized(
     }
 
     scenarioParameters.push({
+      id: scenarioParameterIdFromName(entity.parameterName),
+      name: entity.parameterName,
       type: entity.type,
-      identifier: entity.parameterName,
       default: defaultValue,
     });
     optimizedFields.push({
@@ -1687,8 +1696,9 @@ function resolveExposed(
       continue;
     }
     scenarioParameters.push({
+      id: scenarioParameterIdFromName(identifier),
+      name: identifier,
       type: variable.type,
-      identifier,
       default: defaultValue,
     });
   }
@@ -2050,7 +2060,7 @@ function synthesize(
   // under the `adhoc_` prefix — an exposed Variable named e.g.
   // `adhocParamRate` can still collide with a generated parameter.
   const exposedIdentifiers = new Set(
-    exposedParameters.map((parameter) => parameter.identifier),
+    exposedParameters.map((parameter) => parameter.name),
   );
   for (const field of optimizedFields) {
     if (exposedIdentifiers.has(field.parameterName)) {
@@ -2078,7 +2088,7 @@ function synthesize(
     }
     if (includeOptimize && entry.optimize) {
       parameterOverrides[entry.parameterId] =
-        `scenario.${adHocParameterName.netParameter(parameter.variableName)}`;
+        `scenario.${adHocParameterName.netParameter(parameter.name)}`;
     } else if (entry.expression.trim() !== "") {
       parameterOverrides[entry.parameterId] = inlineVariablesIntoOverride(
         entry.expression,

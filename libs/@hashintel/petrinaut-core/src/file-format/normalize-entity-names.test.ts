@@ -1,0 +1,326 @@
+import { describe, expect, it } from "vitest";
+
+import { checkEntityNames } from "../validation/check-entity-names";
+import { normalizeEntityNames } from "./normalize-entity-names";
+
+import type { Component, Place, SDCPN, Transition } from "../types/sdcpn";
+
+const place = (id: string, name: string, more: Partial<Place> = {}): Place => ({
+  id,
+  name,
+  colorId: null,
+  dynamicsEnabled: false,
+  x: 0,
+  y: 0,
+  ...more,
+});
+
+const transition = (
+  id: string,
+  name: string,
+  more: Partial<Transition> = {},
+): Transition => ({
+  id,
+  name,
+  inputArcs: [],
+  outputArcs: [],
+  lambdaType: "predicate",
+  lambdaCode: "",
+  transitionKernelCode: "",
+  x: 0,
+  y: 0,
+  ...more,
+});
+
+const net = (more: Partial<SDCPN> = {}): SDCPN => ({
+  places: [],
+  transitions: [],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+  ...more,
+});
+
+const component = (
+  id: string,
+  name: string,
+  more: Partial<Component> = {},
+): Component => ({
+  id,
+  name,
+  places: [],
+  transitions: [],
+  types: [],
+  differentialEquations: [],
+  parameters: [],
+  ...more,
+});
+
+/** A net written before the rule: free text as names, and names that repeat. */
+const olderNet = (): SDCPN =>
+  net({
+    places: [
+      place("place-queue", "Waiting line", { colorId: "type-customer" }),
+      place("place-served", "Served"),
+      place("place-served-2", "Served"),
+    ],
+    transitions: [
+      transition("transition-serve", "Serve customer", {
+        inputArcs: [{ placeId: "place-queue", weight: 1, type: "standard" }],
+        outputArcs: [{ placeId: "place-served", weight: 1 }],
+        lambdaType: "stochastic",
+        lambdaCode:
+          'return input["Waiting line"][0].waitTime > 2 ? parameters.serviceRate : 0;',
+        transitionKernelCode: "return { Served: [{}] };",
+      }),
+      transition("transition-served", "Served"),
+    ],
+    types: [
+      {
+        id: "type-customer",
+        name: "Customer",
+        iconSlug: "circle",
+        displayColor: "#000000",
+        elements: [
+          { id: "attribute-wait", name: "waitTime", type: "real" },
+          { id: "attribute-wait-2", name: "wait_time", type: "real" },
+        ],
+      },
+    ],
+    parameters: [
+      {
+        id: "parameter-rate",
+        name: "serviceRate",
+        title: "Service rate",
+        type: "real",
+        defaultValue: "1",
+      },
+    ],
+    metrics: [{ id: "metric-served", name: "Served", code: "return 1;" }],
+    scenarios: [
+      {
+        id: "scenario-peak",
+        name: "Peak hours",
+        scenarioParameters: [
+          { id: "sp-rate", name: "arrivalRate", type: "real", default: 1 },
+        ],
+        parameterOverrides: { "parameter-rate": "scenario.arrivalRate * 2" },
+        initialState: { type: "per_place", content: {} },
+      },
+    ],
+  });
+
+describe("normalizeEntityNames", () => {
+  it("returns the document itself where every name stands", () => {
+    const document = net({
+      places: [place("place-queue", "Queue")],
+      transitions: [transition("transition-serve", "Serve")],
+    });
+
+    const result = normalizeEntityNames(document);
+
+    expect(result.sdcpn).toBe(document);
+    expect(result.nameChanges).toBeNull();
+  });
+
+  it("writes a name in the case of its kind and keeps what it was as the title", () => {
+    const { sdcpn } = normalizeEntityNames(olderNet());
+
+    expect(sdcpn.places[0]).toMatchObject({
+      id: "place-queue",
+      name: "WaitingLine",
+      title: "Waiting line",
+    });
+    expect(sdcpn.transitions[0]).toMatchObject({
+      name: "ServeCustomer",
+      title: "Serve customer",
+    });
+    expect(sdcpn.scenarios![0]).toMatchObject({
+      name: "PeakHours",
+      title: "Peak hours",
+    });
+    // A title the entity already has stays.
+    expect(sdcpn.parameters[0]).toMatchObject({
+      name: "service_rate",
+      title: "Service rate",
+    });
+    // A token attribute and a scenario parameter have no title.
+    expect(sdcpn.types[0]!.elements[1]).toEqual({
+      id: "attribute-wait-2",
+      name: "wait_time",
+      type: "real",
+    });
+    expect(sdcpn.scenarios![0]!.scenarioParameters[0]).toEqual({
+      id: "sp-rate",
+      name: "arrival_rate",
+      type: "real",
+      default: 1,
+    });
+  });
+
+  it("numbers a name another entity of the namespace has, whatever the kind", () => {
+    const { sdcpn } = normalizeEntityNames(olderNet());
+
+    // The first place keeps the name: code reads a place by it.
+    expect(sdcpn.places.map(({ name }) => name)).toEqual([
+      "WaitingLine",
+      "Served",
+      "Served2",
+    ]);
+    expect(sdcpn.places[1]).not.toHaveProperty("title");
+    expect(sdcpn.places[2]!.title).toBe("Served");
+    expect(sdcpn.transitions[1]).toMatchObject({
+      name: "Served3",
+      title: "Served",
+    });
+    expect(sdcpn.metrics![0]).toMatchObject({
+      name: "Served4",
+      title: "Served",
+    });
+    // An attribute that already follows the rule keeps its name, and the
+    // one written another way takes a number.
+    expect(sdcpn.types[0]!.elements.map(({ name }) => name)).toEqual([
+      "wait_time_2",
+      "wait_time",
+    ]);
+    expect(checkEntityNames(sdcpn)).toEqual([]);
+  });
+
+  it("lets a name that follows the rule stand before one that is brought to it", () => {
+    const { sdcpn } = normalizeEntityNames(
+      net({
+        places: [place("place-1", "My queue")],
+        transitions: [transition("transition-1", "MyQueue")],
+      }),
+    );
+
+    expect(sdcpn.transitions[0]!.name).toBe("MyQueue");
+    expect(sdcpn.places[0]).toMatchObject({
+      name: "MyQueue2",
+      title: "My queue",
+    });
+  });
+
+  it("adds no title where only the spaces around a name went", () => {
+    const { sdcpn, nameChanges } = normalizeEntityNames(
+      net({ places: [place("place-1", " Queue ")] }),
+    );
+
+    expect(sdcpn.places[0]).toEqual(place("place-1", "Queue"));
+    expect(nameChanges!.renamed).toEqual([
+      {
+        kind: "place",
+        componentId: null,
+        id: "place-1",
+        from: " Queue ",
+        to: "Queue",
+      },
+    ]);
+  });
+
+  it("rewrites the code that read a former name", () => {
+    const { sdcpn, nameChanges } = normalizeEntityNames(olderNet());
+
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      "return input.WaitingLine[0].wait_time_2 > 2 ? parameters.service_rate : 0;",
+    );
+    expect(sdcpn.scenarios![0]!.parameterOverrides).toEqual({
+      "parameter-rate": "scenario.arrival_rate * 2",
+    });
+    // The first place of the two keeps `Served`, so the code that read it stands.
+    expect(sdcpn.transitions[0]!.transitionKernelCode).toBe(
+      "return { Served: [{}] };",
+    );
+    expect(nameChanges!.unrewritten).toEqual([]);
+  });
+
+  it("keeps each net and each owner a namespace of its own", () => {
+    const stage = component("component-stage", "Stage", {
+      places: [place("place-in", "Queue"), place("place-in-2", "Queue")],
+      types: [
+        {
+          id: "type-part",
+          name: "Part",
+          iconSlug: "circle",
+          displayColor: "#000000",
+          elements: [{ id: "attribute-mass", name: "Mass", type: "real" }],
+        },
+      ],
+    });
+    const { sdcpn, nameChanges } = normalizeEntityNames(
+      net({
+        places: [place("place-queue", "Queue")],
+        components: [stage, component("component-stage-2", "Stage")],
+      }),
+    );
+
+    // The root net and the component each have a `Queue`.
+    expect(sdcpn.places[0]!.name).toBe("Queue");
+    expect(sdcpn.components![0]!.places.map(({ name }) => name)).toEqual([
+      "Queue",
+      "Queue2",
+    ]);
+    expect(sdcpn.components!.map(({ name }) => name)).toEqual([
+      "Stage",
+      "Stage2",
+    ]);
+    expect(nameChanges!.renamed).toEqual([
+      {
+        kind: "component",
+        componentId: null,
+        id: "component-stage-2",
+        from: "Stage",
+        to: "Stage2",
+      },
+      {
+        kind: "place",
+        componentId: "component-stage",
+        id: "place-in-2",
+        from: "Queue",
+        to: "Queue2",
+      },
+      {
+        kind: "typeElement",
+        componentId: "component-stage",
+        ownerId: "type-part",
+        id: "attribute-mass",
+        from: "Mass",
+        to: "mass",
+      },
+    ]);
+  });
+
+  it("names an entity that came with no text after its kind", () => {
+    const unnamed = { ...place("place-1", ""), name: undefined };
+    const { sdcpn } = normalizeEntityNames(
+      net({
+        places: [unnamed as unknown as Place, place("place-2", "  ")],
+      }),
+    );
+
+    expect(sdcpn.places.map(({ name }) => name)).toEqual(["Place", "Place2"]);
+    expect(sdcpn.places[0]).not.toHaveProperty("title");
+  });
+
+  it("leaves the document it was given as it is, and its result open to edits", () => {
+    const document = olderNet();
+    const before = JSON.stringify(document);
+
+    const { sdcpn } = normalizeEntityNames(document);
+
+    expect(JSON.stringify(document)).toBe(before);
+    // What did not change is shared with the document it came from.
+    expect(sdcpn.places[1]).toBe(document.places[1]);
+    expect(Object.isFrozen(sdcpn)).toBe(false);
+    expect(Object.isFrozen(sdcpn.places[0])).toBe(false);
+  });
+
+  it("changes nothing the second time", () => {
+    const { sdcpn } = normalizeEntityNames(olderNet());
+
+    const again = normalizeEntityNames(sdcpn);
+
+    expect(again.sdcpn).toBe(sdcpn);
+    expect(again.nameChanges).toBeNull();
+  });
+});

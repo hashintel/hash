@@ -1,0 +1,17 @@
+//@ run: pass
+//@ description: Duplicate struct fields are stripped in place while retaining the first entry and continuing into retained nested values.
+//@ suite#continue: true
+{
+  "#struct": {
+    "a": { "#literal": 1 },
+    "b": {
+      "#struct": {
+        "x": { "#literal": 10 },
+        "x": { "#literal": 20 }
+        //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `x`
+      }
+    },
+    "a": { "#literal": 2 }
+    //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `a`
+  }
+}

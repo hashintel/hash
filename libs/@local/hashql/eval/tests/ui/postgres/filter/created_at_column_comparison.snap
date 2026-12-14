@@ -5,8 +5,8 @@ expression: report.to_string()
 ===================================== MIR ======================================
 
 fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
-    let %2: ?
-    let %3: ?
+    let %2: Integer
+    let %3: Integer
     let %4: Boolean
 
     bb0(): {

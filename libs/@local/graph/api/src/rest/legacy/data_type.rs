@@ -377,6 +377,7 @@ where
     // and better error reporting.
     let mut params = QueryDataTypesParams::deserialize(&request)
         .map_err(Report::from)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.limit = Some(
@@ -448,10 +449,12 @@ where
     // and better error reporting.
     let mut params = QueryDataTypeSubgraphParams::deserialize(&request)
         .map_err(Report::from)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
     params
         .validate()
         .map_err(Report::new)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.request_mut().limit = Some(
