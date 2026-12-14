@@ -84,7 +84,7 @@ pub(super) fn keeps_column_references(original: &Expression, rewritten: &Express
             .all(|(original, kept)| original.iter().all(|reference| kept.contains(reference)))
 }
 
-/// Number of aggregate calls over a column in an expression and in every subquery nested inside it.
+/// Counts aggregate calls over columns across an expression and its nested subqueries.
 struct ColumnAggregates(usize);
 
 impl<'ast> Visitor<'ast> for ColumnAggregates {
@@ -113,9 +113,9 @@ pub(super) fn keeps_column_aggregates(original: &Expression, rewritten: &Express
     aggregates(original) == aggregates(rewritten)
 }
 
-/// Collects the operands whose collations `expression` combines into an unknown one.
+/// Collects the leaf operands contributing to an unknown collation on `expression`.
 ///
-/// An operand of a known collation that takes part is collected as it is.
+/// Stops at any operand whose collation is already known (and skips `None` and `Default`).
 fn collation_operands<'ast>(expression: &'ast Expression, operands: &mut Vec<&'ast Expression>) {
     let expression = expression.ungrouped();
 
@@ -146,7 +146,7 @@ fn collation_operands<'ast>(expression: &'ast Expression, operands: &mut Vec<&'a
             collation_operands(primary, operands);
             collation_operands(fallback, operands);
         }
-        // any other expression is taken as one operand, whatever it combines.
+        // treat any other expression as an opaque collation operand.
         ExpressionKind::ColumnReference(_)
         | ExpressionKind::Parameter(_)
         | ExpressionKind::Constant(_)
@@ -170,10 +170,10 @@ fn collation_operands<'ast>(expression: &'ast Expression, operands: &mut Vec<&'a
     }
 }
 
-/// Reports whether `rewritten` passes on the collation `original` does.
+/// Reports whether `rewritten` derives the same collation as `original`.
 ///
-/// Expressions of [`ExpressionCollation::Unknown`] have the same collation when they combine the
-/// same operands.
+/// Two [`ExpressionCollation::Unknown`] expressions match when they combine the same set of leaf
+/// collation operands.
 pub(super) fn keeps_collation(original: &Expression, rewritten: &Expression) -> bool {
     if original.info.collation != rewritten.info.collation {
         return false;

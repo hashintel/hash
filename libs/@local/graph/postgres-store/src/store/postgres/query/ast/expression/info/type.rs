@@ -757,9 +757,9 @@ impl ExpressionType {
     #[inline]
     #[must_use]
     pub fn to_postgres_type(&self) -> Option<PostgresType> {
-        Some(match *self {
+        Some(match self {
             Self::Unknown | Self::Untyped | Self::Row(_) => return None,
-            Self::Array(ref element) => PostgresType::Array(Box::new(element.to_postgres_type()?)),
+            Self::Array(element) => PostgresType::Array(Box::new(element.to_postgres_type()?)),
             Self::Bool => PostgresType::Bool,
             Self::Int4 => PostgresType::Int4,
             Self::Int8 => PostgresType::Int8,
@@ -771,8 +771,8 @@ impl ExpressionType {
             Self::TstzRange => PostgresType::TstzRange,
             Self::JsonB => PostgresType::JsonB,
             Self::JsonPath => PostgresType::JsonPath,
-            Self::Vector { dimensions } => PostgresType::Vector { dimensions },
-            Self::Bit { width } => PostgresType::Bit { width: width? },
+            &Self::Vector { dimensions } => PostgresType::Vector { dimensions },
+            &Self::Bit { width } => PostgresType::Bit { width: width? },
             Self::EntityEdgeKind => PostgresType::EntityEdgeKind,
             Self::EdgeDirection => PostgresType::EdgeDirection,
             Self::PrincipalType => PostgresType::PrincipalType,

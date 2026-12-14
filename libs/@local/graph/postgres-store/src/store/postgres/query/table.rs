@@ -478,11 +478,11 @@ pub trait DatabaseColumn<'name> {
         Nullability::Nullable
     }
 
-    /// Collation the definition of the column gives it.
+    /// Collation defined on the column.
     ///
-    /// Defaults to [`ExpressionCollation::Unknown`] for a collatable type so synthetic subquery
-    /// and CTE columns remain sound without a stated collation, and to
-    /// [`ExpressionCollation::None`] for every other type.
+    /// Defaults to [`ExpressionCollation::Unknown`] for collatable types (keeping synthetic
+    /// subquery and CTE columns sound when no collation is stated) and
+    /// [`ExpressionCollation::None`] for non-collatable types.
     fn collation(&self) -> ExpressionCollation {
         if ExpressionType::from(&self.postgres_type()).is_collatable() {
             ExpressionCollation::Unknown

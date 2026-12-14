@@ -4,10 +4,10 @@ use crate::store::postgres::query::{Expression, ExpressionCollation, ExpressionT
 /// Common SQL type and collation resolved across `CASE` branches or `COALESCE` arguments.
 ///
 /// Rewrites that drop a branch must preserve both. [`Self::coerce`] casts a surviving branch when
-/// the dropped branch was the one that determined the type, and restates an explicit collation on
-/// it. A type without a cast, such as one that is or contains [`ExpressionType::Unknown`] or a row,
-/// is undetermined. A rewrite then drops a branch only if [`Self::resolves`] holds for the branches
-/// it keeps, and [`Self::restates`] for the one it drops.
+/// the dropped branch determined the type and restates any explicit collation. Types that cannot
+/// be written in a SQL cast (such as [`ExpressionType::Unknown`] or rows) are undetermined. A
+/// rewrite then drops a branch only when [`Self::resolves`] holds for the kept branches and
+/// [`Self::restates`] holds for the dropped one.
 #[derive(PartialEq, Eq)]
 pub(super) struct CommonType {
     r#type: ExpressionType,
@@ -39,6 +39,15 @@ impl CommonType {
         }
     }
 
+    /// Undetermined [`CommonType`] whose concrete SQL type is unknown.
+    pub(super) const fn undetermined() -> Self {
+        Self {
+            r#type: ExpressionType::Unknown,
+            collation: ExpressionCollation::None,
+            is_collatable: false,
+        }
+    }
+
     /// Joins this type with `enclosing`, keeping `self` when `enclosing` is unknown.
     pub(super) fn within(self, enclosing: Self) -> Self {
         let collation = self.collation.combine(enclosing.collation);
@@ -55,21 +64,12 @@ impl CommonType {
         }
     }
 
-    /// Undetermined [`CommonType`] whose concrete SQL type is unknown.
-    pub(super) const fn undetermined() -> Self {
-        Self {
-            r#type: ExpressionType::Unknown,
-            collation: ExpressionCollation::None,
-            is_collatable: false,
-        }
-    }
-
     /// Reports whether a cast cannot restore this type.
     pub(super) fn is_undetermined(&self) -> bool {
         self.r#type.to_postgres_type().is_none()
     }
 
-    /// Reports whether [`Self::coerce`] restates the collation `dropped` states, if it states one.
+    /// Reports whether [`Self::coerce`] preserves any explicit collation from `dropped`.
     pub(super) const fn restates(&self, dropped: &Expression) -> bool {
         matches!(self.collation, ExpressionCollation::Explicit(_))
             || !matches!(dropped.info.collation, ExpressionCollation::Explicit(_))
@@ -127,10 +127,10 @@ impl CommonType {
         }
     }
 
-    /// Reports whether [`Self::collate`] can state a collation on `expression`.
+    /// Reports whether [`Self::collate`] can attach a `COLLATE` clause to `expression`.
     ///
-    /// [`SimplifierMode::Aggressive`] takes an expression of [`ExpressionType::Unknown`] to have
-    /// the type of the other branches.
+    /// In [`SimplifierMode::Aggressive`], an [`ExpressionType::Unknown`] expression is assumed to
+    /// share the collatable type of the other branches.
     pub(super) fn is_collatable(&self, expression: &Expression, mode: SimplifierMode) -> bool {
         expression.info.r#type.is_collatable()
             || (mode == SimplifierMode::Aggressive
@@ -138,12 +138,12 @@ impl CommonType {
                 && expression.info.r#type == ExpressionType::Unknown)
     }
 
-    /// Restates an explicit collation of this type on `expression` when it does not have it.
+    /// Attaches this type's explicit collation to `expression` if it does not already carry it.
     ///
-    /// Leaves an `expression` for which [`Self::is_collatable`] does not hold unchanged.
+    /// Leaves `expression` unchanged when [`Self::is_collatable`] is false.
     pub(super) fn collate(&self, expression: Expression, mode: SimplifierMode) -> Expression {
-        // `COLLATE` is an error on a type that is not collatable, which a branch of
-        // [`ExpressionType::Unknown`] can be.
+        // `COLLATE` errors on non-collatable types, which an `Unknown` branch might turn out to
+        // be.
         // - https://www.postgresql.org/docs/current/sql-expressions.html#SQL-SYNTAX-COLLATE-EXPRS
         match self.collation {
             ExpressionCollation::Explicit(collation)

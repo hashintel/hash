@@ -59,9 +59,9 @@ fn output_column(statement: &SelectStatement) -> Option<&Expression> {
 /// Static facts tracked for an [`Expression`].
 ///
 /// [`Expression::new`] and [`Expression::recompute_info`] derive every fact from
-/// [`Expression::kind`] and the info of its operands. The type and nullability of a column
-/// reference or a parameter are stated at construction instead, by [`Expression::column`] and
-/// [`Expression::parameter`], and so is the collation of a column reference.
+/// [`Expression::kind`] and the info of its operands. [`Expression::column`] supplies a column
+/// reference's type, nullability, and collation at construction, and [`Expression::parameter`]
+/// supplies a parameter's type and nullability.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpressionInfo {
     pub r#type: ExpressionType,
