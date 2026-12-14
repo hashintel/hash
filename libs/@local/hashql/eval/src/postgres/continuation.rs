@@ -5,8 +5,8 @@
 //! module defines the aliases, column names, and field-access expressions for those subqueries.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    ColumnName, Expression, ExpressionNullability, Identifier, PostgresType, TableName,
-    TableReference,
+    ColumnName, Expression, ExpressionCollation, ExpressionNullability, Identifier, PostgresType,
+    TableName, TableReference,
 };
 use hashql_mir::{def::DefId, pass::execution::IslandId};
 
@@ -120,6 +120,7 @@ impl ContinuationAlias {
             ContinuationColumn::Entry.column_name(),
             &PostgresType::Continuation,
             ExpressionNullability::Nullable,
+            ExpressionCollation::None,
         )
         .field_access(field.column_name())
     }

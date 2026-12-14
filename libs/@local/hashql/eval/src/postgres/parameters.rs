@@ -103,7 +103,6 @@ impl Parameter {
         if self.kind == ParameterKind::String && self.text_format.is_some() {
             expression.info.r#type = ExpressionType::Text {
                 format: self.text_format,
-                collation: None,
             };
         }
 
@@ -647,7 +646,6 @@ mod tests {
             (
                 ExpressionType::Text {
                     format: Some(TextFormat::Uuid),
-                    collation: None,
                 },
                 ExpressionNullability::NonNull,
             )
