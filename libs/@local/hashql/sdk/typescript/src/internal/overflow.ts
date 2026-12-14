@@ -1,6 +1,8 @@
 /**
  * Schema constructors that report a call stack overflow as a schema issue.
  *
+ * Each one also rejects a key the schema does not declare unless `options.parseOptions.onExcessProperty` says otherwise, because HashQL's parser rejects every key a constructor does not declare and Effect's default drops it.
+ *
  * Effect validates a recursive schema with one level of recursion per level of input nesting, so input nested deep enough exhausts the call stack. How deep that is depends on the engine and on how much stack the caller already holds. These functions therefore let the engine find the limit and return the overflow as the failure each function already has. Each one has the signature of its `SchemaParser` namesake. Running one of our schemas through Effect's own API still lets the overflow escape, which is Effect's behaviour to define.
  *
  * @internal
@@ -30,6 +32,13 @@ const recover = <A, R>(
     return Effect.die(defect);
   });
 
+const exhaustive = (
+  options: Schema.MakeOptions | undefined,
+): Schema.MakeOptions => ({
+  ...options,
+  parseOptions: { onExcessProperty: "error", ...options?.parseOptions },
+});
+
 /** Validates the schema's decoded type side, with a stack overflow in the failure channel. */
 export const makeEffect = <S extends Schema.Constraint>(schema: S) => {
   const run = SchemaParser.makeEffect(schema);
@@ -37,7 +46,7 @@ export const makeEffect = <S extends Schema.Constraint>(schema: S) => {
     input: S["~type.make.in"],
     options?: Schema.MakeOptions,
   ): Effect.Effect<S["Type"], SchemaIssue.Issue> =>
-    recover(Effect.suspend(() => run(input, options)));
+    recover(Effect.suspend(() => run(input, exhaustive(options))));
 };
 
 /** Validates the schema's decoded type side, with a schema issue or a stack overflow as the failure. */

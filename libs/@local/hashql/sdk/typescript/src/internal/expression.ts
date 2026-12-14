@@ -1,10 +1,13 @@
+// oxlint-disable import/max-dependencies -- the expression grammar's instance lowers shorthand to AST nodes and its definitions to TAST nodes
 import {
   Pipeable,
   Predicate,
+  Record,
   Result,
   Schema,
   SchemaIssue,
   SchemaParser,
+  Struct,
   identity,
   pipe,
 } from "effect";
@@ -12,10 +15,14 @@ import {
 import * as JExpr from "../JExpr/index.js";
 import * as AST from "../Program/AST/index.js";
 import * as ProgramError from "../Program/ProgramError.js";
+import * as TAST from "../Program/TAST/index.js";
+import * as TypeExpression from "../Program/TypeExpression.js";
 import * as Relocation from "./relocation.js";
+import * as Walk from "./structural.js";
 
-import type { Expression, Value } from "../Program/Expression.js";
+import type { Expression, Grammar, Value } from "../Program/Expression.js";
 import type { Arguments } from "../Program/ExpressionType.js";
+import type * as $Structural from "../Program/Structural.js";
 import type * as Type from "../Type.js";
 
 export type { Expression, Value } from "../Program/Expression.js";
@@ -86,9 +93,11 @@ export const toNode = (
 
 const projectionKey = (
   key: string | number,
-): Result.Result<string | number, ProgramError.Construction> => {
+): Result.Result<JExpr.Ident.Ident | number, ProgramError.Construction> => {
   if (typeof key === "string") {
-    return Result.succeed(key);
+    return Result.mapError(JExpr.Ident.makeResult({ value: key }), (cause) =>
+      ProgramError.Construction.invalidExpression(cause),
+    );
   }
 
   // `JExpr.access` writes a numeric key as an Integer literal without checking it. Parsing that literal stores a fraction or a non-finite number as a failure, as an `$index` key does.
@@ -192,12 +201,6 @@ const make = <T extends Type.Any, Inputs>(
         return Reflect.get(target, property, receiver);
       }
 
-      if (typeof property === "string" && /^\d+$/u.test(property)) {
-        return make(
-          new ExpressionImpl(access(target[Binding], Number(property))),
-        );
-      }
-
       if (typeof property === "string") {
         return make(new ExpressionImpl(access(target[Binding], property)));
       }
@@ -215,3 +218,65 @@ const make = <T extends Type.Any, Inputs>(
 export const fromResult = <T extends Type.Any, Inputs>(
   node: Result.Result<AST.Node.Any, ProgramError.Construction>,
 ): Expression<T, Inputs> => make(new ExpressionImpl<T, Inputs>(node));
+
+const collectionPaths = Record.map(
+  { List: "::kernel::type::List", Dict: "::kernel::type::Dict" },
+  (path) => pipe(path, JExpr.Path.decodeResult, Result.getOrThrow),
+);
+
+// Expressions (including predicates) and type expressions are plain objects, so `isLeaf` intercepts them before the record branch.
+const instance: Walk.Collection<AST.Node.Any> = {
+  isLeaf: (value) => isExpression(value) || TypeExpression.isExport(value),
+  accepts: (value) =>
+    isExpression(value) ||
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "bigint" ||
+    typeof value === "boolean",
+  // SAFETY: `toNode` extracts stored results from handles and validates non-handles as J-Expr literals.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- generic walk passes `unknown`; `toNode` validates at runtime
+  leaf: (value) => toNode(value as Value.Any),
+  name: (key) =>
+    pipe(
+      JExpr.Ident.makeResult({ value: key }),
+      Result.mapError((cause) =>
+        ProgramError.Construction.invalidExpression(cause),
+      ),
+    ),
+  struct: (fields, type) => new AST.Struct(fields, type),
+  tuple: (members, type) => new AST.Tuple(members, type),
+  list: (members, element) =>
+    new AST.List(members, new TAST.Reference(collectionPaths.List, [element])),
+  dict: (entries, key, value) =>
+    new AST.Dict(
+      entries,
+      new TAST.Reference(collectionPaths.Dict, [key, value]),
+    ),
+  host: {
+    list: (members) => new AST.List(members),
+    dict: (entries) => new AST.Dict(entries),
+  },
+  definition: (definition) =>
+    pipe(
+      TypeExpression.Structural.type(definition),
+      Result.flatMap(Struct.get(TAST.Node)),
+    ),
+  handle: fromResult,
+};
+
+/**
+ * Lowers expression structural shorthand to an AST node.
+ *
+ * @internal
+ */
+export const valueNode: (
+  value: $Structural.Value.Any<Grammar>,
+) => Result.Result<AST.Node.Any, ProgramError.Construction> =
+  Walk.lower(instance);
+
+/** @internal */
+export const structural: $Structural.Collections<Grammar> = Walk.bind<
+  Grammar,
+  AST.Node.Any
+>(instance);

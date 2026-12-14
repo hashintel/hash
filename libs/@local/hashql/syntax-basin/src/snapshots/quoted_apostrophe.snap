@@ -1,0 +1,11 @@
+---
+source: libs/@local/hashql/syntax-basin/src/tests.rs
+expression: "`https://example.com/a'b/`"
+---
+error[basin::lexer::reserved-apostrophe]: Reserved apostrophe in identifier
+  ╭▸ 
+1 │ `https://example.com/a'b/`
+  │                       ━ apostrophe `'` is reserved and cannot appear in identifiers
+  │
+  ├ help: remove `'` from the identifier, or percent-encode it as `%27` in URLs
+  ╰ note: `'` is reserved exclusively for compiler-internal identifiers and name mangling

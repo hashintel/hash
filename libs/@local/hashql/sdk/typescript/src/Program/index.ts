@@ -1,7 +1,7 @@
 /**
  * HashQL programs and the builders that construct them.
  *
- * {@link program} wraps a root expression as a program. {@link compile} serializes a program to J-Expr JSON text. {@link Expression} builds the typed expressions. {@link TypeExpression} annotates type syntax with semantic descriptors. A builder that fails stores a {@link ProgramError.Construction} in its expression instead of throwing. {@link Program.Inputs} extracts the input requirements a program's caller must supply.
+ * {@link program} wraps a root expression as a program. {@link compile} serializes a program to J-Expr JSON text. {@link Expression} builds the typed expressions. {@link TypeExpression} annotates type syntax with semantic descriptors. {@link Structural} describes the record and tuple shorthand that expressions, values and type expressions share. A builder that fails stores a {@link ProgramError.Construction} in its expression instead of throwing. {@link Program.Inputs} extracts the input requirements a program's caller must supply, and {@link Value} encodes the values that meet them.
  *
  * @stability beta
  * @since 0.1.0
@@ -30,6 +30,11 @@ export interface Program<T extends Type.Any, Requirements> {
 }
 
 export declare namespace Program {
+  /** A program with its result type and input requirements erased. */
+  export interface Any {
+    readonly root: Expression.Expression.Any;
+  }
+
   /**
    * Extracts input requirements from a program's root, including optional requirements supplied by defaults.
    *
@@ -37,6 +42,19 @@ export declare namespace Program {
    */
   export type Inputs<P> = [P] extends [{ readonly root: infer Root }]
     ? Expression.Value.Inputs<Root>
+    : never;
+
+  /**
+   * Extracts the type of the value a program evaluates to from its root.
+   *
+   * A union of programs evaluates to a value of the type of any member, and a program with its type erased, such as {@link Any}, to a value of the erased {@link Type.Any}.
+   */
+  export type Type<P> = P extends {
+    readonly root: infer Root extends Expression.Value.Any;
+  }
+    ? [Expression.Value.Type<Root>] extends [never]
+      ? Type.Any
+      : Expression.Value.Type<Root>
     : never;
 }
 
@@ -74,8 +92,8 @@ export const program = <T extends Type.Any, Inputs>(
  * @category Compiling
  * @since 0.1.0
  */
-export const compile = <T extends Type.Any, Inputs>(
-  self: Program<T, Inputs>,
+export const compile = (
+  self: Program.Any,
 ): Result.Result<string, ProgramError.Construction> =>
   pipe(
     self.root,
@@ -92,12 +110,14 @@ export const compile = <T extends Type.Any, Inputs>(
 export * as Module from "./Module.js";
 export * as Scope from "./Scope.js";
 export * as Prelude from "./Prelude.js";
+export * as Stdlib from "./stdlib.gen.js";
 export * as Namespace from "./Namespace.js";
 export * as Import from "./Import/index.js";
 export * as Expression from "./Expression.js";
 export type * as Inputs from "./Inputs.js";
 export * as Operators from "./Operators.js";
 export * as Query from "./Query.js";
-export * as Structural from "./Structural.js";
+export type * as Structural from "./Structural.js";
 export * as ProgramError from "./ProgramError.js";
 export * as TypeExpression from "./TypeExpression.js";
+export * as Value from "./Value.js";

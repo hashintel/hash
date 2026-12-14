@@ -45,7 +45,7 @@ use core::{
     hint::cold_path,
 };
 
-use hashql_core::{symbol::Symbol, value::Primitive};
+use hashql_core::{symbol::Symbol, r#type::kind::TupleType, value::Primitive};
 
 pub use self::{
     dict::Dict,
@@ -381,11 +381,12 @@ impl<'heap, A: Allocator> Value<'heap, A> {
 
     /// Projects a field from this value by name.
     ///
-    /// Only works on structs and opaques (projects through the wrapper).
+    /// Resolves named fields on structs and canonical decimal indices on tuples, delegating
+    /// through opaque wrappers.
     ///
     /// # Errors
     ///
-    /// Returns an error if this value is not a struct or the field name is not found.
+    /// Returns an error if this value does not support named projection or the field is not found.
     ///
     /// # Examples
     ///
@@ -425,12 +426,18 @@ impl<'heap, A: Allocator> Value<'heap, A> {
                         field: index,
                     })
             }
+            Value::Tuple(tuple) => TupleType::parse_index(index.as_str())
+                .and_then(|position| u32::try_from(position).ok())
+                .and_then(|position| tuple.get(FieldIndex::new(position)))
+                .ok_or_else(|| RuntimeError::UnknownFieldByName {
+                    base: self.type_name().into(),
+                    field: index,
+                }),
             Value::Unit
             | Value::Integer(_)
             | Value::Number(_)
             | Value::String(_)
             | Value::Pointer(_)
-            | Value::Tuple(_)
             | Value::List(_)
             | Value::Dict(_) => Err(RuntimeError::InvalidProjectionByNameType {
                 base: self.type_name().into(),
@@ -440,11 +447,12 @@ impl<'heap, A: Allocator> Value<'heap, A> {
 
     /// Mutably projects a field from this value by name.
     ///
-    /// Only works on structs.
+    /// Resolves named fields on structs and canonical decimal indices on tuples, delegating
+    /// through opaque wrappers.
     ///
     /// # Errors
     ///
-    /// Returns an error if this value is not a struct or the field name is not found.
+    /// Returns an error if this value does not support named projection or the field is not found.
     pub fn project_by_name_mut<'this, E>(
         &'this mut self,
         index: Symbol<'heap>,
@@ -465,12 +473,18 @@ impl<'heap, A: Allocator> Value<'heap, A> {
                     field: index,
                 })
             }
+            Value::Tuple(tuple) => TupleType::parse_index(index.as_str())
+                .and_then(|position| u32::try_from(position).ok())
+                .and_then(|position| tuple.get_mut(FieldIndex::new(position)))
+                .ok_or_else(|| RuntimeError::UnknownFieldByName {
+                    base: TypeName::terse(terse_name),
+                    field: index,
+                }),
             Value::Unit
             | Value::Integer(_)
             | Value::Number(_)
             | Value::String(_)
             | Value::Pointer(_)
-            | Value::Tuple(_)
             | Value::List(_)
             | Value::Dict(_) => Err(RuntimeError::InvalidProjectionByNameType {
                 base: self.type_name().into(),
@@ -727,5 +741,59 @@ mod tests {
 
         // Transitivity: bool < num, num == int, therefore bool < int.
         assert!(bool_val < int_val);
+    }
+
+    #[test]
+    fn tuple_project_by_name() {
+        use hashql_core::heap::{Heap, SymbolAllocator as _};
+
+        use super::Tuple;
+
+        let heap = Heap::new();
+        let mut tuple: Value = Value::Tuple(
+            Tuple::new([
+                Value::Integer(Int::from(10_i32)),
+                Value::Integer(Int::from(20_i32)),
+            ])
+            .expect("non-empty tuple"),
+        );
+
+        let slot_zero = heap.alloc_symbol("0");
+        let slot_one = heap.alloc_symbol("1");
+
+        assert_eq!(
+            tuple
+                .project_by_name::<()>(slot_zero)
+                .expect("slot 0 should project"),
+            &Value::Integer(Int::from(10_i32))
+        );
+        assert_eq!(
+            tuple
+                .project_by_name::<()>(slot_one)
+                .expect("slot 1 should project"),
+            &Value::Integer(Int::from(20_i32))
+        );
+
+        *tuple
+            .project_by_name_mut::<()>(slot_one)
+            .expect("slot 1 should project mutably") = Value::Integer(Int::from(99_i32));
+        assert_eq!(
+            tuple
+                .project_by_name::<()>(slot_one)
+                .expect("mutated slot 1 should project"),
+            &Value::Integer(Int::from(99_i32))
+        );
+
+        for invalid in ["00", "01", "+0", "+1", "+01", "-1", "2", "foo"] {
+            let symbol = heap.alloc_symbol(invalid);
+            assert!(
+                tuple.project_by_name::<()>(symbol).is_err(),
+                "expected `{invalid}` to fail on tuple"
+            );
+            assert!(
+                tuple.project_by_name_mut::<()>(symbol).is_err(),
+                "expected mut `{invalid}` to fail on tuple"
+            );
+        }
     }
 }

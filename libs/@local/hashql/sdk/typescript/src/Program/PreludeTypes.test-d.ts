@@ -6,7 +6,7 @@ import * as Prelude from "./Prelude.js";
 import type * as Type from "../Type.js";
 import type * as Expression from "./Expression.js";
 
-const { add } = Prelude.builtin.values;
+const { "+": add, "-": sub, "*": mul } = Prelude.builtin.values;
 
 describe("arithmetic", () => {
   test("integer_operands", () => {
@@ -24,6 +24,17 @@ describe("arithmetic", () => {
     >().toEqualTypeOf<Type.PrimitiveNumber>();
     expectTypeOf<
       Expression.Value.Type<typeof last>
+    >().toEqualTypeOf<Type.PrimitiveNumber>();
+  });
+
+  test("difference_and_product", () => {
+    const difference = sub(2n, 1n);
+    const product = mul(2n, 1.5);
+    expectTypeOf<
+      Expression.Value.Type<typeof difference>
+    >().toEqualTypeOf<Type.PrimitiveInteger>();
+    expectTypeOf<
+      Expression.Value.Type<typeof product>
     >().toEqualTypeOf<Type.PrimitiveNumber>();
   });
 

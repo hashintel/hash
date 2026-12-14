@@ -23,7 +23,6 @@ const port = (
 
 const fusion = (id: string, ...members: FusionMember[]): Fusion => ({
   id,
-  name: id,
   members,
 });
 
@@ -89,7 +88,7 @@ describe("fusionSeverities", () => {
             name: "Part",
             iconSlug: "circle",
             displayColor: "#000",
-            elements: [{ elementId: "w", name: "weight", type: "real" }],
+            elements: [{ id: "w", name: "weight", type: "real" }],
           },
         ],
         differentialEquations: [],

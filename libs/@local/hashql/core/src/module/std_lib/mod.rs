@@ -206,8 +206,10 @@ enum CacheId {
     GraphTypesOntology,
     GraphTypesOntologyEntityType,
     GraphTypesPrincipal,
+    GraphTypesPrincipalActor,
     GraphTypesPrincipalActorGroup,
     GraphTypesPrincipalActorGroupWeb,
+    GraphTypesProvenance,
 }
 
 struct StandardLibraryContext<'env, 'heap, S: Allocator> {

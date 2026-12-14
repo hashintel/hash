@@ -1,6 +1,6 @@
 Expr#4294967040@58
   ExprKind (Type)
-    TypeExpr#4294967040@58 (name: T:0)
+    TypeExpr#4294967040@58 (name: T'0)
       Type#4294967040@11
         TypeKind (Path)
           Path#4294967040@11 (rooted: true)
@@ -22,8 +22,8 @@ Expr#4294967040@58
                   ClosureExpr#4294967040@45
                     ClosureSignature#4294967040@45
                       Generics#4294967040@28
-                        GenericParam#4294967040@23 (name: T:1)
-                        GenericParam#4294967040@27 (name: U:0)
+                        GenericParam#4294967040@23 (name: T'1)
+                        GenericParam#4294967040@27 (name: U'0)
                       Type#4294967040@33
                         TypeKind (Infer)
                     Expr#4294967040@44
@@ -37,7 +37,7 @@ Expr#4294967040@58
                           Type#4294967040@43
                             TypeKind (Path)
                               Path#4294967040@43 (rooted: false)
-                                PathSegment#4294967040@42 (name: T:1)
+                                PathSegment#4294967040@42 (name: T'1)
             Argument#4294967040@56
               Expr#4294967040@56
                 ExprKind (As)
@@ -50,4 +50,4 @@ Expr#4294967040@58
                     Type#4294967040@55
                       TypeKind (Path)
                         Path#4294967040@55 (rooted: false)
-                          PathSegment#4294967040@54 (name: T:0)
+                          PathSegment#4294967040@54 (name: T'0)

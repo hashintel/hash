@@ -30,7 +30,7 @@ describe("emitted_value_classes", () => {
     const path = Result.getOrThrow(JExpr.Path.decodeResult(text));
     const moved = Result.getOrThrow(module.pipe(Module.relocate(path)));
     expectTypeOf(moved).toEqualTypeOf<typeof module>();
-    expect(moved.path.pipe(JExpr.Path.compile)).toBe("local");
+    expect(moved.path.pipe(JExpr.Path.compile)).toBe("`local`");
     expect(Equal.isEqual(moved)).toBe(true);
     expect(
       Equal.equals(declaration, Module.value<Type.PrimitiveString>()),
@@ -89,7 +89,7 @@ describe("emitted_import_prototype_names", () => {
       Expression.toNode(imported.scope.values.local),
     );
     expect(syntax(imported.wrap(node))).toBe(
-      '["::kernel::special_form::use","::source",{"#struct":{"other":"local"}},"local"]',
+      '["::kernel::special_form::use","::`source`",{"#struct":{"`other`":"`local`"}},"`local`"]',
     );
     // @ts-expect-error Unknown exports cannot be requested, even beside known names.
     Import.bind(source, { other: "local", absent: "missing" });
@@ -106,19 +106,18 @@ describe("emitted_import_prototype_names", () => {
 describe("emitted_import_with_value_classes", () => {
   test("emitted_import_class_and_enumerable_selection", () => {
     expect.hasAssertions();
-    const { Import, Expression, Prelude } = Program;
+    const { Import, Expression, Namespace, Prelude } = Program;
+    const { core } = Namespace.modules(Prelude.builtin);
     const selection = Object.defineProperty({ add: "hidden" }, "add", {
       enumerable: false,
     });
-    const imported = Result.getOrThrow(
-      Import.bind(Prelude.builtin.modules.math, selection),
-    );
+    const imported = Result.getOrThrow(Import.bind(core.math, selection));
     const { wrap } = imported;
     const wrapped = Result.getOrThrow(
       Result.map(Expression.toNode(Expression.integer(1)), wrap),
     );
     expect(syntax(wrapped)).toBe(
-      '["::kernel::special_form::use","::core::math",{"#struct":{}},{"#literal":1}]',
+      '["::kernel::special_form::use","::`core`::`math`",{"#struct":{}},{"#literal":1}]',
     );
     expect(Object.hasOwn(imported.scope.values, "hidden")).toBe(false);
     expect(Object.getPrototypeOf(imported)).not.toBe(Object.prototype);
@@ -128,13 +127,14 @@ describe("emitted_import_with_value_classes", () => {
   test("emitted_relocated_module_and_adapted_constructor", () => {
     expect.hasAssertions();
     const { Import, Namespace, Prelude, Expression, TypeExpression } = Program;
+    const { core } = Namespace.modules(Prelude.builtin);
     const addend = 1n;
     const increment = 2n;
     const source = Result.getOrThrow(
       Module.define("::consumer", {
-        modules: { math: Prelude.builtin.modules.math },
+        modules: { math: core.math },
         types: { List: Prelude.builtin.types.List },
-        values: { equal: Prelude.builtin.values.eq },
+        values: { equal: Prelude.builtin.values["=="] },
       }),
     );
     const imported = Result.getOrThrow(
@@ -156,7 +156,7 @@ describe("emitted_import_with_value_classes", () => {
     >();
     expect(
       JExpr.Type.compile(Result.getOrThrow(flat.Sequence(String).syntax)),
-    ).toBe("Sequence<::kernel::type::String>");
+    ).toBe("`Sequence`<::`kernel`::`type`::`String`>");
     const moved = Result.getOrThrow(
       Module.relocate(
         imported.scope.modules.arithmetic,
@@ -175,12 +175,12 @@ describe("emitted_import_with_value_classes", () => {
     );
     expect(
       JExpr.Type.compile(Result.getOrThrow(constructed(String).syntax)),
-    ).toBe("Again<::kernel::type::String>");
+    ).toBe("`Again`<::`kernel`::`type`::`String`>");
     const node = Result.getOrThrow(
       Expression.toNode(flat.arithmetic.add(addend, increment)),
     );
     expect(syntax(imported.wrap(node))).toBe(
-      '["::kernel::special_form::use","::consumer",{"#struct":{"math":"arithmetic","List":"Sequence","equal":"same"}},["arithmetic::add",{"#literal":1},{"#literal":2}]]',
+      '["::kernel::special_form::use","::`consumer`",{"#struct":{"`math`":"`arithmetic`","`List`":"`Sequence`","`equal`":"`same`"}},["`arithmetic`::`add`",{"#literal":1},{"#literal":2}]]',
     );
     const wildcard = Result.getOrThrow(Import.bind(source, "*"));
     const listed = Result.getOrThrow(Import.bind(source, ["equal"]));
@@ -188,8 +188,8 @@ describe("emitted_import_with_value_classes", () => {
       syntax(wildcard.wrap(node)),
       syntax(listed.wrap(node)),
     ]).toStrictEqual([
-      '["::kernel::special_form::use","::consumer","*",["arithmetic::add",{"#literal":1},{"#literal":2}]]',
-      '["::kernel::special_form::use","::consumer",{"#tuple":["equal"]},["arithmetic::add",{"#literal":1},{"#literal":2}]]',
+      '["::kernel::special_form::use","::`consumer`","*",["`arithmetic`::`add`",{"#literal":1},{"#literal":2}]]',
+      '["::kernel::special_form::use","::`consumer`",{"#tuple":["`equal`"]},["`arithmetic`::`add`",{"#literal":1},{"#literal":2}]]',
     ]);
     // @ts-expect-error Import selection retains the source module's known names.
     Import.bind(source, ["missing"]);
@@ -205,7 +205,7 @@ describe("emitted_path_classes", () => {
       rooted: false,
       segments: [
         {
-          name: { _tag: "Lexical", value: "Box" },
+          name: { value: "Box" },
           arguments: [
             {
               _tag: "GenericArgument",
@@ -213,9 +213,7 @@ describe("emitted_path_classes", () => {
                 _tag: "Reference",
                 path: {
                   rooted: false,
-                  segments: [
-                    { name: { _tag: "Lexical", value: "Item" }, arguments: [] },
-                  ],
+                  segments: [{ name: { value: "Item" }, arguments: [] }],
                 },
               },
             },
@@ -234,12 +232,12 @@ describe("emitted_path_classes", () => {
       JExpr.Path.Schema.make(input),
       JExpr.Path.SchemaFromSelf.make(input),
     ]) {
-      expect(path.pipe(JExpr.Path.compile)).toBe("Box<Item>");
+      expect(path.pipe(JExpr.Path.compile)).toBe("`Box`<`Item`>");
       expect(Equal.equals(decoded, path)).toBe(true);
       expect(Hash.hash(decoded)).toBe(Hash.hash(path));
       const bound = path.segments[0].arguments[0]?.bound;
       assert(bound?._tag === "Reference");
-      expect(bound.path.pipe(JExpr.Path.compile)).toBe("Item");
+      expect(bound.path.pipe(JExpr.Path.compile)).toBe("`Item`");
       expect(Equal.isEqual(bound.path.segments[0])).toBe(true);
     }
     const encoded = Result.getOrThrow(
@@ -261,7 +259,7 @@ describe("emitted_path_classes", () => {
       rooted: false,
       segments: [
         {
-          name: { _tag: "Lexical", value: "Box" },
+          name: { value: "Box" },
           arguments: [{ _tag: "GenericArgument", bound: { _tag: "Infer" } }],
         },
       ],
@@ -274,11 +272,11 @@ describe("emitted_path_classes", () => {
       Result.getOrThrow(Schema.decodeResult(JExpr.Path.SchemaFromSelf)(input)),
     ];
     for (const path of values) {
-      expect(path.pipe(JExpr.Path.compile)).toBe("Box<_>");
+      expect(path.pipe(JExpr.Path.compile)).toBe("`Box`<_>");
       expect(Equal.isEqual(path.segments[0])).toBe(true);
       expect(path.segments[0].arguments.every(Equal.isEqual)).toBe(true);
     }
     const type = JExpr.Type.make({ _tag: "Reference", path: input });
-    expect(JExpr.Type.compile(type)).toBe("Box<_>");
+    expect(JExpr.Type.compile(type)).toBe("`Box`<_>");
   });
 });

@@ -35,30 +35,34 @@ const net = {
   scenarios: [
     {
       id: scenarioId,
-      name: "Summer night from 4:10",
+      name: "SummerNight",
+      title: "Summer night from 4:10",
       parameters: [
-        { identifier: "vsd_speed_fraction", type: "ratio", default: 1 },
-        { identifier: "cut_out_level_m", type: "real", default: 5.4 },
-        { identifier: "initial_level_m", type: "real", default: 5.2 },
-        { identifier: "initial_indicated_level_m", type: "real", default: 5.2 },
-        { identifier: "initial_comms_ok", type: "boolean", default: false },
+        { name: "vsd_speed_fraction", type: "ratio", default: 1 },
+        { name: "cut_out_level_m", type: "real", default: 5.4 },
+        { name: "initial_level_m", type: "real", default: 5.2 },
+        { name: "initial_indicated_level_m", type: "real", default: 5.2 },
+        { name: "initial_comms_ok", type: "boolean", default: false },
       ],
     },
   ],
   metrics: [
     {
       id: overflowCountId,
-      name: "Overflow count",
+      name: "OverflowCount",
+      title: "Overflow count",
       kind: "accumulated count of weir crossings",
     },
     {
       id: peakLevelId,
-      name: "Peak physical level",
+      name: "PeakPhysicalLevel",
+      title: "Peak physical level",
       kind: "peak of the physical level over the run, in metres",
     },
     {
       id: minHeadroomId,
-      name: "Lowest headroom above fire reserve",
+      name: "LowestHeadroom",
+      title: "Lowest headroom above fire reserve",
       kind: "minimum over the run, in metres",
     },
   ],
@@ -91,7 +95,7 @@ const createExperimentParameters = {
     scenarioParameterValues: {
       type: "object",
       description:
-        "Scenario parameter identifiers mapped to { mode: 'fixed', value } or { mode: 'range', min, max }. Omitted parameters use their saved defaults.",
+        "Scenario parameter names mapped to { mode: 'fixed', value } or { mode: 'range', min, max }. Omitted parameters use their saved defaults.",
       additionalProperties: {
         type: "object",
         properties: {
@@ -128,10 +132,10 @@ const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
 
 const fixedNumber = (
   request: PetrinautExperimentRequest,
-  identifier: string,
+  name: string,
   fallback: number,
 ) => {
-  const value = request.scenarioParameterValues[identifier];
+  const value = request.scenarioParameterValues[name];
   return value?.mode === "fixed" && typeof value.value === "number"
     ? value.value
     : fallback;

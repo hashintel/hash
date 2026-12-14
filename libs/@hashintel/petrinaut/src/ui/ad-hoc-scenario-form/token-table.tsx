@@ -447,7 +447,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                 : 0;
             return (
               <td
-                key={element.elementId}
+                key={element.id}
                 className={cx(
                   cellStyle,
                   rowTintCellStyle,
@@ -505,7 +505,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
             const shared = Boolean(state.sharedColumns[element.name]);
             return (
               <th
-                key={element.elementId}
+                key={element.id}
                 className={cx(columnHeaderStyle, shared && sharedWashStyle)}
               >
                 <Tooltip
@@ -575,7 +575,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
               const shared = state.sharedColumns[element.name];
               if (!shared) {
                 // eslint-disable-next-line jsx-a11y/control-has-associated-label -- an empty cell has nothing to label.
-                return <td key={element.elementId} className={cellStyle} />;
+                return <td key={element.id} className={cellStyle} />;
               }
               const target = {
                 kind: "column" as const,
@@ -583,10 +583,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
                 column: columnIndex,
               };
               return (
-                <td
-                  key={element.elementId}
-                  className={cx(cellStyle, sharedWashStyle)}
-                >
+                <td key={element.id} className={cx(cellStyle, sharedWashStyle)}>
                   <ValueEditor
                     value={shared}
                     target={target}
@@ -633,7 +630,7 @@ export const TokenTable: React.FC<TokenTableProps> = ({
           >
             {elements.map((element, columnIndex) => (
               <td
-                key={element.elementId}
+                key={element.id}
                 className={cx(
                   cellStyle,
                   phantomRowCellStyle,
