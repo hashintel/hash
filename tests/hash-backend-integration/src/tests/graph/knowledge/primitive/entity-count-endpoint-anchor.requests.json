@@ -1,0 +1,417 @@
+{
+  "placeholders": {
+    "webId": "00000000-0000-4000-8000-0000000000a1",
+    "sourceType": "https://hash.ai/@anchor-fixture/types/entity-type/source/v/1",
+    "stepLinkType": "https://hash.ai/@anchor-fixture/types/entity-type/step-link/v/1",
+    "repeatedLinkType": "https://hash.ai/@anchor-fixture/types/entity-type/repeated-link/v/1"
+  },
+  "resolvedTemporalAxesMarker": "$resolvedTemporalAxes",
+  "counts": {
+    "stepZero": {
+      "input": {
+        "entityTypes": [
+          "https://hash.ai/@anchor-fixture/types/entity-type/source/v/1"
+        ],
+        "webIds": ["00000000-0000-4000-8000-0000000000a1"],
+        "includeDrafts": true,
+        "where": {
+          "path": [
+            {
+              "linkType": "https://hash.ai/@anchor-fixture/types/entity-type/step-link/v/1",
+              "direction": "outgoing"
+            }
+          ],
+          "exists": true
+        }
+      },
+      "requests": [
+        {
+          "filter": {
+            "all": []
+          },
+          "temporalAxes": {
+            "pinned": {
+              "axis": "transactionTime",
+              "timestamp": null
+            },
+            "variable": {
+              "axis": "decisionTime",
+              "interval": {
+                "start": null,
+                "end": null
+              }
+            }
+          },
+          "traversalPaths": [],
+          "includeDrafts": false,
+          "includePermissions": false,
+          "limit": 0
+        },
+        {
+          "filter": {
+            "all": [
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["type", "versionedUrl"]
+                      },
+                      {
+                        "parameter": "https://hash.ai/@anchor-fixture/types/entity-type/source/v/1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["webId"]
+                      },
+                      {
+                        "parameter": "00000000-0000-4000-8000-0000000000a1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "equal": [
+                  {
+                    "path": ["archived"]
+                  },
+                  {
+                    "parameter": false
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "not": {
+                      "exists": {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "equal": [
+                      {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      },
+                      {
+                        "parameter": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "temporalAxes": "$resolvedTemporalAxes",
+          "traversalPaths": [],
+          "includeDrafts": true,
+          "includePermissions": false,
+          "limit": 1000
+        },
+        {
+          "filter": {
+            "all": [
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["type", "versionedUrl"]
+                      },
+                      {
+                        "parameter": "https://hash.ai/@anchor-fixture/types/entity-type/step-link/v/1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["leftEntity", "type", "versionedUrl"]
+                      },
+                      {
+                        "parameter": "https://hash.ai/@anchor-fixture/types/entity-type/source/v/1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["webId"]
+                      },
+                      {
+                        "parameter": "00000000-0000-4000-8000-0000000000a1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "equal": [
+                  {
+                    "path": ["archived"]
+                  },
+                  {
+                    "parameter": false
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "not": {
+                      "exists": {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "equal": [
+                      {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      },
+                      {
+                        "parameter": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "temporalAxes": "$resolvedTemporalAxes",
+          "traversalPaths": [],
+          "includeDrafts": true,
+          "includePermissions": false,
+          "limit": 1000
+        }
+      ]
+    },
+    "repeatedHop": {
+      "input": {
+        "entityTypes": [
+          "https://hash.ai/@anchor-fixture/types/entity-type/source/v/1"
+        ],
+        "webIds": ["00000000-0000-4000-8000-0000000000a1"],
+        "includeDrafts": true,
+        "where": {
+          "path": [
+            {
+              "linkType": "https://hash.ai/@anchor-fixture/types/entity-type/repeated-link/v/1",
+              "direction": "outgoing"
+            },
+            {
+              "linkType": "https://hash.ai/@anchor-fixture/types/entity-type/repeated-link/v/1",
+              "direction": "outgoing"
+            }
+          ],
+          "exists": true
+        }
+      },
+      "requests": [
+        {
+          "filter": {
+            "all": []
+          },
+          "temporalAxes": {
+            "pinned": {
+              "axis": "transactionTime",
+              "timestamp": null
+            },
+            "variable": {
+              "axis": "decisionTime",
+              "interval": {
+                "start": null,
+                "end": null
+              }
+            }
+          },
+          "traversalPaths": [],
+          "includeDrafts": false,
+          "includePermissions": false,
+          "limit": 0
+        },
+        {
+          "filter": {
+            "all": [
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["type", "versionedUrl"]
+                      },
+                      {
+                        "parameter": "https://hash.ai/@anchor-fixture/types/entity-type/source/v/1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["webId"]
+                      },
+                      {
+                        "parameter": "00000000-0000-4000-8000-0000000000a1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "equal": [
+                  {
+                    "path": ["archived"]
+                  },
+                  {
+                    "parameter": false
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "not": {
+                      "exists": {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "equal": [
+                      {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      },
+                      {
+                        "parameter": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "temporalAxes": "$resolvedTemporalAxes",
+          "traversalPaths": [],
+          "includeDrafts": true,
+          "includePermissions": false,
+          "limit": 1000
+        },
+        {
+          "filter": {
+            "all": [
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["type", "versionedUrl"]
+                      },
+                      {
+                        "parameter": "https://hash.ai/@anchor-fixture/types/entity-type/repeated-link/v/1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "equal": [
+                      {
+                        "path": ["webId"]
+                      },
+                      {
+                        "parameter": "00000000-0000-4000-8000-0000000000a1"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "equal": [
+                  {
+                    "path": ["archived"]
+                  },
+                  {
+                    "parameter": false
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "not": {
+                      "exists": {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "equal": [
+                      {
+                        "path": [
+                          "properties",
+                          "https://hash.ai/@h/types/property-type/archived/"
+                        ]
+                      },
+                      {
+                        "parameter": false
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "temporalAxes": "$resolvedTemporalAxes",
+          "traversalPaths": [],
+          "includeDrafts": true,
+          "includePermissions": false,
+          "limit": 1000
+        }
+      ]
+    }
+  }
+}
