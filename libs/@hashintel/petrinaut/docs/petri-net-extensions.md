@@ -10,7 +10,7 @@ By default, places hold **untyped tokens** -- they only track a count. Tokens ar
 
 To give tokens structure, assign a **type** to a place. Each token then carries named dimensions (e.g. `x`, `y`, `velocity`), enabling dynamics, data-dependent transition logic, and [visualizers](#visualizer) that draw each token from its values.
 
-Each dimension has one of five value types, chosen in the **Type** column of the **Dimensions** table:
+Each dimension has one of six value types, chosen in the **Type** column of the **Dimensions** table:
 
 - **Real** -- a continuous number. This is the only kind of dimension that differential equations (dynamics) can update.
 - **Integer** -- a whole number. Values are rounded when stored, and are exact up to ±2^53 (about 9 quadrillion); beyond that they lose precision.
@@ -18,7 +18,13 @@ Each dimension has one of five value types, chosen in the **Type** column of the
 - **UUID** -- a 128-bit identifier, useful for tracking individual entities across places. In code a UUID dimension is a `bigint`. In transition kernel outputs a UUID dimension is optional: leave it out and the engine generates a fresh UUID automatically (deterministically per simulation seed), or set it explicitly with `Uuid.generate()`, a UUID string, or an input token's UUID (to carry an identity through the transition). To derive an identifier from a number or free text such as `order-1`, wrap the value in `Uuid.from(value)`; supplying the non-UUID value directly is a type error.
 - **String** -- free-form text, such as a status label or a category name. In code a String dimension is a plain JavaScript string, and strings are compared by value (`token.status === "shipped"` works as expected). Strings are stored efficiently: each distinct value is kept once per simulation run, no matter how many tokens carry it. Kernels and initial markings write String values; dynamics can read them but never change them.
 
-Integer, Boolean, UUID, and String dimensions are **discrete**: their values only change when a transition fires (via a transition kernel), never through dynamics.
+- **Enum** -- one of a fixed list of values, such as `idle`, `busy` and `down`. In code an Enum dimension is a string that can only be one of those values: `token.status === "idle"` reads it and `{ status: "busy" }` writes it. The editor reports a value the enum does not have, in a kernel output or in a comparison, so a typo does not run. The first value of the list is the default.
+
+Integer, Boolean, UUID, String, and Enum dimensions are **discrete**: their values only change when a transition fires (via a transition kernel), never through dynamics.
+
+**To list the values of an Enum dimension:** pick **Enum** as its type. A **Values** column appears; type the values separated by commas (`idle, busy, down`) and press Enter. Each value becomes a name in lower case with underscores. Replacing one name with another in the same position renames the value, and the tokens of your scenarios that hold it follow. Tokens that hold a value you remove take the first value.
+
+**To use the same values in several dimensions:** open the `⋯` menu on the dimension's number and choose **Share values as an enum type**. The values move to an **enum type**, listed under **Enum Types** in the left sidebar, and the dimension now names that type in its **Type** column. Any other dimension can pick the same enum type there. Select the enum type to edit its values: each has a name and an optional title, and the rows reorder like dimensions. Picking **Enum** again on a dimension gives it its own copy of the values. Deleting an enum type leaves each dimension that used it with its own copy. An enum type is the type of a dimension, so a place cannot take it as its token type.
 
 **To create a type:**
 
