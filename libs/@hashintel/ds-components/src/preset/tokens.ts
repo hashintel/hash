@@ -5,10 +5,10 @@ import {
   fontSizes,
   fontWeights,
   green,
-  orange,
   palettes as basePalettes,
   red,
   staticColors,
+  yellow,
 } from "./tokens/gen";
 import { durations } from "./tokens/stubs/durations";
 import { zIndex } from "./tokens/stubs/z-index";
@@ -132,7 +132,7 @@ export const semanticTokens = {
     status: {
       info: blue,
       success: green,
-      warning: orange,
+      warning: yellow,
       error: red,
     },
   },

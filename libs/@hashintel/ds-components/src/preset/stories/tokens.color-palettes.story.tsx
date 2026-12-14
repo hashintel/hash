@@ -29,7 +29,7 @@ const TransparencyBackground = ({ children }: { children: ReactNode }) => (
 const STATUS_ALIASES: Record<string, string> = {
   blue: "status.info",
   green: "status.success",
-  orange: "status.warning",
+  yellow: "status.warning",
   red: "status.error",
 };
 
@@ -73,6 +73,7 @@ const neutralAlphaSteps: readonly AlphaStep[] = [
 ];
 
 const accentSolidSteps: readonly AccentSolidStep[] = [
+  "s10",
   "s20",
   "s30",
   "s40",
@@ -82,6 +83,7 @@ const accentSolidSteps: readonly AccentSolidStep[] = [
 ];
 
 const accentAlphaSteps: readonly AccentAlphaStep[] = [
+  "a10",
   "a20",
   "a30",
   "a40",
@@ -280,7 +282,7 @@ export const ColorPalettesDemo = () => (
         })}
       >
         Every palette has a solid scale (s*) and an alpha scale (a*). Neutral
-        runs from 05 to 90 and the seven accent palettes from 20 to 70. The
+        runs from 05 to 90 and the seven accent palettes from 10 to 70. The
         scales are mode-relative: a low step sits near the page surface and a
         high step near the ink, so s20 is a light tint in light mode and a dark
         one in dark mode. An alpha step renders as the solid step of the same
