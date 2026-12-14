@@ -93,19 +93,15 @@ fn join_structs_with_different_fields() {
 
     let mut lattice_env = LatticeEnvironment::new(&env);
 
-    // Join structs with different fields should include all fields
-    assert_equiv!(
-        env,
-        a.join(b, &mut lattice_env),
-        [r#struct!(
-            env,
-            [
-                struct_field!(env, "active", primitive!(env, PrimitiveType::Boolean)),
-                struct_field!(env, "age", primitive!(env, PrimitiveType::Number)),
-                struct_field!(env, "name", primitive!(env, PrimitiveType::String))
-            ]
-        )]
-    );
+    // A struct is closed in width. No struct is a supertype of two structs with different fields,
+    // and their join is the union of the two.
+    assert_equiv!(env, a.join(b, &mut lattice_env), [a.id, b.id]);
+
+    // Both operands are subtypes of the join.
+    let mut analysis_env = AnalysisEnvironment::new(&env);
+    let join = union!(env, [a.id, b.id]);
+    assert!(analysis_env.is_subtype_of(Variance::Covariant, a.id, join));
+    assert!(analysis_env.is_subtype_of(Variance::Covariant, b.id, join));
 }
 
 #[test]
@@ -211,19 +207,8 @@ fn meet_structs_with_different_fields() {
 
     let mut lattice_env = LatticeEnvironment::new(&env);
 
-    // Meet structs with different fields should include only common fields
-    assert_equiv!(
-        env,
-        a.meet(b, &mut lattice_env),
-        [r#struct!(
-            env,
-            [struct_field!(
-                env,
-                "name",
-                primitive!(env, PrimitiveType::String)
-            )]
-        )]
-    );
+    // No value is a struct of two different sets of fields.
+    assert!(a.meet(b, &mut lattice_env).is_empty());
 }
 
 #[test]
@@ -361,15 +346,85 @@ fn subtype_relationship() {
     // But (name: String, value: Number) is not a subtype of (name: String, value: Integer)
     assert!(!struct_a.is_subtype_of(struct_b, &mut analysis_env));
 
-    // Width subtyping: a struct with more fields is a subtype of a struct with fewer fields
-    // (name, value, active) <: (name, value)
-    assert!(struct_c.is_subtype_of(struct_b, &mut analysis_env));
+    // A struct is closed in width: neither a struct with more fields nor one with fewer is a
+    // subtype.
+    // (name, value, active) is not a subtype of (name, value)
+    assert!(!struct_c.is_subtype_of(struct_b, &mut analysis_env));
 
     // (name) is not a subtype of (name, value)
     assert!(!struct_d.is_subtype_of(struct_a, &mut analysis_env));
 
-    // (name, value) is a subtype of (name)
-    assert!(struct_a.is_subtype_of(struct_d, &mut analysis_env));
+    // (name, value) is not a subtype of (name)
+    assert!(!struct_a.is_subtype_of(struct_d, &mut analysis_env));
+}
+
+#[test]
+fn subtype_different_fields() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+
+    let number = primitive!(env, PrimitiveType::Number);
+    let integer = primitive!(env, PrimitiveType::Integer);
+    let string = primitive!(env, PrimitiveType::String);
+
+    r#struct!(
+        env,
+        subtype,
+        [
+            struct_field!(env, "a", string),
+            struct_field!(env, "c", number),
+            struct_field!(env, "e", string)
+        ]
+    );
+
+    r#struct!(
+        env,
+        supertype,
+        [
+            struct_field!(env, "b", string),
+            struct_field!(env, "c", integer),
+            struct_field!(env, "d", string)
+        ]
+    );
+
+    let mut analysis_env = AnalysisEnvironment::new(&env);
+    analysis_env.with_diagnostics();
+
+    assert!(!subtype.is_subtype_of(supertype, &mut analysis_env));
+
+    let diagnostics = analysis_env
+        .take_diagnostics()
+        .expect("should collect diagnostics")
+        .into_vec();
+    let reported: Vec<_> = diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.category, diagnostic.labels.primary().message()))
+        .collect();
+
+    // the fields of the supertype are reported in their order, followed by the fields only the
+    // subtype has
+    assert_matches!(
+        *reported,
+        [
+            (
+                TypeCheckDiagnosticCategory::MissingStructField,
+                "missing field `b`"
+            ),
+            (TypeCheckDiagnosticCategory::TypeMismatch, _),
+            (
+                TypeCheckDiagnosticCategory::MissingStructField,
+                "missing field `d`"
+            ),
+            (
+                TypeCheckDiagnosticCategory::StructFieldMismatch,
+                "unexpected field `a`"
+            ),
+            (
+                TypeCheckDiagnosticCategory::StructFieldMismatch,
+                "unexpected field `e`"
+            ),
+        ]
+    );
 }
 
 #[test]
@@ -463,16 +518,9 @@ fn equivalence_different_length_structs() {
     assert!(!a.is_equivalent(b, &mut analysis_env));
     assert!(!b.is_equivalent(a, &mut analysis_env));
 
-    // Verify subtyping relationship to understand why:
-
-    // The struct with more fields (b) should be a subtype of the struct with fewer fields (a)
-    assert!(b.is_subtype_of(a, &mut analysis_env));
-
-    // But the struct with fewer fields (a) is not a subtype of the struct with more fields (b)
+    // Neither is a subtype of the other, as a struct is closed in width.
+    assert!(!b.is_subtype_of(a, &mut analysis_env));
     assert!(!a.is_subtype_of(b, &mut analysis_env));
-
-    // For equivalence, both would need to be subtypes of each other
-    // This demonstrates why width subtyping prevents equivalence for different-length structs
 }
 
 #[test]
@@ -821,24 +869,11 @@ fn disjoint_fields() {
     let mut lattice_env = LatticeEnvironment::new(&env);
     let mut analysis_env = AnalysisEnvironment::new(&env);
 
-    // Join of disjoint structs should have all fields from both
-    assert_equiv!(
-        env,
-        a.join(b, &mut lattice_env),
-        [r#struct!(
-            env,
-            [
-                struct_field!(env, "active", primitive!(env, PrimitiveType::Boolean)),
-                struct_field!(env, "age", primitive!(env, PrimitiveType::Number)),
-                struct_field!(env, "id", primitive!(env, PrimitiveType::String)),
-                struct_field!(env, "name", primitive!(env, PrimitiveType::String))
-            ]
-        )]
-    );
+    // Join of disjoint structs is the union of the two
+    assert_equiv!(env, a.join(b, &mut lattice_env), [a.id, b.id]);
 
-    // Meet of disjoint structs should have no fields
-    let meet_result = a.meet(b, &mut lattice_env);
-    assert_equiv!(env, meet_result, [r#struct!(env, [])]);
+    // Meet of disjoint structs is uninhabited
+    assert!(a.meet(b, &mut lattice_env).is_empty());
 
     // Test the is_disjoint_by_keys method indirectly through is_equivalent
     // Disjoint structs should not be equivalent

@@ -1,7 +1,7 @@
 Opaque(
     Opaque {
         name: Symbol(
-            "::main::Outer:0",
+            "::main::Outer'0",
         ),
         value: Struct(
             Struct {
@@ -17,7 +17,7 @@ Opaque(
                     Opaque(
                         Opaque {
                             name: Symbol(
-                                "::main::A:0",
+                                "::main::A'0",
                             ),
                             value: Unit,
                         },
@@ -25,7 +25,7 @@ Opaque(
                     Opaque(
                         Opaque {
                             name: Symbol(
-                                "::main::A:0",
+                                "::main::A'0",
                             ),
                             value: Unit,
                         },

@@ -13,6 +13,7 @@ import { describe } from "vitest";
 
 import {
   DuplicateStructField,
+  MixedTypeOperators,
   NestingTooDeep,
 } from "../internal/type-parser.js";
 import * as Path from "./Path.js";
@@ -57,7 +58,9 @@ const checkType = (syntax: Path.Path | Type.Type): void => {
       }
       break;
     }
-    case "Infer": {
+    case "Infer":
+    case "Never":
+    case "Unknown": {
       break;
     }
   }
@@ -68,7 +71,7 @@ const input = {
   rooted: true,
   segments: [
     {
-      name: { _tag: "Lexical", value: "Box" },
+      name: { value: "Box" },
       arguments: [{ _tag: "GenericArgument", bound: { _tag: "Infer" } }],
     },
   ],
@@ -108,27 +111,43 @@ describe("path_grammar", () => {
     ).toStrictEqual([1, 3]);
     expect(value.segments[1]?.arguments[0]?._tag).toBe("GenericConstraint");
     expect(Path.compile(value)).toBe(
-      "::module<T>::Item<U: A | B, (Int, _), (key: String)>",
+      "::`module`<`T`>::`Item`<`U`: `A` | `B`, (`Int`, _), (`key`: `String`)>",
     );
     expect(parse(Path.compile(value))).toStrictEqual(value);
   });
 
-  test("union_precedence", () => {
+  test.each([
+    ["Box<A | B & C>", "&"],
+    ["Box<A & B | C>", "|"],
+    ["Box<A | B | C & D>", "&"],
+    ["Box<T: A & (B | C) | D>", "| D"],
+    ["Box<`+` | `?` & `!`>", "&"],
+    ["Box<A | `+` & B>", "&"],
+  ])("mixed_operators_%#", (source, operator) => {
     expect.hasAssertions();
-    expect(parse("Box<A & B | C>").segments[0].arguments[0]).toMatchObject({
-      bound: {
-        _tag: "Intersection",
-        members: [{ _tag: "Reference" }, { _tag: "Union" }],
-      },
-    });
-    expect(Path.compile(parse("Box<A & B | C>"))).toBe("Box<A & B | C>");
-    expect(Path.compile(parse("Box<A | B & C>"))).toBe("Box<A | B & C>");
+    const failure = Option.getOrThrow(Result.getFailure(Path.parse(source)));
+    expect(failure.offset).toBe(source.indexOf(operator));
+    expect([...failure.expected]).toStrictEqual([MixedTypeOperators()]);
+  });
+
+  test("grouped_operators", () => {
+    expect.hasAssertions();
+    for (const [source, compiled] of [
+      ["Box<(A | B) & C>", "`Box`<(`A` | `B`) & `C`>"],
+      ["Box<(A & B) | C>", "`Box`<(`A` & `B`) | `C`>"],
+      ["Box<(A | B) | C>", "`Box`<(`A` | `B`) | `C`>"],
+    ] as const) {
+      expect(Path.compile(parse(source))).toBe(compiled);
+    }
 
     const left = Option.getOrThrow(Type.reference("A"));
     const middle = Option.getOrThrow(Type.reference("B"));
     const right = Option.getOrThrow(Type.reference("C"));
     expect(Type.compile(Type.or(Type.and(left, middle), right))).toBe(
-      "(A & B) | C",
+      "(`A` & `B`) | `C`",
+    );
+    expect(Type.compile(Type.and(Type.or(left, middle), right))).toBe(
+      "(`A` | `B`) & `C`",
     );
   });
 
@@ -136,7 +155,9 @@ describe("path_grammar", () => {
     expect.hasAssertions();
     // A grammar that parses a tuple's last member twice does 2^18 member parses here, which exceeds the test timeout.
     const source = `Box<${"(A, ".repeat(18)}A${")".repeat(18)}>`;
-    expect(Path.compile(parse(source))).toBe(source);
+    expect(Path.compile(parse(source))).toBe(
+      `\`Box\`<${"(`A`, ".repeat(18)}\`A\`${")".repeat(18)}>`,
+    );
   });
 
   test.each([
@@ -150,9 +171,34 @@ describe("path_grammar", () => {
     "Box<(field: T,)>",
     "Box<_>",
     "Box<_name: T>",
+    "Box<T,>",
+    "Box<T, U: V,>",
+    "Box<!>",
+    "Box<?>",
+    "Box<!&?>",
+    "Box<(!, ?)>",
+    "Box<(field: !)>",
+    "Box<T: ?>",
+    "`name`",
+    "`let`::`a.b`<`1a`>",
     "Box<`+`>",
+    "Box<`!&?`>",
+    "Box<`+//`>",
+    "Box<`+`: T>",
+    "Box<(`+`: T)>",
     "Box<Container<T>>::Item<Map<K,V>>",
+    "math::/::op",
+    "math::`+//`::op",
+    "->",
+    "<=>",
+    "+ :: -",
+    ".",
+    "[]",
+    "core::.::get",
+    "core::[]::get",
+    "`+`<T>",
     "`https://example.com/a::b/`::Name",
+    "`https://example.com/o%27connor/`::Name",
   ])("accepted_%j", (source) => {
     expect.hasAssertions();
     const value = parse(source);
@@ -165,15 +211,35 @@ describe("path_grammar", () => {
     "::",
     "foo::",
     "foo::::bar",
+    "math::+//::op",
+    "math:://::op",
+    "+<T>",
+    "+ <T>",
+    "!<_>",
+    ".<T>",
+    "[]<T>",
+    "..",
+    "[ ]",
+    "core::[",
+    "math::\u20AC",
+    "math::!!!\u{1F3FC}",
     "Box<>",
-    "Box<T,>",
+    "Box<,>",
+    "Box<T,,>",
     "Box<T",
     "Box<T U>",
     "Box<T:>",
     "Box<(T>",
     "Box<(x: T, y)>",
+    "Box<A|!&?>",
+    "Box<!T>",
+    "Box<+>",
+    "Box<+: T>",
+    "Box<(+: T)>",
+    "`https://example.com/o'connor/`::Name",
     "foo.bar",
-    "`name`",
+    "`a b`",
+    "``",
   ])("rejected_%j", (source) => {
     expect.hasAssertions();
     expect(Result.isFailure(Path.parse(source))).toBe(true);
@@ -190,11 +256,11 @@ describe("path_grammar", () => {
 
   test("duplicate_struct_field", () => {
     expect.hasAssertions();
-    const source = "Box<(`+`: A, +: B)>";
+    const source = "Box<(`+`: A, `+`: B)>";
     const failure = Option.getOrThrow(Result.getFailure(Path.parse(source)));
     expect(failure.offset).toBe(source.indexOf(")") + 1);
     expect([...failure.expected]).toStrictEqual([
-      DuplicateStructField({ name: { _tag: "Symbol", value: "+" } }),
+      DuplicateStructField({ name: { value: "+" } }),
     ]);
     expect(Result.isFailure(Path.decodeResult(source))).toBe(true);
   });
@@ -208,7 +274,7 @@ describe("path_grammar", () => {
       Result.getFailure(Path.parse(`Box<(${first}: A, ${second}: B)>`)),
     );
     expect([...failure.expected]).toStrictEqual([
-      DuplicateStructField({ name: { _tag: "Lexical", value: second } }),
+      DuplicateStructField({ name: { value: second } }),
     ]);
   });
 
@@ -281,7 +347,7 @@ describe("path_protocols", () => {
     expect.hasAssertions();
     const leaf = {
       rooted: false,
-      segments: [{ name: { _tag: "Lexical", value: "Item" }, arguments: [] }],
+      segments: [{ name: { value: "Item" }, arguments: [] }],
     } as const;
     const reference = { _tag: "Reference", path: leaf } as const;
     const bounds = [
@@ -292,7 +358,7 @@ describe("path_protocols", () => {
           rooted: false,
           segments: [
             {
-              name: { _tag: "Lexical", value: "Nested" },
+              name: { value: "Nested" },
               arguments: [{ _tag: "GenericArgument", bound: reference }],
             },
           ],
@@ -301,7 +367,7 @@ describe("path_protocols", () => {
       { _tag: "Tuple", members: [reference] },
       {
         _tag: "Struct",
-        members: [[{ _tag: "Lexical", value: "field" }, reference]],
+        members: [[{ value: "field" }, reference]],
       },
       { _tag: "Union", members: [reference, { _tag: "Infer" }] },
       { _tag: "Intersection", members: [reference, { _tag: "Infer" }] },
@@ -311,15 +377,13 @@ describe("path_protocols", () => {
         { _tag: "GenericArgument", bound },
         {
           _tag: "GenericConstraint",
-          name: { _tag: "Lexical", value: "T" },
+          name: { value: "T" },
           bound,
         },
       ] as const) {
         const ordinary = {
           rooted: false,
-          segments: [
-            { name: { _tag: "Lexical", value: "Box" }, arguments: [argument] },
-          ],
+          segments: [{ name: { value: "Box" }, arguments: [argument] }],
         } as const;
         const decoded = Result.getOrThrow(
           Schema.decodeResult(Path.SchemaFromSelf)(ordinary),
@@ -378,7 +442,7 @@ describe("path_protocols", () => {
       { rooted: false, segments: [] },
       {
         rooted: false,
-        segments: [{ name: { _tag: "Lexical", value: "" }, arguments: [] }],
+        segments: [{ name: { value: "" }, arguments: [] }],
       },
       "Item",
     ]) {
@@ -396,7 +460,7 @@ describe("path_protocols", () => {
       }),
     );
     checkType(decoded.bound);
-    expect(Type.compile(decoded.bound)).toBe("Item");
+    expect(Type.compile(decoded.bound)).toBe("`Item`");
   });
 
   test("nested_type_schema_and_reference_builder", () => {
@@ -453,13 +517,13 @@ describe("path_protocols", () => {
   test("ordinary_input_copy", () => {
     expect.hasAssertions();
     const segment = {
-      name: { _tag: "Lexical" as const, value: "Box" },
+      name: { value: "Box" },
       arguments: [],
     };
     const path = Path.make({ rooted: false, segments: [segment] });
     const hash = Hash.hash(path);
     segment.name.value = "Changed";
-    expect(Path.compile(path)).toBe("Box");
+    expect(Path.compile(path)).toBe("`Box`");
     expect(Hash.hash(path)).toBe(hash);
   });
 
@@ -473,7 +537,7 @@ describe("path_protocols", () => {
     expect.hasAssertions();
     const invalid = {
       rooted: false,
-      segments: [{ name: { _tag: "Lexical", value: "" }, arguments: [] }],
+      segments: [{ name: { value: "" }, arguments: [] }],
     } as const;
     expect(Option.isNone(Path.makeOption(invalid))).toBe(true);
     expect(() => Path.make(invalid)).toThrow("Schema validation failed");

@@ -18,6 +18,7 @@ and [the run](layer:react.simulation), and none of them reads it.
 | `use-is-read-only.ts`           | `useIsReadOnly`, for a component that disables an input.                                        |
 | `use-read-only-reason.ts`       | `useReadOnlyReason`, `ReadOnlyReason` and `mutationBlockedBy`, for a caller that needs the why. |
 | `use-mutation-refusal.ts`       | `useMutationRefusal`, why the host's rules would refuse a mutation, before it is tried.         |
+| `use-entity-names.ts`           | `useEntityNames`, whether a text can name an entity where it is, and a name nothing has there.  |
 | `use-read-only-feedback.ts`     | `useReadOnlyFeedback`, the notice of a blocked edit.                                            |
 | `read-only-reason-provider.tsx` | `ReadOnlyReasonProvider`, which `PetrinautCanvasProvider` mounts below the editor state.        |
 
@@ -40,6 +41,12 @@ refusal shows one notice and the mutation answers `false`.
   `commands`, so the type checker holds the rule. The test "guards every
   mutation of the instance" in `use-petrinaut-mutations.test.tsx` holds that
   none is left out.
+- **A name is checked before the edit that gives it.** Core refuses a name
+  of the wrong form, and one another entity of the namespace has, by
+  throwing, which shows the user nothing. A field that takes a name asks
+  `useEntityNames` first and shows the reason, and an action that adds an
+  entity takes the name it proposes. Held by `use-entity-names.test.tsx`,
+  `add-entity-actions.test.tsx` and `nets-list.test.tsx`.
 - **The reason holds in the commit that changes the mode.** A layout effect
   of that commit that edits the document is refused. This is why the reason
   has a context of its own, and why its provider reads the mode with

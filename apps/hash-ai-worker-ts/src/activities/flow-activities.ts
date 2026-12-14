@@ -26,6 +26,7 @@ import { processAutomaticBrowsingSettingsAction } from "./flow-activities/proces
 import { queryEntitiesAction } from "./flow-activities/query-entities-action.js";
 import { readEntityAction } from "./flow-activities/read-entity-action.js";
 import { researchEntitiesAction } from "./flow-activities/research-entities-action.js";
+import { sendEmailAction } from "./flow-activities/send-email-action.js";
 import { takeFirstAction } from "./flow-activities/take-first-action.js";
 import { updateEntityAction } from "./flow-activities/update-entity-action.js";
 import { webSearchAction } from "./flow-activities/web-search-action.js";
@@ -64,6 +65,7 @@ export const createFlowActionActivities: CreateFlowActivities<
     queryEntitiesAction,
     readEntityAction,
     researchEntitiesAction,
+    sendEmailAction,
     takeFirstAction,
     updateEntityAction,
     webSearchAction,

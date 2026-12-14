@@ -6,6 +6,7 @@ import { DiagnosticsIcon, useHashIconMotionAllowed } from "@hashintel/ds-icons";
 import { LanguageClientContext } from "../../../../../react/lsp/context";
 import { severityOfDiagnostic } from "../../shared/diagnostic-severity";
 import { useCompositionProblems } from "../../shared/use-composition-problems";
+import { useEntityNameProblems } from "../../shared/use-entity-name-problems";
 import { ToolbarButton } from "./toolbar-button";
 
 const iconContainerStyle = cva({
@@ -111,7 +112,7 @@ interface DiagnosticsIndicatorProps {
 
 /**
  * Shows how many issues the net has: the errors and warnings of its code and
- * of its composition, counted together. A note is not an issue to count,
+ * of its composition, and the names that cannot stand, counted together. A note is not an issue to count,
  * whether it is on the code, such as a name that is never used, or on the
  * composition, such as a fused place that only accumulates. `DiagnosticsIcon`
  * draws the status:
@@ -133,10 +134,14 @@ export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
   const compositionIssues = useCompositionProblems().filter(
     ({ severity }) => severity !== "info",
   );
-  const issueCount = codeIssues.length + compositionIssues.length;
+  // Every problem with a name is an error.
+  const entityNameProblemCount = useEntityNameProblems().length;
+  const issueCount =
+    codeIssues.length + compositionIssues.length + entityNameProblemCount;
   const blockingErrorCount =
     errorDiagnosticsCount +
-    compositionIssues.filter(({ severity }) => severity === "error").length;
+    compositionIssues.filter(({ severity }) => severity === "error").length +
+    entityNameProblemCount;
 
   const hasErrors = blockingErrorCount > 0;
   const hasIssues = issueCount > 0;

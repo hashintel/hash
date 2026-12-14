@@ -1,6 +1,6 @@
 Expr#0@50
   ExprKind (Let)
-    LetExpr#1@50 (name: alice:0)
+    LetExpr#1@50 (name: alice'0)
       Expr#2@47
         ExprKind (Struct)
           StructExpr#3@46
@@ -19,13 +19,13 @@ Expr#0@50
       Type#10@35
         TypeKind (Path)
           Path#11@35 (rooted: false)
-            PathSegment#12@34 (name: Person:0)
+            PathSegment#12@34 (name: Person'0)
       Expr#13@49
         ExprKind (Underscore)
 
 ------------------------
 
-┌─ Person:0<>
+┌─ Person'0<>
 └→ (age: Number, name: String)
 ------------------------
 

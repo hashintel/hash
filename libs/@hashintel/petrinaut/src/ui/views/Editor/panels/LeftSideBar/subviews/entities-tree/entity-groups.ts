@@ -17,9 +17,11 @@ import type { ComponentType } from "react";
 export interface EntityItem {
   id: string;
   type: "place" | "transition" | "type" | "differentialEquation" | "parameter";
+  /** The name code reads the entity by. */
   name: string;
+  /** The wording a row shows above the name, for an entity that has one. */
+  title?: string;
   iconColor?: string;
-  variableName?: string;
 }
 
 export type EntityGroupId =
@@ -75,6 +77,10 @@ export const entitiesMountedFirst = (
   });
 };
 
+/** The title of an entity that has one, as a row takes it. */
+const titleOf = ({ title }: { title?: string }): { title?: string } =>
+  title === undefined ? {} : { title };
+
 /**
  * The entities of a net in the order the sidebar lists them, under the groups
  * the document's extensions allow.
@@ -101,11 +107,13 @@ export const entityGroups = (
         id: place.id,
         type: "place" as const,
         name: place.name || `Place ${place.id}`,
+        ...titleOf(place),
       })),
       ...transitions.map((transition) => ({
         id: transition.id,
         type: "transition" as const,
         name: transition.name || `Transition ${transition.id}`,
+        ...titleOf(transition),
       })),
     ],
   },
@@ -119,6 +127,7 @@ export const entityGroups = (
             id: type.id,
             type: "type" as const,
             name: type.name,
+            ...titleOf(type),
             iconColor: type.displayColor,
           })),
         },
@@ -134,6 +143,7 @@ export const entityGroups = (
             id: equation.id,
             type: "differentialEquation" as const,
             name: equation.name,
+            ...titleOf(equation),
           })),
         },
       ]
@@ -148,7 +158,7 @@ export const entityGroups = (
             id: parameter.id,
             type: "parameter" as const,
             name: parameter.name,
-            variableName: parameter.variableName,
+            ...titleOf(parameter),
           })),
         },
       ]

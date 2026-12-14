@@ -3,7 +3,7 @@ use core::mem;
 use hashql_core::{
     heap::ScopeAllocator,
     span::SpanId,
-    symbol::{Ident, IdentKind, sym},
+    symbol::{Ident, sym},
     value::Primitive,
 };
 
@@ -50,7 +50,6 @@ fn argument_to_field<'heap, S>(
         return Some(Ident {
             span: literal.span,
             value: integer.as_symbol(),
-            kind: IdentKind::Lexical,
         });
     }
 

@@ -42,7 +42,7 @@ const growth: SDCPN = {
       name: "Real",
       iconSlug: "circle",
       displayColor: "#000",
-      elements: [{ elementId: "x", name: "x", type: "real" }],
+      elements: [{ id: "x", name: "x", type: "real" }],
     },
   ],
   differentialEquations: [
@@ -57,8 +57,8 @@ const growth: SDCPN = {
   parameters: [
     {
       id: "rate",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "2",
     },

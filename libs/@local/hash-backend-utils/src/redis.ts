@@ -15,7 +15,7 @@ interface ClientOptions<
   F extends RedisFunctions,
   S extends RedisScripts,
 > extends Omit<RedisClientOptions<M, F, S, 3, TypeMapping>, "RESP"> {
-  logger: Logger;
+  logger: Pick<Logger, "debug" | "error">;
 }
 
 export type RedisClient<

@@ -106,22 +106,22 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
         "displayColor": "#1E90FF",
         "elements": [
           {
-            "elementId": "2b3c4d5e-6f7a-8b9c-0d1e-2f3a4b5c6d7e",
+            "id": "2b3c4d5e-6f7a-8b9c-0d1e-2f3a4b5c6d7e",
             "name": "x",
             "type": "real"
           },
           {
-            "elementId": "3c4d5e6f-7a8b-9c0d-1e2f-3a4b5c6d7e8f",
+            "id": "3c4d5e6f-7a8b-9c0d-1e2f-3a4b5c6d7e8f",
             "name": "y",
             "type": "real"
           },
           {
-            "elementId": "4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f9a",
+            "id": "4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f9a",
             "name": "direction",
             "type": "real"
           },
           {
-            "elementId": "5e6f7a8b-9c0d-1e2f-3a4b-5c6d7e8f9a0b",
+            "id": "5e6f7a8b-9c0d-1e2f-3a4b-5c6d7e8f9a0b",
             "name": "velocity",
             "type": "real"
           }
@@ -132,7 +132,8 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
       {
         "id": "1a2b3c4d-5e6f-7890-abcd-1234567890ab",
         "colorId": "f8e9d7c6-b5a4-3210-fedc-ba9876543210",
-        "name": "Satellite Orbit Dynamics",
+        "name": "SatelliteOrbitDynamics",
+        "title": "Satellite Orbit Dynamics",
         "arity": 1,
         "code": "// Example of ODE for one satellite in orbit (simplified)\nconst mu = parameters.gravitational_constant; // Gravitational parameter\n\nconst { x, y, direction, velocity } = token;\nconst r = Math.hypot(x, y); // Distance to planet center\n\n// Gravitational acceleration vector (points toward origin)\nconst ax = (-mu * x) / (r * r * r);\nconst ay = (-mu * y) / (r * r * r);\n\n// Return the derivatives of this satellite\nreturn {\n  x: velocity * Math.cos(direction),\n  y: velocity * Math.sin(direction),\n  direction: (-ax * Math.sin(direction) + ay * Math.cos(direction)) / velocity,\n  velocity: ax * Math.cos(direction) + ay * Math.sin(direction),\n};"
       }
@@ -140,57 +141,57 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
     "parameters": [
       {
         "id": "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f9a0b1c",
-        "name": "Planet Radius",
-        "variableName": "planet_radius",
+        "name": "planet_radius",
+        "title": "Planet Radius",
         "type": "real",
         "defaultValue": "50.0"
       },
       {
         "id": "7a8b9c0d-1e2f-3a4b-5c6d-7e8f9a0b1c2d",
-        "name": "Satellite Radius",
-        "variableName": "satellite_radius",
+        "name": "satellite_radius",
+        "title": "Satellite Radius",
         "type": "real",
         "defaultValue": "4.0"
       },
       {
         "id": "8b9c0d1e-2f3a-4b5c-6d7e-8f9a0b1c2d3e",
-        "name": "Collision Threshold",
-        "variableName": "collision_threshold",
+        "name": "collision_threshold",
+        "title": "Collision Threshold",
         "type": "real",
         "defaultValue": "10.0"
       },
       {
         "id": "9c0d1e2f-3a4b-5c6d-7e8f-9a0b1c2d3e4f",
-        "name": "Crash Threshold",
-        "variableName": "crash_threshold",
+        "name": "crash_threshold",
+        "title": "Crash Threshold",
         "type": "real",
         "defaultValue": "5.0"
       },
       {
         "id": "0d1e2f3a-4b5c-6d7e-8f9a-0b1c2d3e4f5a",
-        "name": "Gravitational Constant",
-        "variableName": "gravitational_constant",
+        "name": "gravitational_constant",
+        "title": "Gravitational Constant",
         "type": "real",
         "defaultValue": "400000.0"
       },
       {
         "id": "1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
-        "name": "Altitude",
-        "variableName": "altitude",
+        "name": "altitude",
+        "title": "Altitude",
         "type": "real",
         "defaultValue": "40.0"
       },
       {
         "id": "2f3a4b5c-6d7e-8f9a-0b1c-2d3e4f5a6b7c",
-        "name": "Launch Rate",
-        "variableName": "launch_rate",
+        "name": "launch_rate",
+        "title": "Launch Rate",
         "type": "real",
         "defaultValue": "0.5"
       },
       {
         "id": "3a4b5c6d-7e8f-9a0b-1c2d-3e4f5a6b7c8d",
-        "name": "Initial Velocity",
-        "variableName": "initial_velocity",
+        "name": "initial_velocity",
+        "title": "Initial Velocity",
         "type": "real",
         "defaultValue": "67.0"
       }
@@ -198,25 +199,29 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
     "metrics": [
       {
         "id": "metric__satellites_in_orbit",
-        "name": "Satellites in orbit",
+        "name": "SatellitesInOrbit",
+        "title": "Satellites in orbit",
         "description": "Number of satellites currently in orbit (the Space place).",
         "code": "return state.places.Space.count;"
       },
       {
         "id": "metric__debris",
-        "name": "Debris objects",
+        "name": "DebrisObjects",
+        "title": "Debris objects",
         "description": "Number of defunct objects produced by collisions and crashes.",
         "code": "return state.places.Debris.count;"
       },
       {
         "id": "metric__average_orbital_radius",
-        "name": "Average orbital radius",
+        "name": "AverageOrbitalRadius",
+        "title": "Average orbital radius",
         "description": "Mean distance of orbiting satellites from the planet centre (the origin).",
         "code": "const sats = state.places.Space.tokens;\nif (sats.length === 0) return 0;\nreturn sats.reduce((sum, s) => sum + Math.hypot(s.x, s.y), 0) / sats.length;"
       },
       {
         "id": "metric__average_orbital_speed",
-        "name": "Average orbital speed",
+        "name": "AverageOrbitalSpeed",
+        "title": "Average orbital speed",
         "description": "Mean speed of the satellites currently in orbit.",
         "code": "const sats = state.places.Space.tokens;\nif (sats.length === 0) return 0;\nreturn sats.reduce((sum, s) => sum + s.velocity, 0) / sats.length;"
       }
@@ -224,22 +229,26 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
     "scenarios": [
       {
         "id": "scenario__moon_orbit",
-        "name": "Moon Orbit",
+        "name": "MoonOrbit",
+        "title": "Moon Orbit",
         "description": "Low gravity, small body. Satellites drift in gentle arcs around a lunar-mass body.",
         "scenarioParameters": [
           {
+            "id": "scenario_parameter__launch_rate",
             "type": "real",
-            "identifier": "launch_rate",
+            "name": "launch_rate",
             "default": 0.3
           },
           {
+            "id": "scenario_parameter__satellite_initial_altitude",
             "type": "real",
-            "identifier": "satellite_initial_altitude",
+            "name": "satellite_initial_altitude",
             "default": 20
           },
           {
+            "id": "scenario_parameter__satellite_initial_velocity",
             "type": "real",
-            "identifier": "satellite_initial_velocity",
+            "name": "satellite_initial_velocity",
             "default": 11
           }
         ],
@@ -257,22 +266,26 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
       },
       {
         "id": "scenario__earth_orbit",
-        "name": "Earth Orbit",
+        "name": "EarthOrbit",
+        "title": "Earth Orbit",
         "description": "Standard Earth gravity. High orbital velocities with frequent launches into low orbit.",
         "scenarioParameters": [
           {
+            "id": "scenario_parameter__launch_rate",
             "type": "real",
-            "identifier": "launch_rate",
+            "name": "launch_rate",
             "default": 0.5
           },
           {
+            "id": "scenario_parameter__satellite_initial_altitude",
             "type": "real",
-            "identifier": "satellite_initial_altitude",
+            "name": "satellite_initial_altitude",
             "default": 40
           },
           {
+            "id": "scenario_parameter__satellite_initial_velocity",
             "type": "real",
-            "identifier": "satellite_initial_velocity",
+            "name": "satellite_initial_velocity",
             "default": 67
           }
         ],
@@ -290,22 +303,26 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
       },
       {
         "id": "scenario__mars_orbit",
-        "name": "Mars Orbit",
+        "name": "MarsOrbit",
+        "title": "Mars Orbit",
         "description": "Intermediate gravity between Moon and Earth. Moderate orbital speeds with a thin atmosphere margin.",
         "scenarioParameters": [
           {
+            "id": "scenario_parameter__launch_rate",
             "type": "real",
-            "identifier": "launch_rate",
+            "name": "launch_rate",
             "default": 0.4
           },
           {
+            "id": "scenario_parameter__satellite_initial_altitude",
             "type": "real",
-            "identifier": "satellite_initial_altitude",
+            "name": "satellite_initial_altitude",
             "default": 25
           },
           {
+            "id": "scenario_parameter__satellite_initial_velocity",
             "type": "real",
-            "identifier": "satellite_initial_velocity",
+            "name": "satellite_initial_velocity",
             "default": 29
           }
         ],
@@ -323,22 +340,26 @@ Here is a compact example Petrinaut document demonstrating coloured tokens, stoc
       },
       {
         "id": "scenario__solar_orbit",
-        "name": "Solar Orbit",
+        "name": "SolarOrbit",
+        "title": "Solar Orbit",
         "description": "Massive central body with extreme gravity. Satellites need very high velocities to maintain distant orbits.",
         "scenarioParameters": [
           {
+            "id": "scenario_parameter__launch_rate",
             "type": "real",
-            "identifier": "launch_rate",
+            "name": "launch_rate",
             "default": 0.6
           },
           {
+            "id": "scenario_parameter__satellite_initial_altitude",
             "type": "real",
-            "identifier": "satellite_initial_altitude",
+            "name": "satellite_initial_altitude",
             "default": 50
           },
           {
+            "id": "scenario_parameter__satellite_initial_velocity",
             "type": "real",
-            "identifier": "satellite_initial_velocity",
+            "name": "satellite_initial_velocity",
             "default": 196
           }
         ],

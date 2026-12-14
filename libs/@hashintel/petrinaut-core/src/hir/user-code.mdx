@@ -113,7 +113,7 @@ and `hir/interpret.ts` evaluates the result. The buffer programs emitted from th
 instantiated with `new Function` in the simulation workers, but that source
 is generated from checked HIR, never written by a user.
 
-Identity strings (ids, parameter variable names, element names) are the other
+Identity strings (ids, parameter names, element names) are the other
 untrusted input: [Untrusted names](doc:core.validation/untrusted-names) covers how
 they are rejected at the import and simulation boundaries and why records
 keyed by them have no prototype.

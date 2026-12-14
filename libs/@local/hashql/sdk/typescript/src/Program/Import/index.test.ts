@@ -8,8 +8,16 @@ import * as Program from "../index.js";
 
 import type * as Type from "../../Type.js";
 
-const { Expression, Import, Module, Namespace, Prelude, Scope, Structural } =
-  Program;
+const {
+  Expression,
+  Import,
+  Module,
+  Namespace,
+  Prelude,
+  Scope,
+  TypeExpression,
+} = Program;
+const { core } = Namespace.modules(Prelude.builtin);
 const child = Result.getOrThrow(
   Module.define("::child", {
     values: { count: Module.value<Type.PrimitiveInteger>() },
@@ -61,19 +69,19 @@ describe("import_selection", () => {
     const wildcard = Result.getOrThrow(Import.bind(source, "*"));
     expect(Record.keys(wildcard.scope.values)).toStrictEqual(["Item", "other"]);
     expect(syntax(wildcard)).toBe(
-      '["::kernel::special_form::use","::source","*",{"#literal":1}]',
+      '["::kernel::special_form::use","::`source`","*",{"#literal":1}]',
     );
     const listed = Result.getOrThrow(
       Import.bind(source, ["other", "Item", "other"]),
     );
     expect(syntax(listed)).toBe(
-      '["::kernel::special_form::use","::source",{"#tuple":["other","Item"]},{"#literal":1}]',
+      '["::kernel::special_form::use","::`source`",{"#tuple":["`other`","`Item`"]},{"#literal":1}]',
     );
     expect(compile(listed.scope.values.Item(1n))).toBe(
-      '["Item",{"#literal":1}]',
+      '["`Item`",{"#literal":1}]',
     );
     expect(syntax(Result.getOrThrow(Import.bind(source, [])))).toBe(
-      '["::kernel::special_form::use","::source",{"#tuple":[]},{"#literal":1}]',
+      '["::kernel::special_form::use","::`source`",{"#tuple":[]},{"#literal":1}]',
     );
   });
 
@@ -83,18 +91,21 @@ describe("import_selection", () => {
       Import.bind(source, { Item: "Local", other: "_" }),
     );
     const { Local } = Namespace.flatten(imported.scope);
-    expect(compile(Local(1n))).toBe('["Local",{"#literal":1}]');
-    expect(compile(Local.count)).toBe('"Local::count"');
+    expect(compile(Local(1n))).toBe('["`Local`",{"#literal":1}]');
+    expect(compile(Local.count)).toBe('"`Local`::`count`"');
     expect(
       JExpr.Type.compile(
         Result.getOrThrow(
-          Result.flatMap(Structural.type(Local), Program.TypeExpression.toType),
+          Result.flatMap(
+            TypeExpression.Structural.type(Local),
+            Program.TypeExpression.toType,
+          ),
         ),
       ),
-    ).toBe("Local");
-    expect(compile(imported.scope.values.other)).toBe('"other"');
+    ).toBe("`Local`");
+    expect(compile(imported.scope.values.other)).toBe('"`other`"');
     expect(syntax(imported)).toBe(
-      '["::kernel::special_form::use","::source",{"#struct":{"Item":"Local","other":"other"}},{"#literal":1}]',
+      '["::kernel::special_form::use","::`source`",{"#struct":{"`Item`":"`Local`","`other`":"`other`"}},{"#literal":1}]',
     );
   });
 
@@ -105,14 +116,14 @@ describe("import_selection", () => {
     const moved = Result.getOrThrow(
       relocate(Local, Result.getOrThrow(JExpr.Path.parse("Again"))),
     );
-    expect(compile(moved(2n))).toBe('["Again",{"#literal":2}]');
-    expect(compile(moved.count)).toBe('"Again::count"');
+    expect(compile(moved(2n))).toBe('["`Again`",{"#literal":2}]');
+    expect(compile(moved.count)).toBe('"`Again`::`count`"');
     expect([Local.path, moved.path].every(Equal.isEqual)).toBe(true);
     expect(Hash.hash(moved.path)).toBe(
       Hash.hash(Result.getOrThrow(JExpr.Path.parse("Again"))),
     );
     expect(compile(source.values.Item(1n))).toBe(
-      '["::source::Item",{"#literal":1}]',
+      '["::`source`::`Item`",{"#literal":1}]',
     );
   });
 
@@ -126,7 +137,7 @@ describe("import_selection", () => {
       "toString",
     ]);
     const { __proto__: prototypeExport } = wildcard.scope.values;
-    expect(compile(prototypeExport)).toBe('"__proto__"');
+    expect(compile(prototypeExport)).toBe('"`__proto__`"');
     const listed = Result.getOrThrow(Import.bind(unusual, ["hidden"]));
     expect(Record.keys(listed.scope.values)).toStrictEqual(["hidden"]);
   });
@@ -189,7 +200,7 @@ describe("import_selection", () => {
     ]);
     expect(Object.hasOwn(aliases.scope.values, "__proto__")).toBe(false);
     expect(syntax(aliases)).toBe(
-      '["::kernel::special_form::use","::unusual",{"#struct":{"__proto__":"constructor","constructor":"renamed","toString":"stringify"}},{"#literal":1}]',
+      '["::kernel::special_form::use","::`unusual`",{"#struct":{"`__proto__`":"`constructor`","`constructor`":"`renamed`","`toString`":"`stringify`"}},{"#literal":1}]',
     );
     expect(Object.isFrozen(aliases.scope.values)).toBe(true);
     expect({
@@ -210,7 +221,7 @@ describe("import_selection", () => {
 
   test("invalid_alias_causes", () => {
     expect.hasAssertions();
-    for (const alias of ["", "not an identifier", "a::b", "<T>"]) {
+    for (const alias of ["", "not a name", "o'clock", "`+`"]) {
       const result = Import.bind(source, { Item: alias });
       expect(result).toMatchObject({
         _tag: "Failure",
@@ -218,7 +229,7 @@ describe("import_selection", () => {
           reason: {
             _tag: "InvalidImportName",
             name: alias,
-            cause: { _tag: "Encoding" },
+            cause: { _tag: "Composite" },
           },
         },
       });
@@ -233,7 +244,7 @@ describe("import_selection", () => {
       failure: { reason: { _tag: "InvalidImportName", name: "undefined" } },
     });
     expect(syntax(Result.getOrThrow(Import.bind(source, { Item: "+" })))).toBe(
-      '["::kernel::special_form::use","::source",{"#struct":{"Item":"`+`"}},{"#literal":1}]',
+      '["::kernel::special_form::use","::`source`",{"#struct":{"`Item`":"`+`"}},{"#literal":1}]',
     );
   });
 
@@ -242,10 +253,6 @@ describe("import_selection", () => {
     expect(Import.bind(source, { Item: "other", other: "_" })).toMatchObject({
       _tag: "Failure",
       failure: { reason: { _tag: "DuplicateImportName", name: "other" } },
-    });
-    expect(Import.bind(source, { Item: "+", other: "`+`" })).toMatchObject({
-      _tag: "Failure",
-      failure: { reason: { _tag: "DuplicateImportName", name: "`+`" } },
     });
     expect(
       Import.bind(source, { Item: "\u00E9", other: "e\u0301" }),
@@ -303,7 +310,7 @@ const scalars = Result.getOrThrow(
     values: {
       count: Expression.input(
         "count",
-        Result.getOrThrow(Structural.type(BigInt)),
+        Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
       ),
       text: Module.value<Type.PrimitiveString>(),
     },
@@ -311,13 +318,13 @@ const scalars = Result.getOrThrow(
 );
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: core.math },
     types: {
       List: Prelude.builtin.types.List,
       Item: Module.type<Type.PrimitiveInteger>(),
     },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
       create: Module.value<Type.PrimitiveInteger>(),
     },
   }),

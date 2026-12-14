@@ -5,7 +5,7 @@
  */
 
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { emptyAdHocValue } from "@hashintel/petrinaut-core";
+import { emptyAdHocValue, entityLabel } from "@hashintel/petrinaut-core";
 
 import { FormSpreadsheet } from "../spreadsheet-kit/form-spreadsheet";
 import { cellStyle } from "../spreadsheet-kit/form-table";
@@ -83,7 +83,7 @@ const ParameterRow: React.FC<{
   return (
     <tr data-highlighted={highlighted || undefined}>
       <td className={cx(cellStyle, rowHighlight)} style={{ width: 170 }}>
-        <div className={staticNameCellStyle}>{parameter.name}</div>
+        <div className={staticNameCellStyle}>{entityLabel(parameter)}</div>
       </td>
       <td className={cx(cellStyle, rowHighlight)} style={{ width: 84 }}>
         <div className={staticTypeCellStyle}>{parameter.type}</div>
@@ -124,7 +124,7 @@ const ParameterRow: React.FC<{
           {adHocSelectionApplies(selection, parameter.type) ? (
             <OptimizeToggle
               text={adHocSelectionText(selection)}
-              label={`${adHocSelectionText(selection)} ${parameter.name}`}
+              label={`${adHocSelectionText(selection)} ${entityLabel(parameter)}`}
               value={entry.optimize !== null}
               buttonRef={register(parameterIndex, 1)}
               onKeyDown={onKeyDown(parameterIndex, 1)}
