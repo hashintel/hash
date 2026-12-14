@@ -168,29 +168,6 @@ pub struct Expression {
     pub info: ExpressionInfo,
 }
 
-const fn is_bool(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::Bool)
-}
-
-const fn is_jsonb(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::JsonB)
-}
-
-const fn is_bits(r#type: &ExpressionType) -> bool {
-    matches!(
-        r#type,
-        ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit { .. }
-    )
-}
-
-const fn is_array(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::Array(_))
-}
-
-const fn is_timestamp(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::TimestampTz)
-}
-
 impl Expression {
     #[track_caller]
     fn debug_assert_type(&self, operator: &'static str, accepts: fn(&ExpressionType) -> bool) {
@@ -364,7 +341,7 @@ impl Expression {
     ) -> Self {
         let conditions: Vec<_> = conditions.into_iter().collect();
         for (condition, _) in &conditions {
-            condition.debug_assert_type("CASE WHEN", is_bool);
+            condition.debug_assert_type("CASE WHEN", ExpressionType::is_bool);
         }
 
         Self::new(ExpressionKind::CaseWhen {
@@ -414,7 +391,7 @@ impl Expression {
     #[must_use]
     pub fn all(conditions: Vec<Self>) -> Self {
         for condition in &conditions {
-            condition.debug_assert_type("AND", is_bool);
+            condition.debug_assert_type("AND", ExpressionType::is_bool);
         }
 
         Self::new(ExpressionKind::Variadic(VariadicExpression {
@@ -426,7 +403,7 @@ impl Expression {
     #[must_use]
     pub fn any(conditions: Vec<Self>) -> Self {
         for condition in &conditions {
-            condition.debug_assert_type("OR", is_bool);
+            condition.debug_assert_type("OR", ExpressionType::is_bool);
         }
 
         Self::new(ExpressionKind::Variadic(VariadicExpression {
@@ -458,7 +435,7 @@ impl Expression {
     #[must_use]
     #[expect(clippy::should_implement_trait)]
     pub fn not(self) -> Self {
-        self.debug_assert_type("NOT", is_bool);
+        self.debug_assert_type("NOT", ExpressionType::is_bool);
 
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::Not,
@@ -534,7 +511,7 @@ impl Expression {
                   expression"
     )]
     pub fn is_not_false(self) -> Self {
-        self.debug_assert_type("IS NOT FALSE", is_bool);
+        self.debug_assert_type("IS NOT FALSE", ExpressionType::is_bool);
 
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::IsNotFalse,
@@ -712,8 +689,8 @@ impl Expression {
     #[must_use]
     pub fn bitwise_and(self, rhs: impl Into<Self>) -> Self {
         let rhs = rhs.into();
-        self.debug_assert_type("&", is_bits);
-        rhs.debug_assert_type("&", is_bits);
+        self.debug_assert_type("&", ExpressionType::is_bits);
+        rhs.debug_assert_type("&", ExpressionType::is_bits);
 
         Self::new(ExpressionKind::Binary(BinaryExpression::new(
             BinaryOperator::BitwiseAnd,
@@ -725,8 +702,8 @@ impl Expression {
     #[must_use]
     pub fn bitwise_or(self, rhs: impl Into<Self>) -> Self {
         let rhs = rhs.into();
-        self.debug_assert_type("|", is_bits);
-        rhs.debug_assert_type("|", is_bits);
+        self.debug_assert_type("|", ExpressionType::is_bits);
+        rhs.debug_assert_type("|", ExpressionType::is_bits);
 
         Self::new(ExpressionKind::Binary(BinaryExpression::new(
             BinaryOperator::BitwiseOr,
@@ -737,7 +714,7 @@ impl Expression {
 
     #[must_use]
     pub fn json_access(self, rhs: impl Into<Self>) -> Self {
-        self.debug_assert_type("->", is_jsonb);
+        self.debug_assert_type("->", ExpressionType::is_jsonb);
 
         Self::new(ExpressionKind::Binary(BinaryExpression::new(
             BinaryOperator::JsonAccess,
@@ -748,7 +725,7 @@ impl Expression {
 
     #[must_use]
     pub fn json_access_as_text(self, rhs: impl Into<Self>) -> Self {
-        self.debug_assert_type("->>", is_jsonb);
+        self.debug_assert_type("->>", ExpressionType::is_jsonb);
 
         Self::new(ExpressionKind::Binary(BinaryExpression::new(
             BinaryOperator::JsonAccessAsText,
@@ -762,7 +739,7 @@ impl Expression {
     /// Transpiles to `<expr>->'<field>'` or `<expr>-><index>`.
     #[must_use]
     pub fn json_extract(self, key: impl Into<PathToken<'static>>) -> Self {
-        self.debug_assert_type("->", is_jsonb);
+        self.debug_assert_type("->", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonExtract(Box::new(self), key.into()))
     }
@@ -772,7 +749,7 @@ impl Expression {
     /// Transpiles to `<expr>->>'<field>'` or `<expr>->><index>`.
     #[must_use]
     pub fn json_extract_as_text(self, key: impl Into<PathToken<'static>>) -> Self {
-        self.debug_assert_type("->>", is_jsonb);
+        self.debug_assert_type("->>", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonExtractAsText(Box::new(self), key.into()))
     }
@@ -798,7 +775,7 @@ impl Expression {
 
     #[must_use]
     pub fn bitwise_not(self) -> Self {
-        self.debug_assert_type("~", is_bits);
+        self.debug_assert_type("~", ExpressionType::is_bits);
 
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::BitwiseNot,
@@ -962,7 +939,7 @@ impl Expression {
     /// Reads the `jsonb` type name of this expression via `jsonb_typeof(<self>)`.
     #[must_use]
     pub fn json_typeof(self) -> Self {
-        self.debug_assert_type("jsonb_typeof", is_jsonb);
+        self.debug_assert_type("jsonb_typeof", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonTypeof(Box::new(self)))
     }
@@ -970,7 +947,7 @@ impl Expression {
     /// Unquotes a scalar `jsonb` value as SQL `text` via `((<self>) #>> '{}'::text[])`.
     #[must_use]
     pub fn json_extract_text(self) -> Self {
-        self.debug_assert_type("#>>", is_jsonb);
+        self.debug_assert_type("#>>", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonExtractText(Box::new(self)))
     }
@@ -980,14 +957,14 @@ impl Expression {
     /// Transpiles to `(extract(epoch from <expr>) * 1000)::int8`.
     #[must_use]
     pub fn extract_epoch_ms(self) -> Self {
-        self.debug_assert_type("extract", is_timestamp);
+        self.debug_assert_type("extract", ExpressionType::is_timestamp);
 
         Self::from(Function::ExtractEpochMs(Box::new(self)))
     }
 
     #[must_use]
     pub fn array_element(self, index: NonZero<usize>) -> Self {
-        self.debug_assert_type("[]", is_array);
+        self.debug_assert_type("[]", ExpressionType::is_array);
 
         Self::new(ExpressionKind::ArrayElement {
             expr: Box::new(self),
@@ -1000,7 +977,7 @@ impl Expression {
     /// Transpiles to `(<self>)[<lower>:<upper>]`.
     #[must_use]
     pub fn array_slice(self, lower: impl Into<Self>, upper: impl Into<Self>) -> Self {
-        self.debug_assert_type("[:]", is_array);
+        self.debug_assert_type("[:]", ExpressionType::is_array);
 
         Self::new(ExpressionKind::ArraySlice {
             expr: Box::new(self),
@@ -1103,24 +1080,6 @@ impl Expression {
     }
 }
 
-impl From<ColumnReference<'static>> for Expression {
-    fn from(value: ColumnReference<'static>) -> Self {
-        Self::new(ExpressionKind::ColumnReference(value))
-    }
-}
-
-impl From<Function> for Expression {
-    fn from(value: Function) -> Self {
-        Self::new(ExpressionKind::Function(value))
-    }
-}
-
-impl From<Constant> for Expression {
-    fn from(value: Constant) -> Self {
-        Self::new(ExpressionKind::Constant(value))
-    }
-}
-
 impl Expression {
     /// Transpiles this expression as a key of `ORDER BY`, `GROUP BY`, or `DISTINCT ON`.
     ///
@@ -1156,6 +1115,24 @@ impl Expression {
             }
             _ => self.transpile(fmt),
         }
+    }
+}
+
+impl From<ColumnReference<'static>> for Expression {
+    fn from(value: ColumnReference<'static>) -> Self {
+        Self::new(ExpressionKind::ColumnReference(value))
+    }
+}
+
+impl From<Function> for Expression {
+    fn from(value: Function) -> Self {
+        Self::new(ExpressionKind::Function(value))
+    }
+}
+
+impl From<Constant> for Expression {
+    fn from(value: Constant) -> Self {
+        Self::new(ExpressionKind::Constant(value))
     }
 }
 

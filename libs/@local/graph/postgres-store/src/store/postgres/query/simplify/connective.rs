@@ -4,15 +4,6 @@ use crate::store::postgres::query::{
     ExpressionVolatility, PostgresType, VariadicExpression, VariadicOperator,
 };
 
-/// Two terms of a [`Connective`] that share operands of its dual.
-struct Factoring {
-    first_index: usize,
-    second_index: usize,
-    common: Vec<Expression>,
-    first_rest: Vec<Expression>,
-    second_rest: Vec<Expression>,
-}
-
 /// Boolean connective under Postgres three-valued logic.
 ///
 /// Every `AND` rewrite mirrors an `OR` rewrite by swapping identity, annihilator, and
@@ -67,18 +58,15 @@ impl Connective {
         }
     }
 
-    /// Flattens nested applications of this connective into `leaves`.
-    fn flatten(self, operand: Expression, leaves: &mut Vec<Expression>) {
-        match operand.into_ungrouped() {
-            Expression {
-                kind: ExpressionKind::Variadic(VariadicExpression { op, exprs }),
-                ..
-            } if op == self.operator() => {
-                for nested in exprs {
-                    self.flatten(nested, leaves);
-                }
-            }
-            leaf => leaves.push(leaf),
+    /// Child operands when `expression` uses this connective, consuming `expression`.
+    #[must_use]
+    fn into_operands(self, expression: Expression) -> Option<Vec<Expression>> {
+        if let ExpressionKind::Variadic(VariadicExpression { op, exprs }) = expression.kind
+            && op == self.operator()
+        {
+            Some(exprs)
+        } else {
+            None
         }
     }
 
@@ -90,18 +78,49 @@ impl Connective {
             && (leaf.info.volatility == ExpressionVolatility::Volatile || !terms.contains(leaf))
     }
 
-    /// Inserts the operands of `replacement` into `terms` at `position`.
-    fn splice(self, terms: &mut Vec<Expression>, position: usize, replacement: Expression) {
-        let mut leaves = Vec::new();
-        self.flatten(replacement, &mut leaves);
-
-        let mut cursor = position.min(terms.len());
-        for leaf in leaves {
-            if self.admits(terms, &leaf) {
-                terms.insert(cursor, leaf);
-                cursor += 1;
+    /// Flattens nested applications of this connective and appends admitted leaves to `terms`.
+    fn flatten_into(self, operand: Expression, terms: &mut Vec<Expression>) {
+        match operand.into_ungrouped() {
+            Expression {
+                kind: ExpressionKind::Variadic(VariadicExpression { op, exprs }),
+                ..
+            } if op == self.operator() => {
+                for nested in exprs {
+                    self.flatten_into(nested, terms);
+                }
+            }
+            leaf => {
+                if self.admits(terms, &leaf) {
+                    terms.push(leaf);
+                }
             }
         }
+    }
+
+    /// Flattens `replacement` and inserts admitted leaves into `terms` at `cursor`.
+    fn splice_at(self, terms: &mut Vec<Expression>, cursor: &mut usize, replacement: Expression) {
+        match replacement.into_ungrouped() {
+            Expression {
+                kind: ExpressionKind::Variadic(VariadicExpression { op, exprs }),
+                ..
+            } if op == self.operator() => {
+                for nested in exprs {
+                    self.splice_at(terms, cursor, nested);
+                }
+            }
+            leaf => {
+                if self.admits(terms, &leaf) {
+                    terms.insert(*cursor, leaf);
+                    *cursor += 1;
+                }
+            }
+        }
+    }
+
+    /// Inserts the operands of `replacement` into `terms` at `position`.
+    fn splice(self, terms: &mut Vec<Expression>, position: usize, replacement: Expression) {
+        let mut cursor = position.min(terms.len());
+        self.splice_at(terms, &mut cursor, replacement);
     }
 
     /// Reports whether `terms` holds a non-null term and its complement.
@@ -156,14 +175,15 @@ impl Connective {
         None
     }
 
-    /// Finds a term containing the complement of another term and returns its remaining operands.
+    /// Finds a unit term and a dual term containing its complement.
     ///
     /// ```sql
     /// x AND (NOT x OR y) => x AND y
     /// ```
     ///
     /// `x` must be non-null and deterministic.
-    fn resolved(self, terms: &[Expression]) -> Option<(usize, Vec<Expression>)> {
+    #[must_use]
+    fn resolved(self, terms: &[Expression]) -> Option<(usize, usize)> {
         let dual = self.dual();
 
         for (unit_index, unit) in terms.iter().enumerate() {
@@ -180,13 +200,7 @@ impl Connective {
                         .iter()
                         .any(|operand| are_complementary(unit, operand))
                 {
-                    let remaining = operands
-                        .iter()
-                        .filter(|operand| !are_complementary(unit, operand))
-                        .cloned()
-                        .collect();
-
-                    return Some((index, remaining));
+                    return Some((unit_index, index));
                 }
             }
         }
@@ -194,12 +208,21 @@ impl Connective {
         None
     }
 
+    /// Reports whether `operand` is a deterministic, error-free operand shared with `other`.
+    #[must_use]
+    fn is_factorable(operand: &Expression, other: &[Expression]) -> bool {
+        operand.info.volatility != ExpressionVolatility::Volatile
+            && operand.info.fallible == ExpressionFallibility::Infallible
+            && other.contains(operand)
+    }
+
     /// Finds two dual terms that share at least one deterministic, error-free operand.
     ///
     /// ```sql
     /// (x OR y) AND (x OR z) => x OR (y AND z)
     /// ```
-    fn factoring(self, terms: &[Expression]) -> Option<Factoring> {
+    #[must_use]
+    fn factoring(self, terms: &[Expression]) -> Option<(usize, usize)> {
         let dual = self.dual();
 
         for (first_index, first) in terms.iter().enumerate() {
@@ -212,39 +235,23 @@ impl Connective {
                     continue;
                 };
 
-                let common: Vec<_> = first_operands
+                let has_common = first_operands
                     .iter()
-                    .filter(|operand| {
-                        second_operands.contains(operand)
-                            && operand.info.volatility != ExpressionVolatility::Volatile
-                            && operand.info.fallible == ExpressionFallibility::Infallible
-                    })
-                    .cloned()
-                    .collect();
+                    .any(|operand| Self::is_factorable(operand, second_operands));
 
-                if common.is_empty() {
+                if !has_common {
                     continue;
                 }
 
-                let rest = |operands: &[Expression]| -> Vec<_> {
-                    operands
-                        .iter()
-                        .filter(|operand| !common.contains(operand))
-                        .cloned()
-                        .collect()
-                };
+                let has_first_rest = first_operands
+                    .iter()
+                    .any(|operand| !Self::is_factorable(operand, second_operands));
+                let has_second_rest = second_operands
+                    .iter()
+                    .any(|operand| !Self::is_factorable(operand, first_operands));
 
-                let first_rest = rest(first_operands);
-                let second_rest = rest(second_operands);
-
-                if !first_rest.is_empty() && !second_rest.is_empty() {
-                    return Some(Factoring {
-                        first_index,
-                        second_index,
-                        common,
-                        first_rest,
-                        second_rest,
-                    });
+                if has_first_rest && has_second_rest {
+                    return Some((first_index, second_index));
                 }
             }
         }
@@ -272,20 +279,14 @@ impl Connective {
         operands: impl IntoIterator<Item = Expression>,
     ) -> Expression {
         let dual = self.dual();
+        let operands = operands.into_iter();
 
         // (x AND y) AND z => x AND y AND z
-        let mut leaves = Vec::new();
-        for operand in operands {
-            self.flatten(operand, &mut leaves);
-        }
-
         // x AND TRUE => x
         // x AND x => x
-        let mut terms = Vec::with_capacity(leaves.len());
-        for leaf in leaves {
-            if self.admits(&terms, &leaf) {
-                terms.push(leaf);
-            }
+        let mut terms = Vec::with_capacity(operands.size_hint().0);
+        for operand in operands {
+            self.flatten_into(operand, &mut terms);
         }
 
         loop {
@@ -307,34 +308,50 @@ impl Connective {
                 continue;
             }
 
-            if let Some((index, remaining)) = self.resolved(&terms) {
-                terms.remove(index);
+            if let Some((mut unit_index, index)) = self.resolved(&terms) {
+                let term = terms.remove(index);
+                unit_index -= usize::from(unit_index > index); // adjust the index for the removed element, if after it
+
+                let Some(unit) = terms.get(unit_index) else {
+                    unreachable!("resolved unit index stays in bounds after removing another term");
+                };
+                let Some(mut remaining) = dual.into_operands(term) else {
+                    unreachable!("resolved only selects a dual connective term");
+                };
+
+                remaining.retain(|operand| !are_complementary(unit, operand));
                 self.splice(&mut terms, index, dual.reduce(simplifier, remaining));
                 continue;
             }
 
-            let Some(Factoring {
-                first_index,
-                second_index,
-                common,
-                first_rest,
-                second_rest,
-            }) = self.factoring(&terms)
-            else {
+            let Some((first_index, second_index)) = self.factoring(&terms) else {
                 break;
             };
+
+            let second = terms.remove(second_index); // second is always after first, so no shift in indices needed
+            let first = terms.remove(first_index);
+
+            let Some(first_operands) = dual.into_operands(first) else {
+                unreachable!("factoring only selects dual connective terms");
+            };
+            let Some(mut second_operands) = dual.into_operands(second) else {
+                unreachable!("factoring only selects dual connective terms");
+            };
+
+            let (common, first_rest): (Vec<_>, Vec<_>) = first_operands
+                .into_iter()
+                .partition(|operand| Self::is_factorable(operand, &second_operands));
+            second_operands.retain(|operand| !common.contains(operand));
 
             let rest = self.reduce(
                 simplifier,
                 [
                     dual.reduce(simplifier, first_rest),
-                    dual.reduce(simplifier, second_rest),
+                    dual.reduce(simplifier, second_operands),
                 ],
             );
             let factored = dual.reduce(simplifier, core::iter::once(rest).chain(common));
 
-            terms.remove(second_index);
-            terms.remove(first_index);
             self.splice(&mut terms, first_index, factored);
         }
 

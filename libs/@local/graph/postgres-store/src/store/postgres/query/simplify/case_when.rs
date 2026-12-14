@@ -218,7 +218,7 @@ impl Case {
     /// ```
     fn prune_arms(&mut self, result_type: &CommonType) {
         let mut arms = core::mem::take(&mut self.arms).into_iter();
-        let mut seen: Vec<Expression> = Vec::with_capacity(arms.len());
+        let mut seen: Vec<Expression> = Vec::with_capacity(arms.len().saturating_sub(1));
 
         while let Some((condition, result)) = arms.next() {
             let (condition, result) = (condition.into_ungrouped(), result.into_ungrouped());
@@ -274,34 +274,35 @@ impl Case {
                 continue;
             }
 
-            seen.push(condition.clone());
+            if !arms.as_slice().is_empty()
+                && condition.info.volatility != ExpressionVolatility::Volatile
+            {
+                seen.push(condition.clone());
+            }
 
             // CASE WHEN a THEN x WHEN b THEN x ... => CASE WHEN a OR b THEN x ...
             // `b` now runs on rows where it was skipped before and must be error-free.
-            if let Some((previous_condition, previous_result)) = self.arms.last_mut()
-                && *previous_result == result
-                && result.info.volatility != ExpressionVolatility::Volatile
-                && condition.info.fallible == ExpressionFallibility::Infallible
+            let merges_previous = matches!(
+                self.arms.last(),
+                Some((_, previous_result)) if *previous_result == result
+            ) && result.info.volatility != ExpressionVolatility::Volatile
+                && condition.info.fallible == ExpressionFallibility::Infallible;
+
+            if merges_previous && let Some((previous_condition, previous_result)) = self.arms.pop()
             {
                 let either =
-                    Connective::Or.reduce(self.simplifier, [previous_condition.clone(), condition]);
-
-                *previous_condition = either;
+                    Connective::Or.reduce(self.simplifier, [previous_condition, condition]);
 
                 // if `either` folds to `TRUE`, this arm always wins and becomes the `ELSE` branch.
-                if previous_condition.as_constant() == Some(&Constant::Boolean(true))
-                    && let Some(previous) = self.arms.pop()
+                if either.as_constant() == Some(&Constant::Boolean(true))
+                    && !self.computes_rest(arms.as_slice())
+                    && self.resolves_as_else(result_type, &result, arms.as_slice())
                 {
-                    if !self.computes_rest(arms.as_slice())
-                        && self.resolves_as_else(result_type, &result, arms.as_slice())
-                    {
-                        self.replace_else(result);
-                        return;
-                    }
-
-                    self.arms.push(previous);
+                    self.replace_else(result);
+                    return;
                 }
 
+                self.arms.push((either, previous_result));
                 continue;
             }
 
@@ -412,7 +413,7 @@ impl Case {
     /// END
     /// -- => NOT c               (deterministic c)
     /// ```
-    fn as_boolean(&self) -> Option<Expression> {
+    fn take_boolean(&mut self) -> Option<Expression> {
         if let [(condition, then_result)] = self.arms.as_slice()
             && let Some(else_result) = &self.else_result
             && let (Some(&Constant::Boolean(then_value)), Some(&Constant::Boolean(else_value))) =
@@ -421,18 +422,27 @@ impl Case {
         {
             let is_non_null = condition.info.nullability == ExpressionNullability::NonNull;
 
-            return match (then_value, is_non_null) {
-                // CASE WHEN c THEN TRUE ELSE FALSE END => c, for a non-null c
-                (true, true) => Some(Simplifier::ensure_bool(condition.clone())),
-                // CASE WHEN c THEN TRUE ELSE FALSE END => COALESCE(c, FALSE)
-                (true, false) => Some(
-                    self.simplifier
-                        .simplify_coalesce(condition.clone(), Constant::Boolean(false).into()),
-                ),
-                // CASE WHEN c THEN FALSE ELSE TRUE END => NOT c, for a non-null c
-                (false, true) => Some(self.simplifier.simplify_not(condition.clone())),
-                (false, false) => None,
+            if !then_value && !is_non_null {
+                return None;
+            }
+
+            let Some((condition, _)) = self.arms.pop() else {
+                unreachable!("checked single arm above");
             };
+
+            let result = match (then_value, is_non_null) {
+                // CASE WHEN c THEN TRUE ELSE FALSE END => c, for a non-null c
+                (true, true) => Simplifier::ensure_bool(condition),
+                // CASE WHEN c THEN TRUE ELSE FALSE END => COALESCE(c, FALSE)
+                (true, false) => self
+                    .simplifier
+                    .simplify_coalesce(condition, Expression::from(Constant::Boolean(false))),
+                // CASE WHEN c THEN FALSE ELSE TRUE END => NOT c, for a non-null c
+                (false, true) => self.simplifier.simplify_not(condition),
+                (false, false) => unreachable!("checked above"),
+            };
+
+            return Some(result);
         }
 
         // CASE WHEN c THEN TRUE WHEN NOT c THEN FALSE END => c
@@ -449,11 +459,15 @@ impl Case {
                 (first_result.as_constant(), second_result.as_constant())
             && first_value != second_value
         {
-            return Some(if first_value {
-                Simplifier::ensure_bool(first_condition.clone())
+            let (first_condition, _) = self.arms.swap_remove(0);
+
+            let result = if first_value {
+                Simplifier::ensure_bool(first_condition)
             } else {
-                self.simplifier.simplify_not(first_condition.clone())
-            });
+                self.simplifier.simplify_not(first_condition)
+            };
+
+            return Some(result);
         }
 
         None
@@ -499,29 +513,41 @@ impl Case {
 
         // CASE WHEN a THEN CASE WHEN b THEN x END END => CASE WHEN a AND b THEN x END
         // `b` now runs even when `a` is `FALSE` or `NULL` and must be error-free.
-        if self.else_result.is_none()
-            && let [(outer_condition, outer_result)] = self.arms.as_slice()
-            && let ExpressionKind::CaseWhen {
-                conditions: inner_arms,
-                else_result: None,
-            } = &outer_result.kind
-            && let [(inner_condition, inner_result)] = inner_arms.as_slice()
-            && inner_condition.info.fallible == ExpressionFallibility::Infallible
-        {
-            let condition = Connective::And.reduce(
-                self.simplifier,
-                [outer_condition.clone(), inner_condition.clone()],
+        let flattens_nested = self.else_result.is_none()
+            && matches!(
+                self.arms.as_slice(),
+                [(
+                    _,
+                    Expression {
+                        kind: ExpressionKind::CaseWhen {
+                            conditions,
+                            else_result: None,
+                        },
+                        ..
+                    },
+                )] if matches!(
+                    conditions.as_slice(),
+                    [(inner_condition, _)]
+                        if inner_condition.info.fallible == ExpressionFallibility::Infallible
+                )
             );
 
-            return Self::new(
-                self.simplifier,
-                vec![(condition, inner_result.clone())],
-                None,
-            )
-            .simplify(result_type);
+        if flattens_nested
+            && let Some((outer_condition, outer_result)) = self.arms.pop()
+            && let ExpressionKind::CaseWhen {
+                conditions: mut inner_arms,
+                else_result: None,
+            } = outer_result.kind
+            && let Some((inner_condition, inner_result)) = inner_arms.pop()
+        {
+            let condition =
+                Connective::And.reduce(self.simplifier, [outer_condition, inner_condition]);
+            self.arms.push((condition, inner_result));
+
+            return self.simplify(result_type);
         }
 
-        if let Some(boolean) = self.as_boolean() {
+        if let Some(boolean) = self.take_boolean() {
             return boolean;
         }
 
@@ -544,13 +570,21 @@ impl Case {
                 .chain(&mut self.else_result);
 
             for (index, result) in results.enumerate() {
+                if index != 0 && Some(index) != collated {
+                    continue;
+                }
+
+                let mut rewritten = core::mem::replace(result, Constant::Null.into());
+
                 if index == 0 {
-                    *result = result_type.cast(result.clone());
+                    rewritten = result_type.cast(rewritten);
                 }
 
                 if Some(index) == collated {
-                    *result = result_type.collate(result.clone(), mode);
+                    rewritten = result_type.collate(rewritten, mode);
                 }
+
+                *result = rewritten;
             }
         }
 

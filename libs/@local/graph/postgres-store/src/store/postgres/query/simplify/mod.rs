@@ -204,8 +204,8 @@
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionCardinality,
-    ExpressionCollation, ExpressionKind, ExpressionNullability, ExpressionType,
-    ExpressionVolatility, Fold, Function, NonEmptyVec, PostgresType, QuantifiedExpression,
+    ExpressionCollation, ExpressionKind, ExpressionNullability, ExpressionReferences,
+    ExpressionType, ExpressionVolatility, Fold, Function, PostgresType, QuantifiedExpression,
     QuantifiedOperand, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement,
     TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
     fold,
@@ -235,10 +235,6 @@ pub use self::{
     parameters::{ParameterCompactor, RetainedParameters},
     parenthesize::Parenthesizer,
 };
-
-const fn text(value: &'static str) -> Constant {
-    Constant::Text(TextLiteral::new(value).expect("should not contain NUL"))
-}
 
 /// What a caller requires every [`Simplifier`] rewrite to preserve.
 ///
@@ -409,11 +405,11 @@ impl Simplifier {
         }
 
         // x::t => x
-        if inner.info.r#type.to_postgres_type().as_ref() == Some(&target) {
+        if inner.info.r#type.is_postgres_type(&target) {
             return inner;
         }
 
-        if let ExpressionKind::Cast(nested, through) = &inner.kind {
+        let round_trips = if let ExpressionKind::Cast(nested, through) = &inner.kind {
             let nested = nested.ungrouped();
 
             // (x::text)::uuid => x
@@ -437,9 +433,13 @@ impl Simplifier {
                 )
             ) && nested.info.collation == ExpressionCollation::Default;
 
-            if is_uuid_through_text || is_text_through_uuid {
-                return nested.clone();
-            }
+            is_uuid_through_text || is_text_through_uuid
+        } else {
+            false
+        };
+
+        if round_trips && let ExpressionKind::Cast(nested, _) = inner.kind {
+            return nested.into_ungrouped();
         }
 
         inner.cast(target)
@@ -449,7 +449,7 @@ impl Simplifier {
     fn ensure_bool(expression: Expression) -> Expression {
         let expression = expression.into_ungrouped();
 
-        if expression.info.r#type == ExpressionType::Bool {
+        if expression.info.r#type.is_bool() {
             expression
         } else {
             Self::simplify_cast(expression, PostgresType::Bool)
@@ -509,9 +509,7 @@ impl Simplifier {
         }
 
         // x IS NOT FALSE => x
-        if inner.info.nullability == ExpressionNullability::NonNull
-            && inner.info.r#type == ExpressionType::Bool
-        {
+        if inner.info.nullability == ExpressionNullability::NonNull && inner.info.r#type.is_bool() {
             return inner;
         }
 
@@ -584,16 +582,24 @@ impl Simplifier {
         // x = TRUE => x
         // x = FALSE => NOT x
         if matches!(comparison, Comparison::Equal | Comparison::NotEqual) {
-            for (constant, operand) in [(&right, &left), (&left, &right)] {
-                if let Some(&Constant::Boolean(value)) = constant.as_constant()
-                    && operand.info.r#type == ExpressionType::Bool
-                {
-                    return if value == (comparison == Comparison::Equal) {
-                        Self::ensure_bool(operand.clone())
-                    } else {
-                        self.simplify_not(operand.clone())
-                    };
+            let fold_bool = |value: bool, operand: Expression| {
+                if value == comparison.is_eq() {
+                    Self::ensure_bool(operand)
+                } else {
+                    self.simplify_not(operand)
                 }
+            };
+
+            if let Some(&Constant::Boolean(value)) = right.as_constant()
+                && left.info.r#type.is_bool()
+            {
+                return fold_bool(value, left);
+            }
+
+            if let Some(&Constant::Boolean(value)) = left.as_constant()
+                && right.info.r#type.is_bool()
+            {
+                return fold_bool(value, right);
             }
         }
 
@@ -641,16 +647,20 @@ impl Simplifier {
 
         // COALESCE(COALESCE(x, y), z) => COALESCE(x, y), for a non-null y
         // COALESCE(COALESCE(x, y), y) => COALESCE(x, y)
-        if let ExpressionKind::Function(Function::Coalesce(inner_primary, inner_fallback)) =
-            &primary.kind
-            && ((inner_fallback.info.nullability == ExpressionNullability::NonNull
-                && !is_computed_unselected(&fallback))
-                || (**inner_fallback == fallback
-                    && inner_fallback.info.volatility != ExpressionVolatility::Volatile))
-            && keeps_type(&primary, &fallback)
+        let collapses_nested = matches!(
+            &primary.kind,
+            ExpressionKind::Function(Function::Coalesce(_, inner_fallback))
+                if (inner_fallback.info.nullability == ExpressionNullability::NonNull
+                    && !is_computed_unselected(&fallback))
+                    || (**inner_fallback == fallback
+                        && inner_fallback.info.volatility != ExpressionVolatility::Volatile)
+        ) && keeps_type(&primary, &fallback);
+
+        if collapses_nested
+            && let ExpressionKind::Function(Function::Coalesce(inner_primary, inner_fallback)) =
+                primary.kind
         {
-            let inner =
-                self.simplify_coalesce((**inner_primary).clone(), (**inner_fallback).clone());
+            let inner = self.simplify_coalesce(*inner_primary, *inner_fallback);
 
             return common_type.coerce(inner, self.mode);
         }
@@ -666,7 +676,7 @@ impl Simplifier {
     /// ```
     fn simplify_to_json(inner: Expression) -> Expression {
         // to_jsonb(x) => x
-        if inner.info.r#type == ExpressionType::JsonB {
+        if inner.info.r#type.is_jsonb() {
             return inner;
         }
 
@@ -693,22 +703,33 @@ impl Simplifier {
             return Expression::from(Constant::Null).cast(PostgresType::Text);
         }
 
-        if let ExpressionKind::Function(Function::ToJson(argument)) = &inner.kind {
-            let argument = argument.ungrouped();
+        let (is_text, is_uuid) =
+            if let ExpressionKind::Function(Function::ToJson(argument)) = &inner.kind {
+                let argument = argument.ungrouped();
 
-            // to_jsonb(x) #>> '{}' => x
-            // `x`'s collation doesn't survive `jsonb` (the extracted text gets the default
-            // collation).
-            if matches!(argument.info.r#type, ExpressionType::Text { .. })
-                && argument.info.collation == ExpressionCollation::Default
-            {
-                return argument.clone();
-            }
+                (
+                    // to_jsonb(x) #>> '{}' => x
+                    // `x`'s collation doesn't survive `jsonb` (the extracted text gets the default
+                    // collation).
+                    matches!(argument.info.r#type, ExpressionType::Text { .. })
+                        && argument.info.collation == ExpressionCollation::Default,
+                    // to_jsonb(x) #>> '{}' => x::text
+                    argument.info.r#type == ExpressionType::Uuid,
+                )
+            } else {
+                (false, false)
+            };
 
-            // to_jsonb(x) #>> '{}' => x::text
-            if argument.info.r#type == ExpressionType::Uuid {
-                return Self::simplify_cast(argument.clone(), PostgresType::Text);
-            }
+        if (is_text || is_uuid)
+            && let ExpressionKind::Function(Function::ToJson(argument)) = inner.kind
+        {
+            let argument = argument.into_ungrouped();
+
+            return if is_uuid {
+                Self::simplify_cast(argument, PostgresType::Text)
+            } else {
+                argument
+            };
         }
 
         inner.json_extract_text()
@@ -726,9 +747,14 @@ impl Simplifier {
         reason = "`jsonb_typeof` is known for the listed types alone"
     )]
     fn simplify_json_typeof(self, inner: Expression) -> Expression {
+        const NULL: Constant = Constant::Text(TextLiteral::new("null").unwrap());
+        const BOOLEAN: Constant = Constant::Text(TextLiteral::new("boolean").unwrap());
+        const NUMBER: Constant = Constant::Text(TextLiteral::new("number").unwrap());
+        const STRING: Constant = Constant::Text(TextLiteral::new("string").unwrap());
+
         // jsonb_typeof('null'::jsonb) => 'null'
         if is_json_null_literal(&inner) {
-            return text("null").into();
+            return NULL.into();
         }
 
         // jsonb_typeof(NULL) => NULL::text
@@ -742,15 +768,15 @@ impl Simplifier {
         {
             // skip `float8` and `numeric`: `to_jsonb` turns `NaN` into the JSON string `"NaN"`.
             let name = match argument.info.r#type {
-                ExpressionType::Bool => Some("boolean"),
-                ExpressionType::Int4 | ExpressionType::Int8 => Some("number"),
-                ExpressionType::Text { .. } | ExpressionType::Uuid => Some("string"),
+                ExpressionType::Bool => Some(BOOLEAN),
+                ExpressionType::Int4 | ExpressionType::Int8 => Some(NUMBER),
+                ExpressionType::Text { .. } | ExpressionType::Uuid => Some(STRING),
                 _ => None,
             };
 
             // jsonb_typeof(to_jsonb(x)) => 'number'
             if let Some(name) = name {
-                return text(name).into();
+                return name.into();
             }
         }
 
@@ -777,6 +803,34 @@ impl Simplifier {
         match op {
             VariadicOperator::And => Connective::And.reduce(self, exprs),
             VariadicOperator::Or => Connective::Or.reduce(self, exprs),
+        }
+    }
+
+    /// Reports whether [`Self::simplify_node`] has a rewrite for `kind`.
+    const fn has_rewrite(kind: &ExpressionKind) -> bool {
+        match kind {
+            ExpressionKind::Grouped(_)
+            | ExpressionKind::Cast(..)
+            | ExpressionKind::Function(_)
+            | ExpressionKind::Unary(_)
+            | ExpressionKind::Binary(_)
+            | ExpressionKind::Variadic(_)
+            | ExpressionKind::CaseWhen { .. } => true,
+            ExpressionKind::ColumnReference(_)
+            | ExpressionKind::Parameter(_)
+            | ExpressionKind::Constant(_)
+            | ExpressionKind::Window(..)
+            | ExpressionKind::Collate(..)
+            | ExpressionKind::FieldAccess { .. }
+            | ExpressionKind::ArrayElement { .. }
+            | ExpressionKind::ArraySlice { .. }
+            | ExpressionKind::Row(_)
+            | ExpressionKind::Select(_)
+            | ExpressionKind::Exists(_)
+            | ExpressionKind::Quantified(_)
+            | ExpressionKind::StartsWith(..)
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..) => false,
         }
     }
 
@@ -826,7 +880,9 @@ impl Simplifier {
             )
         };
 
-        let written = (!is_name(&key)).then(|| key.clone());
+        let written = (key.info.references == ExpressionReferences::Column
+            && !matches!(key.ungrouped().kind, ExpressionKind::ColumnReference(_)))
+        .then(|| key.clone());
         let Ok(folded) = self.fold_expression(key);
 
         match written {
@@ -864,14 +920,7 @@ impl Fold for Simplifier {
             SelectQuantifier::All => SelectQuantifier::All,
             SelectQuantifier::Distinct => SelectQuantifier::Distinct,
             SelectQuantifier::DistinctOn(keys) => {
-                let (first, rest) = keys.into_first_and_rest();
-                let mut folded = NonEmptyVec::from(self.fold_key(first));
-
-                for key in rest {
-                    folded.push(self.fold_key(key));
-                }
-
-                SelectQuantifier::DistinctOn(folded)
+                SelectQuantifier::DistinctOn(keys.map(|key| self.fold_key(key)))
             }
         })
     }
@@ -939,29 +988,45 @@ impl Fold for Simplifier {
         // still makes its query an aggregate query. an aggregate over a column may be the only one
         // belonging to an enclosing query, regardless of what other aggregates stay.
         // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
-        let aggregating =
-            (walked.info.cardinality != ExpressionCardinality::Unaffected).then(|| walked.clone());
-        let rewritten = walked.clone();
+        let checks_aggregates = walked.info.cardinality != ExpressionCardinality::Unaffected
+            && matches!(
+                walked.kind,
+                ExpressionKind::CaseWhen { .. } | ExpressionKind::Function(Function::Coalesce(..))
+            );
+
+        // an enclosing operator or function still expects the original collation. an expression
+        // without a collation has a type that is not collatable, and a rewrite keeps that type.
+        // - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
+        let collation = walked.info.collation;
+        let checks_collation =
+            collation != ExpressionCollation::None && Self::has_rewrite(&walked.kind);
+
+        let original = (checks_aggregates || checks_collation).then(|| walked.clone());
         let mut simplified = self.simplify_node(walked);
 
-        if let Some(original) = aggregating
-            && (simplified.info.cardinality.join(cardinality) != simplified.info.cardinality
-                || !keeps_column_aggregates(&original, &simplified))
-        {
-            simplified = original;
-        }
+        debug_assert!(
+            collation != ExpressionCollation::None
+                || simplified.info.collation == ExpressionCollation::None,
+            "a rewrite should not give a collation to an expression that has none"
+        );
 
-        // an enclosing operator or function still expects the original collation. in `Aggressive`
-        // mode, an unknown-typed expression rewritten to a non-collatable type is assumed to have
-        // that type (and no collation).
-        // - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
-        let shares_type = self.mode == SimplifierMode::Aggressive
-            && rewritten.info.r#type == ExpressionType::Unknown
-            && simplified.info.r#type.to_postgres_type().is_some()
-            && !simplified.info.r#type.is_collatable();
+        if let Some(original) = original {
+            let drops_aggregate = checks_aggregates
+                && (simplified.info.cardinality.join(cardinality) != simplified.info.cardinality
+                    || !keeps_column_aggregates(&original, &simplified));
 
-        if !shares_type && !keeps_collation(&rewritten, &simplified) {
-            simplified = rewritten;
+            // in `Aggressive` mode, an unknown-typed expression rewritten to a non-collatable type
+            // is assumed to have that type (and no collation).
+            let shares_type = self.mode == SimplifierMode::Aggressive
+                && original.info.r#type == ExpressionType::Unknown
+                && simplified.info.r#type.has_postgres_type()
+                && !simplified.info.r#type.is_collatable();
+            let changes_collation =
+                checks_collation && !shares_type && !keeps_collation(&original, &simplified);
+
+            if drops_aggregate || changes_collation {
+                simplified = original;
+            }
         }
 
         // simplification preserves nullability, while `derive` is deliberately conservative

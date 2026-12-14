@@ -642,6 +642,41 @@ impl ExpressionType {
         matches!(self, Self::Row(_) | Self::Continuation)
     }
 
+    /// Reports whether this type is `bool`.
+    #[inline]
+    #[must_use]
+    pub const fn is_bool(&self) -> bool {
+        matches!(self, Self::Bool)
+    }
+
+    /// Reports whether this type is `jsonb`.
+    #[inline]
+    #[must_use]
+    pub const fn is_jsonb(&self) -> bool {
+        matches!(self, Self::JsonB)
+    }
+
+    /// Reports whether this type supports bitwise operations (`int4`, `int8`, or `bit`).
+    #[inline]
+    #[must_use]
+    pub const fn is_bits(&self) -> bool {
+        matches!(self, Self::Int4 | Self::Int8 | Self::Bit { .. })
+    }
+
+    /// Reports whether this type is an [`Self::Array`].
+    #[inline]
+    #[must_use]
+    pub const fn is_array(&self) -> bool {
+        matches!(self, Self::Array(_))
+    }
+
+    /// Reports whether this type is `timestamptz`.
+    #[inline]
+    #[must_use]
+    pub const fn is_timestamp(&self) -> bool {
+        matches!(self, Self::TimestampTz)
+    }
+
     /// Reports whether this type is `int4` or `int8`.
     #[inline]
     #[must_use]
@@ -779,6 +814,68 @@ impl ExpressionType {
             Self::PolicyEffect => PostgresType::PolicyEffect,
             Self::Continuation => PostgresType::Continuation,
         })
+    }
+
+    /// Reports whether [`Self::to_postgres_type`] yields a type.
+    #[inline]
+    #[must_use]
+    pub fn has_postgres_type(&self) -> bool {
+        match self {
+            Self::Unknown | Self::Untyped | Self::Row(_) => false,
+            Self::Array(element) => element.has_postgres_type(),
+            Self::Bit { width } => width.is_some(),
+            Self::Bool
+            | Self::Int4
+            | Self::Int8
+            | Self::Float8
+            | Self::Numeric
+            | Self::Text { .. }
+            | Self::Uuid
+            | Self::TimestampTz
+            | Self::TstzRange
+            | Self::JsonB
+            | Self::JsonPath
+            | Self::Vector { .. }
+            | Self::EntityEdgeKind
+            | Self::EdgeDirection
+            | Self::PrincipalType
+            | Self::PolicyEffect
+            | Self::Continuation => true,
+        }
+    }
+
+    /// Reports whether [`Self::to_postgres_type`] yields `target`.
+    #[inline]
+    #[must_use]
+    pub fn is_postgres_type(&self, target: &PostgresType) -> bool {
+        match self {
+            Self::Unknown | Self::Untyped | Self::Row(_) => false,
+            Self::Array(element) => {
+                matches!(target, PostgresType::Array(target) if element.is_postgres_type(target))
+            }
+            Self::Bool => matches!(target, PostgresType::Bool),
+            Self::Int4 => matches!(target, PostgresType::Int4),
+            Self::Int8 => matches!(target, PostgresType::Int8),
+            Self::Float8 => matches!(target, PostgresType::Float8),
+            Self::Numeric => matches!(target, PostgresType::Numeric),
+            Self::Text { .. } => matches!(target, PostgresType::Text),
+            Self::Uuid => matches!(target, PostgresType::Uuid),
+            Self::TimestampTz => matches!(target, PostgresType::TimestampTz),
+            Self::TstzRange => matches!(target, PostgresType::TstzRange),
+            Self::JsonB => matches!(target, PostgresType::JsonB),
+            Self::JsonPath => matches!(target, PostgresType::JsonPath),
+            &Self::Vector { dimensions } => {
+                matches!(target, &PostgresType::Vector { dimensions: target } if dimensions == target)
+            }
+            &Self::Bit { width } => {
+                matches!(target, &PostgresType::Bit { width: target } if width == Some(target))
+            }
+            Self::EntityEdgeKind => matches!(target, PostgresType::EntityEdgeKind),
+            Self::EdgeDirection => matches!(target, PostgresType::EdgeDirection),
+            Self::PrincipalType => matches!(target, PostgresType::PrincipalType),
+            Self::PolicyEffect => matches!(target, PostgresType::PolicyEffect),
+            Self::Continuation => matches!(target, PostgresType::Continuation),
+        }
     }
 
     /// Corresponding [`CatalogType`].

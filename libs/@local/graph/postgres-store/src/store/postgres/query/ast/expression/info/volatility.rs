@@ -86,9 +86,7 @@ impl ExpressionVolatility {
     fn of_cast(source: &ExpressionType, target: &PostgresType) -> Self {
         // an untyped operand takes the target type without a conversion, and a cast to the
         // operand's own type is a no-op.
-        if matches!(source, ExpressionType::Untyped)
-            || source.to_postgres_type().as_ref() == Some(target)
-        {
+        if matches!(source, ExpressionType::Untyped) || source.is_postgres_type(target) {
             return Self::Immutable;
         }
 

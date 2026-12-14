@@ -10,7 +10,7 @@ pub(super) fn is_infallible_conversion(source: &ExpressionType, target: &Postgre
 
     // casting to the operand's own type is a no-op.
     // - https://www.postgresql.org/docs/current/sql-createcast.html#SQL-CREATECAST-NOTES
-    let is_own_type = source.to_postgres_type().as_ref() == Some(target);
+    let is_own_type = source.is_postgres_type(target);
 
     // integers fit every wider numeric type, `float8` fits `numeric` (which holds `NaN` and both
     // infinities), and `bool` <-> `int4` converts every value.

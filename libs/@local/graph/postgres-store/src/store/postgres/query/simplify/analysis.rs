@@ -42,6 +42,14 @@ struct ColumnReferences<'ast> {
 impl<'ast> Visitor<'ast> for ColumnReferences<'ast> {
     type Result = Result<(), !>;
 
+    fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
+        if expression.info.references == ExpressionReferences::Nothing {
+            return Ok(());
+        }
+
+        visit::r#ref::walk_expression(self, expression)
+    }
+
     fn visit_select_statement(&mut self, select: &'ast SelectStatement) -> Self::Result {
         let enclosing = mem::take(&mut self.current);
         Ok(()) = visit::r#ref::walk_select_statement(self, select);

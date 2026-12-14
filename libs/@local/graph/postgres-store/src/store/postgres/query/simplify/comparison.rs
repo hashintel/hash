@@ -98,6 +98,10 @@ pub(super) enum Comparison {
 }
 
 impl Comparison {
+    pub(super) const fn is_eq(self) -> bool {
+        matches!(self, Self::Equal)
+    }
+
     pub(super) const fn from_operator(operator: BinaryOperator) -> Option<Self> {
         match operator {
             BinaryOperator::Equal => Some(Self::Equal),

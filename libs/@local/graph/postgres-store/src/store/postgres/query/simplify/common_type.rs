@@ -66,7 +66,7 @@ impl CommonType {
 
     /// Reports whether a cast cannot restore this type.
     pub(super) fn is_undetermined(&self) -> bool {
-        self.r#type.to_postgres_type().is_none()
+        !self.r#type.has_postgres_type()
     }
 
     /// Reports whether [`Self::coerce`] preserves any explicit collation from `dropped`.
