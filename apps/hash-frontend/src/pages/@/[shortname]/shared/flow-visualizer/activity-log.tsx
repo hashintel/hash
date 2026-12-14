@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@apollo/client";
+import { useMutation } from "@apollo/client";
 import {
   Box,
   Stack,
@@ -10,19 +10,17 @@ import {
 import { format } from "date-fns";
 import { memo, useEffect, useMemo, useState } from "react";
 
-import { getRoots } from "@blockprotocol/graph/stdlib";
-import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
 import {
   CaretDownSolidIcon,
   IconButton,
   RotateRegularIcon,
 } from "@hashintel/design-system";
-import { deserializeSubgraph } from "@local/hash-graph-sdk/subgraph";
 import { generateEntityLabel } from "@local/hash-isomorphic-utils/generate-entity-label";
-import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 
-import { queryEntitySubgraphQuery } from "../../../../../graphql/queries/knowledge/entity.queries";
 import { resetFlowMutation } from "../../../../../graphql/queries/knowledge/flow.queries";
+import { mapHashqlEntities } from "../../../../../lib/hashql-client";
+import { entitiesByUuidsProgram } from "../../../../../lib/hashql-programs";
+import { useHashqlProgram } from "../../../../../lib/use-hashql-program";
 import { CircleInfoIcon } from "../../../../../shared/icons/circle-info-icon";
 import { Link } from "../../../../../shared/ui/link";
 import { useFlowRunsContext } from "../../../../shared/flow-runs-context";
@@ -34,8 +32,6 @@ import { SectionLabel } from "./section-label";
 import { formatTimeTaken } from "./shared/format-time-taken";
 
 import type {
-  QueryEntitySubgraphQuery,
-  QueryEntitySubgraphQueryVariables,
   ResetFlowMutation,
   ResetFlowMutationVariables,
 } from "../../../../../graphql/api-types.gen";
@@ -46,13 +42,11 @@ import type {
 } from "../../../../shared/virtualized-table";
 import type { VirtualizedTableSort } from "../../../../shared/virtualized-table/header/sort";
 import type { LocalProgressLog, LogDisplay } from "./shared/types";
-import type { EntityRootType } from "@blockprotocol/graph";
 import type {
   EntityEditionId,
   EntityId,
   EntityRecordId,
 } from "@blockprotocol/type-system";
-import type { Filter } from "@local/hash-graph-client";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
 import type {
   CheckpointLog,
@@ -737,74 +731,45 @@ export const ActivityLog = memo(
       return Array.from(idsFromLogs.difference(loadedEntityIds));
     }, [logs, persistedEntities]);
 
-    const missingEntitiesFilter = useMemo<Filter>(
-      () => ({
-        any: missingEntityIds.map((entityId) => ({
-          equal: [
-            { path: ["uuid"] },
-            { parameter: extractEntityUuidFromEntityId(entityId) },
-          ],
-        })),
-      }),
+    const missingEntitiesProgram = useMemo(
+      () => entitiesByUuidsProgram(missingEntityIds, { includeDrafts: true }),
       [missingEntityIds],
     );
 
-    const { data: missingEntitiesData } = useQuery<
-      QueryEntitySubgraphQuery,
-      QueryEntitySubgraphQueryVariables
-    >(queryEntitySubgraphQuery, {
-      variables: {
-        request: {
-          filter: missingEntitiesFilter,
-          graphResolveDepths: {
-            constrainsValuesOn: 0,
-            constrainsPropertiesOn: 0,
-            constrainsLinksOn: 0,
-            constrainsLinkDestinationsOn: 0,
-            inheritsFrom: 0,
-            isOfType: false,
-          },
-          traversalPaths: [],
-          temporalAxes: currentTimeInstantTemporalAxes,
-          includeDrafts: true,
-          includePermissions: false,
-        },
+    /**
+     * Poll to pick up any new entities in the background. The entities already fetched stay
+     * while a new log adds to the missing ones.
+     */
+    const { value: missingEntities } = useHashqlProgram(
+      missingEntitiesProgram,
+      {},
+      {
+        skip: missingEntityIds.length === 0,
+        pollInterval: 10_000,
+        keepPrevious: true,
       },
-      skip: missingEntityIds.length === 0,
-      /**
-       * Use cache-first with a poll interval to avoid refetching on every render
-       * as new logs come in, but still pick up any new entities in the background.
-       */
-      fetchPolicy: "cache-first",
-      pollInterval: 10_000,
-    });
+    );
 
     /**
      * Merge the main batch of persisted entities with any missing ones we fetched.
      */
     const allPersistedEntities = useMemo(() => {
-      if (!missingEntitiesData) {
+      if (!missingEntities) {
         return persistedEntities;
       }
-
-      const subgraph = deserializeSubgraph<EntityRootType<HashEntity>>(
-        missingEntitiesData.queryEntitySubgraph.subgraph,
-      );
-
-      const fetchedEntities = getRoots(subgraph);
 
       // Merge, avoiding duplicates
       const entityMap = new Map(
         persistedEntities.map((entity) => [entity.entityId, entity]),
       );
-      for (const entity of fetchedEntities) {
+      for (const entity of mapHashqlEntities(missingEntities)) {
         if (!entityMap.has(entity.entityId)) {
           entityMap.set(entity.entityId, entity);
         }
       }
 
       return [...entityMap.values()];
-    }, [missingEntitiesData, persistedEntities]);
+    }, [missingEntities, persistedEntities]);
 
     const rows = useMemo<VirtualizedTableRow<LogWithThreadSettings>[]>(() => {
       /**
