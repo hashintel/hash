@@ -35,6 +35,12 @@ describe("matching known names", () => {
     ).toEqual(["e4"]);
   });
 
+  test("links a name written in capitals that change case to other letters", () => {
+    expect(
+      namesIn("The KILIÇ PUMP trips at 5 m.", [entity("e1", "Kılıç pump")]),
+    ).toEqual(["e1"]);
+  });
+
   test("links nothing when the name is shared by two entities", () => {
     expect(
       namesIn("The pump should stop.", [

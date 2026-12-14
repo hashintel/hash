@@ -135,25 +135,8 @@ const charBefore = (text: string, at: number): string => {
     : text.charAt(at - 1);
 };
 
-/**
- * Characters whose simple case folding differs from what changing their
- * case gives: dotless i folds to itself, and these three to the character
- * that shares their folding.
- */
-const foldExceptions = new Map([
-  ["\u0131", "\u0131"],
-  ["\u1FD3", "\u0390"],
-  ["\u1FE3", "\u03B0"],
-  ["\uFB05", "\uFB06"],
-]);
-
-/**
- * A character as compared ignoring case, by its simple case folding: as a
- * regular expression's `iu` flags compare it.
- */
+/** A character as compared ignoring case, when folding keeps it one character. */
 const fold = (char: string): string => {
-  const exception = foldExceptions.get(char);
-  if (exception !== undefined) return exception;
   const folded = char.toUpperCase().toLowerCase();
   if (folded.length === char.length) return folded;
   const lower = char.toLowerCase();

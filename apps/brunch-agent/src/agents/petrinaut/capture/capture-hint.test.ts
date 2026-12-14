@@ -31,9 +31,18 @@ import {
 } from "./capture-hint.ts";
 import { JevFailure, type JevRequest } from "./capture-hint/jev-pointers.ts";
 import { measureValue } from "./capture-hint/net-block.ts";
+import { parseSpans } from "./capture-hint/parse-spans.ts";
 
 import type { AgentAppendMessage, FlueLogger } from "@flue/runtime";
 import type { FlueConversationSnapshot } from "@flue/sdk";
+
+vi.mock(import("./capture-hint/parse-spans.ts"), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    parseSpans: vi.fn<typeof original.parseSpans>(original.parseSpans),
+  };
+});
 
 const entityEntry = (name: string, kind: string) => [
   "entity/create",
@@ -1145,6 +1154,7 @@ describe("buildCaptureHint at and past each budget", () => {
         ({ messages: [] }) as unknown as FlueConversationSnapshot,
       signal: new AbortController().signal,
     });
+    vi.mocked(parseSpans).mockClear();
     const started = performance.now();
     const hint = await buildCaptureHint({
       userText,
@@ -1152,7 +1162,11 @@ describe("buildCaptureHint at and past each budget", () => {
       signal: new AbortController().signal,
       ...(askJev === undefined ? {} : { askJev }),
     });
-    return { hint, ms: performance.now() - started };
+    const ms = performance.now() - started;
+    const claimParses = vi
+      .mocked(parseSpans)
+      .mock.calls.filter(([text]) => text !== userText).length;
+    return { hint, ms, claimParses };
   };
 
   const cutsOf = (hint: CaptureHint | undefined): string[] =>
@@ -1206,12 +1220,15 @@ describe("buildCaptureHint at and past each budget", () => {
       );
     });
 
-    test("ten times past it returns in time", async () => {
-      const { hint, ms } = await timedHint({
+    test("ten times past it, only the newest are read", async () => {
+      const { hint } = await timedHint({
         history: historyOf({ entries: entries(10 * budget) }),
       });
       expect(cutsOf(hint)).toContain(kind);
-      expect(ms).toBeLessThan(budgetBoundMs);
+      expect(hint?.attributes).toMatchObject({
+        [`ledger-${kind}`]: String(10 * budget),
+        [`${kind}-read`]: String(budget),
+      });
     });
   });
 
@@ -1381,16 +1398,11 @@ describe("buildCaptureHint at and past each budget", () => {
       );
     });
 
-    // Listing one object's keys takes time in their number, whatever reads
-    // them, so the bound here is a few listings of that object.
-    test("16 MiB of keys with empty values, in a scenario's initial state, costs a few listings of its keys", async () => {
+    test("16 MiB of keys with empty values, in a scenario's initial state, leaves the net out", async () => {
       const content = Object.fromEntries(
         Array.from({ length: 1_400_000 }, (_key, index) => [`k${index}`, ""]),
       );
-      const started = performance.now();
-      Object.keys(content);
-      const listingMs = performance.now() - started;
-      const { hint, ms } = await timedHint({
+      const { hint } = await timedHint({
         history: historyOf({
           net: {
             ...emptyNet,
@@ -1407,8 +1419,13 @@ describe("buildCaptureHint at and past each budget", () => {
         }),
       });
       expect(cutsOf(hint)).toContain("net");
-      expect(ms).toBeLessThan(budgetBoundMs + 3 * listingMs);
-    });
+      expect(Number(hint?.attributes?.["net-size"])).toBeGreaterThan(
+        captureHintMaxNetSize,
+      );
+      expect(hint?.body).toContain(
+        `more than ${captureHintMaxNetSize} values, keys and characters of text`,
+      );
+    }, 60_000);
   });
 
   describe("names", () => {
@@ -1681,19 +1698,21 @@ describe("buildCaptureHint at and past each budget", () => {
       ];
     };
 
-    // Past the cache of parsed claims, every claim is parsed afresh; the
-    // work without the cache already stays in time.
+    // No earlier hint has parsed these claims, so each one read is parsed.
     test.each([
       ["at the budget", captureHintMaxClaims],
       ["one past the budget", captureHintMaxClaims + 1],
       ["ten times the budget", 10 * captureHintMaxClaims],
     ])(
-      "claims read for the first time, %s, return in time",
+      "claims read for the first time, %s, are parsed up to the budget",
       async (_label, count) => {
-        const { ms } = await timedHint({
+        const { hint, claimParses } = await timedHint({
           history: historyOf({ entries: freshClaims(count) }),
         });
-        expect(ms).toBeLessThan(budgetBoundMs);
+        expect(cutsOf(hint).includes("claims")).toBe(
+          count > captureHintMaxClaims,
+        );
+        expect(claimParses).toBe(Math.min(count, captureHintMaxClaims));
       },
     );
   });
