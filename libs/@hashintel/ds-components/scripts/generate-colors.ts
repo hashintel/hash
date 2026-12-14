@@ -33,6 +33,7 @@ const paletteSources: readonly PaletteSource[] = [
     name: "blue",
     kind: "normal",
     solids: {
+      s10: "#f3f7ff",
       s20: "#cfe1ff",
       s30: "#94bcff",
       s40: "#5594ff",
@@ -45,6 +46,7 @@ const paletteSources: readonly PaletteSource[] = [
     name: "green",
     kind: "normal",
     solids: {
+      s10: "#ebfcea",
       s20: "#b1ecae",
       s30: "#66d561",
       s40: "#28b721",
@@ -57,6 +59,7 @@ const paletteSources: readonly PaletteSource[] = [
     name: "yellow",
     kind: "bright",
     solids: {
+      s10: "#fff6db",
       s20: "#ffe085",
       s30: "#f5b600",
       s40: "#cc9800",
@@ -69,6 +72,7 @@ const paletteSources: readonly PaletteSource[] = [
     name: "orange",
     kind: "normal",
     solids: {
+      s10: "#fff7f3",
       s20: "#ffe0cf",
       s30: "#ffba94",
       s40: "#ff9055",
@@ -81,6 +85,7 @@ const paletteSources: readonly PaletteSource[] = [
     name: "red",
     kind: "normal",
     solids: {
+      s10: "#fff3f4",
       s20: "#ffcfd2",
       s30: "#ff949a",
       s40: "#ff555e",
@@ -93,6 +98,7 @@ const paletteSources: readonly PaletteSource[] = [
     name: "pink",
     kind: "normal",
     solids: {
+      s10: "#fff3fa",
       s20: "#ffcfec",
       s30: "#ff94d4",
       s40: "#ff55bb",
@@ -105,6 +111,7 @@ const paletteSources: readonly PaletteSource[] = [
     name: "purple",
     kind: "normal",
     solids: {
+      s10: "#fbf3ff",
       s20: "#efcfff",
       s30: "#db94ff",
       s40: "#c655ff",

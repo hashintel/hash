@@ -128,9 +128,10 @@ const createNeutralSet = (ps: (step: string) => Step) => {
 };
 
 /**
- * An accent scale has one light tint, `s20`. The surface tier is unfilled at
- * rest and takes that tint on hover and press; the subtle tier rests on it.
- * Borders start a step beyond it so they stay visible on a tinted fill.
+ * An accent scale has two light tints. The surface tier is unfilled at rest
+ * and takes the lighter, `s10`, on hover and press; the subtle tier rests on
+ * `s20`. Borders start a step beyond that so they stay visible on a tinted
+ * fill.
  */
 const createAccentSet = (
   ps: (step: string) => Step,
@@ -153,8 +154,8 @@ const createAccentSet = (
       },
       surface: {
         DEFAULT: transparent,
-        hover: ps("a20"),
-        active: ps("a20"),
+        hover: ps("a10"),
+        active: ps("a10"),
         disabled: transparent,
       },
       subtle: {
@@ -180,8 +181,8 @@ const createAccentSet = (
       },
       surface: {
         DEFAULT: { value: "{colors.white}" },
-        hover: ps("s20"),
-        active: ps("s20"),
+        hover: ps("s10"),
+        active: ps("s10"),
         disabled: { value: "{colors.white}" },
       },
       subtle: {

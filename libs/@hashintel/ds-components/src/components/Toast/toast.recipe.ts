@@ -255,7 +255,7 @@ export const styles = sva({
       },
       warning: {
         root: {
-          colorPalette: "orange",
+          colorPalette: "yellow",
           "--toast-tone-icon-color": "var(--colors-color-palette-fg-body)",
         },
       },
@@ -376,7 +376,10 @@ export const styles = sva({
       tone: "neutral",
       variant: "soft",
       css: {
-        root: { "--toast-dismiss-hover-color": "var(--colors-fg-max)" },
+        root: {
+          backgroundColor: "neutral.s15",
+          "--toast-dismiss-hover-color": "var(--colors-fg-max)",
+        },
       },
     },
   ],

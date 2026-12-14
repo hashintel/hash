@@ -137,7 +137,7 @@ export const styles = sva({
       },
       warning: {
         root: {
-          colorPalette: "orange",
+          colorPalette: "yellow",
           "--banner-text-color": "var(--colors-color-palette-fg-body)",
         },
       },
@@ -253,7 +253,10 @@ export const styles = sva({
       tone: "neutral",
       variant: "soft",
       css: {
-        root: { "--banner-dismiss-hover-color": "var(--colors-fg-max)" },
+        root: {
+          backgroundColor: "neutral.s15",
+          "--banner-dismiss-hover-color": "var(--colors-fg-max)",
+        },
       },
     },
     {
