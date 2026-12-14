@@ -59,7 +59,12 @@ pub struct JsonKindSet(FiniteBitSet<JsonKind, u8>);
 impl JsonKindSet {
     #[must_use]
     pub const fn empty() -> Self {
-        Self(FiniteBitSet::from_slice(&[]))
+        Self::from_slice(&[])
+    }
+
+    #[must_use]
+    const fn from_slice(kinds: &[JsonKind]) -> Self {
+        Self(FiniteBitSet::from_slice(kinds))
     }
 
     /// Collects the JSON scalar types that values of `id` serialize to.
@@ -92,29 +97,25 @@ impl JsonKindSet {
         // a type that contains itself through opaque types and unions alone has no values beyond
         // those of its other members.
         if parent.is_some_and(|ancestors| ancestors.contains(id)) {
-            return Some(Self(FiniteBitSet::from_slice(&[])));
+            return Some(Self::empty());
         }
 
         let ancestors = Ancestors { id, parent };
 
         match env.r#type(id).kind {
-            &TypeKind::Primitive(primitive) => {
-                Some(Self(FiniteBitSet::from_slice(&[primitive.into()])))
-            }
+            &TypeKind::Primitive(primitive) => Some(Self::from_slice(&[primitive.into()])),
             &TypeKind::Opaque(OpaqueType { repr: base, .. })
             | &TypeKind::Apply(Apply { base, .. })
             | &TypeKind::Generic(Generic { base, .. }) => {
                 Self::collect(env, base, Some(&ancestors))
             }
             TypeKind::Union(UnionType { variants }) => {
-                variants
-                    .iter()
-                    .try_fold(Self(FiniteBitSet::from_slice(&[])), |kinds, &variant| {
-                        Self::collect(env, variant, Some(&ancestors))
-                            .map(|variant| kinds.union(variant))
-                    })
+                variants.iter().try_fold(Self::empty(), |kinds, &variant| {
+                    Self::collect(env, variant, Some(&ancestors))
+                        .map(|variant| kinds.union(variant))
+                })
             }
-            TypeKind::Never => Some(Self(FiniteBitSet::from_slice(&[]))),
+            TypeKind::Never => Some(Self::empty()),
             TypeKind::Intersection(_)
             | TypeKind::Struct(_)
             | TypeKind::Tuple(_)
@@ -137,7 +138,7 @@ mod tests {
         },
     };
 
-    use super::JsonKindSet;
+    use super::{JsonKind, JsonKindSet};
 
     #[test]
     fn of_primitive() {
@@ -147,23 +148,23 @@ mod tests {
 
         assert_eq!(
             JsonKindSet::of(&env, builder.null()),
-            Some(JsonKindSet::NULL)
+            Some(JsonKindSet::from_slice(&[JsonKind::Null]))
         );
         assert_eq!(
             JsonKindSet::of(&env, builder.boolean()),
-            Some(JsonKindSet::BOOLEAN)
+            Some(JsonKindSet::from_slice(&[JsonKind::Boolean]))
         );
         assert_eq!(
             JsonKindSet::of(&env, builder.integer()),
-            Some(JsonKindSet::NUMBER)
+            Some(JsonKindSet::from_slice(&[JsonKind::Number]))
         );
         assert_eq!(
             JsonKindSet::of(&env, builder.number()),
-            Some(JsonKindSet::NUMBER)
+            Some(JsonKindSet::from_slice(&[JsonKind::Number]))
         );
         assert_eq!(
             JsonKindSet::of(&env, builder.string()),
-            Some(JsonKindSet::STRING)
+            Some(JsonKindSet::from_slice(&[JsonKind::String]))
         );
     }
 
@@ -176,7 +177,10 @@ mod tests {
         let uuid = builder.opaque("Uuid", builder.string());
         let draft_id = builder.opaque("DraftId", uuid);
 
-        assert_eq!(JsonKindSet::of(&env, draft_id), Some(JsonKindSet::STRING));
+        assert_eq!(
+            JsonKindSet::of(&env, draft_id),
+            Some(JsonKindSet::from_slice(&[JsonKind::String]))
+        );
     }
 
     #[test]
@@ -191,11 +195,11 @@ mod tests {
 
         assert_eq!(
             JsonKindSet::of(&env, builder.union([outer, builder.integer()])),
-            Some(
-                JsonKindSet::STRING
-                    .union(JsonKindSet::NULL)
-                    .union(JsonKindSet::NUMBER)
-            )
+            Some(JsonKindSet::from_slice(&[
+                JsonKind::String,
+                JsonKind::Null,
+                JsonKind::Number,
+            ]))
         );
     }
 
@@ -224,7 +228,7 @@ mod tests {
 
         assert_eq!(
             JsonKindSet::of(&env, builder.never()),
-            Some(JsonKindSet::EMPTY)
+            Some(JsonKindSet::empty())
         );
     }
 
@@ -241,6 +245,9 @@ mod tests {
             lazy(|chain, builder| builder.union([chain.value(), null])),
         );
 
-        assert_eq!(JsonKindSet::of(&env, chain), Some(JsonKindSet::NULL));
+        assert_eq!(
+            JsonKindSet::of(&env, chain),
+            Some(JsonKindSet::from_slice(&[JsonKind::Null]))
+        );
     }
 }
