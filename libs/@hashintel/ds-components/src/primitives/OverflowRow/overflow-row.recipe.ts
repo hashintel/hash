@@ -139,7 +139,9 @@ export const styles = sva({
       "[data-part='item']:has([data-highlighted]) ~ &": {
         caretColor: "[transparent]",
       },
-      _placeholder: { color: "neutral.s80" },
+      _placeholder: {
+        color: "[var(--form-placeholder-color, {colors.neutral.s80})]",
+      },
     },
     // The focus anchor keyboard control needs when no visible input was
     // asked for - Pinned to the viewport rather than positioned within the row to avoid browser scrolls

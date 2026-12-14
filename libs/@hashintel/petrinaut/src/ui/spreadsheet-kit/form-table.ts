@@ -284,7 +284,7 @@ export const cellSelectStyle = css({
     minHeight: "[0!]",
     "--form-min-width": "0px",
     "--base-input-border-radius": "0px",
-    "--base-input-background-color": "transparent",
+    "--form-bg": "transparent",
     _hover: {
       backgroundColor: "[rgb(var(--adhoc-accent-rgb, 100 116 139) / 0.10)]",
     },
