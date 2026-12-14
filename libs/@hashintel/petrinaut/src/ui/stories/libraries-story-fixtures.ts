@@ -12,8 +12,8 @@ const lineInPort: LibraryPort = { id: "in", name: "In", direction: "in" };
 const lineOutPort: LibraryPort = { id: "out", name: "Out", direction: "out" };
 const rate: LibraryParameter = {
   id: "rate",
-  name: "Rate",
-  variableName: "rate",
+  title: "Rate",
+  name: "rate",
   type: "real",
   defaultValue: "1",
 };
@@ -211,12 +211,10 @@ export const importingLineNet: SDCPN = {
   fusions: [
     {
       id: "fuse_parts",
-      name: "Parts",
       members: [{ kind: "place", placeId: "parts" }, port("belt", "in")],
     },
     {
       id: "fuse_buffer",
-      name: "Buffer",
       members: [
         { kind: "place", placeId: "buffer" },
         port("belt", "out"),
@@ -225,7 +223,6 @@ export const importingLineNet: SDCPN = {
     },
     {
       id: "fuse_finished",
-      name: "Finished",
       members: [{ kind: "place", placeId: "finished" }, port("press", "out")],
     },
   ],

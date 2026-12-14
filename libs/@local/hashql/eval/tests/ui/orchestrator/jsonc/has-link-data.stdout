@@ -7,18 +7,36 @@
         "entity_uuid": "<uuid:0>",
         "web_id": "<uuid:1>"
       },
-      "left_entity_provenance": {},
+      "left_entity_provenance": {
+        "sources": [
+          {
+            "authors": [
+              "Linus"
+            ],
+            "entity_id": null,
+            "first_published": null,
+            "last_updated": null,
+            "loaded_at": null,
+            "location": null,
+            "type": {
+              "integration": null
+            }
+          }
+        ]
+      },
       "right_entity_confidence": 0.8,
       "right_entity_id": {
         "draft_id": null,
         "entity_uuid": "<uuid:2>",
         "web_id": "<uuid:1>"
       },
-      "right_entity_provenance": {}
+      "right_entity_provenance": {
+        "sources": []
+      }
     },
     "metadata": {
       "archived": false,
-      "confidence": null,
+      "confidence": 0.7,
       "entity_type_ids": [
         {
           "base_url": "https://blockprotocol.org/@alice/types/entity-type/friend-of/",
@@ -32,17 +50,33 @@
         "created_at_decision_time": <timestamp>,
         "created_at_transaction_time": <timestamp>,
         "created_by_id": "<uuid:1>",
+        "deletion": null,
         "edition": {
-          "actorType": "user",
-          "origin": {
-            "type": "api"
+          "archived_by_id": null,
+          "created_by_id": "<uuid:1>",
+          "created_from_draft_id": null,
+          "provided": {
+            "actor_type": {
+              "user": null
+            },
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            },
+            "sources": []
           }
         },
-        "edition_created_by_id": "<uuid:1>",
-        "inferred": {
-          "firstNonDraftCreatedAtDecisionTime": "<timestamp>",
-          "firstNonDraftCreatedAtTransactionTime": "<timestamp>"
-        }
+        "first_non_draft_created_at_decision_time": <timestamp>,
+        "first_non_draft_created_at_transaction_time": <timestamp>
       },
       "read_only": false,
       "record_id": {
@@ -94,3 +128,18 @@ filter started: body 4
 island entered: body 4, island 0, target interpreter
 filter accepted: body 4
 row accepted
+row received
+filter started: body 4
+island entered: body 4, island 0, target interpreter
+filter rejected: body 4
+row rejected
+row received
+filter started: body 4
+island entered: body 4, island 0, target interpreter
+filter rejected: body 4
+row rejected
+row received
+filter started: body 4
+island entered: body 4, island 0, target interpreter
+filter rejected: body 4
+row rejected

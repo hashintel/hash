@@ -7,7 +7,7 @@ import * as Expression from "./Expression.js";
 import * as Operators from "./Operators.js";
 import * as ProgramError from "./ProgramError.js";
 import * as Query from "./Query.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 import type * as Inputs from "./Inputs.js";
@@ -60,7 +60,7 @@ describe("query", () => {
       ),
     );
     expect(compile(piped)).toBe(
-      '["::graph::tail::collect",["::graph::body::filter",["entities",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"item":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","item","enabled"],{"#literal":false}]]]]',
+      '["::graph::tail::collect",["::graph::body::filter",["entities",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`item`":"_"}},"_",["::core::cmp::eq",["::kernel::special_form::access","`item`","`enabled`"],{"#literal":false}]]]]',
     );
     expect(compile(direct)).toBe(compile(piped));
     expect(calls).toBe(1);
@@ -70,7 +70,7 @@ describe("query", () => {
     expect.hasAssertions();
     const flag = Expression.input(
       "flag",
-      Result.getOrThrow(Structural.type(Boolean)),
+      Result.getOrThrow(TypeExpression.Structural.type(Boolean)),
     );
     const filtered = pipe(
       entities(1n),
@@ -78,7 +78,7 @@ describe("query", () => {
       Query.filter("second", () => flag),
     );
     expect(compile(filtered)).toBe(
-      '["::graph::body::filter",["::graph::body::filter",["entities",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"first":"_"}},"_",{"#literal":true}]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"second":"_"}},"_",["::kernel::special_form::input","flag","::kernel::type::Boolean"]]]',
+      '["::graph::body::filter",["::graph::body::filter",["entities",{"#literal":1}],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`first`":"_"}},"_",{"#literal":true}]],["::kernel::special_form::fn",{"#tuple":[]},{"#struct":{"`second`":"_"}},"_",["::kernel::special_form::input","`flag`","::`kernel`::`type`::`Boolean`"]]]',
     );
   });
 

@@ -5,7 +5,7 @@ use hashql_core::{
     heap::{self, CollectIn as _},
     intern::Interned,
     span::{SpanId, Spanned},
-    symbol::{Ident, IdentKind, Symbol},
+    symbol::{Ident, Symbol},
     r#type::TypeId,
 };
 
@@ -117,11 +117,7 @@ pub(super) fn make_qualified_path<'heap, S: Allocator>(
 ) -> Node<'heap> {
     let path: Vec<_, _> = path
         .iter()
-        .map(|&value| Ident {
-            span,
-            value,
-            kind: IdentKind::Lexical,
-        })
+        .map(|&value| Ident { span, value })
         .collect_in(reifier.scratch);
     let path = QualifiedPath::new_unchecked(reifier.context.interner.intern_idents(&path));
 

@@ -86,7 +86,7 @@ describe("createLanguageClient diagnostics", () => {
     const client = createLanguageClient({ transport });
     const firstDefinition = createSDCPN();
     const secondDefinition = createSDCPN({
-      parameters: [{ id: "second", name: "Second" }],
+      parameters: [{ id: "second", title: "Second" }],
     });
 
     const first = client.requestDiagnostics(firstDefinition);

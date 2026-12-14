@@ -8,7 +8,7 @@ thunk {thunk#2}() -> ::graph::temporal::PinnedTransactionTimeTemporalAxes | ::gr
     }
 }
 
-thunk x:0() -> ::graph::types::knowledge::entity::EntityUuid {
+thunk x'0() -> ::graph::types::knowledge::entity::EntityUuid {
     let %0: ::graph::types::knowledge::entity::EntityUuid
 
     bb0(): {

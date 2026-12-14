@@ -113,4 +113,12 @@ impl<'heap, A: Allocator> RecursionBoundary<'heap, A> {
 
         self.inner.remove(&(lhs_kind, rhs_kind))
     }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.inner.is_empty()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.inner.clear();
+    }
 }

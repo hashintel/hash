@@ -2,13 +2,12 @@ import { z } from "zod";
 
 import { petrinautIdSchema } from "../document/petrinaut-id";
 import { adHocScenarioStateSchema } from "../scenario/ad-hoc/ad-hoc-state-schema";
-import { displayNameSchema } from "../validation/display-name";
-import { isDangerousRecordKey } from "../validation/record-keys";
+import { entityNameSchema } from "../validation/entity-name";
+import { titleSchema } from "../validation/title";
 import { idSchema } from "./entity-schemas";
 
 import type { Scenario } from "../types/sdcpn";
 
-const SNAKE_CASE_RE = /^[a-z][a-z0-9_]*$/;
 // Strings supply `string` element values literally, and `uuid` element
 // values by parsing/coercion (canonical UUID strings pass through; any other
 // text converts deterministically via UUIDv5 at compile time).
@@ -24,20 +23,13 @@ export const scenarioParameterSchema = z
       description:
         "Primitive type for a user-tunable scenario variable. Use ratio for 0-1 proportions, integer for counts, real for rates or other continuous values, and boolean for switches.",
     }),
-    identifier: z
-      .string()
-      .min(1, "Identifier cannot be empty")
-      .regex(SNAKE_CASE_RE, "Identifier must be snake_case")
-      // Identifiers key scenario-parameter records; "constructor" is the one
-      // all-lowercase `Object.prototype` member the snake_case rule admits.
-      .refine((val) => !isDangerousRecordKey(val), {
-        message:
-          "Identifier must not be a reserved JavaScript property name (e.g., constructor).",
-      })
-      .meta({
-        description:
-          "Scenario-scoped identifier for a user-tunable variable. Reference it as scenario.identifier in parameterOverrides and initialState expressions. Must be snake_case.",
-      }),
+    id: idSchema.meta({
+      description: "Stable identifier for this scenario parameter.",
+    }),
+    name: entityNameSchema("scenarioParameter").meta({
+      description:
+        "snake_case name of a user-tunable variable, unique in its scenario and at most 32 characters. Reference it as scenario.<name> in parameterOverrides and initialState expressions.",
+    }),
     default: z.number().meta({
       description:
         "Default numeric value for this scenario parameter, shown to the user before they adjust the scenario.",
@@ -63,7 +55,7 @@ const initialStateSchema = z
               "Map keyed by place ID (NOT place name).",
               'For uncoloured places, the value is a string expression with `parameters` and `scenario` in scope (e.g. `"scenario.population * (1 - scenario.infected_ratio)"`). The result is `Math.round`ed and clamped to >= 0 (token counts are always non-negative integers).',
               "For coloured places, the value is a row array where each inner array supplies element values in the SAME ORDER as the colour type's `elements`. Extra columns throw at compile time; missing columns default to the element type's zero value. String values are literal for `string` elements; for `uuid` elements they parse/coerce to UUIDs.",
-              "`parameters` in expressions is keyed by each parameter's `variableName` value (lower_snake_case).",
+              "`parameters` in expressions is keyed by each parameter's `name` (snake_case).",
             ].join(" "),
           }),
       })
@@ -105,9 +97,11 @@ const initialStateSchema = z
 export const scenarioSchema = z
   .strictObject({
     id: idSchema,
-    name: displayNameSchema.meta({
-      description: "Human-readable scenario name.",
+    name: entityNameSchema("scenario").meta({
+      description:
+        "PascalCase name of the scenario (e.g. PeakSeason), unique in the document and at most 32 characters. Put free text for readers in `title`.",
     }),
+    title: titleSchema,
     description: z.string().optional().meta({
       description: "Optional scenario summary shown to users.",
     }),
@@ -116,19 +110,19 @@ export const scenarioSchema = z
       .superRefine((params, ctx) => {
         const seen = new Set<string>();
         for (const [index, p] of params.entries()) {
-          if (seen.has(p.identifier)) {
+          if (seen.has(p.name)) {
             ctx.addIssue({
               code: "custom",
-              path: [index, "identifier"],
-              message: `Duplicate identifier "${p.identifier}"`,
+              path: [index, "name"],
+              message: `Two parameters of a scenario cannot share the name "${p.name}".`,
             });
           }
-          seen.add(p.identifier);
+          seen.add(p.name);
         }
       })
       .meta({
         description:
-          "User-tunable parameters available only within this scenario. Add scenario parameters for important scenario variables so users can adjust them without editing net-level parameters or code. Reference them as scenario.identifier in parameterOverrides and initialState expressions.",
+          "User-tunable parameters available only within this scenario. Add scenario parameters for important scenario variables so users can adjust them without editing net-level parameters or code. Reference them as scenario.<name> in parameterOverrides and initialState expressions.",
       }),
     parameterOverrides: z
       .record(petrinautIdSchema, z.string())

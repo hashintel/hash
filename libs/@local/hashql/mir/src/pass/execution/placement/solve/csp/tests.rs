@@ -60,7 +60,7 @@ fn narrow_restricts_successor_domain() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -115,7 +115,7 @@ fn narrow_restricts_predecessor_domain() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -172,7 +172,7 @@ fn narrow_to_empty_domain() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }
@@ -225,7 +225,7 @@ fn narrow_multiple_edges_intersect() {
 
     // bb0→bb1, bb0→bb2, bb1→bb2, bb2→bb0, bb2→bb3
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -292,7 +292,7 @@ fn replay_narrowing_resets_then_repropagates() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -363,7 +363,7 @@ fn lower_bound_min_block_cost_per_block() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -429,7 +429,7 @@ fn lower_bound_min_transition_cost_per_edge() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -492,7 +492,7 @@ fn lower_bound_skips_self_loop_edges() {
 
     // bb0→bb0 (self-loop), bb0→bb1, bb1→bb0, bb1→bb2 (exit)
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { cond = load true; if cond then bb0() else bb1(); },
         bb1() { cond = load true; if cond then bb0() else bb2(); },
         bb2() { x = load 0; return x; }
@@ -546,7 +546,7 @@ fn lower_bound_fixed_successor_uses_concrete_target() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -610,7 +610,7 @@ fn lower_bound_all_fixed_returns_zero() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }
@@ -668,7 +668,7 @@ fn mrv_selects_smallest_domain() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -726,7 +726,7 @@ fn mrv_tiebreak_by_constraint_degree() {
 
     // bb0→bb1, bb0→bb2, bb1→bb0, bb2→bb0, bb0→bb3 (exit)
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { cond = load true; switch cond [0 => bb1(), 1 => bb2(), _ => bb3()]; },
         bb1() { x = load 0; goto bb0(); },
         bb2() { x = load 0; goto bb0(); },
@@ -781,7 +781,7 @@ fn mrv_skips_fixed_blocks() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -842,7 +842,7 @@ fn greedy_solves_two_block_loop() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { cond = load true; if cond then bb0() else bb2(); },
         bb2() { return x; }
@@ -901,7 +901,7 @@ fn greedy_rollback_finds_alternative() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { cond = load true; if cond then bb0() else bb3(); },
@@ -970,7 +970,7 @@ fn greedy_fails_when_infeasible() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }
@@ -1021,7 +1021,7 @@ fn bnb_finds_optimal() {
 
     // bb0→bb1, bb0→bb2, bb1→bb0, bb2→bb0, bb0→bb3 (exit)
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { cond = load true; switch cond [0 => bb1(), 1 => bb2(), _ => bb3()]; },
         bb1() { x = load 0; goto bb0(); },
         bb2() { x = load 0; goto bb0(); },
@@ -1086,7 +1086,7 @@ fn bnb_retains_ranked_solutions() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }
@@ -1160,7 +1160,7 @@ fn bnb_pruning_preserves_optimal() {
 
     // 4-block SCC: bb0→bb1→bb2→bb3→bb0, plus bb4 exit
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; goto bb1(); },
         bb1() { x = load 0; goto bb2(); },
         bb2() { x = load 0; goto bb3(); },
@@ -1227,7 +1227,7 @@ fn retry_returns_ranked_solutions_in_order() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }
@@ -1303,7 +1303,7 @@ fn retry_exhausts_then_perturbs() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { x = load 0; cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }
@@ -1372,7 +1372,7 @@ fn greedy_rollback_on_empty_heap() {
     // 2-block SCC: bb0↔bb1, bb2 exit
     // bb0: `if cond then bb1 else bb2` → [bb2(arm0), bb1(arm1)]
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }
@@ -1449,7 +1449,7 @@ fn retry_perturbation_after_ranked_exhaustion() {
 
     // 2-block SCC: bb0↔bb1, bb2 exit
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
         bb0() { cond = load true; if cond then bb1() else bb2(); },
         bb1() { x = load 0; goto bb0(); },
         bb2() { return x; }

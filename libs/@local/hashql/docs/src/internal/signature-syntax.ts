@@ -424,9 +424,7 @@ export const context = (
   }
   if (
     Syntax.isPropertyDeclaration(node) ||
-    Syntax.isPropertySignatureDeclaration(node) ||
     Syntax.isMethodDeclaration(node) ||
-    Syntax.isMethodSignatureDeclaration(node) ||
     Syntax.isGetAccessorDeclaration(node) ||
     Syntax.isSetAccessorDeclaration(node) ||
     Syntax.isConstructorDeclaration(node) ||
@@ -435,6 +433,8 @@ export const context = (
     return { prefix: "declare class __Printed {\n", suffix: "\n}" };
   }
   if (
+    Syntax.isPropertySignatureDeclaration(node) ||
+    Syntax.isMethodSignatureDeclaration(node) ||
     Syntax.isCallSignatureDeclaration(node) ||
     Syntax.isConstructSignatureDeclaration(node)
   ) {
