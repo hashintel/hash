@@ -15,7 +15,8 @@ import type { SDCPN } from "@hashintel/petrinaut-core";
 
 const place = (id: string) => ({
   id,
-  name: `Place ${id}`,
+  name: `Place${id}`,
+  title: `Place ${id}`,
   description: "Where cases wait.",
   colorId: "order",
   dynamicsEnabled: true,
@@ -30,7 +31,8 @@ const place = (id: string) => ({
 });
 const transition = (id: string, placeId: string) => ({
   id,
-  name: `Transition ${id}`,
+  name: `Transition${id}`,
+  title: `Transition ${id}`,
   description: "Serves a case.",
   metadata: { source: "test" },
   inputArcs: [
@@ -45,23 +47,25 @@ const transition = (id: string, placeId: string) => ({
 });
 const type = (id: string) => ({
   id,
-  name: `Type ${id}`,
+  name: `Type${id}`,
+  title: `Type ${id}`,
   description: "An order.",
   iconSlug: "circle",
   displayColor: "#000000",
-  elements: [{ elementId: `${id}-size`, name: "size", type: "real" }],
+  elements: [{ id: `${id}-size`, name: "size", type: "real" }],
 });
 const equation = (id: string) => ({
   id,
-  name: `Equation ${id}`,
+  name: `Equation${id}`,
+  title: `Equation ${id}`,
   colorId: "order",
   code: "return 0;",
   arity: 1,
 });
 const parameter = (id: string) => ({
   id,
-  name: `Parameter ${id}`,
-  variableName: `p_${id}`,
+  name: `p_${id}`,
+  title: `Parameter ${id}`,
   type: "real",
   defaultValue: "1",
 });
@@ -77,19 +81,29 @@ const sample = {
     {
       id: "rush",
       name: "Rush",
+      title: "Lunch rush",
       description: "Lunch.",
-      scenarioParameters: [{ identifier: "load", type: "real", default: 1 }],
+      scenarioParameters: [
+        { id: "load-id", name: "load", type: "real", default: 1 },
+      ],
       parameterOverrides: { rate: "2" },
       initialState: { type: "per_place", content: { queue: "1" } },
     },
   ],
   metrics: [
-    { id: "waiting", name: "Waiting", description: "Cases.", code: "1" },
+    {
+      id: "waiting",
+      name: "Waiting",
+      title: "Cases waiting",
+      description: "Cases.",
+      code: "1",
+    },
   ],
   components: [
     {
       id: "desk",
       name: "Desk",
+      title: "Service desk",
       description: "A desk.",
       metadata: { source: "test" },
       iconSvg: "<svg/>",
@@ -107,7 +121,8 @@ const sample = {
   componentInstances: [
     {
       id: "front",
-      name: "Front desk",
+      name: "FrontDesk",
+      title: "Front desk",
       description: "The first desk.",
       metadata: { source: "test" },
       component: { id: "desk" },
@@ -120,8 +135,6 @@ const sample = {
   fusions: [
     {
       id: "shared",
-      name: "Shared queue",
-      description: "One queue.",
       members: [
         { kind: "place", placeId: "queue" },
         {
@@ -134,7 +147,11 @@ const sample = {
   ],
 };
 
-/** Every element the sample holds, by its path: items of each collection, arcs and type elements. */
+/**
+ * Every element the sample holds, by its path: items of each collection, arcs
+ * and type elements; and a scenario parameter, whose fields count toward its
+ * scenario.
+ */
 const elementPaths: readonly (string | number)[][] = [
   ...[[], ["components", 0]].flatMap((net) => [
     [...net, "places", 0],
@@ -147,6 +164,7 @@ const elementPaths: readonly (string | number)[][] = [
     [...net, "parameters", 0],
   ]),
   ["scenarios", 0],
+  ["scenarios", 0, "scenarioParameters", 0],
   ["metrics", 0],
   ["components", 0],
   ["componentInstances", 0],
