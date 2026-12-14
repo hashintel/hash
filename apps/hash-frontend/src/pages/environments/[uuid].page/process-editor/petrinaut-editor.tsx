@@ -24,6 +24,7 @@ import { usePetrinautStylesheet } from "../../../../shared/use-petrinaut-stylesh
 import { useAuthInfo } from "../../../shared/auth-info-context";
 import { createAgentSave } from "./petrinaut-editor/agent-save";
 import { ProcessPetrinaut } from "./petrinaut-editor/process-petrinaut";
+import { isSameRevisionTime } from "./petrinaut-editor/revision-time";
 import {
   agentSaveRefusal,
   saveRefusal,
@@ -166,9 +167,10 @@ const versionLoadAfter = (
     return undefined;
   }
   const decisionTime = load.savedSnapshot?.decisionTime ?? null;
+  const heldTime = previous.savedSnapshot?.decisionTime ?? null;
   if (
     decisionTime === null ||
-    decisionTime === (previous.savedSnapshot?.decisionTime ?? null)
+    (heldTime !== null && isSameRevisionTime(decisionTime, heldTime))
   ) {
     return previous.versionLoad;
   }

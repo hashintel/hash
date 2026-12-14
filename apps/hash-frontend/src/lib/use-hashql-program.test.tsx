@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Program } from "@local/hashql";
@@ -13,11 +19,11 @@ vi.mock("./hashql-client", () => ({ runFrontendHashql: vi.fn() }));
 const run = vi.mocked(runFrontendHashql);
 
 interface Output {
-  readonly value: string;
+  readonly value: string | null;
   readonly advisories: [];
 }
 
-const answer = (value: string) =>
+const answer = (value: string | null) =>
   Promise.resolve<Output>({ value, advisories: [] }) as never;
 
 /** Runs that end when the test says so, an aborted one too, as a response that has arrived does. */
@@ -25,14 +31,16 @@ const pending = () => {
   const runs: {
     readonly signal: AbortSignal;
     readonly resolve: (value: string) => void;
+    readonly reject: (error: Error) => void;
   }[] = [];
 
   run.mockImplementation(
     (_program, _values, options) =>
-      new Promise<Output>((resolve) => {
+      new Promise<Output>((resolve, reject) => {
         runs.push({
           signal: (options as { signal: AbortSignal }).signal,
           resolve: (value) => resolve({ value, advisories: [] }),
+          reject,
         });
       }),
   );
@@ -66,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 test("shared run between components", async () => {
@@ -138,6 +147,54 @@ test("refetch replaces the run under way", async () => {
     await Promise.resolve();
   });
   expect(result.current.value).toBe("after the write");
+});
+
+test("refetch rejected by its failed run", async () => {
+  run.mockImplementation(() => answer("first"));
+  const program = greeting();
+  const { result } = renderHook(() =>
+    useHashqlProgram(program, { guest: "alice" }),
+  );
+  await waitFor(() => expect(result.current.value).toBe("first"));
+
+  run.mockImplementation(() => Promise.reject(new Error("down")));
+  await act(() => expect(result.current.refetch()).rejects.toThrow("down"));
+
+  expect(result.current).toMatchObject({
+    value: "first",
+    error: new Error("down"),
+    loading: false,
+  });
+});
+
+test("refetch resolved once another run replaces its own", async () => {
+  const runs = pending();
+  const program = greeting();
+  const { result } = renderHook(() =>
+    useHashqlProgram(program, { guest: "alice" }),
+  );
+  await waitFor(() => expect(runs).toHaveLength(1));
+
+  let replaced: Promise<void> | undefined;
+  act(() => {
+    replaced = result.current.refetch();
+    void result.current.refetch();
+  });
+  runs[1]!.reject(new Error("aborted"));
+
+  await expect(replaced).resolves.toBeUndefined();
+});
+
+test("null value", async () => {
+  run.mockImplementation(() => answer(null));
+  const program = greeting();
+
+  const { result } = renderHook(() =>
+    useHashqlProgram(program, { guest: "alice" }),
+  );
+
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.value).toBeNull();
 });
 
 test("separate values for other input values", async () => {
@@ -233,6 +290,28 @@ test("previous value until new input values have run", async () => {
   expect(result.current.value).toBeUndefined();
 });
 
+test("previous value dropped once new input values have failed", async () => {
+  run.mockImplementation(() => answer("for alice"));
+  const program = greeting();
+  const { result, rerender } = renderHook(
+    ({ guest }) => useHashqlProgram(program, { guest }, { keepPrevious: true }),
+    { initialProps: { guest: "alice" } },
+  );
+  await waitFor(() => expect(result.current.value).toBe("for alice"));
+
+  run.mockImplementation(() => Promise.reject(new Error("down")));
+  rerender({ guest: "bob" });
+  await waitFor(() => expect(result.current.error).toEqual(new Error("down")));
+  expect(result.current.value).toBeUndefined();
+
+  const runs = pending();
+  act(() => {
+    void result.current.refetch();
+  });
+  expect(result.current).toMatchObject({ value: undefined, loading: true });
+  expect(runs).toHaveLength(1);
+});
+
 test("skipped program", async () => {
   const program = greeting();
 
@@ -254,7 +333,8 @@ test("value dropped and run again on a change of principal", async () => {
   await waitFor(() => expect(result.current.value).toBe("for alice"));
 
   const runs = pending();
-  act(() => {
+  // eslint-disable-next-line @typescript-eslint/require-await -- the components hear of the change in a microtask
+  await act(async () => {
     enterPrincipal("bob");
   });
 
@@ -265,6 +345,34 @@ test("value dropped and run again on a change of principal", async () => {
     await Promise.resolve();
   });
   expect(result.current.value).toBe("for bob");
+});
+
+test("change of principal while its provider renders", async () => {
+  run.mockImplementation(() => answer("for alice"));
+  const program = greeting();
+  const values: unknown[] = [];
+
+  const Reader = () => {
+    values.push(useHashqlProgram(program, { guest: "both" }).value);
+    return null;
+  };
+  const Provider = ({ principal }: { readonly principal: string }) => {
+    enterPrincipal(principal);
+    return <Reader />;
+  };
+
+  const { rerender } = render(<Provider principal="alice" />);
+  await waitFor(() => expect(values.at(-1)).toBe("for alice"));
+
+  const errors = vi.spyOn(console, "error");
+  pending();
+  values.length = 0;
+  rerender(<Provider principal="bob" />);
+  // The components hear of the change in a microtask.
+  await act(async () => {});
+
+  expect(values).not.toContain("for alice");
+  expect(errors).not.toHaveBeenCalled();
 });
 
 test("run aborted on a change of principal", async () => {

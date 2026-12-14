@@ -7,6 +7,20 @@ import * as Draft from "@local/hashql/Draft";
 
 import type { EntityId } from "@blockprotocol/type-system";
 
+/** Combines `values` pairwise into a balanced tree, which nests them log₂ of their number deep. */
+const combineBalanced = <A>(
+  values: $Array.NonEmptyReadonlyArray<A>,
+  combine: (left: A, right: A) => A,
+): A =>
+  $Array.isReadonlyArrayNonEmpty($Array.tailNonEmpty(values))
+    ? combineBalanced(
+        $Array.map($Array.chunksOf(values, 2), ([first, ...others]) =>
+          $Array.reduce(others, first, combine),
+        ),
+        combine,
+      )
+    : $Array.headNonEmpty(values);
+
 /**
  * Queries the edition at `now` of every entity that has the UUID of one of `entityIds`, in any web
  * and archived or not.
@@ -44,8 +58,9 @@ export const entitiesByUuidsProgram = (
           ),
           {
             onEmpty: () => $.literal(false),
-            onNonEmpty: ([first, ...others]) =>
-              $Array.reduce(others, first, (any, other) => any.or(other)),
+            // The Graph's parser limits how deep a program nests.
+            onNonEmpty: (conditions) =>
+              combineBalanced(conditions, (left, right) => left.or(right)),
           },
         );
 

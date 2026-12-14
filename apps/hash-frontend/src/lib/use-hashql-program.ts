@@ -75,6 +75,10 @@ const stop = (entry: Entry) => {
   entry.controller = undefined;
 };
 
+/**
+ * Rejects when its run fails, and resolves once another run or an abort has taken the entry from
+ * that run.
+ */
 const start = (
   entry: Entry,
   execute: (signal: AbortSignal) => Promise<{ readonly value: unknown }>,
@@ -86,18 +90,25 @@ const start = (
   entry.controller = controller;
   publish(entry, { value: entry.state.value, loading: true });
 
-  const settle = (state: State) => {
-    if (entry.controller === controller) {
+  const settle = (state: State): boolean => {
+    const isCurrent = entry.controller === controller;
+    if (isCurrent) {
       // eslint-disable-next-line no-param-reassign -- the entry is the store
       entry.controller = undefined;
       publish(entry, state);
     }
+    return isCurrent;
   };
 
   return execute(controller.signal).then(
-    ({ value }) => settle({ value, loading: false }),
-    (error: unknown) =>
-      settle({ value: entry.state.value, error, loading: false }),
+    ({ value }) => {
+      settle({ value, loading: false });
+    },
+    (error: unknown) => {
+      if (settle({ value: entry.state.value, error, loading: false })) {
+        throw error;
+      }
+    },
   );
 };
 
@@ -108,8 +119,19 @@ registerPrincipalScopedReset(() => {
 
   for (const entry of entries.values()) {
     stop(entry);
-    publish(entry, idle);
+    entry.state = idle;
   }
+
+  // The reset runs while the provider of the principal renders, where React refuses an update of
+  // another component. Every entry answers idle from here on, and its components hear of it once
+  // that render has returned.
+  queueMicrotask(() => {
+    for (const entry of entries.values()) {
+      for (const listener of entry.listeners) {
+        listener();
+      }
+    }
+  });
 });
 
 /** A program that reads its time from the Integer input `now`. */
@@ -130,6 +152,9 @@ type Provided<P> = Omit<Program.Program.Inputs<P>, "now">;
  * component that mounts beside one receives the value of the last run at once, and the program
  * runs again unless a run is under way. The run is aborted once the last of them unmounts or
  * changes its `values`, and when the signed-in user changes.
+ *
+ * `refetch` starts a run in place of the one under way and settles with it: it rejects when that
+ * run fails, and resolves when another run or an abort takes its place.
  */
 export const useHashqlProgram = <
   P extends Program.Program.Any,
@@ -186,7 +211,9 @@ export const useHashqlProgram = <
     readonly principal: number;
     readonly value: unknown;
   }>();
-  if (keepPrevious && value !== undefined && previous?.value !== value) {
+  // A run has ended once the entry holds its value or its failure.
+  const hasEnded = value !== undefined || error !== undefined;
+  if (keepPrevious && hasEnded && previous?.value !== value) {
     setPrevious({ principal: principals, value });
   }
   const kept =
@@ -222,7 +249,8 @@ export const useHashqlProgram = <
 
     const run = () => {
       if (entries.get(key)?.state.loading !== true) {
-        void refetch();
+        // The entry holds the failure of its run.
+        refetch().catch(() => undefined);
       }
     };
 
@@ -235,8 +263,11 @@ export const useHashqlProgram = <
   }, [key, skip, pollInterval, refetch, isIdle]);
 
   return {
-    // SAFETY: only a run of `program` writes the entry of `key`, which names `program`.
-    value: (value ?? kept) as Client.Output.Of<P>["value"] | undefined,
+    // SAFETY: only a run of `program` writes the entry of `key`, which names `program`, and a kept
+    // value is of a program this call took before, all of which are a `P`.
+    value: (value === undefined ? kept : value) as
+      | Client.Output.Of<P>["value"]
+      | undefined,
     error,
     loading: loading || (!skip && isIdle),
     refetch,
