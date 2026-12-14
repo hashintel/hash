@@ -51,7 +51,7 @@ Every persona run and probe ends by writing `evidence/packet.json` and `evidence
 
 - active time (wall time less approval waits) and time until the first reply text;
 - model steps, each split into time before first output, tool-argument streaming and reply text, and tool phases;
-- the time before first output split in two: time inside reasoning blocks before the output, and the rest of the wait (time to the provider's first event, and generating tool arguments the provider then delivers in one burst). A call whose first and last argument delta come under 50 ms apart is marked as a burst, and each step, exchange and the summary total the burst calls' argument characters; like argument streaming, bursts are unknown without a chronology;
+- the time before first output split in two: time inside reasoning blocks before the output, and the rest of the wait (time to the provider's first event, and generating tool arguments the provider then delivers in one burst). A call whose first and last argument delta come under 50 ms apart is marked as a burst. A burst is generated in the silence it ends, so only a burst that opens a step's output falls inside the wait: each step counts the argument characters of such bursts, and each exchange and the summary total their steps. Like argument streaming, bursts are unknown without a chronology, and a step's count is unknown when its chronology has no turn start time to place a burst by;
 - each step's shape (its tool categories, in order);
 - the tool mix, skill activations, Ledger commit sizes, net growth, tokens and cost;
 - each model request's provider and model, and which requests failed and which were retries, including failed requests that left no step;

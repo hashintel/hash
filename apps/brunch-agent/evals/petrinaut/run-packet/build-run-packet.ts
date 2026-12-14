@@ -103,7 +103,7 @@ export interface PacketToolCall {
   /**
    * Whether the first and last argument delta came under `burstMs` apart: the
    * provider delivered the arguments in one burst, so the model generated
-   * them inside the step's wait before output. Null without a chronology.
+   * them in the silence that the burst ends. Null without a chronology.
    */
   readonly argumentsInBurst: boolean | null;
   readonly executionMs: number | null;
@@ -121,10 +121,10 @@ export interface PacketStep {
   /**
    * Request sent to the first reply text or tool-argument delta: the wait
    * before the person sees output. It holds the time inside reasoning blocks
-   * before that output, the time to the provider's first event, and the
-   * generation of tool arguments delivered in one burst (see
-   * `burstArgumentChars`). Tool-argument deltas count as output only when the
-   * chronology places them (see `firstDeltaMs`).
+   * before that output, the time to the provider's first event, and, when the
+   * step's output opens with a burst of tool arguments, that burst's
+   * generation (see `burstArgumentChars`). Tool-argument deltas count as
+   * output only when the chronology places them (see `firstDeltaMs`).
    */
   readonly beforeOutputMs: number;
   /** The part of `beforeOutputMs` spent inside reasoning blocks. */
@@ -139,7 +139,12 @@ export interface PacketStep {
   readonly textMs: number;
   /** First to last tool-argument delta; null without a server-log chronology. */
   readonly argumentStreamingMs: number | null;
-  /** Argument characters of the calls delivered in one burst; null without a server-log chronology. */
+  /**
+   * Argument characters of the burst calls that open the step's output, so
+   * were generated inside `beforeOutputMs`; bursts after the first output are
+   * left out. Null without a server-log chronology, or when one holds a burst
+   * call but no turn start time to place it by.
+   */
   readonly burstArgumentChars: number | null;
   /**
    * Message completed to tool results committed: execution, browser round
@@ -190,6 +195,7 @@ export interface PacketExchange {
   readonly reasoningBeforeOutputMs: number;
   readonly restBeforeOutputMs: number;
   readonly argumentStreamingMs: number | null;
+  /** The steps' `burstArgumentChars` summed, counting an unknown step as none. */
   readonly burstArgumentChars: number | null;
   readonly textMs: number;
   readonly toolPhaseMs: number;
@@ -276,7 +282,10 @@ export interface RunPacket {
     readonly reasoningBeforeOutputMs: number;
     readonly restBeforeOutputMs: number;
     readonly argumentStreamingMs: number | null;
-    /** Covers exchanges with a chronology line, as `argumentStreamingMs` does. */
+    /**
+     * The exchanges' `burstArgumentChars` summed. Covers exchanges with a
+     * chronology line, as `argumentStreamingMs` does.
+     */
     readonly burstArgumentChars: number | null;
     readonly textMs: number;
     readonly toolPhaseMs: number;
@@ -709,12 +718,18 @@ const buildExchange = (
             : Math.max(...streamedCalls.map((call) => call.lastDeltaMs)) -
               Math.min(...streamedCalls.map((call) => call.firstDeltaMs)),
       burstArgumentChars:
-        turn === undefined
+        turn === undefined ||
+        (turnStartOffsetMs === null &&
+          toolCalls.some((call) => call.argumentsInBurst === true))
           ? null
           : toolCalls.reduce(
               (total, call) =>
                 total +
-                (call.argumentsInBurst === true ? call.argumentChars : 0),
+                (call.argumentsInBurst === true &&
+                call.firstDeltaMs !== null &&
+                call.firstDeltaMs <= beforeOutputMs
+                  ? call.argumentChars
+                  : 0),
               0,
             ),
       toolPhaseMs:

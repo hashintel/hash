@@ -891,6 +891,107 @@ test("a step whose only call arrived in one burst totals that call's characters"
   });
 });
 
+const firstStepWithDeltas = ({
+  place,
+  commit,
+  startedAt,
+  extraEvents = [],
+}: {
+  place: readonly [number, number];
+  commit: readonly [number, number];
+  startedAt?: string | null;
+  extraEvents?: readonly StreamEvent[];
+}) => {
+  const [turn] = chronology.turns;
+  const [placeCall, commitCall] = turn?.toolCalls ?? [];
+  if (!turn || !placeCall || !commitCall)
+    throw new Error("fixture has no turn");
+  const startIndex = input.events.findIndex(
+    (streamEvent) => streamEvent.type === "assistant_message_started",
+  );
+  return buildRunPacket({
+    ...input,
+    events: [
+      ...input.events.slice(0, startIndex + 1),
+      ...extraEvents,
+      ...input.events.slice(startIndex + 1),
+    ],
+    chronology: new Map([
+      [
+        "sub-1",
+        {
+          ...chronology,
+          turns: [
+            {
+              ...turn,
+              startedAt: startedAt === undefined ? turn.startedAt : startedAt,
+              toolCalls: [
+                {
+                  ...placeCall,
+                  firstDeltaMs: place[0],
+                  lastDeltaMs: place[1],
+                },
+                {
+                  ...commitCall,
+                  firstDeltaMs: commit[0],
+                  lastDeltaMs: commit[1],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    ]),
+  }).exchanges[0]?.steps[0];
+};
+
+test("of two bursts in a step, only the one that opens its output counts toward the wait", () => {
+  const step = firstStepWithDeltas({
+    place: [6_000, 6_000],
+    commit: [8_000, 8_010],
+  });
+
+  // The commit's 3,600 characters were generated after the place's burst ended the wait.
+  expect(step).toMatchObject({
+    beforeOutputMs: 6_000,
+    burstArgumentChars: 40,
+    toolCalls: [{ argumentsInBurst: true }, { argumentsInBurst: true }],
+  });
+});
+
+test("a burst that arrives after reply text began counts nothing toward the wait", () => {
+  const step = firstStepWithDeltas({
+    place: [6_000, 6_000],
+    commit: [6_600, 8_900],
+    extraEvents: [
+      event("assistant_text_started", 3_000, { blockId: "x0" }),
+      event("assistant_text_completed", 3_500, { blockId: "x0" }),
+    ],
+  });
+
+  expect(step).toMatchObject({
+    beforeOutputMs: 2_900,
+    burstArgumentChars: 0,
+    toolCalls: [{ argumentsInBurst: true }, { argumentsInBurst: false }],
+  });
+});
+
+test("a burst in a step whose chronology has no start time leaves the step's figure unknown", () => {
+  const step = firstStepWithDeltas({
+    place: [6_000, 6_000],
+    commit: [6_600, 8_900],
+    startedAt: null,
+  });
+
+  expect(step).toMatchObject({
+    burstArgumentChars: null,
+    toolCalls: [
+      { firstDeltaMs: null, argumentsInBurst: true },
+      { firstDeltaMs: null, argumentsInBurst: false },
+    ],
+  });
+});
+
 test("without a chronology, bursts are unknown rather than absent", () => {
   const packet = buildRunPacket({ ...input, chronology: new Map() });
   const [step] = packet.exchanges[0]?.steps ?? [];
