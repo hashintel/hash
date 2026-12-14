@@ -109,7 +109,6 @@ const createMinimalHashqlEntity = (): HashqlEntity =>
     }),
     link_data: none(),
     metadata: opaque("::graph::types::knowledge::entity::EntityMetadata", {
-      __hack_is_draft: false,
       archived: false,
       confidence: none(),
       entity_type_ids: new Value.List([
@@ -276,7 +275,6 @@ describe("HashEntity.fromHashql", () => {
           }),
         ),
         metadata: opaque("::graph::types::knowledge::entity::EntityMetadata", {
-          __hack_is_draft: true,
           archived: true,
           confidence: some(makeConfidence(1n)),
           entity_type_ids: new Value.List([
