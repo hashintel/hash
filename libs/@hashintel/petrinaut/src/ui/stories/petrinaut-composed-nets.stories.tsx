@@ -1,8 +1,10 @@
+import machineUrl from "./models/machine.glb?url";
 import { PetrinautStoryProvider } from "./petrinaut-story-provider";
 import {
   fusedLineNet,
   interfacedLineNet,
   manyPortsNet,
+  sceneLineNet,
   visualizedLineNet,
 } from "./story-nets";
 
@@ -44,6 +46,20 @@ export const NetVisualizers: Story = {
   args: {
     initialTitle: "Visualized line",
     initialDefinition: visualizedLineNet,
+  },
+};
+
+/**
+ * The same two levels with a 3D visualizer first in each list, ahead of the
+ * flat ones: it returns a `<Visualizer.Scene>` of solids, labels and one
+ * model, the machine, which both scenes load from a file of this package.
+ * Drag the scene of the Visualizer tab after pressing Orbit.
+ */
+export const SceneVisualizers: Story = {
+  name: "3D visualizers",
+  args: {
+    initialTitle: "Visualized line in 3D",
+    initialDefinition: sceneLineNet(machineUrl),
   },
 };
 

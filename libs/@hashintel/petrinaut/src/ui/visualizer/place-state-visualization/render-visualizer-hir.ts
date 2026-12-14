@@ -9,14 +9,19 @@ import {
   VIEW_LEGACY_STYLE_PROPERTIES,
   VIEW_STYLE_PROPERTIES,
   ViewElementValue,
+  visualizerSceneTag,
   visualizerSvgTag,
   parseVisualizerSvgOptions,
+  readVisualizerScene,
+  sceneModelsOfView,
   type HirValue,
+  type SceneModels,
   type ViewHir,
   type ViewPlaces,
   type ViewValue,
 } from "@hashintel/petrinaut-core";
 
+import { VisualizerSceneView } from "./render-visualizer-hir/visualizer-scene";
 import { VisualizerSvg } from "./render-visualizer-hir/visualizer-svg";
 
 export type VisualizerSize = { width: number; height: number };
@@ -154,10 +159,26 @@ const toReactNode = (value: ViewValue): ReactNode => {
   return null;
 };
 
+const declaredModels = new WeakMap<ViewHir, SceneModels>();
+
+/**
+ * The models a view declares, read once from its code: the same table for
+ * every frame, so a scene asks for its files once.
+ */
+const modelsOf = (view: ViewHir): SceneModels => {
+  let models = declaredModels.get(view);
+  if (!models) {
+    models = sceneModelsOfView(view);
+    declaredModels.set(view, models);
+  }
+  return models;
+};
+
 /**
  * Draws one frame of a lowered visualizer: interprets the view over what it
  * draws, a place's tokens or a net's places, and the net's parameters, then
- * turns the element values into React elements.
+ * turns the element values into React elements, or into the scene a
+ * `<Visualizer.Scene>` describes.
  *
  * The lowering already restricted the picture to the allowlisted elements,
  * attributes and style properties, and the checker refused literal remote
@@ -173,11 +194,21 @@ export const renderVisualizerHir = (
 ): ReactNode => {
   const picture = interpretViewHir(view, { ...subject, parameters, ...size });
   if (
+    picture instanceof ViewElementValue &&
+    picture.tag === visualizerSceneTag
+  ) {
+    return createElement(VisualizerSceneView, {
+      scene: readVisualizerScene(picture),
+      models: modelsOf(view),
+      size,
+    });
+  }
+  if (
     !(picture instanceof ViewElementValue) ||
     (picture.tag !== visualizerSvgTag && picture.tag !== "svg")
   ) {
     throw new Error(
-      "A visualizer must return a single `<Visualizer.Svg>…</Visualizer.Svg>` element.",
+      "A visualizer must return a single `<Visualizer.Svg>…</Visualizer.Svg>` or `<Visualizer.Scene>…</Visualizer.Scene>` element.",
     );
   }
   const legacyProps =

@@ -203,11 +203,79 @@ With `navigation="pan-zoom"`, activate the hand button to drag the scene and scr
 
 Visualizers support the [expression subset](#supported-code-subset), token collection methods (`map`, `filter`, `slice`, `reduce`), template literals, and `toFixed`. Use SVG shapes, groups, text, gradients, and definitions; use `<text>` or `<tspan>` for labels.
 
-Types are inferred. The [code editor](code-editor.md) reports errors as you type. Imports, hooks, arbitrary function calls, scripts, HTML, event handlers, and external URLs are rejected. Visualizer errors do not stop simulation.
+Types are inferred. The [code editor](code-editor.md) reports errors as you type. Imports, hooks, arbitrary function calls, scripts, HTML, event handlers, and external URLs are rejected, except the model files a [3D scene](#3d-scenes) declares. Visualizer errors do not stop simulation.
 
 Attribute and style values support CSS colors, gradients, shapes, math, transforms, and local references such as `url(#marker)`. Image-loading functions, escaped external URLs, and unsupported CSS functions are rejected, including values computed from tokens or parameters. Text children are unaffected.
 
 Older `Visualization(...)` wrappers and native `<svg>` remain supported with deprecation hints. See [Migrating older code](#migrating-older-code).
+
+### 3D scenes
+
+A visualizer can draw in 3D: return one `<Visualizer.Scene>` in place of `<Visualizer.Svg>`. The code reads the same values and follows the same rules, and the scene is drawn wherever the visualizer is: a place's window, the **Visualizer** and **Timeline** tabs of a net, and the card of a component instance.
+
+```jsx
+return (
+  <Visualizer.Scene navigation="orbit">
+    <box position={[0, -0.05, 0]} size={[6, 0.1, 2]} color="#e2e8f0" />
+    {tokens.map((token, index) => (
+      <sphere
+        key={index}
+        position={[index * 0.5 - 2.5, 0.2, 0]}
+        radius={0.2}
+        color="#2563eb"
+      />
+    ))}
+    <label position={[0, 1, 0]}>{tokens.length} parts</label>
+  </Visualizer.Scene>
+);
+```
+
+A scene has no pixels. Positions are `[x, y, z]` in units of your choosing, with `y` pointing up. Rotations are `[x, y, z]` in radians. Each element is centred on its position.
+
+| Element                | Draws                                                    | Its own attributes                                      |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| `<box>`                | A box                                                    | `size`: a number, or `[x, y, z]`. Default 1             |
+| `<sphere>`             | A sphere                                                 | `radius`. Default 0.5                                   |
+| `<cylinder>`, `<cone>` | An upright cylinder or cone                              | `radius`, default 0.5, and `height`, default 1          |
+| `<group>`              | Nothing itself: it moves, turns and scales what it holds |                                                         |
+| `<model>`              | A model the scene declares, see [Models](#models)        | `name`, and `size`                                      |
+| `<label>`              | Text at a point, facing the viewer                       | `fontSize` in pixels, default 12. Its children are text |
+
+Solids, groups and models take `position`, `rotation` and `scale`, a number or `[x, y, z]`. Solids and labels take `color`, any CSS colour. Solids take `opacity`, from 0 to 1. A label takes `position` and is drawn over the scene, in front of everything.
+
+| Property          | Default         | Purpose                                                        |
+| ----------------- | --------------- | -------------------------------------------------------------- |
+| `backgroundColor` | Transparent     | Fill the whole picture.                                        |
+| `camera`          | Automatic       | Where the viewer stands, as `[x, y, z]`.                       |
+| `target`          | Automatic       | The point the viewer looks at.                                 |
+| `projection`      | `"perspective"` | Use `"orthographic"` for a view with no vanishing point.       |
+| `navigation`      | `"none"`        | Use `"orbit"` to turn the scene.                               |
+| `models`          | None            | The models the scene draws, each a name and the URL of a file. |
+
+With no `camera`, the viewer stands above and to the front right, far enough back to see everything drawn, and steps back as the scene grows. Set `camera` and `target` for a view that stays still.
+
+With `navigation="orbit"`, activate the **Orbit** button, then drag to turn the scene and scroll to zoom. Arrow keys turn, +/− zoom, and **Reset view** or 0 restores the view the code declares. Escape exits.
+
+#### Models
+
+A scene can draw models made in other tools, such as a machine or a vehicle. Declare each one on the root, as a name and the URL of a binary glTF file (`.glb`), then draw it by name as many times as you need:
+
+```jsx
+return (
+  <Visualizer.Scene models={{ Truck: "https://example.com/models/truck.glb" }}>
+    {places.Yard.tokens.map((truck, index) => (
+      <model key={index} name="Truck" position={[index * 3, 0, 0]} size={2} />
+    ))}
+  </Visualizer.Scene>
+);
+```
+
+The net stores the URL and not the model, so a model adds one line to the file whatever its size.
+
+- A URL is written out in full, as a string: an `http(s)` address, a path on the site that serves Petrinaut, or a `data:` URL that holds the file. It cannot be computed from a token or a parameter. The `name` of a `<model>` can be, so a token can choose among the models declared: `name={truck.loaded ? "FullTruck" : "EmptyTruck"}`.
+- `size` scales the model so that its longest side has that length, centres it, and stands it on its position. Without `size` the model keeps the units and the origin of its file.
+- A file on the site that serves Petrinaut, or inside a `data:` URL, loads at once. A file on another site loads after you press **Load models from** that site on the scene, in a place's window or in the Visualizer tab. Loading it tells that site this net was opened, so Petrinaut asks once for each site, and again after the page reloads. Until a model has loaded, a pale box stands in for it.
+- The file must hold its meshes and textures itself, be no larger than 16 MB, and be on a site that lets other sites read it. Files compressed with Draco, Meshopt or Basis Universal are not supported yet, and animations do not play. A model that cannot be loaded shows the reason on the scene.
 
 ### Net visualizers
 
@@ -248,7 +316,7 @@ return (
 );
 ```
 
-A component's first visualizer is also drawn on the card of each of its instances, under the instance's ports. Each card draws the same code over the state of its own instance, so two instances of one component show different pictures. `places` holds the places of the component as that instance runs them: a port fused with a place of the net around it reads that place's tokens. `parameters` holds the instance's own parameter values. The card's picture is 200 wide and 124 high: give the drawing a `viewBox` of that shape and it fits the card and the open visualizer alike.
+A component's first visualizer is also drawn on the card of each of its instances, under the instance's ports. Each card draws the same code over the state of its own instance, so two instances of one component show different pictures. `places` holds the places of the component as that instance runs them: a port fused with a place of the net around it reads that place's tokens. `parameters` holds the instance's own parameter values. The card's picture is 200 wide and 124 high: give the drawing a `viewBox` of that shape and it fits the card and the open visualizer alike. A [3D scene](#3d-scenes) fits a picture of any shape.
 
 While a component is open, the picture of its visualizer shows the state of its first instance, or the component with no token when nothing instantiates it yet. An instance of an interface draws the first visualizer of the implementation that runs for it.
 
