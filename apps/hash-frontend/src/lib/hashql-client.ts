@@ -26,7 +26,7 @@ export type FrontendHashqlOptions = Client.RunOptions & {
 /**
  * Executes a HashQL program against `${apiOrigin}/_api/hashql`.
  *
- * Sends `credentials: "include"` and `redirect: "error"` on every request. When `options.cookie` is a non-empty string, forwards it as the `cookie` header for SSR requests; otherwise omits custom headers to avoid unnecessary browser CORS preflights.
+ * Sends `credentials: "include"` and `redirect: "error"` on every request. When `options.cookie` is a non-empty string, forwards it as the `cookie` header for SSR requests.
  *
  * Preserves the exact input requirements and output value type of `program`. With `options.unsafePartialEntities`, the endpoint answers each entity with only the fields the evaluation fetched, and the output type is {@link Client.Output.PartialEntities} with every field of an entity optional. Rejects with a HashQL `ClientError` on construction, transport, HTTP, or diagnostic failure, or with `signal.reason` when aborted.
  */
