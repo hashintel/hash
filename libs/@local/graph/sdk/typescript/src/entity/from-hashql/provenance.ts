@@ -1,4 +1,4 @@
-import { Array as EffectArray, Option, Struct, pipe } from "effect";
+import { Array as $Array, Option, Struct, pipe } from "effect";
 
 import {
   convertHashqlActorEntityUuid,
@@ -191,10 +191,7 @@ export const convertHashqlPropertyProvenance = (
   provenance: HashqlPropertyProvenance,
 ): Option.Option<PropertyProvenance> =>
   pipe(
-    EffectArray.map(
-      provenance.value.sources.members,
-      convertHashqlSourceProvenance,
-    ),
+    $Array.map(provenance.value.sources.members, convertHashqlSourceProvenance),
     nonEmptyArray,
     Option.map((sources): PropertyProvenance => ({ sources })),
   );
@@ -225,7 +222,7 @@ const convertHashqlEditionProvenance = (
         Option.map(convertHashqlDraftId),
       ),
       sources: nonEmptyArray(
-        EffectArray.map(
+        $Array.map(
           provided.value.sources.members,
           convertHashqlSourceProvenance,
         ),

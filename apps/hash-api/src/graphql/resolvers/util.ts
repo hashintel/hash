@@ -4,6 +4,7 @@ import type { GraphQLContext } from "../context";
 export const graphQLContextToImpureGraphContext = ({
   dataSources,
   emailTransporter,
+  kratosSession,
   logger,
   provenance,
   temporal,
@@ -12,6 +13,7 @@ export const graphQLContextToImpureGraphContext = ({
   return {
     graphApi,
     emailTransporter,
+    ...(kratosSession !== undefined ? { kratosSession } : {}),
     logger,
     provenance,
     uploadProvider,

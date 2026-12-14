@@ -1,4 +1,4 @@
-import { Array as EffectArray, Option, Struct, pipe } from "effect";
+import { Array as $Array, Option, Struct, pipe } from "effect";
 
 import { ontologyTypeRecordIdToVersionedUrl } from "@blockprotocol/type-system";
 
@@ -145,7 +145,7 @@ export const convertHashqlEntity = (entity: HashqlEntity): GraphApiEntity => {
           temporalVersioning.value.transaction_time.value,
         ),
       },
-      entityTypeIds: EffectArray.map(
+      entityTypeIds: $Array.map(
         entityTypeIds.members,
         convertHashqlVersionedUrl,
       ),

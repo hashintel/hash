@@ -27,16 +27,31 @@ const headers: { readonly [Name in keyof QueryHashqlHeaders]?: string } = {
   "Json-Compat": "false",
 };
 
+// The answer has each entity with the fields the evaluation of the query fetched, and without the others.
+const partialEntitiesHeaders: typeof headers = {
+  ...headers,
+  "Partial-Entities": "true",
+};
+
+/** What a request asks of the endpoint besides the evaluation of its query. */
+export interface RequestOptions {
+  /** Whether the endpoint answers an entity with only the fields the evaluation of the query fetched. */
+  readonly partialEntities: boolean;
+}
+
 /**
  * Builds the request that runs a query.
  *
  * It assembles the body from text, because HashQL tells an integer from a float by its spelling and an integer has 128 bits, and a JavaScript number keeps neither `1.0` nor an integer past 2^53.
  */
-export const request = ({
-  inputs,
-  query,
-}: RequestText): HttpClientRequest.HttpClientRequest =>
-  HttpClientRequest.post(path, { headers }).pipe(
+// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- builds one request
+export const request = (
+  { inputs, query }: RequestText,
+  { partialEntities }: RequestOptions,
+): HttpClientRequest.HttpClientRequest =>
+  HttpClientRequest.post(path, {
+    headers: partialEntities ? partialEntitiesHeaders : headers,
+  }).pipe(
     HttpClientRequest.bodyText(
       `{"inputs":${inputs},"query":${query}}`,
       "application/json",

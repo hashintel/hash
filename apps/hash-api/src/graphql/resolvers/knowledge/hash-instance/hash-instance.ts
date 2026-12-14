@@ -16,6 +16,8 @@ export const hashInstanceSettingsResolver: ResolverFn<
   const { authentication, user } = graphQLContext;
   const context = graphQLContextToImpureGraphContext(graphQLContext);
 
+  // TODO(BE-90): `getHashInstance` filters `path: ["type", "baseUrl"]` over transitive `allOf` supertypes
+  // (`inheritance_depth: None`), whereas HashQL exposes only direct `entity_type_ids` until `is_of_type` lands.
   const { entity } = await getHashInstance(context, authentication);
 
   const isUserAdmin = user

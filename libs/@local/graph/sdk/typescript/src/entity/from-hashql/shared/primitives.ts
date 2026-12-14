@@ -1,9 +1,4 @@
-import {
-  Array as EffectArray,
-  Option,
-  Record as EffectRecord,
-  pipe,
-} from "effect";
+import { Array as $Array, Option, Record as $Record, pipe } from "effect";
 
 import {
   entityIdFromComponents,
@@ -111,7 +106,7 @@ export const lookupOpaqueVariant = <
   mapping: Readonly<Record<OpaqueName<U>, O>>,
   expectedKind: string,
 ): O =>
-  EffectRecord.get(mapping as Readonly<Record<string, O>>, opaque.name).pipe(
+  $Record.get(mapping as Readonly<Record<string, O>>, opaque.name).pipe(
     Option.getOrElse(() => {
       throw new Error(
         `Unexpected HashQL ${expectedKind} opaque value '${opaque.name}'`,
@@ -136,8 +131,8 @@ export const fromHashqlOption = <T>(
 };
 
 export const nonEmptyArray = <A>(items: readonly A[]): Option.Option<A[]> =>
-  EffectArray.isReadonlyArrayNonEmpty(items)
-    ? Option.some(EffectArray.copy(items))
+  $Array.isReadonlyArrayNonEmpty(items)
+    ? Option.some($Array.copy(items))
     : Option.none();
 
 export const definedFields = <
@@ -146,7 +141,7 @@ export const definedFields = <
   fields: S,
 ): OptionalFieldsFromOptions<S> => {
   const result: Record<string, unknown> = {};
-  for (const [key, value] of EffectRecord.toEntries(fields)) {
+  for (const [key, value] of $Record.toEntries(fields)) {
     if (Option.isSome(value)) {
       result[key] = value.value;
     }

@@ -249,6 +249,7 @@ export const getBlockComments: ImpureGraphFunction<
     linkEntityTypeId: systemLinkEntityTypes.hasParent.linkEntityTypeId,
   });
 
+  // TODO(BE-659): read the comments in one query
   const commentEntities = await Promise.all(
     blockCommentLinks.map((linkEntity) =>
       getLinkEntityLeftEntity(ctx, authentication, { linkEntity }),

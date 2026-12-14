@@ -316,7 +316,7 @@ export const create = (projectDirectory: string) =>
           "error",
           {
             min: 2,
-            exceptions: ["_", "x", "y", "z", "a", "b", "i"],
+            exceptions: ["_", "$", "x", "y", "z", "a", "b", "i"],
             properties: "never",
           },
         ],

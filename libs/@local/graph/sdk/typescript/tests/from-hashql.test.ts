@@ -785,4 +785,51 @@ describe("HashEntity.fromHashql", () => {
       "Expected string key in HashQL dict",
     );
   });
+
+  test("__proto__ nested dict key", () => {
+    const base = createMinimalHashqlEntity();
+    const structWithOwnProto: Readonly<Record<string, Value.Value.Any>> =
+      Object.fromEntries<Value.Value.Any>([
+        ["__proto__", { polluted: true }],
+        ["label", "safe"],
+      ]);
+
+    const entityWithProtoKeys: HashqlEntity = opaque(
+      "::graph::types::knowledge::entity::Entity",
+      {
+        ...base.value,
+        properties: {
+          [baseUrlA]: dict([
+            ["__proto__", dict([["admin", true]])],
+            ["ok", 1n],
+          ]),
+          [baseUrlB]: structWithOwnProto,
+        },
+      },
+    );
+
+    const converted = HashEntity.fromHashql(entityWithProtoKeys);
+    const dictProperty = converted.properties[baseUrlA] as Record<
+      string,
+      unknown
+    >;
+    const structProperty = converted.properties[baseUrlB] as Record<
+      string,
+      unknown
+    >;
+
+    expect(Object.getPrototypeOf(dictProperty)).toBe(Object.prototype);
+    expect(
+      Object.getOwnPropertyDescriptor(dictProperty, "__proto__")?.value,
+    ).toEqual({ admin: true });
+    expect("admin" in dictProperty).toBe(false);
+    expect(dictProperty.ok).toBe(1);
+
+    expect(Object.getPrototypeOf(structProperty)).toBe(Object.prototype);
+    expect(
+      Object.getOwnPropertyDescriptor(structProperty, "__proto__")?.value,
+    ).toEqual({ polluted: true });
+    expect("polluted" in structProperty).toBe(false);
+    expect(structProperty.label).toBe("safe");
+  });
 });

@@ -29,6 +29,8 @@ export const getFlowDefinitionEntityById = async (params: {
 
   const [webId, entityUuid] = splitEntityId(flowDefinitionEntityId);
 
+  // TODO(BE-90): `path: ["type", "baseUrl"]` checks transitive `allOf` supertypes (`inheritance_depth: None`),
+  // whereas HashQL entity metadata exposes only direct `entity_type_ids` until server-side `is_of_type` lands.
   const {
     entities: [flowDefinitionEntity],
   } = await queryEntities<FlowDefinitionEntity>(

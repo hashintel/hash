@@ -1,8 +1,8 @@
 import {
-  Array as EffectArray,
+  Array as $Array,
   Option,
   Predicate,
-  Record as EffectRecord,
+  Record as $Record,
   Struct,
   identity,
   pipe,
@@ -64,7 +64,7 @@ const convertHashqlValueToPropertyValue = (
   }
 
   if (isHashqlList(value)) {
-    return EffectArray.map(value.members, convertHashqlValueToPropertyValue);
+    return $Array.map(value.members, convertHashqlValueToPropertyValue);
   }
 
   if (Value.isDict(value)) {
@@ -77,7 +77,7 @@ const convertHashqlValueToPropertyValue = (
       }
       entries.push([entryKey, convertHashqlValueToPropertyValue(entryValue)]);
     }
-    return EffectRecord.fromEntries(entries);
+    return $Record.fromEntries(entries);
   }
 
   if (Value.isOpaque(value)) {
@@ -91,10 +91,10 @@ const convertHashqlValueToPropertyValue = (
   }
 
   if (isHashqlTuple(value)) {
-    return EffectArray.map(value, convertHashqlValueToPropertyValue);
+    return $Array.map(value, convertHashqlValueToPropertyValue);
   }
 
-  return EffectRecord.map(value, convertHashqlValueToPropertyValue);
+  return $Record.map(value, convertHashqlValueToPropertyValue);
 };
 
 const isPropertyValueRecord = (
@@ -106,7 +106,7 @@ const parseBaseUrlRecord = <V>(
   parseValue: (entryValue: PropertyValue) => V,
 ): Record<BaseUrl, V> => {
   const result: Record<BaseUrl, V> = {};
-  for (const [key, entryValue] of EffectRecord.toEntries(object)) {
+  for (const [key, entryValue] of $Record.toEntries(object)) {
     if (!isBaseUrl(key)) {
       throw new Error(`Expected BaseUrl key, got '${key}'`);
     }
@@ -123,7 +123,7 @@ const parseJsonOptionalString = (
   field: string,
 ): Option.Option<string> =>
   pipe(
-    EffectRecord.get(object, field),
+    $Record.get(object, field),
     Option.map((value) => {
       if (typeof value !== "string") {
         throw new Error(
@@ -164,12 +164,12 @@ const parseJsonSourceProvenance = (value: PropertyValue): SourceProvenance => {
   }
 
   const authors = pipe(
-    EffectRecord.get(value, "authors"),
+    $Record.get(value, "authors"),
     Option.map((rawAuthors) => {
       if (!Array.isArray(rawAuthors)) {
         throw new Error("Expected SourceProvenance 'authors' to be an array");
       }
-      return EffectArray.map(rawAuthors, (author) => {
+      return $Array.map(rawAuthors, (author) => {
         if (typeof author !== "string") {
           throw new Error(
             `Expected SourceProvenance author to be a string, got ${typeof author}`,
@@ -190,7 +190,7 @@ const parseJsonSourceProvenance = (value: PropertyValue): SourceProvenance => {
       ),
       authors,
       location: pipe(
-        EffectRecord.get(value, "location"),
+        $Record.get(value, "location"),
         Option.map(parseJsonLocation),
       ),
       firstPublished: pipe(
@@ -220,14 +220,14 @@ const parseJsonPropertyProvenance = (
 
   return definedFields({
     sources: pipe(
-      EffectRecord.get(value, "sources"),
+      $Record.get(value, "sources"),
       Option.map((rawSources) => {
         if (!Array.isArray(rawSources)) {
           throw new Error(
             "Expected PropertyProvenance 'sources' to be an array",
           );
         }
-        return EffectArray.map(rawSources, parseJsonSourceProvenance);
+        return $Array.map(rawSources, parseJsonSourceProvenance);
       }),
       Option.flatMap(nonEmptyArray),
     ),
@@ -238,7 +238,7 @@ const parseJsonOptionalConfidence = (
   object: Readonly<Record<string, PropertyValue>>,
 ): Option.Option<Confidence> =>
   pipe(
-    EffectRecord.get(object, "confidence"),
+    $Record.get(object, "confidence"),
     Option.map((rawConfidence) => {
       if (typeof rawConfidence !== "number") {
         throw new Error(
@@ -260,7 +260,7 @@ const parseJsonContainerMetadata = (
 
   return definedFields({
     provenance: pipe(
-      EffectRecord.get(value, "provenance"),
+      $Record.get(value, "provenance"),
       Option.map(parseJsonPropertyProvenance),
     ),
     confidence: parseJsonOptionalConfidence(value),
@@ -287,7 +287,7 @@ const parseJsonValueMetadata = (value: PropertyValue): ValueMetadata => {
     },
     definedFields({
       provenance: pipe(
-        EffectRecord.get(value, "provenance"),
+        $Record.get(value, "provenance"),
         Option.map(parseJsonPropertyProvenance),
       ),
       confidence: parseJsonOptionalConfidence(value),
@@ -296,7 +296,7 @@ const parseJsonValueMetadata = (value: PropertyValue): ValueMetadata => {
         Option.map((originalId) => originalId as VersionedUrl),
       ),
       canonical: pipe(
-        EffectRecord.get(value, "canonical"),
+        $Record.get(value, "canonical"),
         Option.map((rawCanonical) => {
           if (!isPropertyValueRecord(rawCanonical)) {
             throw new Error(
@@ -317,14 +317,14 @@ const parseJsonPropertyMetadata = (value: PropertyValue): PropertyMetadata => {
     );
   }
 
-  const rawValue = EffectRecord.get(value, "value");
-  const rawMetadata = EffectRecord.get(value, "metadata");
+  const rawValue = $Record.get(value, "value");
+  const rawMetadata = $Record.get(value, "metadata");
 
   if (Option.isSome(rawValue)) {
     if (Array.isArray(rawValue.value)) {
       const arrayMetadata: PropertyArrayMetadata = Struct.assign(
         {
-          value: EffectArray.map(rawValue.value, parseJsonPropertyMetadata),
+          value: $Array.map(rawValue.value, parseJsonPropertyMetadata),
         },
         definedFields({
           metadata: Option.map(rawMetadata, parseJsonContainerMetadata),
@@ -365,7 +365,7 @@ const parseJsonPropertyMetadata = (value: PropertyValue): PropertyMetadata => {
 const isEmptyPropertyObjectMetadata = (
   propertyMetadata: PropertyObjectMetadata,
 ): boolean => {
-  const hasValues = !EffectRecord.isEmptyRecord(propertyMetadata.value);
+  const hasValues = !$Record.isEmptyRecord(propertyMetadata.value);
   const hasMetadata =
     propertyMetadata.metadata !== undefined &&
     (propertyMetadata.metadata.confidence !== undefined ||
@@ -388,11 +388,11 @@ export const convertHashqlPropertyObjectMetadata = (
     );
   }
 
-  if (EffectRecord.isEmptyRecord(converted)) {
+  if ($Record.isEmptyRecord(converted)) {
     return Option.none();
   }
 
-  const rawValue = EffectRecord.get(converted, "value");
+  const rawValue = $Record.get(converted, "value");
   if (Option.isNone(rawValue) || !isPropertyValueRecord(rawValue.value)) {
     throw new Error(
       "Expected HashQL PropertyObjectMetadata to contain a 'value' object",
@@ -405,7 +405,7 @@ export const convertHashqlPropertyObjectMetadata = (
     },
     definedFields({
       metadata: pipe(
-        EffectRecord.get(converted, "metadata"),
+        $Record.get(converted, "metadata"),
         Option.map(parseJsonContainerMetadata),
       ),
     }),

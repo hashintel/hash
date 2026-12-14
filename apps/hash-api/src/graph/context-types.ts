@@ -1,4 +1,5 @@
 import type { EmailTransporter } from "../email/create-email-transporter";
+import type { KratosSessionCredentials } from "./hashql-client";
 import type { ActorType, OriginProvenance } from "@blockprotocol/type-system";
 import type { FileStorageProvider } from "@local/hash-backend-utils/file-storage";
 import type { Logger } from "@local/hash-backend-utils/logger";
@@ -13,6 +14,7 @@ export type ImpureGraphContext<
   RequiresTemporal extends boolean = false,
 > = {
   graphApi: GraphApi;
+  kratosSession?: KratosSessionCredentials;
   provenance: {
     actorType: ActorType;
     origin: OriginProvenance;

@@ -507,6 +507,7 @@ export const getPageBlocks: ImpureGraphFunction<
     | HashLinkEntity<HasIndexedContent>[]
     | HashLinkEntity<HasSpatiallyPositionedContent>[];
 
+  // TODO(BE-659): read the blocks in one query
   return await Promise.all(
     outgoingBlockDataLinks
       .sort(sortBlockCollectionLinks)

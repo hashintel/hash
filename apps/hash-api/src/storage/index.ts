@@ -1,11 +1,16 @@
-import { isEntityId, splitEntityId } from "@blockprotocol/type-system";
+import { Result } from "effect";
+
+import { isEntityId } from "@blockprotocol/type-system";
 import { getAwsS3Config } from "@local/hash-backend-utils/aws-config";
 import {
   isStorageType,
   storageProviderLookup,
 } from "@local/hash-backend-utils/file-storage";
 import { AwsS3StorageProvider } from "@local/hash-backend-utils/file-storage/aws-s3-storage-provider";
-import { queryEntities } from "@local/hash-graph-sdk/entity";
+import { publicUserAccountId } from "@local/hash-backend-utils/public-user-account-id";
+import { HashEntity, queryEntities } from "@local/hash-graph-sdk/entity";
+import { parseEntityIdTarget } from "@local/hash-graph-sdk/hashql-queries";
+import { fullDecisionTimeTemporalAxes } from "@local/hash-graph-sdk/temporal-axes";
 import { apiOrigin } from "@local/hash-isomorphic-utils/environment";
 import { fullDecisionTimeAxis } from "@local/hash-isomorphic-utils/graph-queries";
 import {
@@ -13,8 +18,14 @@ import {
   systemPropertyTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 import { simplifyProperties } from "@local/hash-isomorphic-utils/simplify-properties";
+import { Program } from "@local/hashql";
+import * as Draft from "@local/hashql/Draft";
 
 import { getActorIdFromRequest } from "../auth/get-actor-id";
+import {
+  hasMatchingUserKratosSession,
+  runHashqlProgram,
+} from "../graph/hashql-client";
 import { LOCAL_FILE_UPLOAD_PATH } from "../lib/config";
 import { logger } from "../logger";
 import { LocalFileSystemStorageProvider } from "./local-file-storage";
@@ -89,13 +100,113 @@ const isFileEntity = (entity: Entity): entity is Entity<FileEntity> =>
   systemPropertyTypes.fileStorageKey.propertyTypeBaseUrl in entity.properties &&
   blockProtocolPropertyTypes.fileUrl.propertyTypeBaseUrl in entity.properties;
 
-const getFileEntity = async (
+const selectLatestDecisionTimeEdition = (
+  editions: readonly Entity[],
+): Entity | undefined =>
+  editions.reduce<Entity | undefined>(
+    (previousLatestRevision, currentRevision) => {
+      if (!previousLatestRevision) {
+        return currentRevision;
+      }
+
+      const currentCreatedAt = new Date(
+        currentRevision.metadata.temporalVersioning.decisionTime.start.limit,
+      );
+
+      const previousLatestRevisionCreatedAt = new Date(
+        previousLatestRevision.metadata.temporalVersioning.decisionTime.start
+          .limit,
+      );
+
+      return previousLatestRevisionCreatedAt < currentCreatedAt
+        ? currentRevision
+        : previousLatestRevision;
+    },
+    editions[0],
+  );
+
+/**
+ * Queries all decision-time editions of a file entity up to `now`, keeping archived editions.
+ *
+ * Filtering by the untyped `fileStorageKey` property (`BE-62`) and selecting the latest
+ * `decisionTime` edition run on the host after `.collect()`.
+ */
+const fileEntityEditionsProgram = Draft.program(
+  {
+    webId: String,
+    entityUuid: String,
+    includeDrafts: Boolean,
+    now: BigInt,
+  },
+  ($, { webId, entityUuid, includeDrafts, now }) => {
+    const { core, graph } = $.modules();
+    const { Uuid } = core.uuid;
+    const { ActorGroupEntityUuid } =
+      graph.modules.types.modules.principal.modules.actor_group.values;
+    const { WebId } =
+      graph.modules.types.modules.principal.modules.actor_group.modules.web
+        .values;
+    const { EntityUuid } =
+      graph.modules.types.modules.knowledge.modules.entity.values;
+
+    return $.query
+      .entities(fullDecisionTimeTemporalAxes(now))
+      .filter("vertex", (_, vertex) => {
+        const isEntityUuid = $.eq(
+          vertex.metadata.record_id.entity_id.entity_uuid,
+          EntityUuid(Uuid(entityUuid)),
+        );
+        const isWebId = $.eq(
+          vertex.metadata.record_id.entity_id.web_id,
+          WebId(ActorGroupEntityUuid(Uuid(webId))),
+        );
+        const matchesDraftPolicy = $.if(includeDrafts, {
+          then: () => true,
+          else: () => $.isNone(vertex.metadata.record_id.entity_id.draft_id),
+        });
+
+        return isEntityUuid.and(isWebId).and(matchesDraftPolicy);
+      })
+      .collect();
+  },
+).pipe(Result.getOrThrow, Program.program);
+
+export const getFileEntity = async (
   context: ImpureGraphContext,
   authentication: AuthenticationContext,
   params: { entityId: EntityId; key: string; includeDrafts?: boolean },
 ) => {
   const { entityId, key, includeDrafts = false } = params;
-  const [webId, entityUuid] = splitEntityId(entityId);
+  const { webId, entityUuid } = parseEntityIdTarget(entityId);
+
+  // `GET /file/*splat` also serves unauthenticated requests as `publicUserAccountId`, which have no
+  // user Kratos session and use `queryEntities`; signed-in requests run through HashQL.
+  if (
+    authentication.actorId !== publicUserAccountId &&
+    hasMatchingUserKratosSession(context, authentication)
+  ) {
+    const { value: hashqlEditions } = await runHashqlProgram(
+      context,
+      fileEntityEditionsProgram,
+      {
+        webId,
+        entityUuid,
+        includeDrafts,
+        now: BigInt(Date.now()),
+      },
+    );
+
+    const matchingEditions = hashqlEditions.members
+      .map((edition) => HashEntity.fromHashql(edition))
+      .filter(
+        (edition) =>
+          edition.properties[
+            systemPropertyTypes.fileStorageKey.propertyTypeBaseUrl
+          ] === key,
+      );
+
+    return selectLatestDecisionTimeEdition(matchingEditions);
+  }
 
   const { entities: fileEntityRevisions } = await queryEntities(
     context,
@@ -128,28 +239,7 @@ const getFileEntity = async (
     },
   );
 
-  const latestFileEntityRevision = fileEntityRevisions.reduce<
-    Entity | undefined
-  >((previousLatestRevision, currentRevision) => {
-    if (!previousLatestRevision) {
-      return currentRevision;
-    }
-
-    const currentCreatedAt = new Date(
-      currentRevision.metadata.temporalVersioning.decisionTime.start.limit,
-    );
-
-    const previousLatestRevisionCreatedAt = new Date(
-      previousLatestRevision.metadata.temporalVersioning.decisionTime.start
-        .limit,
-    );
-
-    return previousLatestRevisionCreatedAt < currentCreatedAt
-      ? currentRevision
-      : previousLatestRevision;
-  }, fileEntityRevisions[0]);
-
-  return latestFileEntityRevision;
+  return selectLatestDecisionTimeEdition(fileEntityRevisions);
 };
 
 /**

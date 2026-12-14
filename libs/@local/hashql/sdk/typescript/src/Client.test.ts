@@ -192,6 +192,32 @@ describe("run", () => {
   );
 
   it.effect(
+    "partial_entities",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+
+      const requests: HttpClientRequest.HttpClientRequest[] = [];
+      const httpClient = HttpClient.make((request) => {
+        requests.push(request);
+
+        return Effect.succeed(HttpClientResponse.fromWeb(request, output()));
+      });
+      const run = Client.runWith(Client.makeWith({ httpClient, baseUrl }));
+
+      yield* run(query, values);
+      yield* run(query, values, { unsafePartialEntities: false });
+      yield* run(query, values, { unsafePartialEntities: true });
+
+      expect(
+        requests.map((request) => request.headers["partial-entities"]),
+      ).toStrictEqual([undefined, undefined, "true"]);
+      expect(
+        requests.map((request) => request.headers["json-compat"]),
+      ).toStrictEqual(["false", "false", "false"]);
+    }),
+  );
+
+  it.effect(
     "redacted_session_token",
     Effect.fnUntraced(function* () {
       expect.hasAssertions();
@@ -509,6 +535,36 @@ describe("runPromise", () => {
       expect(fetch.mock.lastCall?.[1]?.headers).toMatchObject({
         "x-session-token": "token",
       });
+    }),
+  );
+
+  it.effect(
+    "partial_entities",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+
+      fetch.mockResolvedValueOnce(output());
+
+      yield* Effect.promise(() =>
+        Client.runPromise(query, values, {
+          baseUrl,
+          unsafePartialEntities: true,
+        }),
+      );
+
+      expect(
+        new Headers(fetch.mock.lastCall?.[1]?.headers).get("partial-entities"),
+      ).toBe("true");
+
+      fetch.mockResolvedValueOnce(output());
+
+      yield* Effect.promise(() =>
+        Client.runPromise(query, values, { baseUrl }),
+      );
+
+      expect(
+        new Headers(fetch.mock.lastCall?.[1]?.headers).has("partial-entities"),
+      ).toBe(false);
     }),
   );
 

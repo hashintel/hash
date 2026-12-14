@@ -50,7 +50,7 @@ export const hashqlMountPath = "/_api/hashql";
  *
  * @throws {Error} Synchronously if `HASH_GRAPH_HTTP_HOST` or `HASH_GRAPH_HTTP_PORT` is unset.
  */
-const graphHttpTarget = (): string => {
+export const graphHttpTarget = (): string => {
   const host = getRequiredEnv("HASH_GRAPH_HTTP_HOST");
   const port = Number.parseInt(getRequiredEnv("HASH_GRAPH_HTTP_PORT"), 10);
 
