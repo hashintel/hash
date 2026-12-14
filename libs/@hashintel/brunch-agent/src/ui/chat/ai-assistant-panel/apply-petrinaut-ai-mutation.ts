@@ -5,7 +5,6 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 
-import { netElementLookupOf } from "../../../petrinaut/net-element-lookup";
 import {
   type AiToolCall,
   type AiToolOutput,
@@ -27,39 +26,6 @@ type PetrinautAiMutationCall = Extract<
 >;
 
 /**
- * Why a create may not take the ID it was given: the elements of the net that
- * already hold it. Petrinaut stores the ID a create supplies without checking
- * it against the net, so two elements could share one ID and every later
- * reference would name both. A refusal by Petrinaut itself would surface as a
- * refused edit below. The check covers the `add` tools whose input carries a
- * top-level `id`. A type element is not checked, whether added on its own or
- * with its type: it is addressed within its type, so two types may each hold
- * an element with the same ID. IDs nested in other creates, such as a
- * component's contents, are not checked either.
- */
-const duplicateIdReason = (
-  { toolName, input }: PetrinautAiMutationCall,
-  definition: SDCPN,
-): string | undefined => {
-  const id = "id" in input ? input.id : undefined;
-  if (!toolName.startsWith("add") || typeof id !== "string") {
-    return undefined;
-  }
-  const holders = netElementLookupOf(definition)({ id });
-  if (holders.length === 0) {
-    return undefined;
-  }
-  const described = holders.map(({ kind }) => {
-    const words = kind.replace(
-      /[A-Z]/g,
-      (letter) => ` ${letter.toLowerCase()}`,
-    );
-    return `${/^[aeiou]/.test(words) ? "an" : "a"} ${words}`;
-  });
-  return `Not added: the ID "${id}" already belongs to ${described.join(" and ")}. Give the new element a different ID.`;
-};
-
-/**
  * Execute one canonical mutation while Petrinaut owns its no-op detection and
  * model-facing output. Hosts may observe around this synchronous boundary,
  * but do not need a full editor instance to use it. An edit the plugin API
@@ -79,11 +45,6 @@ export const executePetrinautAiMutation = ({
 
   if (!Object.hasOwn(mutationActionInputSchemas, aiToolCall.toolName)) {
     throw new Error(`Unsupported Petrinaut mutation: ${aiToolCall.toolName}`);
-  }
-
-  const duplicateReason = duplicateIdReason(aiToolCall, definition);
-  if (duplicateReason !== undefined) {
-    return { applied: false, reason: duplicateReason };
   }
 
   const summary = summarizePetrinautAiToolCall(aiToolCall, { definition });
