@@ -74,7 +74,7 @@ const findListQuery = (
     );
 
     source =
-      output && "kindFrom" in output ? step.inputs[output.kindFrom] : undefined;
+      output?.kindFrom !== undefined ? step.inputs[output.kindFrom] : undefined;
   }
 
   return undefined;

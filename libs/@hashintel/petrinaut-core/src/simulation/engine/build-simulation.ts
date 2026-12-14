@@ -611,7 +611,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
   const extensions = input.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
   const sanitizedSdcpn = sanitizeSDCPNForExtensions(input.sdcpn, extensions);
 
-  // Simulation trust boundary: ids, parameter variable names and colour
+  // Simulation trust boundary: ids, parameter names and colour
   // element names key records and reach compiled code from here on. The
   // file-import boundary applies the same check; this one also covers nets
   // supplied programmatically by embedding applications.

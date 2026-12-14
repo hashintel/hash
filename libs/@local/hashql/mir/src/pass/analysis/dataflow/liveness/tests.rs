@@ -371,7 +371,7 @@ fn vertex_excluded_from_local_bitset() {
 
     // _0 = env, _1 = vertex, _2 = props
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], props: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], props: ?;
         @proj properties = vertex.properties: ?;
 
         bb0() {
@@ -404,7 +404,7 @@ fn vertex_access_records_entity_path() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], props: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], props: ?;
         @proj properties = vertex.properties: ?;
 
         bb0() {
@@ -428,7 +428,7 @@ fn bare_vertex_access_sets_all_paths() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
 
         bb0() {
             val = load vertex;
@@ -440,8 +440,8 @@ fn bare_vertex_access_sets_all_paths() {
     let paths = entry_paths(&results, BasicBlockId::new(0));
 
     let entity_paths = paths.as_entity().expect("should be entity variant");
-    // 30 variants - 7 children = 23 top-level paths
-    assert_eq!(entity_paths.len(), 23);
+    // Every variant without an ancestor is a top-level path.
+    assert_eq!(entity_paths.len(), 24);
 }
 
 /// Non-vertex locals are tracked normally in the local bitset.
@@ -453,7 +453,7 @@ fn non_vertex_locals_tracked_normally() {
 
     // _0 = env, _1 = vertex, _2 = val, _3 = result
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], val: Int, result: Int;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int, result: Int;
         @proj env_0 = env.0: Int;
 
         bb0() {
@@ -486,7 +486,7 @@ fn paths_joined_across_branches() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              props: ?, archived: Bool, cond: Bool;
         @proj properties = vertex.properties: ?,
               metadata = vertex.metadata: ?,

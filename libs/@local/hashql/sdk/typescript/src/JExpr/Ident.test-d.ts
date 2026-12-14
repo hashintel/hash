@@ -37,17 +37,17 @@ describe("identifier_types", () => {
     >().toEqualTypeOf<
       readonly [
         (typeof JExpr.Call.Schema)["Encoded"],
-        (typeof JExpr.Dict.Schema)["Encoded"],
+        ReturnType<typeof JExpr.Dict.Schema<"expr">>["Encoded"],
         (typeof JExpr.Float.Schema)["Encoded"],
         (typeof JExpr.Ident.Schema)["Encoded"],
         (typeof JExpr.Identifier.Schema)["Encoded"],
         (typeof JExpr.Integer.Schema)["Encoded"],
         (typeof JExpr.LabeledArgument.Schema)["Encoded"],
-        (typeof JExpr.List.Schema)["Encoded"],
-        (typeof JExpr.Literal.Schema)["Encoded"],
+        ReturnType<typeof JExpr.List.Schema<"expr">>["Encoded"],
+        ReturnType<typeof JExpr.Literal.Schema<"expr">>["Encoded"],
         (typeof JExpr.Path.Schema)["Encoded"],
-        (typeof JExpr.Struct.Schema)["Encoded"],
-        (typeof JExpr.Tuple.Schema)["Encoded"],
+        ReturnType<typeof JExpr.Struct.Schema<"expr">>["Encoded"],
+        ReturnType<typeof JExpr.Tuple.Schema<"expr">>["Encoded"],
         (typeof JExpr.Type.Generic.Schema)["Encoded"],
         (typeof JExpr.Type.GenericArgument.Schema)["Encoded"],
         (typeof JExpr.Type.GenericBound.Schema)["Encoded"],
@@ -68,21 +68,8 @@ describe("identifier_types", () => {
     expectTypeOf<Ident.Ident>().toEqualTypeOf<SchemaIdent>();
   });
 
-  test("grammar_variants", () => {
-    expectTypeOf<Grammar.Ident.Lexical>().toEqualTypeOf<Ident.Ident.Lexical>();
-    expectTypeOf<Grammar.Ident.Symbol>().toEqualTypeOf<Ident.Ident.Symbol>();
-    expectTypeOf<Grammar.Ident.BaseUrl>().toEqualTypeOf<Ident.Ident.BaseUrl>();
-  });
-
-  test("variant_types", () => {
-    expectTypeOf<Ident.Ident.Lexical>().toEqualTypeOf<
-      Extract<SchemaIdent, { readonly _tag: "Lexical" }>
-    >();
-    expectTypeOf<Ident.Ident.Symbol>().toEqualTypeOf<
-      Extract<SchemaIdent, { readonly _tag: "Symbol" }>
-    >();
-    expectTypeOf<Ident.Ident.BaseUrl>().toEqualTypeOf<
-      Extract<SchemaIdent, { readonly _tag: "BaseUrl" }>
-    >();
+  test("grammar_type", () => {
+    expectTypeOf<Grammar.Ident>().toEqualTypeOf<Ident.Ident>();
+    expectTypeOf<Ident.Ident>().toEqualTypeOf<{ readonly value: string }>();
   });
 });

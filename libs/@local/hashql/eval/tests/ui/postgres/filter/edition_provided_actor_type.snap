@@ -1,0 +1,39 @@
+---
+source: libs/@local/hashql/eval/src/postgres/filter/tests.rs
+expression: report.to_string()
+---
+===================================== MIR ======================================
+
+fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
+    let %2: String
+    let %3: String
+    let %4: Boolean
+
+    bb0(): {
+        %2 = %1.metadata.provenance.edition.provided.actor_type
+        %3 = input LOAD value
+        %4 = %2 == %3
+
+        return %4
+    }
+}
+==================== Island (entry: bb0, target: postgres) =====================
+
+(
+    ROW(
+        COALESCE(
+            (
+                (
+                    TO_JSONB(
+                        CASE WHEN "entity_editions_0_0_1"."provenance" ->> 'actorType' = ($4::text) THEN JSONB_BUILD_OBJECT(($1::text), 'null'::jsonb) WHEN "entity_editions_0_0_1"."provenance" ->> 'actorType' = ($5::text) THEN JSONB_BUILD_OBJECT(($2::text), 'null'::jsonb) WHEN "entity_editions_0_0_1"."provenance" ->> 'actorType' = ($6::text) THEN JSONB_BUILD_OBJECT(($3::text), 'null'::jsonb) END
+                    )
+                    = TO_JSONB(($7::jsonb))
+                )::bool
+            ),
+            FALSE
+        ),
+        NULL,
+        NULL,
+        NULL
+    )::continuation
+)

@@ -4,8 +4,10 @@ use core::{
     num::NonZeroU32,
 };
 
-use axum::{Router, body::Body, extract::ConnectInfo, response::Response, routing::get};
+use axum::{Extension, Router, body::Body, extract::ConnectInfo, response::Response, routing::get};
 use hash_crypto::Secret;
+use hash_graph_postgres_store::store::PostgresStorePool;
+use hash_graph_type_fetcher::FetchingPool;
 use hash_middleware::{
     authentication::{
         AuthenticatedActorId, AuthenticationMetrics, provider::StaticAuthenticationProvider,
@@ -13,6 +15,7 @@ use hash_middleware::{
     problem::{InternalServerError, ServiceUnavailable},
     rate_limit::{ClientIpSource, RateLimitConfig, RateLimitMode, RateLimiters},
 };
+use hash_temporal_client::TemporalClient;
 use http::{
     HeaderValue, Method, Request, StatusCode,
     header::{
@@ -32,6 +35,7 @@ use super::Middleware;
 use crate::rest::{
     cors::CorsConfig,
     documentation, internal,
+    legacy::{self, ApiConfig},
     test_utils::{self, apis, echo_caller, response_json},
 };
 
@@ -758,6 +762,53 @@ async fn legacy_routes_use_legacy_provider() {
         json!({"actor": actor}),
         "legacy routes should hand the resolved actor to the handler"
     );
+}
+
+/// A legacy ontology query whose body does not match its parameters is answered `400` before the
+/// store is read.
+#[tokio::test]
+async fn legacy_ontology_query_invalid_body() {
+    let router = middleware(
+        &config(10, 10),
+        StaticAuthenticationProvider::Unreachable,
+        StaticAuthenticationProvider::Unreachable,
+        StaticAuthenticationProvider::Verified(ActorId::new(Uuid::from_u128(1), ActorType::User)),
+    )
+    .assemble(
+        legacy::routes::<FetchingPool<PostgresStorePool>>()
+            .layer(Extension(Arc::new(FetchingPool::new_offline(
+                test_utils::unconnected_store(),
+            ))))
+            .layer(Extension(None::<Arc<TemporalClient>>))
+            .layer(Extension(ApiConfig {
+                query_entity_limit: 100,
+                query_ontology_limit: 100,
+            })),
+        [],
+        Router::new(),
+    );
+
+    for path in [
+        "/data-types/query",
+        "/data-types/query/subgraph",
+        "/property-types/query",
+        "/property-types/query/subgraph",
+        "/entity-types/query",
+        "/entity-types/query/subgraph",
+    ] {
+        let mut request = request_with(Method::POST, path);
+        request
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        *request.body_mut() = Body::from("{}");
+
+        let response = send_request(&router, request).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "`{path}` should reject a body without a filter as a client error"
+        );
+    }
 }
 
 fn hashql_request_with_inputs(

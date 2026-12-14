@@ -8,6 +8,9 @@
     "dev": {
       "dependsOn": ["^build"]
     },
+    "test:unit": {
+      "dependsOn": ["^build"]
+    },
     "start": {
       "dependsOn": ["build", "hash-graph#start:healthcheck"]
     },

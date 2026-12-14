@@ -1,4 +1,5 @@
 mod array;
+pub mod array_vec;
 pub mod bit_vec;
 mod chunk_vec;
 mod index;
@@ -23,15 +24,19 @@ use ::core::sync::atomic;
 pub use hashql_macros::{Id, define_id as newtype};
 
 pub use self::{
-    array::IdArray, chunk_vec::IdLocalChunkVec, index::IntoSliceIndex, matrix::IdMatrix,
-    slice::IdSlice, snapshot_vec::IdSnapshotVec, union_find::IdUnionFind, vec::IdVec,
+    array::IdArray, array_vec::IdArrayVec, chunk_vec::IdLocalChunkVec, index::IntoSliceIndex,
+    matrix::IdMatrix, slice::IdSlice, snapshot_vec::IdSnapshotVec, union_find::IdUnionFind,
+    vec::IdVec,
 };
 
 /// Panics unless every index in `0..length` is in `I`'s range, and zero as well.
 ///
 /// Once it returns, [`Id::from_usize_unchecked`] is sound for each of those indices.
 #[inline]
-fn check_indices<I: Id>(length: usize) {
+const fn check_indices<I>(length: usize)
+where
+    I: [const] Id,
+{
     // The numbers in `I`'s range are an interval. The first and the last index therefore decide for
     // every index between them.
     let _: I = I::from_usize(0);

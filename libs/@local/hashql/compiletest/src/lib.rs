@@ -38,21 +38,24 @@ mod ui;
 
 /// Provides a minimal compatibility layer for use with `nextest`.
 ///
+/// Returns the run's exit code, a failure when any of the package's cases fails, so that the
+/// test binary reports it to the runner.
+///
 /// # Panics
 ///
-/// If unable to write to stdout.
-pub fn nextest_bridge(package: &str) {
+/// If unable to write to stdout or to run the suite.
+pub fn nextest_bridge(package: &str) -> ExitCode {
     let args: Vec<_> = env::args().collect();
 
     let mut stdout = stdout();
 
     if args[1..] == ["--list", "--format", "terse"] {
         write!(stdout, "compiletest: test").expect("should be able to write to stdout");
-        return;
+        return ExitCode::SUCCESS;
     }
 
     if args[1..] == ["--list", "--format", "terse", "--ignored"] {
-        return;
+        return ExitCode::SUCCESS;
     }
 
     let runner = Runner {
@@ -60,12 +63,12 @@ pub fn nextest_bridge(package: &str) {
         quick_filter: true,
     };
 
-    let _: ExitCode = runner
+    runner
         .execute(Command::Run(Run {
             format: OutputFormat::Human,
             bless: false,
         }))
-        .expect("should be able to run");
+        .expect("should be able to run")
 }
 
 /// Generates a standard entry point for the compiletest test harness.
@@ -97,10 +100,10 @@ pub fn nextest_bridge(package: &str) {
 #[macro_export]
 macro_rules! compiletest_main {
     () => {
-        fn main() {
+        fn main() -> ::std::process::ExitCode {
             let crate_name = env!("CARGO_PKG_NAME");
 
-            $crate::nextest_bridge(crate_name);
+            $crate::nextest_bridge(crate_name)
         }
     };
 }

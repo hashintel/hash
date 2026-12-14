@@ -110,6 +110,7 @@ const stepDefinitionSchema: z.ZodType<StepDefinition<string>> = z.lazy(() =>
       actionDefinitionId: z.string(),
       description: z.string(),
       inputs: z.record(z.string(), stepInputSourceSchema),
+      typeArguments: z.record(z.string(), payloadKindSchema).optional(),
       retryCount: z.int().nonnegative().optional(),
       pathNames: z.record(z.string(), z.string()).optional(),
     }),

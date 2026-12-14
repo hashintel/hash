@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ftseInvestorsFlow } from "./definitions/ftse-investors-flow-definition.js";
 import { goalFlow } from "./definitions/goal-flow-definitions.js";
+import { noPersonIdentifierMessage } from "./enrich-person.js";
 import { linkEndsMessage, noEntityChangesMessage } from "./entity-steps.js";
 import { maxEntitiesPerStep } from "./limits.js";
 import {
@@ -1844,6 +1845,155 @@ describe("validateFlowDefinition", () => {
     });
   });
 
+  describe("readEntity steps", () => {
+    const emailUrl = "https://example.com/types/property-type/email/";
+
+    const property = {
+      kind: "constant",
+      payload: {
+        kind: "EntityProperty",
+        value: { kind: "entityProperty", propertyTypeBaseUrl: emailUrl },
+      },
+    };
+
+    const readDefinition = (params: {
+      property?: unknown;
+      typeArguments?: Record<string, unknown> | null;
+      /** How the value read is connected to the question of a later step, if it is. */
+      question?: Record<string, unknown>;
+    }) => ({
+      ...baseDefinition,
+      inputs: [
+        {
+          name: "person",
+          payloadKind: "EntityId",
+          array: false,
+          required: true,
+        },
+        {
+          name: "property",
+          payloadKind: "EntityProperty",
+          array: false,
+          required: true,
+        },
+      ],
+      steps: [
+        {
+          kind: "action",
+          stepId: "read",
+          actionDefinitionId: "readEntity",
+          description: "",
+          inputs: {
+            entityId: { kind: "flow-input", inputName: "person" },
+            property: params.property ?? property,
+          },
+          ...(params.typeArguments === null
+            ? {}
+            : { typeArguments: params.typeArguments ?? { T: "Text" } }),
+        },
+        ...(params.question
+          ? [
+              answerStep("answer", {
+                question: {
+                  kind: "step-output",
+                  stepId: "read",
+                  outputName: "value",
+                  ...params.question,
+                },
+              }),
+            ]
+          : []),
+      ],
+    });
+
+    const errorsOf = (params: Parameters<typeof readDefinition>[0]) =>
+      validateFlowDefinition(readDefinition(params)).diagnostics.filter(
+        ({ severity }) => severity === "error",
+      );
+
+    it.each([
+      { name: "a constant", property },
+      {
+        name: "a flow input",
+        property: { kind: "flow-input", inputName: "property" },
+      },
+    ])(
+      "gives the value the kind T, which a later step skipped when it's missing can take, for a property from $name",
+      ({ property: source }) => {
+        expect(
+          errorsOf({ property: source, question: { whenMissing: "skip" } }),
+        ).toEqual([]);
+      },
+    );
+
+    it.each([
+      {
+        name: "a value that may be missing, unless the step is skipped",
+        params: { question: {} },
+        message: "may be missing",
+      },
+      {
+        name: "a value of a kind the later step doesn't accept",
+        params: {
+          typeArguments: { T: "Number" },
+          question: { whenMissing: "skip" },
+        },
+        message: "Number",
+      },
+    ])("rejects passing on $name", ({ params, message }) => {
+      expect(errorsOf(params)).toEqual([
+        expect.objectContaining({
+          code: "incompatibleConnection",
+          message: expect.stringContaining(message),
+          path: ["steps", 1, "inputs", "question"],
+        }),
+      ]);
+    });
+
+    it.each<{
+      name: string;
+      typeArguments: Record<string, unknown> | null;
+      parameter: string;
+      message: string;
+    }>([
+      {
+        name: "omitted typeArguments",
+        typeArguments: null,
+        parameter: "T",
+        message:
+          'Action "readEntity" needs type argument "T", one of Text, Number, Boolean, Date',
+      },
+      {
+        name: "the kind DateTime for T, which the value can't have",
+        typeArguments: { T: "DateTime" },
+        parameter: "T",
+        message:
+          'Action "readEntity" needs type argument "T", one of Text, Number, Boolean, Date, but is given DateTime',
+      },
+      {
+        name: "a kind for a type parameter the action doesn't have",
+        typeArguments: { T: "Text", U: "Text" },
+        parameter: "U",
+        message: 'Action "readEntity" has no type parameter "U"',
+      },
+      {
+        name: "a prototype property name as a type parameter",
+        typeArguments: { T: "Text", toString: "Text" },
+        parameter: "toString",
+        message: 'Action "readEntity" has no type parameter "toString"',
+      },
+    ])("rejects $name", ({ typeArguments, parameter, message }) => {
+      expect(errorsOf({ typeArguments })).toEqual([
+        {
+          severity: "error",
+          code: "invalidTypeArgument",
+          message,
+          path: ["steps", 0, "typeArguments", parameter],
+        },
+      ]);
+    });
+  });
+
   describe("aggregations of aggregate steps", () => {
     const aggregateDefinition = (aggregation: Record<string, unknown>) => ({
       ...baseDefinition,
@@ -2215,6 +2365,62 @@ describe("validateFlowDefinition", () => {
     });
   });
 
+  describe("addresses of sendEmail steps", () => {
+    const sendEmailDefinition = (inputs: { to: string; replyTo?: string }) => ({
+      ...baseDefinition,
+      inputs: [],
+      steps: [
+        {
+          kind: "action",
+          stepId: "send",
+          actionDefinitionId: "sendEmail",
+          description: "",
+          inputs: Object.fromEntries(
+            Object.entries({
+              subject: "Hello",
+              body: "Hi Ada",
+              ...inputs,
+            }).map(([inputName, value]) => [
+              inputName,
+              { kind: "constant", payload: { kind: "Text", value } },
+            ]),
+          ),
+        },
+      ],
+    });
+
+    it.each([
+      { to: " ada@hash.ai " },
+      { to: "ada@hash.ai", replyTo: "grace@example.com" },
+      /* A Reply-to left blank is one that isn't given. */
+      { to: "ada@hash.ai", replyTo: "  " },
+    ])("accepts $to with a Reply-to of $replyTo", (inputs) => {
+      expect(diagnosticsOf(sendEmailDefinition(inputs))).toEqual([]);
+    });
+
+    it("rejects a typed recipient or Reply-to that isn't one address, on its input", () => {
+      expect(
+        diagnosticsOf(
+          sendEmailDefinition({
+            to: "ada@hash.ai, grace@example.com",
+            replyTo: "ada",
+          }),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          path: ["steps", 0, "inputs", "to"],
+        },
+        {
+          severity: "error",
+          code: "invalidInput",
+          path: ["steps", 0, "inputs", "replyTo"],
+        },
+      ]);
+    });
+  });
+
   describe("counts of takeFirst steps", () => {
     const takeFirstDefinition = (count: number) => ({
       ...baseDefinition,
@@ -2257,6 +2463,82 @@ describe("validateFlowDefinition", () => {
         ]);
       },
     );
+  });
+
+  describe("identifiers of enrichPerson steps", () => {
+    const text = (value: string) => ({
+      kind: "constant",
+      payload: { kind: "Text", value },
+    });
+
+    const fromFlowInput = { kind: "flow-input", inputName: "email" };
+
+    const enrichPersonDefinition = (inputs: Record<string, unknown>) => ({
+      ...baseDefinition,
+      /* Only a flow that connects the email declares it, as validation warns of an unused flow input. */
+      inputs:
+        inputs.email === fromFlowInput
+          ? [
+              {
+                name: "email",
+                payloadKind: "Text",
+                array: false,
+                required: false,
+              },
+            ]
+          : [],
+      steps: [
+        {
+          kind: "action",
+          stepId: "enrich",
+          actionDefinitionId: "enrichPerson",
+          description: "",
+          inputs,
+        },
+      ],
+    });
+
+    it.each([
+      ["an email from the flow's input", { email: fromFlowInput }],
+      [
+        "a LinkedIn URL alone",
+        { linkedInUrl: text("https://www.linkedin.com/in/someone") },
+      ],
+      [
+        "an empty email beside a LinkedIn URL",
+        {
+          email: text(""),
+          linkedInUrl: text("https://www.linkedin.com/in/someone"),
+        },
+      ],
+    ])("accepts %s", (_, inputs) => {
+      expect(diagnosticsOf(enrichPersonDefinition(inputs))).toEqual([]);
+    });
+
+    it.each([
+      ["neither", {}, "email"],
+      [
+        "only empty text",
+        { email: text("  "), linkedInUrl: text("") },
+        "email",
+      ],
+      [
+        "an empty LinkedIn URL alone",
+        { linkedInUrl: text(" ") },
+        "linkedInUrl",
+      ],
+    ])("rejects a step given %s", (_, inputs, inputName) => {
+      expect(
+        validateFlowDefinition(enrichPersonDefinition(inputs)).diagnostics,
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          message: noPersonIdentifierMessage,
+          path: ["steps", 0, "inputs", inputName],
+        },
+      ]);
+    });
   });
 
   describe("queries of queryEntities steps", () => {
