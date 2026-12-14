@@ -338,8 +338,8 @@ where
         location: Location,
         terminator: &Terminator<'heap>,
     ) -> Self::Result {
-        // A block parameter whose type is not serialization safe always stays outside this target
-        // (`SupportedAnalysis::transfer_edge`). A terminator on this target would send its argument
+        // block parameters with serialization-unsafe types always stay off this target
+        // (`SupportedAnalysis::transfer_edge`). placing the terminator here would send the argument
         // across the boundary to be decoded as the parameter's type.
         let is_supported = self.supported.is_supported_terminator(
             self.context,

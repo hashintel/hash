@@ -2676,10 +2676,10 @@ fn serialization_unsafe_edge_propagates() {
 
 /// Serialization-safe argument passed to a serialization-unsafe block param rejects the goto.
 ///
-/// `narrow` (type `String`) is dispatchable in bb0. The block param `wide` of bb1 (type
-/// `Uuid | String`) is not serialization-safe, and a goto in Postgres would hand `narrow` to it
-/// across the backend boundary. The goto gets no cost, while the assignment of `narrow` and the
-/// statements of bb1 that do not read `wide` keep theirs.
+/// `narrow` (`String`) is dispatchable in `bb0`, while `bb1`'s block param `wide`
+/// (`Uuid | String`) is serialization-unsafe. Placing the goto in Postgres would pass `narrow`
+/// across the backend boundary to be decoded as `wide`. The goto gets no cost, while the
+/// assignment to `narrow` and statements in `bb1` that do not read `wide` keep theirs.
 #[test]
 fn serialization_unsafe_param_rejects_terminator() {
     let heap = Heap::new();
