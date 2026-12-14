@@ -1,6 +1,7 @@
 use core::error::Error;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::{StoreContext, Unrequested};
 use hash_graph_authorization::policies::store::{PolicyStore as _, PrincipalStore as _};
 use hash_graph_store::{
     entity::{DeleteEntitiesParams, DeletionScope, EntityStore as _},
@@ -81,7 +82,7 @@ impl ResetDbStage {
 
         {
             let mut conn = pool
-                .acquire(None)
+                .acquire(None, Unrequested)
                 .await
                 .change_context(ResetDbError::Acquire)?;
             let store = conn.store();
@@ -96,19 +97,24 @@ impl ResetDbStage {
             );
 
             if self.entities {
-                store
-                    .delete_entities(
-                        actor_id,
-                        DeleteEntitiesParams {
-                            filter: Filter::All(Vec::new()),
-                            temporal_axes: QueryTemporalAxesUnresolved::all(),
-                            include_drafts: true,
-                            scope: DeletionScope::Erase,
-                            decision_time: None,
-                        },
-                    )
-                    .await
-                    .change_context(ResetDbError::DeleteEntities)?;
+                pool.acquire(
+                    None,
+                    StoreContext {
+                        actor: actor_id,
+                        origin: Unrequested,
+                    },
+                )
+                .await
+                .change_context(ResetDbError::DeleteEntities)?
+                .delete_entities(DeleteEntitiesParams {
+                    filter: Filter::All(Vec::new()),
+                    temporal_axes: QueryTemporalAxesUnresolved::all(),
+                    include_drafts: true,
+                    scope: DeletionScope::Erase,
+                    decision_time: None,
+                })
+                .await
+                .change_context(ResetDbError::DeleteEntities)?;
                 reset_db_result.deleted_entities = true;
             }
             if self.entity_types {

@@ -4,7 +4,6 @@ use alloc::{borrow::Cow, collections::BTreeSet};
 use core::{error::Error, fmt};
 
 use aide::transform::TransformOperation;
-use axum::extract::State;
 use error_stack::{Report, ResultExt as _};
 use hash_codec::serde::non_null;
 use hash_graph_store::{
@@ -46,8 +45,8 @@ use crate::rest::{
     credentials::Actor,
     extract::Json,
     public::Credentials,
-    request::Client,
     routing::{self, Route},
+    stores::RequestStores,
 };
 
 /// The entities to create.
@@ -413,9 +412,8 @@ impl Expose<CreateEntitiesProblem> for Report<CreateEntitiesError> {
 }
 
 async fn create_entities<S>(
-    State(state): State<ApiState<S>>,
+    stores: RequestStores<S>,
     actor: Actor<Credentials>,
-    Client(client): Client,
     Json(CreateEntitiesRequest {
         entities: NewEntities(entities),
     }): Json<CreateEntitiesRequest>,
@@ -424,17 +422,18 @@ where
     S: StorePool + Send + Sync + 'static,
 {
     let actor_id = ActorId::from(actor);
-    let user_agent = client.user_agent;
     let params = entities
         .into_iter()
-        .map(|entity| entity.into_params(actor_id.actor_type(), user_agent.clone()))
+        .map(|entity| {
+            entity.into_params(actor_id.actor_type(), stores.request().user_agent.clone())
+        })
         .collect::<Vec<_>>();
 
-    let mut store = state
-        .acquire()
+    let mut store = stores
+        .acquire(actor_id)
         .await
         .change_context(CreateEntitiesError::Unavailable)?;
-    let created = store.create_entities(actor_id, params).await?;
+    let created = store.create_entities(params).await?;
 
     let entities = created
         .into_iter()

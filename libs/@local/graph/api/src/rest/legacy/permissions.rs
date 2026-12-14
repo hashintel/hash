@@ -1,26 +1,26 @@
 //! Web routes for CRUD operations on permissions.
 
-use alloc::sync::Arc;
-
 use axum::{
-    Extension, Router,
+    Router,
     extract::Path,
     routing::{delete, get, post},
 };
 use hash_graph_authorization::policies::{
     Policy, PolicyId, ResolvedPolicy,
     store::{
-        PolicyCreationParams, PolicyFilter, PolicyStore, PolicyUpdateOperation,
+        PolicyCreationParams, PolicyFilter, PolicyStore as _, PolicyUpdateOperation,
         ResolvePoliciesParams,
     },
 };
 use hash_graph_store::pool::StorePool;
-use hash_temporal_client::TemporalClient;
 use http::StatusCode;
 use utoipa::OpenApi;
 
 use super::status::BoxedResponse;
-use crate::rest::legacy::{AuthenticatedActorId, json::Json, status::report_to_response};
+use crate::rest::{
+    legacy::{AuthenticatedActorId, json::Json, status::report_to_response},
+    stores::{RequestStores, StoreAccess},
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -43,10 +43,9 @@ pub(crate) struct PermissionResource;
 
 impl PermissionResource {
     /// Create routes for interacting with actors.
-    pub(crate) fn routes<S>() -> Router
+    pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
     where
         S: StorePool + Send + Sync + 'static,
-        for<'p> S::Store<'p>: PolicyStore,
     {
         // TODO: The URL format here is preliminary and will have to change.
         Router::new().nest(
@@ -87,19 +86,17 @@ impl PermissionResource {
 )]
 async fn create_policy<S>(
     AuthenticatedActorId(authenticated_actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(policy): Json<PolicyCreationParams>,
 ) -> Result<Json<PolicyId>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
-        .create_policy(authenticated_actor_id, policy)
+        .create_policy(policy)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -122,18 +119,16 @@ where
 async fn get_policy_by_id<S>(
     AuthenticatedActorId(authenticated_actor_id): AuthenticatedActorId,
     Path(policy_id): Path<PolicyId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
 ) -> Result<Json<Option<Policy>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
-        .get_policy_by_id(authenticated_actor_id, policy_id)
+        .get_policy_by_id(policy_id)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -155,19 +150,17 @@ where
 )]
 async fn query_policies<S>(
     AuthenticatedActorId(authenticated_actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(filter): Json<PolicyFilter>,
 ) -> Result<Json<Vec<Policy>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
-        .query_policies(authenticated_actor_id, &filter)
+        .query_policies(&filter)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -189,16 +182,14 @@ where
 )]
 async fn resolve_policies_for_actor<S>(
     AuthenticatedActorId(authenticated_actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(params): Json<ResolvePoliciesParams<'static>>,
 ) -> Result<Json<Vec<ResolvedPolicy>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .resolve_policies_for_actor(authenticated_actor_id.into(), params)
@@ -225,19 +216,17 @@ where
 async fn update_policy_by_id<S>(
     AuthenticatedActorId(authenticated_actor_id): AuthenticatedActorId,
     Path(policy_id): Path<PolicyId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(operations): Json<Vec<PolicyUpdateOperation>>,
 ) -> Result<Json<Policy>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
-        .update_policy_by_id(authenticated_actor_id, policy_id, &operations)
+        .update_policy_by_id(policy_id, &operations)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -260,18 +249,16 @@ where
 async fn archive_policy_by_id<S>(
     AuthenticatedActorId(authenticated_actor_id): AuthenticatedActorId,
     Path(policy_id): Path<PolicyId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
 ) -> Result<StatusCode, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
-        .archive_policy_by_id(authenticated_actor_id, policy_id)
+        .archive_policy_by_id(policy_id)
         .await
         .map_err(report_to_response)
         .map(|()| StatusCode::NO_CONTENT)
@@ -294,18 +281,16 @@ where
 async fn delete_policy_by_id<S>(
     AuthenticatedActorId(authenticated_actor_id): AuthenticatedActorId,
     Path(policy_id): Path<PolicyId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
 ) -> Result<StatusCode, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
-        .delete_policy_by_id(authenticated_actor_id, policy_id)
+        .delete_policy_by_id(policy_id)
         .await
         .map_err(report_to_response)
         .map(|()| StatusCode::NO_CONTENT)
@@ -321,16 +306,12 @@ where
         (status = 500, description = "Store error occurred"),
     )
 )]
-async fn seed_system_policies<S>(
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
-) -> Result<StatusCode, BoxedResponse>
+async fn seed_system_policies<S>(stores: RequestStores<S>) -> Result<StatusCode, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PolicyStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(())
         .await
         .map_err(report_to_response)?
         .seed_system_policies()

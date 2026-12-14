@@ -18,7 +18,7 @@ use hash_codec::bytes::JsonLinesEncoder;
 use hash_crypto::Secret;
 use hash_graph_api::{
     rest::{
-        self, CompilerState, CorsConfig, PublicApiConfig,
+        self, CallerContext, CompilerState, CorsConfig, PublicApiConfig,
         authentication::{
             KratosSessionConfig, SessionCacheConfig,
             api_token::{self, ApiTokenEncryptionKey, ApiTokenIssuer},
@@ -28,15 +28,13 @@ use hash_graph_api::{
     },
     rpc::Dependencies,
 };
-use hash_graph_authorization::policies::store::{PolicyStore, PrincipalStore};
 use hash_graph_embeddings::{OpenAiEmbeddingClient, OpenAiEmbeddingClientConfig};
 use hash_graph_postgres_store::store::{
     DatabaseConnectionInfo, DatabasePoolConfig, PostgresStorePool, PostgresStoreSettings,
     SemanticSearchSettings,
 };
 use hash_graph_store::{
-    api_token::{ApiTokenEncryptionKeyId, ApiTokenStore},
-    filter::protection::PropertyProtectionFilterConfig,
+    api_token::ApiTokenEncryptionKeyId, filter::protection::PropertyProtectionFilterConfig,
     pool::StorePool,
 };
 use hash_graph_type_fetcher::FetchingPool;
@@ -613,7 +611,6 @@ fn start_rpc_server<S>(
 ) -> Result<(), Report<GraphError>>
 where
     S: StorePool + Send + Sync + 'static,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
     let server = Server::new(harpc_server::ServerConfig::default()).change_context(GraphError)?;
     let cancellation_token = server.cancellation_token();
@@ -699,8 +696,8 @@ async fn start_server<S>(
 ) -> Result<(), Report<GraphError>>
 where
     S: StorePool + Send + Sync + 'static,
-    for<'pool> S::Store<'pool>:
-        RestApiStore + PrincipalStore + PolicyStore + ApiTokenStore + AsRef<PostgresClient>,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: AsRef<PostgresClient>,
 {
     let store = Arc::new(pool);
     let temporal_client = create_temporal_client(&config.temporal)
@@ -790,7 +787,7 @@ pub async fn server(mut args: ServerArgs, telemetry: &Telemetry) -> Result<(), R
 
     // Just test the connection; we don't need to use the store
     _ = pool
-        .acquire(None)
+        .acquire(None, ())
         .await
         .change_context(GraphError)
         .attach("Connection to database failed")?;

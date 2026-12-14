@@ -2,6 +2,7 @@ use core::error::Error;
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::{StoreContext, Unrequested};
 use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
 use hash_graph_test_data::seeding::{
     context::StageId,
@@ -241,8 +242,8 @@ impl PersistEntitiesStage {
             .await
             .change_context(EntityError::Persist)?;
 
-        let mut store = pool
-            .acquire(None)
+        let store = pool
+            .acquire(None, Unrequested)
             .await
             .change_context(EntityError::Persist)?;
 
@@ -252,8 +253,17 @@ impl PersistEntitiesStage {
             let actor_id = *web_actor_by_web
                 .get(&web_id)
                 .ok_or_else(|| Report::new(EntityError::MissingOwner { web_id }))?;
-            let created_entities = store
-                .create_entities(actor_id, entities)
+            let created_entities = pool
+                .acquire(
+                    None,
+                    StoreContext {
+                        actor: actor_id,
+                        origin: Unrequested,
+                    },
+                )
+                .await
+                .change_context(EntityError::Persist)?
+                .create_entities(entities)
                 .await
                 .change_context(EntityError::Persist)?;
             total_created += created_entities.len();

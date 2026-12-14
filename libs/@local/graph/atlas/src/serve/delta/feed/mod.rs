@@ -449,7 +449,7 @@ impl DeltaFeedTask {
         self.scratch.events.clear();
         let pool = Arc::clone(&self.pool);
         let store = pool
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(DeltaFeedError::Connect)?;
 
@@ -512,7 +512,7 @@ impl DeltaFeedTask {
 
         let pool = Arc::clone(&self.pool);
         let store = pool
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(DeltaFeedError::Connect)?;
         let classifications = postgres::classify_entities(&store, self.scratch.entities.drain(..))
@@ -545,7 +545,7 @@ impl DeltaFeedTask {
 
         let store = self
             .pool
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(DeltaFeedError::Connect)?;
         let displays = postgres::read_edition_displays(&store, self.scratch.editions.drain(..))

@@ -82,25 +82,37 @@ impl PostgresStorePool {
 
 impl StorePool for PostgresStorePool {
     type Error = ConnectionError;
-    type Store<'pool> = PostgresStore<PooledConnection>;
+    type Store<'pool, A>
+        = PostgresStore<PooledConnection, NoTransaction, A>
+    where
+        A: Send + Sync + 'static;
 
-    async fn acquire(
+    async fn acquire<A>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-    ) -> Result<Self::Store<'_>, Report<Self::Error>> {
-        self.acquire_owned(temporal_client).await
+        context: A,
+    ) -> Result<Self::Store<'_, A>, Report<Self::Error>>
+    where
+        A: Send + Sync + 'static,
+    {
+        self.acquire_owned(temporal_client, context).await
     }
 
-    async fn acquire_owned(
+    async fn acquire_owned<A>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-    ) -> Result<Self::Store<'static>, Report<Self::Error>> {
+        context: A,
+    ) -> Result<Self::Store<'static, A>, Report<Self::Error>>
+    where
+        A: Send + Sync + 'static,
+    {
         let connection = self.pool.get().await.map_err(ConnectionError::from_pool)?;
 
         Ok(PostgresStore::new(
             PooledConnection(connection),
             temporal_client,
             Arc::clone(&self.settings),
+            Arc::new(context),
         ))
     }
 }
@@ -252,7 +264,19 @@ impl AsClient for Transaction<'_> {
     }
 }
 
-impl<C, S> AsClient for PostgresStore<C, S>
+impl<C: AsClient> AsClient for &mut C {
+    type Client = C::Client;
+
+    fn as_client(&self) -> &Self::Client {
+        (**self).as_client()
+    }
+
+    fn as_mut_client(&mut self) -> &mut Self::Client {
+        (**self).as_mut_client()
+    }
+}
+
+impl<C, S, A: Send + Sync> AsClient for PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,

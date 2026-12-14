@@ -1,5 +1,6 @@
 use clap::Parser;
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::Unrequested;
 use hash_graph_authorization::policies::store::PolicyStore as _;
 use hash_graph_postgres_store::store::{
     DatabaseConnectionInfo, DatabasePoolConfig, PostgresStorePool, PostgresStoreSettings,
@@ -32,7 +33,7 @@ pub async fn migrate(args: MigrateArgs) -> Result<(), Report<GraphError>> {
     })?;
 
     let mut store = pool
-        .acquire(None)
+        .acquire(None, Unrequested)
         .await
         .change_context(GraphError)
         .map_err(|report| {

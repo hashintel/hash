@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use error_stack::{Report, ResultExt as _, TryReportIteratorExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _};
 use hash_graph_authorization::policies::{
     Authorized, MergePolicies, PolicyComponents, PolicyComponentsBuilder, PolicySet, Request,
     RequestContext, ResourceId, action::ActionName,
@@ -82,7 +83,7 @@ use crate::store::{
     validation::StoreProvider,
 };
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -164,13 +165,15 @@ where
     }
 
     #[expect(clippy::too_many_lines)]
-    #[tracing::instrument(level = "info", skip(self, entity_types))]
+    #[tracing::instrument(level = "info", skip(self, entity_types), fields(actor_id = ?self.context().actor()))]
     pub(crate) async fn get_entity_type_resolve_definitions(
         &self,
-        actor_id: Option<ActorId>,
         entity_types: &[EntityTypeUuid],
         include_data_type_children: bool,
-    ) -> Result<EntityTypeResolveDefinitions, Report<QueryError>> {
+    ) -> Result<EntityTypeResolveDefinitions, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
         let mut definitions = EntityTypeResolveDefinitions::default();
         let rows = self
             .as_client()
@@ -235,23 +238,20 @@ where
         }
 
         let property_types = self
-            .query_property_type_subgraph(
-                actor_id,
-                QueryPropertyTypeSubgraphParams::ResolveDepths {
-                    graph_resolve_depths: GraphResolveDepths {
-                        constrains_properties_on: u8::MAX,
-                        ..GraphResolveDepths::default()
-                    },
-                    traversal_paths: Vec::new(),
-                    request: QueryPropertyTypesParams {
-                        filter: Filter::for_property_type_uuids(&property_type_uuids),
-                        temporal_axes: QueryTemporalAxesUnresolved::all(),
-                        after: None,
-                        limit: None,
-                        include_count: false,
-                    },
+            .query_property_type_subgraph(QueryPropertyTypeSubgraphParams::ResolveDepths {
+                graph_resolve_depths: GraphResolveDepths {
+                    constrains_properties_on: u8::MAX,
+                    ..GraphResolveDepths::default()
                 },
-            )
+                traversal_paths: Vec::new(),
+                request: QueryPropertyTypesParams {
+                    filter: Filter::for_property_type_uuids(&property_type_uuids),
+                    temporal_axes: QueryTemporalAxesUnresolved::all(),
+                    after: None,
+                    limit: None,
+                    include_count: false,
+                },
+            })
             .await?
             .subgraph
             .vertices
@@ -1050,21 +1050,22 @@ fn missing_entity_types_error(entity_type_ids: &BTreeSet<VersionedUrl>) -> Repor
         ))
 }
 
-impl<C, S> EntityTypeStore for PostgresStore<C, S>
+impl<C, S, A: Send + Sync> EntityTypeStore for PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
 {
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn create_entity_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<EntityTypeMetadata>, Report<InsertionError>>
     where
+        A: CallerAttribution,
         P: IntoIterator<Item = CreateEntityTypeParams, IntoIter: Send> + Send,
     {
+        let actor_id = self.context().actor();
         let transaction = self
             .begin_transaction()
             .await
@@ -1125,28 +1126,25 @@ where
 
         let required_reference_ids = entity_type_reference_ids.into_iter().collect::<Vec<_>>();
         let referenced_entity_types = transaction
-            .query_entity_types(
-                Some(actor_id),
-                QueryEntityTypesParams {
-                    request: CommonQueryEntityTypesParams {
-                        filter: Filter::In(
-                            FilterExpression::Path {
-                                path: EntityTypeQueryPath::OntologyId,
-                            },
-                            FilterExpressionList::ParameterList {
-                                parameters: ParameterList::EntityTypeIds(&required_reference_ids),
-                            },
-                        ),
-                        temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                        after: None,
-                        limit: None,
-                        include_count: false,
-                        include_web_ids: false,
-                        include_edition_created_by_ids: false,
-                    },
-                    include_entity_types: None,
+            .query_entity_types(QueryEntityTypesParams {
+                request: CommonQueryEntityTypesParams {
+                    filter: Filter::In(
+                        FilterExpression::Path {
+                            path: EntityTypeQueryPath::OntologyId,
+                        },
+                        FilterExpressionList::ParameterList {
+                            parameters: ParameterList::EntityTypeIds(&required_reference_ids),
+                        },
+                    ),
+                    temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                    after: None,
+                    limit: None,
+                    include_count: false,
+                    include_web_ids: false,
+                    include_edition_created_by_ids: false,
                 },
-            )
+                include_entity_types: None,
+            })
             .await
             .change_context(InsertionError)
             .attach("Could not read parent entity types")?
@@ -1315,9 +1313,12 @@ where
 
     async fn count_entity_types(
         &self,
-        actor_id: Option<ActorId>,
         mut params: CountEntityTypesParams<'_>,
-    ) -> Result<usize, Report<QueryError>> {
+    ) -> Result<usize, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
+        let actor_id = self.context().actor().into();
         let policy_components = PolicyComponents::builder(self, actor_id)
             .with_action(ActionName::ViewEntityType, MergePolicies::Yes)
             .await
@@ -1363,9 +1364,12 @@ where
 
     async fn query_entity_types(
         &self,
-        actor_id: Option<ActorId>,
         mut params: QueryEntityTypesParams<'_>,
-    ) -> Result<QueryEntityTypesResponse, Report<QueryError>> {
+    ) -> Result<QueryEntityTypesResponse, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
+        let actor_id = self.context().actor().into();
         let policy_components = PolicyComponents::builder(self, actor_id)
             .with_action(ActionName::ViewEntityType, MergePolicies::Yes)
             .await
@@ -1400,15 +1404,13 @@ where
                 IncludeEntityTypeOption::Closed => {}
                 IncludeEntityTypeOption::Resolved => {
                     response.definitions = Some(
-                        self.get_entity_type_resolve_definitions(actor_id, &ids, false)
+                        self.get_entity_type_resolve_definitions(&ids, false)
                             .await?,
                     );
                 }
                 IncludeEntityTypeOption::ResolvedWithDataTypeChildren => {
-                    response.definitions = Some(
-                        self.get_entity_type_resolve_definitions(actor_id, &ids, true)
-                            .await?,
-                    );
+                    response.definitions =
+                        Some(self.get_entity_type_resolve_definitions(&ids, true).await?);
                 }
             }
         }
@@ -1416,13 +1418,16 @@ where
         Ok(response)
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn search_entity_types(
         &self,
-        actor_id: ActorId,
         params: SearchEntityTypesParams,
-    ) -> Result<SearchEntityTypesResponse, Report<QueryError>> {
+    ) -> Result<SearchEntityTypesResponse, Report<QueryError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let actor_id = self.context().actor();
         let SearchEntityTypesParams {
             embedding,
             maximum_semantic_distance,
@@ -1516,22 +1521,19 @@ where
         }
 
         let response = self
-            .query_entity_types(
-                Some(actor_id),
-                QueryEntityTypesParams {
-                    request: CommonQueryEntityTypesParams {
-                        filter: Filter::for_entity_type_uuids(&ranked),
-                        temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                        after: None,
-                        // The filter already names exactly the types to hydrate.
-                        limit: Some(ranked.len()),
-                        include_count: false,
-                        include_web_ids: false,
-                        include_edition_created_by_ids: false,
-                    },
-                    include_entity_types: None,
+            .query_entity_types(QueryEntityTypesParams {
+                request: CommonQueryEntityTypesParams {
+                    filter: Filter::for_entity_type_uuids(&ranked),
+                    temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                    after: None,
+                    // The filter already names exactly the types to hydrate.
+                    limit: Some(ranked.len()),
+                    include_count: false,
+                    include_web_ids: false,
+                    include_edition_created_by_ids: false,
                 },
-            )
+                include_entity_types: None,
+            })
             .await?;
 
         // Hydration does not preserve the ranking, so restore it from the candidate order. The
@@ -1558,16 +1560,17 @@ where
 
     #[tracing::instrument(
         level = "info",
-        skip(self, actor_id, entity_type_ids, temporal_axes, include_resolved)
+        skip(self, entity_type_ids, temporal_axes, include_resolved),
+        fields(actor_id = ?self.context().actor())
     )]
     async fn get_closed_multi_entity_types<I, J>(
         &self,
-        actor_id: Option<ActorId>,
         entity_type_ids: I,
         temporal_axes: QueryTemporalAxesUnresolved,
         include_resolved: Option<IncludeResolvedEntityTypeOption>,
     ) -> Result<GetClosedMultiEntityTypesResponse, Report<QueryError>>
     where
+        A: ActorAttribution,
         I: IntoIterator<Item = J>,
         J: IntoIterator<Item = VersionedUrl>,
     {
@@ -1658,22 +1661,14 @@ where
             match include_entity_types {
                 IncludeResolvedEntityTypeOption::Resolved => {
                     response.definitions = Some(
-                        self.get_entity_type_resolve_definitions(
-                            actor_id,
-                            &entity_type_uuids,
-                            false,
-                        )
-                        .await?,
+                        self.get_entity_type_resolve_definitions(&entity_type_uuids, false)
+                            .await?,
                     );
                 }
                 IncludeResolvedEntityTypeOption::ResolvedWithDataTypeChildren => {
                     response.definitions = Some(
-                        self.get_entity_type_resolve_definitions(
-                            actor_id,
-                            &entity_type_uuids,
-                            true,
-                        )
-                        .await?,
+                        self.get_entity_type_resolve_definitions(&entity_type_uuids, true)
+                            .await?,
                     );
                 }
             }
@@ -1682,13 +1677,16 @@ where
         Ok(response)
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn query_entity_type_subgraph(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryEntityTypeSubgraphParams<'_>,
-    ) -> Result<QueryEntityTypeSubgraphResponse, Report<QueryError>> {
+    ) -> Result<QueryEntityTypeSubgraphResponse, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
+        let actor_id = self.context().actor().into();
         let actions = params.view_actions();
 
         let policy_components = PolicyComponents::builder(self, actor_id)
@@ -1816,16 +1814,17 @@ where
         })
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn update_entity_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<EntityTypeMetadata>, Report<UpdateError>>
     where
+        A: CallerAttribution,
         P: IntoIterator<Item = UpdateEntityTypesParams, IntoIter: Send> + Send,
     {
+        let actor_id = self.context().actor();
         let transaction = self.begin_transaction().await.change_context(UpdateError)?;
 
         let mut updated_entity_type_metadata = Vec::new();
@@ -1890,28 +1889,25 @@ where
         policy_components_builder.add_entity_type_ids(&old_entity_type_ids);
         let required_reference_ids = entity_type_reference_ids.into_iter().collect::<Vec<_>>();
         let referenced_entity_types = transaction
-            .query_entity_types(
-                Some(actor_id),
-                QueryEntityTypesParams {
-                    request: CommonQueryEntityTypesParams {
-                        filter: Filter::In(
-                            FilterExpression::Path {
-                                path: EntityTypeQueryPath::OntologyId,
-                            },
-                            FilterExpressionList::ParameterList {
-                                parameters: ParameterList::EntityTypeIds(&required_reference_ids),
-                            },
-                        ),
-                        temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                        after: None,
-                        limit: None,
-                        include_count: false,
-                        include_web_ids: false,
-                        include_edition_created_by_ids: false,
-                    },
-                    include_entity_types: None,
+            .query_entity_types(QueryEntityTypesParams {
+                request: CommonQueryEntityTypesParams {
+                    filter: Filter::In(
+                        FilterExpression::Path {
+                            path: EntityTypeQueryPath::OntologyId,
+                        },
+                        FilterExpressionList::ParameterList {
+                            parameters: ParameterList::EntityTypeIds(&required_reference_ids),
+                        },
+                    ),
+                    temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                    after: None,
+                    limit: None,
+                    include_count: false,
+                    include_web_ids: false,
+                    include_edition_created_by_ids: false,
                 },
-            )
+                include_entity_types: None,
+            })
             .await
             .change_context(UpdateError)
             .attach("Could not read parent entity types")?
@@ -2075,12 +2071,15 @@ where
         Ok(updated_entity_type_metadata)
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn archive_entity_type(
         &mut self,
-        actor_id: ActorId,
         params: ArchiveEntityTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let policy_components = PolicyComponents::builder(self, Some(actor_id))
             .with_entity_type_id(&params.entity_type_id)
             .with_actions([ActionName::ArchiveEntityType], MergePolicies::No)
@@ -2118,12 +2117,15 @@ where
             .await
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn unarchive_entity_type(
         &mut self,
-        actor_id: ActorId,
         params: UnarchiveEntityTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let policy_components = PolicyComponents::builder(self, Some(actor_id))
             .with_entity_type_id(&params.entity_type_id)
             .with_actions([ActionName::ArchiveEntityType], MergePolicies::No)
@@ -2171,9 +2173,11 @@ where
     #[tracing::instrument(level = "info", skip(self, params))]
     async fn update_entity_type_embeddings(
         &mut self,
-        _: ActorId,
         params: UpdateEntityTypeEmbeddingParams<'_>,
-    ) -> Result<(), Report<UpdateError>> {
+    ) -> Result<(), Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
         let ontology_id = OntologyTypeUuid::from(DataTypeUuid::from_url(&params.entity_type_id));
 
         // TODO: Add permission to allow updating embeddings
@@ -2338,7 +2342,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self, params))]
+    #[tracing::instrument(skip(self, params), fields(authenticated_actor = ?self.context().actor()))]
     #[expect(
         clippy::too_many_lines,
         reason = "We currently need to special-case the `Instantiate` permission until it's going \
@@ -2346,9 +2350,12 @@ where
     )]
     async fn has_permission_for_entity_types(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForEntityTypesParams<'_>,
-    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>> {
+    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let authenticated_actor = self.context().actor();
         if params.action == ActionName::Instantiate {
             // For `Instantiate`, we need to check the base entity type and all its parents
             // to see if the user can instantiate it.

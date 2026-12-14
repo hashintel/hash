@@ -14,6 +14,7 @@ extern crate alloc;
 
 mod action;
 mod actor;
+mod attribution;
 mod context;
 mod event;
 mod request;
@@ -25,6 +26,10 @@ mod tests;
 pub use self::{
     action::{ApiTokenVerb, AuditAction, AuditActionName, UserVerb, Verb},
     actor::AuditActor,
+    attribution::{
+        ActorAttribution, CallerAttribution, Contextual, Origin, OriginAttribution, StoreContext,
+        Unrequested,
+    },
     context::{AuditContext, TraceId},
     event::{AuditEvent, AuditEventId, Outcome},
     request::{ClientRequest, RequestId},

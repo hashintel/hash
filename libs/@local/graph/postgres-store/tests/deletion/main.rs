@@ -14,6 +14,7 @@ mod validation;
 use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::Unrequested;
 use hash_graph_authorization::policies::store::{PolicyStore as _, PrincipalStore as _};
 use hash_graph_postgres_store::store::{AsClient as _, InTransaction, PostgresStore};
 use hash_graph_store::{
@@ -58,7 +59,7 @@ use type_system::{
 pub use crate::common::DatabaseTestWrapper;
 
 pub struct DatabaseApi<'pool> {
-    pub store: PostgresStore<Transaction<'pool>, InTransaction>,
+    pub store: PostgresStore<Transaction<'pool>, InTransaction, Unrequested>,
     pub account_id: ActorId,
 }
 
@@ -90,14 +91,12 @@ impl DatabaseTestWrapper {
             .await
             .change_context(InsertionError)?;
         let user_id = store
-            .create_user_actor(
-                system_account_id.into(),
-                CreateUserActorParams {
-                    user_id: None,
-                    shortname: Some("test-user".to_owned()),
-                    registration_complete: true,
-                },
-            )
+            .acting_as(ActorId::from(system_account_id))
+            .create_user_actor(CreateUserActorParams {
+                user_id: None,
+                shortname: Some("test-user".to_owned()),
+                registration_complete: true,
+            })
             .await
             .change_context(InsertionError)?
             .user_id;
@@ -109,52 +108,45 @@ impl DatabaseTestWrapper {
         };
 
         store
-            .create_data_types(
-                user_id.into(),
-                data_types.into_iter().map(|json| CreateDataTypeParams {
-                    schema: serde_json::from_str::<DataType>(json)
-                        .expect("could not parse data type"),
+            .acting_as(ActorId::from(user_id))
+            .create_data_types(data_types.into_iter().map(|json| CreateDataTypeParams {
+                schema: serde_json::from_str::<DataType>(json).expect("could not parse data type"),
+                ownership: OntologyOwnership::Local {
+                    web_id: user_id.into(),
+                },
+                conflict_behavior: ConflictBehavior::Skip,
+                provenance: ontology_provenance.clone(),
+                conversions: HashMap::new(),
+            }))
+            .await?;
+
+        store
+            .acting_as(ActorId::from(user_id))
+            .create_property_types(property_types.into_iter().map(|json| {
+                CreatePropertyTypeParams {
+                    schema: serde_json::from_str::<PropertyType>(json)
+                        .expect("could not parse property type"),
                     ownership: OntologyOwnership::Local {
                         web_id: user_id.into(),
                     },
                     conflict_behavior: ConflictBehavior::Skip,
                     provenance: ontology_provenance.clone(),
-                    conversions: HashMap::new(),
-                }),
-            )
+                }
+            }))
             .await?;
 
         store
-            .create_property_types(
-                user_id.into(),
-                property_types
-                    .into_iter()
-                    .map(|json| CreatePropertyTypeParams {
-                        schema: serde_json::from_str::<PropertyType>(json)
-                            .expect("could not parse property type"),
-                        ownership: OntologyOwnership::Local {
-                            web_id: user_id.into(),
-                        },
-                        conflict_behavior: ConflictBehavior::Skip,
-                        provenance: ontology_provenance.clone(),
-                    }),
-            )
-            .await?;
-
-        store
-            .create_entity_types(
-                user_id.into(),
-                entity_types.into_iter().map(|json| CreateEntityTypeParams {
-                    schema: serde_json::from_str::<EntityType>(json)
-                        .expect("could not parse entity type"),
-                    ownership: OntologyOwnership::Local {
-                        web_id: user_id.into(),
-                    },
-                    conflict_behavior: ConflictBehavior::Skip,
-                    provenance: ontology_provenance.clone(),
-                    fetched_from_origin: false,
-                }),
-            )
+            .acting_as(ActorId::from(user_id))
+            .create_entity_types(entity_types.into_iter().map(|json| CreateEntityTypeParams {
+                schema:
+                    serde_json::from_str::<EntityType>(json).expect("could not parse entity type"),
+                ownership: OntologyOwnership::Local {
+                    web_id: user_id.into(),
+                },
+                conflict_behavior: ConflictBehavior::Skip,
+                provenance: ontology_provenance.clone(),
+                fetched_from_origin: false,
+            }))
             .await?;
 
         Ok(DatabaseApi {
@@ -326,25 +318,23 @@ pub(crate) async fn seed(database: &mut DatabaseTestWrapper) -> DatabaseApi<'_> 
 }
 
 pub(crate) async fn count_entities(
-    api: &DatabaseApi<'_>,
+    api: &mut DatabaseApi<'_>,
     entity_id: EntityId,
     include_drafts: bool,
 ) -> usize {
     api.store
-        .summarize_entities(
-            api.account_id,
-            SummarizeEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                include_drafts,
-                include_count: true,
-                include_web_ids: false,
-                include_created_by_ids: false,
-                include_edition_created_by_ids: false,
-                include_type_ids: false,
-                include_type_titles: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .summarize_entities(SummarizeEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            include_drafts,
+            include_count: true,
+            include_web_ids: false,
+            include_created_by_ids: false,
+            include_edition_created_by_ids: false,
+            include_type_ids: false,
+            include_type_titles: false,
+        })
         .await
         .expect("could not count entities")
         .count
@@ -357,23 +347,21 @@ pub(crate) async fn create_person(
     draft: bool,
 ) -> Entity {
     api.store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(properties, None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: WebId::new(api.account_id),
+            entity_uuid: None,
+            decision_time: None,
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(properties, None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create entity")
 }
@@ -384,34 +372,32 @@ pub(crate) async fn create_link(
     target: EntityId,
 ) -> Entity {
     api.store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: HashSet::from([friend_of_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(PropertyObject::empty(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: Some(Link::Directed {
-                    source: LinkEndpoint {
-                        entity_id: source,
-                        confidence: None,
-                        provenance: PropertyProvenance::default(),
-                    },
-                    target: LinkEndpoint {
-                        entity_id: target,
-                        confidence: None,
-                        provenance: PropertyProvenance::default(),
-                    },
-                }),
-                draft: false,
-                policies: Vec::new(),
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: WebId::new(api.account_id),
+            entity_uuid: None,
+            decision_time: None,
+            entity_type_ids: HashSet::from([friend_of_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(PropertyObject::empty(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: Some(Link::Directed {
+                source: LinkEndpoint {
+                    entity_id: source,
+                    confidence: None,
+                    provenance: PropertyProvenance::default(),
+                },
+                target: LinkEndpoint {
+                    entity_id: target,
+                    confidence: None,
+                    provenance: PropertyProvenance::default(),
+                },
+            }),
+            draft: false,
+            policies: Vec::new(),
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create link entity")
 }
@@ -424,14 +410,12 @@ pub(crate) async fn create_second_user(api: &mut DatabaseApi<'_>) -> UserId {
         .expect("could not get system machine");
     let response = api
         .store
-        .create_user_actor(
-            system_account_id.into(),
-            CreateUserActorParams {
-                user_id: None,
-                shortname: Some("test-user-2".to_owned()),
-                registration_complete: true,
-            },
-        )
+        .acting_as(ActorId::from(system_account_id))
+        .create_user_actor(CreateUserActorParams {
+            user_id: None,
+            shortname: Some("test-user-2".to_owned()),
+            registration_complete: true,
+        })
         .await
         .expect("could not create second user");
     response.user_id

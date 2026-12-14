@@ -40,6 +40,7 @@ use crate::rest::{
     extract::{Json, NextPage, Page, Query},
     public::Credentials,
     routing::{self, Route},
+    stores::RequestStores,
 };
 
 /// Selects the entities to return.
@@ -226,6 +227,7 @@ fn query_params(
 
 async fn query_entities<S>(
     State(state): State<ApiState<S>>,
+    stores: RequestStores<S>,
     actor: Actor<Credentials>,
     Query(QueryEntitiesParameters { cursor, limit }): Query<QueryEntitiesParameters>,
     Json(QueryEntitiesRequest { filter }): Json<QueryEntitiesRequest>,
@@ -242,15 +244,12 @@ where
         NonZero::<usize>::from(state.public_api_config.query_entity_limit),
     );
 
-    let mut store = state
-        .acquire()
+    let mut store = stores
+        .acquire(ActorId::from(actor))
         .await
         .change_context(QueryEntitiesError::Unavailable)?;
     let entities = store
-        .query_entities(
-            Some(ActorId::from(actor)),
-            query_params(filter.as_ref(), cursor, page_size),
-        )
+        .query_entities(query_params(filter.as_ref(), cursor, page_size))
         .await
         .change_context(QueryEntitiesError::Store)?
         .entities;

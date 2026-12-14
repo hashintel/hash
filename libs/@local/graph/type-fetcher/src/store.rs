@@ -3,6 +3,7 @@ use core::mem;
 use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 use hash_graph_authorization::policies::{
     ContextBuilder, Policy, PolicyId, ResolvedPolicy,
     resource::{DataTypeResource, EntityResource, EntityTypeResource, PropertyTypeResource},
@@ -102,13 +103,14 @@ use crate::fetcher::{FetchedOntologyType, FetcherClient};
 const MAX_FETCH_RECURSION_DEPTH: usize = 10;
 const MAX_FETCH_URLS_PER_OPERATION: usize = 100;
 
-pub trait TypeFetcher {
+pub trait TypeFetcher: Contextual {
     /// Fetches the provided type reference and inserts it to the Graph.
     fn insert_external_ontology_type(
         &mut self,
-        actor_id: ActorId,
         reference: OntologyTypeReference<'_>,
-    ) -> impl Future<Output = Result<OntologyTypeMetadata, Report<InsertionError>>> + Send;
+    ) -> impl Future<Output = Result<OntologyTypeMetadata, Report<InsertionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 }
 
 #[derive(Debug, Clone)]
@@ -147,24 +149,35 @@ where
     P: StorePool + Send + Sync,
 {
     type Error = P::Error;
-    type Store<'pool> = FetchingStore<P::Store<'pool>>;
+    type Store<'pool, A>
+        = FetchingStore<P::Store<'pool, A>>
+    where
+        A: Send + Sync + 'static;
 
-    async fn acquire(
+    async fn acquire<A>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-    ) -> Result<Self::Store<'_>, Report<Self::Error>> {
+        context: A,
+    ) -> Result<Self::Store<'_, A>, Report<Self::Error>>
+    where
+        A: Send + Sync + 'static,
+    {
         Ok(FetchingStore {
-            store: self.pool.acquire(temporal_client).await?,
+            store: self.pool.acquire(temporal_client, context).await?,
             connection_info: self.connection_info.clone(),
         })
     }
 
-    async fn acquire_owned(
+    async fn acquire_owned<A>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-    ) -> Result<Self::Store<'static>, Report<Self::Error>> {
+        context: A,
+    ) -> Result<Self::Store<'static, A>, Report<Self::Error>>
+    where
+        A: Send + Sync + 'static,
+    {
         Ok(FetchingStore {
-            store: self.pool.acquire_owned(temporal_client).await?,
+            store: self.pool.acquire_owned(temporal_client, context).await?,
             connection_info: self.connection_info.clone(),
         })
     }
@@ -173,6 +186,14 @@ where
 pub struct FetchingStore<S> {
     store: S,
     connection_info: Option<TypeFetcherConnectionInfo>,
+}
+
+impl<S: Contextual> Contextual for FetchingStore<S> {
+    type Context = S::Context;
+
+    fn context(&self) -> &S::Context {
+        self.store.context()
+    }
 }
 
 impl<S, T> AsRef<T> for FetchingStore<S>
@@ -191,43 +212,54 @@ where
     async fn get_or_create_system_machine(
         &mut self,
         identifier: &str,
-    ) -> Result<MachineId, Report<GetSystemAccountError>> {
+    ) -> Result<MachineId, Report<GetSystemAccountError>>
+    where
+        S::Context: OriginAttribution,
+    {
         self.store.get_or_create_system_machine(identifier).await
     }
 
     async fn create_web(
         &mut self,
-        actor: ActorId,
         parameter: CreateWebParameter,
-    ) -> Result<CreateWebResponse, Report<WebCreationError>> {
-        self.store.create_web(actor, parameter).await
+    ) -> Result<CreateWebResponse, Report<WebCreationError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.create_web(parameter).await
     }
 
     async fn get_web_roles(
         &mut self,
-        actor: ActorId,
         web_id: WebId,
-    ) -> Result<HashMap<WebRoleId, WebRole>, Report<WebRoleError>> {
-        self.store.get_web_roles(actor, web_id).await
+    ) -> Result<HashMap<WebRoleId, WebRole>, Report<WebRoleError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_web_roles(web_id).await
     }
 
     async fn get_team_roles(
         &mut self,
-        actor: ActorId,
         team_id: TeamId,
-    ) -> Result<HashMap<TeamRoleId, TeamRole>, Report<TeamRoleError>> {
-        self.store.get_team_roles(actor, team_id).await
+    ) -> Result<HashMap<TeamRoleId, TeamRole>, Report<TeamRoleError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_team_roles(team_id).await
     }
 
     async fn assign_role(
         &mut self,
-        actor_id: ActorId,
         actor_to_assign: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
         name: RoleName,
-    ) -> Result<RoleAssignmentStatus, Report<RoleAssignmentError>> {
+    ) -> Result<RoleAssignmentStatus, Report<RoleAssignmentError>>
+    where
+        S::Context: CallerAttribution,
+    {
         self.store
-            .assign_role(actor_id, actor_to_assign, actor_group_id, name)
+            .assign_role(actor_to_assign, actor_group_id, name)
             .await
     }
 
@@ -251,13 +283,15 @@ where
 
     async fn unassign_role(
         &mut self,
-        actor_id: ActorId,
         actor_to_unassign: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
         name: RoleName,
-    ) -> Result<RoleUnassignmentStatus, Report<RoleAssignmentError>> {
+    ) -> Result<RoleUnassignmentStatus, Report<RoleAssignmentError>>
+    where
+        S::Context: CallerAttribution,
+    {
         self.store
-            .unassign_role(actor_id, actor_to_unassign, actor_group_id, name)
+            .unassign_role(actor_to_unassign, actor_group_id, name)
             .await
     }
 
@@ -285,26 +319,32 @@ where
 {
     async fn create_policy(
         &mut self,
-        authenticated_actor: ActorId,
         policy: PolicyCreationParams,
-    ) -> Result<PolicyId, Report<CreatePolicyError>> {
-        self.store.create_policy(authenticated_actor, policy).await
+    ) -> Result<PolicyId, Report<CreatePolicyError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.create_policy(policy).await
     }
 
     async fn get_policy_by_id(
         &self,
-        authenticated_actor: ActorId,
         id: PolicyId,
-    ) -> Result<Option<Policy>, Report<GetPoliciesError>> {
-        self.store.get_policy_by_id(authenticated_actor, id).await
+    ) -> Result<Option<Policy>, Report<GetPoliciesError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_policy_by_id(id).await
     }
 
     async fn query_policies(
         &self,
-        authenticated_actor: ActorId,
         filter: &PolicyFilter,
-    ) -> Result<Vec<Policy>, Report<GetPoliciesError>> {
-        self.store.query_policies(authenticated_actor, filter).await
+    ) -> Result<Vec<Policy>, Report<GetPoliciesError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.query_policies(filter).await
     }
 
     async fn resolve_policies_for_actor(
@@ -319,36 +359,39 @@ where
 
     async fn update_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
         operations: &[PolicyUpdateOperation],
-    ) -> Result<Policy, Report<UpdatePolicyError>> {
-        self.store
-            .update_policy_by_id(authenticated_actor, policy_id, operations)
-            .await
+    ) -> Result<Policy, Report<UpdatePolicyError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.update_policy_by_id(policy_id, operations).await
     }
 
     async fn archive_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>> {
-        self.store
-            .archive_policy_by_id(authenticated_actor, policy_id)
-            .await
+    ) -> Result<(), Report<RemovePolicyError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.archive_policy_by_id(policy_id).await
     }
 
     async fn delete_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>> {
-        self.store
-            .delete_policy_by_id(authenticated_actor, policy_id)
-            .await
+    ) -> Result<(), Report<RemovePolicyError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.delete_policy_by_id(policy_id).await
     }
 
-    async fn seed_system_policies(&mut self) -> Result<(), Report<EnsureSystemPoliciesError>> {
+    async fn seed_system_policies(&mut self) -> Result<(), Report<EnsureSystemPoliciesError>>
+    where
+        S::Context: OriginAttribution,
+    {
         self.store.seed_system_policies().await
     }
 
@@ -434,9 +477,11 @@ where
 {
     async fn contains_ontology_type(
         &self,
-        actor_id: ActorId,
         ontology_type_reference: OntologyTypeReference<'_>,
-    ) -> Result<bool, Report<QueryError>> {
+    ) -> Result<bool, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
         let url = ontology_type_reference.url();
 
         if let Ok(connection_info) = self.connection_info()
@@ -452,67 +497,60 @@ where
         match ontology_type_reference {
             OntologyTypeReference::DataTypeReference(_) => self
                 .store
-                .query_data_types(
-                    Some(actor_id),
-                    QueryDataTypesParams {
-                        filter: Filter::for_versioned_url(url),
-                        temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                        after: None,
-                        limit: None,
-                        include_count: false,
-                    },
-                )
+                .query_data_types(QueryDataTypesParams {
+                    filter: Filter::for_versioned_url(url),
+                    temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                    after: None,
+                    limit: None,
+                    include_count: false,
+                })
                 .await
                 .map(|response| !response.data_types.is_empty()),
             OntologyTypeReference::PropertyTypeReference(_) => self
                 .store
-                .query_property_types(
-                    Some(actor_id),
-                    QueryPropertyTypesParams {
+                .query_property_types(QueryPropertyTypesParams {
+                    filter: Filter::for_versioned_url(url),
+                    temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                    after: None,
+                    limit: None,
+                    include_count: false,
+                })
+                .await
+                .map(|response| !response.property_types.is_empty()),
+            OntologyTypeReference::EntityTypeReference(_) => self
+                .store
+                .query_entity_types(QueryEntityTypesParams {
+                    request: CommonQueryEntityTypesParams {
                         filter: Filter::for_versioned_url(url),
                         temporal_axes: QueryTemporalAxesUnresolved::live_only(),
                         after: None,
                         limit: None,
                         include_count: false,
+                        include_web_ids: false,
+                        include_edition_created_by_ids: false,
                     },
-                )
-                .await
-                .map(|response| !response.property_types.is_empty()),
-            OntologyTypeReference::EntityTypeReference(_) => self
-                .store
-                .query_entity_types(
-                    Some(actor_id),
-                    QueryEntityTypesParams {
-                        request: CommonQueryEntityTypesParams {
-                            filter: Filter::for_versioned_url(url),
-                            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                            after: None,
-                            limit: None,
-                            include_count: false,
-                            include_web_ids: false,
-                            include_edition_created_by_ids: false,
-                        },
-                        include_entity_types: None,
-                    },
-                )
+                    include_entity_types: None,
+                })
                 .await
                 .map(|response| !response.entity_types.is_empty()),
         }
         .attach("Could not check if ontology type exists")
     }
 
-    #[tracing::instrument(level = "info", skip(self, ontology_type))]
+    #[tracing::instrument(level = "info", skip(self, ontology_type), fields(actor_id = ?self.context().actor()))]
     async fn collect_external_ontology_types<'o, T: OntologyTypeSchema + Sync>(
         &self,
-        actor_id: ActorId,
         ontology_type: &'o T,
         bypassed_types: &HashSet<&VersionedUrl>,
-    ) -> Result<Vec<OntologyTypeReference<'o>>, Report<QueryError>> {
+    ) -> Result<Vec<OntologyTypeReference<'o>>, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
         let mut references = Vec::new();
         for reference in ontology_type.references() {
             if !bypassed_types.contains(reference.url())
                 && !self
-                    .contains_ontology_type(actor_id, reference)
+                    .contains_ontology_type(reference)
                     .await
                     .change_context(QueryError)?
             {
@@ -523,14 +561,16 @@ where
         Ok(references)
     }
 
-    #[tracing::instrument(level = "info", skip(self, ontology_type_references, bypassed_types))]
+    #[tracing::instrument(level = "info", skip(self, ontology_type_references, bypassed_types), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn fetch_external_ontology_types(
         &self,
-        actor_id: ActorId,
         ontology_type_references: impl IntoIterator<Item = VersionedUrl> + Send,
         bypassed_types: &HashSet<&VersionedUrl>,
-    ) -> Result<FetchedOntologyTypes, Report<QueryError>> {
+    ) -> Result<FetchedOntologyTypes, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
         let mut queue = ontology_type_references.into_iter().collect::<Vec<_>>();
         // Always seed `seen` with initial URLs to prevent re-fetching them if they
         // appear as transitive dependencies (e.g. circular references).
@@ -595,7 +635,7 @@ where
                 let referenced_urls: Vec<VersionedUrl> = match ontology_type {
                     FetchedOntologyType::DataType(data_type) => {
                         let urls = self
-                            .collect_external_ontology_types(actor_id, &*data_type, bypassed_types)
+                            .collect_external_ontology_types(&*data_type, bypassed_types)
                             .await?
                             .iter()
                             .map(|ref_| ref_.url().clone())
@@ -612,11 +652,7 @@ where
                     }
                     FetchedOntologyType::PropertyType(property_type) => {
                         let urls = self
-                            .collect_external_ontology_types(
-                                actor_id,
-                                &*property_type,
-                                bypassed_types,
-                            )
+                            .collect_external_ontology_types(&*property_type, bypassed_types)
                             .await?
                             .iter()
                             .map(|ref_| ref_.url().clone())
@@ -633,11 +669,7 @@ where
                     }
                     FetchedOntologyType::EntityType(entity_type) => {
                         let urls = self
-                            .collect_external_ontology_types(
-                                actor_id,
-                                &*entity_type,
-                                bypassed_types,
-                            )
+                            .collect_external_ontology_types(&*entity_type, bypassed_types)
                             .await?
                             .iter()
                             .map(|ref_| ref_.url().clone())
@@ -679,10 +711,12 @@ where
     #[tracing::instrument(level = "info", skip_all)]
     async fn insert_external_types<'o, T: OntologyTypeSchema + Sync + 'o>(
         &mut self,
-        actor_id: ActorId,
         ontology_types: impl IntoIterator<Item = &'o T, IntoIter: Send> + Send,
         bypassed_types: &HashSet<&VersionedUrl>,
-    ) -> Result<(), Report<InsertionError>> {
+    ) -> Result<(), Report<InsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
         // Without collecting it first, we get a "Higher-ranked lifetime error" because of the
         // limitations of Rust being able to look into a `Pin<Box<dyn Future>>`, which is returned
         // by `#[async_trait]` methods.
@@ -692,7 +726,7 @@ where
 
         for ontology_type in ontology_types {
             let external_types = self
-                .collect_external_ontology_types(actor_id, ontology_type, bypassed_types)
+                .collect_external_ontology_types(ontology_type, bypassed_types)
                 .await
                 .change_context(InsertionError)?;
 
@@ -704,18 +738,93 @@ where
         }
 
         let fetched_ontology_types = self
-            .fetch_external_ontology_types(actor_id, ontology_type_ids, bypassed_types)
+            .fetch_external_ontology_types(ontology_type_ids, bypassed_types)
             .await
             .change_context(InsertionError)?;
 
         if !fetched_ontology_types.data_types.is_empty() {
             self.store
-                .create_data_types(
-                    actor_id,
-                    fetched_ontology_types
-                        .data_types
-                        .into_iter()
-                        .map(|(schema, metadata)| CreateDataTypeParams {
+                .create_data_types(fetched_ontology_types.data_types.into_iter().map(
+                    |(schema, metadata)| CreateDataTypeParams {
+                        schema,
+                        ownership: metadata.ownership,
+                        conflict_behavior: ConflictBehavior::Skip,
+                        provenance: ProvidedOntologyEditionProvenance {
+                            actor_type: ActorType::Machine,
+                            origin: OriginProvenance::from_empty_type(OriginType::Api),
+                            sources: Vec::new(),
+                        },
+                        conversions: HashMap::new(),
+                    },
+                ))
+                .await?;
+        }
+
+        if !fetched_ontology_types.property_types.is_empty() {
+            self.store
+                .create_property_types(fetched_ontology_types.property_types.into_iter().map(
+                    |(schema, metadata)| CreatePropertyTypeParams {
+                        schema,
+                        ownership: metadata.ownership,
+                        conflict_behavior: ConflictBehavior::Skip,
+                        provenance: ProvidedOntologyEditionProvenance {
+                            actor_type: ActorType::Machine,
+                            origin: OriginProvenance::from_empty_type(OriginType::Api),
+                            sources: Vec::new(),
+                        },
+                    },
+                ))
+                .await?;
+        }
+
+        if !fetched_ontology_types.entity_types.is_empty() {
+            self.store
+                .create_entity_types(fetched_ontology_types.entity_types.into_iter().map(
+                    |(schema, metadata)| CreateEntityTypeParams {
+                        schema,
+                        ownership: metadata.ownership,
+                        conflict_behavior: ConflictBehavior::Skip,
+                        provenance: ProvidedOntologyEditionProvenance {
+                            actor_type: ActorType::Machine,
+                            origin: OriginProvenance::from_empty_type(OriginType::Api),
+                            sources: Vec::new(),
+                        },
+                        fetched_from_origin: true,
+                    },
+                ))
+                .await?;
+        }
+
+        Ok(())
+    }
+
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
+    async fn insert_external_types_by_reference(
+        &mut self,
+        reference: OntologyTypeReference<'_>,
+        on_conflict: ConflictBehavior,
+        bypassed_types: &HashSet<&VersionedUrl>,
+    ) -> Result<Vec<OntologyTypeMetadata>, Report<InsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        if on_conflict == ConflictBehavior::Fail
+            || !self
+                .contains_ontology_type(reference)
+                .await
+                .change_context(InsertionError)?
+        {
+            let fetched_ontology_types = self
+                .fetch_external_ontology_types([reference.url().clone()], bypassed_types)
+                .await
+                .change_context(InsertionError)?;
+
+            let created_data_types = if fetched_ontology_types.data_types.is_empty() {
+                Vec::new()
+            } else {
+                self.store
+                    .create_data_types(fetched_ontology_types.data_types.into_iter().map(
+                        |(schema, metadata)| CreateDataTypeParams {
                             schema,
                             ownership: metadata.ownership,
                             conflict_behavior: ConflictBehavior::Skip,
@@ -725,19 +834,17 @@ where
                                 sources: Vec::new(),
                             },
                             conversions: HashMap::new(),
-                        }),
-                )
-                .await?;
-        }
+                        },
+                    ))
+                    .await?
+            };
 
-        if !fetched_ontology_types.property_types.is_empty() {
-            self.store
-                .create_property_types(
-                    actor_id,
-                    fetched_ontology_types
-                        .property_types
-                        .into_iter()
-                        .map(|(schema, metadata)| CreatePropertyTypeParams {
+            let created_property_types = if fetched_ontology_types.property_types.is_empty() {
+                Vec::new()
+            } else {
+                self.store
+                    .create_property_types(fetched_ontology_types.property_types.into_iter().map(
+                        |(schema, metadata)| CreatePropertyTypeParams {
                             schema,
                             ownership: metadata.ownership,
                             conflict_behavior: ConflictBehavior::Skip,
@@ -746,19 +853,17 @@ where
                                 origin: OriginProvenance::from_empty_type(OriginType::Api),
                                 sources: Vec::new(),
                             },
-                        }),
-                )
-                .await?;
-        }
+                        },
+                    ))
+                    .await?
+            };
 
-        if !fetched_ontology_types.entity_types.is_empty() {
-            self.store
-                .create_entity_types(
-                    actor_id,
-                    fetched_ontology_types
-                        .entity_types
-                        .into_iter()
-                        .map(|(schema, metadata)| CreateEntityTypeParams {
+            let created_entity_types = if fetched_ontology_types.entity_types.is_empty() {
+                Vec::new()
+            } else {
+                self.store
+                    .create_entity_types(fetched_ontology_types.entity_types.into_iter().map(
+                        |(schema, metadata)| CreateEntityTypeParams {
                             schema,
                             ownership: metadata.ownership,
                             conflict_behavior: ConflictBehavior::Skip,
@@ -768,99 +873,8 @@ where
                                 sources: Vec::new(),
                             },
                             fetched_from_origin: true,
-                        }),
-                )
-                .await?;
-        }
-
-        Ok(())
-    }
-
-    #[tracing::instrument(level = "info", skip(self))]
-    async fn insert_external_types_by_reference(
-        &mut self,
-        actor_id: ActorId,
-        reference: OntologyTypeReference<'_>,
-        on_conflict: ConflictBehavior,
-        bypassed_types: &HashSet<&VersionedUrl>,
-    ) -> Result<Vec<OntologyTypeMetadata>, Report<InsertionError>> {
-        if on_conflict == ConflictBehavior::Fail
-            || !self
-                .contains_ontology_type(actor_id, reference)
-                .await
-                .change_context(InsertionError)?
-        {
-            let fetched_ontology_types = self
-                .fetch_external_ontology_types(actor_id, [reference.url().clone()], bypassed_types)
-                .await
-                .change_context(InsertionError)?;
-
-            let created_data_types = if fetched_ontology_types.data_types.is_empty() {
-                Vec::new()
-            } else {
-                self.store
-                    .create_data_types(
-                        actor_id,
-                        fetched_ontology_types
-                            .data_types
-                            .into_iter()
-                            .map(|(schema, metadata)| CreateDataTypeParams {
-                                schema,
-                                ownership: metadata.ownership,
-                                conflict_behavior: ConflictBehavior::Skip,
-                                provenance: ProvidedOntologyEditionProvenance {
-                                    actor_type: ActorType::Machine,
-                                    origin: OriginProvenance::from_empty_type(OriginType::Api),
-                                    sources: Vec::new(),
-                                },
-                                conversions: HashMap::new(),
-                            }),
-                    )
-                    .await?
-            };
-
-            let created_property_types = if fetched_ontology_types.property_types.is_empty() {
-                Vec::new()
-            } else {
-                self.store
-                    .create_property_types(
-                        actor_id,
-                        fetched_ontology_types.property_types.into_iter().map(
-                            |(schema, metadata)| CreatePropertyTypeParams {
-                                schema,
-                                ownership: metadata.ownership,
-                                conflict_behavior: ConflictBehavior::Skip,
-                                provenance: ProvidedOntologyEditionProvenance {
-                                    actor_type: ActorType::Machine,
-                                    origin: OriginProvenance::from_empty_type(OriginType::Api),
-                                    sources: Vec::new(),
-                                },
-                            },
-                        ),
-                    )
-                    .await?
-            };
-
-            let created_entity_types = if fetched_ontology_types.entity_types.is_empty() {
-                Vec::new()
-            } else {
-                self.store
-                    .create_entity_types(
-                        actor_id,
-                        fetched_ontology_types.entity_types.into_iter().map(
-                            |(schema, metadata)| CreateEntityTypeParams {
-                                schema,
-                                ownership: metadata.ownership,
-                                conflict_behavior: ConflictBehavior::Skip,
-                                provenance: ProvidedOntologyEditionProvenance {
-                                    actor_type: ActorType::Machine,
-                                    origin: OriginProvenance::from_empty_type(OriginType::Api),
-                                    sources: Vec::new(),
-                                },
-                                fetched_from_origin: true,
-                            },
-                        ),
-                    )
+                        },
+                    ))
                     .await?
             };
 
@@ -888,31 +902,28 @@ impl<S> TypeFetcher for FetchingStore<S>
 where
     S: DataTypeStore + PropertyTypeStore + EntityTypeStore + Send + Sync,
 {
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn insert_external_ontology_type(
         &mut self,
-        actor_id: ActorId,
         reference: OntologyTypeReference<'_>,
-    ) -> Result<OntologyTypeMetadata, Report<InsertionError>> {
-        self.insert_external_types_by_reference(
-            actor_id,
-            reference,
-            ConflictBehavior::Fail,
-            &HashSet::new(),
-        )
-        .await?
-        .into_iter()
-        .find(|metadata| {
-            let record_id = metadata.record_id();
-            let reference = reference.url();
-            record_id.base_url == reference.base_url && record_id.version == reference.version
-        })
-        .ok_or_else(|| {
-            Report::new(InsertionError).attach(format!(
-                "external type was not fetched: {}",
-                reference.url()
-            ))
-        })
+    ) -> Result<OntologyTypeMetadata, Report<InsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.insert_external_types_by_reference(reference, ConflictBehavior::Fail, &HashSet::new())
+            .await?
+            .into_iter()
+            .find(|metadata| {
+                let record_id = metadata.record_id();
+                let reference = reference.url();
+                record_id.base_url == reference.base_url && record_id.version == reference.version
+            })
+            .ok_or_else(|| {
+                Report::new(InsertionError).attach(format!(
+                    "external type was not fetched: {}",
+                    reference.url()
+                ))
+            })
     }
 }
 
@@ -982,7 +993,10 @@ where
     async fn create_api_token(
         &mut self,
         params: CreateApiTokenParams,
-    ) -> Result<ApiTokenMetadata, Report<ApiTokenInsertionError>> {
+    ) -> Result<ApiTokenMetadata, Report<ApiTokenInsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
         self.store.create_api_token(params).await
     }
 
@@ -997,14 +1011,20 @@ where
         &mut self,
         web_id: WebId,
         token_id: ApiTokenId,
-    ) -> Result<(), Report<ApiTokenRevocationError>> {
+    ) -> Result<(), Report<ApiTokenRevocationError>>
+    where
+        S::Context: CallerAttribution,
+    {
         self.store.revoke_api_token(web_id, token_id).await
     }
 
     async fn revoke_web_api_tokens(
         &mut self,
         web_id: WebId,
-    ) -> Result<u64, Report<WebApiTokenRevocationError>> {
+    ) -> Result<u64, Report<WebApiTokenRevocationError>>
+    where
+        S::Context: CallerAttribution,
+    {
         self.store.revoke_web_api_tokens(web_id).await
     }
 
@@ -1015,6 +1035,7 @@ where
     ) -> Result<UserId, Report<ApiTokenAuthenticationError>>
     where
         F: FnOnce(&ApiTokenCredential) -> Result<(), ApiTokenVerificationError> + Send,
+        S::Context: OriginAttribution,
     {
         self.store.authenticate_api_token(token_id, verify).await
     }
@@ -1026,34 +1047,39 @@ where
 {
     async fn create_user_actor(
         &mut self,
-        actor_id: ActorId,
         params: CreateUserActorParams,
-    ) -> Result<CreateUserActorResponse, Report<AccountInsertionError>> {
-        self.store.create_user_actor(actor_id, params).await
+    ) -> Result<CreateUserActorResponse, Report<AccountInsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.create_user_actor(params).await
     }
 
     async fn create_machine_actor(
         &mut self,
-        actor_id: ActorId,
         params: CreateMachineActorParams,
-    ) -> Result<MachineId, Report<AccountInsertionError>> {
-        self.store.create_machine_actor(actor_id, params).await
+    ) -> Result<MachineId, Report<AccountInsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.create_machine_actor(params).await
     }
 
     async fn create_ai_actor(
         &mut self,
-        actor_id: ActorId,
         params: CreateAiActorParams,
-    ) -> Result<AiId, Report<AccountInsertionError>> {
-        self.store.create_ai_actor(actor_id, params).await
+    ) -> Result<AiId, Report<AccountInsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.create_ai_actor(params).await
     }
 
-    async fn get_user_by_id(
-        &self,
-        actor_id: ActorId,
-        id: UserId,
-    ) -> Result<Option<User>, Report<GetActorError>> {
-        self.store.get_user_by_id(actor_id, id).await
+    async fn get_user_by_id(&self, id: UserId) -> Result<Option<User>, Report<GetActorError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_user_by_id(id).await
     }
 
     async fn get_user_kratos_identity_id(
@@ -1065,95 +1091,101 @@ where
 
     async fn get_machine_by_id(
         &self,
-        actor_id: ActorId,
         id: MachineId,
-    ) -> Result<Option<Machine>, Report<GetActorError>> {
-        self.store.get_machine_by_id(actor_id, id).await
+    ) -> Result<Option<Machine>, Report<GetActorError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_machine_by_id(id).await
     }
 
     async fn get_machine_by_identifier(
         &self,
-        actor_id: ActorId,
         identifier: &str,
-    ) -> Result<Option<Machine>, Report<GetActorError>> {
-        self.store
-            .get_machine_by_identifier(actor_id, identifier)
-            .await
+    ) -> Result<Option<Machine>, Report<GetActorError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_machine_by_identifier(identifier).await
     }
 
-    async fn get_ai_by_id(
-        &self,
-        actor_id: ActorId,
-        id: AiId,
-    ) -> Result<Option<Ai>, Report<GetActorError>> {
-        self.store.get_ai_by_id(actor_id, id).await
+    async fn get_ai_by_id(&self, id: AiId) -> Result<Option<Ai>, Report<GetActorError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_ai_by_id(id).await
     }
 
     async fn get_ai_by_identifier(
         &self,
-        actor_id: ActorId,
         identifier: &str,
-    ) -> Result<Option<Ai>, Report<GetActorError>> {
-        self.store.get_ai_by_identifier(actor_id, identifier).await
+    ) -> Result<Option<Ai>, Report<GetActorError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_ai_by_identifier(identifier).await
     }
 
-    async fn get_web_by_id(
-        &self,
-        actor_id: ActorId,
-        id: WebId,
-    ) -> Result<Option<Web>, Report<WebRetrievalError>> {
-        self.store.get_web_by_id(actor_id, id).await
+    async fn get_web_by_id(&self, id: WebId) -> Result<Option<Web>, Report<WebRetrievalError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_web_by_id(id).await
     }
 
     async fn update_web_shortname(
         &mut self,
-        actor_id: ActorId,
         id: WebId,
         shortname: &str,
-    ) -> Result<(), Report<WebUpdateError>> {
-        self.store
-            .update_web_shortname(actor_id, id, shortname)
-            .await
+    ) -> Result<(), Report<WebUpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.update_web_shortname(id, shortname).await
     }
 
     async fn get_web_by_shortname(
         &self,
-        actor_id: ActorId,
         shortname: &str,
-    ) -> Result<Option<Web>, Report<WebRetrievalError>> {
-        self.store.get_web_by_shortname(actor_id, shortname).await
+    ) -> Result<Option<Web>, Report<WebRetrievalError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_web_by_shortname(shortname).await
     }
 
     async fn create_org_web(
         &mut self,
-        actor_id: ActorId,
         params: CreateOrgWebParams,
-    ) -> Result<CreateWebResponse, Report<WebInsertionError>> {
-        self.store.create_org_web(actor_id, params).await
+    ) -> Result<CreateWebResponse, Report<WebInsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.create_org_web(params).await
     }
 
     async fn create_team(
         &mut self,
-        actor_id: ActorId,
         params: CreateTeamParams,
-    ) -> Result<TeamId, Report<AccountGroupInsertionError>> {
-        self.store.create_team(actor_id, params).await
+    ) -> Result<TeamId, Report<AccountGroupInsertionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.create_team(params).await
     }
 
-    async fn get_team_by_id(
-        &self,
-        actor_id: ActorId,
-        id: TeamId,
-    ) -> Result<Option<Team>, Report<TeamRetrievalError>> {
-        self.store.get_team_by_id(actor_id, id).await
+    async fn get_team_by_id(&self, id: TeamId) -> Result<Option<Team>, Report<TeamRetrievalError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_team_by_id(id).await
     }
 
-    async fn get_team_by_name(
-        &self,
-        actor_id: ActorId,
-        name: &str,
-    ) -> Result<Option<Team>, Report<TeamRetrievalError>> {
-        self.store.get_team_by_name(actor_id, name).await
+    async fn get_team_by_name(&self, name: &str) -> Result<Option<Team>, Report<TeamRetrievalError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.get_team_by_name(name).await
     }
 }
 
@@ -1163,10 +1195,10 @@ where
 {
     async fn create_data_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<DataTypeMetadata>, Report<InsertionError>>
     where
+        S::Context: CallerAttribution,
         P: IntoIterator<Item = CreateDataTypeParams> + Send,
     {
         let creation_parameters = params.into_iter().collect::<Vec<_>>();
@@ -1176,7 +1208,6 @@ where
             .collect::<HashSet<_>>();
 
         self.insert_external_types(
-            actor_id,
             creation_parameters
                 .iter()
                 .map(|parameters| &parameters.schema),
@@ -1191,41 +1222,45 @@ where
                 .join(", ")
         })?;
 
-        self.store
-            .create_data_types(actor_id, creation_parameters)
-            .await
+        self.store.create_data_types(creation_parameters).await
     }
 
     async fn count_data_types(
         &self,
-        actor_id: Option<ActorId>,
         params: CountDataTypesParams<'_>,
-    ) -> Result<usize, Report<QueryError>> {
-        self.store.count_data_types(actor_id, params).await
+    ) -> Result<usize, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.count_data_types(params).await
     }
 
     async fn query_data_types(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryDataTypesParams<'_>,
-    ) -> Result<QueryDataTypesResponse, Report<QueryError>> {
-        self.store.query_data_types(actor_id, params).await
+    ) -> Result<QueryDataTypesResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_data_types(params).await
     }
 
     async fn query_data_type_subgraph(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryDataTypeSubgraphParams<'_>,
-    ) -> Result<QueryDataTypeSubgraphResponse, Report<QueryError>> {
-        self.store.query_data_type_subgraph(actor_id, params).await
+    ) -> Result<QueryDataTypeSubgraphResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_data_type_subgraph(params).await
     }
 
     async fn update_data_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<DataTypeMetadata>, Report<UpdateError>>
     where
+        S::Context: CallerAttribution,
         P: IntoIterator<Item = UpdateDataTypesParams, IntoIter: Send> + Send,
     {
         let update_parameters = params.into_iter().collect::<Vec<_>>();
@@ -1235,7 +1270,6 @@ where
             .collect::<HashSet<_>>();
 
         self.insert_external_types(
-            actor_id,
             update_parameters
                 .iter()
                 .map(|parameters| &parameters.schema),
@@ -1251,45 +1285,47 @@ where
                 .join(", ")
         })?;
 
-        self.store
-            .update_data_types(actor_id, update_parameters)
-            .await
+        self.store.update_data_types(update_parameters).await
     }
 
     async fn archive_data_type(
         &mut self,
-        actor_id: ActorId,
         params: ArchiveDataTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.archive_data_type(actor_id, params).await
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.archive_data_type(params).await
     }
 
     async fn unarchive_data_type(
         &mut self,
-        actor_id: ActorId,
         params: UnarchiveDataTypeParams,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.unarchive_data_type(actor_id, params).await
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.unarchive_data_type(params).await
     }
 
     async fn update_data_type_embeddings(
         &mut self,
-        actor_id: ActorId,
         params: UpdateDataTypeEmbeddingParams<'_>,
-    ) -> Result<(), Report<UpdateError>> {
-        self.store
-            .update_data_type_embeddings(actor_id, params)
-            .await
+    ) -> Result<(), Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.update_data_type_embeddings(params).await
     }
 
     async fn find_data_type_conversion_targets(
         &self,
-        actor_id: Option<ActorId>,
         params: FindDataTypeConversionTargetsParams,
-    ) -> Result<FindDataTypeConversionTargetsResponse, Report<QueryError>> {
-        self.store
-            .find_data_type_conversion_targets(actor_id, params)
-            .await
+    ) -> Result<FindDataTypeConversionTargetsResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.find_data_type_conversion_targets(params).await
     }
 
     async fn reindex_data_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
@@ -1298,12 +1334,12 @@ where
 
     async fn has_permission_for_data_types(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForDataTypesParams<'_>,
-    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>> {
-        self.store
-            .has_permission_for_data_types(authenticated_actor, params)
-            .await
+    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.has_permission_for_data_types(params).await
     }
 }
 
@@ -1313,10 +1349,10 @@ where
 {
     async fn create_property_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<PropertyTypeMetadata>, Report<InsertionError>>
     where
+        S::Context: CallerAttribution,
         P: IntoIterator<Item = CreatePropertyTypeParams, IntoIter: Send> + Send,
     {
         let creation_parameters = params.into_iter().collect::<Vec<_>>();
@@ -1326,7 +1362,6 @@ where
             .collect::<HashSet<_>>();
 
         self.insert_external_types(
-            actor_id,
             creation_parameters
                 .iter()
                 .map(|parameters| &parameters.schema),
@@ -1341,43 +1376,45 @@ where
                 .join(", ")
         })?;
 
-        self.store
-            .create_property_types(actor_id, creation_parameters)
-            .await
+        self.store.create_property_types(creation_parameters).await
     }
 
     async fn count_property_types(
         &self,
-        actor_id: Option<ActorId>,
         params: CountPropertyTypesParams<'_>,
-    ) -> Result<usize, Report<QueryError>> {
-        self.store.count_property_types(actor_id, params).await
+    ) -> Result<usize, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.count_property_types(params).await
     }
 
     async fn query_property_types(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryPropertyTypesParams<'_>,
-    ) -> Result<QueryPropertyTypesResponse, Report<QueryError>> {
-        self.store.query_property_types(actor_id, params).await
+    ) -> Result<QueryPropertyTypesResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_property_types(params).await
     }
 
     async fn query_property_type_subgraph(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryPropertyTypeSubgraphParams<'_>,
-    ) -> Result<QueryPropertyTypeSubgraphResponse, Report<QueryError>> {
-        self.store
-            .query_property_type_subgraph(actor_id, params)
-            .await
+    ) -> Result<QueryPropertyTypeSubgraphResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_property_type_subgraph(params).await
     }
 
     async fn update_property_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<PropertyTypeMetadata>, Report<UpdateError>>
     where
+        S::Context: CallerAttribution,
         P: IntoIterator<Item = UpdatePropertyTypesParams, IntoIter: Send> + Send,
     {
         let update_parameters = params.into_iter().collect::<Vec<_>>();
@@ -1387,7 +1424,6 @@ where
             .collect::<HashSet<_>>();
 
         self.insert_external_types(
-            actor_id,
             update_parameters
                 .iter()
                 .map(|parameters| &parameters.schema),
@@ -1403,48 +1439,50 @@ where
                 .join(", ")
         })?;
 
-        self.store
-            .update_property_types(actor_id, update_parameters)
-            .await
+        self.store.update_property_types(update_parameters).await
     }
 
     async fn archive_property_type(
         &mut self,
-        actor_id: ActorId,
 
         params: ArchivePropertyTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.archive_property_type(actor_id, params).await
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.archive_property_type(params).await
     }
 
     async fn unarchive_property_type(
         &mut self,
-        actor_id: ActorId,
 
         params: UnarchivePropertyTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.unarchive_property_type(actor_id, params).await
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.unarchive_property_type(params).await
     }
 
     async fn update_property_type_embeddings(
         &mut self,
-        actor_id: ActorId,
 
         params: UpdatePropertyTypeEmbeddingParams<'_>,
-    ) -> Result<(), Report<UpdateError>> {
-        self.store
-            .update_property_type_embeddings(actor_id, params)
-            .await
+    ) -> Result<(), Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.update_property_type_embeddings(params).await
     }
 
     async fn has_permission_for_property_types(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForPropertyTypesParams<'_>,
-    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>> {
-        self.store
-            .has_permission_for_property_types(authenticated_actor, params)
-            .await
+    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.has_permission_for_property_types(params).await
     }
 }
 
@@ -1454,10 +1492,10 @@ where
 {
     async fn create_entity_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<EntityTypeMetadata>, Report<InsertionError>>
     where
+        S::Context: CallerAttribution,
         P: IntoIterator<Item = CreateEntityTypeParams, IntoIter: Send> + Send,
     {
         let creation_parameters = params.into_iter().collect::<Vec<_>>();
@@ -1467,7 +1505,6 @@ where
             .collect::<HashSet<_>>();
 
         self.insert_external_types(
-            actor_id,
             creation_parameters
                 .iter()
                 .map(|parameters| &parameters.schema),
@@ -1482,72 +1519,71 @@ where
                 .join(", ")
         })?;
 
-        self.store
-            .create_entity_types(actor_id, creation_parameters)
-            .await
+        self.store.create_entity_types(creation_parameters).await
     }
 
     async fn count_entity_types(
         &self,
-        actor_id: Option<ActorId>,
         params: CountEntityTypesParams<'_>,
-    ) -> Result<usize, Report<QueryError>> {
-        self.store.count_entity_types(actor_id, params).await
+    ) -> Result<usize, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.count_entity_types(params).await
     }
 
     async fn query_entity_types(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryEntityTypesParams<'_>,
-    ) -> Result<QueryEntityTypesResponse, Report<QueryError>> {
-        self.store.query_entity_types(actor_id, params).await
+    ) -> Result<QueryEntityTypesResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_entity_types(params).await
     }
 
     async fn search_entity_types(
         &self,
-        actor_id: ActorId,
         params: SearchEntityTypesParams,
-    ) -> Result<SearchEntityTypesResponse, Report<QueryError>> {
-        self.store.search_entity_types(actor_id, params).await
+    ) -> Result<SearchEntityTypesResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.search_entity_types(params).await
     }
 
     async fn get_closed_multi_entity_types<I, J>(
         &self,
-        actor_id: Option<ActorId>,
         entity_type_ids: I,
         temporal_axes: QueryTemporalAxesUnresolved,
         include_resolved: Option<IncludeResolvedEntityTypeOption>,
     ) -> Result<GetClosedMultiEntityTypesResponse, Report<QueryError>>
     where
+        S::Context: ActorAttribution,
         I: IntoIterator<Item = J> + Send,
         J: IntoIterator<Item = VersionedUrl> + Send,
     {
         self.store
-            .get_closed_multi_entity_types(
-                actor_id,
-                entity_type_ids,
-                temporal_axes,
-                include_resolved,
-            )
+            .get_closed_multi_entity_types(entity_type_ids, temporal_axes, include_resolved)
             .await
     }
 
     async fn query_entity_type_subgraph(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryEntityTypeSubgraphParams<'_>,
-    ) -> Result<QueryEntityTypeSubgraphResponse, Report<QueryError>> {
-        self.store
-            .query_entity_type_subgraph(actor_id, params)
-            .await
+    ) -> Result<QueryEntityTypeSubgraphResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_entity_type_subgraph(params).await
     }
 
     async fn update_entity_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> Result<Vec<EntityTypeMetadata>, Report<UpdateError>>
     where
+        S::Context: CallerAttribution,
         P: IntoIterator<Item = UpdateEntityTypesParams, IntoIter: Send> + Send,
     {
         let update_parameters = params.into_iter().collect::<Vec<_>>();
@@ -1557,7 +1593,6 @@ where
             .collect::<HashSet<_>>();
 
         self.insert_external_types(
-            actor_id,
             update_parameters
                 .iter()
                 .map(|parameters| &parameters.schema),
@@ -1573,38 +1608,40 @@ where
                 .join(", ")
         })?;
 
-        self.store
-            .update_entity_types(actor_id, update_parameters)
-            .await
+        self.store.update_entity_types(update_parameters).await
     }
 
     async fn archive_entity_type(
         &mut self,
-        actor_id: ActorId,
 
         params: ArchiveEntityTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.archive_entity_type(actor_id, params).await
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.archive_entity_type(params).await
     }
 
     async fn unarchive_entity_type(
         &mut self,
-        actor_id: ActorId,
 
         params: UnarchiveEntityTypeParams<'_>,
-    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>> {
-        self.store.unarchive_entity_type(actor_id, params).await
+    ) -> Result<OntologyTemporalMetadata, Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.unarchive_entity_type(params).await
     }
 
     async fn update_entity_type_embeddings(
         &mut self,
-        actor_id: ActorId,
 
         params: UpdateEntityTypeEmbeddingParams<'_>,
-    ) -> Result<(), Report<UpdateError>> {
-        self.store
-            .update_entity_type_embeddings(actor_id, params)
-            .await
+    ) -> Result<(), Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.update_entity_type_embeddings(params).await
     }
 
     async fn reindex_entity_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
@@ -1613,12 +1650,12 @@ where
 
     async fn has_permission_for_entity_types(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForEntityTypesParams<'_>,
-    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>> {
-        self.store
-            .has_permission_for_entity_types(authenticated_actor, params)
-            .await
+    ) -> Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.has_permission_for_entity_types(params).await
     }
 }
 
@@ -1628,9 +1665,11 @@ where
 {
     async fn create_entities(
         &mut self,
-        actor_id: ActorId,
         params: Vec<CreateEntityParams>,
-    ) -> Result<Vec<Entity>, Report<EntityCreationError>> {
+    ) -> Result<Vec<Entity>, Report<EntityCreationError>>
+    where
+        S::Context: CallerAttribution,
+    {
         let type_ids = params
             .iter()
             .flat_map(|params| &params.entity_type_ids)
@@ -1641,7 +1680,6 @@ where
                 url: entity_type_id.clone(),
             };
             self.insert_external_types_by_reference(
-                actor_id,
                 OntologyTypeReference::EntityTypeReference(&entity_type_reference),
                 ConflictBehavior::Skip,
                 &HashSet::new(),
@@ -1650,78 +1688,93 @@ where
             .change_context(EntityCreationError::Store)?;
         }
 
-        self.store.create_entities(actor_id, params).await
+        self.store.create_entities(params).await
     }
 
     async fn validate_entities(
         &self,
-        actor_id: ActorId,
         params: Vec<ValidateEntityParams<'_>>,
-    ) -> Result<HashMap<usize, EntityValidationReport>, Report<QueryError>> {
-        self.store.validate_entities(actor_id, params).await
+    ) -> Result<HashMap<usize, EntityValidationReport>, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.validate_entities(params).await
     }
 
     async fn query_entities(
         &mut self,
-        actor_id: Option<ActorId>,
         params: QueryEntitiesParams<'_>,
-    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>> {
-        self.store.query_entities(actor_id, params).await
+    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_entities(params).await
     }
 
     async fn search_entities(
         &mut self,
-        actor_id: ActorId,
         params: SearchEntitiesParams,
-    ) -> Result<SearchEntitiesResponse, Report<QueryError>> {
-        self.store.search_entities(actor_id, params).await
+    ) -> Result<SearchEntitiesResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.search_entities(params).await
     }
 
     async fn query_entity_subgraph(
         &mut self,
-        actor_id: Option<ActorId>,
         params: QueryEntitySubgraphParams<'_>,
-    ) -> Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>> {
-        self.store.query_entity_subgraph(actor_id, params).await
+    ) -> Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
+        self.store.query_entity_subgraph(params).await
     }
 
     async fn get_entity_by_id(
         &mut self,
-        actor_id: Option<ActorId>,
         entity_id: EntityId,
         transaction_time: Option<Timestamp<TransactionTime>>,
         decision_time: Option<Timestamp<DecisionTime>>,
-    ) -> Result<Option<Entity>, Report<QueryError>> {
+    ) -> Result<Option<Entity>, Report<QueryError>>
+    where
+        S::Context: ActorAttribution,
+    {
         self.store
-            .get_entity_by_id(actor_id, entity_id, transaction_time, decision_time)
+            .get_entity_by_id(entity_id, transaction_time, decision_time)
             .await
     }
 
     async fn summarize_entities(
         &self,
-        actor_id: ActorId,
         params: SummarizeEntitiesParams<'_>,
-    ) -> Result<SummarizeEntitiesResponse, Report<QueryError>> {
-        self.store.summarize_entities(actor_id, params).await
+    ) -> Result<SummarizeEntitiesResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.summarize_entities(params).await
     }
 
     async fn query_entities_table(
         &mut self,
-        actor_id: ActorId,
         params: QueryEntitiesTableParams,
-    ) -> Result<QueryEntitiesTableResponse, Report<QueryError>> {
-        self.store.query_entities_table(actor_id, params).await
+    ) -> Result<QueryEntitiesTableResponse, Report<QueryError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.query_entities_table(params).await
     }
 
     async fn patch_entities(
         &mut self,
-        actor_id: ActorId,
         params: Vec<PatchEntityParams>,
-    ) -> Result<Vec<Entity>, Report<UpdateError>> {
+    ) -> Result<Vec<Entity>, Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
         for param in &params {
             for entity_type_id in &param.entity_type_ids {
                 self.insert_external_types_by_reference(
-                    actor_id,
                     OntologyTypeReference::EntityTypeReference(&EntityTypeReference {
                         url: entity_type_id.clone(),
                     }),
@@ -1733,31 +1786,37 @@ where
             }
         }
 
-        self.store.patch_entities(actor_id, params).await
+        self.store.patch_entities(params).await
     }
 
     async fn delete_entities(
         &mut self,
-        actor_id: ActorId,
         params: DeleteEntitiesParams<'_>,
-    ) -> Result<DeletionSummary, Report<DeletionError>> {
-        self.store.delete_entities(actor_id, params).await
+    ) -> Result<DeletionSummary, Report<DeletionError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.delete_entities(params).await
     }
 
     async fn update_entity_embeddings(
         &mut self,
-        actor_id: ActorId,
         params: UpdateEntityEmbeddingsParams<'_>,
-    ) -> Result<(), Report<UpdateError>> {
-        self.store.update_entity_embeddings(actor_id, params).await
+    ) -> Result<(), Report<UpdateError>>
+    where
+        S::Context: CallerAttribution,
+    {
+        self.store.update_entity_embeddings(params).await
     }
 
     async fn cluster_entities(
         &self,
-        actor_id: ActorId,
         params: ClusterEntitiesParams,
-    ) -> Result<ClusterEntitiesResponse, Report<ClusterError>> {
-        self.store.cluster_entities(actor_id, params).await
+    ) -> Result<ClusterEntitiesResponse, Report<ClusterError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.cluster_entities(params).await
     }
 
     async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>> {
@@ -1766,11 +1825,11 @@ where
 
     async fn has_permission_for_entities(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForEntitiesParams<'_>,
-    ) -> Result<HashMap<EntityId, Vec<EntityEditionId>>, Report<CheckPermissionError>> {
-        self.store
-            .has_permission_for_entities(authenticated_actor, params)
-            .await
+    ) -> Result<HashMap<EntityId, Vec<EntityEditionId>>, Report<CheckPermissionError>>
+    where
+        S::Context: ActorAttribution<Actor = ActorId>,
+    {
+        self.store.has_permission_for_entities(params).await
     }
 }

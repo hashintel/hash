@@ -1,6 +1,5 @@
 pub(crate) mod request;
 
-use alloc::sync::Arc;
 use std::collections::HashMap;
 
 use axum::Extension;
@@ -15,7 +14,6 @@ use hash_graph_store::{
     pool::StorePool,
 };
 use hash_status::StatusCode;
-use hash_temporal_client::TemporalClient;
 use serde::Deserialize as _;
 use serde_json::value::RawValue as RawJsonValue;
 use type_system::{knowledge::entity::id::EntityId, ontology::VersionedUrl};
@@ -23,12 +21,15 @@ use type_system::{knowledge::entity::id::EntityId, ontology::VersionedUrl};
 pub use self::request::{
     QueryEntitiesRequest, QueryEntitySubgraphError, QueryEntitySubgraphRequest,
 };
-use crate::rest::legacy::{
-    ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger,
-    json::Json,
-    resolve_limit,
-    status::{BoxedResponse, report_to_response},
-    utoipa_typedef::subgraph::Subgraph,
+use crate::rest::{
+    legacy::{
+        ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger,
+        json::Json,
+        resolve_limit,
+        status::{BoxedResponse, report_to_response},
+        utoipa_typedef::subgraph::Subgraph,
+    },
+    stores::RequestStores,
 };
 
 #[utoipa::path(
@@ -52,8 +53,7 @@ use crate::rest::legacy::{
 )]
 pub(super) async fn query_entities<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<Box<RawJsonValue>>,
@@ -76,13 +76,10 @@ where
         .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     let response = store
-        .query_entities(actor_id, params)
+        .query_entities(params)
         .await
         .map(Json)
         .map_err(report_to_response);
@@ -131,8 +128,7 @@ pub(super) struct QueryEntitySubgraphResponse<'r> {
 )]
 pub(super) async fn query_entity_subgraph<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
@@ -155,13 +151,10 @@ where
         .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     let response = store
-        .query_entity_subgraph(actor_id, params)
+        .query_entity_subgraph(params)
         .await
         .map(|response| {
             Json(QueryEntitySubgraphResponse {
@@ -199,8 +192,7 @@ where
 )]
 pub(super) async fn summarize_entities<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
 ) -> Result<Json<SummarizeEntitiesResponse>, BoxedResponse>
@@ -211,14 +203,10 @@ where
         query_logger.capture(Some(actor_id), OpenApiQuery::SummarizeEntities(&request));
     }
 
-    let store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     let response = store
         .summarize_entities(
-            actor_id,
             SummarizeEntitiesParams::deserialize(&request)
                 .map_err(Report::from)
                 .attach(hash_status::StatusCode::InvalidArgument)
@@ -253,9 +241,8 @@ where
 )]
 pub(super) async fn query_entities_table<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
     Json(request): Json<serde_json::Value>,
 ) -> Result<Json<QueryEntitiesTableResponse>, BoxedResponse>
 where
@@ -269,13 +256,10 @@ where
         .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .query_entities_table(actor_id, params)
+        .query_entities_table(params)
         .await
         .map(Json)
         .map_err(report_to_response)

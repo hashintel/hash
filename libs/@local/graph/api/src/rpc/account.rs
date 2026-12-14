@@ -15,8 +15,9 @@ use harpc_server::{
 use harpc_system::delegate::SubsystemDelegate;
 use harpc_tower::{body::Body, either::Either, request::Request, response::Response};
 use harpc_types::{error_code::ErrorCode, response_kind::ResponseKind};
+use hash_graph_audit::{StoreContext, Unrequested};
 use hash_graph_authorization::policies::store::{
-    PrincipalStore, RoleAssignmentStatus, RoleUnassignmentStatus,
+    PrincipalStore as _, RoleAssignmentStatus, RoleUnassignmentStatus,
 };
 use hash_graph_store::pool::StorePool;
 use hash_temporal_client::TemporalClient;
@@ -153,9 +154,12 @@ impl<S> AccountServer<S>
 where
     S: StorePool + Send + Sync,
 {
-    async fn store(&self) -> Result<S::Store<'_>, Report<AccountError>> {
+    async fn store<A: Send + Sync + 'static>(
+        &self,
+        context: A,
+    ) -> Result<S::Store<'_, A>, Report<AccountError>> {
         self.store_pool
-            .acquire(self.temporal_client.clone())
+            .acquire(self.temporal_client.clone(), context)
             .await
             .inspect_err(|report| {
                 tracing::error!(error=?report, "Could not acquire store");
@@ -185,7 +189,6 @@ where
 impl<S> AccountSystem for AccountServer<S>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
     type ExecutionScope = Session<Account>;
 
@@ -196,19 +199,24 @@ where
         role_name: RoleName,
         account_id: ActorEntityUuid,
     ) -> Result<RoleAssignmentStatus, Report<AccountError>> {
-        let mut store = self.store().await?;
         // The session carries the actor as a bare UUID, so its type comes from the store.
-        let actor_id = store
+        let actor_id = self
+            .store(())
+            .await?
             .determine_actor(Self::actor(&scope)?)
             .await
             .change_context(AccountError)?;
-        store
-            .assign_role(actor_id, account_id, actor_group_id, role_name)
-            .await
-            .inspect_err(|error| {
-                tracing::error!(?error, "Could not assign role to account group");
-            })
-            .change_context(AccountError)
+        self.store(StoreContext {
+            actor: actor_id,
+            origin: Unrequested,
+        })
+        .await?
+        .assign_role(account_id, actor_group_id, role_name)
+        .await
+        .inspect_err(|error| {
+            tracing::error!(?error, "Could not assign role to account group");
+        })
+        .change_context(AccountError)
     }
 
     async fn unassign_actor_group_role(
@@ -218,19 +226,24 @@ where
         role_name: RoleName,
         account_id: ActorEntityUuid,
     ) -> Result<RoleUnassignmentStatus, Report<AccountError>> {
-        let mut store = self.store().await?;
         // The session carries the actor as a bare UUID, so its type comes from the store.
-        let actor_id = store
+        let actor_id = self
+            .store(())
+            .await?
             .determine_actor(Self::actor(&scope)?)
             .await
             .change_context(AccountError)?;
-        store
-            .unassign_role(actor_id, account_id, actor_group_id, role_name)
-            .await
-            .inspect_err(|error| {
-                tracing::error!(?error, "Could not unassign role from account group");
-            })
-            .change_context(AccountError)
+        self.store(StoreContext {
+            actor: actor_id,
+            origin: Unrequested,
+        })
+        .await?
+        .unassign_role(account_id, actor_group_id, role_name)
+        .await
+        .inspect_err(|error| {
+            tracing::error!(?error, "Could not unassign role from account group");
+        })
+        .change_context(AccountError)
     }
 }
 

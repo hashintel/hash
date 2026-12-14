@@ -15,7 +15,6 @@ use hash_middleware::{
     problem::{InternalServerError, ServiceUnavailable},
     rate_limit::{ClientIpSource, RateLimitConfig, RateLimitMode, RateLimiters},
 };
-use hash_temporal_client::TemporalClient;
 use http::{
     HeaderValue, Method, Request, StatusCode,
     header::{
@@ -40,6 +39,7 @@ use crate::rest::{
     documentation, internal,
     legacy::{self, ApiConfig},
     request::{Client, RequestMetrics},
+    stores::StoreAccess,
     test_utils::{self, apis, echo_caller, response_json},
 };
 
@@ -781,10 +781,10 @@ async fn legacy_ontology_query_invalid_body() {
     )
     .assemble(
         legacy::routes::<FetchingPool<PostgresStorePool>>()
-            .layer(Extension(Arc::new(FetchingPool::new_offline(
-                test_utils::unconnected_store(),
-            ))))
-            .layer(Extension(None::<Arc<TemporalClient>>))
+            .with_state(StoreAccess::new(
+                Arc::new(FetchingPool::new_offline(test_utils::unconnected_store())),
+                None,
+            ))
             .layer(Extension(ApiConfig {
                 query_entity_limit: 100,
                 query_ontology_limit: 100,

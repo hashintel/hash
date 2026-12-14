@@ -10,6 +10,7 @@ use hash_graph_api::rest::legacy::{
     ApiConfig,
     entity::query::{QueryEntitiesRequest, QueryEntitySubgraphRequest},
 };
+use hash_graph_audit::Unrequested;
 use hash_graph_postgres_store::{
     Environment, load_env,
     store::{
@@ -18,7 +19,7 @@ use hash_graph_postgres_store::{
     },
 };
 use hash_graph_store::{
-    entity::EntityStore, pool::StorePool as _, subgraph::edges::SubgraphTraversalParams,
+    entity::EntityStore as _, pool::StorePool as _, subgraph::edges::SubgraphTraversalParams,
 };
 use itertools::{Itertools as _, iproduct};
 use serde::{Deserialize as _, Serialize as _};
@@ -28,7 +29,7 @@ use type_system::principal::actor::ActorId;
 use uuid::Uuid;
 use walkdir::WalkDir;
 
-use crate::util::setup_subscriber;
+use crate::util::{Store, setup_subscriber};
 
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -325,10 +326,7 @@ fn read_groups(path: impl AsRef<Path>) -> Result<Vec<(String, JsonValue)>, Repor
     reason = "criterion drives one benchmark future at a time to completion on a single thread, \
               so the `RefCell` borrow is never contended and the future never crosses threads"
 )]
-async fn run_benchmark<'q, 's, 'p: 'q, S>(store: &RefCell<S>, request: GraphQuery<'q, 's, 'p>)
-where
-    S: EntityStore + Sync,
-{
+async fn run_benchmark<'q, 's, 'p: 'q>(store: &RefCell<Store>, request: GraphQuery<'q, 's, 'p>) {
     let config = ApiConfig {
         query_entity_limit: 1000,
         query_ontology_limit: 1000,
@@ -338,20 +336,16 @@ where
         GraphQuery::QueryEntities(request) => {
             let _response = store
                 .borrow_mut()
-                .query_entities(
-                    request.actor_id,
-                    request.request.into_params_unchecked(config, None),
-                )
+                .acting_as(request.actor_id)
+                .query_entities(request.request.into_params_unchecked(config, None))
                 .await
                 .expect("failed to read entities from store");
         }
         GraphQuery::QueryEntitySubgraph(request) => {
             let _response = store
                 .borrow_mut()
-                .query_entity_subgraph(
-                    request.actor_id,
-                    request.request.into_traversal_params_unchecked(config),
-                )
+                .acting_as(request.actor_id)
+                .query_entity_subgraph(request.request.into_traversal_params_unchecked(config))
                 .await
                 .expect("failed to read entity subgraph from store");
         }
@@ -403,7 +397,7 @@ fn bench_json_queries(crit: &mut Criterion) {
     // `RefCell` provides the mutable borrow from within the benchmark closures.
     let store = RefCell::new(
         runtime
-            .block_on(pool.acquire(None))
+            .block_on(pool.acquire(None, Unrequested))
             .expect("pool should be able to acquire store"),
     );
 

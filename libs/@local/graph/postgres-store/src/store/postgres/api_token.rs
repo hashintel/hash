@@ -1,5 +1,6 @@
 use error_stack::{Report, ResultExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
+use hash_graph_audit::{CallerAttribution, OriginAttribution};
 use hash_graph_store::api_token::{
     ApiTokenAuthenticationError, ApiTokenCredential, ApiTokenId, ApiTokenInsertionError,
     ApiTokenMetadata, ApiTokenRetrievalError, ApiTokenRevocationError, ApiTokenStore,
@@ -21,11 +22,14 @@ fn column<'row, T: FromSql<'row>>(
         .change_context(ApiTokenAuthenticationError::Store)
 }
 
-impl<C: AsClient, S: TransactionState> ApiTokenStore for PostgresStore<C, S> {
+impl<C: AsClient, S: TransactionState, A: Send + Sync> ApiTokenStore for PostgresStore<C, S, A> {
     async fn create_api_token(
         &mut self,
         params: CreateApiTokenParams,
-    ) -> Result<ApiTokenMetadata, Report<ApiTokenInsertionError>> {
+    ) -> Result<ApiTokenMetadata, Report<ApiTokenInsertionError>>
+    where
+        A: CallerAttribution,
+    {
         let web_id = WebId::from(params.user_id);
         let row = self
             .as_mut_client()
@@ -132,7 +136,10 @@ impl<C: AsClient, S: TransactionState> ApiTokenStore for PostgresStore<C, S> {
         &mut self,
         web_id: WebId,
         token_id: ApiTokenId,
-    ) -> Result<(), Report<ApiTokenRevocationError>> {
+    ) -> Result<(), Report<ApiTokenRevocationError>>
+    where
+        A: CallerAttribution,
+    {
         let revoked = self
             .as_mut_client()
             .execute(
@@ -161,7 +168,10 @@ impl<C: AsClient, S: TransactionState> ApiTokenStore for PostgresStore<C, S> {
     async fn revoke_web_api_tokens(
         &mut self,
         web_id: WebId,
-    ) -> Result<u64, Report<WebApiTokenRevocationError>> {
+    ) -> Result<u64, Report<WebApiTokenRevocationError>>
+    where
+        A: CallerAttribution,
+    {
         self.as_mut_client()
             .execute(
                 "
@@ -188,6 +198,7 @@ impl<C: AsClient, S: TransactionState> ApiTokenStore for PostgresStore<C, S> {
     ) -> Result<UserId, Report<ApiTokenAuthenticationError>>
     where
         F: FnOnce(&ApiTokenCredential) -> Result<(), ApiTokenVerificationError> + Send,
+        A: OriginAttribution,
     {
         let row = self
             .as_client()

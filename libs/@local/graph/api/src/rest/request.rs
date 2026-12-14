@@ -19,7 +19,7 @@ use axum::{
     response::Response,
 };
 use hash_crypto::Secret;
-use hash_graph_audit::{ClientRequest, RequestId};
+use hash_graph_audit::{ClientRequest, RequestId, StoreContext};
 use hash_middleware::{
     authentication::service_secret::presents_service_secret,
     problem::InternalServerError,
@@ -35,8 +35,11 @@ use opentelemetry::{
     metrics::{Counter, Meter},
 };
 use problematic::{Answer, Expose, Problem, Rejection, Variant};
-use type_system::provenance::UserAgent;
+use type_system::{principal::actor::ActorId, provenance::UserAgent};
 use uuid::Uuid;
+
+/// The context the store of a request made by an actor acts in.
+pub type CallerContext = StoreContext<ActorId, ClientRequest>;
 
 /// The header a response carries the ID of its request in, and a request presenting the service
 /// secret the ID it brings.

@@ -11,13 +11,10 @@ use std::thread::available_parallelism;
 use aide::transform::TransformOperation;
 use axum::extract::State;
 use error_stack::{Report, ResultExt as _};
-use hash_graph_authorization::policies::{
-    MergePolicies, PolicyComponents,
-    store::{PolicyStore, PrincipalStore},
-};
+use hash_graph_audit::{ActorAttribution as _, Contextual as _};
+use hash_graph_authorization::policies::{MergePolicies, PolicyComponents};
 use hash_graph_postgres_store::store::postgres::PostgresClient;
 use hash_graph_store::{filter::protection::PropertyProtectionFilterConfig, pool::StorePool};
-use hash_temporal_client::TemporalClient;
 use hashql_core::{
     heap::{Heap, Pool, ResetAllocator as _, Scratch},
     span::SpanId,
@@ -43,10 +40,11 @@ use self::{
 };
 use super::Credentials;
 use crate::rest::{
-    ApiState, FilterProtection,
+    ApiState, CallerContext, FilterProtection,
     credentials::Actor,
     extract::{Header, Json},
     routing::{self, Outcome, Route},
+    stores::RequestStores,
 };
 
 mod compile;
@@ -84,9 +82,8 @@ impl CompilerState {
 }
 
 struct ExecutionContext<S> {
-    temporal: Option<Arc<TemporalClient>>,
     actor_id: ActorId,
-    store: Arc<S>,
+    stores: RequestStores<S>,
     filter_protection: Arc<PropertyProtectionFilterConfig<'static>>,
 }
 
@@ -106,9 +103,8 @@ async fn query_local_impl<'request, S>(
     ctx: Arc<CompilerState>,
     HashQlRequest { query, inputs }: &'request HashQlRequest,
     ExecutionContext {
-        temporal,
         actor_id,
-        store,
+        stores,
         filter_protection,
     }: ExecutionContext<S>,
 ) -> (
@@ -116,7 +112,7 @@ async fn query_local_impl<'request, S>(
     RequestSources<'request>,
 )
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>,
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>> + Send + Sync,
 {
     // Heap and scratch must be created inside this function because `spawn_pinned` requires
     // `'static`. Moving them across the spawn boundary isn't possible since they borrow from
@@ -131,12 +127,13 @@ where
             advisories,
         } = compiled?;
 
-        let store = store
-            .acquire(temporal.clone())
+        let store = stores
+            .acquire(actor_id)
             .await
             .change_context(QueryError::StoreUnavailable)?;
 
-        let mut policy_components = PolicyComponents::builder(&store, Some(actor_id));
+        let mut policy_components =
+            PolicyComponents::builder(&store, Some(store.context().actor()));
         policy_components.add_actions(
             compilation.permissions.actions.iter().copied(),
             MergePolicies::Yes,
@@ -185,7 +182,7 @@ async fn query_local<S>(
     exec: ExecutionContext<S>,
 ) -> Result<Json<QueryResponse>, QueryRejection>
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>,
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>> + Send + Sync,
 {
     let (status, sources) = query_local_impl(ctx, &request, exec).await;
     status_to_response(status, &sources, &options)
@@ -199,7 +196,7 @@ async fn run_query<S>(
     exec: ExecutionContext<S>,
 ) -> Result<Json<QueryResponse>, QueryRejection>
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>>
         + Send
         + Sync
         + 'static,
@@ -235,23 +232,21 @@ impl Outcome for Result<Json<QueryResponse>, QueryRejection> {}
 
 async fn query_hashql<S>(
     actor: Actor<Credentials>,
-    State(store): State<Arc<S>>,
+    stores: RequestStores<S>,
     State(compiler): State<Arc<CompilerState>>,
-    State(temporal): State<Option<Arc<TemporalClient>>>,
     State(FilterProtection(filter_protection)): State<FilterProtection>,
     Header(options): Header<CompilationOutputOptions>,
     Json(request): Json<HashQlRequest>,
 ) -> Result<Json<QueryResponse>, QueryRejection>
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>>
         + Send
         + Sync
         + 'static,
 {
     let exec = ExecutionContext {
-        temporal,
         actor_id: actor.into(),
-        store,
+        stores,
         filter_protection,
     };
 
@@ -272,7 +267,7 @@ fn document_query_hashql(operation: TransformOperation<'_>) -> TransformOperatio
 
 pub(super) fn route<S>() -> Route<ApiState<S>>
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>>
         + Send
         + Sync
         + 'static,

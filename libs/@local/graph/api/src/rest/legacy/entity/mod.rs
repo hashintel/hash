@@ -17,7 +17,7 @@ use hash_graph_store::{
         ClosedMultiEntityTypeMap, ClusterEntitiesParams, ClusterEntitiesResponse,
         CreateEntityParams, DiffEntityParams, DiffEntityResult, EntityCluster, EntityPermissions,
         EntityQueryCursor, EntityQuerySortingRecord, EntityQuerySortingToken, EntityQueryToken,
-        EntityStore, EntityTableCursor, EntityTableFilter, EntityTableLinkEndpoint,
+        EntityStore as _, EntityTableCursor, EntityTableFilter, EntityTableLinkEndpoint,
         EntityTablePropertyFilter, EntityTablePropertyValue, EntityTableRow, EntityTableSortKey,
         EntityTableSorting, EntityTableSummary, EntityTableWebScope, EntityTypesError,
         EntityValidationReport, EntityValidationType, HasPermissionForEntitiesParams,
@@ -48,7 +48,6 @@ use hash_graph_types::{
         },
     },
 };
-use hash_temporal_client::TemporalClient;
 use serde::Deserialize as _;
 use tokio::sync::Semaphore;
 use type_system::{
@@ -86,11 +85,14 @@ use self::query::{
     request::{QueryEntitiesRequest, QueryEntitySubgraphRequest},
     summarize_entities,
 };
-use crate::rest::legacy::{
-    ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, SearchRequestError,
-    json::Json,
-    resolve_limit, resolve_search_embedding,
-    status::{BoxedResponse, report_to_response},
+use crate::rest::{
+    legacy::{
+        ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, SearchRequestError,
+        json::Json,
+        resolve_limit, resolve_search_embedding,
+        status::{BoxedResponse, report_to_response},
+    },
+    stores::{RequestStores, StoreAccess},
 };
 
 #[derive(utoipa::OpenApi)]
@@ -244,7 +246,7 @@ pub(crate) struct EntityResource;
 
 impl EntityResource {
     /// Create routes for interacting with entities.
-    pub(crate) fn routes<S>() -> Router
+    pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
     where
         S: StorePool + Send + Sync + 'static,
     {
@@ -297,8 +299,7 @@ impl EntityResource {
 )]
 async fn create_entity<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<Entity>, BoxedResponse>
 where
@@ -308,13 +309,10 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .create_entity(actor_id, params)
+        .create_entity(params)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -338,8 +336,7 @@ where
 )]
 async fn create_entities<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<Vec<Entity>>, BoxedResponse>
 where
@@ -349,13 +346,10 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .create_entities(actor_id, params)
+        .create_entities(params)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -379,8 +373,7 @@ where
 )]
 async fn validate_entity<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<HashMap<usize, EntityValidationReport>>, BoxedResponse>
@@ -395,13 +388,10 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     let response = store
-        .validate_entity(actor_id, params)
+        .validate_entity(params)
         .await
         .map_err(report_to_response)
         .map(Json);
@@ -427,19 +417,17 @@ where
 )]
 async fn has_permission_for_entities<S>(
     AuthenticatedActorId(actor): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<HasPermissionForEntitiesParams<'static>>,
 ) -> Result<Json<HashMap<EntityId, Vec<EntityEditionId>>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: EntityStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire(actor)
         .await
         .map_err(report_to_response)?
-        .has_permission_for_entities(actor, params)
+        .has_permission_for_entities(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -522,8 +510,7 @@ impl SearchEntitiesRequest {
 )]
 async fn search_entities<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     embedding_client: Extension<Option<Arc<OpenAiEmbeddingClient>>>,
     Extension(api_config): Extension<ApiConfig>,
     Json(request): Json<SearchEntitiesRequest>,
@@ -536,13 +523,10 @@ where
         .await
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .search_entities(actor_id, params)
+        .search_entities(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -567,20 +551,16 @@ where
 )]
 async fn patch_entity<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(params): Json<PatchEntityParams>,
 ) -> Result<Json<Entity>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .patch_entity(actor_id, params)
+        .patch_entity(params)
         .await
         .map_err(|report| {
             if report.contains::<EntityDoesNotExist>() {
@@ -614,20 +594,16 @@ where
 )]
 async fn patch_entities<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(params): Json<Vec<PatchEntityParams>>,
 ) -> Result<Json<Vec<Entity>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .patch_entities(actor_id, params)
+        .patch_entities(params)
         .await
         .map_err(|report| {
             if report.contains::<EntityDoesNotExist>() {
@@ -659,8 +635,7 @@ where
 )]
 async fn update_entity_embeddings<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<(), BoxedResponse>
 where
@@ -672,13 +647,10 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .update_entity_embeddings(actor_id, params)
+        .update_entity_embeddings(params)
         .await
         .map_err(report_to_response)
 }
@@ -713,8 +685,7 @@ impl ClusteringContext {
 )]
 async fn cluster_entities<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    Extension(store_pool): Extension<Arc<S>>,
-    Extension(temporal_client): Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(context): Extension<Arc<ClusteringContext>>,
     Json(params): Json<ClusterEntitiesParams>,
 ) -> Result<Json<ClusterEntitiesResponse>, BoxedResponse>
@@ -726,13 +697,10 @@ where
         .transpose()
         .expect("semaphore should never be closed");
 
-    let store = store_pool
-        .acquire(temporal_client)
-        .await
-        .map_err(report_to_response)?;
+    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     store
-        .cluster_entities(actor_id, params)
+        .cluster_entities(params)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -756,8 +724,7 @@ where
 )]
 async fn diff_entity<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(params): Json<DiffEntityParams>,
 ) -> Result<Json<DiffEntityResult<'static>>, BoxedResponse>
@@ -768,13 +735,10 @@ where
         query_logger.capture(Some(actor_id), OpenApiQuery::DiffEntity(&params));
     }
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(report_to_response)?;
+    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
 
     let response = store
-        .diff_entity(actor_id, params)
+        .diff_entity(params)
         .await
         .map_err(|report| {
             if report.contains::<EntityDoesNotExist>() {

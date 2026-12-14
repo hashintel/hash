@@ -2,6 +2,7 @@ use alloc::borrow::Cow;
 use core::error::Error;
 use std::collections::{HashMap, HashSet};
 
+use hash_graph_audit::Unrequested;
 use hash_graph_authorization::policies::{
     Effect, PolicyId,
     action::ActionName,
@@ -140,32 +141,28 @@ struct TestPolicyIds {
 /// ```
 #[expect(clippy::too_many_lines)]
 async fn setup_policy_test_environment(
-    client: &mut PostgresStore<impl AsClient, impl TransactionState>,
+    client: &mut PostgresStore<impl AsClient, impl TransactionState, Unrequested>,
     actor_id: ActorId,
 ) -> Result<TestPolicyEnvironment, Box<dyn Error>> {
     // Create web teams (top level)
     let web1_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: None,
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: None,
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let web2_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: None,
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: None,
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -232,130 +229,114 @@ async fn setup_policy_test_environment(
 
     // 1. Global policies (no principal constraint)
     let global_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: None,
-                actions: vec![ActionName::All],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: None,
+            actions: vec![ActionName::All],
+            resource: None,
+        })
         .await?;
 
     // 2. Actor type specific policies
     let user_type_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::ActorType {
-                    actor_type: ActorType::User,
-                }),
-                actions: vec![ActionName::View],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::ActorType {
+                actor_type: ActorType::User,
+            }),
+            actions: vec![ActionName::View],
+            resource: None,
+        })
         .await?;
 
     let machine_type_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::ActorType {
-                    actor_type: ActorType::Machine,
-                }),
-                actions: vec![ActionName::Update],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::ActorType {
+                actor_type: ActorType::Machine,
+            }),
+            actions: vec![ActionName::Update],
+            resource: None,
+        })
         .await?;
 
     // 3. Specific actor policies
     let user1_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::Actor {
-                    actor: ActorId::User(user1_id),
-                }),
-                actions: vec![ActionName::Create],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::Actor {
+                actor: ActorId::User(user1_id),
+            }),
+            actions: vec![ActionName::Create],
+            resource: None,
+        })
         .await?;
 
     // 4. Role-based policies
     let web1_role_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::Role {
-                    role: web_1_role_id,
-                    actor_type: None,
-                }),
-                actions: vec![ActionName::Instantiate],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::Role {
+                role: web_1_role_id,
+                actor_type: None,
+            }),
+            actions: vec![ActionName::Instantiate],
+            resource: None,
+        })
         .await?;
 
     // 5. Team-based policies
     let team1_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::ActorGroup {
-                    actor_group: ActorGroupId::Team(team_1_id),
-                    actor_type: None,
-                }),
-                actions: vec![ActionName::ViewEntity],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::ActorGroup {
+                actor_group: ActorGroupId::Team(team_1_id),
+                actor_type: None,
+            }),
+            actions: vec![ActionName::ViewEntity],
+            resource: None,
+        })
         .await?;
 
     // 6. Role with actor type constraint
     let web2_role_user_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::Role {
-                    role: web_2_role_id,
-                    actor_type: Some(ActorType::User),
-                }),
-                actions: vec![ActionName::Create],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::Role {
+                role: web_2_role_id,
+                actor_type: Some(ActorType::User),
+            }),
+            actions: vec![ActionName::Create],
+            resource: None,
+        })
         .await?;
 
     // 7. Deny policies for testing priority
     let deny_user1_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Forbid,
-                principal: Some(PrincipalConstraint::Actor {
-                    actor: ActorId::User(user1_id),
-                }),
-                actions: vec![ActionName::Update, ActionName::ViewEntity],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Forbid,
+            principal: Some(PrincipalConstraint::Actor {
+                actor: ActorId::User(user1_id),
+            }),
+            actions: vec![ActionName::Update, ActionName::ViewEntity],
+            resource: None,
+        })
         .await?;
 
     Ok(TestPolicyEnvironment {
@@ -976,22 +957,20 @@ async fn resource_constraints_are_preserved() -> Result<(), Box<dyn Error>> {
 
     // Create a policy with resource constraints
     let resource_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::Actor {
-                    actor: ActorId::User(user_id),
-                }),
-                actions: vec![ActionName::All],
-                resource: Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
-                    filter: EntityResourceFilter::All {
-                        filters: Vec::new(),
-                    },
-                })),
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::Actor {
+                actor: ActorId::User(user_id),
+            }),
+            actions: vec![ActionName::All],
+            resource: Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+                filter: EntityResourceFilter::All {
+                    filters: Vec::new(),
+                },
+            })),
+        })
         .await?;
 
     let policies = client
@@ -1028,22 +1007,19 @@ async fn resource_constraints_are_preserved() -> Result<(), Box<dyn Error>> {
 }
 
 #[tokio::test]
-#[expect(clippy::too_many_lines)]
 async fn deep_team_hierarchy() -> Result<(), Box<dyn Error>> {
     let mut db = DatabaseTestWrapper::new().await;
     let (mut client, actor_id) = db.seed().await?;
 
     // Create a deep team hierarchy
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -1076,51 +1052,45 @@ async fn deep_team_hierarchy() -> Result<(), Box<dyn Error>> {
 
     // Create policies
     let web_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::ActorGroup {
-                    actor_group: ActorGroupId::Web(web_id),
-                    actor_type: None,
-                }),
-                actions: vec![ActionName::All],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::ActorGroup {
+                actor_group: ActorGroupId::Web(web_id),
+                actor_type: None,
+            }),
+            actions: vec![ActionName::All],
+            resource: None,
+        })
         .await?;
 
     let team1_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::ActorGroup {
-                    actor_group: ActorGroupId::Team(team1_id),
-                    actor_type: None,
-                }),
-                actions: vec![ActionName::All],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::ActorGroup {
+                actor_group: ActorGroupId::Team(team1_id),
+                actor_type: None,
+            }),
+            actions: vec![ActionName::All],
+            resource: None,
+        })
         .await?;
 
     let team5_policy_id = client
-        .create_policy(
-            actor_id,
-            PolicyCreationParams {
-                name: None,
-                effect: Effect::Permit,
-                principal: Some(PrincipalConstraint::ActorGroup {
-                    actor_group: ActorGroupId::Team(team5_id),
-                    actor_type: None,
-                }),
-                actions: vec![ActionName::All],
-                resource: None,
-            },
-        )
+        .acting_as(actor_id)
+        .create_policy(PolicyCreationParams {
+            name: None,
+            effect: Effect::Permit,
+            principal: Some(PrincipalConstraint::ActorGroup {
+                actor_group: ActorGroupId::Team(team5_id),
+                actor_type: None,
+            }),
+            actions: vec![ActionName::All],
+            resource: None,
+        })
         .await?;
 
     // User should get all policies through the hierarchy

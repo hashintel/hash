@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::Unrequested;
 use hash_graph_authorization::policies::store::{PolicyStore as _, PrincipalStore as _};
-use hash_graph_postgres_store::store::{AsClient as _, PostgresStore};
+use hash_graph_postgres_store::store::{AsClient as _, NoTransaction, PostgresStore};
 use hash_graph_store::{
     account::{AccountStore as _, CreateUserActorParams},
     data_type::{CreateDataTypeParams, DataTypeStore as _},
@@ -117,7 +118,7 @@ fn flow_provenance(entity_id: EntityId) -> ProvidedEntityEditionProvenance {
 /// Ensures the state table exists and returns the previously seeded entities
 /// if seeding was already completed.
 async fn load_existing_seed(
-    store: &PostgresStore<Client>,
+    store: &PostgresStore<Client, NoTransaction, Unrequested>,
 ) -> Result<Option<SeededEntities>, Report<SetupError>> {
     let client = store.as_client();
 
@@ -155,7 +156,7 @@ async fn load_existing_seed(
 }
 
 async fn save_seed(
-    store: &PostgresStore<Client>,
+    store: &PostgresStore<Client, NoTransaction, Unrequested>,
     entities: &SeededEntities,
 ) -> Result<(), Report<SetupError>> {
     let value = serde_json::to_value(entities)
@@ -177,7 +178,7 @@ async fn save_seed(
 
 /// Returns the entities that a completed [`setup`] stored in this database.
 pub(crate) async fn load(
-    store: &PostgresStore<Client>,
+    store: &PostgresStore<Client, NoTransaction, Unrequested>,
 ) -> Result<SeededEntities, Report<SetupError>> {
     load_existing_seed(store).await?.ok_or_else(|| {
         Report::new(SetupError::Seed).attach("the database is marked as seeded and has no seed")
@@ -189,7 +190,7 @@ pub(crate) async fn load(
 /// On a reused container where seeding already completed, returns the
 /// previously stored entity IDs without creating duplicates.
 pub(crate) async fn setup(
-    store: &mut PostgresStore<Client>,
+    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
 ) -> Result<SeededEntities, Report<SetupError>> {
     store
         .run_migrations()
@@ -213,7 +214,7 @@ pub(crate) async fn setup(
 
 /// Seeds all ontology types (data types, property types, entity types).
 async fn seed_ontology(
-    store: &mut PostgresStore<Client>,
+    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
     actor_id: ActorId,
     ownership: &OntologyOwnership,
 ) -> Result<(), Report<SetupError>> {
@@ -224,8 +225,8 @@ async fn seed_ontology(
     };
 
     store
+        .acting_as(actor_id)
         .create_data_types(
-            actor_id,
             [
                 data_type::VALUE_V1,
                 data_type::TEXT_V1,
@@ -245,8 +246,8 @@ async fn seed_ontology(
         .attach("could not seed data types")?;
 
     store
+        .acting_as(actor_id)
         .create_property_types(
-            actor_id,
             [
                 // Leaf property types (no property type refs).
                 property_type::NAME_V1,
@@ -271,8 +272,8 @@ async fn seed_ontology(
         .attach("could not seed property types")?;
 
     store
+        .acting_as(actor_id)
         .create_entity_types(
-            actor_id,
             [
                 entity_type::LINK_V1,
                 entity_type::link::FRIEND_OF_V1,
@@ -299,7 +300,7 @@ async fn seed_ontology(
 
 /// Creates a non-link entity from a property JSON fixture and entity type JSON.
 async fn create_entity(
-    store: &mut PostgresStore<Client>,
+    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
     actor_id: ActorId,
     web_id: WebId,
     entity_type_json: &str,
@@ -311,25 +312,21 @@ async fn create_entity(
         serde_json::from_str(properties_json).expect("could not parse entity properties");
 
     let entity = store
-        .create_entity(
-            actor_id,
-            CreateEntityParams {
-                web_id,
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: std::collections::HashSet::from([entity_type_id(
-                    entity_type_json,
-                )]),
-                properties: PropertyObjectWithMetadata::from_parts(properties, None)
-                    .expect("could not create property metadata"),
-                confidence: None,
-                link_data: None,
-                draft,
-                policies: Vec::new(),
-                provenance,
-                read_only: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_entity(CreateEntityParams {
+            web_id,
+            entity_uuid: None,
+            decision_time: None,
+            entity_type_ids: std::collections::HashSet::from([entity_type_id(entity_type_json)]),
+            properties: PropertyObjectWithMetadata::from_parts(properties, None)
+                .expect("could not create property metadata"),
+            confidence: None,
+            link_data: None,
+            draft,
+            policies: Vec::new(),
+            provenance,
+            read_only: false,
+        })
         .await
         .change_context(SetupError::Seed)?;
 
@@ -338,25 +335,23 @@ async fn create_entity(
 
 /// Patches only the draft state of an entity and returns the resulting entity ID.
 async fn patch_draft(
-    store: &mut PostgresStore<Client>,
+    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
     actor_id: ActorId,
     entity_id: EntityId,
     draft: bool,
 ) -> Result<EntityId, Report<SetupError>> {
     let entity = store
-        .patch_entity(
-            actor_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: std::collections::HashSet::new(),
-                properties: Vec::new(),
-                draft: Some(draft),
-                archived: None,
-                confidence: None,
-                provenance: entity_provenance(),
-            },
-        )
+        .acting_as(actor_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: std::collections::HashSet::new(),
+            properties: Vec::new(),
+            draft: Some(draft),
+            archived: None,
+            confidence: None,
+            provenance: entity_provenance(),
+        })
         .await
         .change_context(SetupError::Seed)?;
 
@@ -365,7 +360,7 @@ async fn patch_draft(
 
 #[expect(clippy::too_many_lines)]
 async fn seed_data(
-    store: &mut PostgresStore<Client>,
+    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
 ) -> Result<SeededEntities, Report<SetupError>> {
     let system_account_id: MachineId = store
         .get_or_create_system_machine("h")
@@ -373,14 +368,12 @@ async fn seed_data(
         .change_context(SetupError::Seed)
         .attach("could not create system machine")?;
     let user_id = store
-        .create_user_actor(
-            system_account_id.into(),
-            CreateUserActorParams {
-                user_id: None,
-                shortname: Some("orchestrator-test".to_owned()),
-                registration_complete: true,
-            },
-        )
+        .acting_as(ActorId::from(system_account_id))
+        .create_user_actor(CreateUserActorParams {
+            user_id: None,
+            shortname: Some("orchestrator-test".to_owned()),
+            registration_complete: true,
+        })
         .await
         .change_context(SetupError::Seed)
         .attach("could not create test user")?
@@ -437,39 +430,37 @@ async fn seed_data(
     .await?;
 
     let friend_link = store
-        .create_entity(
-            actor_id,
-            CreateEntityParams {
-                web_id,
-                entity_uuid: None,
-                decision_time: None,
-                entity_type_ids: std::collections::HashSet::from([entity_type_id(
-                    entity_type::link::FRIEND_OF_V1,
-                )]),
-                properties: PropertyObjectWithMetadata::from_parts(PropertyObject::empty(), None)
-                    .expect("could not create property metadata"),
-                confidence: Confidence::new(0.7),
-                link_data: Some(Link::Directed {
-                    source: LinkEndpoint {
-                        entity_id: alice,
-                        confidence: Confidence::new(0.9),
-                        provenance: serde_json::from_value(serde_json::json!({
-                            "sources": [{ "type": "integration", "authors": ["Linus"] }],
-                        }))
-                        .expect("could not parse link provenance"),
-                    },
-                    target: LinkEndpoint {
-                        entity_id: bob,
-                        confidence: Confidence::new(0.8),
-                        provenance: PropertyProvenance::default(),
-                    },
-                }),
-                draft: false,
-                policies: Vec::new(),
-                provenance: entity_provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_entity(CreateEntityParams {
+            web_id,
+            entity_uuid: None,
+            decision_time: None,
+            entity_type_ids: std::collections::HashSet::from([entity_type_id(
+                entity_type::link::FRIEND_OF_V1,
+            )]),
+            properties: PropertyObjectWithMetadata::from_parts(PropertyObject::empty(), None)
+                .expect("could not create property metadata"),
+            confidence: Confidence::new(0.7),
+            link_data: Some(Link::Directed {
+                source: LinkEndpoint {
+                    entity_id: alice,
+                    confidence: Confidence::new(0.9),
+                    provenance: serde_json::from_value(serde_json::json!({
+                        "sources": [{ "type": "integration", "authors": ["Linus"] }],
+                    }))
+                    .expect("could not parse link provenance"),
+                },
+                target: LinkEndpoint {
+                    entity_id: bob,
+                    confidence: Confidence::new(0.8),
+                    provenance: PropertyProvenance::default(),
+                },
+            }),
+            draft: false,
+            policies: Vec::new(),
+            provenance: entity_provenance(),
+            read_only: false,
+        })
         .await
         .change_context(SetupError::Seed)
         .attach("could not create friend-of link entity")?;
@@ -527,18 +518,16 @@ async fn seed_data(
     .await?;
 
     let summary = store
-        .delete_entities(
-            actor_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(purged_bob),
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                decision_time: None,
+        .acting_as(actor_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(purged_bob),
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            decision_time: None,
+        })
         .await
         .change_context(SetupError::Seed)
         .attach("could not purge entity")?;

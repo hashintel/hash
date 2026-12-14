@@ -5,12 +5,9 @@ use core::pin::Pin;
 
 use axum::{Extension, Router};
 use hash_crypto::Secret;
-use hash_graph_authorization::policies::store::{PolicyStore, PrincipalStore};
 use hash_graph_embeddings::OpenAiEmbeddingClient;
 use hash_graph_postgres_store::store::postgres::PostgresClient;
-use hash_graph_store::{
-    api_token::ApiTokenStore, filter::protection::PropertyProtectionFilterConfig, pool::StorePool,
-};
+use hash_graph_store::{filter::protection::PropertyProtectionFilterConfig, pool::StorePool};
 use hash_middleware::{authentication::AuthenticationMetrics, rate_limit::RateLimiters};
 use hash_temporal_client::TemporalClient;
 use http::{
@@ -32,8 +29,10 @@ use super::{
     middleware::{self, Middleware},
     probe, rate_limit,
     request::RequestMetrics,
+    stores::StoreAccess,
     telemetry,
 };
+use crate::rest::request::CallerContext;
 
 pub struct Dependencies<S> {
     pub store: Arc<S>,
@@ -64,8 +63,8 @@ pub struct Dependencies<S> {
 pub fn router<S>(dependencies: Dependencies<S>) -> Router
 where
     S: StorePool + Send + Sync + 'static,
-    for<'pool> S::Store<'pool>:
-        RestApiStore + PrincipalStore + PolicyStore + ApiTokenStore + AsRef<PostgresClient>,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: AsRef<PostgresClient>,
 {
     let public_provider = Arc::new(authentication::build_api_token_provider(
         dependencies.api_tokens.clone(),
@@ -99,9 +98,12 @@ where
         cors: dependencies.cors,
     };
 
-    let state = ApiState::new(
+    let stores = StoreAccess::new(
         Arc::clone(&dependencies.store),
         dependencies.temporal_client.clone(),
+    );
+    let state = ApiState::new(
+        stores.clone(),
         dependencies.public_api_config,
         dependencies.compiler,
         dependencies.filter_protection,
@@ -115,8 +117,7 @@ where
     // Only the legacy routes read dependencies as extensions, the public and internal APIs read
     // them through `ApiState`.
     let mut legacy_routes = legacy::routes::<S>()
-        .layer(Extension(dependencies.store))
-        .layer(Extension(dependencies.temporal_client))
+        .with_state(stores)
         .layer(Extension(dependencies.embedding_client))
         .layer(Extension(dependencies.domain_regex))
         .layer(Extension(dependencies.api_config))

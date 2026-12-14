@@ -1005,7 +1005,7 @@ where
 /// #     provider::{AuthenticationProvider, Caller},
 /// #     request::AuthenticationError,
 /// # };
-/// # use http::HeaderMap;
+/// # use http::request::Parts;
 /// # use type_system::principal::actor::ActorId;
 /// use hash_middleware::rate_limit::{CallerLimitLayer, IpGateLayer, RateLimiters};
 /// # use hash_middleware::rate_limit::{ClientIpSource, RateLimitConfig, RateLimitMode};
@@ -1014,7 +1014,7 @@ where
 /// # impl<C: Caller> AuthenticationProvider<C> for Verifier {
 /// #     async fn authenticate(
 /// #         &self,
-/// #         _headers: &HeaderMap,
+/// #         _request: &Parts,
 /// #     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
 /// #         ControlFlow::Continue(())
 /// #     }

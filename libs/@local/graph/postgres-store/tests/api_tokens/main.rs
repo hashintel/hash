@@ -19,6 +19,7 @@ use core::{assert_matches, error::Error, ops::ControlFlow, pin::pin, time::Durat
 use error_stack::Report;
 use futures::lock::Mutex;
 use hash_crypto::Secret;
+use hash_graph_audit::{ClientRequest, RequestId, Unrequested};
 use hash_graph_authentication::api_token::{
     ApiTokenEncryptionKey, ApiTokenIssuer, ApiTokenProvider, AuthenticateApiToken, Environment,
     HashedApiToken,
@@ -43,7 +44,7 @@ use hash_middleware::authentication::{
     provider::AuthenticationProvider,
     request::{AuthenticationError, AuthenticationErrorKind},
 };
-use http::{HeaderMap, HeaderValue, header::AUTHORIZATION};
+use http::header::AUTHORIZATION;
 use pretty_assertions::assert_eq;
 use time::OffsetDateTime;
 use tokio_postgres::Transaction;
@@ -55,7 +56,7 @@ use uuid::Uuid;
 
 use crate::common::DatabaseTestWrapper;
 
-type Store<'t> = PostgresStore<Transaction<'t>, InTransaction>;
+type Store<'t> = PostgresStore<Transaction<'t>, InTransaction, Unrequested>;
 
 const LIFETIME: Duration = Duration::from_hours(30 * 24);
 
@@ -66,15 +67,13 @@ async fn user_with_web(store: &mut Store<'_>) -> Result<(UserId, WebId), Box<dyn
 
     let user_id = store.create_user(None).await?;
     let web_id = store
-        .create_web(
-            machine,
-            CreateWebParameter {
-                id: Some(user_id.into()),
-                administrator: Some(ActorId::User(user_id)),
-                shortname: None,
-                is_actor_web: true,
-            },
-        )
+        .acting_as(machine)
+        .create_web(CreateWebParameter {
+            id: Some(user_id.into()),
+            administrator: Some(ActorId::User(user_id)),
+            shortname: None,
+            is_actor_web: true,
+        })
         .await?
         .web_id;
 
@@ -103,7 +102,10 @@ async fn create_token(
     lifetime: Option<Duration>,
 ) -> Result<ApiTokenMetadata, Box<dyn Error>> {
     let params = token_params(user_id, lifetime)?;
-    Ok(store.create_api_token(params).await?)
+    Ok(store
+        .acting_as(ActorId::User(user_id))
+        .create_api_token(params)
+        .await?)
 }
 
 /// The only token of `web_id`, as the store lists it.
@@ -142,7 +144,10 @@ async fn create_stored_secret() -> Result<(), Box<dyn Error>> {
     let encryption_key_id = params.encryption_key_id;
     let encrypted_secret_hash = params.encrypted_secret_hash;
 
-    let token = store.create_api_token(params).await?;
+    let token = store
+        .acting_as(ActorId::User(user_id))
+        .create_api_token(params)
+        .await?;
 
     let row = store
         .as_client()
@@ -272,7 +277,10 @@ async fn revoke_active() -> Result<(), Box<dyn Error>> {
     let (user_id, web_id) = user_with_web(&mut store).await?;
     let token = create_token(&mut store, user_id, Some(LIFETIME)).await?;
 
-    store.revoke_api_token(web_id, token.token_id).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .revoke_api_token(web_id, token.token_id)
+        .await?;
 
     assert!(
         listed_token(&store, web_id).await?.revoked_at.is_some(),
@@ -288,10 +296,16 @@ async fn revoke_revoked() -> Result<(), Box<dyn Error>> {
     let mut store = db.connection.transaction().await?;
     let (user_id, web_id) = user_with_web(&mut store).await?;
     let token = create_token(&mut store, user_id, Some(LIFETIME)).await?;
-    store.revoke_api_token(web_id, token.token_id).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .revoke_api_token(web_id, token.token_id)
+        .await?;
     let first_revoked_at = move_revocation_back(&store, token.token_id).await?;
 
-    store.revoke_api_token(web_id, token.token_id).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .revoke_api_token(web_id, token.token_id)
+        .await?;
 
     assert_eq!(
         listed_token(&store, web_id).await?.revoked_at,
@@ -310,7 +324,10 @@ async fn revoke_sibling() -> Result<(), Box<dyn Error>> {
     let revoked = create_token(&mut store, user_id, Some(LIFETIME)).await?;
     let sibling = create_token(&mut store, user_id, Some(LIFETIME)).await?;
 
-    store.revoke_api_token(web_id, revoked.token_id).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .revoke_api_token(web_id, revoked.token_id)
+        .await?;
 
     let tokens = store.list_api_tokens(web_id).await?;
     let listed_sibling = tokens
@@ -333,6 +350,7 @@ async fn revoke_other_web() -> Result<(), Box<dyn Error>> {
     let token = create_token(&mut store, user_id, Some(LIFETIME)).await?;
 
     let result = store
+        .acting_as(ActorId::User(user_id))
         .revoke_api_token(WebId::new(Uuid::now_v7()), token.token_id)
         .await;
 
@@ -455,7 +473,10 @@ async fn authenticate_credential() -> Result<(), Box<dyn Error>> {
     let params = token_params(user_id, Some(LIFETIME))?;
     let encryption_key_id = params.encryption_key_id;
     let encrypted_secret_hash = params.encrypted_secret_hash;
-    let token = store.create_api_token(params).await?;
+    let token = store
+        .acting_as(ActorId::User(user_id))
+        .create_api_token(params)
+        .await?;
     move_to_web(&store, token.token_id, other_web_id).await?;
 
     let mut verified = None;
@@ -659,7 +680,10 @@ async fn authenticate_revoked() -> Result<(), Box<dyn Error>> {
     let mut store = db.connection.transaction().await?;
     let (user_id, web_id) = user_with_web(&mut store).await?;
     let token = create_token(&mut store, user_id, Some(LIFETIME)).await?;
-    store.revoke_api_token(web_id, token.token_id).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .revoke_api_token(web_id, token.token_id)
+        .await?;
 
     let result = store.authenticate_api_token(token.token_id, accept).await;
 
@@ -729,10 +753,16 @@ async fn revoke_web_revoked() -> Result<(), Box<dyn Error>> {
     let (user_id, web_id) = user_with_web(&mut store).await?;
     let revoked = create_token(&mut store, user_id, Some(LIFETIME)).await?;
     let active = create_token(&mut store, user_id, Some(LIFETIME)).await?;
-    store.revoke_api_token(web_id, revoked.token_id).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .revoke_api_token(web_id, revoked.token_id)
+        .await?;
     let first_revoked_at = move_revocation_back(&store, revoked.token_id).await?;
 
-    let count = store.revoke_web_api_tokens(web_id).await?;
+    let count = store
+        .acting_as(ActorId::User(user_id))
+        .revoke_web_api_tokens(web_id)
+        .await?;
 
     let tokens = store.list_api_tokens(web_id).await?;
     let revoked_at = |token_id| {
@@ -765,7 +795,10 @@ async fn revoke_web_other_web() -> Result<(), Box<dyn Error>> {
     let (_, other_web_id) = user_with_web(&mut store).await?;
     create_token(&mut store, user_id, Some(LIFETIME)).await?;
 
-    let count = store.revoke_web_api_tokens(other_web_id).await?;
+    let count = store
+        .acting_as(ActorId::User(user_id))
+        .revoke_web_api_tokens(other_web_id)
+        .await?;
 
     assert_eq!(count, 0, "another web should revoke no tokens");
     assert_eq!(
@@ -786,7 +819,10 @@ async fn revoke_web_token_in_other_web() -> Result<(), Box<dyn Error>> {
     let token = create_token(&mut store, user_id, Some(LIFETIME)).await?;
     move_to_web(&store, token.token_id, other_web_id).await?;
 
-    let count = store.revoke_web_api_tokens(web_id).await?;
+    let count = store
+        .acting_as(ActorId::User(user_id))
+        .revoke_web_api_tokens(web_id)
+        .await?;
 
     assert_eq!(
         count, 0,
@@ -805,12 +841,15 @@ async fn revoke_web_token_in_other_web() -> Result<(), Box<dyn Error>> {
 async fn revoke_web_other_actor() -> Result<(), Box<dyn Error>> {
     let mut db = DatabaseTestWrapper::new().await;
     let mut store = db.connection.transaction().await?;
-    let (_, web_id) = user_with_web(&mut store).await?;
+    let (user_id, web_id) = user_with_web(&mut store).await?;
     let (other_user_id, _) = user_with_web(&mut store).await?;
     let token = create_token(&mut store, other_user_id, Some(LIFETIME)).await?;
     move_to_web(&store, token.token_id, web_id).await?;
 
-    let count = store.revoke_web_api_tokens(web_id).await?;
+    let count = store
+        .acting_as(ActorId::User(user_id))
+        .revoke_web_api_tokens(web_id)
+        .await?;
 
     assert_eq!(
         count, 1,
@@ -877,11 +916,10 @@ async fn delete_user_revokes_tokens() -> Result<(), Box<dyn Error>> {
     let token = create_token(&mut store, user_id, Some(LIFETIME)).await?;
 
     let outcome = user_deletion::delete_user(
-        &mut store,
+        &mut store.acting_as(ActorId::User(user_id)),
         &NoExternalAccounts,
         &NoExternalAccounts,
         None::<&NoExternalAccounts>,
-        ActorId::User(user_id),
         user_id,
         Some("identity".to_owned()),
     )
@@ -917,6 +955,7 @@ impl AuthenticateApiToken for TransactionTokens<'_, '_> {
     async fn authenticate_api_token<F>(
         &self,
         token_id: ApiTokenId,
+        _request: &ClientRequest,
         verify: F,
     ) -> Result<UserId, Report<ApiTokenAuthenticationError>>
     where
@@ -933,7 +972,10 @@ impl AuthenticateApiToken for TransactionTokens<'_, '_> {
 /// Issues a token for `user_id`, records it, and returns its string.
 async fn record_issued(store: &mut Store<'_>, user_id: UserId) -> Result<String, Box<dyn Error>> {
     let generated = issuer().issue(user_id, ApiTokenName::new("ci".to_owned())?, Some(LIFETIME))?;
-    store.create_api_token(generated.params).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .create_api_token(generated.params)
+        .await?;
     Ok(generated.token.to_secret().expose().to_owned())
 }
 
@@ -947,12 +989,17 @@ async fn authenticate_bearer(
         TransactionTokens(Mutex::new(store)),
         Some(Arc::new(issuer())),
     );
-    let headers = HeaderMap::from_iter([(
-        AUTHORIZATION,
-        HeaderValue::from_str(&format!("Bearer {token}"))
-            .expect("the header value should be valid"),
-    )]);
-    match AuthenticationProvider::<ActorId>::authenticate(&provider, &headers).await {
+    let (request, ()) = http::Request::builder()
+        .header(AUTHORIZATION, format!("Bearer {token}"))
+        .extension(ClientRequest {
+            id: RequestId::new(Uuid::now_v7()),
+            client_ip: None,
+            user_agent: None,
+        })
+        .body(())
+        .expect("the request should build")
+        .into_parts();
+    match AuthenticationProvider::<ActorId>::authenticate(&provider, &request).await {
         ControlFlow::Break(result) => result,
         ControlFlow::Continue(()) => panic!("the provider should recognize the API token"),
     }
@@ -1078,7 +1125,10 @@ async fn provider_revoked() -> Result<(), Box<dyn Error>> {
     let (user_id, web_id) = user_with_web(&mut store).await?;
     let token = record_issued(&mut store, user_id).await?;
     let hashed: HashedApiToken = token.parse()?;
-    store.revoke_api_token(web_id, hashed.token_id()).await?;
+    store
+        .acting_as(ActorId::User(user_id))
+        .revoke_api_token(web_id, hashed.token_id())
+        .await?;
 
     let report = authenticate_bearer(&mut store, &token)
         .await

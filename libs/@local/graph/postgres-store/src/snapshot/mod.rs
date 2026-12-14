@@ -300,7 +300,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -357,7 +357,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -417,7 +417,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -477,7 +477,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -518,7 +518,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -572,7 +572,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -624,7 +624,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -667,7 +667,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -727,7 +727,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -765,12 +765,12 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     >
     where
-        <Self as StorePool>::Store<'pool>: Read<T>,
+        <Self as StorePool>::Store<'pool, ()>: Read<T>,
         T: QueryRecord + 'pool,
     {
         Ok(Read::<T>::read(
             &self
-                .acquire(None)
+                .acquire(None, ())
                 .await
                 .change_context(SnapshotDumpError::Query)?,
             &[],
@@ -789,7 +789,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -827,7 +827,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -865,7 +865,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -903,7 +903,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None)
+            .acquire(None, ())
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()

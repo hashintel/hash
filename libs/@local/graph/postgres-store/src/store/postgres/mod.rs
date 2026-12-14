@@ -18,6 +18,9 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _, TryReportStreamExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
+use hash_graph_audit::{
+    ActorAttribution, CallerAttribution, Contextual, OriginAttribution, StoreContext,
+};
 use hash_graph_authorization::policies::{
     Authorized, ContextBuilder, Effect, MergePolicies, Policy, PolicyComponents, PolicyId, Request,
     RequestContext, ResolvedPolicy, ResourceId,
@@ -175,15 +178,87 @@ impl Default for PostgresStoreSettings {
 /// A Postgres-backed store.
 ///
 /// The `S` parameter tracks at the type level whether the store is currently inside a database
-/// transaction, see [`TransactionState`].
-pub struct PostgresStore<C, S: TransactionState = NoTransaction> {
+/// transaction, see [`TransactionState`]. The `A` parameter is the context the store acts in, see
+/// [`Contextual`]; transactions begun on the store act in the same context.
+///
+/// A store makes writes for a caller only when its context names an actor and the origin of the
+/// work, here work no client requested:
+///
+/// ```no_run
+/// # use hash_graph_audit::{StoreContext, Unrequested};
+/// # use hash_graph_postgres_store::store::PostgresStorePool;
+/// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
+/// # use type_system::principal::actor::ActorId;
+/// # async fn write(pool: &PostgresStorePool, actor: ActorId) {
+/// let context = StoreContext {
+///     actor,
+///     origin: Unrequested,
+/// };
+/// let mut store = pool.acquire(None, context).await.expect("should acquire");
+/// let _created = store.create_entities(Vec::new()).await;
+/// # }
+/// # let _ = write;
+/// ```
+///
+/// A store without an origin cannot write, even with an actor:
+///
+/// ```compile_fail,E0277
+/// # use hash_graph_audit::StoreContext;
+/// # use hash_graph_postgres_store::store::PostgresStorePool;
+/// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
+/// # use type_system::principal::actor::ActorId;
+/// # async fn write(pool: &PostgresStorePool, actor: ActorId) {
+/// let context = StoreContext { actor, origin: () };
+/// let mut store = pool.acquire(None, context).await.expect("should acquire");
+/// let _created = store.create_entities(Vec::new()).await;
+/// # }
+/// ```
+///
+/// Nor can a store without an actor:
+///
+/// ```compile_fail,E0277
+/// # use hash_graph_audit::Unrequested;
+/// # use hash_graph_postgres_store::store::PostgresStorePool;
+/// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
+/// # async fn write(pool: &PostgresStorePool) {
+/// let mut store = pool.acquire(None, Unrequested).await.expect("should acquire");
+/// let _created = store.create_entities(Vec::new()).await;
+/// # }
+/// ```
+///
+/// Nor one that may act as the public actor:
+///
+/// ```compile_fail,E0271
+/// # use hash_graph_audit::{StoreContext, Unrequested};
+/// # use hash_graph_postgres_store::store::PostgresStorePool;
+/// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
+/// # use type_system::principal::actor::ActorId;
+/// # async fn write(pool: &PostgresStorePool, actor: Option<ActorId>) {
+/// let context = StoreContext {
+///     actor,
+///     origin: Unrequested,
+/// };
+/// let mut store = pool.acquire(None, context).await.expect("should acquire");
+/// let _created = store.create_entities(Vec::new()).await;
+/// # }
+/// ```
+pub struct PostgresStore<C, S: TransactionState = NoTransaction, A = ()> {
     client: C,
     pub temporal_client: Option<Arc<TemporalClient>>,
     pub settings: Arc<PostgresStoreSettings>,
+    context: Arc<A>,
     _transaction_state: PhantomData<S>,
 }
 
-impl<C, S> AsRef<Client> for PostgresStore<C, S>
+impl<C, S: TransactionState, A> Contextual for PostgresStore<C, S, A> {
+    type Context = A;
+
+    fn context(&self) -> &A {
+        &self.context
+    }
+}
+
+impl<C, S, A: Send + Sync> AsRef<Client> for PostgresStore<C, S, A>
 where
     C: AsClient<Client = Client>,
     S: TransactionState,
@@ -193,7 +268,7 @@ where
     }
 }
 
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {
@@ -375,10 +450,17 @@ where
         Ok(policy_ids)
     }
 
+    /// Returns the system machine named `identifier`, creating it with its web if it is missing.
+    ///
+    /// The web, and for `h` its `instance-admins` team, are created as the machine `h`, with the
+    /// origin of the store's context.
     async fn get_or_create_system_machine_impl(
         &mut self,
         identifier: &str,
-    ) -> Result<MachineId, Report<GetSystemAccountError>> {
+    ) -> Result<MachineId, Report<GetSystemAccountError>>
+    where
+        A: OriginAttribution,
+    {
         if let Some(system_machine_id) = self
             .as_client()
             .query_opt(
@@ -426,16 +508,15 @@ where
                 Box::pin(self.get_or_create_system_machine_impl("h")).await?
             };
 
+            let system_machine = ActorId::from(system_machine_id);
             let created_web = self
-                .create_web(
-                    system_machine_id.into(),
-                    CreateWebParameter {
-                        id: None,
-                        administrator: Some(machine_id.into()),
-                        shortname: Some(identifier.to_owned()),
-                        is_actor_web: false,
-                    },
-                )
+                .acting_as(system_machine)
+                .create_web(CreateWebParameter {
+                    id: None,
+                    administrator: Some(machine_id.into()),
+                    shortname: Some(identifier.to_owned()),
+                    is_actor_web: false,
+                })
                 .await
                 .change_context(GetSystemAccountError::CreateSystemAccountFailed)?;
 
@@ -447,13 +528,11 @@ where
             match identifier {
                 "h" => {
                     let instance_admin_team_id = self
-                        .create_team(
-                            system_machine_id.into(),
-                            CreateTeamParams {
-                                parent: created_web.web_id.into(),
-                                name: "instance-admins".to_owned(),
-                            },
-                        )
+                        .acting_as(system_machine)
+                        .create_team(CreateTeamParams {
+                            parent: created_web.web_id.into(),
+                            name: "instance-admins".to_owned(),
+                        })
                         .await
                         .change_context(GetSystemAccountError::CreatingInstanceAdminTeamFailed)?;
 
@@ -655,7 +734,7 @@ where
     }
 }
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -905,7 +984,7 @@ where
     }
 }
 
-impl<C, S> PrincipalStore for PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PrincipalStore for PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -913,7 +992,10 @@ where
     async fn get_or_create_system_machine(
         &mut self,
         identifier: &str,
-    ) -> Result<MachineId, Report<GetSystemAccountError>> {
+    ) -> Result<MachineId, Report<GetSystemAccountError>>
+    where
+        A: OriginAttribution,
+    {
         let mut transaction = self
             .begin_transaction()
             .await
@@ -934,9 +1016,12 @@ where
     #[expect(clippy::too_many_lines)]
     async fn create_web(
         &mut self,
-        actor: ActorId,
         parameter: CreateWebParameter,
-    ) -> Result<CreateWebResponse, Report<WebCreationError>> {
+    ) -> Result<CreateWebResponse, Report<WebCreationError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor = self.context().actor();
         let policy_components = PolicyComponents::builder(self, Some(actor))
             .with_action(ActionName::CreateWeb, MergePolicies::No)
             .await
@@ -1057,9 +1142,11 @@ where
 
     async fn get_web_roles(
         &mut self,
-        _actor: ActorId,
         web_id: WebId,
-    ) -> Result<HashMap<WebRoleId, WebRole>, Report<WebRoleError>> {
+    ) -> Result<HashMap<WebRoleId, WebRole>, Report<WebRoleError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         let roles = self
             .as_client()
             .query_raw(
@@ -1096,9 +1183,11 @@ where
 
     async fn get_team_roles(
         &mut self,
-        _actor: ActorId,
         team_id: TeamId,
-    ) -> Result<HashMap<TeamRoleId, TeamRole>, Report<TeamRoleError>> {
+    ) -> Result<HashMap<TeamRoleId, TeamRole>, Report<TeamRoleError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         let roles = self
             .as_client()
             .query_raw(
@@ -1135,11 +1224,14 @@ where
 
     async fn assign_role(
         &mut self,
-        actor_id: ActorId,
         actor_to_assign: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
         name: RoleName,
-    ) -> Result<RoleAssignmentStatus, Report<RoleAssignmentError>> {
+    ) -> Result<RoleAssignmentStatus, Report<RoleAssignmentError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         if self
             .get_actor_group_role(ActorEntityUuid::from(actor_id), actor_group_id)
             .await
@@ -1277,11 +1369,14 @@ where
 
     async fn unassign_role(
         &mut self,
-        actor_id: ActorId,
         actor_to_unassign: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
         name: RoleName,
-    ) -> Result<RoleUnassignmentStatus, Report<RoleAssignmentError>> {
+    ) -> Result<RoleUnassignmentStatus, Report<RoleAssignmentError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         if self
             .get_actor_group_role(ActorEntityUuid::from(actor_id), actor_group_id)
             .await
@@ -1387,7 +1482,7 @@ where
         //   - Prefetching contexts for related actors in batch operations
 
         let actor = self
-            .get_actor(actor_id, actor_id)
+            .get_actor(actor_id)
             .await
             .change_context(BuildPrincipalContextError::StoreError)?
             .ok_or(BuildPrincipalContextError::ActorNotFound { actor_id })?;
@@ -1547,16 +1642,19 @@ impl PolicyParts {
     }
 }
 
-impl<C, S> PolicyStore for PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PolicyStore for PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
 {
     async fn create_policy(
         &mut self,
-        authenticated_actor: ActorId,
         policy: PolicyCreationParams,
-    ) -> Result<PolicyId, Report<CreatePolicyError>> {
+    ) -> Result<PolicyId, Report<CreatePolicyError>>
+    where
+        A: CallerAttribution,
+    {
+        let authenticated_actor = self.context().actor();
         let transaction = self
             .begin_transaction()
             .await
@@ -1608,9 +1706,11 @@ where
 
     async fn get_policy_by_id(
         &self,
-        _authenticated_actor: ActorId,
         id: PolicyId,
-    ) -> Result<Option<Policy>, Report<GetPoliciesError>> {
+    ) -> Result<Option<Policy>, Report<GetPoliciesError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         self.as_client()
             .query_opt(
                 "
@@ -1662,9 +1762,12 @@ where
 
     async fn query_policies(
         &self,
-        authenticated_actor: ActorId,
         filter: &PolicyFilter,
-    ) -> Result<Vec<Policy>, Report<GetPoliciesError>> {
+    ) -> Result<Vec<Policy>, Report<GetPoliciesError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let authenticated_actor = self.context().actor();
         let policies = self.read_policies_from_database(filter).await?;
 
         let mut policy_components_builder =
@@ -1855,17 +1958,20 @@ where
 
     async fn update_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
         operations: &[PolicyUpdateOperation],
-    ) -> Result<Policy, Report<UpdatePolicyError>> {
+    ) -> Result<Policy, Report<UpdatePolicyError>>
+    where
+        A: CallerAttribution,
+    {
+        let authenticated_actor = self.context().actor();
         let transaction = self
             .begin_transaction()
             .await
             .change_context(UpdatePolicyError::StoreError)?;
 
         let old_policy = transaction
-            .get_policy_by_id(authenticated_actor, policy_id)
+            .get_policy_by_id(policy_id)
             .await
             .change_context(UpdatePolicyError::StoreError)?
             .ok_or(UpdatePolicyError::PolicyNotFound { id: policy_id })?;
@@ -1940,9 +2046,12 @@ where
 
     async fn archive_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>> {
+    ) -> Result<(), Report<RemovePolicyError>>
+    where
+        A: CallerAttribution,
+    {
+        let authenticated_actor = self.context().actor();
         let policy = self
             .get_policy_from_database(policy_id)
             .await
@@ -1985,9 +2094,12 @@ where
 
     async fn delete_policy_by_id(
         &mut self,
-        authenticated_actor: ActorId,
         policy_id: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>> {
+    ) -> Result<(), Report<RemovePolicyError>>
+    where
+        A: CallerAttribution,
+    {
+        let authenticated_actor = self.context().actor();
         let policy = self
             .get_policy_from_database(policy_id)
             .await
@@ -2028,7 +2140,10 @@ where
         Ok(())
     }
 
-    async fn seed_system_policies(&mut self) -> Result<(), Report<EnsureSystemPoliciesError>> {
+    async fn seed_system_policies(&mut self) -> Result<(), Report<EnsureSystemPoliciesError>>
+    where
+        A: OriginAttribution,
+    {
         let mut transaction = self
             .begin_transaction()
             .await
@@ -2071,22 +2186,27 @@ where
             .await
             .change_context(EnsureSystemPoliciesError::AddRequiredPoliciesFailed)?;
 
+        let system_machine = ActorId::from(system_machine_actor);
         let hash_admins_team = transaction
-            .get_team_by_name(system_machine_actor.into(), "instance-admins")
+            .acting_as(system_machine)
+            .get_team_by_name("instance-admins")
             .await
             .change_context(EnsureSystemPoliciesError::ReadInstanceAdminRoles)?
             .ok_or(EnsureSystemPoliciesError::ReadInstanceAdminRoles)?;
         let hash_admins_team_roles = transaction
-            .get_team_roles(system_machine_actor.into(), hash_admins_team.id)
+            .acting_as(system_machine)
+            .get_team_roles(hash_admins_team.id)
             .await
             .change_context(EnsureSystemPoliciesError::ReadInstanceAdminRoles)?;
 
         let google_account_machine = transaction
-            .get_machine_by_identifier(system_machine_actor.into(), "google")
+            .acting_as(system_machine)
+            .get_machine_by_identifier("google")
             .await
             .change_context(EnsureSystemPoliciesError::CreatingSystemMachineFailed)?;
         let linear_account_machine = transaction
-            .get_machine_by_identifier(system_machine_actor.into(), "linear")
+            .acting_as(system_machine)
+            .get_machine_by_identifier("linear")
             .await
             .change_context(EnsureSystemPoliciesError::CreatingSystemMachineFailed)?;
 
@@ -2572,22 +2692,47 @@ impl<T> From<ResponseCountMap<T>> for HashMap<T, usize> {
     }
 }
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
 {
-    /// Creates a new `PostgresDatabase` object.
+    /// Creates a store on `client`, acting in `context`.
     #[must_use]
     pub const fn new(
         client: C,
         temporal_client: Option<Arc<TemporalClient>>,
         settings: Arc<PostgresStoreSettings>,
+        context: Arc<A>,
     ) -> Self {
         Self {
             client,
             temporal_client,
             settings,
+            context,
+            _transaction_state: PhantomData,
+        }
+    }
+
+    /// Borrows the store's connection, and its transaction if it is in one, as a store acting as
+    /// `actor` with the origin of this store's context.
+    ///
+    /// `actor` replaces the actor of the context.
+    pub fn acting_as<B>(
+        &mut self,
+        actor: B,
+    ) -> PostgresStore<&mut C, S, StoreContext<B, <A as OriginAttribution>::Origin>>
+    where
+        A: OriginAttribution,
+    {
+        PostgresStore {
+            client: &mut self.client,
+            temporal_client: self.temporal_client.clone(),
+            settings: Arc::clone(&self.settings),
+            context: Arc::new(StoreContext {
+                actor,
+                origin: self.context.origin().clone(),
+            }),
             _transaction_state: PhantomData,
         }
     }
@@ -2607,7 +2752,7 @@ where
     /// - if the underlying client cannot begin the transaction
     pub async fn begin_transaction(
         &mut self,
-    ) -> Result<PostgresStore<tokio_postgres::Transaction<'_>, InTransaction>, Report<StoreError>>
+    ) -> Result<PostgresStore<tokio_postgres::Transaction<'_>, InTransaction, A>, Report<StoreError>>
     {
         Ok(PostgresStore::new(
             self.client
@@ -2617,6 +2762,7 @@ where
                 .change_context(StoreError)?,
             self.temporal_client.clone(),
             Arc::clone(&self.settings),
+            Arc::clone(&self.context),
         ))
     }
 
@@ -3317,17 +3463,19 @@ where
 /// issued to the database. Configurable transactions are only available on stores in the
 /// [`NoTransaction`] state, so the options always apply to a top-level transaction and are never
 /// silently discarded.
-pub struct PostgresStoreTransactionBuilder<'t, C> {
-    store: &'t mut PostgresStore<C, NoTransaction>,
+pub struct PostgresStoreTransactionBuilder<'t, C, A = ()> {
+    store: &'t mut PostgresStore<C, NoTransaction, A>,
     options: TransactionOptions,
 }
 
-impl<'t, C> IntoFuture for PostgresStoreTransactionBuilder<'t, C>
+impl<'t, C, A: Send + Sync> IntoFuture for PostgresStoreTransactionBuilder<'t, C, A>
 where
     C: AsClient<Client = Client>,
 {
-    type Output =
-        Result<PostgresStore<tokio_postgres::Transaction<'t>, InTransaction>, Report<StoreError>>;
+    type Output = Result<
+        PostgresStore<tokio_postgres::Transaction<'t>, InTransaction, A>,
+        Report<StoreError>,
+    >;
 
     type IntoFuture = impl Future<Output = Self::Output> + Send;
 
@@ -3348,12 +3496,13 @@ where
                 builder.start().await.change_context(StoreError)?,
                 self.store.temporal_client.clone(),
                 Arc::clone(&self.store.settings),
+                Arc::clone(&self.store.context),
             ))
         }
     }
 }
 
-impl<C> PostgresStoreTransactionBuilder<'_, C> {
+impl<C, A: Send + Sync> PostgresStoreTransactionBuilder<'_, C, A> {
     /// Sets the isolation level of the transaction.
     #[must_use]
     pub const fn isolation_level(mut self, isolation_level: IsolationLevel) -> Self {
@@ -3380,14 +3529,14 @@ impl<C> PostgresStoreTransactionBuilder<'_, C> {
     }
 }
 
-impl<C> PostgresStore<C, NoTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, NoTransaction, A>
 where
     C: AsClient<Client = Client>,
 {
     /// Returns a [`PostgresStoreTransactionBuilder`] which begins the transaction when awaited.
     ///
     /// Without options the transaction is begun with the database's default characteristics.
-    pub fn transaction(&mut self) -> PostgresStoreTransactionBuilder<'_, C> {
+    pub fn transaction(&mut self) -> PostgresStoreTransactionBuilder<'_, C, A> {
         PostgresStoreTransactionBuilder {
             store: self,
             options: TransactionOptions::default(),
@@ -3395,7 +3544,7 @@ where
     }
 }
 
-impl PostgresStore<tokio_postgres::Transaction<'_>, InTransaction> {
+impl<A: Send + Sync> PostgresStore<tokio_postgres::Transaction<'_>, InTransaction, A> {
     /// Commits the transaction, making everything it did durable.
     ///
     /// # Errors
@@ -3427,7 +3576,9 @@ impl PostgresStore<tokio_postgres::Transaction<'_>, InTransaction> {
 // TODO(BE-688): The `InTransaction` impl exists only for the rollback-isolation test harness,
 //   which bypasses the `REPEATABLE READ` snapshot — remove it once the harness uses per-test
 //   databases.
-pub trait BeginReadOnlyTransaction {
+///
+/// `A` is the context of the store the transaction begins on.
+pub trait BeginReadOnlyTransaction<A> {
     /// Begins the transaction serving a snapshot-consistent read.
     ///
     /// # Errors
@@ -3437,19 +3588,19 @@ pub trait BeginReadOnlyTransaction {
         &mut self,
     ) -> impl Future<
         Output = Result<
-            PostgresStore<tokio_postgres::Transaction<'_>, InTransaction>,
+            PostgresStore<tokio_postgres::Transaction<'_>, InTransaction, A>,
             Report<StoreError>,
         >,
     > + Send;
 }
 
-impl<C> BeginReadOnlyTransaction for PostgresStore<C, NoTransaction>
+impl<C, A: Send + Sync> BeginReadOnlyTransaction<A> for PostgresStore<C, NoTransaction, A>
 where
     C: AsClient<Client = Client>,
 {
     async fn begin_read_only_transaction(
         &mut self,
-    ) -> Result<PostgresStore<tokio_postgres::Transaction<'_>, InTransaction>, Report<StoreError>>
+    ) -> Result<PostgresStore<tokio_postgres::Transaction<'_>, InTransaction, A>, Report<StoreError>>
     {
         self.transaction()
             .isolation_level(IsolationLevel::RepeatableRead)
@@ -3459,19 +3610,19 @@ where
 }
 
 #[cfg(feature = "test-utils")]
-impl<C> BeginReadOnlyTransaction for PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> BeginReadOnlyTransaction<A> for PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {
     async fn begin_read_only_transaction(
         &mut self,
-    ) -> Result<PostgresStore<tokio_postgres::Transaction<'_>, InTransaction>, Report<StoreError>>
+    ) -> Result<PostgresStore<tokio_postgres::Transaction<'_>, InTransaction, A>, Report<StoreError>>
     {
         self.begin_transaction().await
     }
 }
 
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {
@@ -3641,12 +3792,14 @@ where
     }
 }
 
-impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
+impl<C: AsClient, S: TransactionState, A: Send + Sync> AccountStore for PostgresStore<C, S, A> {
     async fn create_user_actor(
         &mut self,
-        actor_id: ActorId,
         params: CreateUserActorParams,
-    ) -> Result<CreateUserActorResponse, Report<AccountInsertionError>> {
+    ) -> Result<CreateUserActorResponse, Report<AccountInsertionError>>
+    where
+        A: CallerAttribution,
+    {
         let mut transaction = self
             .begin_transaction()
             .await
@@ -3658,15 +3811,12 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
             .change_context(AccountInsertionError)?;
 
         let machine_id = transaction
-            .create_web(
-                actor_id,
-                CreateWebParameter {
-                    id: Some(user_id.into()),
-                    administrator: params.registration_complete.then(|| user_id.into()),
-                    shortname: params.shortname,
-                    is_actor_web: true,
-                },
-            )
+            .create_web(CreateWebParameter {
+                id: Some(user_id.into()),
+                administrator: params.registration_complete.then(|| user_id.into()),
+                shortname: params.shortname,
+                is_actor_web: true,
+            })
             .await
             .change_context(AccountInsertionError)?
             .machine_id;
@@ -3684,63 +3834,21 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
 
     async fn create_machine_actor(
         &mut self,
-        _actor_id: ActorId,
         params: CreateMachineActorParams,
-    ) -> Result<MachineId, Report<AccountInsertionError>> {
+    ) -> Result<MachineId, Report<AccountInsertionError>>
+    where
+        A: CallerAttribution,
+    {
         self.create_machine(None, &params.identifier)
             .await
             .change_context(AccountInsertionError)
     }
 
-    async fn get_user_by_id(
-        &self,
-        _actor_id: ActorId,
-        id: UserId,
-    ) -> Result<Option<User>, Report<GetActorError>> {
-        Ok(self
-            .as_client()
-            .query_opt(
-                "
-                SELECT
-                    array_remove(array_agg(role.id), NULL),
-                    array_remove(array_agg(role.principal_type), NULL)
-                FROM user_actor
-                LEFT OUTER JOIN actor_role ON user_actor.id = actor_role.actor_id
-                LEFT OUTER JOIN role ON actor_role.role_id = role.id
-                WHERE user_actor.id = $1
-                GROUP BY user_actor.id",
-                &[&id],
-            )
-            .instrument(tracing::info_span!(
-                "SELECT",
-                otel.kind = "client",
-                db.system = "postgresql",
-                peer.service = "Postgres",
-            ))
-            .await
-            .change_context(GetActorError)?
-            .map(|row| {
-                let role_ids = row.get::<_, Vec<Uuid>>(0);
-                let principal_types = row.get::<_, Vec<PrincipalType>>(1);
-                User {
-                    id,
-                    roles: role_ids
-                        .into_iter()
-                        .zip(principal_types)
-                        .map(|(id, principal_type)| match principal_type {
-                            PrincipalType::WebRole => RoleId::Web(WebRoleId::new(id)),
-                            PrincipalType::TeamRole => RoleId::Team(TeamRoleId::new(id)),
-                            PrincipalType::User
-                            | PrincipalType::Machine
-                            | PrincipalType::Ai
-                            | PrincipalType::Web
-                            | PrincipalType::Team => {
-                                unreachable!("Unexpected role type: {principal_type:?}")
-                            }
-                        })
-                        .collect(),
-                }
-            }))
+    async fn get_user_by_id(&self, id: UserId) -> Result<Option<User>, Report<GetActorError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        self.read_user(id).await
     }
 
     async fn get_user_kratos_identity_id(
@@ -3784,62 +3892,21 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
 
     async fn get_machine_by_id(
         &self,
-        _actor_id: ActorId,
         id: MachineId,
-    ) -> Result<Option<Machine>, Report<GetActorError>> {
-        Ok(self
-            .as_client()
-            .query_opt(
-                "
-                SELECT
-                    machine_actor.identifier,
-                    array_remove(array_agg(role.id), NULL),
-                    array_remove(array_agg(role.principal_type), NULL)
-                FROM machine_actor
-                LEFT OUTER JOIN actor_role ON machine_actor.id = actor_role.actor_id
-                LEFT OUTER JOIN role ON actor_role.role_id = role.id
-                WHERE machine_actor.id = $1
-                GROUP BY machine_actor.id, machine_actor.identifier",
-                &[&id],
-            )
-            .instrument(tracing::info_span!(
-                "SELECT",
-                otel.kind = "client",
-                db.system = "postgresql",
-                peer.service = "Postgres",
-            ))
-            .await
-            .change_context(GetActorError)?
-            .map(|row| {
-                let role_ids = row.get::<_, Vec<Uuid>>(1);
-                let principal_types = row.get::<_, Vec<PrincipalType>>(2);
-                Machine {
-                    id,
-                    identifier: row.get(0),
-                    roles: role_ids
-                        .into_iter()
-                        .zip(principal_types)
-                        .map(|(id, principal_type)| match principal_type {
-                            PrincipalType::WebRole => RoleId::Web(WebRoleId::new(id)),
-                            PrincipalType::TeamRole => RoleId::Team(TeamRoleId::new(id)),
-                            PrincipalType::User
-                            | PrincipalType::Machine
-                            | PrincipalType::Ai
-                            | PrincipalType::Web
-                            | PrincipalType::Team => {
-                                unreachable!("Unexpected role type: {principal_type:?}")
-                            }
-                        })
-                        .collect(),
-                }
-            }))
+    ) -> Result<Option<Machine>, Report<GetActorError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        self.read_machine(id).await
     }
 
     async fn get_machine_by_identifier(
         &self,
-        _actor_id: ActorId,
         identifier: &str,
-    ) -> Result<Option<Machine>, Report<GetActorError>> {
+    ) -> Result<Option<Machine>, Report<GetActorError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         Ok(self
             .as_client()
             .query_opt(
@@ -3888,64 +3955,20 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
             }))
     }
 
-    async fn get_ai_by_id(
-        &self,
-        _actor_id: ActorId,
-        id: AiId,
-    ) -> Result<Option<Ai>, Report<GetActorError>> {
-        Ok(self
-            .as_client()
-            .query_opt(
-                "
-                SELECT
-                    ai_actor.identifier,
-                    array_remove(array_agg(role.id), NULL),
-                    array_remove(array_agg(role.principal_type), NULL)
-                FROM ai_actor
-                LEFT OUTER JOIN actor_role ON ai_actor.id = actor_role.actor_id
-                LEFT OUTER JOIN role ON actor_role.role_id = role.id
-                WHERE ai_actor.id = $1
-                GROUP BY ai_actor.id, ai_actor.identifier",
-                &[&id],
-            )
-            .instrument(tracing::info_span!(
-                "SELECT",
-                otel.kind = "client",
-                db.system = "postgresql",
-                peer.service = "Postgres",
-            ))
-            .await
-            .change_context(GetActorError)?
-            .map(|row| {
-                let role_ids = row.get::<_, Vec<Uuid>>(1);
-                let principal_types = row.get::<_, Vec<PrincipalType>>(2);
-                Ai {
-                    id,
-                    identifier: row.get(0),
-                    roles: role_ids
-                        .into_iter()
-                        .zip(principal_types)
-                        .map(|(id, principal_type)| match principal_type {
-                            PrincipalType::WebRole => RoleId::Web(WebRoleId::new(id)),
-                            PrincipalType::TeamRole => RoleId::Team(TeamRoleId::new(id)),
-                            PrincipalType::User
-                            | PrincipalType::Machine
-                            | PrincipalType::Ai
-                            | PrincipalType::Web
-                            | PrincipalType::Team => {
-                                unreachable!("Unexpected role type: {principal_type:?}")
-                            }
-                        })
-                        .collect(),
-                }
-            }))
+    async fn get_ai_by_id(&self, id: AiId) -> Result<Option<Ai>, Report<GetActorError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        self.read_ai(id).await
     }
 
     async fn get_ai_by_identifier(
         &self,
-        _actor_id: ActorId,
         identifier: &str,
-    ) -> Result<Option<Ai>, Report<GetActorError>> {
+    ) -> Result<Option<Ai>, Report<GetActorError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         Ok(self
             .as_client()
             .query_opt(
@@ -3996,20 +4019,25 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
 
     async fn create_ai_actor(
         &mut self,
-        _actor_id: ActorId,
         params: CreateAiActorParams,
-    ) -> Result<AiId, Report<AccountInsertionError>> {
+    ) -> Result<AiId, Report<AccountInsertionError>>
+    where
+        A: CallerAttribution,
+    {
         self.create_ai(None, &params.identifier)
             .await
             .change_context(AccountInsertionError)
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn create_org_web(
         &mut self,
-        actor_id: ActorId,
         params: CreateOrgWebParams,
-    ) -> Result<CreateWebResponse, Report<WebInsertionError>> {
+    ) -> Result<CreateWebResponse, Report<WebInsertionError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let mut transaction = self
             .begin_transaction()
             .await
@@ -4030,15 +4058,12 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
         };
 
         let response = transaction
-            .create_web(
-                actor_id,
-                CreateWebParameter {
-                    id: None,
-                    shortname: Some(params.shortname),
-                    administrator: Some(administrator),
-                    is_actor_web: false,
-                },
-            )
+            .create_web(CreateWebParameter {
+                id: None,
+                shortname: Some(params.shortname),
+                administrator: Some(administrator),
+                is_actor_web: false,
+            })
             .await
             .change_context(WebInsertionError)?;
 
@@ -4050,11 +4075,10 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
         Ok(response)
     }
 
-    async fn get_web_by_id(
-        &self,
-        _actor_id: ActorId,
-        id: WebId,
-    ) -> Result<Option<Web>, Report<WebRetrievalError>> {
+    async fn get_web_by_id(&self, id: WebId) -> Result<Option<Web>, Report<WebRetrievalError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         Ok(self
             .as_client()
             .query_opt(
@@ -4089,10 +4113,12 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
 
     async fn update_web_shortname(
         &mut self,
-        _actor_id: ActorId,
         id: WebId,
         shortname: &str,
-    ) -> Result<(), Report<WebUpdateError>> {
+    ) -> Result<(), Report<WebUpdateError>>
+    where
+        A: CallerAttribution,
+    {
         let rows_affected = self
             .as_client()
             .execute(
@@ -4128,9 +4154,11 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
 
     async fn get_web_by_shortname(
         &self,
-        _actor_id: ActorId,
         shortname: &str,
-    ) -> Result<Option<Web>, Report<WebRetrievalError>> {
+    ) -> Result<Option<Web>, Report<WebRetrievalError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         Ok(self
             .as_client()
             .query_opt(
@@ -4164,12 +4192,15 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
             }))
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn create_team(
         &mut self,
-        actor_id: ActorId,
         params: CreateTeamParams,
-    ) -> Result<TeamId, Report<AccountGroupInsertionError>> {
+    ) -> Result<TeamId, Report<AccountGroupInsertionError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let mut transaction = self
             .begin_transaction()
             .await
@@ -4203,11 +4234,10 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
         Ok(team_id)
     }
 
-    async fn get_team_by_id(
-        &self,
-        _actor_id: ActorId,
-        id: TeamId,
-    ) -> Result<Option<Team>, Report<TeamRetrievalError>> {
+    async fn get_team_by_id(&self, id: TeamId) -> Result<Option<Team>, Report<TeamRetrievalError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         Ok(self
             .as_client()
             .query_opt(
@@ -4254,11 +4284,10 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
             }))
     }
 
-    async fn get_team_by_name(
-        &self,
-        _actor_id: ActorId,
-        name: &str,
-    ) -> Result<Option<Team>, Report<TeamRetrievalError>> {
+    async fn get_team_by_name(&self, name: &str) -> Result<Option<Team>, Report<TeamRetrievalError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         Ok(self
             .as_client()
             .query_opt(
@@ -4306,7 +4335,7 @@ impl<C: AsClient, S: TransactionState> AccountStore for PostgresStore<C, S> {
     }
 }
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,

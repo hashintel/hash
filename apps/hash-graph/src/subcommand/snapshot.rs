@@ -123,7 +123,7 @@ pub async fn snapshot(args: SnapshotArgs) -> Result<(), Report<GraphError>> {
             let read =
                 FramedRead::new(io::BufReader::new(io::stdin()), JsonLinesDecoder::default());
             SnapshotStore::new(
-                pool.acquire(None)
+                pool.acquire(None, ())
                     .await
                     .change_context(GraphError)
                     .map_err(|report| {
