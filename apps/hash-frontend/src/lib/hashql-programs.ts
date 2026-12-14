@@ -7,7 +7,7 @@ import * as Draft from "@local/hashql/Draft";
 
 import type { EntityId } from "@blockprotocol/type-system";
 
-/** Combines `values` pairwise into a balanced tree, which nests them log₂ of their number deep. */
+/** Combines `values` pairwise into a tree, which nests none of them deeper than ⌈log₂⌉ of their number. */
 const combineBalanced = <A>(
   values: $Array.NonEmptyReadonlyArray<A>,
   combine: (left: A, right: A) => A,

@@ -35,3 +35,14 @@ const nestingOf = (count: number) =>
 test("one level of nesting per doubling", () => {
   expect(nestingOf(2048) - nestingOf(1024)).toBe(1);
 });
+
+test.each([1, 2, 3, 5, 257])("every UUID of %d compared once", (count) => {
+  const ids = entityIds(count);
+  const jExpr = Result.getOrThrow(
+    Program.compile(entitiesByUuidsProgram(ids, { includeDrafts: true })),
+  );
+
+  for (const id of ids) {
+    expect(jExpr.split(id.split("~")[1]!)).toHaveLength(2);
+  }
+});

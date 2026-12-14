@@ -28,6 +28,18 @@ test.each([
     same: true,
   },
   {
+    name: "the revision a millisecond later",
+    listed: "2026-10-24T00:00:00.123100000Z",
+    history: "2026-10-24T00:00:00.124Z",
+    same: false,
+  },
+  {
+    name: "the revision a millisecond earlier",
+    listed: "2026-10-24T00:00:00.123500000Z",
+    history: "2026-10-24T00:00:00.123Z",
+    same: false,
+  },
+  {
     name: "another revision",
     listed: "2026-10-24T00:00:00.123456000Z",
     history: "2026-10-24T00:00:02.123Z",
