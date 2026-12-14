@@ -62,7 +62,6 @@ pub(super) const fn has_uuid_format(expression: &Expression) -> bool {
         expression.info.r#type,
         ExpressionType::Text {
             format: Some(TextFormat::Uuid),
-            ..
         }
     )
 }

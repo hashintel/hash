@@ -27,8 +27,9 @@ pub use self::{
     constant::{Constant, TextLiteral},
     function::{Function, FunctionKind},
     info::{
-        ExpressionCardinality, ExpressionFallibility, ExpressionInfo, ExpressionNullability,
-        ExpressionReferences, ExpressionType, ExpressionVolatility, TextFormat,
+        ExpressionCardinality, ExpressionCollation, ExpressionFallibility, ExpressionInfo,
+        ExpressionNullability, ExpressionReferences, ExpressionType, ExpressionVolatility,
+        TextFormat,
     },
     quantified::{QuantifiedExpression, QuantifiedOperand, QuantifiedOperator, Quantifier},
     unary::{UnaryExpression, UnaryOperator},
@@ -196,7 +197,7 @@ impl Expression {
         debug_assert!(
             matches!(
                 self.info.r#type,
-                ExpressionType::Unknown | ExpressionType::Untyped { .. }
+                ExpressionType::Unknown | ExpressionType::Untyped
             ) || accepts(&self.info.r#type),
             "`{operator}` does not take an operand of type {:?}",
             self.info.r#type
@@ -205,9 +206,9 @@ impl Expression {
 
     /// Builds an expression of `kind` and derives its [`Self::info`] from its operands.
     ///
-    /// Column references carry no operand types, defaulting to [`ExpressionType::Unknown`] and
-    /// [`ExpressionNullability::Nullable`]. Use [`Self::column`] to supply their type and
-    /// nullability.
+    /// Column references carry no operand types, defaulting to [`ExpressionType::Unknown`],
+    /// [`ExpressionNullability::Nullable`], and [`ExpressionCollation::Unknown`]. Use
+    /// [`Self::column`] to supply their type, nullability, and collation.
     #[must_use]
     pub fn new(kind: ExpressionKind) -> Self {
         let info = ExpressionInfo::of(&kind);
@@ -218,8 +219,8 @@ impl Expression {
     /// Recomputes [`Self::info`] from [`Self::kind`] and its operands' info.
     ///
     /// Re-resolves [`BinaryExpression::operator`] and [`QuantifiedExpression::operator`] first.
-    /// Leaves the type and nullability of column references and parameters unchanged because they
-    /// are supplied at construction.
+    /// Leaves the type, nullability, and collation of column references and parameters unchanged
+    /// because they are supplied at construction.
     pub fn recompute_info(&mut self) {
         match &mut self.kind {
             ExpressionKind::Binary(binary) => {
@@ -259,10 +260,11 @@ impl Expression {
         let mut info = ExpressionInfo::of(&self.kind);
 
         match &self.kind {
-            // a column reference holds neither, and a parameter can have a narrower type stated
-            // than it is declared as, such as a text format.
+            // a column reference holds none of the three, and a parameter can have a narrower type
+            // stated than it is declared as, such as a text format.
             ExpressionKind::ColumnReference(_) | ExpressionKind::Parameter(_) => {
                 mem::swap(&mut info.r#type, &mut self.info.r#type);
+                info.collation = self.info.collation;
                 info.nullability = self.info.nullability;
             }
             ExpressionKind::Constant(_)
@@ -292,9 +294,9 @@ impl Expression {
 
     /// References column `name` on `correlation` without static type information.
     ///
-    /// Transpiles to `<correlation>.<name>` with [`ExpressionType::Unknown`] and
-    /// [`ExpressionNullability::Nullable`]. Prefer [`Self::column`] when the column's type and
-    /// nullability are known.
+    /// Transpiles to `<correlation>.<name>` with [`ExpressionType::Unknown`],
+    /// [`ExpressionNullability::Nullable`], and [`ExpressionCollation::Unknown`]. Prefer
+    /// [`Self::column`] when the column's type, nullability, and collation are known.
     #[must_use]
     pub fn untyped_column(
         correlation: TableReference<'static>,
@@ -306,7 +308,7 @@ impl Expression {
         })
     }
 
-    /// References column `name` on `correlation` with known `type` and `nullability`.
+    /// References column `name` on `correlation` with known `type`, `nullability`, and `collation`.
     ///
     /// Transpiles to `<correlation>.<name>`.
     #[must_use]
@@ -315,6 +317,7 @@ impl Expression {
         name: impl Into<ColumnName<'static>>,
         r#type: &PostgresType,
         nullability: ExpressionNullability,
+        collation: ExpressionCollation,
     ) -> Self {
         let kind = ExpressionKind::ColumnReference(ColumnReference {
             correlation: Some(correlation),
@@ -322,6 +325,7 @@ impl Expression {
         });
         let info = ExpressionInfo {
             r#type: ExpressionType::from(r#type),
+            collation,
             nullability,
             ..ExpressionInfo::of(&kind)
         };
@@ -868,7 +872,7 @@ impl Expression {
     /// [`ExpressionKind::Collate`] wrappers.
     #[must_use]
     pub const fn is_sql_unknown(&self) -> bool {
-        matches!(self.info.r#type, ExpressionType::Untyped { .. })
+        matches!(self.info.r#type, ExpressionType::Untyped)
     }
 
     #[must_use]

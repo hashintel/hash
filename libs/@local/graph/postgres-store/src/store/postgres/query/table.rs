@@ -18,7 +18,9 @@ use super::{
     nullability::Nullability,
     postgres_type::{BitWidth, PostgresType},
 };
-use crate::store::postgres::query::{Constant, Expression, JoinType};
+use crate::store::postgres::query::{
+    Constant, Expression, ExpressionCollation, ExpressionType, JoinType,
+};
 
 /// The name of a [`Table`] in the Postgres database.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -475,6 +477,19 @@ pub trait DatabaseColumn<'name> {
     fn nullability(&self) -> Nullability {
         Nullability::Nullable
     }
+
+    /// Collation the definition of the column gives it.
+    ///
+    /// Defaults to [`ExpressionCollation::Unknown`] for a collatable type so synthetic subquery
+    /// and CTE columns remain sound without a stated collation, and to
+    /// [`ExpressionCollation::None`] for every other type.
+    fn collation(&self) -> ExpressionCollation {
+        if ExpressionType::from(&self.postgres_type()).is_collatable() {
+            ExpressionCollation::Unknown
+        } else {
+            ExpressionCollation::None
+        }
+    }
 }
 
 /// A column the query compiler accepts filter parameters for.
@@ -528,6 +543,13 @@ impl DatabaseColumn<'_> for OntologyIds {
         match self {
             Self::OntologyId | Self::BaseUrl | Self::Version => Nullability::NonNull,
             Self::LatestVersion => Nullability::Nullable,
+        }
+    }
+
+    fn collation(&self) -> ExpressionCollation {
+        match self {
+            Self::BaseUrl => ExpressionCollation::Default,
+            Self::OntologyId | Self::Version | Self::LatestVersion => ExpressionCollation::None,
         }
     }
 }
@@ -792,6 +814,13 @@ impl DatabaseColumn<'_> for DataTypeConversions {
             | Self::From => Nullability::NonNull,
         }
     }
+
+    fn collation(&self) -> ExpressionCollation {
+        match self {
+            Self::TargetDataTypeBaseUrl => ExpressionCollation::Default,
+            Self::SourceDataTypeOntologyId | Self::Into | Self::From => ExpressionCollation::None,
+        }
+    }
 }
 
 impl FilterColumn<'_> for DataTypeConversions {
@@ -836,6 +865,13 @@ impl DatabaseColumn<'_> for DataTypeConversionAggregation {
             | Self::TargetDataTypeBaseUrls
             | Self::Intos
             | Self::Froms => Nullability::NonNull,
+        }
+    }
+
+    fn collation(&self) -> ExpressionCollation {
+        match self {
+            Self::TargetDataTypeBaseUrls => ExpressionCollation::Default,
+            Self::SourceDataTypeOntologyId | Self::Intos | Self::Froms => ExpressionCollation::None,
         }
     }
 }
@@ -974,6 +1010,17 @@ impl DatabaseColumn<'_> for EntityEditionCache {
             | Self::Versions
             | Self::VersionedUrls => Nullability::NonNull,
             Self::Labels | Self::LabelProperties => Nullability::Nullable,
+        }
+    }
+
+    fn collation(&self) -> ExpressionCollation {
+        match self {
+            Self::Labels
+            | Self::LabelProperties
+            | Self::TypeTitles
+            | Self::BaseUrls
+            | Self::VersionedUrls => ExpressionCollation::Default,
+            Self::EntityEditionId | Self::DirectTypes | Self::Versions => ExpressionCollation::None,
         }
     }
 }
@@ -1449,6 +1496,19 @@ impl DatabaseColumn<'_> for EntityEmbeddings {
             | Self::UpdatedAtTransactionTime
             | Self::UpdatedAtDecisionTime => Nullability::NonNull,
             Self::DraftId | Self::Property => Nullability::Nullable,
+        }
+    }
+
+    fn collation(&self) -> ExpressionCollation {
+        match self {
+            Self::Property => ExpressionCollation::Default,
+            Self::WebId
+            | Self::EntityUuid
+            | Self::DraftId
+            | Self::Embedding
+            | Self::EmbeddingBits
+            | Self::UpdatedAtTransactionTime
+            | Self::UpdatedAtDecisionTime => ExpressionCollation::None,
         }
     }
 }
@@ -2334,6 +2394,39 @@ impl DatabaseColumn<'_> for Column {
             Self::EntityIsOfType(column, _) => column.nullability(),
             Self::EntityHasLeftEntity(column) => column.nullability(),
             Self::EntityHasRightEntity(column) => column.nullability(),
+        }
+    }
+
+    fn collation(&self) -> ExpressionCollation {
+        match self {
+            Self::OntologyIds(column) => column.collation(),
+            Self::OntologyTemporalMetadata(column) => column.collation(),
+            Self::OntologyOwnedMetadata(column) => column.collation(),
+            Self::OntologyExternalMetadata(column) => column.collation(),
+            Self::OntologyAdditionalMetadata(column) => column.collation(),
+            Self::DataTypes(column) => column.collation(),
+            Self::DataTypeEmbeddings(column) => column.collation(),
+            Self::DataTypeInheritsFrom(column, _) => column.collation(),
+            Self::DataTypeConversions(column) => column.collation(),
+            Self::DataTypeConversionAggregation(column) => column.collation(),
+            Self::PropertyTypes(column) => column.collation(),
+            Self::PropertyTypeEmbeddings(column) => column.collation(),
+            Self::EntityTypes(column) => column.collation(),
+            Self::EntityTypeEmbeddings(column) => column.collation(),
+            Self::EntityIds(column) => column.collation(),
+            Self::EntityTemporalMetadata(column) => column.collation(),
+            Self::EntityEditions(column) => column.collation(),
+            Self::EntityEditionCache(column) => column.collation(),
+            Self::EntityEmbeddings(column) => column.collation(),
+            Self::PropertyTypeConstrainsValuesOn(column) => column.collation(),
+            Self::PropertyTypeConstrainsPropertiesOn(column) => column.collation(),
+            Self::EntityTypeConstrainsPropertiesOn(column, _) => column.collation(),
+            Self::EntityTypeInheritsFrom(column, _) => column.collation(),
+            Self::EntityTypeConstrainsLinksOn(column, _) => column.collation(),
+            Self::EntityTypeConstrainsLinkDestinationsOn(column, _) => column.collation(),
+            Self::EntityIsOfType(column, _) => column.collation(),
+            Self::EntityHasLeftEntity(column) => column.collation(),
+            Self::EntityHasRightEntity(column) => column.collation(),
         }
     }
 }

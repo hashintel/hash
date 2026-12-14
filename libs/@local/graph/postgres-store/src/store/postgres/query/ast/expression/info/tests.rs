@@ -2,13 +2,14 @@ use core::num::NonZero;
 
 use crate::store::postgres::query::{
     Aliased, BinaryExpression, BinaryOperator, BitWidth, CatalogType, Collation, ColumnName,
-    ColumnReference, Constant, Expression, ExpressionCardinality, ExpressionFallibility,
-    ExpressionInfo, ExpressionKind, ExpressionNullability, ExpressionReferences, ExpressionType,
-    ExpressionVolatility, Fold, FromItem, Function, Identifier, Operator, OperatorName,
-    OrderByClause, ParameterIndex, PostgresType, QuantifiedExpression, QuantifiedOperator,
-    SamplePercentage, SamplingMethod, ScalarType, SelectClause, SelectExpression, SelectStatement,
-    SetOperator, SimpleSelect, SortBy, SortDirection, Table, TableSample, TextFormat, TextLiteral,
-    Transpile as _, WindowDefinition, fold, table::OntologyIds,
+    ColumnReference, Constant, Expression, ExpressionCardinality, ExpressionCollation,
+    ExpressionFallibility, ExpressionInfo, ExpressionKind, ExpressionNullability,
+    ExpressionReferences, ExpressionType, ExpressionVolatility, Fold, FromItem, Function,
+    Identifier, Operator, OperatorName, OrderByClause, ParameterIndex, PostgresType,
+    QuantifiedExpression, QuantifiedOperator, SamplePercentage, SamplingMethod, ScalarType,
+    SelectClause, SelectExpression, SelectStatement, SetOperator, SimpleSelect, SortBy,
+    SortDirection, Table, TableSample, TextFormat, TextLiteral, Transpile as _, WindowDefinition,
+    fold, table::OntologyIds,
 };
 
 const UUID: TextLiteral =
@@ -28,6 +29,7 @@ fn assert_infallible(expression: &Expression) {
 /// Info of [`integer`], with every fact besides the type at its lowest value.
 const INTEGER: ExpressionInfo = ExpressionInfo {
     r#type: ExpressionType::Int4,
+    collation: ExpressionCollation::None,
     nullability: ExpressionNullability::NonNull,
     cardinality: ExpressionCardinality::Unaffected,
     volatility: ExpressionVolatility::Immutable,
@@ -98,6 +100,7 @@ fn leaf_info() {
         unknown(1).info,
         ExpressionInfo {
             r#type: ExpressionType::Unknown,
+            collation: ExpressionCollation::Unknown,
             nullability: ExpressionNullability::Nullable,
             references: ExpressionReferences::Column,
             ..INTEGER
@@ -763,7 +766,7 @@ fn cast_volatility() {
             ExpressionVolatility::Immutable,
         ),
         (
-            ExpressionType::Untyped { collation: None },
+            ExpressionType::Untyped,
             PostgresType::TimestampTz,
             ExpressionVolatility::Immutable,
         ),
@@ -956,10 +959,7 @@ fn operand(r#type: ExpressionType, nullability: ExpressionNullability) -> Expres
 }
 
 fn untyped() -> Expression {
-    operand(
-        ExpressionType::Untyped { collation: None },
-        ExpressionNullability::Nullable,
-    )
+    operand(ExpressionType::Untyped, ExpressionNullability::Nullable)
 }
 
 fn non_null(r#type: ExpressionType) -> Expression {
@@ -1018,7 +1018,7 @@ fn constant_integer_width() {
 fn constant_null() {
     assert_info(
         &null(),
-        ExpressionType::Untyped { collation: None },
+        ExpressionType::Untyped,
         ExpressionNullability::Null,
     );
     assert_info(
@@ -1037,7 +1037,6 @@ fn constant_null() {
 fn text_uuid_format() {
     let uuid_text = ExpressionType::Text {
         format: Some(TextFormat::Uuid),
-        collation: None,
     };
 
     assert_eq!(
@@ -1058,7 +1057,7 @@ fn text_uuid_format() {
             .cast(PostgresType::Text)
             .info
             .r#type,
-        uuid_text.with_collation(Collation::C)
+        uuid_text
     );
     assert_eq!(
         printed.clone().concatenate(printed).info.r#type,
@@ -1294,10 +1293,7 @@ fn arithmetic_type() {
         ExpressionType::Unknown
     );
     assert_eq!(
-        add(
-            ExpressionType::Untyped { collation: None },
-            ExpressionType::Int8
-        ),
+        add(ExpressionType::Untyped, ExpressionType::Int8),
         ExpressionType::Int8
     );
     assert_eq!(
@@ -1676,7 +1672,7 @@ fn scalar_subquery_output() {
     );
     assert_info(
         &scalar(vec![null().collate(Collation::C)]),
-        ExpressionType::TEXT.with_collation(Collation::C),
+        ExpressionType::TEXT,
         ExpressionNullability::Null,
     );
     assert_info(
@@ -1781,13 +1777,10 @@ fn result_type_null() {
     );
     // an untyped operand takes the type of the other argument.
     assert_eq!(
-        operand(
-            ExpressionType::Untyped { collation: None },
-            ExpressionNullability::Null
-        )
-        .coalesce(non_null(ExpressionType::Int4))
-        .info
-        .r#type,
+        operand(ExpressionType::Untyped, ExpressionNullability::Null)
+            .coalesce(non_null(ExpressionType::Int4))
+            .info
+            .r#type,
         ExpressionType::Int4
     );
     // other expressions of unknown type remain unknown.
@@ -1860,12 +1853,9 @@ fn concatenate_type() {
         ExpressionType::Unknown
     );
     assert_eq!(
-        concatenate(
-            ExpressionType::Untyped { collation: None },
-            ExpressionType::Int4
-        )
-        .info
-        .r#type,
+        concatenate(ExpressionType::Untyped, ExpressionType::Int4)
+            .info
+            .r#type,
         ExpressionType::TEXT
     );
 }
@@ -1975,26 +1965,26 @@ fn result_type_bit() {
 #[test]
 fn collate_type() {
     let text_array = ExpressionType::Array(Box::new(ExpressionType::TEXT));
-    let stated = ExpressionType::TEXT.with_collation(Collation::C);
-    let collated = || non_null(ExpressionType::TEXT).collate(Collation::C);
 
-    assert_eq!(collated().info.r#type, stated);
+    // `COLLATE` keeps the type of its operand, also an untyped one.
     assert_info(
-        &non_null(text_array.clone()).collate(Collation::C),
-        text_array.with_collation(Collation::C),
+        &non_null(ExpressionType::TEXT).collate(Collation::C),
+        ExpressionType::TEXT,
         ExpressionNullability::NonNull,
     );
-    // Postgres carries the collation of an untyped operand into the type it resolves to.
+    assert_info(
+        &non_null(text_array.clone()).collate(Collation::C),
+        text_array,
+        ExpressionNullability::NonNull,
+    );
     assert_info(
         &untyped().collate(Collation::C),
-        ExpressionType::Untyped {
-            collation: Some(Collation::C),
-        },
+        ExpressionType::Untyped,
         ExpressionNullability::Nullable,
     );
     for (fallback, common) in [
-        (non_null(ExpressionType::TEXT), stated.clone()),
-        (untyped(), stated.clone()),
+        (non_null(ExpressionType::TEXT), ExpressionType::TEXT),
+        (untyped(), ExpressionType::TEXT),
         (non_null(ExpressionType::Int4), ExpressionType::Int4),
     ] {
         assert_eq!(
@@ -2006,32 +1996,6 @@ fn collate_type() {
             common
         );
     }
-
-    // a stated collation carries over to a collatable result.
-    for expression in [
-        collated().concatenate(non_null(ExpressionType::TEXT)),
-        non_null(ExpressionType::TEXT).concatenate(collated()),
-        non_null(ExpressionType::TEXT).coalesce(collated()),
-        Expression::from(Function::Md5(Box::new(collated()))),
-        collated().cast(PostgresType::Text),
-    ] {
-        assert_eq!(expression.info.r#type, stated);
-    }
-
-    // `jsonb` and `uuid` are not collatable, and text made from them starts without one.
-    assert_eq!(
-        collated().to_jsonb().json_extract_text().info.r#type,
-        ExpressionType::TEXT
-    );
-    assert_eq!(
-        collated()
-            .cast(PostgresType::Uuid)
-            .cast(PostgresType::Text)
-            .info
-            .r#type
-            .collation(),
-        None
-    );
 }
 
 #[test]
@@ -2110,16 +2074,7 @@ fn extremum_type() {
         for (argument, result) in [
             (ExpressionType::Int4, ExpressionType::Int4),
             (ExpressionType::Unknown, ExpressionType::Unknown),
-            (
-                ExpressionType::Untyped { collation: None },
-                ExpressionType::TEXT,
-            ),
-            (
-                ExpressionType::Untyped {
-                    collation: Some(Collation::C),
-                },
-                ExpressionType::TEXT.with_collation(Collation::C),
-            ),
+            (ExpressionType::Untyped, ExpressionType::TEXT),
         ] {
             assert_eq!(
                 function_type(extremum(Box::new(non_null(argument)))),
@@ -2132,7 +2087,6 @@ fn extremum_type() {
 #[test]
 fn array_function_type() {
     let int4_array = || ExpressionType::array(ExpressionType::Int4);
-    let text_c = || ExpressionType::TEXT.with_collation(Collation::C);
     let array_agg = |r#type| {
         function_type(Function::ArrayAgg {
             expression: Box::new(non_null(r#type)),
@@ -2153,19 +2107,22 @@ fn array_function_type() {
 
     assert_eq!(array_agg(ExpressionType::Int4), int4_array());
     assert_eq!(array_agg(int4_array()), int4_array());
-    assert_eq!(array_agg(text_c()), ExpressionType::array(text_c()));
-    assert_eq!(array_agg(ExpressionType::Unknown), ExpressionType::Unknown);
     assert_eq!(
-        array_agg(ExpressionType::Untyped { collation: None }),
-        ExpressionType::Unknown
+        array_agg(ExpressionType::TEXT),
+        ExpressionType::array(ExpressionType::TEXT)
     );
+    assert_eq!(array_agg(ExpressionType::Unknown), ExpressionType::Unknown);
+    assert_eq!(array_agg(ExpressionType::Untyped), ExpressionType::Unknown);
 
     assert_eq!(unnest(vec![int4_array()]), ExpressionType::Int4);
     assert_eq!(
         unnest(vec![ExpressionType::Array(Box::new(int4_array()))]),
         ExpressionType::Int4
     );
-    assert_eq!(unnest(vec![ExpressionType::array(text_c())]), text_c());
+    assert_eq!(
+        unnest(vec![ExpressionType::array(ExpressionType::TEXT)]),
+        ExpressionType::TEXT
+    );
     assert_eq!(unnest(vec![ExpressionType::Int4]), ExpressionType::Unknown);
     assert_eq!(
         unnest(vec![int4_array(), int4_array()]),
@@ -2239,7 +2196,7 @@ fn json_function_type() {
 fn boolean_connective_single_operand() {
     assert_info(
         &Expression::all(vec![null()]),
-        ExpressionType::Untyped { collation: None },
+        ExpressionType::Untyped,
         ExpressionNullability::Null,
     );
     assert_info(
@@ -2327,7 +2284,6 @@ fn recompute_info_stated_leaf() {
     // a parameter can have a narrower type stated than it is declared as.
     let uuid_text = ExpressionType::Text {
         format: Some(TextFormat::Uuid),
-        collation: None,
     };
     let mut parameter = Expression::parameter(
         ParameterIndex::MIN,
@@ -2370,5 +2326,152 @@ fn fold_rebuilt_info() {
         &binary.left,
         ExpressionType::Int4,
         ExpressionNullability::NonNull,
+    );
+}
+
+fn collation(expression: &Expression) -> ExpressionCollation {
+    expression.info.collation
+}
+
+fn text_constant() -> Expression {
+    Expression::from(Constant::Text(ENTITY))
+}
+
+fn collated() -> Expression {
+    text_constant().collate(Collation::C)
+}
+
+fn text_column(collation: ExpressionCollation) -> Expression {
+    Expression::column(
+        Table::OntologyIds.name().into(),
+        "base_url",
+        &PostgresType::Text,
+        ExpressionNullability::NonNull,
+        collation,
+    )
+}
+
+#[test]
+fn collation_leaf() {
+    assert_eq!(collation(&text_constant()), ExpressionCollation::Default);
+    assert_eq!(collation(&integer()), ExpressionCollation::None);
+    assert_eq!(collation(&null()), ExpressionCollation::None);
+    // a column reference has the collation it states.
+    assert_eq!(collation(&unknown(1)), ExpressionCollation::Unknown);
+    assert_eq!(collation(&column()), ExpressionCollation::Default);
+    assert_eq!(
+        collation(&text_column(ExpressionCollation::Implicit(Collation::C))),
+        ExpressionCollation::Implicit(Collation::C)
+    );
+
+    assert_eq!(
+        collation(&collated()),
+        ExpressionCollation::Explicit(Collation::C)
+    );
+    assert_eq!(
+        collation(&null().collate(Collation::C)),
+        ExpressionCollation::Explicit(Collation::C)
+    );
+}
+
+#[test]
+fn collation_operand() {
+    let undefined = || text_column(ExpressionCollation::Unknown);
+
+    // the collation of an operand carries over to a collatable result, and to no other.
+    for expression in [
+        collated().concatenate(column()),
+        text_constant().concatenate(collated()),
+        text_constant().coalesce(collated()),
+        Expression::from(Function::Md5(Box::new(collated()))),
+        collated().cast(PostgresType::Text),
+    ] {
+        assert_eq!(
+            collation(&expression),
+            ExpressionCollation::Explicit(Collation::C)
+        );
+    }
+    assert_eq!(
+        collation(&text_constant().concatenate(column())),
+        ExpressionCollation::Default
+    );
+    assert_eq!(
+        collation(&text_constant().concatenate(undefined())),
+        ExpressionCollation::Unknown
+    );
+    assert_eq!(
+        collation(&collated().less(text_constant())),
+        ExpressionCollation::None
+    );
+    assert_eq!(collation(&collated().to_jsonb()), ExpressionCollation::None);
+    // a collatable result without a collatable operand has the default collation.
+    for expression in [
+        collated().to_jsonb().json_extract_text(),
+        integer().cast(PostgresType::Text),
+        collated().cast(PostgresType::Uuid).cast(PostgresType::Text),
+    ] {
+        assert_eq!(collation(&expression), ExpressionCollation::Default);
+    }
+
+    // a collation stated on an untyped operand applies to the type Postgres resolves it to.
+    let untyped = || null().collate(Collation::C);
+    for expression in [
+        untyped().coalesce(text_constant()),
+        untyped().coalesce(null()),
+        Expression::from(Function::Min(Box::new(untyped()))),
+    ] {
+        assert_eq!(
+            collation(&expression),
+            ExpressionCollation::Explicit(Collation::C)
+        );
+    }
+    assert_eq!(
+        collation(&untyped().coalesce(integer())),
+        ExpressionCollation::None
+    );
+
+    // the conditions of a `CASE` are no operands of its result.
+    assert_eq!(
+        collation(&Expression::case_when(
+            [(collated().less(text_constant()), text_constant())],
+            Some(text_constant())
+        )),
+        ExpressionCollation::Default
+    );
+    // nor are the sort keys of an aggregate.
+    assert_eq!(
+        collation(&Expression::from(Function::ArrayAgg {
+            expression: Box::new(text_constant()),
+            order_by: Some(OrderByClause::from(SortBy::ascending(collated()))),
+        })),
+        ExpressionCollation::Default
+    );
+}
+
+#[test]
+fn collation_subquery() {
+    let undefined = || text_column(ExpressionCollation::Unknown);
+
+    // a collation stated inside a subquery is an implicit one outside of it.
+    let subquery = Expression::select(select(collated()));
+    assert_eq!(
+        collation(&subquery),
+        ExpressionCollation::Implicit(Collation::C)
+    );
+    assert_eq!(
+        collation(&subquery.clone().coalesce(text_constant())),
+        ExpressionCollation::Implicit(Collation::C)
+    );
+    assert_eq!(
+        collation(&subquery.clone().coalesce(column())),
+        ExpressionCollation::Implicit(Collation::C)
+    );
+    assert_eq!(
+        collation(&subquery.clone().coalesce(undefined())),
+        ExpressionCollation::Unknown
+    );
+    assert_eq!(
+        collation(&subquery.coalesce(undefined()).collate(Collation::C)),
+        ExpressionCollation::Explicit(Collation::C)
     );
 }

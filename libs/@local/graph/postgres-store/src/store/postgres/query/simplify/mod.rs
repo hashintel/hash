@@ -21,7 +21,8 @@
 //! - **Removable**: the operand is error-free and contains no aggregate or set-returning function
 //!   belonging to its enclosing query (dropping either would change row count). A rewrite drops an
 //!   evaluated operand only when it is removable. An operand that is never evaluated (such as a
-//!   dead `CASE` arm) is dropped unless it holds the last such function of the expression.
+//!   dead `CASE` arm) is dropped unless it holds the last such function of the expression, or an
+//!   aggregate over a column, which can be the only aggregate of an enclosing query.
 //! - **Deterministic**: repeated evaluation within the same row always produces the same value.
 //!   Rewrites merge duplicate occurrences only when the operand is deterministic.
 //! - **Non-null**: [`ExpressionNullability::NonNull`] holds. Complement rewrites such as `x AND NOT
@@ -184,13 +185,15 @@
 //! Postgres infers the type of `NULL` literals from their surrounding expression. When a rewrite
 //! removes that context, it inserts an explicit cast (for example, `NULL AND TRUE` becomes
 //! `NULL::bool`). `CASE` branches and `COALESCE` arguments resolve to a single common type, and any
-//! surviving branch is cast to that type if the branch that determined it was eliminated. A
-//! collation stated on an eliminated branch is restated on the surviving one. A branch of
-//! [`ExpressionType::Unknown`] leaves the common type undetermined, and a typed branch is then
-//! eliminated only if a surviving branch has its type. A collation is then restated only if a typed
-//! branch is collatable, and a branch that states one stays otherwise. A collation stated on a
-//! branch of [`ExpressionType::Unknown`] is not tracked, and [`SimplifierMode::Aggressive`] loses
-//! it with the branch.
+//! surviving branch is cast to that type if the branch that determined it was eliminated. A branch
+//! of [`ExpressionType::Unknown`] leaves the common type undetermined, and a typed branch is then
+//! eliminated only if a surviving branch has its type.
+//!
+//! Every rewrite also preserves the [`ExpressionCollation`] of the expression, which the operator
+//! or function around it combines with the collations of its other operands. A collation that a
+//! `COLLATE` clause states on an eliminated branch is restated on a surviving branch whose type is
+//! collatable. An implicit collation of a column or of a subquery cannot be restated, and a branch
+//! that contributes one stays.
 //!
 //! # Parameters
 //!
@@ -202,10 +205,11 @@
 
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionCardinality,
-    ExpressionKind, ExpressionNullability, ExpressionType, ExpressionVolatility, Fold, Function,
-    NonEmptyVec, PostgresType, QuantifiedExpression, QuantifiedOperand, SelectQuantifier,
-    SelectStatement, SimpleSelect, SortBy, Statement, TextFormat, TextLiteral, UnaryExpression,
-    UnaryOperator, VariadicExpression, VariadicOperator, fold,
+    ExpressionCollation, ExpressionKind, ExpressionNullability, ExpressionType,
+    ExpressionVolatility, Fold, Function, NonEmptyVec, PostgresType, QuantifiedExpression,
+    QuantifiedOperand, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement,
+    TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
+    fold,
 };
 
 mod analysis;
@@ -220,7 +224,8 @@ mod tests;
 
 use self::{
     analysis::{
-        is_column_aggregate, is_computed_unselected, is_json_null_literal, keeps_column_references,
+        is_column_aggregate, is_computed_unselected, is_json_null_literal, keeps_collation,
+        keeps_column_aggregates, keeps_column_references,
     },
     case_when::Case,
     common_type::CommonType,
@@ -419,19 +424,18 @@ impl Simplifier {
             );
 
             // (x::uuid)::text => x
-            // Postgres formats uuids canonically; only canonical uuid text round-trips. a collation
-            // stated on `x` does not pass through `uuid`.
+            // Postgres formats uuids canonically, and only canonical uuid text round-trips. the
+            // collation of `x` does not pass through `uuid`, and the result has the default one.
             let is_text_through_uuid = matches!(
                 (&nested.info.r#type, through, &target),
                 (
                     ExpressionType::Text {
                         format: Some(TextFormat::Uuid),
-                        collation: None
                     },
                     PostgresType::Uuid,
                     PostgresType::Text
                 )
-            );
+            ) && nested.info.collation == ExpressionCollation::Default;
 
             if is_uuid_through_text || is_text_through_uuid {
                 return nested.clone();
@@ -616,7 +620,7 @@ impl Simplifier {
 
         // COALESCE(NULL, y) => y
         if self.is_removable_null(&primary) && keeps_type(&fallback, &primary) {
-            return common_type.coerce(fallback);
+            return common_type.coerce(fallback, self.mode);
         }
 
         // Postgres prunes the fallback of a non-null constant itself. behind any other non-null
@@ -632,7 +636,7 @@ impl Simplifier {
             || (primary == fallback && primary.info.volatility != ExpressionVolatility::Volatile))
             && keeps_type(&primary, &fallback)
         {
-            return common_type.coerce(primary);
+            return common_type.coerce(primary, self.mode);
         }
 
         // COALESCE(COALESCE(x, y), z) => COALESCE(x, y), for a non-null y
@@ -648,7 +652,7 @@ impl Simplifier {
             let inner =
                 self.simplify_coalesce((**inner_primary).clone(), (**inner_fallback).clone());
 
-            return common_type.coerce(inner);
+            return common_type.coerce(inner, self.mode);
         }
 
         primary.coalesce(fallback)
@@ -693,14 +697,11 @@ impl Simplifier {
             let argument = argument.ungrouped();
 
             // to_jsonb(x) #>> '{}' => x
-            // a collation stated on `x` does not pass through `jsonb`.
-            if matches!(
-                argument.info.r#type,
-                ExpressionType::Text {
-                    collation: None,
-                    ..
-                }
-            ) {
+            // the collation of `x` does not pass through `jsonb`, and the result has the default
+            // one.
+            if matches!(argument.info.r#type, ExpressionType::Text { .. })
+                && argument.info.collation == ExpressionCollation::Default
+            {
                 return argument.clone();
             }
 
@@ -935,16 +936,32 @@ impl Fold for Simplifier {
         }
 
         // a dead `CASE` arm or `COALESCE` argument is dropped without being evaluated, but an
-        // aggregate inside it still makes the enclosing query an aggregate query.
+        // aggregate inside it still makes its query an aggregate query. an aggregate over a column
+        // can be the only one of an enclosing query, whichever other aggregates stay.
         // - https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-AGGREGATES
         let aggregating =
             (walked.info.cardinality != ExpressionCardinality::Unaffected).then(|| walked.clone());
+        let rewritten = walked.clone();
         let mut simplified = self.simplify_node(walked);
 
         if let Some(original) = aggregating
-            && simplified.info.cardinality.join(cardinality) != simplified.info.cardinality
+            && (simplified.info.cardinality.join(cardinality) != simplified.info.cardinality
+                || !keeps_column_aggregates(&original, &simplified))
         {
             simplified = original;
+        }
+
+        // the operator or function around a rewrite still combines the collation of the original.
+        // an original of unknown type that `Aggressive` rewrites to a type that is not collatable
+        // is taken to have that type, and no collation.
+        // - https://www.postgresql.org/docs/current/collation.html#COLLATION-CONCEPTS
+        let shares_type = self.mode == SimplifierMode::Aggressive
+            && rewritten.info.r#type == ExpressionType::Unknown
+            && simplified.info.r#type.to_postgres_type().is_some()
+            && !simplified.info.r#type.is_collatable();
+
+        if !shares_type && !keeps_collation(&rewritten, &simplified) {
+            simplified = rewritten;
         }
 
         // simplification preserves nullability, while `derive` is deliberately conservative

@@ -1,9 +1,11 @@
 //! Expression analyses that decide which rewrites are sound.
 
+use core::mem;
+
 use crate::store::postgres::query::{
-    ColumnReference, Constant, Expression, ExpressionCardinality, ExpressionKind,
-    ExpressionReferences, FunctionKind, PostgresType, TextLiteral, UnaryExpression, UnaryOperator,
-    Visitor,
+    ColumnReference, Constant, Expression, ExpressionCardinality, ExpressionCollation,
+    ExpressionKind, ExpressionReferences, Function, FunctionKind, PostgresType, SelectStatement,
+    TextLiteral, UnaryExpression, UnaryOperator, Visitor, ast::visit,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
@@ -29,33 +31,169 @@ pub(super) fn is_column_aggregate(expression: &Expression) -> bool {
         )
 }
 
-/// Column references of an expression and of every subquery nested inside it.
-struct ColumnReferences<'ast>(Vec<&'ast ColumnReference<'ast>>);
+/// Column references of an expression, grouped by the query that holds them.
+struct ColumnReferences<'ast> {
+    /// References of the query being walked, which is the expression itself outside any subquery.
+    current: Vec<&'ast ColumnReference<'ast>>,
+    /// References of each subquery nested inside the expression, in the order their walks end.
+    nested: Vec<Vec<&'ast ColumnReference<'ast>>>,
+}
 
 impl<'ast> Visitor<'ast> for ColumnReferences<'ast> {
     type Result = Result<(), !>;
 
+    fn visit_select_statement(&mut self, select: &'ast SelectStatement) -> Self::Result {
+        let enclosing = mem::take(&mut self.current);
+        Ok(()) = visit::r#ref::walk_select_statement(self, select);
+        let subquery = mem::replace(&mut self.current, enclosing);
+
+        self.nested.push(subquery);
+
+        Ok(())
+    }
+
     fn visit_column_reference<'id>(&mut self, column: &'ast ColumnReference<'id>) -> Self::Result {
-        self.0.push(column);
+        self.current.push(column);
 
         Ok(())
     }
 }
 
-/// Reports whether `rewritten` holds every column reference of `original`.
+/// Reports whether `rewritten` holds every column reference of `original` in the same query.
+///
+/// A name resolves to one column within a query, and the same name in a subquery can resolve to
+/// another.
 pub(super) fn keeps_column_references(original: &Expression, rewritten: &Expression) -> bool {
     let references = |expression| {
-        let mut references = ColumnReferences(Vec::new());
+        let mut references = ColumnReferences {
+            current: Vec::new(),
+            nested: Vec::new(),
+        };
         Ok(()) = references.visit_expression(expression);
 
-        references.0
+        references.nested.push(references.current);
+        references.nested
     };
 
-    let kept = references(rewritten);
+    let (original, kept) = (references(original), references(rewritten));
 
-    references(original)
-        .into_iter()
-        .all(|reference| kept.contains(&reference))
+    original.len() == kept.len()
+        && original
+            .iter()
+            .zip(&kept)
+            .all(|(original, kept)| original.iter().all(|reference| kept.contains(reference)))
+}
+
+/// Number of aggregate calls over a column in an expression and in every subquery nested inside it.
+struct ColumnAggregates(usize);
+
+impl<'ast> Visitor<'ast> for ColumnAggregates {
+    type Result = Result<(), !>;
+
+    fn visit_function(&mut self, function: &'ast Function) -> Self::Result {
+        if matches!(function.kind(), FunctionKind::Aggregate)
+            && ExpressionReferences::of_function(function) == ExpressionReferences::Column
+        {
+            self.0 += 1;
+        }
+
+        visit::r#ref::walk_function(self, function)
+    }
+}
+
+/// Reports whether `rewritten` holds as many aggregate calls over a column as `original`.
+pub(super) fn keeps_column_aggregates(original: &Expression, rewritten: &Expression) -> bool {
+    let aggregates = |expression| {
+        let mut aggregates = ColumnAggregates(0);
+        Ok(()) = aggregates.visit_expression(expression);
+
+        aggregates.0
+    };
+
+    aggregates(original) == aggregates(rewritten)
+}
+
+/// Collects the operands whose collations `expression` combines into an unknown one.
+///
+/// An operand of a known collation that takes part is collected as it is.
+fn collation_operands<'ast>(expression: &'ast Expression, operands: &mut Vec<&'ast Expression>) {
+    let expression = expression.ungrouped();
+
+    match expression.info.collation {
+        ExpressionCollation::None | ExpressionCollation::Default => return,
+        ExpressionCollation::Implicit(_) | ExpressionCollation::Explicit(_) => {
+            operands.push(expression);
+            return;
+        }
+        ExpressionCollation::Unknown => {}
+    }
+
+    match &expression.kind {
+        ExpressionKind::Cast(inner, _) => collation_operands(inner, operands),
+        ExpressionKind::CaseWhen {
+            conditions,
+            else_result,
+        } => {
+            for result in conditions
+                .iter()
+                .map(|(_, result)| result)
+                .chain(else_result.as_deref())
+            {
+                collation_operands(result, operands);
+            }
+        }
+        ExpressionKind::Function(Function::Coalesce(primary, fallback)) => {
+            collation_operands(primary, operands);
+            collation_operands(fallback, operands);
+        }
+        // any other expression is taken as one operand, whatever it combines.
+        ExpressionKind::ColumnReference(_)
+        | ExpressionKind::Parameter(_)
+        | ExpressionKind::Constant(_)
+        | ExpressionKind::Function(_)
+        | ExpressionKind::Window(..)
+        | ExpressionKind::Collate(..)
+        | ExpressionKind::FieldAccess { .. }
+        | ExpressionKind::ArrayElement { .. }
+        | ExpressionKind::ArraySlice { .. }
+        | ExpressionKind::Row(_)
+        | ExpressionKind::Select(_)
+        | ExpressionKind::Exists(_)
+        | ExpressionKind::Unary(_)
+        | ExpressionKind::Binary(_)
+        | ExpressionKind::Quantified(_)
+        | ExpressionKind::Variadic(_)
+        | ExpressionKind::Grouped(_)
+        | ExpressionKind::StartsWith(..)
+        | ExpressionKind::EndsWith(..)
+        | ExpressionKind::ContainsSegment(..) => operands.push(expression),
+    }
+}
+
+/// Reports whether `rewritten` passes on the collation `original` does.
+///
+/// Expressions of [`ExpressionCollation::Unknown`] have the same collation when they combine the
+/// same operands.
+pub(super) fn keeps_collation(original: &Expression, rewritten: &Expression) -> bool {
+    if original.info.collation != rewritten.info.collation {
+        return false;
+    }
+
+    if original.info.collation != ExpressionCollation::Unknown {
+        return true;
+    }
+
+    let operands = |expression| {
+        let mut operands = Vec::new();
+        collation_operands(expression, &mut operands);
+
+        operands
+    };
+
+    let (original, kept) = (operands(original), operands(rewritten));
+
+    original.iter().all(|operand| kept.contains(operand))
+        && kept.iter().all(|operand| original.contains(operand))
 }
 
 /// Reports whether one operand is `NOT` applied to the other.

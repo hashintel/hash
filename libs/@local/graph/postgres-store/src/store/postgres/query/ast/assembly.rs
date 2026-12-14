@@ -182,8 +182,8 @@ impl<C> Aliased<C> {
 impl<C: DatabaseColumn<'static>> Aliased<C> {
     /// Qualifies `column` with this relation's name.
     ///
-    /// Carries the column's schema type and nullability. A [`Self::nullable`] relation widens
-    /// nullability to [`ExpressionNullability::Nullable`].
+    /// Carries the column's schema type, nullability, and collation. A [`Self::nullable`] relation
+    /// widens nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(self, column: &C) -> Expression {
         Expression::column(
@@ -191,6 +191,7 @@ impl<C: DatabaseColumn<'static>> Aliased<C> {
             column.name(),
             &column.postgres_type(),
             ExpressionNullability::from(self.nullability).join(column.nullability().into()),
+            column.collation(),
         )
     }
 }
@@ -316,8 +317,8 @@ impl<C> Correlation<C> {
 impl<C: DatabaseColumn<'static>> Correlation<C> {
     /// Qualifies `column` with this relation's name.
     ///
-    /// Carries the column's declared type and nullability. A [`Self::nullable`] relation widens
-    /// nullability to [`ExpressionNullability::Nullable`].
+    /// Carries the column's declared type, nullability, and collation. A [`Self::nullable`]
+    /// relation widens nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(self, column: &C) -> Expression {
         Expression::column(
@@ -325,6 +326,7 @@ impl<C: DatabaseColumn<'static>> Correlation<C> {
             column.name(),
             &column.postgres_type(),
             ExpressionNullability::from(self.nullability).join(column.nullability().into()),
+            column.collation(),
         )
     }
 }
@@ -388,8 +390,8 @@ impl<C> AliasedCorrelation<C> {
 impl<C: DatabaseColumn<'static>> AliasedCorrelation<C> {
     /// Qualifies `column` with this relation's name.
     ///
-    /// Carries the column's declared type and nullability. A [`Self::nullable`] relation widens
-    /// nullability to [`ExpressionNullability::Nullable`].
+    /// Carries the column's declared type, nullability, and collation. A [`Self::nullable`]
+    /// relation widens nullability to [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn column(&self, column: &C) -> Expression {
         Expression::column(
@@ -397,6 +399,7 @@ impl<C: DatabaseColumn<'static>> AliasedCorrelation<C> {
             column.name(),
             &column.postgres_type(),
             ExpressionNullability::from(self.nullability).join(column.nullability().into()),
+            column.collation(),
         )
     }
 }

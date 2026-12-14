@@ -67,7 +67,7 @@ impl ExpressionVolatility {
             | ExpressionType::PolicyEffect
             | ExpressionType::Continuation => true,
 
-            ExpressionType::Untyped { .. }
+            ExpressionType::Untyped
             | ExpressionType::Bool
             | ExpressionType::Int4
             | ExpressionType::Int8
@@ -86,7 +86,7 @@ impl ExpressionVolatility {
     fn of_cast(source: &ExpressionType, target: &PostgresType) -> Self {
         // an untyped operand takes the target type without a conversion, and a cast to the
         // operand's own type is a no-op.
-        if matches!(source, ExpressionType::Untyped { .. })
+        if matches!(source, ExpressionType::Untyped)
             || source.to_postgres_type().as_ref() == Some(target)
         {
             return Self::Immutable;

@@ -494,7 +494,7 @@ impl Case {
         if self.arms.is_empty() {
             let else_result = self.else_result.unwrap_or_else(|| Constant::Null.into());
 
-            return result_type.coerce(else_result);
+            return result_type.coerce(else_result, self.simplifier.mode());
         }
 
         // CASE WHEN a THEN CASE WHEN b THEN x END END => CASE WHEN a AND b THEN x END
@@ -525,11 +525,33 @@ impl Case {
             return boolean;
         }
 
-        // the branch that determined the result type was dropped; cast the first surviving arm.
-        if self.result_type() != result_type
-            && let Some((_, first_result)) = self.arms.first_mut()
-        {
-            *first_result = result_type.coerce(first_result.clone());
+        // the branch that determined the result type was dropped; cast the first surviving arm,
+        // and restate its collation on the first result that takes one.
+        if self.result_type() != result_type {
+            let mode = self.simplifier.mode();
+            let collated = self
+                .results()
+                .position(|result| result.info.r#type.is_collatable())
+                .or_else(|| {
+                    self.results()
+                        .position(|result| result_type.is_collatable(result, mode))
+                });
+
+            let results = self
+                .arms
+                .iter_mut()
+                .map(|(_, result)| result)
+                .chain(&mut self.else_result);
+
+            for (index, result) in results.enumerate() {
+                if index == 0 {
+                    *result = result_type.cast(result.clone());
+                }
+
+                if Some(index) == collated {
+                    *result = result_type.collate(result.clone(), mode);
+                }
+            }
         }
 
         Expression::case_when(self.arms, self.else_result)

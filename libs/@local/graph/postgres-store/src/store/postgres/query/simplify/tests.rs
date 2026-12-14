@@ -4,11 +4,12 @@ use std::collections::HashMap;
 use super::{ParameterCompactor, Parenthesizer, Simplifier, SimplifierMode};
 use crate::store::postgres::query::{
     Aliased, BinaryOperator, BitWidth, Collation, ColumnName, ColumnReference,
-    CommonTableExpression, Constant, Expression, ExpressionKind, ExpressionNullability,
-    ExpressionType, Fold as _, FromItem, Function, Identifier, OrderByClause, ParameterIndex,
-    PostgresType, SelectClause, SelectExpression, SelectStatement, SimpleSelect, SortBy,
-    SortDirection, Statement, Table, TextFormat, TextLiteral, Transpile as _, UnaryExpression,
-    UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition, WithClause,
+    CommonTableExpression, Constant, Expression, ExpressionCollation, ExpressionKind,
+    ExpressionNullability, ExpressionType, Fold as _, FromItem, Function, Identifier,
+    OrderByClause, ParameterIndex, PostgresType, SelectClause, SelectExpression, SelectStatement,
+    SimpleSelect, SortBy, SortDirection, Statement, Table, TextFormat, TextLiteral, Transpile as _,
+    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, WindowDefinition,
+    WithClause,
     table::{EntityEditionCache, EntityEditions, EntityIds, OntologyIds},
 };
 
@@ -832,6 +833,30 @@ fn case_when_dead_aggregate() {
         ]))))),
         r#"count("entity_editions"."archived")"#,
     );
+    // the same name inside a subquery can be a column of another query.
+    let subquery = Expression::select(
+        SimpleSelect::builder()
+            .selects(vec![SelectExpression::new(archived())])
+            .build()
+            .into(),
+    );
+    let shadowed = Expression::from(Function::Count(Some(Box::new(Expression::case_when(
+        [(Constant::Boolean(false).into(), archived())],
+        Some(subquery),
+    )))));
+    let sql = Parenthesizer::parenthesize_expression(shadowed.clone()).transpile_to_string();
+    assert_simplified_sql(shadowed.clone(), &sql);
+    assert_aggressive_sql(shadowed, &sql);
+
+    // either aggregate over a column can be the only one of an enclosing query.
+    let count_of = |column| Expression::from(Function::Count(Some(Box::new(column))));
+    let owners = Expression::case_when(
+        [(Constant::Boolean(true).into(), count_of(archived()))],
+        Some(count_of(direct_types())),
+    );
+    let sql = owners.transpile_to_string();
+    assert_simplified_sql(owners.clone(), &sql);
+    assert_aggressive_sql(owners, &sql);
 
     // Postgres computes an aggregate that no branch selects, and the division with it.
     let maximum = || {
@@ -1119,7 +1144,6 @@ fn cast_peepholes_and_uuid_round_trips() {
         formatted_uuid_text.info.r#type,
         ExpressionType::Text {
             format: Some(TextFormat::Uuid),
-            collation: None,
         }
     );
     assert_simplified_sql(
@@ -1189,8 +1213,24 @@ fn to_json_and_json_extract_text_peepholes() {
 
     // `JsonExtractText`
     assert_simplified_sql(
+        Expression::from(Function::ToJson(Box::new(text_parameter(1)))).json_extract_text(),
+        "($1::text)",
+    );
+    assert_simplified_sql(
         Expression::from(Function::ToJson(Box::new(text_column))).json_extract_text(),
         r#""ontology_ids"."base_url""#,
+    );
+    // the text out of `jsonb` has the default collation, whatever the collation of the column.
+    assert_simplified_sql(
+        Expression::from(Function::ToJson(Box::new(Expression::column(
+            Table::OntologyIds.name().into(),
+            "base_url",
+            &PostgresType::Text,
+            ExpressionNullability::NonNull,
+            ExpressionCollation::Implicit(Collation::C),
+        ))))
+        .json_extract_text(),
+        r#"((to_jsonb("ontology_ids"."base_url")) #>> '{}'::text[])"#,
     );
     assert_simplified_sql(
         Expression::from(Function::ToJson(Box::new(uuid_column))).json_extract_text(),

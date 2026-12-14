@@ -69,7 +69,6 @@ fn equality_uuid_text_formatted() {
         1,
         ExpressionType::Text {
             format: Some(TextFormat::Uuid),
-            collation: None,
         },
         ExpressionNullability::NonNull,
     );

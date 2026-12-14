@@ -3,6 +3,7 @@ use crate::store::postgres::query::{
 };
 
 mod cardinality;
+mod collation;
 mod conversion;
 mod fallibility;
 mod nullability;
@@ -14,6 +15,7 @@ mod volatility;
 
 pub use self::{
     cardinality::ExpressionCardinality,
+    collation::ExpressionCollation,
     fallibility::ExpressionFallibility,
     nullability::ExpressionNullability,
     references::ExpressionReferences,
@@ -59,10 +61,11 @@ fn output_column(statement: &SelectStatement) -> Option<&Expression> {
 /// [`Expression::new`] and [`Expression::recompute_info`] derive every fact from
 /// [`Expression::kind`] and the info of its operands. The type and nullability of a column
 /// reference or a parameter are stated at construction instead, by [`Expression::column`] and
-/// [`Expression::parameter`].
+/// [`Expression::parameter`], and so is the collation of a column reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpressionInfo {
     pub r#type: ExpressionType,
+    pub collation: ExpressionCollation,
     pub nullability: ExpressionNullability,
     pub cardinality: ExpressionCardinality,
     pub volatility: ExpressionVolatility,
@@ -73,8 +76,11 @@ pub struct ExpressionInfo {
 impl ExpressionInfo {
     /// Derives every fact of an expression of `kind` from the info of its operands.
     pub(super) fn of(kind: &ExpressionKind) -> Self {
+        let r#type = ExpressionType::of(kind);
+
         Self {
-            r#type: ExpressionType::of(kind),
+            collation: ExpressionCollation::of(kind, &r#type),
+            r#type,
             nullability: ExpressionNullability::of(kind),
             cardinality: ExpressionCardinality::of(kind),
             volatility: ExpressionVolatility::of(kind),
