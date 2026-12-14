@@ -205,10 +205,9 @@
 use crate::store::postgres::query::{
     BinaryExpression, BinaryOperator, ColumnReference, Constant, Expression, ExpressionCardinality,
     ExpressionCollation, ExpressionKind, ExpressionNullability, ExpressionReferences,
-    ExpressionType, ExpressionVolatility, Fold, Function, PostgresType, QuantifiedExpression,
-    QuantifiedOperand, SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement,
-    TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator,
-    fold,
+    ExpressionType, Fold, Function, PostgresType, QuantifiedExpression, QuantifiedOperand,
+    SelectQuantifier, SelectStatement, SimpleSelect, SortBy, Statement, TextFormat, TextLiteral,
+    UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, fold,
 };
 
 mod analysis;

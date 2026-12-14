@@ -5,8 +5,7 @@ use super::{
     connective::Connective,
 };
 use crate::store::postgres::query::{
-    Constant, Expression, ExpressionFallibility, ExpressionKind, ExpressionNullability,
-    ExpressionVolatility, SimplifierMode,
+    Constant, Expression, ExpressionKind, ExpressionNullability, SimplifierMode,
 };
 
 /// Working representation of a `CASE` expression during simplification.

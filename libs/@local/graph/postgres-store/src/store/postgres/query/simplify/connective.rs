@@ -1,7 +1,7 @@
 use super::{Simplifier, analysis::are_complementary};
 use crate::store::postgres::query::{
-    Constant, Expression, ExpressionFallibility, ExpressionKind, ExpressionNullability,
-    ExpressionVolatility, PostgresType, VariadicExpression, VariadicOperator,
+    Constant, Expression, ExpressionKind, ExpressionNullability, PostgresType, VariadicExpression,
+    VariadicOperator,
 };
 
 /// Boolean connective under Postgres three-valued logic.
