@@ -1,0 +1,18 @@
+// Filter on `edition.provided.actor_type == UserActorType(#struct { user: null })`. The store
+// writes `"actorType": "user"`, and the query reads the tag as the variant of `ActorType` it
+// names. Equality on a union of newtypes is not placed in Postgres. The interpreter evaluates it.
+// Every seeded edition was written for a user, except the organization's.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.provenance.edition.provided.actor_type",
+        ["::graph::types::principal::actor::UserActorType",
+          { "#struct": { "user": { "#literal": null } } }
+        ]
+      ]
+    ]
+  ]
+]

@@ -7,23 +7,25 @@ import * as Program from "../index.js";
 
 import type * as Type from "../../Type.js";
 
-const { Expression, Import, Module, Namespace, Prelude, Structural } = Program;
+const { Expression, Import, Module, Namespace, Prelude, TypeExpression } =
+  Program;
+const { core } = Namespace.modules(Prelude.builtin);
 const identity = Symbol("Item");
 type Item = Type.Opaque<typeof identity, Type.PrimitiveInteger>;
 const input = Expression.input(
   "count",
-  Result.getOrThrow(Structural.type(BigInt)),
+  Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
 );
 const source = Result.getOrThrow(
   Module.define("::source", {
-    modules: { Item: Prelude.builtin.modules.math },
+    modules: { Item: core.math },
     types: { Item: Module.type<Item>(), List: Prelude.builtin.types.List },
     values: {
       Item: Module.value<
         Type.Function<readonly [Type.PrimitiveInteger], Item>
       >(),
       count: input,
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
     },
   }),
 );
@@ -67,9 +69,9 @@ describe("import_types", () => {
     expectTypeOf(flat.Local(1n)).toEqualTypeOf<
       Program.Expression.Expression<Item, Program.Inputs.Empty>
     >();
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Local))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Local)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     const stringified = Result.getOrThrow(
       Import.bind(prototypeNames, { toString: "Sequence" }),
     );
@@ -148,9 +150,9 @@ describe("import_types", () => {
     expectTypeOf(flat.Local(1n)).toEqualTypeOf<
       Program.Expression.Expression<Item, Program.Inputs.Empty>
     >();
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Local))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Local)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     expectTypeOf(flat.Local.add(1n, 2n)).toEqualTypeOf<
       Program.Expression.Expression<Type.PrimitiveInteger, Program.Inputs.Empty>
     >();
@@ -208,10 +210,10 @@ type Count = typeof scalarBaseline.scope.values.count;
 type Text = typeof scalarBaseline.scope.values.text;
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: core.math },
     types: { List: Prelude.builtin.types.List, Item: Module.type<Item>() },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
       create:
         Module.value<Type.Function<readonly [Type.PrimitiveInteger], Item>>(),
     },
@@ -365,9 +367,9 @@ describe("import_presence", () => {
       Program.Expression.Expression<Type.PrimitiveBoolean, Program.Inputs.Empty>
     >();
     assert.isDefined(flat.Item);
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Item))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Item)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     assert.isDefined(flat.create);
     expectTypeOf(flat.create(1n)).toEqualTypeOf<
       Program.Expression.Expression<Item, Program.Inputs.Empty>

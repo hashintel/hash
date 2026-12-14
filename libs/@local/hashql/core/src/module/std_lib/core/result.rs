@@ -52,7 +52,7 @@ impl<'heap> StandardLibraryModule<'heap> for Result {
         let result_ty = context.ty.union([ok_ty, err_ty]);
         def.push(
             sym::Result,
-            ItemDef::newtype(context.ty.env, result_ty, &[t_ref, e_ref]),
+            ItemDef::r#type(context.ty.env, result_ty, &[t_ref, e_ref]),
         );
 
         def

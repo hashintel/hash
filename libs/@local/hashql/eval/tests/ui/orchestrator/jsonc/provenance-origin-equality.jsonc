@@ -1,0 +1,30 @@
+// Filter on `edition.provided.origin == OriginProvenance(#struct { type: ApiOriginType(..), .. })`
+// with every optional field `None`. The store omits an absent field, and the query reads each as
+// `None`. Every seeded edition came through the API with nothing else set, except the
+// organization's.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.provenance.edition.provided.origin",
+        ["::graph::types::provenance::OriginProvenance",
+          { "#struct": {
+            "type": ["::graph::types::provenance::ApiOriginType",
+              { "#struct": { "api": { "#literal": null } } }
+            ],
+            "id": ["None"],
+            "version": ["None"],
+            "semantic_version": ["None"],
+            "environment": ["None"],
+            "device_id": ["None"],
+            "session_id": ["None"],
+            "api_key_public_id": ["None"],
+            "user_agent": ["None"]
+          } }
+        ]
+      ]
+    ]
+  ]
+]
