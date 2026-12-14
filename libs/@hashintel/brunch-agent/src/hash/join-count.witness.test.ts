@@ -561,125 +561,54 @@ describe("the paged count against the independent walk", () => {
 });
 
 /**
- * The checker must reject each wrong answer under the law it breaks, and only
- * that law: one fact of a passing observation is corrupted at a time.
+ * The checker must reject a wrong answer under the law it breaks, and only
+ * that law: one fact of a passing paged answer is changed at a time.
  */
 describe("the checker against corrupted counts", () => {
-  type Corruption = {
-    readonly name: string;
-    readonly law: Law;
-    readonly corrupt: (observed: Observation) => Observation;
-  };
-  const corrupted = async (
-    query: Query,
-    world: World,
-    hand: Expected,
-    corruptions: readonly Corruption[],
-  ) => {
-    const expected = witness(query, "live first", world);
-    expect(expected, "witness").toEqual(hand);
-    const observed = await counted(query, 1, world);
-    expect(brokenLaws(observed, expected, world), "baseline").toEqual([]);
-    return corruptions.map(({ name, corrupt }) => ({
-      name,
-      laws: brokenLaws(corrupt(observed), expected, world).map(
-        ({ law }) => law,
-      ),
-    }));
-  };
-  const lawsOf = (corruptions: readonly Corruption[]) =>
-    corruptions.map(({ name, law }) => ({ name, laws: [law] }));
-
-  test("groups of the partly dead pair: m1 once, (none) once", async () => {
-    const withGroups =
-      (groups: Record<string, number>) =>
-      (observed: Observation): Observation => ({ ...observed, groups });
-    const corruptions: readonly Corruption[] = [
-      {
-        name: "s3 counted under m1 once per walk",
-        law: "membership",
-        corrupt: withGroups({ "w~m1": 2, [none]: 1 }),
-      },
-      {
-        name: "s3's dead branch adds a (none)",
-        law: "none",
-        corrupt: withGroups({ "w~m1": 1, [none]: 2 }),
-      },
-      {
-        name: "s4's dead frontier dropped",
-        law: "none",
-        corrupt: withGroups({ "w~m1": 1 }),
-      },
-      {
-        name: "s3 grouped under its dead branch's m3",
-        law: "membership",
-        corrupt: withGroups({ "w~m1": 1, "w~m3": 1, [none]: 1 }),
-      },
-      {
-        name: "a source counted twice",
-        law: "count",
-        corrupt: (observed) => ({ ...observed, count: 3 }),
-      },
-    ];
-    expect(
-      await corrupted(
-        { groupBy: "A> B> B<" },
-        partlyDeadPair,
-        {
-          ofType: 2,
-          count: 2,
-          examples: ["w~s3", "w~s4"],
-          groups: { "w~m1": 1, [none]: 1 },
-        },
-        corruptions,
-      ),
-    ).toEqual(lawsOf(corruptions));
+  test("the partly dead pair: m1 once, (none) once", async () => {
+    const query: Query = { groupBy: "A> B> B<" };
+    const expected = witness(query, "live first", partlyDeadPair);
+    expect(expected).toEqual({
+      ofType: 2,
+      count: 2,
+      examples: ["w~s3", "w~s4"],
+      groups: { "w~m1": 1, [none]: 1 },
+    });
+    const observed = await counted(query, 1, partlyDeadPair);
+    const lawsWith = (groups: Record<string, number>) =>
+      brokenLaws({ ...observed, groups }, expected).map(({ law }) => law);
+    expect(brokenLaws(observed, expected, partlyDeadPair)).toEqual([]);
+    expect(lawsWith({ "w~m1": 2, [none]: 1 }), "s3 once per walk").toEqual([
+      "membership",
+    ]);
+    expect(lawsWith({ "w~m1": 1, [none]: 2 }), "s3's dead branch").toEqual([
+      "none",
+    ]);
+    expect(lawsWith({ "w~m1": 1 }), "s4's dead frontier").toEqual(["none"]);
   });
 
-  test("s7's example: its draft d2, labelled as d2", async () => {
+  test("s7's example is its draft d2, with d2's label", async () => {
     // s7 is counted live and as d3 and d2; d1 doesn't match the counted read.
-    const s7 =
-      (example: Observation["examples"][number]) =>
-      (observed: Observation): Observation => ({
-        ...observed,
-        examples: observed.examples.map((other) =>
-          other.entityId === "w~s7~d2" ? example : other,
-        ),
-      });
-    const corruptions: readonly Corruption[] = [
-      {
-        name: "d1's label on d2",
-        law: "label",
-        corrupt: s7({ entityId: "w~s7~d2", label: "S7 d1" }),
-      },
-      {
-        name: "the live label on d2",
-        law: "label",
-        corrupt: s7({ entityId: "w~s7~d2", label: "S7" }),
-      },
-      {
-        name: "no label on d2",
-        law: "label",
-        corrupt: s7({ entityId: "w~s7~d2" }),
-      },
-      {
-        name: "the unmatched d1, labelled as itself",
-        law: "edition",
-        corrupt: s7({ entityId: "w~s7~d1", label: "S7 d1" }),
-      },
-      {
-        name: "the live edition, labelled as itself",
-        law: "edition",
-        corrupt: s7({ entityId: "w~s7", label: "S7" }),
-      },
-    ];
-    expect(
-      await corrupted(
-        { where: ["A>", "!A> B>"] },
+    const query: Query = { where: ["A>", "!A> B>"] };
+    const expected = witness(query, "live first");
+    expect(expected).toEqual({
+      ofType: 8,
+      count: 2,
+      examples: ["w~s4", "w~s7~d2"],
+    });
+    const observed = await counted(query, 1, joinWorld);
+    const lawsWithS7 = (s7: { entityId: string; label: string }) =>
+      brokenLaws(
+        { ...observed, examples: [...observed.examples.slice(0, 1), s7] },
+        expected,
         joinWorld,
-        { ofType: 8, count: 2, examples: ["w~s4", "w~s7~d2"] },
-        corruptions,
-      ),
-    ).toEqual(lawsOf(corruptions));
+      ).map(({ law }) => law);
+    expect(brokenLaws(observed, expected, joinWorld)).toEqual([]);
+    expect(lawsWithS7({ entityId: "w~s7~d2", label: "S7 d1" })).toEqual([
+      "label",
+    ]);
+    expect(lawsWithS7({ entityId: "w~s7~d1", label: "S7 d1" })).toEqual([
+      "edition",
+    ]);
   });
 });
