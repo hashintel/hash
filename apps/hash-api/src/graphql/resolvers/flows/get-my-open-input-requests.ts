@@ -2,7 +2,7 @@ import { getFlowRuns } from "@local/hash-backend-utils/flows";
 import { flowRunsQueryMaxLimit } from "@local/hash-isomorphic-utils/flows/types";
 
 import { FlowRunStatus } from "../../api-types.gen";
-import { getFlowRunAsRecorded } from "./get-flow-runs";
+import { getEndedRecordHeaderOfFlowRun } from "./shared/get-record-of-flow-run";
 
 import type {
   OpenInputRequestOfFlowRun,
@@ -36,19 +36,93 @@ const getRunningFlowRuns = async (
   return flowRuns;
 };
 
+/** A request for a person to answer, naming who is asked. */
+type AskedPersonRequest = ExternalInputRequest<"decision" | "human-input"> & {
+  assignees: ActorEntityUuid[];
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
 /**
- * Whether the request waits on the account: it names them among the people asked, a person answers it, and it hasn't
+ * Whether a stored request has the shape this list and the form answering it read, for a person to answer: a decision
+ * or questions. A run's open requests are a property anyone who can edit its entity can write, so one that doesn't
+ * fit is skipped rather than allowed to break the list for everyone who can see the run.
+ */
+const isPersonRequest = (request: unknown): request is AskedPersonRequest => {
+  if (
+    !isRecord(request) ||
+    typeof request.requestId !== "string" ||
+    typeof request.stepId !== "string" ||
+    !isStringList(request.assignees) ||
+    !(request.expiresAt === undefined || typeof request.expiresAt === "string")
+  ) {
+    return false;
+  }
+
+  const { type, data } = request;
+
+  if (!isRecord(data)) {
+    return false;
+  }
+
+  if (type === "decision") {
+    return (
+      typeof data.question === "string" &&
+      (data.context === undefined || typeof data.context === "string") &&
+      (data.entityIds === undefined || isStringList(data.entityIds)) &&
+      Array.isArray(data.choices) &&
+      data.choices.every(
+        (choice) =>
+          isRecord(choice) &&
+          typeof choice.value === "string" &&
+          typeof choice.label === "string",
+      )
+    );
+  }
+
+  return type === "human-input" && isStringList(data.questions);
+};
+
+/**
+ * Whether the request waits on the account: a person answers it, it names them among the people asked, and it hasn't
  * expired. The browser plugin answers requests for web pages, and a request naming no one waits on no one in
  * particular.
  */
 const waitsOn = (
-  request: ExternalInputRequest,
+  request: unknown,
   accountId: ActorEntityUuid,
   now: Date,
-) =>
-  request.type !== "get-urls-html-content" &&
-  !!request.assignees?.includes(accountId) &&
+): request is AskedPersonRequest =>
+  isPersonRequest(request) &&
+  request.assignees.includes(accountId) &&
   (!request.expiresAt || new Date(request.expiresAt) > now);
+
+/**
+ * Whether the run is one its workflow started and still runs. Its entity alone doesn't show that: anyone can write a
+ * Flow Run entity and make it public. A run whose workflow can't be found or doesn't match is left out, as is one
+ * whose record can't be read for now.
+ */
+const isVerifiedRunning = async (
+  flowRun: FlowRunParent,
+  context: Pick<
+    GraphQLContext,
+    "authentication" | "dataSources" | "logger" | "temporal"
+  >,
+) => {
+  try {
+    return (await getEndedRecordHeaderOfFlowRun(flowRun, context)) === null;
+  } catch (error) {
+    context.logger.warn(
+      `Left flow run ${flowRun.flowRunEntityId} out of the open requests: ${(error as Error).message}`,
+    );
+
+    return false;
+  }
+};
 
 /**
  * Where a request sorts: by when it expires, soonest first, then those that don't expire, then by run and request so
@@ -68,7 +142,8 @@ const getSortKey = ({
 /**
  * The open requests waiting on the viewer, across the running runs they can see. The runs' entities hold their open
  * requests, but the graph can't filter on who a request asks, so every running run is read and its requests picked
- * here. A run whose entity says it's running but which has ended is left out, as `getFlowRuns` corrects it.
+ * here. Only runs whose workflow is verified as still running are kept, and requests that don't have the shape this
+ * list reads are skipped.
  */
 export const getMyOpenInputRequestsResolver: ResolverFn<
   PaginatedOpenInputRequests,
@@ -84,12 +159,11 @@ export const getMyOpenInputRequestsResolver: ResolverFn<
       openInputRequests.some((request) => waitsOn(request, actorId, now)),
   );
 
-  /* Only runs that ask the viewer something have their record read, to keep this cheap to poll. */
-  const stillRunning = (
-    await Promise.all(
-      runsAskingViewer.map((flowRun) => getFlowRunAsRecorded(flowRun, context)),
-    )
-  ).filter(({ status }) => status === FlowRunStatus.Running);
+  /* Only runs that ask the viewer something have their workflow checked, to keep this cheap to poll. */
+  const verified = await Promise.all(
+    runsAskingViewer.map((flowRun) => isVerifiedRunning(flowRun, context)),
+  );
+  const stillRunning = runsAskingViewer.filter((_, index) => verified[index]);
 
   const requests = stillRunning
     .flatMap(

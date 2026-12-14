@@ -10,15 +10,15 @@ import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/ty
 
 const mocks = vi.hoisted(() => ({
   getFlowRuns: vi.fn(),
-  getFlowRunAsRecorded: vi.fn(),
+  getEndedRecordHeaderOfFlowRun: vi.fn(),
 }));
 
 vi.mock("@local/hash-backend-utils/flows", () => ({
   getFlowRuns: mocks.getFlowRuns,
 }));
 
-vi.mock("./get-flow-runs", () => ({
-  getFlowRunAsRecorded: mocks.getFlowRunAsRecorded,
+vi.mock("./shared/get-record-of-flow-run", () => ({
+  getEndedRecordHeaderOfFlowRun: mocks.getEndedRecordHeaderOfFlowRun,
 }));
 
 const viewer = "viewer";
@@ -26,7 +26,7 @@ const someoneElse = "someone-else";
 
 const decision = (
   requestId: string,
-  overrides: Partial<ExternalInputRequest<"decision">> = {},
+  overrides: Record<string, unknown> = {},
 ): ExternalInputRequest<"decision"> => ({
   requestId,
   stepId: "ask",
@@ -50,8 +50,15 @@ const flowRun = (
     openInputRequests,
   }) as FlowRunParent;
 
-/** The runs the viewer can see, two to a page as the graph gives them, and the ids of those that have ended. */
-const givenRuns = (runs: FlowRunParent[], ended: string[] = []) => {
+/**
+ * The runs the viewer can see, two to a page as the graph gives them, the ids of those that have ended, and of those
+ * whose workflow can't be verified.
+ */
+const givenRuns = (
+  runs: FlowRunParent[],
+  ended: string[] = [],
+  unverified: string[] = [],
+) => {
   mocks.getFlowRuns.mockImplementation(
     ({ filters }: { filters: { cursor: string | null } }) => {
       const start = Number(filters.cursor ?? 0);
@@ -64,12 +71,15 @@ const givenRuns = (runs: FlowRunParent[], ended: string[] = []) => {
       });
     },
   );
-  mocks.getFlowRunAsRecorded.mockImplementation((run: FlowRunParent) =>
-    Promise.resolve(
-      ended.includes(run.flowRunEntityId)
-        ? { ...run, status: FlowRunStatus.Terminated }
-        : run,
-    ),
+  mocks.getEndedRecordHeaderOfFlowRun.mockImplementation(
+    ({ flowRunEntityId }: FlowRunParent) =>
+      unverified.includes(flowRunEntityId)
+        ? Promise.reject(new Error("Flow run not found"))
+        : Promise.resolve(
+            ended.includes(flowRunEntityId)
+              ? { status: FlowRunStatus.Terminated }
+              : null,
+          ),
   );
 };
 
@@ -77,7 +87,11 @@ const resolve = (args: { cursor?: string | null; limit?: number } = {}) =>
   getMyOpenInputRequestsResolver(
     {},
     args,
-    { authentication: { actorId: viewer }, dataSources: {} } as never,
+    {
+      authentication: { actorId: viewer },
+      dataSources: {},
+      logger: { warn: vi.fn() },
+    } as never,
     {} as never,
   );
 
@@ -88,7 +102,7 @@ describe("getMyOpenInputRequestsResolver", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date("2026-12-14T00:00:00.000Z") });
     mocks.getFlowRuns.mockReset();
-    mocks.getFlowRunAsRecorded.mockReset();
+    mocks.getEndedRecordHeaderOfFlowRun.mockReset();
   });
 
   it("gives only the open requests that ask the viewer, across every page of runs, the soonest to expire first", async () => {
@@ -128,6 +142,38 @@ describe("getMyOpenInputRequestsResolver", () => {
     const result = await resolve();
 
     expect(requestIds(result)).toEqual(["open"]);
+    expect(result.totalCount).toBe(1);
+  });
+
+  it("leaves out a run whose workflow can't be verified, such as a public entity anyone wrote", async () => {
+    givenRuns(
+      [flowRun("a", [decision("forged")]), flowRun("b", [decision("real")])],
+      [],
+      ["web~a"],
+    );
+
+    const result = await resolve();
+
+    expect(requestIds(result)).toEqual(["real"]);
+    expect(result.totalCount).toBe(1);
+  });
+
+  it("skips requests that don't have the shape it reads, and still lists the others", async () => {
+    givenRuns([
+      flowRun("a", [
+        /* An object has no `includes`. */
+        decision("assignees object", { assignees: { length: 1 } }),
+        /* A string's `includes` would match on part of it. */
+        decision("assignees string", { assignees: `not-${viewer}` }),
+        decision("no choices", { data: { question: "?" } }),
+        decision("no data", { data: undefined }),
+        decision("well formed"),
+      ]),
+    ]);
+
+    const result = await resolve();
+
+    expect(requestIds(result)).toEqual(["well formed"]);
     expect(result.totalCount).toBe(1);
   });
 
