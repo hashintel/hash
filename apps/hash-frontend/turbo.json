@@ -61,11 +61,12 @@
     "test:unit": {
       "dependsOn": ["codegen", "^build"],
       // The count tool's request capture test checks the requests it records
-      // against the backend integration test's fixture, which lives outside
-      // this package, so a change to that fixture alone reruns it too.
+      // against the fixture the backend integration test replays, which lives
+      // in `@local/hash-isomorphic-utils`, outside this package, so a change
+      // to that fixture alone reruns it too.
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/tests/hash-backend-integration/src/tests/graph/knowledge/primitive/entity-count-endpoint-anchor.requests.json"
+        "$TURBO_ROOT$/libs/@local/hash-isomorphic-utils/tests/fixtures/entity-count-endpoint-anchor.requests.json"
       ]
     },
     "start": {

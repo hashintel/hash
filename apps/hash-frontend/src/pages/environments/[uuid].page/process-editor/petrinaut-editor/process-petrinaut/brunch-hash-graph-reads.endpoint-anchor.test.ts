@@ -25,13 +25,14 @@ import type { PetrinautAiAutomaticToolExecuteParams } from "@hashintel/brunch-ag
  * `tests/hash-backend-integration/src/tests/graph/knowledge/primitive/entity-count-endpoint-anchor.test.ts`
  * replays these exact requests against a real graph, with the placeholders
  * below bound to the web and types it creates, so that it judges the requests
- * this tool sends rather than a copy of them. It reads them from the fixture
- * next to it, which this test pins: a change to the requests this tool sends
- * fails here until the fixture is updated, and the graph test then judges the
- * new requests.
+ * this tool sends rather than a copy of them. Both tests read the fixture
+ * from `@local/hash-isomorphic-utils`, which both packages depend on, so CI's
+ * pruned checkout of either keeps it. This test pins it: a change to the
+ * requests this tool sends fails here until the fixture is updated, and the
+ * graph test then judges the new requests.
  */
 const fixturePath = new URL(
-  "../../../../../../../../../tests/hash-backend-integration/src/tests/graph/knowledge/primitive/entity-count-endpoint-anchor.requests.json",
+  "../../../../../../../../../libs/@local/hash-isomorphic-utils/tests/fixtures/entity-count-endpoint-anchor.requests.json",
   import.meta.url,
 );
 

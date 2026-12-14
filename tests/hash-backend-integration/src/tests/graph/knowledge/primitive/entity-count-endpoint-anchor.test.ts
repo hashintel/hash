@@ -57,11 +57,16 @@ type RecordedRequest = Omit<QueryEntitySubgraphRequest, "filter"> & {
  * `apps/hash-frontend` records them from the tool and pins them. Its web and
  * type ids are placeholders. Each count's requests start with the `limit: 0`
  * snapshot probe; each read after it, in no particular order, names the
- * snapshot the probe resolved by a marker.
+ * snapshot the probe resolved by a marker. The fixture lives in
+ * `@local/hash-isomorphic-utils`, which both packages depend on, so CI's
+ * pruned checkout of either keeps it.
  */
 const fixture = JSON.parse(
   readFileSync(
-    new URL("./entity-count-endpoint-anchor.requests.json", import.meta.url),
+    new URL(
+      "../../../../../../../libs/@local/hash-isomorphic-utils/tests/fixtures/entity-count-endpoint-anchor.requests.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 ) as {
