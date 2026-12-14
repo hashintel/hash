@@ -1,6 +1,6 @@
 ════ MIR ═══════════════════════════════════════════════════════════════════════
 
-thunk cond:0() -> Boolean {
+thunk cond'0() -> Boolean {
     let %0: Boolean
 
     bb0(): {
@@ -10,7 +10,7 @@ thunk cond:0() -> Boolean {
     }
 }
 
-thunk a:0() -> Integer {
+thunk a'0() -> Integer {
     let %0: Integer
 
     bb0(): {
@@ -20,7 +20,7 @@ thunk a:0() -> Integer {
     }
 }
 
-thunk b:0() -> Integer {
+thunk b'0() -> Integer {
     let %0: Integer
 
     bb0(): {
@@ -37,19 +37,19 @@ thunk b:0() -> Integer {
     let %3: Integer
 
     bb0(): {
-        %0 = apply (cond:0 as FnPtr)
+        %0 = apply (cond'0 as FnPtr)
 
         switchInt(%0) -> [0: bb2(), 1: bb1()]
     }
 
     bb1(): {
-        %2 = apply (a:0 as FnPtr)
+        %2 = apply (a'0 as FnPtr)
 
         goto -> bb3(%2)
     }
 
     bb2(): {
-        %3 = apply (b:0 as FnPtr)
+        %3 = apply (b'0 as FnPtr)
 
         goto -> bb3(%3)
     }

@@ -327,6 +327,26 @@ export interface InferType extends Schema.Schema.Type<typeof Infer> {}
 /** The schema-encoded inference placeholder. */
 export interface InferEncoded extends Schema.Codec.Encoded<typeof Infer> {}
 
+/** The type no value has, which HashQL writes `!`. */
+export const Never: Schema.Struct<{ _tag: Schema.tag<"Never"> }> =
+  Schema.Struct({ _tag: Schema.tag("Never") });
+
+/** The decoded never type. */
+export interface NeverType extends Schema.Schema.Type<typeof Never> {}
+
+/** The schema-encoded never type. */
+export interface NeverEncoded extends Schema.Codec.Encoded<typeof Never> {}
+
+/** The type every value has, which HashQL writes `?`. */
+export const Unknown: Schema.Struct<{ _tag: Schema.tag<"Unknown"> }> =
+  Schema.Struct({ _tag: Schema.tag("Unknown") });
+
+/** The decoded unknown type. */
+export interface UnknownType extends Schema.Schema.Type<typeof Unknown> {}
+
+/** The schema-encoded unknown type. */
+export interface UnknownEncoded extends Schema.Codec.Encoded<typeof Unknown> {}
+
 /** Type syntax naming a type by its decoded path, with ordered generic entries on each segment. */
 export interface ReferenceType extends Schema.Schema.Type<typeof Reference> {}
 /** The schema-encoded form of {@link ReferenceType}, with its path and nested names as source text. */
@@ -343,19 +363,30 @@ export const Type: Schema.toTaggedUnion<
     typeof Tuple,
     typeof Reference,
     typeof Infer,
+    typeof Never,
+    typeof Unknown,
   ]
-> = Schema.Union([Union, Intersection, Struct, Tuple, Reference, Infer]).pipe(
-  Schema.toTaggedUnion("_tag"),
-);
+> = Schema.Union([
+  Union,
+  Intersection,
+  Struct,
+  Tuple,
+  Reference,
+  Infer,
+  Never,
+  Unknown,
+]).pipe(Schema.toTaggedUnion("_tag"));
 
-/** Tagged type syntax: a union, intersection, struct, tuple, reference or inference placeholder. */
+/** Tagged type syntax: a union, intersection, struct, tuple, reference, inference placeholder, never or unknown. */
 export type Type =
   | UnionType
   | IntersectionType
   | StructType
   | TupleType
   | ReferenceType
-  | InferType;
+  | InferType
+  | NeverType
+  | UnknownType;
 
 /** Union field records with recursive ordinary member inputs. */
 interface UnionIso extends Schema.Struct.Iso<typeof Union.fields> {}
@@ -382,7 +413,9 @@ type TypeIso =
   | StructIso
   | TupleIso
   | ReferenceIso
-  | InferType;
+  | InferType
+  | NeverType
+  | UnknownType;
 
 /** The schema-encoded form of {@link Type}, with paths and names as source text. */
 export type TypeEncoded =
@@ -391,4 +424,6 @@ export type TypeEncoded =
   | StructEncoded
   | TupleEncoded
   | ReferenceEncoded
-  | InferEncoded;
+  | InferEncoded
+  | NeverEncoded
+  | UnknownEncoded;

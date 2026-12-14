@@ -10,7 +10,7 @@ fn {closure#3}(%0: ()) -> (Integer, Integer) {
     }
 }
 
-thunk make_pair:0() -> () -> (Integer, Integer) {
+thunk make_pair'0() -> () -> (Integer, Integer) {
     let %0: () -> (Integer, Integer)
     let %1: ()
 
@@ -27,7 +27,7 @@ thunk make_pair:0() -> () -> (Integer, Integer) {
     let %1: (Integer, Integer)
 
     bb0(): {
-        %0 = apply (make_pair:0 as FnPtr)
+        %0 = apply (make_pair'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -45,7 +45,7 @@ fn {closure#3}(%0: ()) -> (Integer, Integer) {
     }
 }
 
-thunk make_pair:0() -> () -> (Integer, Integer) {
+thunk make_pair'0() -> () -> (Integer, Integer) {
     let %0: () -> (Integer, Integer)
     let %1: ()
 

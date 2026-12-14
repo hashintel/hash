@@ -74,8 +74,8 @@ const baseSdcpn = createSDCPN({
     },
   ],
   parameters: [
-    { id: "param1", variableName: "planet_radius", type: "real" },
-    { id: "param2", variableName: "show_labels", type: "boolean" },
+    { id: "param1", name: "planet_radius", type: "real" },
+    { id: "param2", name: "show_labels", type: "boolean" },
   ],
 });
 

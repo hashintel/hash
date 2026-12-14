@@ -25,7 +25,7 @@ import { getActorIdFromRequest } from "../auth/get-actor-id";
 import { isProdEnv } from "../lib/env-config";
 import { resolvers } from "./resolvers";
 
-import type { EmailTransporter } from "../email/transporters";
+import type { EmailTransporter } from "../email/create-email-transporter";
 import type { GraphApi } from "../graph/context-types";
 import type { GraphQLContext } from "./context";
 import type { FileStorageProvider } from "@local/hash-backend-utils/file-storage";

@@ -1,6 +1,6 @@
 ════ Initial MIR ═══════════════════════════════════════════════════════════════
 
-thunk x:0() -> Boolean {
+thunk x'0() -> Boolean {
     bb0(): {
         return true
     }
@@ -11,7 +11,7 @@ thunk x:0() -> Boolean {
     let %1: String
 
     bb0(): {
-        %0 = apply (x:0 as FnPtr)
+        %0 = apply (x'0 as FnPtr)
 
         switchInt(%0) -> [0: bb2(), 1: bb1()]
     }
@@ -31,7 +31,7 @@ thunk x:0() -> Boolean {
 
 ════ Pre-inlining MIR ══════════════════════════════════════════════════════════
 
-thunk x:0() -> Boolean {
+thunk x'0() -> Boolean {
     bb0(): {
         return true
     }

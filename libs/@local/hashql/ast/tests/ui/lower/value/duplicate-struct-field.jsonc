@@ -1,0 +1,9 @@
+//@ run: fail
+//@ description: Standalone value lowering rejects duplicate field names in a struct value.
+{
+  "#struct": {
+    "name": { "#literal": "Alice" },
+    "name": { "#literal": "Bob" }
+    //~^ ERROR[lowering::data-invariant::duplicate-struct-field] duplicate field `name`
+  }
+}

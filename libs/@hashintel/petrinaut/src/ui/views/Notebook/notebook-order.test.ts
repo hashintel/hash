@@ -38,8 +38,8 @@ const parameterCell = (id: string): NotebookCell => ({
   id,
   parameter: {
     id,
+    title: id,
     name: id,
-    variableName: id,
     type: "real",
     defaultValue: "1",
   },

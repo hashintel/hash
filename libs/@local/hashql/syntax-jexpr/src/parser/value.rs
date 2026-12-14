@@ -1,6 +1,6 @@
 use core::alloc::Allocator;
 
-use super::{Grammar, Parser, object, recovery};
+use super::{Grammar, Parser, object, record_eof, recovery};
 use crate::{
     cst,
     error::{EofContext, GrammarKind},
@@ -17,29 +17,29 @@ impl Grammar for ValueGrammar {
     const ITEM_FIRST: SyntaxKindSet = SyntaxKindSet::from_kind(T!['{']);
     const KIND: GrammarKind = GrammarKind::Value;
 
-    fn parse_item<A>(parser: &mut Parser<'_, Self, A>)
+    fn parse_item<A>(parser: &mut Parser<'_, '_, A>)
     where
         Self: Sized,
         A: Allocator + Clone,
     {
-        parse_value(parser);
+        parse_value::<Self, _>(parser);
     }
 }
 
-pub(crate) fn parse_value<G, A>(parser: &mut Parser<'_, G, A>)
+pub(crate) fn parse_value<G, A>(parser: &mut Parser<'_, '_, A>)
 where
     G: Grammar,
     A: Allocator + Clone,
 {
     let Some(token) = parser.peek() else {
-        parser.record_eof(G::ITEM_FIRST, EofContext::Document);
+        record_eof(parser, G::ITEM_FIRST, EofContext::Document);
         return;
     };
 
     let kind = token.kind();
     if kind == T!['{'] {
-        object::parse_object(token);
+        object::parse_object::<G, _>(token);
     } else {
-        recovery::recover_unexpected_item(parser);
+        recovery::recover_unexpected_item::<G, _>(parser);
     }
 }
