@@ -20,6 +20,7 @@ import { type Page } from "@playwright/test";
 
 import {
   normalizeSDCPN,
+  petrinautExperimentResultSchema,
   type SDCPN,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
@@ -1239,7 +1240,8 @@ const timeExperiment = async (
 ) => {
   const page = await fixture.openAssistant(
     "/",
-    savedDocument(label, hillcrestNet),
+    // Stored in the shape the editor saves a net in.
+    savedDocument(label, normalizeSDCPN(hillcrestNet)),
   );
   const reply = `${label} finished.`;
   faux.setResponses([
@@ -1260,17 +1262,27 @@ const timeExperiment = async (
     const result = netCalls(await client.history()).find(
       ({ toolCallId }) => toolCallId === openaiCallId(`${label}-run`),
     );
+    const output = petrinautExperimentResultSchema.safeParse(result?.output);
     return {
       elapsedMs: Math.round(elapsed),
-      status: (result?.output as { status?: string } | undefined)?.status,
+      status: output.success ? output.data.status : undefined,
+      output: result?.output,
     };
   } catch {
-    return { elapsedMs: undefined, status: `exceeded ${capMs / 1000} s` };
+    return {
+      elapsedMs: undefined,
+      status: `exceeded ${capMs / 1000} s`,
+      output: undefined,
+    };
   } finally {
     await page.close();
   }
 };
 
+/**
+ * Times simulations only: the browser here reaches nothing beyond the local
+ * server, and the in-browser optimizer loads Pyodide from a CDN.
+ */
 const experimentTimings = async () => {
   const cases: { label: string; experiment: JsonObject }[] = [
     {
@@ -1293,33 +1305,28 @@ const experimentTimings = async () => {
         execution: { mode: "simulate" },
       },
     },
-    {
-      label: "optimize-run-0cuMkw",
-      experiment: {
-        ...baseRequest,
-        name: "VSD margin sweep over 30 summer nights",
-        scenarioParameterValues: {
-          ...fixedValues,
-          vsd_margin_lps: { mode: "range", min: 5, max: 10 },
-        },
-        dt: 0.01,
-        execution: {
-          mode: "optimize",
-          objectiveMetricId: "overflow_event_count",
-          direction: "minimize",
-          steps: 6,
-          runsPerStep: 1,
-        },
-      },
-    },
   ];
+  const failed: string[] = [];
   for (const { label, experiment } of cases) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- The cases share one scripted response queue.
     const timing = await timeExperiment(label, experiment, 180_000);
     process.stdout.write(
       `TIMING ${label}: ${timing.elapsedMs ?? "-"} ms, ${timing.status}\n`,
     );
+    // An experiment that outlasts the cap is a measurement; one that errors, is cancelled or returns no result measures nothing.
+    if (timing.elapsedMs !== undefined && timing.status !== "complete") {
+      failed.push(
+        timing.output === undefined
+          ? `${label} returned no result`
+          : `${label} returned ${JSON.stringify(timing.output)}`,
+      );
+    }
   }
+  assert.deepEqual(
+    failed,
+    [],
+    `Timed experiments did not complete: ${failed.join("; ")}`,
+  );
 };
 
 const witnesses = [
