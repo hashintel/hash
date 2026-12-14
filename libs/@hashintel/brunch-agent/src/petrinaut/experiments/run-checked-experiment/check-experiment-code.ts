@@ -1,5 +1,6 @@
 import {
   compileScenario,
+  entityLabel,
   type ImportStates,
   inlineImports,
   type PetrinautExperimentRequest,
@@ -18,6 +19,8 @@ export type ExperimentCodeError = {
   readonly item: "scenario" | "metric";
   readonly id: string;
   readonly name: string;
+  /** What Petrinaut's own messages call the item: its title, or else its name. */
+  readonly label: string;
   readonly message: string;
 };
 
@@ -62,14 +65,15 @@ export const checkExperimentCode = ({
       item: "scenario",
       id: scenario.id,
       name: scenario.name,
+      label: entityLabel(scenario),
       message,
     });
     // Swept parameters compile at their defaults first, as the run's do.
     const scenarioParameterValues = Object.fromEntries(
       scenario.scenarioParameters.map((parameter) => {
-        const selected = request.scenarioParameterValues[parameter.identifier];
+        const selected = request.scenarioParameterValues[parameter.name];
         return [
-          parameter.identifier,
+          parameter.name,
           Number(
             selected?.mode === "fixed" ? selected.value : parameter.default,
           ),
@@ -113,6 +117,7 @@ export const checkExperimentCode = ({
       item: "metric",
       id: metric.id,
       name: metric.name,
+      label: entityLabel(metric),
       message: failure.diagnostics.map(({ message }) => message).join("; "),
     });
   }

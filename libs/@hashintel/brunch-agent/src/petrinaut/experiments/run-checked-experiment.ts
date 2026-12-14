@@ -23,8 +23,8 @@ export const experimentCodeErrorMessage = (
   [
     "The experiment did not start because its code does not compile:",
     ...errors.map(
-      ({ item, name, message }) =>
-        `${item === "metric" ? "Metric" : "Scenario"} "${name}" did not compile: ${message}`,
+      ({ item, label, message }) =>
+        `${item === "metric" ? "Metric" : "Scenario"} "${label}" did not compile: ${message}`,
     ),
   ].join("\n");
 

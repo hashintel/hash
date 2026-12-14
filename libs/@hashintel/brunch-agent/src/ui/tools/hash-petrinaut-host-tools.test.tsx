@@ -501,7 +501,7 @@ const measuredNet = (metricCode: string): SDCPN => ({
       initialState: { type: "per_place", content: { queue: "3" } },
     },
   ],
-  metrics: [{ id: "metric-1", name: "Queue length", code: metricCode }],
+  metrics: [{ id: "metric-1", name: "QueueLength", code: metricCode }],
 });
 const experimentRequest = {
   name: "Queue study",
@@ -566,7 +566,7 @@ test("petrinaut_create_experiment starts nothing when a metric doesn't compile a
     experimentId: null,
     name: "Queue study",
     message:
-      'The experiment did not start because its code does not compile:\nMetric "Queue length" did not compile: Expression expected.',
+      'The experiment did not start because its code does not compile:\nMetric "QueueLength" did not compile: Expression expected.',
     runsCompleted: 0,
     metrics: [],
   });

@@ -109,7 +109,8 @@ test("the check reports a metric that doesn't compile with the message the run g
     errors: [
       {
         item: "metric",
-        name: "Infected Fraction",
+        name: "InfectedFraction",
+        label: "Infected Fraction",
         message: "Expression expected.",
       },
     ],
@@ -120,7 +121,7 @@ test("the check reports a metric that doesn't compile with the message the run g
   const result = await api.experiments.run(sirRequest);
   expect(result.status).toBe("error");
   expect(result.message).toContain(
-    `Metric "${error?.name}" did not compile: ${error?.message}`,
+    `Metric "${error?.label}" did not compile: ${error?.message}`,
   );
   expect(api.experiments.records.get()).toHaveLength(1);
 }, 30_000);
@@ -141,8 +142,8 @@ test("the check reports a scenario that doesn't compile with the message the run
     errors: [
       {
         item: "scenario",
-        name: "Seasonal Flu",
-        message: 'Parameter "Infection Rate": Expression expected.',
+        name: "SeasonalFlu",
+        message: 'Parameter "infection_rate": Expression expected.',
       },
     ],
   });

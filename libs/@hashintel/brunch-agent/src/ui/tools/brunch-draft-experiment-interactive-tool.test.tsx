@@ -998,7 +998,7 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       definition: createReadableStore({
         ...definition,
         metrics: (definition.metrics ?? []).map((metric) =>
-          metric.name === "Abandonment rate"
+          metric.name === "AbandonmentRate"
             ? { ...metric, code: "return 0 +;" }
             : metric,
         ),

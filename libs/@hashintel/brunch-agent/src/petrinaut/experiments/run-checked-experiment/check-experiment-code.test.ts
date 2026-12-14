@@ -76,7 +76,8 @@ describe("checkExperimentCode", () => {
         {
           item: "metric",
           id: expect.any(String) as unknown,
-          name: "Infected Fraction",
+          name: "InfectedFraction",
+          label: "Infected Fraction",
           message: "Expression expected.",
         },
       ],
@@ -91,7 +92,7 @@ describe("checkExperimentCode", () => {
       errors: [
         {
           item: "scenario",
-          name: "Seasonal Flu",
+          name: "SeasonalFlu",
           message: expect.stringContaining("Expression expected.") as unknown,
         },
       ],
@@ -110,7 +111,7 @@ describe("checkExperimentCode", () => {
       errors: [
         {
           item: "scenario",
-          name: "Seasonal Flu",
+          name: "SeasonalFlu",
           message: expect.stringContaining("`Nope` is not a place") as unknown,
         },
       ],
@@ -130,7 +131,7 @@ describe("checkExperimentCode", () => {
       errors: [
         {
           item: "scenario",
-          name: "Seasonal Flu",
+          name: "SeasonalFlu",
           message: expect.stringContaining("nope") as unknown,
         },
       ],
@@ -158,7 +159,8 @@ describe("checkExperimentCode", () => {
         {
           item: "scenario",
           id: expect.any(String) as unknown,
-          name: "Default Production",
+          name: "DefaultProduction",
+          label: "Default Production",
           message:
             "Scenario initial state token.machine_damage_ratio must be a finite number.",
         },
@@ -181,7 +183,7 @@ describe("checkExperimentCode", () => {
     );
     expect(result).toMatchObject({
       ok: false,
-      errors: [{ item: "metric", name: "Average machine damage" }],
+      errors: [{ item: "metric", name: "AverageMachineDamage" }],
     });
     expect(result.ok ? [] : result.errors).toHaveLength(1);
   });
@@ -249,7 +251,7 @@ describe("checkExperimentCode on Petrinaut's examples", () => {
           scenarioId: scenario.id,
           scenarioParameterValues: Object.fromEntries(
             scenario.scenarioParameters.map((parameter) => [
-              parameter.identifier,
+              parameter.name,
               {
                 mode: "fixed",
                 value:
