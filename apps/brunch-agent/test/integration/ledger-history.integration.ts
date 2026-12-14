@@ -372,11 +372,24 @@ try {
             { entries: [docks], endTurn: "true" },
             { id: "commit-string-end" },
           ),
+          fauxToolCall(
+            "ledger_commit",
+            {
+              entries: [
+                [
+                  "entity/create",
+                  { name: "Docks", kind: "resource", origin: null },
+                ],
+              ],
+            },
+            { id: "commit-null-origin" },
+          ),
         ],
         { stopReason: "toolUse" },
       ),
     (context) => {
       observed.stringEnd = toolOutput(context, "commit-string-end");
+      observed.nullOrigin = toolOutput(context, "commit-null-origin");
       return call("commit-repaired-end", "ledger_commit", {
         entries: [docks],
         endTurn: true,
@@ -556,6 +569,20 @@ assert.partialDeepStrictEqual(
 assert.match(
   (observed.stringEnd as { unparsed?: string }).unparsed ?? "",
   /endTurn/u,
+);
+assert.partialDeepStrictEqual(
+  observed.nullOrigin,
+  { isError: true },
+  `A commit whose entity origin is null is refused: ${JSON.stringify(observed.nullOrigin)}`,
+);
+assert.match(
+  (observed.nullOrigin as { unparsed?: string }).unparsed ?? "",
+  /but received null \(at entries\.0\.1\.origin\)/u,
+  "The refusal names the entry's field, not the route union.",
+);
+assert.doesNotMatch(
+  (observed.nullOrigin as { unparsed?: string }).unparsed ?? "",
+  /claim\/create/u,
 );
 assert.partialDeepStrictEqual(
   observed.stringEndPart,

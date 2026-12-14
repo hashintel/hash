@@ -23,6 +23,7 @@ import {
   ledgerAppendSchema,
   ledgerAppendSchemaWith,
   originSchema,
+  originSchemaWith,
   reflectionSchema,
   statusSchema,
 } from "@hashintel/brunch-agent";
@@ -1428,6 +1429,16 @@ test("the commit tool shows the model the schema Flue showed for it, which has n
   expect(
     input["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
   ).toEqual(flueParameters(ledgerAppendSchema));
+  const hashAppendSchema = ledgerAppendSchemaWith({
+    origin: originSchemaWith({ evidencedDescription: "Shared material." }),
+  });
+  expect(
+    JSON.stringify(
+      ledgerCommitInputSchemaWith({ appendSchema: hashAppendSchema })[
+        "~standard"
+      ].jsonSchema.input({ target: "draft-2020-12" }),
+    ),
+  ).toBe(JSON.stringify(flueParameters(hashAppendSchema)));
   expect(JSON.stringify(flueParameters(ledgerAppendSchema))).not.toMatch(
     /"kind":\{"enum":\["place"/u,
   );
@@ -1490,6 +1501,126 @@ test("the commit tool refuses arguments the Ledger could not rebuild from histor
     expect(folded.rejected, label).toEqual(["commit-1"]);
     expect(folded.state.entities, label).toEqual([]);
   }
+});
+
+/** The refusal text Flue builds from a native input's issues. */
+const refusalOf = async (
+  input: ReturnType<typeof ledgerCommitInputSchemaWith>,
+  value: unknown,
+) => {
+  const result = await input["~standard"].validate(value);
+  return (result.issues ?? [])
+    .map(({ message, path }) => {
+      const keys = (path ?? []).map((segment) =>
+        typeof segment === "object" ? String(segment.key) : String(segment),
+      );
+      return keys.length > 0 ? `${message} (at ${keys.join(".")})` : message;
+    })
+    .join("; ");
+};
+
+describe("a refused commit names the field that is wrong", () => {
+  const input = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  });
+
+  test("an entity whose origin is null", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        ["entity/create", { name: "Trucks", kind: "thing", origin: null }],
+      ],
+    });
+    expect(refusal).toMatch(
+      /Invalid type: Expected \("assumed" \| "inferred" \| "evidenced" \| "stated"\) but received null \(at entries\.0\.1\.origin\)/u,
+    );
+    expect(refusal).not.toMatch(/Expected Array but received Array/u);
+    expect(refusal).not.toMatch(/entity\\\/update|claim\/create|"text"/u);
+  });
+
+  test("a claim whose entities are null, after a valid entry", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        [
+          "entity/create",
+          {
+            name: "Trucks",
+            kind: "resource",
+            origin: "stated",
+            status: "confirmed",
+          },
+        ],
+        ["claim/create", { text: "Trucks load at night.", entities: null }],
+      ],
+    });
+    expect(refusal).toMatch(
+      /Invalid type: Expected Array but received null \(at entries\.1\.1\.entities\)/u,
+    );
+    expect(refusal).not.toMatch(/entries\.0/u);
+    expect(refusal).not.toMatch(/"entity\/create"|"reflection\/create"/u);
+  });
+
+  test("a reflection whose net element ID is a number", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        [
+          "reflection/create",
+          { text: "Dryer capacity.", netElements: [{ id: 3 }] },
+        ],
+      ],
+    });
+    expect(refusal).toMatch(/\(at entries\.0\.1\.netElements\.0\.id\)/u);
+    expect(refusal).not.toMatch(/"entity\/create"|"claim\/create"/u);
+  });
+
+  test("an entry whose route is not a known route names each route it could be", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [["entity/creat", { name: "Trucks" }]],
+    });
+    expect(refusal).toMatch(
+      /Invalid type: Expected "entity\/create" but received "entity\/creat" \(at entries\.0\.0\)/u,
+    );
+    expect(refusal).toMatch(/Expected "obligation\/create"/u);
+    expect(refusal).not.toMatch(/entries\.0\.1/u);
+  });
+
+  test("the HASH agent's append schema refuses the same way", async () => {
+    const hashInput = ledgerCommitInputSchemaWith({
+      appendSchema: ledgerAppendSchemaWith({
+        origin: originSchemaWith({ evidencedDescription: "Shared material." }),
+      }),
+    });
+    const refusal = await refusalOf(hashInput, {
+      entries: [
+        ["entity/create", { name: "Trucks", kind: "thing", origin: null }],
+      ],
+    });
+    expect(refusal).toMatch(/but received null \(at entries\.0\.1\.origin\)/u);
+    expect(refusal).not.toMatch(/claim\/create/u);
+  });
+
+  test("refusals of the call itself keep their text", async () => {
+    const trucks = [
+      "entity/create",
+      {
+        name: "Trucks",
+        kind: "resource",
+        origin: "stated",
+        status: "confirmed",
+      },
+    ];
+    expect(await refusalOf(input, { entries: [trucks], endTurn: "true" })).toBe(
+      'Invalid type: Expected boolean but received "true" (at endTurn)',
+    );
+    expect(await refusalOf(input, {})).toBe(
+      'Invalid key: Expected "entries" but received undefined (at entries)',
+    );
+    expect(await refusalOf(input, { entries: "none" })).toBe(
+      'Invalid type: Expected Array but received "none" (at entries)',
+    );
+    expect(await refusalOf(input, { entries: [null] })).toBe(
+      "Invalid type: Expected Array but received null (at entries.0)",
+    );
+  });
 });
 
 /** A batch whose reflection names the dryer place with each address given. */
