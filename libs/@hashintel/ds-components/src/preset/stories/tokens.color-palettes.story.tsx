@@ -2,7 +2,14 @@ import { css } from "@hashintel/ds-helpers/css";
 import { Box, HStack, VStack } from "@hashintel/ds-helpers/jsx";
 import { token } from "@hashintel/ds-helpers/tokens";
 
-import type { AlphaStep, PaletteName, SolidStep } from "./_types";
+import type {
+  AccentAlphaStep,
+  AccentSolidStep,
+  AlphaStep,
+  PaletteName,
+  PoleAlphaStep,
+  SolidStep,
+} from "./_types";
 import type { Token } from "@hashintel/ds-helpers/tokens";
 import type { ReactNode } from "react";
 
@@ -38,58 +45,53 @@ const COLOR_PALETTES: readonly PaletteName[] = [
   "pink",
 ];
 
-/**
- * Contrast flip thresholds per color mode.
- * Mirrors CONTRAST_FLIP_STEP_LIGHT / _DARK in ds-components/src/preset/tokens/utils.ts.
- *
- * Swatch labels always render in a single color (no mode-conditional CSS),
- * so this uses the light-mode threshold for a reasonable default.
- */
-const CONTRAST_FLIP_STEP = 90;
-
-/** Palettes with full saturation background steps (90–100) flip back to dark text (light mode). */
-const FULL_SAT_BG_STEPS = [90, 95, 100];
-
-function swatchFgToken(palette: string, step: string): Token {
-  const num = Number(step.replace(/^[as]/, ""));
-  if (num < CONTRAST_FLIP_STEP) {
-    return `colors.${palette}.s125` as Token;
-  } else if (FULL_SAT_BG_STEPS.includes(num)) {
-    return `colors.${palette}.fg.onSolid` as Token;
-  }
-  return `colors.${palette}.s00` as Token;
-}
-
-const SOLID_STEPS: readonly SolidStep[] = [
-  "s00",
+const neutralSolidSteps: readonly SolidStep[] = [
   "s05",
   "s10",
   "s15",
   "s20",
-  "s25",
   "s30",
-  "s35",
   "s40",
-  "s45",
   "s50",
-  "s55",
   "s60",
-  "s65",
   "s70",
-  "s75",
   "s80",
-  "s85",
   "s90",
-  "s95",
-  "s100",
-  "s105",
-  "s110",
-  "s115",
-  "s120",
-  "s125",
 ];
 
-const ALPHA_STEPS: readonly AlphaStep[] = [
+const neutralAlphaSteps: readonly AlphaStep[] = [
+  "a05",
+  "a10",
+  "a15",
+  "a20",
+  "a30",
+  "a40",
+  "a50",
+  "a60",
+  "a70",
+  "a80",
+  "a90",
+];
+
+const accentSolidSteps: readonly AccentSolidStep[] = [
+  "s20",
+  "s30",
+  "s40",
+  "s50",
+  "s60",
+  "s70",
+];
+
+const accentAlphaSteps: readonly AccentAlphaStep[] = [
+  "a20",
+  "a30",
+  "a40",
+  "a50",
+  "a60",
+  "a70",
+];
+
+const poleAlphaSteps: readonly PoleAlphaStep[] = [
   "a00",
   "a05",
   "a10",
@@ -118,6 +120,26 @@ const ALPHA_STEPS: readonly AlphaStep[] = [
   "a125",
 ];
 
+const stepNumber = (step: string): number => Number(step.slice(1));
+
+/**
+ * An accent swatch is labelled in its step's `fg` token. Neutral has none: its
+ * scale is mode-relative, so a swatch below s60 is near the surface in both
+ * modes and takes an ink label, and the rest take a surface label.
+ */
+const paletteLabelToken = (palette: string, step: string): Token => {
+  if (palette !== "neutral") {
+    return `colors.${palette}.s${step.slice(1)}.fg` as Token;
+  }
+  return stepNumber(step) < 60 ? "colors.black" : "colors.white";
+};
+
+/** A pole's alpha scale covers its backdrop from `a70` (50%) up. */
+const poleLabelToken = (pole: "black" | "white", step: string): Token => {
+  const covers = stepNumber(step) >= 70;
+  return covers === (pole === "black") ? "colors.white" : "colors.black";
+};
+
 const swatchStyles = css({
   width: "[32px]",
   height: "[32px]",
@@ -127,6 +149,11 @@ const swatchStyles = css({
   justifyContent: "center",
   fontSize: "[7px]",
   fontWeight: "medium",
+});
+
+const swatchGapStyles = css({
+  width: "[32px]",
+  height: "[32px]",
 });
 
 const labelStyles = css({
@@ -157,9 +184,11 @@ const aliasStyles = css({
 const ColorSwatch = ({
   colorName,
   step,
+  labelToken,
 }: {
   colorName: string;
   step: string;
+  labelToken: Token;
 }) => {
   const tokenPath = `colors.${colorName}.${step}` as Token;
   const isAlpha = step.startsWith("a");
@@ -169,7 +198,7 @@ const ColorSwatch = ({
       className={swatchStyles}
       style={{
         backgroundColor: token(tokenPath),
-        color: token(swatchFgToken(colorName, step)),
+        color: token(labelToken),
         boxShadow: isAlpha
           ? "inset 0 0 0 1px rgba(0,0,0,0.1)"
           : "inset 0 0 0 1px rgba(0,0,0,0.05)",
@@ -180,20 +209,32 @@ const ColorSwatch = ({
   );
 };
 
+/** Lays a palette's steps out under `columns`, leaving a gap where it has none. */
 const ColorRow = ({
   name,
   steps,
+  columns,
 }: {
   name: string;
   steps: readonly string[];
+  columns: readonly string[];
 }) => {
   const alias = STATUS_ALIASES[name];
   return (
     <HStack gap="1" css={{ alignItems: "center" }}>
       <span className={labelStyles}>{name}</span>
-      {steps.map((step) => (
-        <ColorSwatch key={step} colorName={name} step={step} />
-      ))}
+      {columns.map((step) =>
+        steps.includes(step) ? (
+          <ColorSwatch
+            key={step}
+            colorName={name}
+            step={step}
+            labelToken={paletteLabelToken(name, step)}
+          />
+        ) : (
+          <span key={step} className={swatchGapStyles} />
+        ),
+      )}
       {alias ? (
         <span className={aliasStyles}>= {alias}</span>
       ) : (
@@ -215,6 +256,26 @@ const StepHeaders = ({ steps }: { steps: readonly string[] }) => (
   </HStack>
 );
 
+const PaletteRows = ({
+  neutralSteps,
+  accentSteps,
+}: {
+  neutralSteps: readonly string[];
+  accentSteps: readonly string[];
+}) => (
+  <VStack gap="1" css={{ alignItems: "flex-start" }}>
+    <StepHeaders steps={neutralSteps} />
+    {COLOR_PALETTES.map((name) => (
+      <ColorRow
+        key={name}
+        name={name}
+        steps={name === "neutral" ? neutralSteps : accentSteps}
+        columns={neutralSteps}
+      />
+    ))}
+  </VStack>
+);
+
 export const ColorPalettesDemo = () => (
   <VStack gap="8" css={{ alignItems: "flex-start", p: "6" }}>
     <VStack gap="2" css={{ alignItems: "flex-start" }}>
@@ -228,12 +289,15 @@ export const ColorPalettesDemo = () => (
           maxWidth: "[700px]",
         })}
       >
-        Base color scales generated from Radix colors. Solid steps (s00–s125)
-        range from white/black through tinted backgrounds, interactive fills,
-        borders, solid backgrounds, to text. Alpha steps (a00–a125) use
-        transparency for overlays and blending. Half-steps are OKLCH
-        interpolations. Palettes marked with a status alias on the right can
-        also be referenced as{" "}
+        Every palette has a solid scale (s*) and an alpha scale (a*). Neutral
+        runs from 05 to 90 and the seven accent palettes from 20 to 70. The
+        scales are mode-relative: a low step sits near the page surface and a
+        high step near the ink, so s20 is a light tint in light mode and a dark
+        one in dark mode. An alpha step renders as the solid step of the same
+        number when laid over the page surface, white in light mode and black in
+        dark mode. Each solid step of an accent palette also has an fg token for
+        text on it, which the swatch labels below use. Palettes marked with a
+        status alias on the right can also be referenced as{" "}
         <code className={css({ fontFamily: "mono", textStyle: "xs" })}>
           status.*.s30
         </code>{" "}
@@ -243,27 +307,23 @@ export const ColorPalettesDemo = () => (
 
     <VStack gap="4" css={{ alignItems: "flex-start" }}>
       <h2 className={css({ textStyle: "lg", fontWeight: "semibold" })}>
-        Solid Scales (s00–s125)
+        Solid Scales
       </h2>
-      <VStack gap="1" css={{ alignItems: "flex-start" }}>
-        <StepHeaders steps={SOLID_STEPS} />
-        {COLOR_PALETTES.map((name) => (
-          <ColorRow key={name} name={name} steps={SOLID_STEPS} />
-        ))}
-      </VStack>
+      <PaletteRows
+        neutralSteps={neutralSolidSteps}
+        accentSteps={accentSolidSteps}
+      />
     </VStack>
 
     <VStack gap="4" css={{ alignItems: "flex-start" }}>
       <h2 className={css({ textStyle: "lg", fontWeight: "semibold" })}>
-        Alpha Scales (a00–a125)
+        Alpha Scales
       </h2>
       <TransparencyBackground>
-        <VStack gap="1" css={{ alignItems: "flex-start" }}>
-          <StepHeaders steps={ALPHA_STEPS} />
-          {COLOR_PALETTES.map((name) => (
-            <ColorRow key={name} name={name} steps={ALPHA_STEPS} />
-          ))}
-        </VStack>
+        <PaletteRows
+          neutralSteps={neutralAlphaSteps}
+          accentSteps={accentAlphaSteps}
+        />
       </TransparencyBackground>
     </VStack>
 
@@ -278,8 +338,13 @@ export const ColorPalettesDemo = () => (
           </h3>
           <Box css={{ p: "4", borderRadius: "md", bg: "white" }}>
             <HStack gap="1">
-              {ALPHA_STEPS.map((step) => (
-                <ColorSwatch key={step} colorName="black" step={step} />
+              {poleAlphaSteps.map((step) => (
+                <ColorSwatch
+                  key={step}
+                  colorName="black"
+                  step={step}
+                  labelToken={poleLabelToken("black", step)}
+                />
               ))}
             </HStack>
           </Box>
@@ -290,8 +355,13 @@ export const ColorPalettesDemo = () => (
           </h3>
           <Box css={{ p: "4", borderRadius: "md", bg: "black" }}>
             <HStack gap="1">
-              {ALPHA_STEPS.map((step) => (
-                <ColorSwatch key={step} colorName="white" step={step} />
+              {poleAlphaSteps.map((step) => (
+                <ColorSwatch
+                  key={step}
+                  colorName="white"
+                  step={step}
+                  labelToken={poleLabelToken("white", step)}
+                />
               ))}
             </HStack>
           </Box>

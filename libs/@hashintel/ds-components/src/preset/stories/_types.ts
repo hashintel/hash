@@ -17,9 +17,31 @@ export type AlphaStep = ColorToken extends infer T
     : never
   : never;
 
+/** Steps of the accent palettes, a subset of the neutral steps. */
+export type AccentSolidStep = ColorToken extends infer T
+  ? T extends `blue.s${infer S}`
+    ? S extends `${string}.${string}`
+      ? never
+      : `s${S}`
+    : never
+  : never;
+
+export type AccentAlphaStep = ColorToken extends infer T
+  ? T extends `blue.a${infer S}`
+    ? `a${S}`
+    : never
+  : never;
+
+/** Alpha steps of the `black` and `white` poles. */
+export type PoleAlphaStep = ColorToken extends infer T
+  ? T extends `black.a${infer S}`
+    ? `a${S}`
+    : never
+  : never;
+
 export type PaletteName = ColorToken extends infer T
-  ? T extends `${infer P}.s00`
-    ? Exclude<P, "black" | "white">
+  ? T extends `${infer P}.s20`
+    ? P
     : never
   : never;
 

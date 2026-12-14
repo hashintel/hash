@@ -123,6 +123,12 @@ export const semanticTokens = {
     DEFAULT: createSemanticSet("colors.neutral", "neutral"),
     ...staticColors,
     ...basePalettes,
+    text: {
+      dark: { value: "{colors.neutral.s90}" },
+      base: { value: "{colors.neutral.s80}" },
+      light: { value: "{colors.neutral.s70}" },
+      lighter: { value: "{colors.neutral.s60}" },
+    },
     status: {
       info: blue,
       success: green,

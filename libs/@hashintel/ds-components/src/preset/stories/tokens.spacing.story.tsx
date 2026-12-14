@@ -42,7 +42,7 @@ const SpacingBar = ({ step }: { step: string }) => {
     <div
       className={css({
         height: "[12px]",
-        bg: "blue.s90",
+        bg: "blue.s50",
         borderRadius: "xs",
         transition: "[width_0.2s]",
       })}
