@@ -160,9 +160,7 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
         name: "Case",
         iconSlug: "circle",
         displayColor: "#000000",
-        elements: [
-          { elementId: toPetrinautId("age"), name: "age", type: "real" },
-        ],
+        elements: [{ id: toPetrinautId("age"), name: "age", type: "real" }],
       },
     ],
     differentialEquations: [
@@ -177,8 +175,8 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
     parameters: [
       {
         id: toPetrinautId("rate"),
-        name: "Rate",
-        variableName: "rate",
+        name: "rate",
+        title: "Rate",
         type: "real",
         defaultValue: "1",
       },
@@ -193,7 +191,7 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
         y: 0,
       },
     ],
-    fusions: [{ id: toPetrinautId("merge"), name: "Merge", members: [] }],
+    fusions: [{ id: toPetrinautId("merge"), members: [] }],
     scenarios: [
       {
         id: toPetrinautId("busy"),
