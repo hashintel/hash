@@ -38,10 +38,16 @@ const output = prepareWitnessProcess("experiment-preflight");
 const faux = installFauxOpenai();
 
 const documentId = toPetrinautId("experiment-preflight-net");
+const ids = {
+  queue: toPetrinautId("queue"),
+  snapshot: toPetrinautId("snapshot"),
+  looped: toPetrinautId("looped"),
+  queueCount: toPetrinautId("queue-count"),
+};
 const net: SDCPN = {
   places: [
     {
-      id: "queue",
+      id: ids.queue,
       name: "Queue",
       colorId: null,
       dynamicsEnabled: false,
@@ -55,14 +61,14 @@ const net: SDCPN = {
   parameters: [],
   scenarios: [
     {
-      id: "snapshot",
+      id: ids.snapshot,
       name: "Snapshot",
       scenarioParameters: [],
       parameterOverrides: {},
-      initialState: { type: "per_place", content: { queue: "3" } },
+      initialState: { type: "per_place", content: { [ids.queue]: "3" } },
     },
     {
-      id: "looped",
+      id: ids.looped,
       name: "Looped",
       scenarioParameters: [],
       parameterOverrides: {},
@@ -74,8 +80,8 @@ const net: SDCPN = {
   ],
   metrics: [
     {
-      id: "queue-count",
-      name: "Queue count",
+      id: ids.queueCount,
+      name: "QueueCount",
       code: "return state.places.Queue.count;",
     },
   ],
@@ -89,7 +95,7 @@ const requestFor = (name: string, scenarioId: string) => ({
   seed: 1,
   dt: 1,
   maxTime: 1,
-  metricIds: ["queue-count"],
+  metricIds: [ids.queueCount],
   execution: { mode: "simulate" },
 });
 
@@ -109,10 +115,18 @@ const resultSeen = (context: Context, toolName: string) => {
 
 faux.setResponses([
   toolCall("getLatestNetDefinition", {}, "read"),
-  toolCall("createExperiment", requestFor("Compiles", "snapshot"), "compiles"),
+  toolCall(
+    "createExperiment",
+    requestFor("Compiles", ids.snapshot),
+    "compiles",
+  ),
   (context: Context) => {
     resultSeen(context, "createExperiment");
-    return toolCall("createExperiment", requestFor("Loops", "looped"), "loops");
+    return toolCall(
+      "createExperiment",
+      requestFor("Loops", ids.looped),
+      "loops",
+    );
   },
   (context: Context) => {
     resultSeen(context, "createExperiment");
