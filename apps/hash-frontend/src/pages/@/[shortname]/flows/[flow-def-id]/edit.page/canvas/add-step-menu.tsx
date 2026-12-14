@@ -24,12 +24,22 @@ import type { ReactElement } from "react";
 type OnPick = (addId: string) => void;
 type OnHighlight = (action: AddableAction | null) => void;
 
-const highlightedActionIo = css({
+// Reserve three lines plus ActionIo's row gap so a bottom-anchored menu can't move another row under the pointer.
+const footerArea = css({
+  boxSizing: "content-box",
+  height: "[calc(3lh + {spacing.0.5})]",
+  overflow: "hidden",
   pt: "1.5",
   borderTop: "1px solid {colors.neutral.s35}",
   textStyle: "xs",
   color: "fg.muted",
 });
+const highlightedActionIo = css({
+  "& dd": { lineClamp: "1" },
+  "& dd:last-of-type": { lineClamp: "2" },
+});
+// Match the step panel width across categories. Menu still caps it at the viewport.
+const categoryMenu = css({ width: "[384px]" });
 
 /**
  * An action's name in its row, reporting the action while the row is highlighted. The DS `Menu` only reports the
@@ -174,6 +184,7 @@ const getMenuItems = ({
           id: groupId,
           text: label,
           icon,
+          subMenuClassName: categoryMenu,
           subItems: [
             {
               id: groupId,
@@ -240,12 +251,16 @@ export const AddStepMenu = ({
         />
       }
       footer={
-        highlightedAction && (
-          <ActionIo
-            actionDefinitionId={highlightedAction.actionDefinitionId}
-            className={highlightedActionIo}
-          />
-        )
+        <div className={footerArea}>
+          {highlightedAction ? (
+            <ActionIo
+              actionDefinitionId={highlightedAction.actionDefinitionId}
+              className={highlightedActionIo}
+            />
+          ) : (
+            `Highlight a ${stepNoun.singular} to see its inputs and outputs.`
+          )}
+        </div>
       }
       onOpen={(open) => {
         if (!open) {
