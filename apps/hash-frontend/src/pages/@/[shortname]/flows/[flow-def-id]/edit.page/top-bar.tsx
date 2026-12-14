@@ -283,26 +283,28 @@ export const TopBar = ({
             onRun={onRun}
           />
         ) : (
-          <RunFlow
-            key={editorKey}
-            webId={webId}
-            editorState={editorState}
-            saveRefusedReason={saveRefusedReason}
-            onRun={onRun}
-          />
+          <>
+            <RunFlow
+              key={editorKey}
+              webId={webId}
+              editorState={editorState}
+              saveRefusedReason={saveRefusedReason}
+              onRun={onRun}
+            />
+            <EllipsisMenu
+              iconName="ellipsisVertical"
+              size="md"
+              items={[
+                {
+                  id: "archive",
+                  text: "Archive",
+                  tone: "error",
+                  onClick: () => setArchiveDialogOpen(true),
+                },
+              ]}
+            />
+          </>
         )}
-        <EllipsisMenu
-          iconName="ellipsisVertical"
-          size="md"
-          items={[
-            {
-              id: "archive",
-              text: "Archive",
-              tone: "error",
-              onClick: () => setArchiveDialogOpen(true),
-            },
-          ]}
-        />
       </div>
       {archiveDialogOpen && (
         <ArchiveFlowDialog
