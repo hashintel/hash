@@ -604,7 +604,7 @@ test("query_basis answers for an arc or a type element from a reflection that na
         name: "Order",
         iconSlug: "circle",
         displayColor: "#000",
-        elements: [{ elementId: "size", name: "size", type: "real" }],
+        elements: [{ id: "size", name: "size", type: "real" }],
       },
     ],
   };

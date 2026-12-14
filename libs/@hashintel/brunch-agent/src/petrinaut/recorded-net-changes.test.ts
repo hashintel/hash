@@ -429,7 +429,7 @@ test("a type element gives the type element with its type as parent, not the typ
           {},
           { before: "r1", after: "r2" },
           net({
-            types: [type([{ elementId: "size", name: "size", type: "real" }])],
+            types: [type([{ id: "size", name: "size", type: "real" }])],
           }),
         ),
       ]),

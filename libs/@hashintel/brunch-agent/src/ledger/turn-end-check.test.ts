@@ -295,7 +295,7 @@ test("a type element a receipt counted under its type is not given again; one ad
         id: "order",
         name: "Order",
         elements: elementNames.map((name) => ({
-          elementId: name,
+          id: name,
           name,
           type: "real",
         })),

@@ -265,7 +265,7 @@ const netElementsIn = (
   }),
   ...net.types.flatMap((type) =>
     type.elements.map((element): ComparedElement => ({
-      element: { kind: "typeElement", id: element.elementId },
+      element: { kind: "typeElement", id: element.id },
       name: element.name,
       parent: inComponent(
         { kind: "type", id: type.id, name: type.name },
