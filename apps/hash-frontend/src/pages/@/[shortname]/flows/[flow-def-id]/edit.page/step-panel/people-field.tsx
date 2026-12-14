@@ -1,12 +1,11 @@
 import { countBy } from "lodash";
 import { useMemo } from "react";
 
-import { Combobox, Form } from "@hashintel/ds-components";
+import { Button, Combobox, Form } from "@hashintel/ds-components";
 import { typedActionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { payloadKindSchemas } from "@local/hash-isomorphic-utils/flows/payload-schemas";
 
 import { useUsers } from "../../../../../../../components/hooks/use-users";
-import { UnreadableCondition } from "./shared/condition-rows";
 
 import type { EntityId } from "@blockprotocol/type-system";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
@@ -28,7 +27,7 @@ export const PeopleField = ({
   source: Extract<StepInputSource, { kind: "constant" }> | undefined;
   problems: { message: string }[];
 }) => {
-  const { users, loading } = useUsers();
+  const { users, loading, refetch } = useUsers();
   const { items, names } = useMemo(() => {
     const people = (users ?? []).filter(
       ({ accountSignupComplete }) => accountSignupComplete,
@@ -53,17 +52,34 @@ export const PeopleField = ({
       ? peopleSchema.safeParse(source.payload.value).data
       : undefined;
 
+  const directoryUnavailable = !users && !loading;
   const missingPeople = selected?.some((id) => !names.has(id));
-  if (!selected || (missingPeople && !loading)) {
+  if (directoryUnavailable || !selected || (missingPeople && !loading)) {
     return (
-      <UnreadableCondition
+      <Form.Field
+        layout="inline"
         label="People"
-        value={source?.payload.value}
-        note="Some people couldn't be loaded. Clearing the list asks the user the flow runs as."
-        resetLabel="Clear people"
-        errors={errors}
-        onReset={() => editor.setInputSource(stepId, "assignees", null)}
-      />
+        errors={errors.length ? errors : undefined}
+        descriptionBottom={
+          directoryUnavailable
+            ? "Couldn't load people. Your selection hasn't changed."
+            : "Some people couldn't be loaded. Clearing the list asks the user the flow runs as."
+        }
+      >
+        {directoryUnavailable ? (
+          <Button size="sm" variant="subtle" onClick={() => refetch()}>
+            Retry
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="subtle"
+            onClick={() => editor.setInputSource(stepId, "assignees", null)}
+          >
+            Clear people
+          </Button>
+        )}
+      </Form.Field>
     );
   }
 
@@ -90,7 +106,7 @@ export const PeopleField = ({
         aria-label="People"
         placeholder={waitingForPeople ? "Loading people…" : "Choose people"}
         items={items}
-        emptyState={users ? "No users found" : "Couldn't load users"}
+        emptyState="No users found"
         value={waitingForPeople ? [] : selected}
         onChange={(ids) =>
           editor.setInputSource(
