@@ -2429,6 +2429,16 @@ fn collation_operand() {
         collation(&untyped().coalesce(integer())),
         ExpressionCollation::None
     );
+    // a function or subscript resolves the `NULL` to its parameter type, which may not be
+    // collatable.
+    for expression in [
+        Expression::from(Function::JsonTypeof(Box::new(untyped()))),
+        Expression::array_literal([text_constant()], PostgresType::Text)
+            .array_slice(untyped(), integer())
+            .array_element(NonZero::<usize>::MIN),
+    ] {
+        assert_eq!(collation(&expression), ExpressionCollation::Unknown);
+    }
 
     // the conditions of a `CASE` are no operands of its result.
     assert_eq!(
@@ -2473,5 +2483,15 @@ fn collation_subquery() {
     assert_eq!(
         collation(&subquery.coalesce(undefined()).collate(Collation::C)),
         ExpressionCollation::Explicit(Collation::C)
+    );
+
+    // an untyped output column is `text`, with its default collation unless one is stated.
+    assert_eq!(
+        collation(&Expression::select(select(null()))),
+        ExpressionCollation::Default
+    );
+    assert_eq!(
+        collation(&Expression::select(select(null().collate(Collation::C)))),
+        ExpressionCollation::Implicit(Collation::C)
     );
 }

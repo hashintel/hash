@@ -27,8 +27,9 @@ pub enum ExpressionCollation {
     Implicit(Collation),
     /// Collation not statically known to the AST.
     ///
-    /// Covers untyped column references, conflicting implicit collations, and
-    /// [`ExpressionType::Unknown`] expressions (which may not even be collatable).
+    /// Covers untyped column references, [`ExpressionType::Unknown`] expressions (which may not
+    /// even be collatable), and operators or functions applied to an untyped `NULL` under a
+    /// `COLLATE` clause.
     Unknown,
     /// Collation stated explicitly by a `COLLATE` clause in the current query.
     Explicit(Collation),
@@ -44,8 +45,19 @@ impl<'ast> Visitor<'ast> for CollationVisitor {
     type Result = ControlFlow<!>;
 
     fn visit_expression(&mut self, expression: &'ast Expression) -> Self::Result {
+        // `COLLATE` on an untyped `NULL` only takes effect if Postgres resolves the `NULL` to a
+        // collatable parameter type.
+        // - https://www.postgresql.org/docs/current/typeconv-func.html
+        let collation = if expression.info.r#type == ExpressionType::Untyped
+            && expression.info.collation != ExpressionCollation::None
+        {
+            ExpressionCollation::Unknown
+        } else {
+            expression.info.collation
+        };
+
         // stop here on purpose: each direct operand already carries its derived collation.
-        self.0 = self.0.combine(expression.info.collation);
+        self.0 = self.0.combine(collation);
 
         ControlFlow::Continue(())
     }
@@ -97,10 +109,15 @@ impl ExpressionCollation {
             ExpressionKind::Function(Function::Coalesce(primary, fallback)) => {
                 return Self::of_branches(r#type, [&**primary, &**fallback]);
             }
+            // casts, `min`, and `max` resolve an untyped `NULL` to their result type, which
+            // `of_result` handles.
+            ExpressionKind::Cast(inner, _)
+            | ExpressionKind::Function(Function::Min(inner) | Function::Max(inner)) => {
+                inner.info.collation
+            }
             ExpressionKind::Parameter(_)
             | ExpressionKind::Constant(_)
             | ExpressionKind::Function(_)
-            | ExpressionKind::Cast(..)
             | ExpressionKind::ArrayElement { .. }
             | ExpressionKind::ArraySlice { .. }
             | ExpressionKind::Row(_)
@@ -197,7 +214,16 @@ impl ExpressionCollation {
     /// Yields [`Self::Unknown`] for a set operation, a `*` projection, or any other number of
     /// output columns.
     fn of_output_column(statement: &SelectStatement) -> Self {
-        output_column(statement).map_or(Self::Unknown, |column| column.info.collation.enclosing())
+        let Some(column) = output_column(statement) else {
+            return Self::Unknown;
+        };
+
+        match (&column.info.r#type, column.info.collation) {
+            // Postgres resolves an untyped output column to `text`.
+            // - https://www.postgresql.org/docs/current/typeconv-select.html
+            (ExpressionType::Untyped, Self::None) => Self::Default,
+            (_, collation) => collation.enclosing(),
+        }
     }
 
     // non-collatable results have no collation regardless of operands; a collatable result with no

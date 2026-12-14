@@ -1044,6 +1044,14 @@ fn case_when_trailing_else_and_boolean_collapses() {
     assert_kleene_equivalence(&true_else_false_nullable, &[]);
     assert_simplified_sql(true_else_false_nullable, "COALESCE(($1::bool), FALSE)");
 
+    // a condition of unknown type leaves the `COALESCE` without a type the AST knows.
+    let true_else_false_unknown = Expression::case_when(
+        [(operand(1), Expression::from(Constant::Boolean(true)))],
+        Some(Expression::from(Constant::Boolean(false))),
+    );
+    assert_simplified_sql(true_else_false_unknown.clone(), r#"COALESCE("c1", FALSE)"#);
+    assert_aggressive_sql(true_else_false_unknown, r#"COALESCE("c1", FALSE)"#);
+
     let true_else_false_non_null = Expression::case_when(
         [(non_null.clone(), Expression::from(Constant::Boolean(true)))],
         Some(Expression::from(Constant::Boolean(false))),
@@ -1433,6 +1441,49 @@ fn coalesce_untyped_collation() {
                 .simplify_expression(collated_null().coalesce(untyped_column()))
                 .transpile_to_string(),
             r#"COALESCE((NULL COLLATE "C"), "entity_ids"."web_id")"#
+        );
+    }
+
+    // Postgres drops `COLLATE` on an argument resolved to `jsonb`, leaving the dead branch with no
+    // collation to pass on.
+    let dead_result = Expression::case_when(
+        [(
+            Constant::Boolean(false).into(),
+            Function::JsonTypeof(Box::new(collated_null())).into(),
+        )],
+        Some(text("a").into()),
+    );
+    for simplifier in [STRICT, AGGRESSIVE] {
+        assert_eq!(
+            simplifier
+                .simplify_expression(dead_result.clone())
+                .transpile_to_string(),
+            r#"CASE WHEN FALSE THEN jsonb_typeof((NULL COLLATE "C")) ELSE 'a'::text END"#
+        );
+    }
+
+    // beside an integer column `COLLATE` is dropped, while beside a text column it applies, giving
+    // the two branches different collations even though they name the same operands.
+    let beside_first = operand(1)
+        .coalesce(collated_null())
+        .cast(PostgresType::Text)
+        .coalesce(operand(2));
+    let beside_second = operand(1)
+        .cast(PostgresType::Text)
+        .coalesce(operand(2).coalesce(collated_null()));
+    let either = Expression::case_when(
+        [(Constant::Boolean(true).into(), beside_first)],
+        Some(beside_second),
+    );
+    for simplifier in [STRICT, AGGRESSIVE] {
+        assert_eq!(
+            simplifier
+                .simplify_expression(either.clone())
+                .transpile_to_string(),
+            concat!(
+                r#"CASE WHEN TRUE THEN COALESCE((COALESCE("c1", (NULL COLLATE "C"))::text), "c2") "#,
+                r#"ELSE COALESCE(("c1"::text), COALESCE("c2", (NULL COLLATE "C"))) END"#
+            )
         );
     }
 }

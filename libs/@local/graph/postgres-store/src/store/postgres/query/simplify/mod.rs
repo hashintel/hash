@@ -1004,9 +1004,14 @@ impl Fold for Simplifier {
         let original = (checks_aggregates || checks_collation).then(|| walked.clone());
         let mut simplified = self.simplify_node(walked);
 
+        // a rewrite can lose the expression's known type (for example `COALESCE(c, FALSE)` for an
+        // untyped column `c`), leaving its collation unknown.
         debug_assert!(
             collation != ExpressionCollation::None
-                || simplified.info.collation == ExpressionCollation::None,
+                || matches!(
+                    simplified.info.collation,
+                    ExpressionCollation::None | ExpressionCollation::Unknown
+                ),
             "a rewrite should not give a collation to an expression that has none"
         );
 

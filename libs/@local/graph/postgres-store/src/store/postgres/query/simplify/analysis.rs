@@ -4,8 +4,8 @@ use core::mem;
 
 use crate::store::postgres::query::{
     ColumnReference, Constant, Expression, ExpressionCardinality, ExpressionCollation,
-    ExpressionKind, ExpressionReferences, Function, FunctionKind, PostgresType, SelectStatement,
-    TextLiteral, UnaryExpression, UnaryOperator, Visitor, ast::visit,
+    ExpressionKind, ExpressionReferences, ExpressionType, Function, FunctionKind, PostgresType,
+    SelectStatement, TextLiteral, UnaryExpression, UnaryOperator, Visitor, ast::visit,
 };
 
 const JSON_NULL_TEXT: TextLiteral = TextLiteral::new("null").expect("should not contain NUL");
@@ -121,6 +121,11 @@ pub(super) fn keeps_column_aggregates(original: &Expression, rewritten: &Express
     aggregates(original) == aggregates(rewritten)
 }
 
+fn is_collated_null(expression: &Expression) -> bool {
+    expression.info.r#type == ExpressionType::Untyped
+        && expression.info.collation != ExpressionCollation::None
+}
+
 /// Collects the leaf operands contributing to an unknown collation on `expression`.
 ///
 /// Stops at any operand whose collation is already known (and skips `None` and `Default`).
@@ -136,23 +141,39 @@ fn collation_operands<'ast>(expression: &'ast Expression, operands: &mut Vec<&'a
         ExpressionCollation::Unknown => {}
     }
 
+    // `COLLATE` on an untyped `NULL` branch only takes effect if the branches resolve to a
+    // collatable type, which an unknown-typed `CASE` or `COALESCE` leaves open.
+    // - https://www.postgresql.org/docs/current/typeconv-union-case.html
+    let is_unresolved = expression.info.r#type == ExpressionType::Unknown;
+
     match &expression.kind {
         ExpressionKind::Cast(inner, _) => collation_operands(inner, operands),
         ExpressionKind::CaseWhen {
             conditions,
             else_result,
         } => {
-            for result in conditions
-                .iter()
-                .map(|(_, result)| result)
-                .chain(else_result.as_deref())
-            {
-                collation_operands(result, operands);
+            let results = || {
+                conditions
+                    .iter()
+                    .map(|(_, result)| result)
+                    .chain(else_result.as_deref())
+            };
+
+            if is_unresolved && results().any(is_collated_null) {
+                operands.push(expression);
+            } else {
+                for result in results() {
+                    collation_operands(result, operands);
+                }
             }
         }
         ExpressionKind::Function(Function::Coalesce(primary, fallback)) => {
-            collation_operands(primary, operands);
-            collation_operands(fallback, operands);
+            if is_unresolved && (is_collated_null(primary) || is_collated_null(fallback)) {
+                operands.push(expression);
+            } else {
+                collation_operands(primary, operands);
+                collation_operands(fallback, operands);
+            }
         }
         // treat any other expression as an opaque collation operand.
         ExpressionKind::ColumnReference(_)
