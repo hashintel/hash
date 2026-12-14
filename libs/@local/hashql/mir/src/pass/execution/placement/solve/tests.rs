@@ -229,7 +229,7 @@ fn forward_pass_assigns_all_blocks() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -293,7 +293,7 @@ fn backward_pass_improves_suboptimal_forward() {
     // only forces bb3=I after backward). Backward then re-evaluates bb1 with
     // bb3=I known and sees P→I=50, correcting bb1 to I.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -371,7 +371,7 @@ fn rewind_triggers_on_join_with_conflicting_predecessors() {
     //   bb3=P: bb1→bb3 I→P missing → infeasible
     // bb3 heap empty → rewind flips bb2 (or bb1) to resolve the conflict.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -456,7 +456,7 @@ fn rewind_skips_exhausted_region() {
     //   bb1=P, resume. bb2=I (re-estimated). bb3: bb1→bb3 P→I ok, bb2→bb3 I→I ok.
     //   bb3=I succeeds.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             x = load 0;
@@ -519,7 +519,7 @@ fn single_block_trivial_region() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int;
 
         bb0() {
             x = load 0;
@@ -555,7 +555,7 @@ fn cyclic_region_in_forward_backward() {
 
     // bb0 → bb1, bb1 → bb2, bb2 → bb1 (loop), bb2 → bb3 (exit)
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -634,7 +634,7 @@ fn rewind_retries_cyclic_region() {
     // Rewind reaches the SCC; retry() picks all-P. With SCC=all-P:
     //   bb3=P: diagonal P→P ok, bb3→bb4 P→I ok → feasible.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -734,7 +734,7 @@ fn rewind_skips_exhausted_cyclic_region() {
     //   SCC: all-P (forced). bb3 predecessors: bb0=P, bb2=P.
     //   bb3=I: bb0→bb3 P→I ok. bb2→bb3 P→I ok. bb3→bb4 I→I ok. Feasible!
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             cond = load true;
@@ -814,7 +814,7 @@ fn rewind_exhausts_all_regions() {
 
     // Diamond: bb0→bb1(then), bb0→bb2(else), bb1→bb3, bb2→bb3. All trivial SCCs.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -877,7 +877,7 @@ fn forward_pass_rewinds_on_cyclic_failure() {
 
     // bb0→bb1→bb2→bb1(loop)/bb2→bb3.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -946,7 +946,7 @@ fn backward_pass_keeps_assignment_when_csp_fails() {
 
     // bb0→bb1→bb2→bb1(loop)/bb2→bb3→bb4.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -1052,7 +1052,7 @@ fn backward_pass_adopts_better_cyclic_solution() {
 
     // bb0→bb1→bb2→bb1(loop)/bb2→bb3→bb4.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, cond: Bool;
 
         bb0() {
             x = load 0;
@@ -1128,7 +1128,7 @@ fn trivial_failure_emits_diagnostic() {
     // No assignment for bb3 satisfies both predecessors simultaneously, and
     // rewind exhausts all alternatives.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -1195,7 +1195,7 @@ fn cyclic_failure_emits_diagnostic() {
     // bb0 branches to bb1(then) and bb2(else). bb1→bb0 closes the cycle.
     // bb2 is the exit. SCC = {bb0, bb1}, processed first.
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], cond: Bool, x: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, x: Int;
 
         bb0() {
             cond = load true;
@@ -1265,7 +1265,7 @@ fn path_premiums_influence_placement() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, ?) {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], result: (?, ?);
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: (?, ?);
         @proj properties = vertex.properties: ?,
               encodings = vertex.encodings: ?,
               vectors = encodings.vectors: ?;
@@ -1322,9 +1322,9 @@ fn path_premiums_influence_placement() {
 
 /// Provenance variants produce different path premiums due to different size estimates.
 ///
-/// `ProvenanceEdition` has size `3..=20` (midpoint 11) while `ProvenanceInferred` has size
-/// `3..=5` (midpoint 4). A block accessing edition provenance should have a higher load cost
-/// than one accessing inferred provenance, and this difference should be visible in the
+/// `ProvenanceEdition` has size `3..=23` (midpoint 13) while `ProvenanceDeletion` has size
+/// `0..=3` (midpoint 1). A block accessing edition provenance should have a higher load cost
+/// than one accessing deletion provenance, and this difference should be visible in the
 /// solver's block cost inputs.
 #[test]
 fn provenance_variants_produce_different_premiums() {
@@ -1333,7 +1333,7 @@ fn provenance_variants_produce_different_premiums() {
     let env = Environment::new(&heap);
 
     let body_edition = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj metadata = vertex.metadata: ?,
               prov = metadata.provenance: ?,
               edition = prov.edition: ?;
@@ -1344,14 +1344,14 @@ fn provenance_variants_produce_different_premiums() {
         }
     });
 
-    let body_inferred = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+    let body_deletion = body!(interner, env; [graph::read::filter]@0/2 -> ? {
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
         @proj metadata = vertex.metadata: ?,
               prov = metadata.provenance: ?,
-              inferred = prov.inferred: ?;
+              deletion = prov.deletion: ?;
 
         bb0() {
-            val = load inferred;
+            val = load deletion;
             return val;
         }
     });
@@ -1366,14 +1366,14 @@ fn provenance_variants_produce_different_premiums() {
     let edition_costs =
         make_block_costs_with_config(&body_edition, &domains, &statements_edition, &config, &heap);
 
-    let statements_inferred: TargetArray<StatementCostVec<&Heap>> =
+    let statements_deletion: TargetArray<StatementCostVec<&Heap>> =
         IdArray::from_fn(|_: TargetId| {
-            StatementCostVec::new_in(&body_inferred.basic_blocks, &heap)
+            StatementCostVec::new_in(&body_deletion.basic_blocks, &heap)
         });
-    let inferred_costs = make_block_costs_with_config(
-        &body_inferred,
+    let deletion_costs = make_block_costs_with_config(
+        &body_deletion,
         &domains,
-        &statements_inferred,
+        &statements_deletion,
         &config,
         &heap,
     );
@@ -1381,16 +1381,16 @@ fn provenance_variants_produce_different_premiums() {
     // Both are Postgres-origin, so Interpreter pays the premium, Postgres doesn't.
     let edition_interp = edition_costs.cost(bb(0), I);
     let edition_pg = edition_costs.cost(bb(0), P);
-    let inferred_interp = inferred_costs.cost(bb(0), I);
-    let inferred_pg = inferred_costs.cost(bb(0), P);
+    let deletion_interp = deletion_costs.cost(bb(0), I);
+    let deletion_pg = deletion_costs.cost(bb(0), P);
 
     // Postgres pays no premium for either (it's the origin).
-    assert_eq!(edition_pg, inferred_pg, "Postgres is origin for both");
+    assert_eq!(edition_pg, deletion_pg, "Postgres is origin for both");
 
-    // Edition premium (midpoint 11) > Inferred premium (midpoint 4) on Interpreter.
+    // Edition premium (midpoint 13) > Deletion premium (midpoint 1) on Interpreter.
     assert!(
-        edition_interp > inferred_interp,
-        "Edition ({edition_interp}) should cost more than Inferred ({inferred_interp}) on \
+        edition_interp > deletion_interp,
+        "Edition ({edition_interp}) should cost more than Deletion ({deletion_interp}) on \
          Interpreter"
     );
 }

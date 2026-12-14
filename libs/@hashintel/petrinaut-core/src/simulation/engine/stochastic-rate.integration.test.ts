@@ -101,7 +101,7 @@ describe("stochastic firing through the full frame loop", () => {
         {
           id: "param_mu",
           name: "mu",
-          variableName: "mu",
+          title: "mu",
           type: "real",
           defaultValue: "0.5",
         },

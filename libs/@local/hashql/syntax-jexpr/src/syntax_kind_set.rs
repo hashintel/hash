@@ -1,159 +1,61 @@
-use core::{
-    fmt::{self, Display},
-    ops::BitOr,
-};
-
-use hashql_core::id::bit_vec::{BitRelations as _, FiniteBitSet};
+pub(crate) use hashql_syntax_core::Conjunction;
 
 use crate::syntax_kind::SyntaxKind;
 
-#[expect(clippy::cast_possible_truncation)]
-const DOMAIN_SIZE: u32 = {
-    assert!(
-        SyntaxKind::VARIANT_COUNT <= u64::BITS as usize,
-        "SyntaxKind variants must fit in a 64-bit FiniteBitSet"
-    );
+pub(crate) type SyntaxKindSet = hashql_syntax_core::SyntaxKindSet<SyntaxKind>;
 
-    SyntaxKind::VARIANT_COUNT as u32
-};
+pub(crate) const CLOSING_DELIMITER: SyntaxKindSet =
+    SyntaxKindSet::from_slice(&[SyntaxKind::RBracket, SyntaxKind::RBrace]);
 
-#[derive(Copy, Clone)]
-pub(crate) enum Conjunction {
-    Or,
+/// All non-trivia syntactic JSON tokens.
+pub(crate) const COMPLETE: SyntaxKindSet = SyntaxKindSet::from_slice(&[
+    SyntaxKind::String,
+    SyntaxKind::Number,
+    SyntaxKind::True,
+    SyntaxKind::False,
+    SyntaxKind::Null,
+    SyntaxKind::Comma,
+    SyntaxKind::Colon,
+    SyntaxKind::LBrace,
+    SyntaxKind::RBrace,
+    SyntaxKind::LBracket,
+    SyntaxKind::RBracket,
+]);
+
+pub(crate) const ITEM_BOUNDARY: SyntaxKindSet = SyntaxKindSet::from_union(&[
+    CLOSING_DELIMITER,
+    SyntaxKindSet::from_kind(SyntaxKind::Comma),
+]);
+
+pub(crate) const OPENING_DELIMITER: SyntaxKindSet =
+    SyntaxKindSet::from_slice(&[SyntaxKind::LBracket, SyntaxKind::LBrace]);
+
+pub(crate) const VALUE: SyntaxKindSet = SyntaxKindSet::from_slice(&[
+    SyntaxKind::String,
+    SyntaxKind::Number,
+    SyntaxKind::True,
+    SyntaxKind::False,
+    SyntaxKind::Null,
+]);
+
+#[must_use]
+pub(crate) const fn is_complete(set: SyntaxKindSet) -> bool {
+    set.equals(COMPLETE)
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub(crate) struct SyntaxKindSet(FiniteBitSet<SyntaxKind, u64>);
-
-impl SyntaxKindSet {
-    pub(crate) const CLOSING_DELIMITER: Self =
-        Self::from_slice(&[SyntaxKind::RBracket, SyntaxKind::RBrace]);
-    /// All non-trivia syntactic JSON tokens.
-    pub(crate) const COMPLETE: Self = Self::from_slice(&[
-        SyntaxKind::String,
-        SyntaxKind::Number,
-        SyntaxKind::True,
-        SyntaxKind::False,
-        SyntaxKind::Null,
-        SyntaxKind::Comma,
-        SyntaxKind::Colon,
-        SyntaxKind::LBrace,
-        SyntaxKind::RBrace,
-        SyntaxKind::LBracket,
-        SyntaxKind::RBracket,
-    ]);
-    pub(crate) const ITEM_BOUNDARY: Self =
-        Self::from_union(&[Self::CLOSING_DELIMITER, Self::from_kind(SyntaxKind::Comma)]);
-    pub(crate) const OPENING_DELIMITER: Self =
-        Self::from_slice(&[SyntaxKind::LBracket, SyntaxKind::LBrace]);
-    pub(crate) const VALUE: Self = Self::from_slice(&[
-        SyntaxKind::String,
-        SyntaxKind::Number,
-        SyntaxKind::True,
-        SyntaxKind::False,
-        SyntaxKind::Null,
-    ]);
-
-    #[must_use]
-    pub(crate) const fn from_kind(kind: SyntaxKind) -> Self {
-        let mut set = FiniteBitSet::new_empty(DOMAIN_SIZE);
-        set.insert(kind);
-        Self(set)
-    }
-
-    #[must_use]
-    pub(crate) const fn from_slice(slice: &[SyntaxKind]) -> Self {
-        Self(FiniteBitSet::from_slice(slice))
-    }
-
-    #[must_use]
-    pub(crate) const fn from_union(sets: &[Self]) -> Self {
-        let mut this = FiniteBitSet::new_empty(DOMAIN_SIZE);
-
-        let mut index = 0;
-        while index < sets.len() {
-            this.union(&sets[index].0);
-            index += 1;
-        }
-
-        Self(this)
-    }
-
-    #[must_use]
-    pub(crate) const fn is_empty(self) -> bool {
-        self.0.is_empty()
-    }
-
-    #[must_use]
-    pub(crate) const fn is_complete(self) -> bool {
-        self.0.into_inner() == Self::COMPLETE.0.into_inner()
-    }
-
-    #[must_use]
-    pub(crate) const fn contains(self, kind: SyntaxKind) -> bool {
-        self.0.contains(kind)
-    }
-
-    #[must_use]
-    pub(crate) const fn contains_any(self, other: Self) -> bool {
-        (self.0.into_inner() & other.0.into_inner()) != 0
-    }
-
-    #[must_use]
-    pub(crate) const fn contains_closing_delimiter(self) -> bool {
-        self.contains_any(Self::CLOSING_DELIMITER)
-    }
-
-    #[must_use]
-    pub(crate) const fn contains_value(self) -> bool {
-        self.contains_any(Self::VALUE)
-    }
-
-    pub(crate) const fn display(self, conjunction: Option<Conjunction>) -> impl Display + use<> {
-        fmt::from_fn(move |fmt| {
-            let iter = self.0.iter();
-            let len = iter.len();
-
-            if len == 0 {
-                return fmt.write_str("none");
-            }
-
-            for (index, kind) in iter.enumerate() {
-                if index > 0 {
-                    if index != len - 1 || len != 2 {
-                        fmt.write_str(", ")?;
-                    }
-
-                    if index == len - 1 {
-                        match conjunction {
-                            Some(Conjunction::Or) if len == 2 => fmt.write_str(" or ")?,
-                            Some(Conjunction::Or) => fmt.write_str("or ")?,
-                            None if len == 2 => fmt.write_str(", ")?,
-                            None => {}
-                        }
-                    }
-                }
-
-                Display::fmt(&kind, fmt)?;
-            }
-
-            Ok(())
-        })
-    }
+#[must_use]
+pub(crate) const fn contains_closing_delimiter(set: SyntaxKindSet) -> bool {
+    set.contains_any(CLOSING_DELIMITER)
 }
 
-impl BitOr for SyntaxKindSet {
-    type Output = Self;
-
-    fn bitor(mut self, rhs: Self) -> Self {
-        self.0.union(&rhs.0);
-        self
-    }
+#[must_use]
+pub(crate) const fn contains_value(set: SyntaxKindSet) -> bool {
+    set.contains_any(VALUE)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Conjunction, SyntaxKind, SyntaxKindSet};
+    use super::{COMPLETE, Conjunction, SyntaxKind, SyntaxKindSet};
 
     #[test]
     fn empty_set_display() {
@@ -181,9 +83,7 @@ mod tests {
 
     #[test]
     fn complete_set_display() {
-        let display = SyntaxKindSet::COMPLETE
-            .display(Some(Conjunction::Or))
-            .to_string();
+        let display = COMPLETE.display(Some(Conjunction::Or)).to_string();
         assert_eq!(
             display,
             "string, number, `true`, `false`, `null`, `,`, `:`, `{`, `}`, `[`, or `]`"

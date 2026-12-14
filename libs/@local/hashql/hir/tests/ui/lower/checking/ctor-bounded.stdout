@@ -1,18 +1,18 @@
 ════ Initial HIR ═══════════════════════════════════════════════════════════════
 
-Person:0(2)
+Person'0(2)
 
 ════ HIR after type checking ═══════════════════════════════════════════════════
 
-::main::Person:0(2)
+::main::Person'0(2)
 
 ════ Types ═════════════════════════════════════════════════════════════════════
 
-┌─ ::main::Person:0(2)
-└→ ::main::Person:0(Integer)
+┌─ ::main::Person'0(2)
+└→ ::main::Person'0(Integer)
 
-┌─ ::main::Person:0
-└→ (Integer) -> ::main::Person:0(Integer)
+┌─ ::main::Person'0
+└→ (Integer) -> ::main::Person'0(Integer)
 
 ┌─ 2
 └→ Integer

@@ -13,8 +13,8 @@ const context: AdHocSynthesisContext = {
   netParameters: [
     {
       id: "rate",
-      variableName: "rate",
-      name: "Rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1 / 2",
     },
