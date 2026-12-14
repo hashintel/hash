@@ -444,6 +444,37 @@ test("a type element gives the type element with its type as parent, not the typ
   ]);
 });
 
+test("an added fusion is recorded under the name of the place it joins", () => {
+  const queue = place("queue", "Queue");
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "The queue is shared."),
+      assistant("assistant-1", [
+        read("read", "r1", net({ places: [queue] })),
+        change(
+          "belt",
+          "addFusion",
+          {},
+          { before: "r1", after: "r2" },
+          net({
+            places: [queue],
+            fusions: [
+              { id: "belt", members: [{ kind: "place", placeId: "queue" }] },
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toEqual([
+    expect.objectContaining({
+      element: { kind: "fusion", id: "belt" },
+      name: "Queue",
+      change: "added",
+    }),
+  ]);
+});
+
 test("a position-only change gives nothing, and a full definition read is compared without its positions", () => {
   const changes = recordedNetChanges({
     messages: [

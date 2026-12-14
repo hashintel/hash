@@ -29,6 +29,7 @@ import {
 } from "./browser-metadata";
 import { generatedArcId, namesId, type ArcElement } from "./net-element-ids";
 import {
+  fusionName,
   netReaderToolNames,
   netStructureOf,
   projectNetDefinition,
@@ -214,9 +215,11 @@ const inComponent = (
 
 /**
  * The elements of the root net or one component that sit directly in it;
- * those of a component carry it as their parent.
+ * those of a component carry it as their parent. `root` resolves the
+ * components a fusion's ports belong to.
  */
 const netElementsIn = (
+  root: NetStructure,
   net: NetLike,
   component?: NetElementParent,
 ): ComparedElement[] => [
@@ -279,20 +282,29 @@ const netElementsIn = (
   }),
   ...named("parameter", net.parameters, { parent: component }),
   ...named("componentInstance", net.componentInstances, { parent: component }),
-  ...named("fusion", net.fusions, { parent: component }),
+  ...(net.fusions ?? []).map((fusion): ComparedElement => {
+    const name = fusionName(root, net, fusion);
+    return {
+      element: { kind: "fusion", id: fusion.id },
+      // A fusion that goes by its own ID has no name to record.
+      name: name === fusion.id ? undefined : name,
+      parent: component,
+      content: contentWithout(fusion),
+    };
+  }),
 ];
 
 /** Every element the document holds, in the root net and in each component, by kind and ID. */
 const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
   const all = [
-    ...netElementsIn(net),
+    ...netElementsIn(net, net),
     ...named("scenario", net.scenarios),
     ...named("metric", net.metrics),
     ...named("component", net.components, {
       omitted: componentCollections,
     }),
     ...(net.components ?? []).flatMap((component) =>
-      netElementsIn(component, {
+      netElementsIn(net, component, {
         kind: "component",
         id: component.id,
         name: component.name,

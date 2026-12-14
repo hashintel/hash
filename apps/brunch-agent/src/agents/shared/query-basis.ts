@@ -5,6 +5,7 @@ import {
   arcDirections,
   brunchTools,
   foldCommits,
+  fusionName,
   generatedArcId,
   isSameElement,
   namesId,
@@ -95,30 +96,6 @@ const elements = (
 };
 
 type Net = ReturnType<typeof netsOf>[number];
-
-/**
- * What a fusion goes by, since it has no name of its own: the place of its net it holds, else its first port as
- * `Instance.Port`, else its ID.
- */
-const fusionName = (
-  definition: NetStructure,
-  net: Net,
-  fusion: NonNullable<Net["fusions"]>[number],
-): string => {
-  const hub =
-    fusion.members.find((member) => member.kind === "place") ??
-    fusion.members[0];
-  if (hub?.kind === "place") {
-    return net.places.find(({ id }) => id === hub.placeId)?.name ?? fusion.id;
-  }
-  const instance = (net.componentInstances ?? []).find(
-    ({ id }) => id === hub?.componentInstanceId,
-  );
-  const port = (definition.components ?? [])
-    .find(({ id }) => id === instance?.component.id)
-    ?.places.find(({ id }) => id === hub?.portPlaceId);
-  return instance && port ? `${instance.name}.${port.name}` : fusion.id;
-};
 
 const netElements = (
   definition: NetStructure,

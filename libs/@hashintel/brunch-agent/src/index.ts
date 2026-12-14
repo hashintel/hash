@@ -98,6 +98,7 @@ export {
   type VersionLoad,
 } from "./petrinaut/submission-context";
 export {
+  fusionName,
   netReaderDescriptions,
   netReaderInputSchema,
   netReaderToolNames,
