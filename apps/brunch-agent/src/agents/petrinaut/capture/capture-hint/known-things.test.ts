@@ -79,6 +79,30 @@ describe("matching known names", () => {
     ).toEqual(["1a2b"]);
   });
 
+  test("one name's matches do not overlap, so a name past the first match still counts", () => {
+    expect(namesIn("a a a", [entity("e1", "a a"), entity("e2", "a")])).toEqual([
+      "e1",
+      "e2",
+    ]);
+  });
+
+  test("a run of whitespace in the message stands for the space in a name", () => {
+    expect(
+      namesIn("The Pump \n  cut-out level is set.", [
+        entity("e6", "Pump cut-out level"),
+      ]),
+    ).toEqual(["e6"]);
+  });
+
+  test("a name with a letter outside the Basic Multilingual Plane matches whole", () => {
+    expect(
+      namesIn("𝔄 pump and 𝔄𝔄 pump", [
+        entity("e1", "𝔄 pump"),
+        entity("e2", "pump"),
+      ]),
+    ).toEqual(["e1", "e2"]);
+  });
+
   test("with nothing known, links nothing", () => {
     expect(namesIn("The pump should stop.", [])).toEqual([]);
   });

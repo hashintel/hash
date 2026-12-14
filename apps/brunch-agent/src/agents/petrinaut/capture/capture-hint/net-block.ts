@@ -8,6 +8,12 @@ import {
 
 import { latestNetDefinition } from "../../../../shared/conversation/net-changes.ts";
 import {
+  captureHintMaxChars,
+  captureHintMaxNetChars,
+  captureHintMaxNetElements,
+  captureHintMaxNetScenarios,
+} from "./limits.ts";
+import {
   type GivenValue,
   rateTailPattern,
   readGivenValue,
@@ -18,11 +24,16 @@ import {
   idleHoldersOf,
   type NetHoldings,
   type NetLayers,
+  type NetSize,
   readNetHoldings,
 } from "./net-block/net-holdings.ts";
+import { wordRunsFound } from "./net-block/word-runs.ts";
 import { type MessageSpan, parseSpans } from "./parse-spans.ts";
+import { leadingPart } from "./text-parts.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
+
+export { measureNet, type NetSize } from "./net-block/net-holdings.ts";
 
 type LedgerState = FoldedLedger["state"];
 type EntityRecord = LedgerState["entities"][number];
@@ -105,32 +116,41 @@ const newestFirst = <Item extends { readonly address: string }>(
 const rateTailAt = new RegExp(rateTailPattern.source.replace(/^\^/, ""), "iy");
 
 /**
- * The quantities and times marked in spans, each with any rate unit after it.
- * Each list of marks is in order, so each is found after the one before.
+ * The quantities and times marked in spans, each with any rate unit after
+ * where the quote first appears in its span. A repeated quote takes the
+ * unit after its first appearance: in "5 m per hour and then 5 m", both
+ * read as "5 m per hour".
  */
 const quotesIn = (spans: readonly MessageSpan[]): string[] =>
   spans.flatMap(({ text, marks }) =>
-    [marks.quantities, marks.times].flatMap((quotes) => {
-      let cursor = 0;
-      return quotes.map((quote) => {
-        const at = text.indexOf(quote, cursor);
-        if (at < 0) return quote;
-        cursor = at + quote.length;
-        rateTailAt.lastIndex = cursor;
-        const tail = rateTailAt.exec(text);
-        return tail === null ? quote : quote + tail[0];
-      });
+    [...marks.quantities, ...marks.times].map((quote) => {
+      const at = text.indexOf(quote);
+      if (at < 0) return quote;
+      rateTailAt.lastIndex = at + quote.length;
+      const tail = rateTailAt.exec(text);
+      return tail === null ? quote : quote + tail[0];
     }),
   );
 
-/** Claims never change once recorded, so each text is parsed once. */
+/** The most claim texts whose quotes are kept, across conversations. */
+const claimQuotesKept = 1000;
+
+/**
+ * Claims never change once recorded, so each text is parsed once while it
+ * is among the {@link claimQuotesKept} most recently read.
+ */
 const claimQuotes = new Map<string, string[]>();
 
+/** The quotes in a claim, read from its first {@link captureHintMaxChars}. */
 const quotesInClaim = (text: string): string[] => {
   let quotes = claimQuotes.get(text);
-  if (quotes === undefined) {
-    quotes = quotesIn(parseSpans(text));
-    claimQuotes.set(text, quotes);
+  if (quotes === undefined)
+    quotes = quotesIn(parseSpans(leadingPart(text, captureHintMaxChars)));
+  else claimQuotes.delete(text);
+  claimQuotes.set(text, quotes);
+  for (const oldest of claimQuotes.keys()) {
+    if (claimQuotes.size <= claimQuotesKept) break;
+    claimQuotes.delete(oldest);
   }
   return quotes;
 };
@@ -223,65 +243,87 @@ const nameWords = (name: string): string[] =>
     .filter((word) => word !== "")
     .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word));
 
-/** Whether `inner`'s words appear, in order and together, in `outer`'s. */
-const containsWords = (outer: string[], inner: string[]): boolean =>
-  inner.length > 0 &&
-  outer.some((_, start) =>
-    inner.every((word, offset) => outer[start + offset] === word),
+/**
+ * The addresses of entities named after an element of the net, or after
+ * which an element is named: one's words appear, in order and together, in
+ * the other's.
+ */
+const namedInNet = (
+  entities: readonly EntityRecord[],
+  holdings: NetHoldings,
+): Set<string> => {
+  const entityWords = entities.map(({ name }) => nameWords(name));
+  const elementWords = holdings.names.map(nameWords);
+  const entityInElement = wordRunsFound(entityWords, elementWords).found;
+  const elementInEntity = wordRunsFound(elementWords, entityWords).holding;
+  return new Set(
+    entities.flatMap(({ address }, index) =>
+      entityInElement[index] === true || elementInEntity[index] === true
+        ? [address]
+        : [],
+    ),
   );
-
-/** An element named after the entity, or the entity after an element. */
-const namedInNet = (entity: EntityRecord, holdings: NetHoldings): boolean => {
-  const entityWords = nameWords(entity.name);
-  return holdings.names.some((name) => {
-    const elementWords = nameWords(name);
-    return (
-      containsWords(elementWords, entityWords) ||
-      containsWords(entityWords, elementWords)
-    );
-  });
 };
 
 const introductionPattern = /\b(?:I['’]m|I am|my name is|this is)\b/i;
 
-/** The sentences in which the person says who they are. */
-const readIntroductions = (history: FlueConversationSnapshot): string[] =>
-  history.messages.flatMap((message) =>
-    message.purpose === "user"
-      ? petrinautUserMessageText(
-          message.parts
-            .flatMap((part) => (part.type === "text" ? [part.text] : []))
-            .join(""),
-        )
-          .split(/(?<=[.!?])\s+/)
-          .filter((sentence) => introductionPattern.test(sentence))
-      : [],
-  );
+/** The sentences in which the person says who they are, and how many messages were cut to find them. */
+export interface Introductions {
+  readonly sentences: readonly string[];
+  /** Earlier messages from the person longer than {@link captureHintMaxChars}, read only to it. */
+  readonly cutMessages: number;
+}
 
 /**
- * The person who speaks, or the organisation they speak for: an actor named
- * in a sentence where the person introduces themselves, or one a claim
- * calls the user.
+ * The sentences in which the person says who they are, from the first
+ * {@link captureHintMaxChars} of each of their messages.
  */
-const isThePerson = ({
-  entity,
+export const readIntroductions = (
+  history: FlueConversationSnapshot,
+): Introductions => {
+  let cutMessages = 0;
+  const sentences = history.messages.flatMap((message) => {
+    if (message.purpose !== "user") return [];
+    const text = petrinautUserMessageText(
+      message.parts
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join(""),
+    );
+    const read = leadingPart(text, captureHintMaxChars);
+    if (read.length < text.length) cutMessages++;
+    return read
+      .split(/(?<=[.!?])\s+/)
+      .filter((sentence) => introductionPattern.test(sentence));
+  });
+  return { sentences, cutMessages };
+};
+
+/**
+ * The addresses of the person who speaks, or the organisation they speak
+ * for: actors named in a sentence where the person introduces themselves,
+ * or that a claim calls the user.
+ */
+const thePerson = ({
   state,
   introductions,
 }: {
-  readonly entity: EntityRecord;
   readonly state: LedgerState;
   readonly introductions: readonly string[];
-}): boolean => {
-  if (entity.kind !== "actor") return false;
-  const words = nameWords(entity.name);
-  return (
-    introductions.some((sentence) =>
-      containsWords(nameWords(sentence), words),
-    ) ||
-    state.claims.some(
-      ({ entities, text }) =>
-        entities.includes(entity.address) && /\bUSER\b/i.test(text),
-    )
+}): Set<string> => {
+  const actors = state.entities.filter(({ kind }) => kind === "actor");
+  const introduced = wordRunsFound(
+    actors.map(({ name }) => nameWords(name)),
+    introductions.map(nameWords),
+  ).found;
+  const calledUser = new Set(
+    state.claims.flatMap(({ entities, text }) =>
+      /\bUSER\b/i.test(text) ? entities : [],
+    ),
+  );
+  return new Set(
+    actors.flatMap(({ address }, index) =>
+      introduced[index] === true || calledUser.has(address) ? [address] : [],
+    ),
   );
 };
 
@@ -324,12 +366,17 @@ const waitingEntities = ({
             (claims ?? []).flatMap((claim) => claimEntities.get(claim) ?? []),
           ),
   );
+  const named =
+    holdings === null
+      ? new Set<string>()
+      : namedInNet(state.entities, holdings);
+  const person = thePerson({ state, introductions });
   return newestFirst(state.entities).flatMap((entity) =>
     usualElement[entity.kind] === undefined ||
     entity.status === "out-of-scope" ||
     anchored.has(entity.address) ||
-    (holdings !== null && namedInNet(entity, holdings)) ||
-    isThePerson({ entity, state, introductions })
+    named.has(entity.address) ||
+    person.has(entity.address)
       ? []
       : [{ id: entity.address, name: entity.name, kind: entity.kind }],
   );
@@ -354,7 +401,7 @@ export const readNetBlock = ({
     state,
     net: net?.definition,
     spans,
-    introductions: readIntroductions(history),
+    introductions: readIntroductions(history).sentences,
   });
 };
 
@@ -541,3 +588,26 @@ export const renderNetBlock = ({
     ),
   ].join("\n");
 };
+
+/** Whether a net of this size is past any of the hint's limits on what it reads. */
+export const pastNetLimits = ({ elements, chars, scenarios }: NetSize) =>
+  elements > captureHintMaxNetElements ||
+  chars > captureHintMaxNetChars ||
+  scenarios > captureHintMaxNetScenarios;
+
+/**
+ * The block's one line for a net past the hint's limits, which it does not
+ * read: its size, and that nothing was compared with it.
+ */
+export const renderUnreadNet = ({
+  elements,
+  chars,
+  scenarios,
+}: NetSize): string =>
+  `The net so far: not read here, being past what this hint reads (${[
+    `${plural(elements, "element")}${elements > captureHintMaxNetElements ? ` of at most ${captureHintMaxNetElements}` : ""}`,
+    chars > captureHintMaxNetChars
+      ? `more than ${captureHintMaxNetChars} characters of text`
+      : `${plural(chars, "character")} of text`,
+    `${plural(scenarios, "scenario")}${scenarios > captureHintMaxNetScenarios ? ` of at most ${captureHintMaxNetScenarios}` : ""}`,
+  ].join(", ")}); no value or entity was compared with it.`;

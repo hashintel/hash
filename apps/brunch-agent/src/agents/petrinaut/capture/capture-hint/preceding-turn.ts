@@ -1,5 +1,8 @@
 import { petrinautUserMessageText } from "@hashintel/brunch-agent";
 
+import { captureHintMaxChars } from "./limits.ts";
+import { leadingPart, trailingPart } from "./text-parts.ts";
+
 import type {
   FlueConversationMessage,
   FlueConversationSnapshot,
@@ -20,7 +23,10 @@ const textOf = (message: FlueConversationMessage): string =>
 
 /**
  * The person's previous message and Brunch's text after it, text parts
- * only. The history may or may not already hold the message the hint is
+ * only: the start of the person's message, where they say what they are
+ * answering or bringing up, and the end of Brunch's reply, where its
+ * question or proposal usually comes, each within
+ * {@link captureHintMaxChars}. The history may or may not already hold the message the hint is
  * for: a message from the person with nothing from Brunch after it is that
  * message, and the one before it is the previous one.
  */
@@ -45,11 +51,15 @@ export const readPrecedingTurn = (
   const reply = messages
     .slice(previousIndex + 1, lastIsCurrent ? last : undefined)
     .filter(({ purpose }) => purpose === "assistant")
-    .map(textOf)
+    .map((message) => trailingPart(textOf(message), captureHintMaxChars))
     .filter((text) => text.trim() !== "")
     .join("\n\n");
   return {
-    previousUserMessage: petrinautUserMessageText(textOf(previous)),
-    assistantMessage: reply === "" ? null : reply,
+    previousUserMessage: leadingPart(
+      petrinautUserMessageText(textOf(previous)),
+      captureHintMaxChars,
+    ),
+    assistantMessage:
+      reply === "" ? null : trailingPart(reply, captureHintMaxChars),
   };
 };

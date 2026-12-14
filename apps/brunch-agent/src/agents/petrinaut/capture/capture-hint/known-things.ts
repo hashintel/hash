@@ -1,10 +1,16 @@
 import * as v from "valibot";
 
-import { foldCommits, type NetStructure } from "@hashintel/brunch-agent";
+import {
+  foldCommits,
+  type FoldedLedger,
+  type NetStructure,
+} from "@hashintel/brunch-agent";
 
 import { latestNetDefinition } from "../../../../shared/conversation/net-changes.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
+
+type LedgerState = FoldedLedger["state"];
 
 /** A Ledger entity or a net element the hint can point at by name. */
 export interface KnownThing {
@@ -51,15 +57,17 @@ export interface OpenClaim {
 
 /**
  * What the conversation knows at the start of a turn: the Ledger's current
- * entities, folded from the history's commits, and the elements of the net
- * as the latest net result in the history shows it, which can be older than
- * what the person sees in the editor; and the open and tentative claims no
- * later claim supersedes.
+ * entities, and the elements of `net`, the latest net the history shows,
+ * which can be older than what the person sees in the editor; and the open
+ * and tentative claims no later claim supersedes.
  */
-export const readKnown = (
-  history: FlueConversationSnapshot,
-): { things: KnownThing[]; openClaims: OpenClaim[] } => {
-  const { state } = foldCommits(history);
+export const readKnownFrom = ({
+  state,
+  net,
+}: {
+  readonly state: LedgerState;
+  readonly net: NetStructure | undefined;
+}): { things: KnownThing[]; openClaims: OpenClaim[] } => {
   const entities = state.entities.map(
     ({ address, name, kind }): KnownThing => ({
       id: address,
@@ -68,12 +76,11 @@ export const readKnown = (
       source: "ledger",
     }),
   );
-  const net = latestNetDefinition(history);
   const superseded = new Set(
     state.claims.flatMap((claim) => claim.supersedes ?? []),
   );
   return {
-    things: [...entities, ...(net ? netElements(net.definition) : [])],
+    things: [...entities, ...(net ? netElements(net) : [])],
     openClaims: state.claims.flatMap(({ address, text, status }) =>
       (status === "open" || status === "tentative") && !superseded.has(address)
         ? [{ id: address, text, status }]
@@ -81,6 +88,15 @@ export const readKnown = (
     ),
   };
 };
+
+/** {@link readKnownFrom} over the history's Ledger and latest net. */
+export const readKnown = (
+  history: FlueConversationSnapshot,
+): { things: KnownThing[]; openClaims: OpenClaim[] } =>
+  readKnownFrom({
+    state: foldCommits(history).state,
+    net: latestNetDefinition(history)?.definition,
+  });
 
 /** The known things alone; see {@link readKnown}. */
 export const readKnownThings = (
@@ -90,58 +106,124 @@ export const readKnownThings = (
 const nameKey = (name: string): string =>
   name.trim().replace(/\s+/g, " ").toLowerCase();
 
-const escapeRegExp = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** One known thing with the pattern that finds its whole name. */
-interface NameMatcher {
-  readonly thing: KnownThing;
-  readonly pattern: RegExp;
+/** One character of a name, or a run of whitespace (`" "`), and what follows it. */
+interface NameNode {
+  readonly next: Map<string, NameNode>;
+  /** The known things whose whole name ends here. */
+  readonly things: KnownThing[];
 }
 
+/** The names that pick out exactly one known thing, one character per step. */
+export interface NameIndex {
+  readonly root: NameNode;
+}
+
+const letterOrDigit = /[\p{L}\p{N}]/u;
+const whitespace = /\s/;
+
+/** The code point at `at`, as a string; empty past the end. */
+const charAt = (text: string, at: number): string => {
+  const code = text.codePointAt(at);
+  return code === undefined ? "" : String.fromCodePoint(code);
+};
+
+/** The code point that ends just before `at`. */
+const charBefore = (text: string, at: number): string => {
+  const low = text.charCodeAt(at - 1);
+  return low >= 0xdc00 && low <= 0xdfff && at >= 2
+    ? charAt(text, at - 2)
+    : text.charAt(at - 1);
+};
+
+/** A character as compared ignoring case, when folding keeps it one character. */
+const fold = (char: string): string => {
+  const folded = char.toUpperCase().toLowerCase();
+  if (folded.length === char.length) return folded;
+  const lower = char.toLowerCase();
+  return lower.length === char.length ? lower : char;
+};
+
 /**
- * Patterns for the names that pick out exactly one known thing. When an
- * entity and a net element share a name, the entity stands for it; a name
- * two entities, or two elements, share links to nothing.
+ * The names that pick out exactly one known thing. When an entity and a net
+ * element share a name, the entity stands for it; a name two entities, or
+ * two elements, share links to nothing.
  */
-export const nameMatchers = (known: readonly KnownThing[]): NameMatcher[] => {
+export const nameMatchers = (known: readonly KnownThing[]): NameIndex => {
+  const root: NameNode = { next: new Map(), things: [] };
   const byName = Map.groupBy(
     known.filter((thing) => nameKey(thing.name) !== ""),
     (thing) => nameKey(thing.name),
   );
-  return [...byName.entries()].flatMap(([key, things]) => {
+  for (const [key, things] of byName) {
     const entities = things.filter((thing) => thing.source === "ledger");
     const [only, ...others] = entities.length > 0 ? entities : things;
-    if (only === undefined || others.length > 0) return [];
-    const words = key.split(" ").map(escapeRegExp).join("\\s+");
-    return [
-      {
-        thing: only,
-        pattern: new RegExp(
-          `(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`,
-          "giu",
-        ),
-      },
-    ];
-  });
+    if (only === undefined || others.length > 0) continue;
+    let node = root;
+    for (const char of key) {
+      const step = char === " " ? " " : fold(char);
+      let next = node.next.get(step);
+      if (next === undefined) {
+        next = { next: new Map(), things: [] };
+        node.next.set(step, next);
+      }
+      node = next;
+    }
+    node.things.push(only);
+  }
+  return { root };
+};
+
+/**
+ * Every whole name that starts at `start`, on word boundaries, ignoring case,
+ * with any run of whitespace standing for a space. The work is the length
+ * of the longest name that matches there.
+ */
+const namesStartingAt = (
+  text: string,
+  start: number,
+  root: NameNode,
+): { thing: KnownThing; end: number }[] => {
+  const found: { thing: KnownThing; end: number }[] = [];
+  let node = root;
+  let at = start;
+  for (;;) {
+    if (node.things.length > 0 && !letterOrDigit.test(charAt(text, at)))
+      for (const thing of node.things) found.push({ thing, end: at });
+    const char = charAt(text, at);
+    if (char === "") return found;
+    if (whitespace.test(char)) {
+      const spaced = node.next.get(" ");
+      if (spaced === undefined) return found;
+      while (whitespace.test(text.charAt(at))) at++;
+      node = spaced;
+    } else {
+      const next = node.next.get(fold(char));
+      if (next === undefined) return found;
+      node = next;
+      at += char.length;
+    }
+  }
 };
 
 /**
  * The known things whose whole name appears in `text`, ignoring case, on
  * word boundaries, in order of first appearance. A name found inside a
- * longer matched name ("Pump" in "Pump cut-out level") does not count.
+ * longer matched name ("Pump" in "Pump cut-out level") does not count, and
+ * one name's matches do not overlap each other. One pass over `text`.
  */
 export const matchKnownNames = (
   text: string,
-  matchers: readonly NameMatcher[],
+  { root }: NameIndex,
 ): KnownThing[] => {
-  const found = matchers.flatMap(({ thing, pattern }) =>
-    [...text.matchAll(pattern)].map((match) => ({
-      thing,
-      start: match.index,
-      end: match.index + match[0].length,
-    })),
-  );
+  const found: { thing: KnownThing; start: number; end: number }[] = [];
+  const matchedUntil = new Map<KnownThing, number>();
+  for (let start = 0; start < text.length; start += charAt(text, start).length)
+    if (start === 0 || !letterOrDigit.test(charBefore(text, start)))
+      for (const { thing, end } of namesStartingAt(text, start, root))
+        if (start >= (matchedUntil.get(thing) ?? 0)) {
+          found.push({ thing, start, end });
+          matchedUntil.set(thing, end);
+        }
   // In order of start, longest first, a match lies inside a longer one
   // exactly when an earlier match reaches past its end, or reaches its end
   // from further left.

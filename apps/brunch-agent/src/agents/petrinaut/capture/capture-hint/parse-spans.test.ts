@@ -111,9 +111,9 @@ describe("parseSpans on a long message", () => {
       }),
     );
 
-  // Measured at about 50 ms for 32,000 characters. The ratio allows twice
-  // the 4× of linear work; the parse that was quadratic in the message ran
-  // at about 13× here.
+  // Measured at about 50 ms for 32,000 characters. Four times the
+  // characters take four times as long when the parse is linear; the ratio
+  // allows twice that, and a parse quadratic in the message exceeds it.
   test("parses 32,000 characters of short lines within 1 s, in time linear in the message", () => {
     parseSpans("Load the tagger first.");
     const quarterMs = fastestMs(shortLines(8_008));

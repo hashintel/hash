@@ -6,6 +6,12 @@ import {
 } from "@flue/runtime";
 
 import {
+  foldCommits,
+  type PetrinautSubmissionContext,
+} from "@hashintel/brunch-agent";
+
+import { latestNetDefinition } from "../../../shared/conversation/net-changes.ts";
+import {
   type AskJev,
   jevFailureReason,
   type JevResult,
@@ -14,18 +20,29 @@ import {
 import {
   matchKnownNames,
   nameMatchers,
-  readKnown,
+  readKnownFrom,
 } from "./capture-hint/known-things.ts";
-import { readNetBlock, renderNetBlock } from "./capture-hint/net-block.ts";
-import { parseSpans } from "./capture-hint/parse-spans.ts";
 import {
-  type PrecedingTurn,
-  readPrecedingTurn,
-} from "./capture-hint/preceding-turn.ts";
+  captureHintMaxChars,
+  captureHintMaxJevEntities,
+  captureHintMaxNames,
+  captureHintMaxNetChars,
+  captureHintMaxSpans,
+} from "./capture-hint/limits.ts";
+import {
+  measureNet,
+  pastNetLimits,
+  readIntroductions,
+  readNetBlockFrom,
+  renderNetBlock,
+  renderUnreadNet,
+} from "./capture-hint/net-block.ts";
+import { parseSpans } from "./capture-hint/parse-spans.ts";
+import { readPrecedingTurn } from "./capture-hint/preceding-turn.ts";
 import { renderHint } from "./capture-hint/render-hint.ts";
+import { leadingPart } from "./capture-hint/text-parts.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
-import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
 
 /**
  * The signal's type, which doubles as its tag name: Flue's history keeps the
@@ -61,69 +78,15 @@ const captureHintTimeoutMs = 2000;
 /** Time kept back from Jev before the hint's deadline, to render the hint. */
 const jevMarginMs = 100;
 
-/**
- * The most characters of the message the hint reads. It bounds the tagger's
- * and the parse's work, which runs without yielding; persona messages run to
- * about 1,200. Each text of the preceding turn Jev reads is cut to it too.
- */
-export const captureHintMaxChars = 4000;
-
-/**
- * The most spans the hint covers. Jev is asked questions of every span, so
- * this bounds its requests; persona messages run to about 30 spans.
- */
-export const captureHintMaxSpans = 64;
-
-/**
- * The leading part of `text` within `maxChars`, cut before the last
- * whitespace that falls within it, or at `maxChars` when there is none.
- */
-const leadingPart = (text: string, maxChars: number): string => {
-  if (text.length <= maxChars) return text;
-  for (let at = maxChars; at > 0; at--)
-    if (/\s/.test(text[at] ?? "")) return text.slice(0, at);
-  const lastCode = text.charCodeAt(maxChars - 1);
-  return text.slice(
-    0,
-    lastCode >= 0xd800 && lastCode <= 0xdbff ? maxChars - 1 : maxChars,
-  );
-};
-
-/**
- * The trailing part of `text` within `maxChars`, cut after the first
- * whitespace that falls within it, or at `maxChars` from the end when there
- * is none.
- */
-const trailingPart = (text: string, maxChars: number): string => {
-  if (text.length <= maxChars) return text;
-  const from = text.length - maxChars;
-  for (let at = from; at < text.length; at++)
-    if (/\s/.test(text[at - 1] ?? "")) return text.slice(at);
-  const firstCode = text.charCodeAt(from);
-  return text.slice(
-    firstCode >= 0xdc00 && firstCode <= 0xdfff ? from + 1 : from,
-  );
-};
-
-/**
- * The exchange before the message, as Jev reads it: the start of the
- * person's previous message, where they say what they are answering or
- * bringing up, and the end of Brunch's reply, where its question or proposal
- * usually comes.
- */
-const boundedPrecedingTurn = ({
-  previousUserMessage,
-  assistantMessage,
-}: PrecedingTurn): PrecedingTurn => ({
-  previousUserMessage:
-    previousUserMessage === null
-      ? null
-      : leadingPart(previousUserMessage, captureHintMaxChars),
-  assistantMessage:
-    assistantMessage === null
-      ? null
-      : trailingPart(assistantMessage, captureHintMaxChars),
-});
+export {
+  captureHintMaxChars,
+  captureHintMaxJevEntities,
+  captureHintMaxNames,
+  captureHintMaxNetChars,
+  captureHintMaxNetElements,
+  captureHintMaxNetScenarios,
+  captureHintMaxSpans,
+} from "./capture-hint/limits.ts";
 
 /** Milliseconds each step of building one hint took. */
 export interface CaptureHintTimings {
@@ -144,9 +107,19 @@ export interface CaptureHint {
   /**
    * The signal's record of how the hint was made. With Jev asked: `mode`
    * (`jev`, or `parse` with the `reason` Jev gave none), and Jev's
-   * `jev-ms`, `jev-requests` and `jev-tokens`. When the hint covers only the
-   * start of the message: `cut` (`characters` or `spans`, the limit that
-   * cut it), `covered-chars` and `message-chars`.
+   * `jev-ms`, `jev-requests` and `jev-tokens`. When a limit left something
+   * out, `cut` names each such limit, space-separated, and the sizes that
+   * passed it are recorded beside it:
+   * - `characters` or `spans`: the hint covers only the start of the
+   *   message; `covered-chars` and `message-chars`.
+   * - `names`: no names were matched, nor Jev asked about entities;
+   *   `known-names`.
+   * - `net`: the net was not read; `net-elements`, `net-chars` and
+   *   `net-scenarios`.
+   * - `earlier`: earlier messages from the person were read only to
+   *   {@link captureHintMaxChars}; `earlier-messages-cut`.
+   * - `jev-entities`: Jev was asked about no Ledger entity;
+   *   `ledger-entities`.
    */
   readonly attributes?: Readonly<Record<string, string>>;
 }
@@ -191,7 +164,9 @@ const abortRejection = (signal: AbortSignal): Promise<never> =>
  * before `endsAt` (a `performance.now()` time), so the parsed hint is still
  * ready by then. Words with no letter or digit in them get no hint. Past
  * {@link captureHintMaxChars} or {@link captureHintMaxSpans}, the hint
- * covers only the start of the message, and says so.
+ * covers only the start of the message; past {@link captureHintMaxNames},
+ * it links no names; past a limit on the net's size, it does not read the
+ * net. Each time it says so where that part would be.
  */
 export const buildCaptureHint = async ({
   userText,
@@ -225,29 +200,82 @@ export const buildCaptureHint = async ({
     cut === undefined
       ? undefined
       : { cut, chars: coveredText.length, of: userText.length };
-  const cutAttributes: Record<string, string> =
-    covered === undefined
-      ? {}
-      : {
-          cut: covered.cut,
-          "covered-chars": String(covered.chars),
-          "message-chars": String(covered.of),
-        };
   const parsed = performance.now();
   const history = await readHistory();
   signal.throwIfAborted();
   const read = performance.now();
-  const { things: known, openClaims } = readKnown(history);
-  const matchers = nameMatchers(known);
-  const netBlock = renderNetBlock(readNetBlock({ history, spans }));
-  const folded = performance.now();
+  const { state } = foldCommits(history);
+  const latestNet = latestNetDefinition(history)?.definition;
+  const netSize =
+    latestNet === undefined
+      ? undefined
+      : measureNet(latestNet, { charsUpTo: captureHintMaxNetChars });
+  /** The net's size when it is past a limit, so not read. */
+  const unreadNet =
+    netSize !== undefined && pastNetLimits(netSize) ? netSize : undefined;
+  const net = unreadNet === undefined ? latestNet : undefined;
+  const { things: known, openClaims } = readKnownFrom({ state, net });
+  const namesCut = known.length > captureHintMaxNames;
+  const introductions = readIntroductions(history);
+  const netBlock =
+    unreadNet !== undefined
+      ? renderUnreadNet(unreadNet)
+      : renderNetBlock(
+          readNetBlockFrom({
+            state,
+            net,
+            spans,
+            introductions: introductions.sentences,
+          }),
+        );
+  const matchers = namesCut ? undefined : nameMatchers(known);
   const hintSpans = spans.map((span) => ({
     ...span,
-    names: matchKnownNames(span.text, matchers),
+    names: matchers === undefined ? [] : matchKnownNames(span.text, matchers),
   }));
-  let body = `${renderHint({ spans: hintSpans, covered })}\n${netBlock}`;
+  const folded = performance.now();
+  const ledgerEntities = known.filter(({ source }) => source === "ledger");
+  const jevEntitiesCut =
+    askJev !== undefined &&
+    !namesCut &&
+    ledgerEntities.length > captureHintMaxJevEntities;
+  const cuts = [
+    ...(covered === undefined ? [] : [covered.cut]),
+    ...(namesCut ? ["names"] : []),
+    ...(unreadNet === undefined ? [] : ["net"]),
+    ...(introductions.cutMessages > 0 ? ["earlier"] : []),
+    ...(jevEntitiesCut ? ["jev-entities"] : []),
+  ];
+  const cutAttributes: Record<string, string> =
+    cuts.length === 0
+      ? {}
+      : {
+          cut: cuts.join(" "),
+          ...(covered === undefined
+            ? {}
+            : {
+                "covered-chars": String(covered.chars),
+                "message-chars": String(covered.of),
+              }),
+          ...(namesCut ? { "known-names": String(known.length) } : {}),
+          ...(unreadNet === undefined
+            ? {}
+            : {
+                "net-elements": String(unreadNet.elements),
+                "net-chars": String(unreadNet.chars),
+                "net-scenarios": String(unreadNet.scenarios),
+              }),
+          ...(introductions.cutMessages > 0
+            ? { "earlier-messages-cut": String(introductions.cutMessages) }
+            : {}),
+          ...(jevEntitiesCut
+            ? { "ledger-entities": String(ledgerEntities.length) }
+            : {}),
+        };
+  const unmatchedNames = namesCut ? known.length : undefined;
+  let body = `${renderHint({ spans: hintSpans, covered, unmatchedNames })}\n${netBlock}`;
   let attributes: Record<string, string> | undefined =
-    covered === undefined ? undefined : cutAttributes;
+    cuts.length === 0 ? undefined : cutAttributes;
   if (askJev) {
     const asked = performance.now();
     const jevSignal =
@@ -266,15 +294,21 @@ export const buildCaptureHint = async ({
           input: {
             userText: coveredText,
             spans: hintSpans,
-            precedingTurn: boundedPrecedingTurn(readPrecedingTurn(history)),
-            entities: known.filter(({ source }) => source === "ledger"),
+            precedingTurn: readPrecedingTurn(history),
+            entities: namesCut || jevEntitiesCut ? [] : ledgerEntities,
             openClaims,
           },
           signal: jevSignal,
         }),
         abortRejection(jevSignal),
       ]);
-      body = `${renderHint({ spans: hintSpans, pointers: result.pointers, covered })}\n${netBlock}`;
+      body = `${renderHint({
+        spans: hintSpans,
+        pointers: result.pointers,
+        covered,
+        unmatchedNames,
+        unaskedEntities: jevEntitiesCut ? ledgerEntities.length : undefined,
+      })}\n${netBlock}`;
       attributes = { ...jevAttributes({ result }), ...cutAttributes };
     } catch (error) {
       signal.throwIfAborted();

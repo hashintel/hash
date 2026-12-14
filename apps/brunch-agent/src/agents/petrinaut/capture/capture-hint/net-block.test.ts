@@ -1,8 +1,12 @@
 import { describe, expect, test } from "vitest";
 
+import { captureHintMaxNetChars } from "./limits.ts";
 import {
+  measureNet,
+  pastNetLimits,
   readNetBlockFrom,
   renderNetBlock,
+  renderUnreadNet,
   type NetBlock,
 } from "./net-block.ts";
 import { parseSpans } from "./parse-spans.ts";
@@ -460,6 +464,18 @@ describe("values the net may not hold", () => {
     ]);
   });
 
+  test("a repeated quote takes the rate after its first appearance, so it is one value", () => {
+    const result = block({
+      state: ledger({}),
+      net: undefined,
+      message: "It rose 5 m per hour and then 5 m in total.",
+    });
+    expect(quotes(result)).toEqual(["5 m per hour"]);
+    expect(renderNetBlock(result)).toBe(
+      "The net so far: none yet; 1 value and 0 entities wait for one.",
+    );
+  });
+
   test("claims about a case, the purpose or the appetite give no values", () => {
     const state = ledger({
       entities: [
@@ -714,5 +730,47 @@ describe("renderNetBlock", () => {
     expect(lines).toContain("- and 3 more");
     expect(lines.at(-1)).toBe("- and 3 more");
     expect(lines.length).toBeLessThanOrEqual(13);
+  });
+});
+
+describe("a net past the hint's limits", () => {
+  test("is measured by its elements, its text and its scenarios", () => {
+    const net: NetStructure = {
+      ...emptyNet,
+      places: [place("p1", "Level"), place("p2", "Pump")],
+      parameters: [parameter("rate", "5")],
+      scenarios: [scenario({})],
+    };
+    const size = measureNet(net, { charsUpTo: Infinity });
+    expect(size.elements).toBe(4);
+    expect(size.scenarios).toBe(1);
+    // Places 9 and 8 (id, name, `null`, `false`), the parameter 19, the
+    // scenario 19 (id, name, "per_place").
+    expect(size.chars).toBe(55);
+    expect(pastNetLimits(size)).toBe(false);
+  });
+
+  test("counts its text only until past the bound", () => {
+    const net: NetStructure = {
+      ...emptyNet,
+      places: Array.from({ length: 1_000 }, (_, index) =>
+        place(`p${index}`, "x".repeat(1_000)),
+      ),
+    };
+    const { chars } = measureNet(net, { charsUpTo: 10_000 });
+    expect(chars).toBeGreaterThan(10_000);
+    expect(chars).toBeLessThan(12_000);
+  });
+
+  test("is one line saying it was not read, and why", () => {
+    expect(
+      renderUnreadNet({
+        elements: 1_500,
+        chars: captureHintMaxNetChars + 1,
+        scenarios: 2,
+      }),
+    ).toBe(
+      `The net so far: not read here, being past what this hint reads (1500 elements of at most 1000, more than ${captureHintMaxNetChars} characters of text, 2 scenarios); no value or entity was compared with it.`,
+    );
   });
 });

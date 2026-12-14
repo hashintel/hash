@@ -45,10 +45,14 @@ export interface NetHoldings {
   /**
    * Every number behaviour reads: written in a guard, rate, kernel,
    * equation, capacity, initial state, component instance or a metric that
-   * reads state, or the value of a parameter one of those reads.
+   * reads state, or the value of a parameter one of those reads. Each once,
+   * in ascending order.
    */
   readonly numbers: readonly number[];
-  /** Numbers in parameters nothing reads and in metrics that read no state. */
+  /**
+   * Numbers in parameters nothing reads and in metrics that read no state,
+   * each number in each element once, in the order they are written.
+   */
   readonly idleNumbers: readonly IdleNumber[];
   /** Variable names of parameters nothing reads, components' included. */
   readonly idleParameters: readonly string[];
@@ -162,6 +166,75 @@ const behaviourCode = (part: Net): string[] => [
   ),
 ];
 
+/** How large a net is, as the hint's limits count it. */
+export interface NetSize {
+  /**
+   * Places, transitions, types, equations, parameters, component instances,
+   * metrics and scenarios, components' included.
+   */
+  readonly elements: number;
+  /**
+   * The length of all its strings, with each other value counted as one;
+   * counted only until it passes the bound {@link measureNet} is given.
+   */
+  readonly chars: number;
+  readonly scenarios: number;
+}
+
+const lengthOf = (items: unknown): number =>
+  Array.isArray(items) ? items.length : 0;
+
+/**
+ * The net's size. Its text is counted in one pass that keeps its own stack
+ * and stops once past `charsUpTo`, so the work stays within that bound
+ * however large the net is.
+ */
+export const measureNet = (
+  net: NetStructure,
+  { charsUpTo }: { readonly charsUpTo: number },
+): NetSize => {
+  const parts: unknown[] = [net, ...(net.components ?? [])];
+  const elements = parts.reduce<number>((sum, part) => {
+    if (typeof part !== "object" || part === null) return sum;
+    const fields = part as Record<string, unknown>;
+    return (
+      sum +
+      lengthOf(fields.places) +
+      lengthOf(fields.transitions) +
+      lengthOf(fields.types) +
+      lengthOf(fields.differentialEquations) +
+      lengthOf(fields.parameters) +
+      lengthOf(fields.componentInstances)
+    );
+  }, 0);
+  let chars = 0;
+  const pending: { readonly items: readonly unknown[]; at: number }[] = [
+    { items: [net], at: 0 },
+  ];
+  while (chars <= charsUpTo) {
+    const top = pending.at(-1);
+    if (top === undefined) break;
+    if (top.at >= top.items.length) {
+      pending.pop();
+      continue;
+    }
+    const value = top.items[top.at];
+    top.at++;
+    if (typeof value === "string") chars += value.length;
+    else if (typeof value === "object" && value !== null)
+      pending.push({
+        items: Array.isArray(value) ? value : Object.values(value),
+        at: 0,
+      });
+    else chars += 1;
+  }
+  return {
+    elements: elements + lengthOf(net.metrics) + lengthOf(net.scenarios),
+    chars,
+    scenarios: lengthOf(net.scenarios),
+  };
+};
+
 /**
  * What the net holds, its components included. Behaviour is transition,
  * equation and component-instance code, capacities, initial states and the
@@ -210,21 +283,25 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
       name: parameter.variableName,
     })),
   );
+  // Root code is read once; each scenario adds only its own.
+  const rootScenarioRead = readFrom(rootCode, "scenario");
+  const parameterNames = new Map<string, string>();
+  for (const { id, variableName } of parameters)
+    if (!parameterNames.has(id)) parameterNames.set(id, variableName);
+  const parameterName = (id: string): string => parameterNames.get(id) ?? id;
   const scenarioNumbers = scenarios.flatMap((scenario) => {
     const overrides = Object.entries(scenario.parameterOverrides);
     const readOverrides = overrides
       .filter(([id]) => readIds.has(id))
       .map(([, value]) => value);
-    const readScenario = readFrom(
-      [
-        ...rootCode,
-        ...stringsInValue(initialContent(scenario)),
-        ...readOverrides,
-      ],
+    const ownRead = readFrom(
+      [...stringsInValue(initialContent(scenario)), ...readOverrides],
       "scenario",
     );
-    const parameterName = (id: string): string =>
-      parameters.find((parameter) => parameter.id === id)?.variableName ?? id;
+    const readScenario: NamesRead = {
+      names: new Set([...rootScenarioRead.names, ...ownRead.names]),
+      whole: rootScenarioRead.whole || ownRead.whole,
+    };
     return [
       ...overrides.flatMap(([id, value]) =>
         numbersInCode(value).map((number) => ({
@@ -242,7 +319,7 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
   });
   const valueNumbers = [...parameterNumbers, ...scenarioNumbers];
 
-  const numbers = [
+  const numbers = distinctAscending([
     ...[
       ...parts.flatMap(behaviourCode),
       ...stateMetrics.map(({ code }) => code),
@@ -254,8 +331,8 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
       numbersInValue(initialContent(scenario)),
     ),
     ...valueNumbers.flatMap(({ number, read }) => (read ? [number] : [])),
-  ];
-  const idleNumbers: IdleNumber[] = [
+  ]);
+  const idleNumbers = distinctIdleNumbers([
     ...valueNumbers.flatMap(({ number, read, name }) =>
       read ? [] : [{ number, in: { kind: "parameter" as const, name } }],
     ),
@@ -265,7 +342,7 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
         in: { kind: "metric" as const, name },
       })),
     ),
-  ];
+  ]);
 
   const items = [
     ...places,
@@ -310,23 +387,104 @@ const near = (left: number, right: number): boolean =>
   left === right ||
   Math.abs(left - right) <= 0.005 * Math.max(Math.abs(left), Math.abs(right));
 
+const distinctAscending = (numbers: readonly number[]): number[] =>
+  [...new Set(numbers)].toSorted((left, right) => left - right);
+
+const distinctIdleNumbers = (numbers: readonly IdleNumber[]): IdleNumber[] => {
+  const seen = new Set<string>();
+  return numbers.filter(({ number, in: element }) => {
+    const key = JSON.stringify([number, element.kind, element.name]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+/** The first index in ascending `numbers` whose number is at least `bound`. */
+const firstAtLeast = (numbers: readonly number[], bound: number): number => {
+  let low = 0;
+  let high = numbers.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((numbers[middle] ?? Infinity) < bound) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+};
+
+/**
+ * The indexes in ascending `numbers` of those {@link near} `candidate`. Near
+ * numbers have its sign and lie within half a percent of it, so they are found by
+ * binary search; a bound a little wider than that absorbs rounding, and
+ * `near` decides. A candidate that is not finite is compared with every
+ * number.
+ */
+const nearIndexes = (
+  numbers: readonly number[],
+  candidate: number,
+): number[] => {
+  if (!Number.isFinite(candidate))
+    return numbers.flatMap((number, index) =>
+      near(number, candidate) ? [index] : [],
+    );
+  const size = Math.abs(candidate);
+  const low = candidate - size * 0.0051;
+  const high = candidate + size * 0.0051;
+  const indexes: number[] = [];
+  for (
+    let index = firstAtLeast(numbers, low);
+    index < numbers.length && (numbers[index] ?? Infinity) <= high;
+    index++
+  )
+    if (near(numbers[index] ?? NaN, candidate)) indexes.push(index);
+  return indexes;
+};
+
 /** Whether behaviour reads any of `candidates`. */
 export const holdsAny = (
   holdings: NetHoldings,
   candidates: readonly number[],
 ): boolean =>
-  candidates.some((candidate) =>
-    holdings.numbers.some((number) => near(number, candidate)),
+  candidates.some(
+    (candidate) => nearIndexes(holdings.numbers, candidate).length > 0,
   );
 
-/** Every element where any of `candidates` sits unread, each named once. */
+/** Idle numbers in ascending order, with where each sits; built once per holdings. */
+const idleIndexes = new WeakMap<
+  NetHoldings,
+  { readonly numbers: number[]; readonly positions: number[] }
+>();
+
+const idleIndexOf = (holdings: NetHoldings) => {
+  let index = idleIndexes.get(holdings);
+  if (index === undefined) {
+    const order = holdings.idleNumbers
+      .map(({ number }, position) => ({ number, position }))
+      .toSorted((left, right) => left.number - right.number);
+    index = {
+      numbers: order.map(({ number }) => number),
+      positions: order.map(({ position }) => position),
+    };
+    idleIndexes.set(holdings, index);
+  }
+  return index;
+};
+
+/** Every element where any of `candidates` sits unread, each named once, in the order written. */
 export const idleHoldersOf = (
   holdings: NetHoldings,
   candidates: readonly number[],
 ): IdleElement[] => {
+  const { numbers, positions } = idleIndexOf(holdings);
+  const found = new Set<number>();
+  for (const candidate of candidates)
+    for (const index of nearIndexes(numbers, candidate))
+      found.add(positions[index] ?? -1);
   const holders = new Map<string, IdleElement>();
-  for (const { number, in: element } of holdings.idleNumbers)
-    if (candidates.some((candidate) => near(number, candidate)))
+  for (const position of [...found].toSorted((left, right) => left - right)) {
+    const element = holdings.idleNumbers[position]?.in;
+    if (element !== undefined)
       holders.set(`${element.kind}:${element.name}`, element);
+  }
   return [...holders.values()];
 };

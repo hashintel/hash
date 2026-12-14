@@ -5,6 +5,11 @@ import {
   buildCaptureHint,
   type CaptureHint,
   captureHintMaxChars,
+  captureHintMaxJevEntities,
+  captureHintMaxNames,
+  captureHintMaxNetChars,
+  captureHintMaxNetElements,
+  captureHintMaxNetScenarios,
   captureHintMaxSpans,
   captureHintSignalType,
   createTypeSafeJev,
@@ -562,22 +567,14 @@ describe("buildCaptureHint on a long message", () => {
     expect(hint?.body).not.toContain("covers only");
   });
 
-  // Measured at about 5 ms for each size. The bound is a fifth of the
-  // hint's 2 s deadline, with room for a busy machine; the ratio allows twice
-  // the 4× of linear work, where the unbounded parse ran at about 13×.
-  test("builds the hint for the largest contextual message within 400 ms, in time no worse than linear", async () => {
+  // The hint reads at most the character limit of any message, so its time
+  // does not grow with the message; it takes about 5 ms here. The bound is a
+  // fifth of the hint's 2 s deadline, about 80 times that, so a busy machine
+  // stays under it.
+  test("builds the hint for the largest contextual message within 400 ms", async () => {
     await timedBuild("Load the tagger first.");
-    const fastestMs = async (chars: number) => {
-      const runs: number[] = [];
-      for (const _run of [0, 1, 2])
-        // oxlint-disable-next-line eslint/no-await-in-loop -- each run is timed alone, so they run one after another.
-        runs.push((await timedBuild(shortLines(chars))).ms);
-      return Math.min(...runs);
-    };
-    const quarterMs = await fastestMs(largestContextual / 4);
-    const fullMs = await fastestMs(largestContextual);
-    expect(fullMs).toBeLessThan(400);
-    expect(fullMs).toBeLessThan(8 * quarterMs + 5);
+    const { ms } = await timedBuild(shortLines(largestContextual));
+    expect(ms).toBeLessThan(400);
   });
 
   test("an ordinary body of 16 MiB builds within 400 ms, as the start of it", async () => {
@@ -645,5 +642,288 @@ describe("buildCaptureHint on a long message", () => {
       expect(request.state.user_message).toBe(
         shortLines(largestContextual).slice(0, coveredChars),
       );
+  });
+});
+
+/**
+ * Past each limit on what the hint reads from history. Each input is ten
+ * times past its limit, or for the entities Jev is asked about, as many as
+ * the names limit allows, about seven times. The hint for each takes under 60 ms here, and
+ * its own work stays within the limit; what grows with the input is reading
+ * the history it is given, which is linear. The bound is a fifth of the
+ * hint's 2 s deadline, so a machine several times slower stays under it.
+ */
+describe("buildCaptureHint past its limits on history", () => {
+  const boundMs = 400;
+
+  const commitOf = (entries: unknown[]) => ({
+    type: "dynamic-tool",
+    toolName: "ledger_commit",
+    toolCallId: "commit-1",
+    state: "output-available",
+    input: { entries, endTurn: true },
+    output: {
+      status: "recorded",
+      commitId: "commit-1",
+      revision: 1,
+      ids: entries.map((_entry, index) => `e${index + 1}`),
+    },
+  });
+
+  const netReadOf = (definition: unknown) => ({
+    type: "dynamic-tool",
+    toolName: "getLatestNetDefinition",
+    toolCallId: "read-1",
+    state: "output-available",
+    input: {},
+    output: {
+      brunchBrowserResult: true,
+      output: { title: "Net", definition },
+      metadata: { documentRevision: { before: "revision-1" } },
+    },
+  });
+
+  const historyOf = ({
+    entries = [],
+    net,
+    earlier = [],
+  }: {
+    readonly entries?: unknown[];
+    readonly net?: unknown;
+    readonly earlier?: string[];
+  }) =>
+    ({
+      messages: [
+        ...earlier.map((text, index) => ({
+          id: `u${index}`,
+          role: "user",
+          purpose: "user",
+          parts: [{ type: "text", text }],
+        })),
+        {
+          id: "a1",
+          role: "assistant",
+          purpose: "assistant",
+          parts: [
+            { type: "text", text: "Noted." },
+            ...(entries.length === 0 ? [] : [commitOf(entries)]),
+            ...(net === undefined ? [] : [netReadOf(net)]),
+          ],
+        },
+      ],
+    }) as unknown as FlueConversationSnapshot;
+
+  const emptyNet = {
+    places: [],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+  };
+
+  const place = (index: number) => ({
+    id: `p${index}`,
+    name: `Tank ${index}`,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+
+  const timedHint = async (
+    history: FlueConversationSnapshot,
+    askJev?: AskJev,
+  ) => {
+    await buildCaptureHint({
+      userText: "Load the tagger first.",
+      readHistory: async () =>
+        ({ messages: [] }) as unknown as FlueConversationSnapshot,
+      signal: new AbortController().signal,
+    });
+    const started = performance.now();
+    const hint = await buildCaptureHint({
+      userText: "Tank 3 fills at 5 m per hour. I am Dana.",
+      readHistory: async () => history,
+      signal: new AbortController().signal,
+      ...(askJev === undefined ? {} : { askJev }),
+    });
+    return { hint, ms: performance.now() - started };
+  };
+
+  test("a net of ten times the elements it reads is left out, and the hint says so", async () => {
+    const { hint, ms } = await timedHint(
+      historyOf({
+        net: {
+          ...emptyNet,
+          places: Array.from(
+            { length: 10 * captureHintMaxNetElements },
+            (_place, index) => place(index),
+          ),
+        },
+      }),
+    );
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes).toMatchObject({
+      cut: "net",
+      "net-elements": String(10 * captureHintMaxNetElements),
+      "net-scenarios": "0",
+    });
+    expect(hint?.body).toContain(
+      `The net so far: not read here, being past what this hint reads (${10 * captureHintMaxNetElements} elements of at most ${captureHintMaxNetElements}`,
+    );
+    expect(hint?.body).not.toContain("e1 Tank");
+    expect(hint?.known).toBe(0);
+  });
+
+  test("a net of ten times the text it reads is left out", async () => {
+    const code = "return 1;\n".repeat(captureHintMaxNetChars);
+    const { hint, ms } = await timedHint(
+      historyOf({
+        net: {
+          ...emptyNet,
+          transitions: [
+            {
+              id: "t1",
+              name: "Fill",
+              inputArcs: [],
+              outputArcs: [],
+              lambdaType: "predicate",
+              lambdaCode: code,
+              transitionKernelCode: "return {};",
+            },
+          ],
+        },
+      }),
+    );
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes?.cut).toBe("net");
+    expect(Number(hint?.attributes?.["net-chars"])).toBeGreaterThan(
+      captureHintMaxNetChars,
+    );
+    expect(hint?.body).toContain(
+      `more than ${captureHintMaxNetChars} characters of text`,
+    );
+  });
+
+  test("a net of ten times the scenarios it reads is left out", async () => {
+    const { hint, ms } = await timedHint(
+      historyOf({
+        net: {
+          ...emptyNet,
+          scenarios: Array.from(
+            { length: 10 * captureHintMaxNetScenarios },
+            (_scenario, index) => ({
+              id: `s${index}`,
+              name: `Scenario ${index}`,
+              scenarioParameters: [],
+              parameterOverrides: {},
+              initialState: { type: "per_place", content: {} },
+            }),
+          ),
+        },
+      }),
+    );
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes).toMatchObject({
+      cut: "net",
+      "net-scenarios": String(10 * captureHintMaxNetScenarios),
+    });
+    expect(hint?.body).toContain(
+      `${10 * captureHintMaxNetScenarios} scenarios of at most ${captureHintMaxNetScenarios}`,
+    );
+  });
+
+  test("a Ledger of ten times the names it matches links none, and the hint says so", async () => {
+    const entries = Array.from(
+      { length: 10 * captureHintMaxNames },
+      (_entry, index) => entityEntry(`Tank ${index}`, "resource"),
+    );
+    const { hint, ms } = await timedHint(historyOf({ entries }));
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes).toEqual({
+      cut: "names",
+      "known-names": String(10 * captureHintMaxNames),
+    });
+    expect(hint?.body.split("\n")[1]).toBe(
+      `This hint links no Ledger entity or net element by name: there are ${10 * captureHintMaxNames}, more than the ${captureHintMaxNames} it matches against the message.`,
+    );
+    expect(hint?.body).not.toContain("e4 Tank 3");
+  });
+
+  test("Jev is asked about no entity when there are as many as the names limit, and the hint says so", async () => {
+    const entries = Array.from(
+      { length: captureHintMaxNames },
+      (_entry, index) => entityEntry(`Tank ${index}`, "resource"),
+    );
+    const requests: JevRequest[] = [];
+    const { hint, ms } = await timedHint(
+      historyOf({ entries }),
+      scriptedJev(() => 0, requests),
+    );
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes).toMatchObject({
+      mode: "jev",
+      cut: "jev-entities",
+      "ledger-entities": String(captureHintMaxNames),
+    });
+    expect(hint?.body).toContain(
+      `No pointer says which Ledger entity a span refers to: there are ${captureHintMaxNames}, more than the ${captureHintMaxJevEntities} the classifier is asked about.`,
+    );
+    expect(hint?.body).toContain("e4 Tank 3");
+    expect(requests.length).toBeGreaterThan(0);
+    for (const { state, questions } of requests) {
+      expect(state.known_entities).toEqual({});
+      expect(
+        Object.keys(questions).some((name) => name.startsWith("entities.")),
+      ).toBe(false);
+    }
+  });
+
+  test("an earlier message of a megabyte is read only to the character limit", async () => {
+    const earlier = `I am ${"very ".repeat(200_000)}glad. I am Dana.`;
+    const { hint, ms } = await timedHint(
+      historyOf({
+        entries: [entityEntry("Dana", "actor")],
+        earlier: [earlier],
+      }),
+    );
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes).toEqual({
+      cut: "earlier",
+      "earlier-messages-cut": "1",
+    });
+    // "I am Dana." lies past the limit, so Dana is not taken for the person
+    // and still waits for an element.
+    expect(hint?.body).toContain(
+      "The net so far: none yet; 1 value and 1 entity wait for one.",
+    );
+    const { hint: introduced } = await timedHint(
+      historyOf({
+        entries: [entityEntry("Dana", "actor")],
+        earlier: ["I am Dana."],
+      }),
+    );
+    expect(introduced?.body).toContain(
+      "The net so far: none yet; 1 value and 0 entities wait for one.",
+    );
+  });
+
+  test("a net that is not a net gives no hint rather than throwing", async () => {
+    const { appended, log, context } = envelope();
+    await runCaptureHint({
+      ...context,
+      signal: new AbortController().signal,
+      build: (signal) =>
+        buildCaptureHint({
+          userText: "The pump stopped.",
+          readHistory: async () => historyOf({ net: { places: 5 } }),
+          signal,
+        }),
+    });
+    expect(appended).toEqual([]);
+    expect(log.warn).toHaveBeenCalledWith(
+      "Capture hint skipped; the turn goes on without it.",
+      expect.objectContaining({ aborted: false, timedOut: false }),
+    );
   });
 });

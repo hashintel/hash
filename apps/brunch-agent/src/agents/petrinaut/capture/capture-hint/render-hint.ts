@@ -1,3 +1,5 @@
+import { captureHintMaxJevEntities, captureHintMaxNames } from "./limits.ts";
+
 import type { JevPointers } from "./jev-pointers.ts";
 import type { KnownThing } from "./known-things.ts";
 import type { MessageSpan } from "./parse-spans.ts";
@@ -43,7 +45,12 @@ const spanDetail = ({ marks, names }: HintSpan): string =>
     ...names.map(thingLabel),
   ].join(" · ");
 
-/** How much of the message a hint covers, when it covers only its start. */
+/**
+ * How much of the message a hint covers, when it covers only its start, in
+ * UTF-16 code units. The hint calls them characters: they differ only
+ * for characters outside the Basic Multilingual Plane, such as emoji, which
+ * count as two.
+ */
 export interface HintCoverage {
   readonly chars: number;
   readonly of: number;
@@ -51,7 +58,9 @@ export interface HintCoverage {
 
 /**
  * The hint's body: the opening line, then, when it covers only the start of
- * the message, a line saying how much; then one entry per span, its number
+ * the message, a line saying how much, and a line for each part a limit
+ * left out (names, and with `pointers`, entities the classifier was not
+ * asked about); then one entry per span, its number
  * and exact quote, on the next line what code found in it, and with
  * `pointers` a line of what the classifier points at there; after the spans,
  * what it points at in the whole message. A span with nothing found still
@@ -61,10 +70,16 @@ export const renderHint = ({
   spans,
   pointers,
   covered,
+  unmatchedNames,
+  unaskedEntities,
 }: {
   readonly spans: readonly HintSpan[];
   readonly pointers?: JevPointers;
   readonly covered?: HintCoverage | undefined;
+  /** How many known things there are, when too many to match by name. */
+  readonly unmatchedNames?: number | undefined;
+  /** How many Ledger entities there are, when too many to ask the classifier about. */
+  readonly unaskedEntities?: number | undefined;
 }): string =>
   [
     pointers === undefined ? parseHintOpening : jevHintOpening,
@@ -72,6 +87,16 @@ export const renderHint = ({
       ? []
       : [
           `This hint covers only the first ${covered.chars} of the message's ${covered.of} characters. Nothing after that is marked; read the rest in the message itself.`,
+        ]),
+    ...(unmatchedNames === undefined
+      ? []
+      : [
+          `This hint links no Ledger entity or net element by name: there are ${unmatchedNames}, more than the ${captureHintMaxNames} it matches against the message.`,
+        ]),
+    ...(pointers === undefined || unaskedEntities === undefined
+      ? []
+      : [
+          `No pointer says which Ledger entity a span refers to: there are ${unaskedEntities}, more than the ${captureHintMaxJevEntities} the classifier is asked about.`,
         ]),
     ...spans.flatMap((span) => {
       const detail = spanDetail(span);
