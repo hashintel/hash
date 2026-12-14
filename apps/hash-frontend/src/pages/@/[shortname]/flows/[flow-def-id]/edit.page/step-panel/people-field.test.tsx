@@ -26,7 +26,12 @@ const users = vi.hoisted(() =>
 
 const useUsers = vi.hoisted(() =>
   vi.fn(
-    (): { users?: typeof users; loading: boolean; refetch?: () => void } => ({
+    (): {
+      users?: typeof users;
+      loading: boolean;
+      error?: Error;
+      refetch?: () => void;
+    } => ({
       users,
       loading: false,
     }),
@@ -60,17 +65,34 @@ const renderPeople = (ids: string[]) => {
   return editor;
 };
 
-it("offers retry instead of clearing saved reviewers when the directory fails", () => {
-  const refetch = vi.fn();
-  useUsers.mockReturnValueOnce({ loading: false, refetch });
-  const ids = users.map(({ entity }) => entity.metadata.recordId.entityId);
-  const editor = renderPeople(ids);
-  expect(screen.queryByText("Clear people")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(refetch).toHaveBeenCalledOnce();
-  expect(editor.getState().flowDefinition.steps[0]).toMatchObject({
-    inputs: { assignees: { payload: { value: ids } } },
-  });
+it.each([
+  { state: "initial load", cached: undefined },
+  { state: "refresh with an incomplete cache", cached: users.slice(0, 1) },
+])(
+  "offers retry instead of clearing saved reviewers after a failed $state",
+  ({ cached }) => {
+    const refetch = vi.fn();
+    useUsers.mockReturnValueOnce({
+      users: cached,
+      loading: false,
+      error: new Error("Offline"),
+      refetch,
+    });
+    const ids = users.map(({ entity }) => entity.metadata.recordId.entityId);
+    const editor = renderPeople(ids);
+    expect(screen.queryByText("Clear people")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalledOnce();
+    expect(editor.getState().flowDefinition.steps[0]).toMatchObject({
+      inputs: { assignees: { payload: { value: ids } } },
+    });
+  },
+);
+
+it("allows clearing a missing reviewer after a successful refresh", () => {
+  useUsers.mockReturnValueOnce({ users: users.slice(0, 1), loading: false });
+  renderPeople(users.map(({ entity }) => entity.metadata.recordId.entityId));
+  expect(screen.getByRole("button", { name: "Clear people" })).toBeTruthy();
 });
 
 it("keeps saved reviewers while the cached directory is incomplete", () => {

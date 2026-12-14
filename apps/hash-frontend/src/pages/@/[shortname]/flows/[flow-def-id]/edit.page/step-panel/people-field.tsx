@@ -27,7 +27,7 @@ export const PeopleField = ({
   source: Extract<StepInputSource, { kind: "constant" }> | undefined;
   problems: { message: string }[];
 }) => {
-  const { users, loading, refetch } = useUsers();
+  const { users, error, loading, refetch } = useUsers();
   const { items, names } = useMemo(() => {
     const people = (users ?? []).filter(
       ({ accountSignupComplete }) => accountSignupComplete,
@@ -52,7 +52,7 @@ export const PeopleField = ({
       ? peopleSchema.safeParse(source.payload.value).data
       : undefined;
 
-  const directoryUnavailable = !users && !loading;
+  const directoryUnavailable = !loading && (!users || !!error);
   const missingPeople = selected?.some((id) => !names.has(id));
   if (directoryUnavailable || !selected || (missingPeople && !loading)) {
     return (
