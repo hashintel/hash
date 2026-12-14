@@ -35,6 +35,7 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
     addDifferentialEquation,
     addParameter,
     removeType,
+    removeEnum,
     removeDifferentialEquation,
     removeParameter,
     removeMetric,
@@ -61,6 +62,7 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
     : [];
   const deleteActions: Partial<Record<EntityItem["type"], () => void>> = {
     type: () => removeType({ typeId: id }),
+    enum: () => removeEnum({ enumId: id }),
     differentialEquation: () => removeDifferentialEquation({ equationId: id }),
     parameter: () => removeParameter({ parameterId: id }),
     metric: () => removeMetric({ metricId: id }),

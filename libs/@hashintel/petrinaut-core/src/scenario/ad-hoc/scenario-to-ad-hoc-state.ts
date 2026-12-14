@@ -8,7 +8,6 @@
  * who shows it read-only and writes it back verbatim.
  */
 
-import { enumValuesOf } from "../../document/enum-types";
 import { adHocNeutralExpression } from "./ad-hoc-scenario";
 import {
   classicRunVariables,
@@ -153,10 +152,7 @@ const perPlaceStates = (
           return {
             expression:
               cell === undefined
-                ? adHocNeutralExpression(
-                    element.type,
-                    enumValuesOf(element, context.types),
-                  )
+                ? adHocNeutralExpression(element.type, element.values)
                 : literalExpression(cell),
             optimize: null,
           };

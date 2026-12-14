@@ -12,6 +12,7 @@ import {
  */
 const itemLists = [
   ["type", (net) => net.types],
+  ["enum", (net) => net.enums ?? []],
   ["parameter", (net) => net.parameters],
   ["differentialEquation", (net) => net.differentialEquations],
   ["place", (net) => net.places],

@@ -1,5 +1,5 @@
 import { flattenComponentInstancesForSimulation } from "../../composition/flatten-component-instances";
-import { inlineEnumTypes } from "../../document/enum-types";
+import { inlineEnums } from "../../document/enums";
 import {
   deriveDefaultParameterValues,
   mergeParameterValues,
@@ -148,7 +148,7 @@ export function createEventSimulation(
   );
   const events = createEventStream<EventSimulationEvent>();
   const extensions = config.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
-  const sanitizedSdcpn = inlineEnumTypes(
+  const sanitizedSdcpn = inlineEnums(
     sanitizeSDCPNForExtensions(config.sdcpn, extensions),
   );
 

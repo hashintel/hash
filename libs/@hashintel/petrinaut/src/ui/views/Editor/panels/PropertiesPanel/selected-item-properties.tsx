@@ -10,6 +10,7 @@ import { ArcProperties } from "./arc-properties/main";
 import { ComponentInstanceProperties } from "./component-instance-properties/main";
 import { ConstraintProperties } from "./constraint-properties/main";
 import { DifferentialEquationProperties } from "./differential-equation-properties/main";
+import { EnumProperties } from "./enum-properties/main";
 import { FusionProperties } from "./fusion-properties/main";
 import { MetricProperties } from "./metric-properties/main";
 import { MultiSelectionPanel } from "./multi-selection-properties/main";
@@ -85,6 +86,16 @@ const SelectedItemPropertiesContent: React.FC<{
           (candidate) => candidate.id === item.id,
         );
         return type ? <TypeProperties type={type} /> : null;
+      }
+
+      case "enum": {
+        if (!extensions.colors) {
+          return null;
+        }
+        const definition = petriNetDefinition.enums?.find(
+          (candidate) => candidate.id === item.id,
+        );
+        return definition ? <EnumProperties definition={definition} /> : null;
       }
 
       case "differentialEquation": {

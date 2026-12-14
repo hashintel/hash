@@ -436,6 +436,9 @@ export const hashPetrinautTools = {
   petrinaut_create_type: mapped("addType"),
   petrinaut_update_type: mapped("updateType"),
   petrinaut_remove_type: mapped("removeType"),
+  petrinaut_create_enum: mapped("addEnum"),
+  petrinaut_update_enum: mapped("updateEnum"),
+  petrinaut_remove_enum: mapped("removeEnum"),
   petrinaut_create_type_element: mapped("addTypeElement"),
   petrinaut_update_type_element: merged({
     operations: ["updateTypeElement", "moveTypeElement"],

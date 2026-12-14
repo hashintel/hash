@@ -1,4 +1,4 @@
-import { inlineEnumTypes } from "../../document/enum-types";
+import { inlineEnums } from "../../document/enums";
 import { expressionModelOfNet, metricBodiesOf } from "../../expression";
 import {
   createTransitionLogicAvailabilityReader,
@@ -266,9 +266,7 @@ export function checkSDCPN(
     }
   }
 
-  const sanitized = inlineEnumTypes(
-    sanitizeSDCPNForExtensions(sdcpn, extensions),
-  );
+  const sanitized = inlineEnums(sanitizeSDCPNForExtensions(sdcpn, extensions));
   const metricContext = buildMetricContext(sanitized, extensions);
   const metricShapes: Record<string, MetricShape> = {};
   const expressionModel = expressionModelOfNet(sanitized);

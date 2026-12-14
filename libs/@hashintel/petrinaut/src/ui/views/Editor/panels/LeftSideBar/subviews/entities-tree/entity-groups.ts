@@ -1,8 +1,7 @@
-import { enumTypesOf, tokenTypesOf } from "@hashintel/petrinaut-core";
-
 import {
   ConstraintIcon,
   DifferentialEquationIcon,
+  EnumIcon,
   MetricIcon,
   ParameterIcon,
   PlaceIcon,
@@ -12,7 +11,6 @@ import {
 
 import type { ActiveNetDefinition } from "../../../../../../../react/document/active-net-context";
 import type {
-  Color,
   Metric,
   ModelConstraint,
   PetrinautExtensionSettings,
@@ -27,6 +25,7 @@ export interface EntityItem {
     | "place"
     | "transition"
     | "type"
+    | "enum"
     | "differentialEquation"
     | "parameter"
     | "metric"
@@ -65,6 +64,7 @@ export const entityIcons: Record<
   place: PlaceIcon,
   transition: TransitionIcon,
   type: TokenTypeIcon,
+  enum: EnumIcon,
   differentialEquation: DifferentialEquationIcon,
   parameter: ParameterIcon,
   metric: MetricIcon,
@@ -100,32 +100,28 @@ export const entitiesMountedFirst = (
 const titleOf = ({ title }: { title?: string }): { title?: string } =>
   title === undefined ? {} : { title };
 
-const typeItem = (type: Color): EntityItem => ({
-  id: type.id,
-  type: "type",
-  name: type.name,
-  ...titleOf(type),
-  iconColor: type.displayColor,
-});
-
 /**
  * The entities of a net in the order the sidebar lists them, under the groups
- * the document's extensions allow. Enum types have a group of their own,
- * which shows once the net has one: the first is made from an attribute.
- * Metrics and constraints belong to the document and not to a net: the caller
- * passes them where the net shown is the root net, and leaves them out inside
- * a component.
+ * the document's extensions allow. Metrics and constraints belong to the
+ * document and not to a net: the caller passes them where the net shown is
+ * the root net, and leaves them out inside a component.
  */
 export const entityGroups = (
   {
     places,
     transitions,
     types,
+    enums,
     differentialEquations,
     parameters,
   }: Pick<
     ActiveNetDefinition,
-    "places" | "transitions" | "types" | "differentialEquations" | "parameters"
+    | "places"
+    | "transitions"
+    | "types"
+    | "enums"
+    | "differentialEquations"
+    | "parameters"
   >,
   extensions: PetrinautExtensionSettings,
   metrics?: readonly Metric[],
@@ -156,18 +152,25 @@ export const entityGroups = (
           id: "group-types" as const,
           name: "Token Types",
           emptyGroupMessage: "No token types",
-          children: tokenTypesOf(types).map(typeItem),
+          children: types.map((type) => ({
+            id: type.id,
+            type: "type" as const,
+            name: type.name,
+            ...titleOf(type),
+            iconColor: type.displayColor,
+          })),
         },
-        ...(enumTypesOf(types).length > 0
-          ? [
-              {
-                id: "group-enums" as const,
-                name: "Enum Types",
-                emptyGroupMessage: "No enum types",
-                children: enumTypesOf(types).map(typeItem),
-              },
-            ]
-          : []),
+        {
+          id: "group-enums" as const,
+          name: "Enums",
+          emptyGroupMessage: "No enums",
+          children: (enums ?? []).map((definition) => ({
+            id: definition.id,
+            type: "enum" as const,
+            name: definition.name,
+            ...titleOf(definition),
+          })),
+        },
       ]
     : []),
   ...(extensions.colors && extensions.dynamics

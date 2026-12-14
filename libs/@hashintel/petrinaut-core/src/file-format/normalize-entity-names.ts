@@ -75,7 +75,10 @@ type DocumentNet = Pick<
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > &
   Partial<
-    Pick<SDCPN, "componentInstances" | "metrics" | "constraints" | "scenarios">
+    Pick<
+      SDCPN,
+      "componentInstances" | "enums" | "metrics" | "constraints" | "scenarios"
+    >
   >;
 
 const entriesOf = (
@@ -101,6 +104,7 @@ const namespacesOfNet = (
       ...entriesOf("parameter", net.parameters),
       ...entriesOf("transition", net.transitions),
       ...entriesOf("type", net.types),
+      ...entriesOf("enum", net.enums),
       ...entriesOf("differentialEquation", net.differentialEquations),
       ...entriesOf("metric", net.metrics),
       ...entriesOf("constraint", net.constraints),

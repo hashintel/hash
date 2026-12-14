@@ -17,7 +17,7 @@
  */
 
 import { flattenComponentInstancesForSimulation } from "../composition/flatten-component-instances";
-import { inlineEnumTypes } from "../document/enum-types";
+import { inlineEnums } from "../document/enums";
 import {
   analyzeExpression,
   expressionModelOfNet,
@@ -190,9 +190,7 @@ export function compileHirArtifacts(
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
   options: CompileHirArtifactsOptions = {},
 ): HirCompileResult {
-  const sanitized = inlineEnumTypes(
-    sanitizeSDCPNForExtensions(sdcpn, extensions),
-  );
+  const sanitized = inlineEnums(sanitizeSDCPNForExtensions(sdcpn, extensions));
   const expressionModel = expressionModelOfNet(sanitized);
   // The four sub-records are keyed by item ids from the net definition, so
   // they have no prototype: an id like "__proto__" becomes an ordinary own

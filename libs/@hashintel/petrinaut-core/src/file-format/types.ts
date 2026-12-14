@@ -4,6 +4,7 @@ import { getParameterValueError } from "../document/parameter-values";
 import { modelConstraintSchema as currentConstraintSchema } from "../schemas/constraint-schema";
 import {
   colorElementSchema as currentColorElementSchema,
+  enumDefinitionSchema as currentEnumDefinitionSchema,
   enumValueSchema as currentEnumValueSchema,
   colorSchema as currentColorSchema,
   componentInstanceSchema as currentComponentInstanceSchema,
@@ -92,7 +93,7 @@ const colorElementSchema = z.object({
   id: z.string(),
   name: z.string(),
   values: enumValuesSchema,
-  enumTypeId: z.string().optional(),
+  enumId: z.string().optional(),
 });
 
 const colorSchema = z.object({
@@ -101,9 +102,14 @@ const colorSchema = z.object({
   name: z.string(),
   iconSlug: z.string().optional(),
   displayColor: z.string().optional(),
-  // A file leaves the key out on an enum type, which has no elements.
-  elements: z.array(colorElementSchema).optional().default([]),
-  values: enumValuesSchema,
+  elements: z.array(colorElementSchema),
+});
+
+const enumDefinitionSchema = z.object({
+  ...currentEnumDefinitionSchema.shape,
+  id: z.string(),
+  name: z.string(),
+  values: enumValuesSchema.unwrap(),
 });
 
 const differentialEquationSchema = z.object({
@@ -217,6 +223,8 @@ const componentSchema = z
     places: z.array(placeSchema),
     transitions: z.array(transitionSchema),
     types: z.array(colorSchema).default([]),
+    // Absent in a net without enums, as `fusions` is.
+    enums: z.array(enumDefinitionSchema).optional(),
     differentialEquations: z.array(differentialEquationSchema).default([]),
     parameters: z.array(parameterSchema).default([]),
     componentInstances: z.array(componentInstanceSchema).default([]),
@@ -233,6 +241,8 @@ export const sdcpnSchema = z.object({
   places: z.array(placeSchema),
   transitions: z.array(transitionSchema),
   types: z.array(colorSchema).default([]),
+  // Absent in a net without enums, as `fusions` is.
+  enums: z.array(enumDefinitionSchema).optional(),
   differentialEquations: z.array(differentialEquationSchema).default([]),
   parameters: z.array(parameterSchema).default([]),
   scenarios: z.array(scenarioSchema).default([]),

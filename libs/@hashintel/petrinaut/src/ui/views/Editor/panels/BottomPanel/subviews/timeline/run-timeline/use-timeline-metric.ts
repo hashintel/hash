@@ -4,7 +4,7 @@ import {
   createHirMetricEvaluator,
   metricTextOf,
   resolveNetParameterValues,
-  inlineEnumTypes,
+  inlineEnums,
   sanitizeSDCPNForExtensions,
   type Metric,
   type MetricShape,
@@ -62,7 +62,7 @@ export function useTimelineMetric(metric: Metric | null): TimelineMetricState {
     extensions.parameters,
   );
   const compilationFingerprint = fingerprintHirCompilationInput(
-    inlineEnumTypes(sanitizeSDCPNForExtensions(petriNetDefinition, extensions)),
+    inlineEnums(sanitizeSDCPNForExtensions(petriNetDefinition, extensions)),
     extensions,
   );
   const key = metric

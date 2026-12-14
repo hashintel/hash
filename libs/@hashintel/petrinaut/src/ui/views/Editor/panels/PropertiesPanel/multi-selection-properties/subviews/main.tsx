@@ -22,6 +22,7 @@ const TYPE_LABELS: Record<string, string> = {
   componentInstance: "component instance",
   fusion: "fusion",
   type: "type",
+  enum: "enum",
   differentialEquation: "differential equation",
   parameter: "parameter",
 };

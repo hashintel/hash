@@ -102,6 +102,8 @@ const entityName = (
       return findById(definition?.transitions, target.id)?.name;
     case "type":
       return findById(definition?.types, target.id)?.name;
+    case "enum":
+      return findById(definition?.enums, target.id)?.name;
     case "differentialEquation":
       return findById(definition?.differentialEquations, target.id)?.name;
     case "parameter":
@@ -459,6 +461,37 @@ export const summarizePetrinautAiToolCall = (
         title: `Removed type ${targetName(definition, {
           type: "type",
           id: input.typeId,
+        })}`,
+      };
+    case "addEnum":
+      return {
+        title: `Added enum ${input.name}`,
+        target: selectionTarget({ type: "enum", id: input.id }),
+      };
+    case "updateEnum":
+      return {
+        title: `Updated enum ${updatedOrExistingName({
+          definitionName: entityName(definition, {
+            type: "enum",
+            id: input.enumId,
+          }),
+          id: input.enumId,
+          update: input.update,
+        })}`,
+        detail: renameDetail({
+          definitionName: entityName(definition, {
+            type: "enum",
+            id: input.enumId,
+          }),
+          update: input.update,
+        }),
+        target: selectionTarget({ type: "enum", id: input.enumId }),
+      };
+    case "removeEnum":
+      return {
+        title: `Removed enum ${targetName(definition, {
+          type: "enum",
+          id: input.enumId,
         })}`,
       };
     case "addTypeElement":

@@ -31,6 +31,7 @@ const itemCollections = new Set([
   "places",
   "transitions",
   "types",
+  "enums",
   "differentialEquations",
   "parameters",
   "scenarios",

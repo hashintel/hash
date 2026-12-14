@@ -93,31 +93,23 @@ export const AddTypeAction: React.FC = () => {
   );
 };
 
-/** Adds an enum type from the tree's Enum Types group header. */
-export const AddEnumTypeAction: React.FC = () => {
-  const {
-    activeNet: { types },
-  } = use(ActiveNetContext);
-  const { addType } = usePetrinautMutations();
+/** Adds an enum from the tree's Enums group header. */
+export const AddEnumAction: React.FC = () => {
+  const { addEnum } = usePetrinautMutations();
   const names = useEntityNames();
   const { selectItem } = useEditorActions();
 
   return (
     <AddEntityButton
-      label="Add enum type"
+      label="Add enum"
       onClick={() => {
         const id = generatePetrinautId();
-        addType({
+        addEnum({
           id,
-          name: names.next({ kind: "type" }),
-          iconSlug: "circle",
-          displayColor: getNextAvailableColor(
-            types.map((type) => type.displayColor),
-          ),
-          elements: [],
+          name: names.next({ kind: "enum" }),
           values: [{ id: generatePetrinautId(), name: "value_1" }],
         });
-        selectItem({ type: "type", id });
+        selectItem({ type: "enum", id });
       }}
     />
   );

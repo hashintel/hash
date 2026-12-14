@@ -12,7 +12,11 @@ import {
   validateEntityName,
 } from "@hashintel/petrinaut-core";
 
-import type { Color, ColorElementType } from "@hashintel/petrinaut-core";
+import type {
+  Color,
+  ColorElementType,
+  EnumDefinition,
+} from "@hashintel/petrinaut-core";
 
 type Dimension = Color["elements"][number];
 
@@ -28,46 +32,45 @@ export const dimensionTypeOptions: { value: ColorElementType; text: string }[] =
 
 /**
  * What the type select of a dimension holds: an element type, where `enum`
- * is an enum that lists its own values, or an enum type of the net.
+ * is an enum that lists its own values, or an enum of the net.
  */
 export type DimensionTypeChoice = ColorElementType | `enum:${string}`;
 
-/** The choice a dimension shows: its type, or the enum type it names. */
+/** The choice a dimension shows: its type, or the enum it names. */
 export const dimensionTypeChoiceOf = (
-  element: Pick<Dimension, "type" | "enumTypeId">,
+  element: Pick<Dimension, "type" | "enumId">,
 ): DimensionTypeChoice =>
-  element.enumTypeId === undefined
-    ? element.type
-    : `enum:${element.enumTypeId}`;
+  element.enumId === undefined ? element.type : `enum:${element.enumId}`;
 
-/** Every choice of the select: the element types, then the net's enum types by name. */
+/** Every choice of the select: the element types, then the net's enums by name. */
 export const dimensionTypeChoices = (
-  enumTypes: readonly Pick<Color, "id" | "name">[],
+  enums: readonly Pick<EnumDefinition, "id" | "name">[],
 ): { value: DimensionTypeChoice; text: string }[] => [
   ...dimensionTypeOptions,
-  ...enumTypes.map((type) => ({
-    value: `enum:${type.id}` as const,
-    text: type.name,
+  ...enums.map((definition) => ({
+    value: `enum:${definition.id}` as const,
+    text: definition.name,
   })),
 ];
 
 /**
  * The update that gives `element` the type `choice`. Choosing `enum` on a
- * dimension that names an enum type detaches it: it keeps a copy of that
- * type's values as its own. On any other dimension it starts with one value.
+ * dimension that names an enum of the net detaches it: it keeps a copy of
+ * that enum's values as its own. On any other dimension it starts with one
+ * value.
  */
 export const dimensionTypeUpdate = (
   element: Dimension,
   choice: DimensionTypeChoice,
-  enumTypes: readonly Color[],
+  enums: readonly EnumDefinition[],
 ): Partial<Omit<Dimension, "id">> => {
   if (choice.startsWith("enum:")) {
-    return { type: "enum", enumTypeId: choice.slice("enum:".length) };
+    return { type: "enum", enumId: choice.slice("enum:".length) };
   }
   if (choice !== "enum") {
     return { type: choice as ColorElementType };
   }
-  const shared = enumValuesOf(element, enumTypes);
+  const shared = enumValuesOf(element, enums);
   return {
     type: "enum",
     values:

@@ -1,7 +1,7 @@
 /**
- * The Values table of an enum type: one row per value — a gutter, the name
- * code writes, an optional title for people — in the editor's spreadsheet
- * grammar. The first value is the default of every attribute of the type.
+ * The Values table of an enum: one row per value — a gutter, the name code
+ * writes, an optional title for people — in the editor's spreadsheet
+ * grammar. The first value is the default of every dimension of the enum.
  * Rows reorder by dragging the gutter or with Alt and an arrow key; a quiet
  * trailing line adds a value and opens its name for editing; the gutter's
  * menu or Delete removes one, never the last.
@@ -12,7 +12,6 @@ import { useRef, useState } from "react";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import { generatePetrinautId, type EnumValue } from "@hashintel/petrinaut-core";
 
-import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { FormSpreadsheet } from "../../../../../../spreadsheet-kit/form-spreadsheet";
 import {
   cellErrorUnderlineStyle,
@@ -35,14 +34,13 @@ import { TextCell } from "../../../../../../spreadsheet-kit/text-cell";
 import { useRowSelection } from "../../../../../../spreadsheet-kit/use-row-selection";
 import { useSelectFirstActivation } from "../../../../../../spreadsheet-kit/use-select-first";
 import { useFocusGrid } from "../../../../../../worksheet/use-focus-grid";
-import { useTypePropertiesContext } from "../context";
 import {
   enumValueNameError,
   enumValueNameOf,
   moveEnumValue,
   nextEnumValueName,
   withEnumValue,
-} from "./enum-values";
+} from "../../enum-values";
 
 const gutterColumnStyle = css({
   width: "[44px]",
@@ -59,16 +57,18 @@ const PHANTOM_COLUMNS = [0, 1, 2];
 type Draft = { valueId: string; column: "name" | "title"; text: string };
 
 interface EnumValuesTableProps {
+  values: readonly EnumValue[];
+  /** The list after a value was added, renamed, retitled, moved or removed. */
+  onChange: (values: EnumValue[]) => void;
   /** Rows cannot be added, renamed, reordered or removed. */
   readOnly: boolean;
 }
 
 export const EnumValuesTable: React.FC<EnumValuesTableProps> = ({
+  values,
+  onChange: save,
   readOnly,
 }) => {
-  const { type } = useTypePropertiesContext();
-  const { updateType } = usePetrinautMutations();
-  const values: readonly EnumValue[] = type.values ?? [];
   const grid = useFocusGrid();
   const { register, attach } = grid;
   const rowSelection = useRowSelection();
@@ -78,9 +78,6 @@ export const EnumValuesTable: React.FC<EnumValuesTableProps> = ({
   const [draft, setDraft] = useState<Draft | null>(null);
   // The value just added, whose name cell opens for editing.
   const [addedId, setAddedId] = useState<string | null>(null);
-
-  const save = (next: EnumValue[]) =>
-    updateType({ typeId: type.id, update: { values: next } });
 
   const move = (from: number, to: number) =>
     save(moveEnumValue(values, from, to));

@@ -80,6 +80,7 @@ const netElements = (
   if (kind === "place") return net.places;
   if (kind === "transition") return net.transitions;
   if (kind === "type") return net.types;
+  if (kind === "enum") return net.enums ?? [];
   if (kind === "parameter") return net.parameters;
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];

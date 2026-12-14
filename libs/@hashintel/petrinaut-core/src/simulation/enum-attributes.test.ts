@@ -1,11 +1,11 @@
 /**
  * End-to-end tests for enum attributes: a net whose tokens carry one enum
- * attribute that names an enum type and one that lists its own values is
+ * attribute that names an enum of the net and one that lists its own values is
  * checked, compiled and run, and its tokens read back.
  */
 import { describe, expect, it } from "vitest";
 
-import { inlineEnumTypes } from "../document/enum-types";
+import { inlineEnums } from "../document/enums";
 import { compileHirArtifacts } from "../hir";
 import { computeTokenSlotLayout } from "../tokens/token-layout";
 import { compilePetrinautModel } from "./compiled-model";
@@ -26,19 +26,18 @@ const place = (id: string, name: string): SDCPN["places"][number] => ({
  * `Working` as busy, keeping its mode; a machine that is down stays.
  */
 const machines = (kernelStatus = `"busy"`, lambdaStatus = `"idle"`): SDCPN => ({
-  types: [
+  enums: [
     {
       id: "status",
       name: "Status",
-      iconSlug: "circle",
-      displayColor: "#888888",
-      elements: [],
       values: [
         { id: "v-idle", name: "idle" },
         { id: "v-busy", name: "busy" },
         { id: "v-down", name: "down", title: "Out of service" },
       ],
     },
+  ],
+  types: [
     {
       id: "machine",
       name: "Machine",
@@ -46,7 +45,7 @@ const machines = (kernelStatus = `"busy"`, lambdaStatus = `"idle"`): SDCPN => ({
       displayColor: "#FF0000",
       elements: [
         { id: "e-load", name: "load", type: "real" },
-        { id: "e-status", name: "status", type: "enum", enumTypeId: "status" },
+        { id: "e-status", name: "status", type: "enum", enumId: "status" },
         {
           id: "e-mode",
           name: "mode",
@@ -110,7 +109,7 @@ const initialMarking = {
 
 describe("enum attributes", () => {
   it("stores an enum value in one byte of the token", () => {
-    const [machine] = inlineEnumTypes(machines()).types;
+    const [machine] = inlineEnums(machines()).types;
     const layout = computeTokenSlotLayout(machine!.elements);
 
     // load (f64) + status (u8) + mode (u8), padded to a multiple of 8.

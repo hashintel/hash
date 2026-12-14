@@ -1,4 +1,4 @@
-import { enumValuesOf } from "../document/enum-types";
+import { enumValuesOf } from "../document/enums";
 import { coerceToStoredTokenAttributeValue } from "../tokens/token-values";
 import { typePolicyOf } from "../tokens/type-policies";
 
@@ -158,7 +158,7 @@ export function migrateScenarioRowsForTypeEdit(
     return;
   }
 
-  // The net that holds the type also holds the enum types its attributes name.
+  // The net that holds the type also holds the enums its attributes name.
   const net = [sdcpn, ...(sdcpn.components ?? [])].find((candidate) =>
     candidate.types.some((held) => held.id === typeId),
   );
@@ -168,7 +168,7 @@ export function migrateScenarioRowsForTypeEdit(
   }
   const elements = type.elements.map((element): ColorElement =>
     element.type === "enum"
-      ? { ...element, values: enumValuesOf(element, net.types) }
+      ? { ...element, values: enumValuesOf(element, net.enums) }
       : element,
   );
 

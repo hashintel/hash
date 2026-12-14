@@ -10,7 +10,7 @@
  * thread; the authoring side type-checked the body already, and bound into
  * it the metrics it reads (`lowerConstraint`).
  */
-import { inlineEnumTypes } from "../document/enum-types";
+import { inlineEnums } from "../document/enums";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   type PetrinautExtensionSettings,
@@ -68,9 +68,7 @@ export const compileStateConstraintIndicator = (
   sdcpn: SDCPN,
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
 ): HirMetricArtifact | null => {
-  const sanitized = inlineEnumTypes(
-    sanitizeSDCPNForExtensions(sdcpn, extensions),
-  );
+  const sanitized = inlineEnums(sanitizeSDCPNForExtensions(sdcpn, extensions));
   const context = buildMetricContext(sanitized, extensions, "boolean");
   const indicator = wrapHirAsIndicator(constraint.hir);
   const program = emitBufferMetricJs(indicator, context);

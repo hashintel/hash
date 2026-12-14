@@ -20,6 +20,7 @@ import type {
   ComponentInstance,
   ComponentReference,
   DifferentialEquation,
+  EnumValue,
   Fusion,
   InputArc,
   OutputArc,
@@ -143,7 +144,7 @@ const canonicalizeTransition = (transition: Transition): Transition =>
     outputArcs: mapUnlessUnchanged(transition.outputArcs, canonicalizeArc),
   });
 
-const canonicalizeEnumValues = <Holder extends Pick<Color, "values">>(
+const canonicalizeEnumValues = <Holder extends { values?: EnumValue[] }>(
   holder: Holder,
 ): Partial<Holder> =>
   holder.values === undefined
@@ -160,13 +161,12 @@ const canonicalizeColor = (color: Color): Color =>
     elements: mapUnlessUnchanged(color.elements, (element) =>
       assignChanged(element, {
         id: toPetrinautId(element.id),
-        ...(element.enumTypeId === undefined
+        ...(element.enumId === undefined
           ? {}
-          : { enumTypeId: toPetrinautId(element.enumTypeId) }),
+          : { enumId: toPetrinautId(element.enumId) }),
         ...canonicalizeEnumValues(element),
       }),
     ),
-    ...canonicalizeEnumValues(color),
   });
 
 const canonicalizeDifferentialEquation = (
@@ -257,6 +257,7 @@ type PetrinautIdNet = Pick<
       | "scenarios"
       | "metrics"
       | "constraints"
+      | "enums"
       | "components"
       | "fusions"
       | "implementations"
@@ -276,6 +277,12 @@ export const canonicalizePetrinautIds = <Net extends PetrinautIdNet>(
     places: mapUnlessUnchanged(net.places, canonicalizePlace),
     transitions: mapUnlessUnchanged(net.transitions, canonicalizeTransition),
     types: mapUnlessUnchanged(net.types, canonicalizeColor),
+    enums: mapOptional(net.enums, (definition) =>
+      assignChanged(definition, {
+        id: toPetrinautId(definition.id),
+        ...canonicalizeEnumValues(definition),
+      }),
+    ),
     differentialEquations: mapUnlessUnchanged(
       net.differentialEquations,
       canonicalizeDifferentialEquation,

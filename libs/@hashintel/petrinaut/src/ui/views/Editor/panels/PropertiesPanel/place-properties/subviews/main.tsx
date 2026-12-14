@@ -10,7 +10,6 @@ import {
   Tooltip,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { tokenTypesOf } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
@@ -85,8 +84,7 @@ const typeOptionStyle = css({
 });
 
 export const PlaceMainContent: React.FC = () => {
-  const { place, types: netTypes } = usePlacePropertiesContext();
-  const types = tokenTypesOf(netTypes);
+  const { place, types } = usePlacePropertiesContext();
   const { updatePlace } = usePetrinautMutations();
   const names = useEntityNames();
   const renameEffects = useNameChangeEffects();

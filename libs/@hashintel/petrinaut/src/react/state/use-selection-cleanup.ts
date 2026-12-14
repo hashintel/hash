@@ -56,6 +56,9 @@ export function useSelectionCleanup() {
       for (const type of activeNet.types) {
         validIds.add(type.id);
       }
+      for (const definition of activeNet.enums ?? []) {
+        validIds.add(definition.id);
+      }
     }
     if (extensions.colors && extensions.dynamics) {
       for (const eq of activeNet.differentialEquations) {

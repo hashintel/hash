@@ -6,7 +6,7 @@ import { usePetrinautPresentation } from "../../../../../../presentation/present
 import {
   AddConstraintAction,
   AddDifferentialEquationAction,
-  AddEnumTypeAction,
+  AddEnumAction,
   AddMetricAction,
   AddParameterAction,
   AddTypeAction,
@@ -26,7 +26,7 @@ const noConstraints: readonly ModelConstraint[] = [];
 /** The Add button of each group that has one, by the group's id. */
 const addActions: Partial<Record<EntityGroupId, ComponentType>> = {
   "group-types": AddTypeAction,
-  "group-enums": AddEnumTypeAction,
+  "group-enums": AddEnumAction,
   "group-equations": AddDifferentialEquationAction,
   "group-parameters": AddParameterAction,
   "group-metrics": AddMetricAction,
@@ -42,6 +42,7 @@ export const useEntityTreeItems = (): EntityGroup[] => {
       places,
       transitions,
       types,
+      enums,
       differentialEquations,
       parameters,
     },
@@ -59,7 +60,7 @@ export const useEntityTreeItems = (): EntityGroup[] => {
   // Adding an entity is a mutation, so a presentation that hides authoring
   // chrome hides a group's Add button with it.
   return entityGroups(
-    { places, transitions, types, differentialEquations, parameters },
+    { places, transitions, types, enums, differentialEquations, parameters },
     extensions,
     // Metrics and constraints read the root net, so only it lists them.
     activeComponentId === null ? (metrics ?? noMetrics) : undefined,

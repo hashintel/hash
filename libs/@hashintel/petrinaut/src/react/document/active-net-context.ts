@@ -4,6 +4,7 @@ import type {
   Color,
   ComponentInstance,
   DifferentialEquation,
+  EnumDefinition,
   Fusion,
   Parameter,
   Place,
@@ -14,6 +15,8 @@ export type ActiveNetDefinition = {
   places: Place[];
   transitions: Transition[];
   types: Color[];
+  /** The enums of the net, absent where it has none: as the document holds them. */
+  enums?: EnumDefinition[];
   differentialEquations: DifferentialEquation[];
   parameters: Parameter[];
   componentInstances: ComponentInstance[];

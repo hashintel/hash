@@ -36,6 +36,7 @@ const netCollections = [
   ["parameters", "parameter"],
   ["transitions", "transition"],
   ["types", "type"],
+  ["enums", "enum"],
   ["differentialEquations", "differentialEquation"],
   ["metrics", "metric"],
   ["scenarios", "scenario"],
@@ -356,8 +357,8 @@ const convertNet = (
       (arcs) => mapRecords(arcs, convertArc),
     ),
   );
-  // The values of an enum, on an enum type or on an attribute. A file can
-  // write a value that has nothing but a name as that name.
+  // The values of an enum, on an enum or on an attribute. A file can write
+  // a value that has nothing but a name as that name.
   const convertEnumValues = (holder: Raw, owner: string): Raw =>
     mapKey(holder, "values", (values) =>
       Array.isArray(values)
@@ -378,12 +379,15 @@ const convertNet = (
         : values,
     );
 
+  convert("enums", "enum", (definition) =>
+    convertEnumValues(definition, nameOf(definition)),
+  );
   convert("types", "type", (type) =>
-    mapKey(convertEnumValues(type, nameOf(type)), "elements", (elements) =>
+    mapKey(type, "elements", (elements) =>
       mapRecords(elements, (element) =>
         entity(
           convertEnumValues(
-            reference(element, "enumTypeId", "enumType", own.keys),
+            reference(element, "enumId", "enum", own.keys),
             `${nameOf(type)}/${nameOf(element)}`,
           ),
           keyFor(

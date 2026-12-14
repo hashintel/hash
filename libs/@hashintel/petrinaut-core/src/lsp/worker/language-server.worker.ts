@@ -24,6 +24,7 @@ import {
   type SignatureInformation,
 } from "vscode-languageserver-types";
 
+import { inlineEnumsOf } from "../../document/enums";
 import { createWorkerThreadRuntime } from "../../environment/environment";
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "../../extensions/extensions";
 import {
@@ -116,7 +117,7 @@ function scenarioHirContextForFile(
         netParameters,
         session.scenarioParameters,
         sdcpn.places,
-        sdcpn.types,
+        inlineEnumsOf(sdcpn.types, sdcpn.enums),
       );
     case "scenario-param-override-code": {
       const parameter = sdcpn.parameters.find(

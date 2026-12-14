@@ -29,6 +29,7 @@ export const revealOfEntityNameProblem = (
     case "transition":
     case "componentInstance":
     case "type":
+    case "enum":
     case "differentialEquation":
     case "parameter":
     case "metric":

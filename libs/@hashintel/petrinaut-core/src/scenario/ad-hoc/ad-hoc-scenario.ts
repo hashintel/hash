@@ -43,7 +43,6 @@
  * values don't use `i`/`count` are legal there.
  */
 
-import { enumValuesOf } from "../../document/enum-types";
 import {
   scenarioParameterIdFromName,
   toPetrinautId,
@@ -97,7 +96,10 @@ export type {
   AdHocVariable,
 } from "../../types/sdcpn";
 
-/** Everything from the net that synthesis resolves names and types against. */
+/**
+ * Everything from the net that synthesis resolves names and types against.
+ * `types` are those of the net with its enums inlined (`inlineEnumsOf`).
+ */
 export interface AdHocSynthesisContext {
   netParameters: Parameter[];
   places: Place[];
@@ -837,10 +839,7 @@ function withNeutralAdHocExpressions(
           const neutralOf = (element: ColorElement | undefined): string =>
             element === undefined
               ? adHocNeutralExpression("real")
-              : adHocNeutralExpression(
-                  element.type,
-                  enumValuesOf(element, context.types),
-                );
+              : adHocNeutralExpression(element.type, element.values);
           const cellNeutral = (column: number): string =>
             neutralOf(elements[column]);
           const columnNeutral = (field: string): string =>
@@ -1967,10 +1966,7 @@ function generateInitialStateCode(
           : cell
             ? source(cell, adHocParameterName.cell(placeKey, rowIndex, name))
             : element
-              ? adHocNeutralExpression(
-                  element.type,
-                  enumValuesOf(element, context.types),
-                )
+              ? adHocNeutralExpression(element.type, element.values)
               : adHocNeutralExpression("real");
         return `${JSON.stringify(name)}: ${cellSource}`;
       });

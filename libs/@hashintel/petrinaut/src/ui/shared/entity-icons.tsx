@@ -43,6 +43,10 @@ export const TokenTypeIcon = ({ size }: EntityIconProps) => (
   <Icon name="threeCircles" size={sizeToIconSize(size)} />
 );
 
+export const EnumIcon = ({ size }: EntityIconProps) => (
+  <Icon name="list" size={sizeToIconSize(size)} />
+);
+
 export const DifferentialEquationIcon = ({ size }: EntityIconProps) => (
   <Icon name="function" size={sizeToIconSize(size)} />
 );
