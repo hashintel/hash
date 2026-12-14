@@ -63,7 +63,7 @@ import type { ScheduleSpec } from "@local/hash-isomorphic-utils/flows/schedule-t
 const tabs: { id: TriggerState; label: string }[] = [
   { id: "all", label: "All" },
   { id: "on", label: "On" },
-  { id: "paused", label: "Paused" },
+  { id: "paused", label: "Off" },
 ];
 
 /** The table's columns, in order, each also a choice in Sort. */
@@ -221,7 +221,7 @@ const TriggersPage: NextPageWithLayout = () => {
         : pauseFlowSchedule({ variables }));
     } catch (caught) {
       setActionError({
-        title: `“${row.text}” wasn't ${on ? "resumed" : "paused"}`,
+        title: `Couldn't turn ${on ? "on" : "off"} “${row.text}”`,
         message: caught instanceof Error ? caught.message : String(caught),
       });
       setSwitchingEntityId(null);
