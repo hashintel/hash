@@ -4,12 +4,15 @@ import type { Metric } from "@hashintel/petrinaut-core";
 
 interface MetricFormState {
   name: string;
+  /** Empty for a metric without a title. */
+  title: string;
   description: string;
   code: string;
 }
 
 export const emptyMetricFormState: MetricFormState = {
   name: "",
+  title: "",
   description: "",
   code: "",
 };
@@ -21,23 +24,10 @@ export const buildMetricFromFormState = (
 ): Metric => ({
   id,
   name: state.name.trim(),
+  title: state.title.trim() || undefined,
   description: state.description.trim() || undefined,
   code: state.code,
 });
-
-const validateMetricName = (
-  name: string,
-  existingNames: ReadonlySet<string>,
-): string | undefined => {
-  const trimmed = name.trim();
-  if (trimmed === "") {
-    return "Metric name is required.";
-  }
-  if (existingNames.has(trimmed)) {
-    return `A metric named "${trimmed}" already exists. Choose a unique name.`;
-  }
-  return undefined;
-};
 
 /** Empty code could never compile to a runnable program. */
 const validateMetricCode = (code: string): string | undefined =>
@@ -51,15 +41,14 @@ export const useMetricForm = (
     reset: () => void,
   ) => void,
   options: {
-    /** Names the metric may not take: those of the other metrics. */
-    existingMetricNames: ReadonlySet<string>;
+    /** Why a text cannot be the metric's name, or `undefined` when it can. */
+    nameError: (name: string) => string | undefined;
     /** Compiles the submitted metric; editor diagnostics may lag a keystroke. */
     validateOnSubmit: (value: MetricFormState) => Promise<string | undefined>;
   },
 ) => {
   const validate = ({ value }: { value: MetricFormState }) =>
-    validateMetricName(value.name, options.existingMetricNames) ??
-    validateMetricCode(value.code);
+    options.nameError(value.name) ?? validateMetricCode(value.code);
 
   return useForm({
     defaultValues,

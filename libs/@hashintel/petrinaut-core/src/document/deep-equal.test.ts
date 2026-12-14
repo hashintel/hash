@@ -42,15 +42,15 @@ const sampleNet: SDCPN = {
       name: "Token",
       iconSlug: "circle",
       displayColor: "#FF0000",
-      elements: [{ elementId: "e1", name: "value", type: "real" }],
+      elements: [{ id: "e1", name: "value", type: "real" }],
     },
   ],
   differentialEquations: [],
   parameters: [
     {
       id: "param1",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1.0",
     },
@@ -87,8 +87,8 @@ describe("isSDCPNEqual", () => {
     const modified = JSON.parse(JSON.stringify(sampleNet)) as SDCPN;
     modified.parameters.push({
       id: "param2",
-      name: "Extra",
-      variableName: "extra",
+      name: "extra",
+      title: "Extra",
       type: "integer",
       defaultValue: "0",
     });
