@@ -33,7 +33,8 @@ const topBarStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "[12px]",
-  height: "16",
+  // 26px controls with the 16px padding above and below
+  height: "[58px]",
   boxSizing: "border-box",
   padding: "[16px]",
   backgroundColor: "neutral.s00",
@@ -113,7 +114,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     <div className={topBarStyle}>
       <div className={leftSectionStyle}>
         <Button
-          size="md"
+          size="sm"
           variant="ghost"
           onClick={() => {
             setLeftSidebarOpen(!isLeftSidebarOpen);
@@ -146,7 +147,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             readonly={!setTitle}
             placeholder="Process"
             className={cx(titleStyles, !setTitle && readonlyTitleStyles)}
-            size="md"
+            size="sm"
           />
         )}
       </div>
@@ -154,7 +155,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Center section - mode switcher. An editor that only composes has one mode. */}
       {composesOnly ? null : (
         <SegmentedControl
-          size="md"
+          size="sm"
           value={globalMode}
           items={modeItems(actualMode.available)}
           onChange={setGlobalMode}
