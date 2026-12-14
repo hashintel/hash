@@ -4,6 +4,7 @@ import ts from "@typescript/typescript6";
 import reactGlobalDts from "react-types/global.d.ts?raw";
 import reactIndexDts from "react-types/index.d.ts?raw";
 
+import { SCENE_ELEMENT_ATTRIBUTES } from "../../view-hir/scene-elements";
 import {
   VIEW_ELEMENT_ATTRIBUTES,
   VIEW_ELEMENT_TAGS,
@@ -20,6 +21,7 @@ import { VirtualFileLanguageServer } from "./virtual-file-language-server";
 
 import type { PetrinautExtensionSettings } from "../../extensions/extensions";
 import type { SDCPN } from "../../types/sdcpn";
+import type { SceneAttributeKind } from "../../view-hir/scene-elements";
 
 const JSX_PACKAGE_DIRECTORY = `/node_modules/${VISUALIZER_JSX_PACKAGE}`;
 
@@ -33,6 +35,15 @@ const reactIndexWithoutGlobal = reactIndexDts.replace(
   /^export as namespace React;$/m,
   "",
 );
+
+/** The TypeScript type of each kind of scene attribute. */
+const SCENE_ATTRIBUTE_TYPES: Record<SceneAttributeKind, string> = {
+  vector: "SceneVector",
+  size: "number | SceneVector",
+  number: "number",
+  color: "string",
+  model: "string",
+};
 
 /** Complete drawing styles; the index signature also accepts legacy layout styles. */
 const CSSTYPE_STUB = [
@@ -49,10 +60,24 @@ const jsxRuntimeTypes = [
   `type AllowedAttribute = ${[...VIEW_ELEMENT_ATTRIBUTES, "key", "children"].map((attribute) => JSON.stringify(attribute)).join(" | ")};`,
   `type DrawingProps<Tag extends keyof React.JSX.IntrinsicElements> = Pick<React.JSX.IntrinsicElements[Tag], Extract<keyof React.JSX.IntrinsicElements[Tag], AllowedAttribute>>;`,
   `export type VisualizerSvgProps = { backgroundColor?: string; origin?: "top-left" | "center"; navigation?: "none" | "pan-zoom"; viewBox?: string; children?: React.ReactNode };`,
+  `/** Three numbers: a position, or a rotation in radians about each axis. */`,
+  `type SceneVector = readonly number[];`,
+  `export type VisualizerSceneProps = { backgroundColor?: string; navigation?: "none" | "orbit"; projection?: "perspective" | "orthographic"; camera?: SceneVector; target?: SceneVector; models?: Record<string, string>; children?: React.ReactNode };`,
+  `type SceneAttributeValues = { ${Object.entries(SCENE_ATTRIBUTE_TYPES)
+    .map(([kind, type]) => `${kind}: ${type}`)
+    .join("; ")} };`,
   `export namespace JSX {`,
   `  interface ElementChildrenAttribute { children: {}; }`,
   `  type Element = React.ReactElement;`,
   `  interface IntrinsicElements {`,
+  ...Object.entries(SCENE_ELEMENT_ATTRIBUTES).map(
+    ([tag, attributes]) =>
+      `    ${tag}: { key?: string | number; ${Object.entries(attributes)
+        .map(([name, kind]) => `${name}?: SceneAttributeValues["${kind}"]`)
+        .join(
+          "; ",
+        )}${tag === "group" || tag === "label" ? "; children?: React.ReactNode" : ""} };`,
+  ),
   ...[...VIEW_ELEMENT_TAGS].map((tag) =>
     [
       ...(tag === "svg"

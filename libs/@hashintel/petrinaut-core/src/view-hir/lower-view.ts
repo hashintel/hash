@@ -21,8 +21,18 @@ import {
 import { visualizerAmbientNames } from "../hir/surface-context";
 import { detectUserCodeForm } from "../hir/user-code-form";
 import { rejectTypeScriptSyntax } from "./reject-typescript-syntax";
+import {
+  isSceneElementTag,
+  SCENE_ELEMENT_TAGS,
+  sceneAttributeNames,
+} from "./scene-elements";
 import { VIEW_ELEMENT_ATTRIBUTES, VIEW_ELEMENT_TAGS } from "./view-elements";
 import { VIEW_FRAGMENT_TAG } from "./view-hir";
+import {
+  readSceneModelsLiteral,
+  visualizerSceneAttributes,
+  visualizerSceneTag,
+} from "./visualizer-scene";
 import { visualizerSvgTag, visualizerSvgAttributes } from "./visualizer-svg";
 
 import type { HirDiagnostic, HirExpr } from "../hir/hir";
@@ -36,6 +46,43 @@ import type { ViewAttribute, ViewHir, ViewNode } from "./view-hir";
 export type LowerViewResult =
   | { ok: true; view: ViewHir }
   | { ok: false; diagnostics: HirDiagnostic[] };
+
+/** `Visualizer.Svg` or `Visualizer.Scene`, the two roots a visualizer returns. */
+const rootTagOf = (tagName: ts.JsxTagNameExpression): string | null => {
+  if (
+    !ts.isPropertyAccessExpression(tagName) ||
+    !ts.isIdentifier(tagName.expression) ||
+    tagName.expression.text !== "Visualizer"
+  ) {
+    return null;
+  }
+  switch (tagName.name.text) {
+    case "Svg":
+      return visualizerSvgTag;
+    case "Scene":
+      return visualizerSceneTag;
+    default:
+      return null;
+  }
+};
+
+/**
+ * The attributes an element may carry, or `null` for an element no
+ * visualizer draws. Whether the element sits under the right root, an SVG
+ * shape in a picture and a solid in a scene, is the checker's to say.
+ */
+const attributesOf = (tag: string): ReadonlySet<string> | null => {
+  if (tag === visualizerSvgTag) {
+    return visualizerSvgAttributes;
+  }
+  if (tag === visualizerSceneTag) {
+    return visualizerSceneAttributes;
+  }
+  if (isSceneElementTag(tag)) {
+    return sceneAttributeNames(tag);
+  }
+  return VIEW_ELEMENT_TAGS.has(tag) ? VIEW_ELEMENT_ATTRIBUTES : null;
+};
 
 /** The visualizer module's constructor: `export default Visualization(...)`. */
 const CONSTRUCTOR_NAME = "Visualization";
@@ -325,23 +372,15 @@ class ViewLowering {
     const { tagName } = opening;
     const tag = ts.isIdentifier(tagName)
       ? tagName.text
-      : ts.isPropertyAccessExpression(tagName) &&
-          ts.isIdentifier(tagName.expression) &&
-          tagName.expression.text === "Visualizer" &&
-          tagName.name.text === "Svg"
-        ? visualizerSvgTag
-        : tagName.getText(this.sourceFile);
-    if (tag !== visualizerSvgTag && !VIEW_ELEMENT_TAGS.has(tag)) {
+      : (rootTagOf(tagName) ?? tagName.getText(this.sourceFile));
+    const allowedAttributes = attributesOf(tag);
+    if (!allowedAttributes) {
       this.expressions.fail(
         tagName,
         "hir:unknown-element",
-        `\`<${tag}>\` cannot be drawn by a visualizer. Use Visualizer.Svg with supported SVG drawing elements.`,
+        `\`<${tag}>\` cannot be drawn by a visualizer. Use Visualizer.Svg with SVG drawing elements, or Visualizer.Scene with ${[...SCENE_ELEMENT_TAGS].join(", ")}.`,
       );
     }
-    const allowedAttributes =
-      tag === visualizerSvgTag
-        ? visualizerSvgAttributes
-        : VIEW_ELEMENT_ATTRIBUTES;
 
     const attributes: ViewAttribute[] = [];
     let key: HirExpr | undefined;
@@ -371,6 +410,18 @@ class ViewLowering {
         );
       }
       const value = this.lowerAttributeValue(name, property, scope);
+      if (tag === visualizerSceneTag && name === "models") {
+        // A model's URL is read from the code, never computed, so it is
+        // refused here rather than left to the checker.
+        const models = readSceneModelsLiteral(value);
+        if (!models.ok) {
+          this.expressions.fail(
+            property,
+            "hir:element-attribute-value",
+            models.message,
+          );
+        }
+      }
       if (name === "key") {
         if (key) {
           this.expressions.fail(

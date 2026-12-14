@@ -20,9 +20,10 @@ visualizer code (JSX)
                           every other expression -> ../hir/lower-typescript.ts
   -> view-hir.ts
   -> check-view.ts        allowlists, attribute and child types, the root is
-                          one Visualizer.Svg; expressions -> ../hir/typecheck.ts
+                          one Visualizer.Svg or one Visualizer.Scene;
+                          expressions -> ../hir/typecheck.ts
   -> interpret-view.ts    element values; expressions -> ../hir/interpret.ts
-  -> the editor's renderer
+  -> the editor's renderer, through visualizer-scene.ts for a scene
 ```
 
 ## Why a separate tree
@@ -71,7 +72,7 @@ A net's picture is drawn for one instance of the net. `interpretViewHir` takes t
 The root is `ViewHir`: the props parameter (`({ tokens, parameters })`) and
 the body. Bare bodies bind the same props without a source wrapper, keeping
 diagnostic spans in the original code. `check-view.ts` requires every return
-path to produce a single `Visualizer.Svg` element. This builtin root is distinct from SVG drawing elements. Native `svg` roots and nested SVGs remain accepted as deprecated compatibility syntax; nested `Visualizer.Svg` roots are rejected. The root tag identifies the renderer; additional visualizer types can define their own lowering and rendering rules without widening the SVG child allowlist.
+path to produce a single root element, `Visualizer.Svg` or `Visualizer.Scene`. This builtin root is distinct from SVG drawing elements. Native `svg` roots and nested SVGs remain accepted as deprecated compatibility syntax; nested `Visualizer.Svg` roots are rejected. The root tag identifies the renderer; additional visualizer types can define their own lowering and rendering rules without widening the SVG child allowlist.
 
 ## What a visualizer may draw
 
@@ -95,3 +96,21 @@ path to produce a single `Visualizer.Svg` element. This builtin root is distinct
 `net-visualizer.test.ts` holds the tests of the `net` subject.
 
 `Visualizer.Svg` accepts `backgroundColor`, `origin`, `viewBox`, and `navigation`. An explicit viewBox and an origin are mutually exclusive. The editor fits fixed drawings proportionally and keeps a navigable scene's camera through frame and code updates.
+
+## 3D scenes
+
+`<Visualizer.Scene>` is a second root. The lowering, the tree and the interpreter are the ones a drawing uses; what differs is the vocabulary and what the editor does with the result.
+
+`scene-elements.ts` holds the vocabulary: `group`, `box`, `sphere`, `cylinder`, `cone`, `model` and `label`, each with the attributes it takes and the kind of value each attribute holds. An SVG attribute holds text. A scene's holds a number, a triple of numbers or a colour, so the checker types each by its kind, and the language service declares the same kinds to TypeScript. The checker keeps the two vocabularies apart: a solid outside a scene and an SVG shape inside one are both reported.
+
+`readVisualizerScene` in `visualizer-scene.ts` turns the element values of one frame into a `VisualizerScene`: the root's options and a tree of nodes with every default filled in. It is plain data, and it is the whole interface to whatever draws it. Values computed at run time are validated there, as the SVG renderer validates its own.
+
+### Models
+
+A model is the one resource a visualizer loads, which the SVG vocabulary forbids outright: a URL built from a token's values would carry them to another host. A scene keeps that guarantee by another route.
+
+- The root declares its models as an object literal of names and URLs, `models={{ Truck: "/models/truck.glb" }}`. The lowering refuses any other form, and any URL that is not a string literal.
+- An element picks a model by name. The name is an ordinary value, so a token can choose among the models declared, and nothing more.
+- `sceneModelsOfView` reads the table from the lowered code, not from a frame. What a document loads is known without running it, and is the same for every frame.
+
+`isSceneModelUrl` says which URLs a table may hold: `http(s)`, a path, or a `data:` URL of a binary glTF. Whether to fetch one is the editor's decision.
