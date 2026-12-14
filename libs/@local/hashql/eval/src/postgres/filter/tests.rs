@@ -678,34 +678,6 @@ fn created_by_id_column_equality() {
     assert_snapshot!("created_by_id_column_equality", report.to_string());
 }
 
-/// Draft state access: `vertex.metadata.__hack_is_draft` → `IS NOT NULL` over the
-/// `entity_temporal_metadata.draft_id` column.
-#[test]
-fn hack_is_draft_condition() {
-    let heap = Heap::new();
-    let interner = Interner::new(&heap);
-    let env = Environment::new(&heap);
-
-    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
-             result: Bool;
-        @proj v_metadata = vertex.metadata: ?,
-              v_is_draft = v_metadata.__hack_is_draft: Bool;
-
-        bb0() {
-            result = load v_is_draft;
-            return result;
-        }
-    });
-
-    let fixture = CompilationFixture::new(&heap, env, body);
-    let report = compile_filter_islands(&fixture, &heap);
-
-    let settings = snapshot_settings();
-    let _guard = settings.bind_to_scope();
-    assert_snapshot!("hack_is_draft_condition", report.to_string());
-}
-
 /// Creation timestamp access lowering to epoch milliseconds on `entity_ids`.
 #[test]
 fn created_at_column_comparison() {

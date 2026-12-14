@@ -105,7 +105,6 @@
            )
        )),
        metadata: ::graph::types::knowledge::entity::EntityMetadata(
-           __hack_is_draft: Boolean,
            archived: Boolean,
            confidence: ::core::option::None(Null)
            | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),
@@ -341,7 +340,6 @@
                    )
                )),
                metadata: ::graph::types::knowledge::entity::EntityMetadata(
-                   __hack_is_draft: Boolean,
                    archived: Boolean,
                    confidence: ::core::option::None(Null)
                    | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),
@@ -579,7 +577,6 @@
                )
            )),
            metadata: ::graph::types::knowledge::entity::EntityMetadata(
-               __hack_is_draft: Boolean,
                archived: Boolean,
                confidence: ::core::option::None(Null)
                | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),
@@ -818,7 +815,6 @@
                )
            )),
            metadata: ::graph::types::knowledge::entity::EntityMetadata(
-               __hack_is_draft: Boolean,
                archived: Boolean,
                confidence: ::core::option::None(Null)
                | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),
@@ -1080,7 +1076,6 @@
                    )
                )),
                metadata: ::graph::types::knowledge::entity::EntityMetadata(
-                   __hack_is_draft: Boolean,
                    archived: Boolean,
                    confidence: ::core::option::None(Null)
                    | ::core::option::Some(::graph::types::knowledge::entity::Confidence(Number)),

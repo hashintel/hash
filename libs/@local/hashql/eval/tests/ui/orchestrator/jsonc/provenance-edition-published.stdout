@@ -2,7 +2,6 @@
   {
     "link_data": null,
     "metadata": {
-      "__hack_is_draft": false,
       "archived": false,
       "confidence": null,
       "entity_type_ids": [
@@ -93,7 +92,6 @@
   {
     "link_data": null,
     "metadata": {
-      "__hack_is_draft": false,
       "archived": false,
       "confidence": null,
       "entity_type_ids": [
@@ -184,7 +182,6 @@
   {
     "link_data": null,
     "metadata": {
-      "__hack_is_draft": true,
       "archived": false,
       "confidence": null,
       "entity_type_ids": [
