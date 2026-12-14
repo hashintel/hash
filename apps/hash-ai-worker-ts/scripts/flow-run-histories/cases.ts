@@ -590,6 +590,58 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
       };
     },
 
+    /* A question answered twice before the action reads its answer, which it gives as its status's message. */
+    "input-request-answered-twice": (client) => {
+      const requested = Promise.withResolvers<void>();
+      const answered = Promise.withResolvers<void>();
+      const requestId = generateUuid();
+
+      return {
+        flow: researchFlow,
+        flowInputs: prompt,
+        actions: {
+          researchEntitiesAction: async () => {
+            const { activityId, workflowId, runId } = getActivityRun();
+            const handle = client.workflow.getHandle(workflowId, runId);
+
+            await handle.signal(externalInputRequestSignal, {
+              requestId,
+              stepId: activityId,
+              type: "human-input",
+              data: { questions: ["Which HASH do you mean?"] },
+            });
+            requested.resolve();
+            await answered.promise;
+
+            const response = await handle.query(getExternalInputResponseQuery, {
+              requestId,
+            });
+
+            return {
+              ...researched,
+              message:
+                response?.type === "human-input"
+                  ? response.data.answers.join(", ")
+                  : "no answer",
+            };
+          },
+        },
+        steer: async ({ handle }) => {
+          await requested.promise;
+
+          for (const answer of ["The company", "The language"]) {
+            await handle.signal(externalInputResponseSignal, {
+              requestId,
+              type: "human-input",
+              data: { answers: [answer] },
+              resolvedBy: answeringUserId,
+            });
+          }
+          answered.resolve();
+        },
+      };
+    },
+
     /*
      * An input request in a run of the shared workflow without the AI worker's wrapper, as the integration worker runs
      * it. The action requests input and polls for the answer, as `requestExternalInput` does.

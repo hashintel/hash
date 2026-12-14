@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import proto from "@temporalio/proto";
 import { describe, expect, it } from "vitest";
 
+import { getInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
 import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 import { StatusCode } from "@local/status";
 
@@ -942,6 +943,19 @@ describe("buildFlowRunEvents", () => {
     expect(
       events.find((event) => event.kind === "attemptSucceeded"),
     ).toMatchObject({ message: firstAccepted });
+  });
+
+  it("reports the first answer to a question, which is the one the workflow gave its step", () => {
+    const events = buildFlowRunEvents(
+      loadFixture("input-request-answered-twice").history,
+    );
+
+    expect(
+      getInputRequests(events).map(({ answers }) => answers?.join(", ")),
+    ).toStrictEqual(["The company"]);
+    expect(
+      events.find((event) => event.kind === "attemptSucceeded"),
+    ).toMatchObject({ message: "The company" });
   });
 
   it("reports each progress log, with the attempt that logged it", () => {
