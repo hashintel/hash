@@ -84,6 +84,7 @@ export default defineConfig({
     ),
     "./src/pages/supply-chain/**/*.{ts,tsx}",
     "./src/components/tiled-network-graph/**/*.{ts,tsx}",
+    "./src/pages/actions.page/**/*.{ts,tsx}",
     "./src/pages/flows.page.tsx",
     "./src/pages/flows.page/**/*.{ts,tsx}",
     "./src/pages/flows/**/*.{ts,tsx}",

@@ -17,7 +17,7 @@ import type { FlowRunParent } from "./shared/get-record-of-flow-run";
  * was terminated, has its entity corrected. A run that's still running has none of its history read, and one whose
  * record can't be read stays as it is.
  */
-const getFlowRunAsRecorded = async (
+export const getFlowRunAsRecorded = async (
   flowRun: FlowRunParent,
   context: Pick<
     GraphQLContext,

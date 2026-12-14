@@ -29,6 +29,7 @@ import { InboxIcon } from "../../icons/inbox-icon";
 import { NoteIcon } from "../../icons/note-icon";
 import { useInvites } from "../../invites-context";
 import { useNotificationCount } from "../../notification-count-context";
+import { useOpenInputRequestsCount } from "../../open-input-requests-count-context";
 import { useUserPreferences } from "../../use-user-preferences";
 import { HEADER_HEIGHT } from "../layout-with-header/page-header";
 import { useSidebarContext } from "./sidebar-context";
@@ -147,6 +148,8 @@ export const PageSidebar: FunctionComponent = () => {
 
   const { count: draftEntitiesCount } = useDraftEntitiesCount();
 
+  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
+
   const { pendingInvites } = useInvites();
 
   const processesSection = useMemo<NavLinkDefinition[]>(
@@ -192,7 +195,9 @@ export const PageSidebar: FunctionComponent = () => {
   );
 
   const navLinks = useMemo<NavLinkDefinition[]>(() => {
-    const numberOfPendingActions = draftEntitiesCount ?? 0;
+    /* The Actions page lists the requests waiting on the viewer above the drafts. */
+    const numberOfPendingActions =
+      (draftEntitiesCount ?? 0) + (openInputRequestsCount ?? 0);
     const unreadNotifications = numberOfUnreadNotifications ?? 0;
 
     return [
@@ -278,6 +283,7 @@ export const PageSidebar: FunctionComponent = () => {
     ];
   }, [
     draftEntitiesCount,
+    openInputRequestsCount,
     processesSection,
     numberOfUnreadNotifications,
     pendingInvites.length,

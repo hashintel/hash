@@ -290,7 +290,53 @@ export const flowTypedef = gql`
     nextCursor: String
   }
 
+  """
+  A request for input that waits on the viewer, with the run that asked it.
+  """
+  type OpenInputRequestOfFlowRun {
+    request: ExternalInputRequest!
+    flowRunEntityId: EntityId!
+    """
+    The entity id of the Flow Definition entity the run is executing.
+    """
+    flowDefinitionEntityId: EntityId!
+    """
+    The run's name: its flow's name, unless what started the run gave it another.
+    """
+    flowRunName: String!
+  }
+
+  type PaginatedOpenInputRequests {
+    """
+    The requests for the requested page, the soonest to expire first. Those that don't expire come last.
+    """
+    requests: [OpenInputRequestOfFlowRun!]!
+    """
+    The number of requests waiting on the viewer, on every page.
+    """
+    totalCount: Int!
+    """
+    An opaque cursor for fetching the next page. Null when there are no more results.
+    """
+    nextCursor: String
+  }
+
   extend type Query {
+    """
+    The open requests that name the viewer among the people asked and haven't expired, from the running flow runs the
+    viewer can see. A request that names no one, such as an AI step's question, isn't included.
+    """
+    getMyOpenInputRequests(
+      """
+      An opaque cursor returned from a previous query, used to fetch the next page.
+      """
+      cursor: String
+      """
+      Maximum number of requests to return. Defaults to 100 and is capped at that value. Give 0 for only the count.
+      """
+      limit: Int
+    ): PaginatedOpenInputRequests!
+
     getFlowRuns(
       """
       Return only flow runs of these Flow Definition entities

@@ -20,6 +20,21 @@ export const getFlowRunsQuery = gql`
   }
 `;
 
+export const getMyOpenInputRequestsQuery = gql`
+  query getMyOpenInputRequests($cursor: String, $limit: Int) {
+    getMyOpenInputRequests(cursor: $cursor, limit: $limit) {
+      totalCount
+      nextCursor
+      requests {
+        request
+        flowRunEntityId
+        flowDefinitionEntityId
+        flowRunName
+      }
+    }
+  }
+`;
+
 export const getFlowRunById = gql`
   query getFlowRunById($flowRunEntityId: EntityId!) {
     getFlowRunById(flowRunEntityId: $flowRunEntityId) {
