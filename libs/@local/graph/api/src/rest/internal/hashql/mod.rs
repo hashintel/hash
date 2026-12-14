@@ -98,9 +98,13 @@ pub(crate) struct CompilationOutputOptions {
     /// Whether the value is answered as plain JSON, without the HashQL kind of each value.
     #[serde(default, rename = "Json-Compat")]
     pub json_compat: bool,
-    /// Whether an entity is answered with only the fields that evaluating the query fetched.
+    /// Whether entities in the response include only the fields fetched during query evaluation.
     ///
-    /// By default, an entity is answered with every field.
+    /// By default, entities include every field except `encodings`.
+    ///
+    /// Query evaluation also operates on these partial entities. Comparing two entities checks
+    /// only their fetched fields, and two distinct entities compare equal when no fields were
+    /// fetched for either.
     #[serde(default, rename = "Partial-Entities")]
     pub partial_entities: bool,
 }

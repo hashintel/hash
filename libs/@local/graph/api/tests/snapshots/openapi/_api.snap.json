@@ -1920,12 +1920,12 @@
             "style": "simple"
           },
           {
-            "description": "Whether an entity is answered with only the fields that evaluating the query fetched.\n\nBy default, an entity is answered with every field.",
+            "description": "Whether entities in the response include only the fields fetched during query evaluation.\n\nBy default, entities include every field except `encodings`.\n\nQuery evaluation also operates on these partial entities. Comparing two entities checks only\ntheir fetched fields, and two distinct entities compare equal when no fields were fetched\nfor either.",
             "in": "header",
             "name": "Partial-Entities",
             "schema": {
               "default": false,
-              "description": "Whether an entity is answered with only the fields that evaluating the query fetched.\n\nBy default, an entity is answered with every field.",
+              "description": "Whether entities in the response include only the fields fetched during query evaluation.\n\nBy default, entities include every field except `encodings`.\n\nQuery evaluation also operates on these partial entities. Comparing two entities checks only\ntheir fetched fields, and two distinct entities compare equal when no fields were fetched\nfor either.",
               "type": "boolean"
             },
             "style": "simple"

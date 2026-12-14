@@ -152,11 +152,15 @@ impl<A: Allocator> DatabaseContext<'_, A> {
 /// The entity fields that a compiled read selects.
 // TODO(BE-532): replace with selective returns through the `map` operator
 pub enum EntityFields {
-    /// The fields that the interpreter reads after Postgres has run its part of the filters.
-    Accessed,
-    /// Every field that Postgres stores.
+    /// Only the fields read by the interpreter after Postgres runs its filters.
     ///
-    /// A read that returns its entities then returns each of them whole.
+    /// Falls back to every Postgres-stored field when the query reads a place with no stored
+    /// field, such as `link_data`.
+    Accessed,
+    /// Every field stored in Postgres.
+    ///
+    /// Entities returned by the query include all fields except `encodings`, which Postgres does
+    /// not store.
     Stored,
 }
 
