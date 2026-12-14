@@ -22,7 +22,7 @@ const realType: SDCPN["types"][number] = {
   name: "Real",
   iconSlug: "circle",
   displayColor: "#000",
-  elements: [{ elementId: "x", name: "x", type: "real" }],
+  elements: [{ id: "x", name: "x", type: "real" }],
 };
 
 const uncoloured = (id: string, name: string): SDCPN["places"][number] => ({
@@ -73,8 +73,8 @@ const dynamicsNet = (code: string, arity = 1): SDCPN => ({
   parameters: [
     {
       id: "rate",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "2",
     },

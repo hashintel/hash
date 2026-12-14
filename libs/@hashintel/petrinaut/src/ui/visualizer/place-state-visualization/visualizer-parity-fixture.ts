@@ -39,7 +39,7 @@ export const sampleParameters = (
 ): Record<string, number | boolean> =>
   Object.fromEntries(
     sdcpn.parameters.map((parameter) => [
-      parameter.variableName,
+      parameter.name,
       parameter.type === "boolean"
         ? parameter.defaultValue === "true"
         : Number(parameter.defaultValue),

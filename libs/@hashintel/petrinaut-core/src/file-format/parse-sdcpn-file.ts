@@ -11,6 +11,12 @@ import {
 import { parseDocumentText } from "./document-text";
 import { migrateLegacyComponentKeys } from "./legacy/migrate-legacy-component-keys";
 import { migrateLegacyDynamics } from "./legacy/migrate-legacy-dynamics";
+import { migrateLegacyNameKeys } from "./legacy/migrate-legacy-name-keys";
+import { readNamedReferences } from "./named-references";
+import {
+  normalizeEntityNames,
+  type EntityNameChanges,
+} from "./normalize-entity-names";
 import {
   legacySdcpnFileSchema,
   SDCPN_FILE_FORMAT_VERSION,
@@ -25,7 +31,17 @@ type SDCPNWithTitle = SDCPN & { title: string };
  * Result of attempting to import an SDCPN file.
  */
 export type ImportResult =
-  | { ok: true; sdcpn: SDCPNWithTitle; hadMissingPositions: boolean }
+  | {
+      ok: true;
+      sdcpn: SDCPNWithTitle;
+      hadMissingPositions: boolean;
+      /**
+       * The entities that took another name to follow the rule of their
+       * kind, and the code that could not follow. Null where every name of
+       * the file stood.
+       */
+      nameChanges: EntityNameChanges | null;
+    }
   | { ok: false; error: string };
 
 /**
@@ -155,19 +171,13 @@ const toImportResult = (
       ok: true,
       sdcpn,
       hadMissingPositions: hasMissingPositions(sdcpnData),
+      nameChanges: null,
     }
   );
 };
 
-/**
- * Parses raw JSON data into an SDCPN, handling versioned, legacy, and old
- * pre-2025-11-28 formats. Pure — no DOM, no I/O. Callers (e.g. the `/ui`
- * file-picker wrapper) are responsible for sourcing the data.
- */
-export const parseSDCPNFile = (rawData: unknown): ImportResult => {
-  // Before the schemas, which drop the keys they do not know.
-  const data = migrateLegacyComponentKeys(rawData);
-
+/** The data of a file with an id on every object, through the schemas. */
+const parseDocumentData = (data: unknown): ImportResult => {
   // Try the versioned format first
   const versioned = sdcpnFileSchema.safeParse(data);
   if (versioned.success) {
@@ -207,6 +217,49 @@ export const parseSDCPNFile = (rawData: unknown): ImportResult => {
     ok: false,
     error: `Invalid SDCPN file: ${legacy.error.issues.map((i) => i.message).join(", ")}`,
   };
+};
+
+/**
+ * Parses the data of a document a program wrote from one that was already
+ * loaded, in any of the formats {@link parseSDCPNFile} reads, and leaves
+ * every name as written. What is stored beside such a snapshot can refer to
+ * its entities by name, as the bindings of an optimization name the
+ * parameters of its scenario, so a name that changed here would no longer be
+ * found. A file a person can have written goes through
+ * {@link parseSDCPNFile}.
+ */
+export const parseSDCPNSnapshot = (rawData: unknown): ImportResult => {
+  // Before the schemas, which drop the keys they do not know and expect an
+  // id on every object.
+  const { document, unresolved } = readNamedReferences(
+    migrateLegacyNameKeys(migrateLegacyComponentKeys(rawData)),
+  );
+  const parsed = parseDocumentData(document);
+  return parsed.ok && unresolved.length > 0
+    ? {
+        ok: false,
+        error: `Invalid SDCPN file: these references name nothing in the file: ${[
+          ...new Set(unresolved),
+        ]
+          .map((reference) => `\`${reference}\``)
+          .join(", ")}`,
+      }
+    : parsed;
+};
+
+/**
+ * Parses raw JSON data into an SDCPN, handling versioned, legacy, and old
+ * pre-2025-11-28 formats, and brings every name to the rule of its kind
+ * ({@link normalizeEntityNames}). Pure — no DOM, no I/O. Callers (e.g. the
+ * `/ui` file-picker wrapper) are responsible for sourcing the data.
+ */
+export const parseSDCPNFile = (rawData: unknown): ImportResult => {
+  const parsed = parseSDCPNSnapshot(rawData);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  const { sdcpn, nameChanges } = normalizeEntityNames(parsed.sdcpn);
+  return { ...parsed, sdcpn, nameChanges };
 };
 
 /**

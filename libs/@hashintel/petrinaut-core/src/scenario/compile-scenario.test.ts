@@ -27,13 +27,12 @@ const compile = (
 
 const param = (
   id: string,
-  variableName: string,
+  name: string,
   defaultValue: string,
   type: Parameter["type"] = "real",
 ): Parameter => ({
   id,
-  name: variableName,
-  variableName,
+  name,
   type,
   defaultValue,
 });
@@ -62,8 +61,8 @@ const color = (id: string): Color => ({
   iconSlug: "circle",
   displayColor: "#000000",
   elements: [
-    { elementId: "x", name: "x", type: "real" },
-    { elementId: "y", name: "y", type: "real" },
+    { id: "x", name: "x", type: "real" },
+    { id: "y", name: "y", type: "real" },
   ],
 });
 
@@ -169,7 +168,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { type: "real", identifier: "rate", default: 3.5 },
+            {
+              id: "scenario-parameter-rate",
+              type: "real",
+              name: "rate",
+              default: 3.5,
+            },
           ],
           parameterOverrides: { p1: "scenario.rate * 2" },
         }),
@@ -186,7 +190,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { type: "integer", identifier: "count", default: 50 },
+            {
+              id: "scenario-parameter-count",
+              type: "integer",
+              name: "count",
+              default: 50,
+            },
           ],
           initialState: {
             type: "per_place",
@@ -206,7 +215,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { type: "boolean", identifier: "enabled", default: 1 },
+            {
+              id: "scenario-parameter-enabled",
+              type: "boolean",
+              name: "enabled",
+              default: 1,
+            },
           ],
           parameterOverrides: { enabled: "scenario.enabled" },
         }),
@@ -223,7 +237,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { type: "integer", identifier: "count", default: 50 },
+            {
+              id: "scenario-parameter-count",
+              type: "integer",
+              name: "count",
+              default: 50,
+            },
           ],
           parameterOverrides: { p1: "scenario.count * 2" },
           initialState: {
@@ -248,7 +267,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { type: "real", identifier: "rate", default: 1 },
+            {
+              id: "scenario-parameter-rate",
+              type: "real",
+              name: "rate",
+              default: 1,
+            },
           ],
         }),
         [],
@@ -287,7 +311,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { type: "real", identifier: "altitude", default: 80 },
+            {
+              id: "scenario-parameter-altitude",
+              type: "real",
+              name: "altitude",
+              default: 80,
+            },
           ],
           parameterOverrides: {
             p1: "Math.sqrt(400000 / scenario.altitude)",
@@ -308,7 +337,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { type: "boolean", identifier: "large", default: 1 },
+            {
+              id: "scenario-parameter-large",
+              type: "boolean",
+              name: "large",
+              default: 1,
+            },
           ],
           initialState: {
             type: "per_place",
@@ -385,8 +419,8 @@ describe("compileScenario", () => {
             iconSlug: "circle",
             displayColor: "#000000",
             elements: [
-              { elementId: "x", name: "x", type: "real" },
-              { elementId: "y", name: "y", type: "real" },
+              { id: "x", name: "x", type: "real" },
+              { id: "y", name: "y", type: "real" },
             ],
           },
         ],
@@ -420,9 +454,9 @@ describe("compileScenario", () => {
             iconSlug: "circle",
             displayColor: "#000000",
             elements: [
-              { elementId: "amount", name: "amount", type: "real" },
-              { elementId: "count", name: "count", type: "integer" },
-              { elementId: "active", name: "active", type: "boolean" },
+              { id: "amount", name: "amount", type: "real" },
+              { id: "count", name: "count", type: "integer" },
+              { id: "active", name: "active", type: "boolean" },
             ],
           },
         ],
@@ -630,8 +664,8 @@ describe("compileScenario", () => {
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "id", name: "id", type: "uuid" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "id", name: "id", type: "uuid" },
+        { id: "x", name: "x", type: "real" },
       ],
     };
 
@@ -698,8 +732,8 @@ describe("compileScenario", () => {
       iconSlug: "circle",
       displayColor: "#000000",
       elements: [
-        { elementId: "label", name: "label", type: "string" },
-        { elementId: "x", name: "x", type: "real" },
+        { id: "label", name: "label", type: "string" },
+        { id: "x", name: "x", type: "real" },
       ],
     };
 
@@ -987,7 +1021,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { identifier: "number_of_satellites", type: "integer", default: 3 },
+            {
+              id: "scenario-parameter-number_of_satellites",
+              name: "number_of_satellites",
+              type: "integer",
+              default: 3,
+            },
           ],
           initialState: {
             type: "code",
@@ -1018,7 +1057,12 @@ describe("compileScenario", () => {
       const result = compile(
         scenario({
           scenarioParameters: [
-            { identifier: "number_of_satellites", type: "integer", default: 2 },
+            {
+              id: "scenario-parameter-number_of_satellites",
+              name: "number_of_satellites",
+              type: "integer",
+              default: 2,
+            },
           ],
           initialState: {
             type: "code",
@@ -1123,7 +1167,14 @@ describe("compileScenario", () => {
 
 describe("prepareScenarioCompiler", () => {
   const sweptScenario = scenario({
-    scenarioParameters: [{ identifier: "speed", type: "real", default: 1 }],
+    scenarioParameters: [
+      {
+        id: "scenario-parameter-speed",
+        name: "speed",
+        type: "real",
+        default: 1,
+      },
+    ],
     parameterOverrides: { p1: "scenario.speed * 2" },
     initialState: { type: "per_place", content: { pl1: "scenario.speed + 1" } },
   });
@@ -1185,7 +1236,14 @@ describe("prepareScenarioCompiler", () => {
 
   it("compiles parameter numbers without evaluating the initial state", () => {
     const brokenInitialState = scenario({
-      scenarioParameters: [{ identifier: "speed", type: "real", default: 1 }],
+      scenarioParameters: [
+        {
+          id: "scenario-parameter-speed",
+          name: "speed",
+          type: "real",
+          default: 1,
+        },
+      ],
       parameterOverrides: { p1: "scenario.speed * 2" },
       // An initial-state expression that fails at evaluation: `compile`
       // reports it, the parameters-only entry point never runs it.

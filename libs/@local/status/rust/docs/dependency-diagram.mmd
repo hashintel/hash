@@ -19,29 +19,31 @@ graph TD
     8[<a href="../hashql_eval/index.html">hashql-eval</a>]
     9[<a href="../hashql_hir/index.html">hashql-hir</a>]
     10[<a href="../hashql_mir/index.html">hashql-mir</a>]
-    11[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
-    12[hash-status]
-    class 12 root
-    13[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    14[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
-    15[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
+    11[<a href="../hashql_syntax_basin/index.html">hashql-syntax-basin</a>]
+    12[<a href="../hashql_syntax_jexpr/index.html">hashql-syntax-jexpr</a>]
+    13[hash-status]
+    class 13 root
+    14[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
+    15[<a href="../hash_graph_integration/index.html">hash-graph-integration</a>]
+    16[<a href="../hash_integrations_graph_tests/index.html">hash-integrations-graph-tests</a>]
     0 --> 2
     0 --> 3
     2 --> 8
-    2 --> 11
+    2 --> 12
     3 --> 5
     4 --> 5
     5 -.-> 5
-    5 --> 12
+    5 --> 13
     6 -.-> 7
     7 --> 8
-    7 --> 11
+    7 --> 12
     8 --> 5
     8 --> 10
     9 -.-> 7
     10 --> 9
     11 --> 6
-    12 --> 1
-    13 -.-> 2
-    14 -.-> 5
+    12 --> 11
+    13 --> 1
+    14 -.-> 2
     15 -.-> 5
+    16 -.-> 5
