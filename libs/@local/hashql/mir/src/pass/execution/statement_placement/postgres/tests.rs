@@ -2673,3 +2673,55 @@ fn serialization_unsafe_edge_propagates() {
         &statement_costs,
     );
 }
+
+/// Serialization-safe argument passed to a serialization-unsafe block param rejects the goto.
+///
+/// `narrow` (type `String`) is dispatchable in bb0. The block param `wide` of bb1 (type
+/// `Uuid | String`) is not serialization-safe, and a goto in Postgres would hand `narrow` to it
+/// across the backend boundary. The goto gets no cost, while the assignment of `narrow` and the
+/// statements of bb1 that do not read `wide` keep theirs.
+#[test]
+fn serialization_unsafe_param_rejects_terminator() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (String, Int),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             narrow: String,
+             wide: [Union [Opaque "Uuid"; String], String],
+             safe: Int,
+             result: Bool;
+        @proj env_0 = env.0: String,
+              env_1 = env.1: Int;
+
+        bb0() {
+            narrow = load env_0;
+            goto bb1(narrow);
+        },
+        bb1(wide) {
+            safe = load env_1;
+            result = bin.> safe 42;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "serialization_unsafe_param_rejects_terminator",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
