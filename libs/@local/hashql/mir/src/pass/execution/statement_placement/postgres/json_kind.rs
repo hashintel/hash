@@ -3,7 +3,10 @@ use hashql_core::{
     r#type::{
         TypeId,
         environment::Environment,
-        kind::{Apply, Generic, OpaqueType, PrimitiveType, TypeKind, UnionType},
+        kind::{
+            Apply, Generic, IntrinsicType, OpaqueType, PrimitiveType, TupleType, TypeKind,
+            UnionType,
+        },
     },
 };
 
@@ -35,6 +38,8 @@ pub(crate) enum JsonKind {
     Boolean,
     Number,
     String,
+    Array,
+    Object,
 }
 
 const impl From<PrimitiveType> for JsonKind {
@@ -48,7 +53,7 @@ const impl From<PrimitiveType> for JsonKind {
     }
 }
 
-/// JSON scalar types that values of a HashQL type serialize to in `jsonb`.
+/// JSON types that values of a HashQL type serialize to in `jsonb`.
 ///
 /// `jsonb` keeps the value an opaque type wraps and drops the type's name. Types with disjoint
 /// sets share no JSON value. A JSON value decodes as at most one of them, and `jsonb` never
@@ -67,10 +72,12 @@ impl JsonKindSet {
         Self(FiniteBitSet::from_slice(kinds))
     }
 
-    /// Collects the JSON scalar types that values of `id` serialize to.
+    /// Collects the JSON types that values of `id` serialize to.
     ///
-    /// Unions the primitive types reachable from `id` through opaque types and unions. Yields
-    /// `None` when `id` reaches a non-scalar or unresolved type (such as a struct or list).
+    /// Unions the types reachable from `id` through opaque types and unions. Structs and dicts
+    /// serialize to objects, while lists and tuples serialize to arrays. The empty tuple (`()`)
+    /// counts as both `null` and an array because it serializes to `null` and also decodes from
+    /// `[]`. Yields `None` when `id` reaches a closure, an intersection, or an unresolved type.
     #[must_use]
     pub fn of(env: &Environment<'_>, id: TypeId) -> Option<Self> {
         Self::collect(env, id, None)
@@ -94,8 +101,7 @@ impl JsonKindSet {
     }
 
     fn collect(env: &Environment<'_>, id: TypeId, parent: Option<&Ancestors<'_>>) -> Option<Self> {
-        // a type that contains itself through opaque types and unions alone has no values beyond
-        // those of its other members.
+        // revisiting a type through opaque types and unions can't reach any new JSON type.
         if parent.is_some_and(|ancestors| ancestors.contains(id)) {
             return Some(Self::empty());
         }
@@ -116,10 +122,16 @@ impl JsonKindSet {
                 })
             }
             TypeKind::Never => Some(Self::empty()),
+            TypeKind::Tuple(TupleType { fields }) if fields.is_empty() => {
+                Some(Self::from_slice(&[JsonKind::Null, JsonKind::Array]))
+            }
+            TypeKind::Tuple(_) | TypeKind::Intrinsic(IntrinsicType::List(_)) => {
+                Some(Self::from_slice(&[JsonKind::Array]))
+            }
+            TypeKind::Struct(_) | TypeKind::Intrinsic(IntrinsicType::Dict(_)) => {
+                Some(Self::from_slice(&[JsonKind::Object]))
+            }
             TypeKind::Intersection(_)
-            | TypeKind::Struct(_)
-            | TypeKind::Tuple(_)
-            | TypeKind::Intrinsic(_)
             | TypeKind::Closure(_)
             | TypeKind::Param(_)
             | TypeKind::Infer(_)
@@ -133,6 +145,7 @@ mod tests {
     use hashql_core::{
         heap::Heap,
         r#type::{
+            TypeId,
             builder::{TypeBuilder, lazy},
             environment::Environment,
         },
@@ -209,15 +222,58 @@ mod tests {
         let env = Environment::new(&heap);
         let builder = TypeBuilder::synthetic(&env);
 
+        let array = Some(JsonKindSet::from_slice(&[JsonKind::Array]));
+        let object = Some(JsonKindSet::from_slice(&[JsonKind::Object]));
+
         let pair = builder.tuple([builder.integer(), builder.string()]);
         let wrapped = builder.opaque("Pair", pair);
 
-        assert_eq!(JsonKindSet::of(&env, pair), None);
+        assert_eq!(JsonKindSet::of(&env, pair), array);
+        assert_eq!(
+            JsonKindSet::of(&env, builder.list(builder.integer())),
+            array
+        );
+        assert_eq!(
+            JsonKindSet::of(&env, builder.r#struct([("a", builder.integer())])),
+            object
+        );
+        assert_eq!(
+            JsonKindSet::of(&env, builder.dict(builder.string(), builder.integer())),
+            object
+        );
         assert_eq!(
             JsonKindSet::of(&env, builder.union([wrapped, builder.null()])),
+            Some(JsonKindSet::from_slice(&[JsonKind::Array, JsonKind::Null]))
+        );
+    }
+
+    /// Unit serializes to `null` and also decodes from `[]`.
+    #[test]
+    fn of_empty_tuple() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let builder = TypeBuilder::synthetic(&env);
+
+        assert_eq!(
+            JsonKindSet::of(&env, builder.tuple([] as [TypeId; 0])),
+            Some(JsonKindSet::from_slice(&[JsonKind::Null, JsonKind::Array]))
+        );
+    }
+
+    #[test]
+    fn of_unresolved() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let builder = TypeBuilder::synthetic(&env);
+
+        assert_eq!(JsonKindSet::of(&env, builder.unknown()), None);
+        assert_eq!(
+            JsonKindSet::of(
+                &env,
+                builder.union([builder.opaque("Id", builder.string()), builder.unknown()])
+            ),
             None
         );
-        assert_eq!(JsonKindSet::of(&env, builder.unknown()), None);
     }
 
     #[test]

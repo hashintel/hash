@@ -1690,6 +1690,48 @@ fn eq_opaque_place_vs_constant_rejected() {
     );
 }
 
+/// Equality of an opaque struct with a constant is accepted.
+///
+/// A struct serializes to an object, which `jsonb` never compares equal to a number.
+#[test]
+fn eq_opaque_struct_place_vs_constant_accepted() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: ([Opaque "Point"; (a: Int)]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             point: [Opaque "Point"; (a: Int)],
+             result: Bool;
+        @proj env_point = env.0: [Opaque "Point"; (a: Int)];
+
+        bb0() {
+            point = load env_point;
+            result = bin.== point 42;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "eq_opaque_struct_place_vs_constant_accepted",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
 /// Equality of an option with the `null` constant is rejected.
 ///
 /// `None` is opaque over `null`, and the interpreter never compares it equal to a bare `null`.
@@ -2363,16 +2405,60 @@ fn serialization_unsafe_option_of_unsafe_union() {
     assert!(!is_serialization_safe(&env, option(&builder, inner)));
 }
 
-/// `Option<(a: Integer)>`: an opaque beside a variant that is no scalar is refused.
+/// `Option<(a: Integer)>`: `Some` serializes to an object and `None` to `null`.
 #[test]
-fn serialization_unsafe_option_of_struct() {
+fn serialization_safe_option_of_struct() {
     let heap = Heap::new();
     let env = Environment::new(&heap);
     let builder = TypeBuilder::synthetic(&env);
 
     let struct_ty = builder.r#struct([("a", builder.integer())]);
 
-    assert!(!is_serialization_safe(&env, option(&builder, struct_ty)));
+    assert!(is_serialization_safe(&env, option(&builder, struct_ty)));
+}
+
+/// `Option<()>`: `Some(())` and `None` both serialize to `null`.
+#[test]
+fn serialization_unsafe_option_of_unit() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let unit_ty = builder.tuple([] as [TypeId; 0]);
+
+    assert!(!is_serialization_safe(&env, option(&builder, unit_ty)));
+}
+
+/// `()` beside an opaque list: the decoder reads the unit value from `[]` as well as from `null`.
+#[test]
+fn serialization_unsafe_unit_and_opaque_list() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let unit_ty = builder.tuple([] as [TypeId; 0]);
+    let list_ty = builder.opaque("Items", builder.list(builder.integer()));
+
+    assert!(!is_serialization_safe(
+        &env,
+        builder.union([unit_ty, list_ty])
+    ));
+}
+
+/// An opaque struct beside a dict: both serialize to an object.
+#[test]
+fn serialization_unsafe_opaque_struct_and_dict() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let struct_ty = builder.opaque("Point", builder.r#struct([("a", builder.integer())]));
+    let dict_ty = builder.dict(builder.string(), builder.integer());
+
+    assert!(!is_serialization_safe(
+        &env,
+        builder.union([struct_ty, dict_ty])
+    ));
 }
 
 /// Union of struct and dict is rejected (both serialize as jsonb objects).

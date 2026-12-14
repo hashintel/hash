@@ -317,12 +317,12 @@ impl Ancestors<'_> {
     }
 }
 
-/// Reports whether HashQL `null` is a value of `type_id`.
+/// Reports whether a value of `type_id` can serialize to JSON `null`.
 ///
-/// Looks through opaque types, generics, type applications and the variants of a union.
+/// Looks for the `Null` primitive through opaque types, generics, type applications, and union
+/// variants.
 fn admits_null(env: &Environment<'_>, type_id: TypeId, parent: Option<&Ancestors<'_>>) -> bool {
-    // a type that contains itself through opaque types and unions alone has no values beyond
-    // those of its other members.
+    // revisiting a type through opaque types and unions can't reach any new primitive.
     if parent.is_some_and(|ancestors| ancestors.contains(type_id)) {
         return false;
     }

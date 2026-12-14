@@ -1,7 +1,7 @@
-// Nested `if` in a filter whose inner arms both leave Postgres. Equality on an `Option` of a struct
-// is not placed in Postgres, and the interpreter evaluates either comparison. Every entity but
-// Alice reaches the inner `if`. No seeded edition is archived, and a deleted entity has no edition
-// left to read, so every entity that reaches the inner `if` matches.
+// Nested `if` in a filter whose inner arms both leave Postgres. `jsonb` encodes `Some(None)` and
+// `None` both as `null`, and the interpreter evaluates either comparison of the nested option.
+// Every entity but Alice reaches the inner `if`. No seeded edition is archived, and no `Some` is
+// equal to `None`. Every entity that reaches the inner `if` matches.
 // prettier-ignore
 ["::graph::tail::collect",
   ["::graph::body::filter",
@@ -14,8 +14,8 @@
         ],
         ["if",
           "vertex.metadata.archived",
-          ["!=", "vertex.metadata.provenance.deletion", ["None"]],
-          ["==", "vertex.metadata.provenance.deletion", ["None"]]
+          ["==", ["Some", "vertex.metadata.provenance.deletion"], ["None"]],
+          ["!=", ["Some", "vertex.metadata.provenance.deletion"], ["None"]]
         ],
         { "#literal": false }
       ]
