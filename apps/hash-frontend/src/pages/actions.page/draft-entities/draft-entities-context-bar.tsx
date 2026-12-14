@@ -6,7 +6,12 @@ import { Button } from "../../../shared/ui";
 
 import type { EntityId } from "@blockprotocol/type-system";
 import type { HashEntity } from "@local/hash-graph-sdk/entity";
-import type { Dispatch, FunctionComponent, SetStateAction } from "react";
+import type {
+  Dispatch,
+  FunctionComponent,
+  ReactNode,
+  SetStateAction,
+} from "react";
 
 const SelectAdditionalButton = styled(Button)(({ theme }) => ({
   padding: 0,
@@ -30,6 +35,8 @@ export const DraftEntitiesContextBar: FunctionComponent<{
   draftEntities?: HashEntity[];
   displayedDraftEntities?: HashEntity[];
   matchingDraftEntities?: HashEntity[];
+  /** What can be done to the selected drafts, shown beside how many are selected. */
+  bulkActions: ReactNode;
 }> = ({
   isDefaultFilterState,
   draftEntities,
@@ -37,6 +44,7 @@ export const DraftEntitiesContextBar: FunctionComponent<{
   matchingDraftEntities,
   selectedDraftEntityIds,
   setSelectedDraftEntityIds,
+  bulkActions,
 }) => {
   const hasSelectedAllDisplayedDraftEntities =
     !!displayedDraftEntities &&
@@ -64,10 +72,10 @@ export const DraftEntitiesContextBar: FunctionComponent<{
     !!matchingDraftEntities &&
     selectedDraftEntityIds.length !== matchingDraftEntities.length;
 
-  const isDisplayingAllDraftEntities =
-    draftEntities &&
-    matchingDraftEntities &&
-    draftEntities.length === matchingDraftEntities.length;
+  const isFiltered =
+    !!draftEntities &&
+    !!matchingDraftEntities &&
+    draftEntities.length !== matchingDraftEntities.length;
 
   const handleCheckboxClick = useCallback(() => {
     if (hasSelectedAllDisplayedDraftEntities) {
@@ -168,18 +176,20 @@ export const DraftEntitiesContextBar: FunctionComponent<{
             {isDefaultFilterState ? "items" : "matching current filters"}
           </SelectAdditionalButton>
         ) : null}
+        <Box marginLeft={1}>{bulkActions}</Box>
       </Box>
-      <Typography
-        sx={{
-          fontSize: 12,
-          color: ({ palette }) => palette.gray[70],
-          fontWeight: 500,
-        }}
-      >
-        {matchingDraftEntities?.length}
-        {isDisplayingAllDraftEntities ? " " : " matching "}
-        items
-      </Typography>
+      {/* The section's heading counts the drafts when all of them match. */}
+      {isFiltered ? (
+        <Typography
+          sx={{
+            fontSize: 12,
+            color: ({ palette }) => palette.gray[70],
+            fontWeight: 500,
+          }}
+        >
+          {matchingDraftEntities.length} matching items
+        </Typography>
+      ) : null}
     </Box>
   );
 };
