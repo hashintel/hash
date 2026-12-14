@@ -284,7 +284,8 @@ export interface RunPacket {
     readonly argumentStreamingMs: number | null;
     /**
      * The exchanges' `burstArgumentChars` summed. Covers exchanges with a
-     * chronology line, as `argumentStreamingMs` does.
+     * chronology line, as `argumentStreamingMs` does, and so counts a step
+     * whose own figure is unknown as none.
      */
     readonly burstArgumentChars: number | null;
     readonly textMs: number;
