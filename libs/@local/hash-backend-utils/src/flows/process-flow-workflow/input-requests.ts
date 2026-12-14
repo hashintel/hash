@@ -199,7 +199,6 @@ export const setInputRequestHandlers = ({
 
     inputRequestRecord.closed = {
       requestId,
-      stepId: inputRequestRecord.request.stepId,
       reason,
       closedAt: new Date().toISOString(),
     };

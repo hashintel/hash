@@ -1329,7 +1329,6 @@ export type SkippedStep = {
  */
 export type ClosedInputRequest = {
   requestId: string;
-  stepId: string;
   reason: "expired" | "stepFailed";
   closedAt: string;
 };
