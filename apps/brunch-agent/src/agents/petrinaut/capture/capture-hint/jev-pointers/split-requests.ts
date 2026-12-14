@@ -15,6 +15,9 @@ export type QuestionEntry = readonly [name: string, question: Question];
  */
 const charsPerToken = 3.2;
 
+/** The tokens over which Jev refuses a request, by the same estimate. */
+export const jevRequestTokenLimit = 64_000;
+
 /** The estimate a request is kept under: three quarters of Jev's 64k. */
 export const jevRequestTokenBudget = 48_000;
 

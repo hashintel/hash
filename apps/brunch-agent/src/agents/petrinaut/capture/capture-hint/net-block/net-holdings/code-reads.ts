@@ -97,6 +97,45 @@ const exportedParameters = (
   return undefined;
 };
 
+interface ReferencePatterns {
+  readonly member: RegExp;
+  readonly bracket: RegExp;
+  readonly destructured: RegExp;
+  readonly occurrence: RegExp;
+}
+
+/** The most references whose patterns are kept compiled. */
+const referencePatternsKept = 64;
+
+const compiledPatterns = new Map<string, ReferencePatterns>();
+
+/** The patterns that find reads of `reference`, compiled once per name. */
+const referencePatterns = (reference: string): ReferencePatterns => {
+  const kept = compiledPatterns.get(reference);
+  if (kept !== undefined) return kept;
+  const name = reference.replaceAll("$", String.raw`\$`);
+  // Not a member of something else (`other.parameters`), though a spread may precede it.
+  const notMember = String.raw`(?<![\w$])(?<!(?:^|[^.])\.)`;
+  const patterns: ReferencePatterns = {
+    member: new RegExp(
+      String.raw`${notMember}${name}\s*\??\.\s*([A-Za-z_$][\w$]*)`,
+      "gy",
+    ),
+    bracket: new RegExp(
+      String.raw`${notMember}${name}\s*(?:\?\.)?\[\s*(["'\x60])([^"'\x60]+)\1\s*\]`,
+      "gy",
+    ),
+    destructured: new RegExp(
+      String.raw`\{([^{}]*)\}\s*=\s*${name}(?![\w$])`,
+      "g",
+    ),
+    occurrence: new RegExp(String.raw`${notMember}${name}(?![\w$])`, "g"),
+  };
+  if (compiledPatterns.size >= referencePatternsKept) compiledPatterns.clear();
+  compiledPatterns.set(reference, patterns);
+  return patterns;
+};
+
 /** What code reads from an object in its scope. */
 export interface NamesRead {
   readonly names: ReadonlySet<string>;
@@ -122,9 +161,16 @@ export const namesReadFrom = ({
   readonly code: string;
   readonly object: "parameters" | "scenario";
 }): NamesRead => {
+  const names = new Set<string>();
+  // Without the object's name, or for `parameters` an export that could
+  // rename it, the code cannot read it.
+  if (
+    !code.includes(object) &&
+    !(object === "parameters" && code.includes("export"))
+  )
+    return { names, whole: false };
   let bare = withoutComments(code);
   let reference: string | undefined = object;
-  const names = new Set<string>();
   const exported =
     object === "parameters" ? exportedParameters(bare) : undefined;
   if (exported) {
@@ -142,22 +188,8 @@ export const namesReadFrom = ({
       bare.slice(exported.end);
   }
   if (reference === undefined) return { names, whole: false };
-  const name = reference.replaceAll("$", String.raw`\$`);
-  // Not a member of something else (`other.parameters`), though a spread may precede it.
-  const notMember = String.raw`(?<![\w$])(?<!(?:^|[^.])\.)`;
-
-  const member = new RegExp(
-    String.raw`${notMember}${name}\s*\??\.\s*([A-Za-z_$][\w$]*)`,
-    "gy",
-  );
-  const bracket = new RegExp(
-    String.raw`${notMember}${name}\s*(?:\?\.)?\[\s*(["'\x60])([^"'\x60]+)\1\s*\]`,
-    "gy",
-  );
-  const destructured = new RegExp(
-    String.raw`\{([^{}]*)\}\s*=\s*${name}(?![\w$])`,
-    "g",
-  );
+  const { member, bracket, destructured, occurrence } =
+    referencePatterns(reference);
   const consumed = new Set<number>();
   for (const match of bare.matchAll(destructured)) {
     const keys = destructuredKeys(match[1] ?? "");
@@ -165,7 +197,6 @@ export const namesReadFrom = ({
     for (const key of keys) names.add(key);
     consumed.add(match.index + match[0].length - reference.length);
   }
-  const occurrence = new RegExp(String.raw`${notMember}${name}(?![\w$])`, "g");
   for (const { index } of bare.matchAll(occurrence)) {
     if (consumed.has(index)) continue;
     member.lastIndex = index;

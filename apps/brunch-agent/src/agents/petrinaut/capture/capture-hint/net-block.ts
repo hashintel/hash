@@ -9,9 +9,10 @@ import {
 import { latestNetDefinition } from "../../../../shared/conversation/net-changes.ts";
 import {
   captureHintMaxChars,
-  captureHintMaxNetChars,
+  captureHintMaxEarlierChars,
   captureHintMaxNetElements,
   captureHintMaxNetScenarios,
+  captureHintMaxNetSize,
 } from "./limits.ts";
 import {
   type GivenValue,
@@ -19,21 +20,23 @@ import {
   readGivenValue,
 } from "./net-block/given-values.ts";
 import {
+  countNet,
   holdsAny,
   type IdleElement,
   idleHoldersOf,
+  measureValue,
+  type NetCounts,
   type NetHoldings,
   type NetLayers,
-  type NetSize,
   readNetHoldings,
 } from "./net-block/net-holdings.ts";
 import { wordRunsFound } from "./net-block/word-runs.ts";
 import { type MessageSpan, parseSpans } from "./parse-spans.ts";
-import { leadingPart } from "./text-parts.ts";
+import { leadingPart, shownPart, textWithin } from "./text-parts.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
 
-export { measureNet, type NetSize } from "./net-block/net-holdings.ts";
+export { measureValue } from "./net-block/net-holdings.ts";
 
 type LedgerState = FoldedLedger["state"];
 type EntityRecord = LedgerState["entities"][number];
@@ -272,30 +275,38 @@ export interface Introductions {
   readonly sentences: readonly string[];
   /** Earlier messages from the person longer than {@link captureHintMaxChars}, read only to it. */
   readonly cutMessages: number;
+  /** Earlier messages from the person not read, being past {@link captureHintMaxEarlierChars}. */
+  readonly unreadMessages: number;
 }
 
 /**
  * The sentences in which the person says who they are, from the first
- * {@link captureHintMaxChars} of each of their messages.
+ * {@link captureHintMaxChars} of each of their messages, the first message
+ * first, while their stored text is within
+ * {@link captureHintMaxEarlierChars} in all.
  */
 export const readIntroductions = (
   history: FlueConversationSnapshot,
 ): Introductions => {
   let cutMessages = 0;
+  let unreadMessages = 0;
+  let left = captureHintMaxEarlierChars;
   const sentences = history.messages.flatMap((message) => {
     if (message.purpose !== "user") return [];
-    const text = petrinautUserMessageText(
-      message.parts
-        .flatMap((part) => (part.type === "text" ? [part.text] : []))
-        .join(""),
-    );
+    const raw = textWithin(message, left);
+    if (raw === undefined) {
+      unreadMessages++;
+      return [];
+    }
+    left -= raw.length;
+    const text = petrinautUserMessageText(raw);
     const read = leadingPart(text, captureHintMaxChars);
     if (read.length < text.length) cutMessages++;
     return read
       .split(/(?<=[.!?])\s+/)
       .filter((sentence) => introductionPattern.test(sentence));
   });
-  return { sentences, cutMessages };
+  return { sentences, cutMessages, unreadMessages };
 };
 
 /**
@@ -317,7 +328,7 @@ const thePerson = ({
   ).found;
   const calledUser = new Set(
     state.claims.flatMap(({ entities, text }) =>
-      /\bUSER\b/i.test(text) ? entities : [],
+      /\bUSER\b/i.test(leadingPart(text, captureHintMaxChars)) ? entities : [],
     ),
   );
   return new Set(
@@ -470,7 +481,7 @@ const alternatives = (names: readonly string[]): string => {
 const idleWhere = (elements: readonly IdleElement[]): string => {
   const kinds = new Set(elements.map(({ kind }) => kind));
   const nameOf = ({ kind, name }: IdleElement): string =>
-    kind === "parameter" ? `\`${name}\`` : `"${name}"`;
+    kind === "parameter" ? `\`${shownPart(name)}\`` : `"${shownPart(name)}"`;
   if (kinds.size > 1)
     return `only in ${alternatives(elements.map((element) => `${element.kind} ${nameOf(element)}`))}, none of which seems to be read or to read state yet`;
   const names = alternatives(elements.map(nameOf));
@@ -483,7 +494,7 @@ const valueLine = ({ quote, claim, idleIn }: WaitingValue): string =>
   `- "${quote}" (${claim ?? "this message"})${idleIn.length === 0 ? "" : `: ${idleWhere(idleIn)}`}`;
 
 const entityLine = ({ id, name, kind }: WaitingEntity): string =>
-  `- ${id} ${name} (${kind}): usually ${usualElement[kind] ?? "an element"}`;
+  `- ${id} ${shownPart(name)} (${kind}): usually ${usualElement[kind] ?? "an element"}`;
 
 const section = <Item>(
   heading: string,
@@ -572,13 +583,13 @@ export const renderNetBlock = ({
       "Parameters nothing seems to read yet:",
       idleParameters,
       parametersShown,
-      (name) => `\`${name}\``,
+      (name) => `\`${shownPart(name)}\``,
     ),
     ...namesLine(
       "Metrics that seem to read no state yet:",
       idleMetrics,
       metricsShown,
-      (name) => `"${name}"`,
+      (name) => `"${shownPart(name)}"`,
     ),
     ...section(
       "Entities that may have no net element yet:",
@@ -589,25 +600,49 @@ export const renderNetBlock = ({
   ].join("\n");
 };
 
+/**
+ * A net's size as the hint's limits count it: its {@link measureValue}
+ * size, and its elements and scenarios once that size is within
+ * {@link captureHintMaxNetSize}.
+ */
+export interface NetSize {
+  /** Counted only until past {@link captureHintMaxNetSize}. */
+  readonly size: number;
+  /** `undefined` when the size is past its limit, so not counted. */
+  readonly counts: NetCounts | undefined;
+}
+
+/**
+ * The net's size, measured before anything else reads it: a walk that
+ * stops once past {@link captureHintMaxNetSize}, then, within it, its
+ * elements and scenarios.
+ */
+export const measureNet = (net: NetStructure): NetSize => {
+  const size = measureValue(net, { upTo: captureHintMaxNetSize });
+  return {
+    size,
+    counts: size > captureHintMaxNetSize ? undefined : countNet(net),
+  };
+};
+
 /** Whether a net of this size is past any of the hint's limits on what it reads. */
-export const pastNetLimits = ({ elements, chars, scenarios }: NetSize) =>
-  elements > captureHintMaxNetElements ||
-  chars > captureHintMaxNetChars ||
-  scenarios > captureHintMaxNetScenarios;
+export const pastNetLimits = ({ size, counts }: NetSize): boolean =>
+  size > captureHintMaxNetSize ||
+  counts === undefined ||
+  counts.elements > captureHintMaxNetElements ||
+  counts.scenarios > captureHintMaxNetScenarios;
 
 /**
  * The block's one line for a net past the hint's limits, which it does not
  * read: its size, and that nothing was compared with it.
  */
-export const renderUnreadNet = ({
-  elements,
-  chars,
-  scenarios,
-}: NetSize): string =>
-  `The net so far: not read here, being past what this hint reads (${[
-    `${plural(elements, "element")}${elements > captureHintMaxNetElements ? ` of at most ${captureHintMaxNetElements}` : ""}`,
-    chars > captureHintMaxNetChars
-      ? `more than ${captureHintMaxNetChars} characters of text`
-      : `${plural(chars, "character")} of text`,
-    `${plural(scenarios, "scenario")}${scenarios > captureHintMaxNetScenarios ? ` of at most ${captureHintMaxNetScenarios}` : ""}`,
-  ].join(", ")}); no value or entity was compared with it.`;
+export const renderUnreadNet = ({ size, counts }: NetSize): string =>
+  `The net so far: not read here, being past what this hint reads (${(counts ===
+  undefined
+    ? [`more than ${captureHintMaxNetSize} values, keys and characters of text`]
+    : [
+        `${plural(counts.elements, "element")}${counts.elements > captureHintMaxNetElements ? ` of at most ${captureHintMaxNetElements}` : ""}`,
+        `${size} values, keys and characters of text`,
+        `${plural(counts.scenarios, "scenario")}${counts.scenarios > captureHintMaxNetScenarios ? ` of at most ${captureHintMaxNetScenarios}` : ""}`,
+      ]
+  ).join(", ")}); no value or entity was compared with it.`;

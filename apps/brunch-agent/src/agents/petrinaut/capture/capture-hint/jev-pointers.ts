@@ -8,9 +8,15 @@ import {
   readPointers,
 } from "./jev-pointers/question-sets.ts";
 import {
+  estimateTokens,
   type JevRequest,
+  jevRequestTokenLimit,
   splitRequests,
 } from "./jev-pointers/split-requests.ts";
+import {
+  captureHintMaxJevRequests,
+  captureHintMaxJevTokens,
+} from "./limits.ts";
 
 export type { JevInput, JevPointers } from "./jev-pointers/question-sets.ts";
 export type { JevRequest } from "./jev-pointers/split-requests.ts";
@@ -30,15 +36,24 @@ export type AskJev = (
 
 /**
  * Why Jev gave no pointers: `missing-key`, `timeout`, `aborted`,
- * `http-<status>`, `connection`, `malformed` or `error`.
+ * `http-<status>`, `connection`, `malformed`, `over-budget` (the requests
+ * were past the hint's budgets, so none was sent) or `error`. `details`
+ * holds what the hint records beside the reason.
  */
 export class JevFailure extends Error {
   readonly reason: string;
+  readonly details: Readonly<Record<string, string>>;
 
-  constructor(reason: string, options?: ErrorOptions) {
+  constructor(
+    reason: string,
+    options?: ErrorOptions & {
+      readonly details?: Readonly<Record<string, string>>;
+    },
+  ) {
     super(`Jev gave no pointers: ${reason}.`, options);
     this.name = "JevFailure";
     this.reason = reason;
+    this.details = options?.details ?? {};
   }
 }
 
@@ -108,7 +123,11 @@ export const jevRequests = (input: JevInput): JevRequest[] => {
 /**
  * Ask Jev every question set about the message, in parallel when the
  * questions are split, and read its answers back into pointers. Throws a
- * {@link JevFailure} when any request fails or any answer is malformed.
+ * {@link JevFailure} when any request fails or any answer is malformed, and
+ * sends nothing when the requests are more than
+ * {@link captureHintMaxJevRequests}, estimate more than
+ * {@link captureHintMaxJevTokens} tokens in all, or any one is over what Jev
+ * accepts.
  */
 export const readJevPointers = async ({
   ask,
@@ -120,6 +139,21 @@ export const readJevPointers = async ({
   readonly signal: AbortSignal;
 }): Promise<JevResult> => {
   const requests = jevRequests(input);
+  const estimates = requests.map(({ state, questions }) =>
+    estimateTokens(state, Object.entries(questions)),
+  );
+  const totalTokens = estimates.reduce((sum, count) => sum + count, 0);
+  if (
+    requests.length > captureHintMaxJevRequests ||
+    totalTokens > captureHintMaxJevTokens ||
+    estimates.some((count) => count > jevRequestTokenLimit)
+  )
+    throw new JevFailure("over-budget", {
+      details: {
+        "jev-planned-requests": String(requests.length),
+        "jev-planned-tokens": String(totalTokens),
+      },
+    });
   const started = performance.now();
   const answered = await Promise.all(
     requests.map(async (request) => ({

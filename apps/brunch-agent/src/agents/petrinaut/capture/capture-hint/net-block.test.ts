@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { captureHintMaxNetChars } from "./limits.ts";
+import { captureHintMaxNetSize } from "./limits.ts";
 import {
   measureNet,
+  measureValue,
   pastNetLimits,
   readNetBlockFrom,
   renderNetBlock,
@@ -734,43 +735,67 @@ describe("renderNetBlock", () => {
 });
 
 describe("a net past the hint's limits", () => {
-  test("is measured by its elements, its text and its scenarios", () => {
+  test("is measured by every value, array, object and key, and the length of every string and key", () => {
+    // The object 1; "a" 1 + 1 and "xy" 1 + 2; "b" 1 + 1, its array 1 and
+    // its three items 1 each; "" 1 + 0 and its value 1.
+    expect(
+      measureValue({ a: "xy", b: [1, null, {}], "": "" }, { upTo: Infinity }),
+    ).toBe(14);
+    // Empty strings, keys and containers count, as reading them costs: the
+    // object, ten keys of two characters and ninety of three, each with an
+    // empty value.
+    expect(
+      measureValue(
+        Object.fromEntries(
+          Array.from({ length: 100 }, (_, index) => [`k${index}`, ""]),
+        ),
+        { upTo: Infinity },
+      ),
+    ).toBe(1 + 10 * (1 + 2) + 90 * (1 + 3) + 100);
+    expect(measureValue([[], [], []], { upTo: Infinity })).toBe(4);
+  });
+
+  test("counts its elements and scenarios once its size is within the limit", () => {
     const net: NetStructure = {
       ...emptyNet,
       places: [place("p1", "Level"), place("p2", "Pump")],
       parameters: [parameter("rate", "5")],
       scenarios: [scenario({})],
     };
-    const size = measureNet(net, { charsUpTo: Infinity });
-    expect(size.elements).toBe(4);
-    expect(size.scenarios).toBe(1);
-    // Places 9 and 8 (id, name, `null`, `false`), the parameter 19, the
-    // scenario 19 (id, name, "per_place").
-    expect(size.chars).toBe(55);
+    const size = measureNet(net);
+    expect(size.counts).toEqual({ elements: 4, scenarios: 1 });
+    expect(size.size).toBe(measureValue(net, { upTo: Infinity }));
+    expect(size.size).toBeLessThan(captureHintMaxNetSize);
     expect(pastNetLimits(size)).toBe(false);
   });
 
-  test("counts its text only until past the bound", () => {
+  test("measures only until past the limit, and then counts nothing else", () => {
     const net: NetStructure = {
       ...emptyNet,
       places: Array.from({ length: 1_000 }, (_, index) =>
         place(`p${index}`, "x".repeat(1_000)),
       ),
     };
-    const { chars } = measureNet(net, { charsUpTo: 10_000 });
-    expect(chars).toBeGreaterThan(10_000);
-    expect(chars).toBeLessThan(12_000);
+    const size = measureNet(net);
+    expect(size.size).toBeGreaterThan(captureHintMaxNetSize);
+    expect(size.size).toBeLessThan(captureHintMaxNetSize + 1_100);
+    expect(size.counts).toBeUndefined();
+    expect(pastNetLimits(size)).toBe(true);
   });
 
   test("is one line saying it was not read, and why", () => {
     expect(
       renderUnreadNet({
-        elements: 1_500,
-        chars: captureHintMaxNetChars + 1,
-        scenarios: 2,
+        size: 4_000,
+        counts: { elements: 1_500, scenarios: 2 },
       }),
     ).toBe(
-      `The net so far: not read here, being past what this hint reads (1500 elements of at most 1000, more than ${captureHintMaxNetChars} characters of text, 2 scenarios); no value or entity was compared with it.`,
+      "The net so far: not read here, being past what this hint reads (1500 elements of at most 1000, 4000 values, keys and characters of text, 2 scenarios); no value or entity was compared with it.",
+    );
+    expect(
+      renderUnreadNet({ size: captureHintMaxNetSize + 1, counts: undefined }),
+    ).toBe(
+      `The net so far: not read here, being past what this hint reads (more than ${captureHintMaxNetSize} values, keys and characters of text); no value or entity was compared with it.`,
     );
   });
 });

@@ -166,18 +166,60 @@ const behaviourCode = (part: Net): string[] => [
   ),
 ];
 
-/** How large a net is, as the hint's limits count it. */
-export interface NetSize {
+/**
+ * The size of a JSON value: one for every value, array and object in it,
+ * one for every key, and the length of every string and every key. Counted
+ * in one walk with its own stack that stops once past `upTo`, returning
+ * what it has counted by then, so its work stays within that bound however
+ * large the value is.
+ */
+export const measureValue = (
+  value: unknown,
+  { upTo }: { readonly upTo: number },
+): number => {
+  let size = 0;
+  /** Arrays and objects still to walk, each with its keys and how far along. */
+  const pending: {
+    readonly container: unknown;
+    readonly keys: readonly string[] | null;
+    readonly length: number;
+    at: number;
+  }[] = [];
+  let next: unknown = value;
+  for (;;) {
+    size += 1;
+    if (typeof next === "string") size += next.length;
+    else if (Array.isArray(next))
+      pending.push({ container: next, keys: null, length: next.length, at: 0 });
+    else if (typeof next === "object" && next !== null) {
+      const keys = Object.keys(next);
+      pending.push({ container: next, keys, length: keys.length, at: 0 });
+    }
+    if (size > upTo) return size;
+    let top = pending.at(-1);
+    while (top !== undefined && top.at >= top.length) {
+      pending.pop();
+      top = pending.at(-1);
+    }
+    if (top === undefined) return size;
+    const index = top.at;
+    top.at++;
+    if (top.keys === null) next = (top.container as readonly unknown[])[index];
+    else {
+      const key = top.keys[index] ?? "";
+      size += 1 + key.length;
+      next = (top.container as Record<string, unknown>)[key];
+    }
+  }
+};
+
+/** How many elements and scenarios a net holds, as the hint's limits count them. */
+export interface NetCounts {
   /**
    * Places, transitions, types, equations, parameters, component instances,
    * metrics and scenarios, components' included.
    */
   readonly elements: number;
-  /**
-   * The length of all its strings, with each other value counted as one;
-   * counted only until it passes the bound {@link measureNet} is given.
-   */
-  readonly chars: number;
   readonly scenarios: number;
 }
 
@@ -185,15 +227,14 @@ const lengthOf = (items: unknown): number =>
   Array.isArray(items) ? items.length : 0;
 
 /**
- * The net's size. Its text is counted in one pass that keeps its own stack
- * and stops once past `charsUpTo`, so the work stays within that bound
- * however large the net is.
+ * The net's elements and scenarios. Its work grows with the number of
+ * components, so it is for a net already measured within a bound.
  */
-export const measureNet = (
-  net: NetStructure,
-  { charsUpTo }: { readonly charsUpTo: number },
-): NetSize => {
-  const parts: unknown[] = [net, ...(net.components ?? [])];
+export const countNet = (net: NetStructure): NetCounts => {
+  const parts: unknown[] = [
+    net,
+    ...(Array.isArray(net.components) ? net.components : []),
+  ];
   const elements = parts.reduce<number>((sum, part) => {
     if (typeof part !== "object" || part === null) return sum;
     const fields = part as Record<string, unknown>;
@@ -207,30 +248,8 @@ export const measureNet = (
       lengthOf(fields.componentInstances)
     );
   }, 0);
-  let chars = 0;
-  const pending: { readonly items: readonly unknown[]; at: number }[] = [
-    { items: [net], at: 0 },
-  ];
-  while (chars <= charsUpTo) {
-    const top = pending.at(-1);
-    if (top === undefined) break;
-    if (top.at >= top.items.length) {
-      pending.pop();
-      continue;
-    }
-    const value = top.items[top.at];
-    top.at++;
-    if (typeof value === "string") chars += value.length;
-    else if (typeof value === "object" && value !== null)
-      pending.push({
-        items: Array.isArray(value) ? value : Object.values(value),
-        at: 0,
-      });
-    else chars += 1;
-  }
   return {
     elements: elements + lengthOf(net.metrics) + lengthOf(net.scenarios),
-    chars,
     scenarios: lengthOf(net.scenarios),
   };
 };

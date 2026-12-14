@@ -2,6 +2,8 @@ import * as v from "valibot";
 
 import { entityKindSchema, entityKindStages } from "@hashintel/brunch-agent";
 
+import { captureHintMaxChars } from "../limits.ts";
+import { leadingPart, shownPart } from "../text-parts.ts";
 import {
   claimAnswerFocus,
   kindLevels,
@@ -150,7 +152,10 @@ export const questionSets: Readonly<Record<string, QuestionSet>> = {
         openClaims,
         ({ id }) => answer(`claims.msg.${id}`),
         jevCutoffs.claims,
-      ).map(({ id, text }) => `may answer ${id}: ${text}`),
+      ).map(
+        ({ id, text }) =>
+          `may answer ${id}: ${leadingPart(text, captureHintMaxChars)}`,
+      ),
   },
   kinds: {
     scope: "message",
@@ -276,13 +281,16 @@ export const questionSets: Readonly<Record<string, QuestionSet>> = {
       return referred.length === 0
         ? []
         : [
-            `possibly ${referred.map(({ id, name }) => `${id} ${name}`).join(", ")}`,
+            `possibly ${referred.map(({ id, name }) => `${id} ${shownPart(name)}`).join(", ")}`,
           ];
     },
   },
 };
 
-/** Jev's state: everything the questions point into, held once. */
+/**
+ * Jev's state: everything the questions point into, held once. Each entity
+ * name and claim is cut to {@link captureHintMaxChars}.
+ */
 export const jevState = (
   input: JevInput,
 ): { readonly [key: string]: ContentValue } => ({
@@ -297,10 +305,16 @@ export const jevState = (
     processCues.map(({ id, question }) => [id, question.instructions]),
   ),
   known_entities: Object.fromEntries(
-    input.entities.map(({ id, name, kind }) => [id, `${name} (${kind})`]),
+    input.entities.map(({ id, name, kind }) => [
+      id,
+      `${leadingPart(name, captureHintMaxChars)} (${kind})`,
+    ]),
   ),
   open_claims: Object.fromEntries(
-    input.openClaims.map(({ id, text, status }) => [id, `${text} (${status})`]),
+    input.openClaims.map(({ id, text, status }) => [
+      id,
+      `${leadingPart(text, captureHintMaxChars)} (${status})`,
+    ]),
   ),
   reading: spanReading,
 });

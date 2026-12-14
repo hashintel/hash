@@ -135,26 +135,65 @@ const charBefore = (text: string, at: number): string => {
     : text.charAt(at - 1);
 };
 
-/** A character as compared ignoring case, when folding keeps it one character. */
+/**
+ * Characters whose simple case folding differs from what changing their
+ * case gives: dotless i folds to itself, and these three to the character
+ * that shares their folding.
+ */
+const foldExceptions = new Map([
+  ["\u0131", "\u0131"],
+  ["\u1FD3", "\u0390"],
+  ["\u1FE3", "\u03B0"],
+  ["\uFB05", "\uFB06"],
+]);
+
+/**
+ * A character as compared ignoring case, by its simple case folding: as a
+ * regular expression's `iu` flags compare it.
+ */
 const fold = (char: string): string => {
+  const exception = foldExceptions.get(char);
+  if (exception !== undefined) return exception;
   const folded = char.toUpperCase().toLowerCase();
   if (folded.length === char.length) return folded;
   const lower = char.toLowerCase();
   return lower.length === char.length ? lower : char;
 };
 
+/** The known things whose name, as matched, is no longer than `longest`, each with that name. */
+const keyedNames = (
+  known: readonly KnownThing[],
+  longest: number,
+): { key: string; thing: KnownThing }[] =>
+  known.flatMap((thing) => {
+    const key = nameKey(thing.name);
+    return key !== "" && key.length <= longest ? [{ key, thing }] : [];
+  });
+
+/**
+ * The characters of the names {@link nameMatchers} would match with the
+ * same `longest`: each name as matched, whitespace runs taken as one space.
+ */
+export const matchedNameChars = (
+  known: readonly KnownThing[],
+  { longest = Infinity }: { readonly longest?: number } = {},
+): number =>
+  keyedNames(known, longest).reduce((sum, { key }) => sum + key.length, 0);
+
 /**
  * The names that pick out exactly one known thing. When an entity and a net
  * element share a name, the entity stands for it; a name two entities, or
- * two elements, share links to nothing.
+ * two elements, share links to nothing. A name longer than `longest` could
+ * match no text of that length, so is left out.
  */
-export const nameMatchers = (known: readonly KnownThing[]): NameIndex => {
+export const nameMatchers = (
+  known: readonly KnownThing[],
+  { longest = Infinity }: { readonly longest?: number } = {},
+): NameIndex => {
   const root: NameNode = { next: new Map(), things: [] };
-  const byName = Map.groupBy(
-    known.filter((thing) => nameKey(thing.name) !== ""),
-    (thing) => nameKey(thing.name),
-  );
-  for (const [key, things] of byName) {
+  const byName = Map.groupBy(keyedNames(known, longest), ({ key }) => key);
+  for (const [key, keyed] of byName) {
+    const things = keyed.map(({ thing }) => thing);
     const entities = things.filter((thing) => thing.source === "ledger");
     const [only, ...others] = entities.length > 0 ? entities : things;
     if (only === undefined || others.length > 0) continue;

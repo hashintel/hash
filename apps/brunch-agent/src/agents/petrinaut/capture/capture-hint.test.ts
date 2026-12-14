@@ -5,11 +5,24 @@ import {
   buildCaptureHint,
   type CaptureHint,
   captureHintMaxChars,
-  captureHintMaxJevEntities,
+  captureHintMaxClaimChars,
+  captureHintMaxClaims,
+  captureHintMaxEarlierChars,
+  captureHintMaxEntities,
+  captureHintMaxEntityChars,
+  captureHintMaxJevEntityQuestions,
+  captureHintMaxJevOpenClaimChars,
+  captureHintMaxJevOpenClaims,
+  captureHintMaxJevRequests,
+  captureHintMaxJevTokens,
+  captureHintMaxNameChars,
   captureHintMaxNames,
-  captureHintMaxNetChars,
   captureHintMaxNetElements,
   captureHintMaxNetScenarios,
+  captureHintMaxNetSize,
+  captureHintMaxReflectionChars,
+  captureHintMaxReflections,
+  captureHintMaxShownChars,
   captureHintMaxSpans,
   captureHintSignalType,
   createTypeSafeJev,
@@ -17,6 +30,7 @@ import {
   selectCaptureHintMode,
 } from "./capture-hint.ts";
 import { JevFailure, type JevRequest } from "./capture-hint/jev-pointers.ts";
+import { measureValue } from "./capture-hint/net-block.ts";
 
 import type { AgentAppendMessage, FlueLogger } from "@flue/runtime";
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -733,6 +747,7 @@ describe("buildCaptureHint past its limits on history", () => {
   const timedHint = async (
     history: FlueConversationSnapshot,
     askJev?: AskJev,
+    userText = "Tank 3 fills at 5 m per hour. I am Dana.",
   ) => {
     await buildCaptureHint({
       userText: "Load the tagger first.",
@@ -742,7 +757,7 @@ describe("buildCaptureHint past its limits on history", () => {
     });
     const started = performance.now();
     const hint = await buildCaptureHint({
-      userText: "Tank 3 fills at 5 m per hour. I am Dana.",
+      userText,
       readHistory: async () => history,
       signal: new AbortController().signal,
       ...(askJev === undefined ? {} : { askJev }),
@@ -750,14 +765,14 @@ describe("buildCaptureHint past its limits on history", () => {
     return { hint, ms: performance.now() - started };
   };
 
-  test("a net of ten times the elements it reads is left out, and the hint says so", async () => {
+  test("a net of more elements than it reads, within its size, is left out, and the hint says so", async () => {
+    const elements = captureHintMaxNetElements + 500;
     const { hint, ms } = await timedHint(
       historyOf({
         net: {
           ...emptyNet,
-          places: Array.from(
-            { length: 10 * captureHintMaxNetElements },
-            (_place, index) => place(index),
+          places: Array.from({ length: elements }, (_place, index) =>
+            place(index),
           ),
         },
       }),
@@ -765,18 +780,21 @@ describe("buildCaptureHint past its limits on history", () => {
     expect(ms).toBeLessThan(boundMs);
     expect(hint?.attributes).toMatchObject({
       cut: "net",
-      "net-elements": String(10 * captureHintMaxNetElements),
+      "net-elements": String(elements),
       "net-scenarios": "0",
     });
+    expect(Number(hint?.attributes?.["net-size"])).toBeLessThanOrEqual(
+      captureHintMaxNetSize,
+    );
     expect(hint?.body).toContain(
-      `The net so far: not read here, being past what this hint reads (${10 * captureHintMaxNetElements} elements of at most ${captureHintMaxNetElements}`,
+      `The net so far: not read here, being past what this hint reads (${elements} elements of at most ${captureHintMaxNetElements}`,
     );
     expect(hint?.body).not.toContain("e1 Tank");
     expect(hint?.known).toBe(0);
   });
 
-  test("a net of ten times the text it reads is left out", async () => {
-    const code = "return 1;\n".repeat(captureHintMaxNetChars);
+  test("a net of ten times the size it reads is left out", async () => {
+    const code = "return 1;\n".repeat(captureHintMaxNetSize);
     const { hint, ms } = await timedHint(
       historyOf({
         net: {
@@ -797,11 +815,12 @@ describe("buildCaptureHint past its limits on history", () => {
     );
     expect(ms).toBeLessThan(boundMs);
     expect(hint?.attributes?.cut).toBe("net");
-    expect(Number(hint?.attributes?.["net-chars"])).toBeGreaterThan(
-      captureHintMaxNetChars,
+    expect(Number(hint?.attributes?.["net-size"])).toBeGreaterThan(
+      captureHintMaxNetSize,
     );
+    expect(hint?.attributes?.["net-elements"]).toBeUndefined();
     expect(hint?.body).toContain(
-      `more than ${captureHintMaxNetChars} characters of text`,
+      `more than ${captureHintMaxNetSize} values, keys and characters of text`,
     );
   });
 
@@ -841,33 +860,101 @@ describe("buildCaptureHint past its limits on history", () => {
     const { hint, ms } = await timedHint(historyOf({ entries }));
     expect(ms).toBeLessThan(boundMs);
     expect(hint?.attributes).toEqual({
-      cut: "names",
+      cut: "entities names",
+      "ledger-entities": String(10 * captureHintMaxNames),
+      "entities-read": String(captureHintMaxEntities),
       "known-names": String(10 * captureHintMaxNames),
     });
-    expect(hint?.body.split("\n")[1]).toBe(
+    expect(hint?.body.split("\n")[2]).toBe(
       `This hint links no Ledger entity or net element by name: there are ${10 * captureHintMaxNames}, more than the ${captureHintMaxNames} it matches against the message.`,
     );
     expect(hint?.body).not.toContain("e4 Tank 3");
   });
 
-  test("Jev is asked about no entity when there are as many as the names limit, and the hint says so", async () => {
+  test("more names than it matches, with every entity read, link none, and only that is cut", async () => {
+    const places = captureHintMaxNames - captureHintMaxEntities + 1;
+    const { hint, ms } = await timedHint(
+      historyOf({
+        entries: Array.from(
+          { length: captureHintMaxEntities },
+          (_entry, index) => entityEntry(`Tank ${index}`, "resource"),
+        ),
+        net: {
+          ...emptyNet,
+          places: Array.from({ length: places }, (_place, index) =>
+            place(index),
+          ),
+        },
+      }),
+    );
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes).toEqual({
+      cut: "names",
+      "known-names": String(captureHintMaxNames + 1),
+    });
+    expect(hint?.body).not.toContain("e4 Tank 3");
+  });
+
+  test("names of more characters than it matches link none, and the hint says so", async () => {
+    // Names as long as the message, so each could match it.
+    const message = "Tank 3 fills at 5 m per hour. I am Dana.";
+    const longName = (index: number) =>
+      `Tank ${index} `.padEnd(message.length, "x");
+    const entities = 100;
+    const places = Math.ceil(
+      (captureHintMaxNameChars + 1) / message.length - entities,
+    );
+    const { hint, ms } = await timedHint(
+      historyOf({
+        entries: Array.from({ length: entities }, (_entry, index) =>
+          entityEntry(longName(index), "resource"),
+        ),
+        net: {
+          ...emptyNet,
+          places: Array.from({ length: places }, (_place, index) => ({
+            ...place(index),
+            name: longName(entities + index),
+          })),
+        },
+      }),
+    );
+    expect(ms).toBeLessThan(boundMs);
+    expect(hint?.attributes).toEqual({
+      cut: "names",
+      "known-names": String(entities + places),
+      "name-chars": String((entities + places) * message.length),
+    });
+    expect(hint?.body).toContain(
+      `This hint links no Ledger entity or net element by name: their names come to ${(entities + places) * message.length} characters, more than the ${captureHintMaxNameChars} it matches against the message.`,
+    );
+  });
+
+  test("Jev is asked about no entity when entities times spans pass its questions, and the hint says so", async () => {
     const entries = Array.from(
-      { length: captureHintMaxNames },
+      { length: captureHintMaxEntities },
       (_entry, index) => entityEntry(`Tank ${index}`, "resource"),
     );
+    const message = Array.from(
+      { length: 11 },
+      (_sentence, index) => `Tank ${index} fills.`,
+    ).join(" ");
+    const questions = captureHintMaxEntities * 11;
+    expect(questions).toBeGreaterThan(captureHintMaxJevEntityQuestions);
     const requests: JevRequest[] = [];
     const { hint, ms } = await timedHint(
       historyOf({ entries }),
       scriptedJev(() => 0, requests),
+      message,
     );
     expect(ms).toBeLessThan(boundMs);
+    expect(hint?.spans).toBe(11);
     expect(hint?.attributes).toMatchObject({
       mode: "jev",
       cut: "jev-entities",
-      "ledger-entities": String(captureHintMaxNames),
+      "entity-questions": String(questions),
     });
     expect(hint?.body).toContain(
-      `No pointer says which Ledger entity a span refers to: there are ${captureHintMaxNames}, more than the ${captureHintMaxJevEntities} the classifier is asked about.`,
+      `No pointer says which Ledger entity a span refers to: that would be ${questions} questions, entities times spans, more than the ${captureHintMaxJevEntityQuestions} the classifier is asked.`,
     );
     expect(hint?.body).toContain("e4 Tank 3");
     expect(requests.length).toBeGreaterThan(0);
@@ -879,8 +966,8 @@ describe("buildCaptureHint past its limits on history", () => {
     }
   });
 
-  test("an earlier message of a megabyte is read only to the character limit", async () => {
-    const earlier = `I am ${"very ".repeat(200_000)}glad. I am Dana.`;
+  test("an earlier message longer than the character limit is read only to it, and the hint says so", async () => {
+    const earlier = `I am ${"very ".repeat(20_000)}glad. I am Dana.`;
     const { hint, ms } = await timedHint(
       historyOf({
         entries: [entityEntry("Dana", "actor")],
@@ -891,11 +978,12 @@ describe("buildCaptureHint past its limits on history", () => {
     expect(hint?.attributes).toEqual({
       cut: "earlier",
       "earlier-messages-cut": "1",
+      "earlier-messages-unread": "0",
     });
     // "I am Dana." lies past the limit, so Dana is not taken for the person
     // and still waits for an element.
     expect(hint?.body).toContain(
-      "The net so far: none yet; 1 value and 1 entity wait for one.",
+      "The net so far: none yet; 1 value and 1 entity wait for one.\nEarlier messages from the person were read only in part, so an actor waiting here may be the person.",
     );
     const { hint: introduced } = await timedHint(
       historyOf({
@@ -924,6 +1012,689 @@ describe("buildCaptureHint past its limits on history", () => {
     expect(log.warn).toHaveBeenCalledWith(
       "Capture hint skipped; the turn goes on without it.",
       expect.objectContaining({ aborted: false, timedOut: false }),
+    );
+  });
+});
+
+/**
+ * Each budget on what the hint reads: an input at the budget gives the full
+ * hint, one just past it gives the line and the recorded cut, and one far
+ * past it returns within {@link budgetBoundMs}. The hint measures each input
+ * before reading it, so far past a budget it costs little more than at it:
+ * about 10 to 150 ms here, most of that folding the Ledger it is given. The
+ * bound is a fifth of the hint's 2 s deadline.
+ */
+describe("buildCaptureHint at and past each budget", () => {
+  const budgetBoundMs = 400;
+
+  type Entry = readonly [string, Record<string, unknown>];
+
+  const entity = (name: string, kind = "resource"): Entry => [
+    "entity/create",
+    { name, kind, origin: "stated", status: "confirmed" },
+  ];
+  /** A claim about the first entity. */
+  const claim = (text: string, status = "confirmed"): Entry => [
+    "claim/create",
+    { text, entities: ["$0"], origin: "stated", status },
+  ];
+  const reflection = (elementId: string): Entry => [
+    "reflection/create",
+    { text: "It stands for the tank.", netElements: [{ id: elementId }] },
+  ];
+
+  /** One commit of `entries`, addressed as the Ledger addresses each kind. */
+  const commitOf = (entries: readonly Entry[]) => {
+    const counts = new Map<string, number>();
+    return {
+      type: "dynamic-tool",
+      toolName: "ledger_commit",
+      toolCallId: "commit-1",
+      state: "output-available",
+      input: { entries, endTurn: true },
+      output: {
+        status: "recorded",
+        commitId: "commit-1",
+        revision: 1,
+        ids: entries.map(([route]) => {
+          const prefix = route.charAt(0);
+          const count = (counts.get(prefix) ?? 0) + 1;
+          counts.set(prefix, count);
+          return `${prefix}${count}`;
+        }),
+      },
+    };
+  };
+
+  const historyOf = ({
+    entries = [],
+    net,
+    earlier = [],
+  }: {
+    readonly entries?: readonly Entry[];
+    readonly net?: unknown;
+    readonly earlier?: readonly string[];
+  }) =>
+    ({
+      messages: [
+        ...earlier.map((text, index) => ({
+          id: `u${index}`,
+          role: "user",
+          purpose: "user",
+          parts: [{ type: "text", text }],
+        })),
+        {
+          id: "a1",
+          role: "assistant",
+          purpose: "assistant",
+          parts: [
+            { type: "text", text: "Noted." },
+            ...(entries.length === 0 ? [] : [commitOf(entries)]),
+            ...(net === undefined
+              ? []
+              : [
+                  {
+                    type: "dynamic-tool",
+                    toolName: "getLatestNetDefinition",
+                    toolCallId: "read-1",
+                    state: "output-available",
+                    input: {},
+                    output: {
+                      brunchBrowserResult: true,
+                      output: { title: "Net", definition: net },
+                      metadata: { documentRevision: { before: "revision-1" } },
+                    },
+                  },
+                ]),
+          ],
+        },
+      ],
+    }) as unknown as FlueConversationSnapshot;
+
+  const emptyNet = {
+    places: [],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+  };
+
+  const place = (index: number, name = `Tank ${index}`) => ({
+    id: `p${index}`,
+    name,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+
+  const message = "Tank 3 fills at 5 m per hour. I am Dana.";
+
+  const timedHint = async ({
+    history,
+    askJev,
+    userText = message,
+  }: {
+    readonly history: FlueConversationSnapshot;
+    readonly askJev?: AskJev;
+    readonly userText?: string;
+  }) => {
+    await buildCaptureHint({
+      userText: "Load the tagger first.",
+      readHistory: async () =>
+        ({ messages: [] }) as unknown as FlueConversationSnapshot,
+      signal: new AbortController().signal,
+    });
+    const started = performance.now();
+    const hint = await buildCaptureHint({
+      userText,
+      readHistory: async () => history,
+      signal: new AbortController().signal,
+      ...(askJev === undefined ? {} : { askJev }),
+    });
+    return { hint, ms: performance.now() - started };
+  };
+
+  const cutsOf = (hint: CaptureHint | undefined): string[] =>
+    hint?.attributes?.cut?.split(" ") ?? [];
+
+  /** The Ledger's records of one kind, at their count budget and one past it. */
+  describe.each([
+    {
+      kind: "entities",
+      budget: captureHintMaxEntities,
+      entries: (count: number) =>
+        Array.from({ length: count }, (_entry, index) =>
+          entity(`Thing ${index}`),
+        ),
+    },
+    {
+      kind: "claims",
+      budget: captureHintMaxClaims,
+      entries: (count: number) => [
+        entity("Tank"),
+        ...Array.from({ length: count }, () => claim("It runs.")),
+      ],
+    },
+    {
+      kind: "reflections",
+      budget: captureHintMaxReflections,
+      entries: (count: number) => [
+        entity("Tank"),
+        ...Array.from({ length: count }, () => reflection("p1")),
+      ],
+    },
+  ] as const)("Ledger $kind by count", ({ kind, budget, entries }) => {
+    test("at the budget, all are read", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({ entries: entries(budget) }),
+      });
+      expect(cutsOf(hint)).not.toContain(kind);
+    });
+
+    test("one past it, only the newest are read, and the hint says so", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({ entries: entries(budget + 1) }),
+      });
+      expect(cutsOf(hint)).toContain(kind);
+      expect(hint?.attributes).toMatchObject({
+        [`ledger-${kind}`]: String(budget + 1),
+        [`${kind}-read`]: String(budget),
+      });
+      expect(hint?.body).toContain(
+        `This hint reads only the newest ${budget} of the Ledger's ${budget + 1} ${kind}; older ones are neither linked nor compared with the net.`,
+      );
+    });
+
+    test("ten times past it returns in time", async () => {
+      const { hint, ms } = await timedHint({
+        history: historyOf({ entries: entries(10 * budget) }),
+      });
+      expect(cutsOf(hint)).toContain(kind);
+      expect(ms).toBeLessThan(budgetBoundMs);
+    });
+  });
+
+  /** The Ledger's records of one kind, one record at their character budget and one past it. */
+  describe.each([
+    {
+      kind: "entities",
+      budget: captureHintMaxEntityChars,
+      // The entity's name and its address, `e1`.
+      entries: (chars: number) => [entity("x".repeat(chars - 2))],
+    },
+    {
+      kind: "claims",
+      budget: captureHintMaxClaimChars,
+      // Each claim counts its text, cut to the character limit, its address
+      // and its entity's, `e1`; twenty-five claims of the limit pass.
+      entries: (chars: number) => {
+        const claimChars = (count: number) =>
+          count * (captureHintMaxChars + 2) +
+          Array.from(
+            { length: count },
+            (_claim, index) => `c${index + 1}`.length,
+          ).reduce((sum, length) => sum + length, 0);
+        let count = 0;
+        while (claimChars(count + 1) <= chars) count++;
+        const last = chars - claimChars(count) - `c${count + 1}`.length - 2;
+        return [
+          entity("Tank"),
+          ...Array.from({ length: count }, () =>
+            claim("It runs 5 m. ".repeat(400).slice(0, captureHintMaxChars)),
+          ),
+          ...(last > 0 ? [claim("x".repeat(last))] : []),
+        ];
+      },
+    },
+    {
+      kind: "reflections",
+      budget: captureHintMaxReflectionChars,
+      // The reflection's address, `r1`, and the one element id it names.
+      entries: (chars: number) => [
+        entity("Tank"),
+        reflection("x".repeat(chars - 2)),
+      ],
+    },
+  ] as const)("Ledger $kind by characters", ({ kind, budget, entries }) => {
+    test("at the budget, all are read", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({ entries: entries(budget) }),
+      });
+      expect(cutsOf(hint)).not.toContain(kind);
+    });
+
+    test("one past it, the newest that fit are read, and the hint says so", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({ entries: entries(budget + 1) }),
+      });
+      expect(cutsOf(hint)).toContain(kind);
+      expect(Number(hint?.attributes?.[`${kind}-read`])).toBeLessThan(
+        Number(hint?.attributes?.[`ledger-${kind}`]),
+      );
+    });
+
+    test("ten times past it returns in time", async () => {
+      const { hint, ms } = await timedHint({
+        history: historyOf({ entries: entries(10 * budget) }),
+      });
+      expect(cutsOf(hint)).toContain(kind);
+      expect(ms).toBeLessThan(budgetBoundMs);
+    });
+  });
+
+  describe("earlier messages", () => {
+    const earlierOf = (chars: number) =>
+      `I am Dana. ${"Some words. ".repeat(Math.ceil(chars / 12))}`.slice(
+        0,
+        chars,
+      );
+    const dana = [entity("Dana", "actor")];
+
+    test("at the budget, the message is read", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: dana,
+          earlier: [earlierOf(captureHintMaxEarlierChars)],
+        }),
+      });
+      expect(hint?.attributes).toMatchObject({
+        "earlier-messages-cut": "1",
+        "earlier-messages-unread": "0",
+      });
+      // Dana introduced herself, so does not wait for an element.
+      expect(hint?.body).toContain("1 value and 0 entities wait for one.");
+    });
+
+    test("one past it, the message is not read, and the hint says so", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: dana,
+          earlier: [earlierOf(captureHintMaxEarlierChars + 1)],
+        }),
+      });
+      expect(hint?.attributes).toMatchObject({
+        cut: "earlier",
+        "earlier-messages-cut": "0",
+        "earlier-messages-unread": "1",
+      });
+      expect(hint?.body).toContain(
+        "1 value and 1 entity wait for one.\nEarlier messages from the person were read only in part, so an actor waiting here may be the person.",
+      );
+    });
+
+    test("a message of 16 MiB returns in time", async () => {
+      const { hint, ms } = await timedHint({
+        history: historyOf({
+          entries: dana,
+          earlier: [earlierOf(16 * 1024 * 1024)],
+        }),
+      });
+      expect(hint?.attributes?.["earlier-messages-unread"]).toBe("1");
+      expect(ms).toBeLessThan(budgetBoundMs);
+    });
+  });
+
+  describe("the net's size", () => {
+    /** A net that measures exactly `size`, its one transition's code making up the rest. */
+    const netOfSize = (size: number) => {
+      const transition = {
+        id: "t1",
+        name: "Fill",
+        inputArcs: [],
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "",
+        transitionKernelCode: "return {};",
+      };
+      const base = { ...emptyNet, transitions: [transition] };
+      const room = size - measureValue(base, { upTo: Infinity });
+      return {
+        ...emptyNet,
+        transitions: [
+          {
+            ...transition,
+            lambdaCode: "return 1;\n".repeat(room).slice(0, room),
+          },
+        ],
+      };
+    };
+
+    test("at the budget, the net is read", async () => {
+      const net = netOfSize(captureHintMaxNetSize);
+      expect(measureValue(net, { upTo: Infinity })).toBe(captureHintMaxNetSize);
+      const { hint } = await timedHint({ history: historyOf({ net }) });
+      expect(cutsOf(hint)).not.toContain("net");
+      expect(hint?.body).toContain("The net so far: 0 places · 1 transition");
+    });
+
+    test("one past it, the net is not read, and the hint says so", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({ net: netOfSize(captureHintMaxNetSize + 1) }),
+      });
+      expect(hint?.attributes).toMatchObject({
+        cut: "net",
+        "net-size": String(captureHintMaxNetSize + 1),
+      });
+      expect(hint?.body).toContain(
+        `more than ${captureHintMaxNetSize} values, keys and characters of text`,
+      );
+    });
+
+    // Listing one object's keys takes time in their number, whatever reads
+    // them, so the bound here is a few listings of that object.
+    test("16 MiB of keys with empty values, in a scenario's initial state, costs a few listings of its keys", async () => {
+      const content = Object.fromEntries(
+        Array.from({ length: 1_400_000 }, (_key, index) => [`k${index}`, ""]),
+      );
+      const started = performance.now();
+      Object.keys(content);
+      const listingMs = performance.now() - started;
+      const { hint, ms } = await timedHint({
+        history: historyOf({
+          net: {
+            ...emptyNet,
+            scenarios: [
+              {
+                id: "s1",
+                name: "Base",
+                scenarioParameters: [],
+                parameterOverrides: {},
+                initialState: { type: "adhoc", content: { places: content } },
+              },
+            ],
+          },
+        }),
+      });
+      expect(cutsOf(hint)).toContain("net");
+      expect(ms).toBeLessThan(budgetBoundMs + 3 * listingMs);
+    });
+  });
+
+  describe("names", () => {
+    test("at the count, names are linked", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: Array.from(
+            { length: captureHintMaxEntities },
+            (_entry, index) => entity(`Tank ${index}`),
+          ),
+          net: {
+            ...emptyNet,
+            places: Array.from(
+              { length: captureHintMaxNames - captureHintMaxEntities },
+              (_place, index) => place(index, `Place ${index}`),
+            ),
+          },
+        }),
+      });
+      expect(cutsOf(hint)).toEqual([]);
+      expect(hint?.body).toContain("e4 Tank 3");
+    });
+
+    test("at the characters, names are linked", async () => {
+      // Names as long as the message, so each could match it.
+      const longName = (index: number) =>
+        `Tank ${index} `.padEnd(message.length, "x");
+      const names = captureHintMaxNameChars / message.length;
+      expect(Number.isInteger(names)).toBe(true);
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: [
+            entity("Tank 3"),
+            ...Array.from({ length: 99 }, (_entry, index) =>
+              entity(longName(index)),
+            ),
+          ],
+          net: {
+            ...emptyNet,
+            places: Array.from({ length: names - 100 }, (_place, index) =>
+              place(index, longName(100 + index)),
+            ),
+          },
+        }),
+      });
+      expect(cutsOf(hint)).toEqual([]);
+      expect(hint?.body).toContain("e1 Tank 3");
+    });
+
+    test("a name longer than the covered message is not matched, nor counted", async () => {
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: [entity("Tank 3"), entity("a ".repeat(2_000_000))],
+        }),
+      });
+      expect(cutsOf(hint)).toEqual(["entities"]);
+      const { hint: shorter } = await timedHint({
+        history: historyOf({
+          entries: [entity("Tank 3"), entity("a ".repeat(5_000))],
+        }),
+      });
+      expect(cutsOf(shorter)).toEqual([]);
+      expect(shorter?.body).toContain("e1 Tank 3");
+    });
+  });
+
+  describe("names shown", () => {
+    const netWithParameter = (variableName: string) => ({
+      ...emptyNet,
+      parameters: [
+        {
+          id: "k1",
+          name: "Spare",
+          variableName,
+          type: "real",
+          defaultValue: "1",
+        },
+      ],
+    });
+
+    test("at the budget, a name is shown whole", async () => {
+      const name = "x".repeat(captureHintMaxShownChars);
+      const { hint } = await timedHint({
+        history: historyOf({ net: netWithParameter(name) }),
+      });
+      expect(hint?.body).toContain(
+        `Parameters nothing seems to read yet: \`${name}\``,
+      );
+    });
+
+    test("past it, a name is shown to it and ends in an ellipsis", async () => {
+      const name = "x".repeat(10 * captureHintMaxShownChars);
+      const { hint } = await timedHint({
+        history: historyOf({ net: netWithParameter(name) }),
+      });
+      expect(hint?.body).toContain(
+        `Parameters nothing seems to read yet: \`${"x".repeat(captureHintMaxShownChars)}…\``,
+      );
+      expect(hint?.body.length).toBeLessThan(3 * captureHintMaxShownChars);
+    });
+  });
+
+  describe("Jev", () => {
+    const spansOf = (count: number) =>
+      Array.from(
+        { length: count },
+        (_span, index) => `Tank ${index} fills.`,
+      ).join(" ");
+
+    test("at the entity questions, Jev is asked about the entities", async () => {
+      const spans = 10;
+      const entities = captureHintMaxJevEntityQuestions / spans;
+      const requests: JevRequest[] = [];
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: Array.from({ length: entities }, (_entry, index) =>
+            entity(`Thing ${index}`),
+          ),
+        }),
+        askJev: scriptedJev(() => 0, requests),
+        userText: spansOf(spans),
+      });
+      expect(hint?.attributes?.mode).toBe("jev");
+      expect(cutsOf(hint)).toEqual([]);
+      expect(
+        requests.flatMap(({ questions }) =>
+          Object.keys(questions).filter((name) => name.startsWith("entities.")),
+        ).length,
+      ).toBe(captureHintMaxJevEntityQuestions);
+      expect(requests.length).toBeLessThanOrEqual(captureHintMaxJevRequests);
+    });
+
+    test("entity questions far past the budget return in time", async () => {
+      const { hint, ms } = await timedHint({
+        history: historyOf({
+          entries: Array.from(
+            { length: captureHintMaxEntities },
+            (_entry, index) => entity(`Thing ${index}`),
+          ),
+        }),
+        askJev: scriptedJev(() => 0),
+        userText: spansOf(captureHintMaxSpans),
+      });
+      expect(hint?.attributes).toMatchObject({
+        "entity-questions": String(
+          captureHintMaxEntities * captureHintMaxSpans,
+        ),
+      });
+      expect(ms).toBeLessThan(budgetBoundMs);
+    });
+
+    const openClaimsOf = (
+      count: number,
+      text = (index: number) => `Is tank ${index} full?`,
+    ) => [
+      entity("Tank"),
+      ...Array.from({ length: count }, (_claim, index) =>
+        claim(text(index), "open"),
+      ),
+    ];
+    const claimQuestions = (requests: readonly JevRequest[]) =>
+      requests.flatMap(({ questions }) =>
+        Object.keys(questions).filter((name) => name.startsWith("claims.")),
+      ).length;
+
+    test("at the open claims, Jev is asked about all of them", async () => {
+      const requests: JevRequest[] = [];
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: openClaimsOf(captureHintMaxJevOpenClaims),
+        }),
+        askJev: scriptedJev(() => 0, requests),
+      });
+      expect(cutsOf(hint)).toEqual([]);
+      expect(claimQuestions(requests)).toBe(captureHintMaxJevOpenClaims);
+    });
+
+    test("one past them, Jev is asked about the newest, and the hint says so", async () => {
+      const requests: JevRequest[] = [];
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: openClaimsOf(captureHintMaxJevOpenClaims + 1),
+        }),
+        askJev: scriptedJev(() => 0, requests),
+      });
+      expect(hint?.attributes).toMatchObject({
+        cut: "jev-claims",
+        "open-claims": String(captureHintMaxJevOpenClaims + 1),
+      });
+      expect(claimQuestions(requests)).toBe(captureHintMaxJevOpenClaims);
+      expect(hint?.body).toContain(
+        `Only the newest ${captureHintMaxJevOpenClaims} of ${captureHintMaxJevOpenClaims + 1} open claims were put to the classifier.`,
+      );
+    });
+
+    test("open claims of their characters are all asked about, and one more is not", async () => {
+      const longClaim = () =>
+        "Is it full? ".repeat(400).slice(0, captureHintMaxChars);
+      const count = captureHintMaxJevOpenClaimChars / captureHintMaxChars;
+      const requests: JevRequest[] = [];
+      const { hint } = await timedHint({
+        history: historyOf({ entries: openClaimsOf(count, longClaim) }),
+        askJev: scriptedJev(() => 0, requests),
+      });
+      expect(cutsOf(hint)).toEqual([]);
+      expect(claimQuestions(requests)).toBe(count);
+      const past: JevRequest[] = [];
+      const { hint: pastHint } = await timedHint({
+        history: historyOf({ entries: openClaimsOf(count + 1, longClaim) }),
+        askJev: scriptedJev(() => 0, past),
+      });
+      expect(cutsOf(pastHint)).toEqual(["jev-claims"]);
+      expect(claimQuestions(past)).toBe(count);
+    });
+
+    test("past the budget on what Jev is sent, no request is built or sent, and the reason is recorded", async () => {
+      // As many entity questions as allowed over every span, with the most
+      // open claims and the longest entity names: more requests and tokens
+      // than Jev's budgets.
+      const entities = Math.floor(
+        captureHintMaxJevEntityQuestions / captureHintMaxSpans,
+      );
+      const nameLength = Math.floor(captureHintMaxEntityChars / entities) - 4;
+      const ask = vi.fn<AskJev>(scriptedJev(() => 0));
+      const { hint } = await timedHint({
+        history: historyOf({
+          entries: [
+            ...Array.from({ length: entities }, (_entry, index) =>
+              entity(`${index} `.padEnd(nameLength, "x")),
+            ),
+            ...Array.from(
+              { length: captureHintMaxJevOpenClaims },
+              (_claim, index) =>
+                claim(`Is tank ${index} full? `.padEnd(190, "x"), "open"),
+            ),
+          ],
+        }),
+        askJev: ask,
+        userText: spansOf(captureHintMaxSpans),
+      });
+      expect(ask).not.toHaveBeenCalled();
+      expect(hint?.attributes).toMatchObject({
+        mode: "parse",
+        reason: "over-budget",
+      });
+      const plannedRequests = Number(
+        hint?.attributes?.["jev-planned-requests"],
+      );
+      const plannedTokens = Number(hint?.attributes?.["jev-planned-tokens"]);
+      expect(
+        plannedRequests > captureHintMaxJevRequests ||
+          plannedTokens > captureHintMaxJevTokens,
+      ).toBe(true);
+      expect(hint?.body.startsWith("Generated by a parser.")).toBe(true);
+    });
+  });
+
+  describe("claims", () => {
+    let fresh = 0;
+    /** Claims no earlier hint has read, each with a few values in it. */
+    const freshClaims = (count: number) => {
+      fresh++;
+      return [
+        entity("Tank"),
+        ...Array.from({ length: count }, (_claim, index) =>
+          claim(
+            `Run ${fresh}.${index}: the tank fills at ${index}.5 m per hour for about ${index + 2} minutes, ${index % 7} times a day.`,
+          ),
+        ),
+      ];
+    };
+
+    // Past the cache of parsed claims, every claim is parsed afresh; the
+    // work without the cache already stays in time.
+    test.each([
+      ["at the budget", captureHintMaxClaims],
+      ["one past the budget", captureHintMaxClaims + 1],
+      ["ten times the budget", 10 * captureHintMaxClaims],
+    ])(
+      "claims read for the first time, %s, return in time",
+      async (_label, count) => {
+        const { ms } = await timedHint({
+          history: historyOf({ entries: freshClaims(count) }),
+        });
+        expect(ms).toBeLessThan(budgetBoundMs);
+      },
     );
   });
 });

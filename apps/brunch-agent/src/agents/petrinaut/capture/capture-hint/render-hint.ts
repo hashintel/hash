@@ -1,4 +1,9 @@
-import { captureHintMaxJevEntities, captureHintMaxNames } from "./limits.ts";
+import {
+  captureHintMaxJevEntityQuestions,
+  captureHintMaxNameChars,
+  captureHintMaxNames,
+} from "./limits.ts";
+import { shownPart } from "./text-parts.ts";
 
 import type { JevPointers } from "./jev-pointers.ts";
 import type { KnownThing } from "./known-things.ts";
@@ -26,8 +31,8 @@ const quoteList = (label: string, quotes: readonly string[]): string[] =>
 
 const thingLabel = (thing: KnownThing): string =>
   thing.source === "ledger"
-    ? `${thing.id} ${thing.name}`
-    : `${thing.kind} ${thing.id} ${thing.name}`;
+    ? `${thing.id} ${shownPart(thing.name)}`
+    : `${thing.kind} ${thing.id} ${shownPart(thing.name)}`;
 
 /**
  * The second line of a span's entry: its quantities and times as quoted, its
@@ -56,11 +61,31 @@ export interface HintCoverage {
   readonly of: number;
 }
 
+/** How many records of one kind of the Ledger's the hint read, when not all. */
+export interface LedgerCut {
+  readonly kind: "entities" | "claims" | "reflections";
+  readonly read: number;
+  readonly of: number;
+}
+
+/** Why no name was linked: too many names, or too many characters of them. */
+export type UnmatchedNames =
+  | { readonly names: number }
+  | { readonly chars: number };
+
+/** What was left of the classifier's questions, when not all were asked. */
+export interface UnaskedQuestions {
+  /** The entity questions there would have been, when past their limit. */
+  readonly entityQuestions?: number | undefined;
+  /** The open claims asked about, and how many there are, when not all. */
+  readonly openClaims?: { readonly asked: number; readonly of: number };
+}
+
 /**
  * The hint's body: the opening line, then, when it covers only the start of
  * the message, a line saying how much, and a line for each part a limit
- * left out (names, and with `pointers`, entities the classifier was not
- * asked about); then one entry per span, its number
+ * left out (Ledger records, names, and with `pointers`, entities and open
+ * claims the classifier was not asked about); then one entry per span, its number
  * and exact quote, on the next line what code found in it, and with
  * `pointers` a line of what the classifier points at there; after the spans,
  * what it points at in the whole message. A span with nothing found still
@@ -70,16 +95,17 @@ export const renderHint = ({
   spans,
   pointers,
   covered,
+  ledgerCuts = [],
   unmatchedNames,
-  unaskedEntities,
+  unasked,
 }: {
   readonly spans: readonly HintSpan[];
   readonly pointers?: JevPointers;
   readonly covered?: HintCoverage | undefined;
-  /** How many known things there are, when too many to match by name. */
-  readonly unmatchedNames?: number | undefined;
-  /** How many Ledger entities there are, when too many to ask the classifier about. */
-  readonly unaskedEntities?: number | undefined;
+  readonly ledgerCuts?: readonly LedgerCut[];
+  /** How many names, or characters of them, there are, when too many to match. */
+  readonly unmatchedNames?: UnmatchedNames | undefined;
+  readonly unasked?: UnaskedQuestions | undefined;
 }): string =>
   [
     pointers === undefined ? parseHintOpening : jevHintOpening,
@@ -88,15 +114,26 @@ export const renderHint = ({
       : [
           `This hint covers only the first ${covered.chars} of the message's ${covered.of} characters. Nothing after that is marked; read the rest in the message itself.`,
         ]),
+    ...ledgerCuts.map(
+      ({ kind, read, of }) =>
+        `This hint reads only the newest ${read} of the Ledger's ${of} ${kind}; older ones are neither linked nor compared with the net.`,
+    ),
     ...(unmatchedNames === undefined
       ? []
       : [
-          `This hint links no Ledger entity or net element by name: there are ${unmatchedNames}, more than the ${captureHintMaxNames} it matches against the message.`,
+          "names" in unmatchedNames
+            ? `This hint links no Ledger entity or net element by name: there are ${unmatchedNames.names}, more than the ${captureHintMaxNames} it matches against the message.`
+            : `This hint links no Ledger entity or net element by name: their names come to ${unmatchedNames.chars} characters, more than the ${captureHintMaxNameChars} it matches against the message.`,
         ]),
-    ...(pointers === undefined || unaskedEntities === undefined
+    ...(pointers === undefined || unasked?.entityQuestions === undefined
       ? []
       : [
-          `No pointer says which Ledger entity a span refers to: there are ${unaskedEntities}, more than the ${captureHintMaxJevEntities} the classifier is asked about.`,
+          `No pointer says which Ledger entity a span refers to: that would be ${unasked.entityQuestions} questions, entities times spans, more than the ${captureHintMaxJevEntityQuestions} the classifier is asked.`,
+        ]),
+    ...(pointers === undefined || unasked?.openClaims === undefined
+      ? []
+      : [
+          `Only the newest ${unasked.openClaims.asked} of ${unasked.openClaims.of} open claims were put to the classifier.`,
         ]),
     ...spans.flatMap((span) => {
       const detail = spanDetail(span);
