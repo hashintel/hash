@@ -5,7 +5,7 @@ import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
 import {
   AddDifferentialEquationAction,
-  AddEnumTypeAction,
+  AddEnumAction,
   AddParameterAction,
   AddTypeAction,
 } from "./add-entity-actions";
@@ -20,7 +20,7 @@ import type { ComponentType } from "react";
 /** The Add button of each group that has one, by the group's id. */
 const addActions: Partial<Record<EntityGroupId, ComponentType>> = {
   "group-types": AddTypeAction,
-  "group-enums": AddEnumTypeAction,
+  "group-enums": AddEnumAction,
   "group-equations": AddDifferentialEquationAction,
   "group-parameters": AddParameterAction,
 };
@@ -34,6 +34,7 @@ export const useEntityTreeItems = (): EntityGroup[] => {
       places,
       transitions,
       types,
+      enums,
       differentialEquations,
       parameters,
     },
@@ -44,7 +45,7 @@ export const useEntityTreeItems = (): EntityGroup[] => {
   // Adding an entity is a mutation, so a presentation that hides authoring
   // chrome hides a group's Add button with it.
   return entityGroups(
-    { places, transitions, types, differentialEquations, parameters },
+    { places, transitions, types, enums, differentialEquations, parameters },
     extensions,
   ).map((group) => ({
     ...group,

@@ -642,6 +642,7 @@ describe("a create whose ID the net already holds", () => {
         "addPlace",
         "addTransition",
         "addType",
+        "addEnum",
         "addDifferentialEquation",
         "addParameter",
         "addScenario",

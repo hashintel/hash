@@ -1,4 +1,5 @@
 import { getArcEndpointPlaceId } from "../document/arc-endpoints";
+import { enumValuesOf } from "../document/enums";
 import { migrateLegacyNameKeys } from "../file-format/legacy/migrate-legacy-name-keys";
 import {
   CLIPBOARD_FORMAT_VERSION,
@@ -46,7 +47,18 @@ export function serializeSelection(
   }
 
   const places = sdcpn.places.filter((place) => selectedPlaceIds.has(place.id));
-  const types = sdcpn.types.filter((type) => selectedTypeIds.has(type.id));
+  // An attribute that names an enum is copied with that enum's values beside
+  // the link, so the payload stands without the net it was copied from.
+  const types = sdcpn.types
+    .filter((type) => selectedTypeIds.has(type.id))
+    .map((type) => ({
+      ...type,
+      elements: type.elements.map((element) =>
+        element.enumId === undefined
+          ? element
+          : { ...element, values: enumValuesOf(element, sdcpn.enums) },
+      ),
+    }));
   const differentialEquations = sdcpn.differentialEquations.filter((equation) =>
     selectedEquationIds.has(equation.id),
   );

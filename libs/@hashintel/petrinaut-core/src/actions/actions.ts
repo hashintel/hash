@@ -23,7 +23,7 @@ import {
 } from "../document/arc-endpoints";
 import { generateArcId } from "../document/arc-id";
 import { followNameChanges, readCodeNames } from "../document/code-names";
-import { elementsOfEnumType, enumValuesOf } from "../document/enum-types";
+import { elementsOfEnum, enumValuesOf } from "../document/enums";
 import { generatePetrinautId, toPetrinautId } from "../document/petrinaut-id";
 import {
   getPlaceDynamicsEquationIds,
@@ -44,6 +44,7 @@ import { sharedEntityNames } from "../validation/check-entity-names";
 import { sharedEntityIds } from "../validation/shared-entity-ids";
 import {
   colorSchema,
+  enumDefinitionSchema,
   componentInstanceSchema,
   differentialEquationSchema,
   fusionSchema,
@@ -70,6 +71,7 @@ import type {
   ComponentInstance,
   ComponentReference,
   DefaultImplementation,
+  EnumDefinition,
   Fusion,
   FusionMember,
   ID,
@@ -109,6 +111,7 @@ type MutableNet = Pick<
   SDCPN,
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > & {
+  enums?: EnumDefinition[];
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
 };
@@ -211,6 +214,32 @@ const resolveTargetNet = (
   }
 
   return component;
+};
+
+const getEnums = (net: MutableNet): EnumDefinition[] => {
+  const enums = net.enums ?? [];
+  const targetNet = net;
+  targetNet.enums = enums;
+  return enums;
+};
+
+/**
+ * Removes the enum `enumId` from `net`. The attributes that named it keep a
+ * copy of its values as their own, so no token loses the value it holds.
+ */
+const removeEnumFromNet = (net: MutableNet, enumId: string): void => {
+  const index = net.enums?.findIndex(({ id }) => id === enumId) ?? -1;
+  const [definition] = index === -1 ? [] : getEnums(net).splice(index, 1);
+  if (!definition) {
+    return;
+  }
+  for (const { element } of elementsOfEnum(net.types, definition.id)) {
+    delete element.enumId;
+    element.values = definition.values.map((value) => ({
+      ...value,
+      id: generatePetrinautId(),
+    }));
+  }
 };
 
 const getComponentInstances = (net: MutableNet): ComponentInstance[] => {
@@ -1320,29 +1349,8 @@ export function createPetrinautActions(
         const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
         for (const type of net.types) {
           if (type.id === parsed.typeId) {
-            const previousValues = type.values;
             assignUpdate(type, parsed.update);
             colorSchema.parse(type);
-            // The values of an enum type changed: the stored cells of every
-            // attribute that names it follow.
-            if (parsed.update.values !== undefined) {
-              const renamedValues = renamedEnumValues(
-                previousValues ?? [],
-                parsed.update.values,
-              );
-              for (const owner of net.types) {
-                for (const [index, element] of owner.elements.entries()) {
-                  if (element.enumTypeId === type.id) {
-                    migrateScenarioRowsForTypeEdit(sdcpn, owner.id, {
-                      kind: "changeType",
-                      index,
-                      element,
-                      renamedValues,
-                    });
-                  }
-                }
-              }
-            }
             break;
           }
         }
@@ -1380,24 +1388,24 @@ export function createPetrinautActions(
             for (const [index, element] of type.elements.entries()) {
               if (element.id === parsed.elementId) {
                 const previousElementType = element.type;
-                const previousValues = enumValuesOf(element, net.types);
+                const previousValues = enumValuesOf(element, net.enums);
                 Object.assign(element, parsed.update);
                 // An enum says where its values come from in one way, and
                 // no other type says it at all.
                 if (element.type !== "enum") {
                   delete element.values;
-                  delete element.enumTypeId;
-                } else if (parsed.update.enumTypeId !== undefined) {
+                  delete element.enumId;
+                } else if (parsed.update.enumId !== undefined) {
                   delete element.values;
                 } else if (parsed.update.values !== undefined) {
-                  delete element.enumTypeId;
+                  delete element.enumId;
                 }
                 colorSchema.parse(type);
                 if (
                   (parsed.update.type !== undefined &&
                     parsed.update.type !== previousElementType) ||
                   parsed.update.values !== undefined ||
-                  parsed.update.enumTypeId !== undefined
+                  parsed.update.enumId !== undefined
                 ) {
                   migrateScenarioRowsForTypeEdit(sdcpn, parsed.typeId, {
                     kind: "changeType",
@@ -1405,7 +1413,7 @@ export function createPetrinautActions(
                     element,
                     renamedValues: renamedEnumValues(
                       previousValues,
-                      enumValuesOf(element, net.types),
+                      enumValuesOf(element, net.enums),
                     ),
                   });
                 }
@@ -1479,6 +1487,68 @@ export function createPetrinautActions(
         }
       });
     },
+    addEnum(input) {
+      const parsed = mutationActionInputSchemas.addEnum.parse(input);
+      const [targetComponentId, definition] = splitTargetComponentId(parsed);
+      const parsedDefinition = enumDefinitionSchema.parse(definition);
+      if (!canUseColors) {
+        return;
+      }
+      mutateNames((sdcpn) => {
+        getEnums(resolveTargetNet(sdcpn, targetComponentId)).push(
+          parsedDefinition,
+        );
+      });
+    },
+    updateEnum(input) {
+      const parsed = mutationActionInputSchemas.updateEnum.parse(input);
+      if (!canUseColors) {
+        return;
+      }
+      mutateUpdate(parsed.update, (sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        const definition = net.enums?.find(({ id }) => id === parsed.enumId);
+        if (!definition) {
+          return;
+        }
+        const previousValues = definition.values;
+        assignUpdate(definition, parsed.update);
+        enumDefinitionSchema.parse(definition);
+        if (parsed.update.values === undefined) {
+          return;
+        }
+        // The values changed: the stored cells of every attribute that
+        // names the enum follow.
+        const renamedValues = renamedEnumValues(
+          previousValues,
+          definition.values,
+        );
+        for (const owner of net.types) {
+          for (const [index, element] of owner.elements.entries()) {
+            if (element.enumId === definition.id) {
+              migrateScenarioRowsForTypeEdit(sdcpn, owner.id, {
+                kind: "changeType",
+                index,
+                element,
+                renamedValues,
+              });
+            }
+          }
+        }
+      });
+    },
+    removeEnum(input) {
+      const parsed = mutationActionInputSchemas.removeEnum.parse(input);
+      if (!canUseColors) {
+        return;
+      }
+      mutateWithExtensionGuards((sdcpn) => {
+        removeEnumFromNet(
+          resolveTargetNet(sdcpn, parsed.targetComponentId),
+          parsed.enumId,
+        );
+      });
+    },
     removeType(input) {
       const parsed = mutationActionInputSchemas.removeType.parse(input);
       if (!canUseColors) {
@@ -1489,20 +1559,6 @@ export function createPetrinautActions(
         for (const [index, type] of net.types.entries()) {
           if (type.id === parsed.typeId) {
             net.types.splice(index, 1);
-            // The attributes that named a removed enum type keep its values
-            // as their own, so no token loses the value it holds.
-            if (type.values !== undefined) {
-              for (const { element } of elementsOfEnumType(
-                net.types,
-                type.id,
-              )) {
-                delete element.enumTypeId;
-                element.values = type.values.map((value) => ({
-                  ...value,
-                  id: generatePetrinautId(),
-                }));
-              }
-            }
             break;
           }
         }
@@ -1976,6 +2032,7 @@ export function createPetrinautActions(
         const componentInstanceIds = new Set<string>();
         const fusionIds = new Set<string>();
         const typeIds = new Set<string>();
+        const enumIds = new Set<string>();
         const equationIds = new Set<string>();
         const parameterIds = new Set<string>();
 
@@ -1999,6 +2056,9 @@ export function createPetrinautActions(
               break;
             case "type":
               typeIds.add(id);
+              break;
+            case "enum":
+              enumIds.add(id);
               break;
             case "differentialEquation":
               equationIds.add(id);
@@ -2077,6 +2137,10 @@ export function createPetrinautActions(
               equation.colorId = null;
             }
           }
+        }
+
+        for (const enumId of enumIds) {
+          removeEnumFromNet(net, enumId);
         }
 
         if (equationIds.size > 0) {

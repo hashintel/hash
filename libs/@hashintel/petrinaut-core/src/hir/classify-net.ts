@@ -1,4 +1,4 @@
-import { inlineEnumTypes } from "../document/enum-types";
+import { inlineEnums } from "../document/enums";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   getTransitionLogicAvailability,
@@ -49,9 +49,7 @@ const chanceOf = (
   if (hasTimedTransition(sdcpn, extensions)) {
     return "stochastic";
   }
-  const sanitized = inlineEnumTypes(
-    sanitizeSDCPNForExtensions(sdcpn, extensions),
-  );
+  const sanitized = inlineEnums(sanitizeSDCPNForExtensions(sdcpn, extensions));
   const nets = [sanitized, ...(sanitized.components ?? [])];
   const types = nets.flatMap((net) => net.types);
 

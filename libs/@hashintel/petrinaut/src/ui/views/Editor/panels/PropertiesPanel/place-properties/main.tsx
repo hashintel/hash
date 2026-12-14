@@ -1,5 +1,8 @@
-import { inlineEnumTypesOf } from "@hashintel/petrinaut-core";
+import { use } from "react";
 
+import { inlineEnumsOf } from "@hashintel/petrinaut-core";
+
+import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { usePetrinautPresentation } from "../../../../../presentation/presentation-context";
 import { VerticalSubViewsContainer } from "../../../../../sub-view/vertical-sub-views-container";
@@ -26,9 +29,15 @@ export const PlaceProperties: React.FC<PlacePropertiesProps> = ({
   const presentation = usePetrinautPresentation();
   const extensions = useSDCPNState((document) => document.extensions);
 
+  const {
+    activeNet: { enums },
+  } = use(ActiveNetContext);
+
+  // The type as the token editors read it: each enum dimension with its values.
   const placeType =
     extensions.colors && place.colorId
-      ? (inlineEnumTypesOf(types).find((tp) => tp.id === place.colorId) ?? null)
+      ? (inlineEnumsOf(types, enums).find((tp) => tp.id === place.colorId) ??
+        null)
       : null;
   const baseSubViews: SubView[] = [
     {

@@ -74,7 +74,9 @@ type DocumentNet = Pick<
   SDCPN,
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > &
-  Partial<Pick<SDCPN, "componentInstances" | "metrics" | "scenarios">>;
+  Partial<
+    Pick<SDCPN, "componentInstances" | "enums" | "metrics" | "scenarios">
+  >;
 
 const entriesOf = (
   kind: EntityNameKind,
@@ -99,6 +101,7 @@ const namespacesOfNet = (
       ...entriesOf("parameter", net.parameters),
       ...entriesOf("transition", net.transitions),
       ...entriesOf("type", net.types),
+      ...entriesOf("enum", net.enums),
       ...entriesOf("differentialEquation", net.differentialEquations),
       ...entriesOf("metric", net.metrics),
       ...entriesOf("scenario", net.scenarios),

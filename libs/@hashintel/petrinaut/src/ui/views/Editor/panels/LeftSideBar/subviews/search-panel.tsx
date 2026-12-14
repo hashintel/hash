@@ -152,6 +152,7 @@ const categories: Record<EntityItem["type"], string> = {
   place: "Node",
   transition: "Node",
   type: "Type",
+  enum: "Enum",
   differentialEquation: "Equation",
   parameter: "Parameter",
 };

@@ -9,7 +9,7 @@ import {
   nextDimensionName,
 } from "./dimensions";
 
-import type { Color } from "@hashintel/petrinaut-core";
+import type { EnumDefinition } from "@hashintel/petrinaut-core";
 
 describe("dimensionNameOf", () => {
   it("joins the words of a text in lower case with underscores", () => {
@@ -79,34 +79,31 @@ describe("dimensionNameError", () => {
 });
 
 describe("the type choices of a dimension", () => {
-  const status: Color = {
+  const status: EnumDefinition = {
     id: "status",
     name: "Status",
-    iconSlug: "circle",
-    displayColor: "#000",
-    elements: [],
     values: [
       { id: "a", name: "idle" },
       { id: "b", name: "busy" },
     ],
   };
 
-  it("lists the element types, then the enum types of the net by name", () => {
+  it("lists the element types, then the enums of the net by name", () => {
     const choices = dimensionTypeChoices([status]);
 
     expect(choices.at(-2)).toEqual({ value: "enum", text: "Enum" });
     expect(choices.at(-1)).toEqual({ value: "enum:status", text: "Status" });
   });
 
-  it("shows the enum type a dimension names, and its type otherwise", () => {
-    expect(dimensionTypeChoiceOf({ type: "enum", enumTypeId: "status" })).toBe(
+  it("shows the enum a dimension names, and its type otherwise", () => {
+    expect(dimensionTypeChoiceOf({ type: "enum", enumId: "status" })).toBe(
       "enum:status",
     );
     expect(dimensionTypeChoiceOf({ type: "enum" })).toBe("enum");
     expect(dimensionTypeChoiceOf({ type: "real" })).toBe("real");
   });
 
-  it("starts an enum with one value and names an enum type by its id", () => {
+  it("starts an enum with one value and names an enum of the net by its id", () => {
     const real = { id: "e", name: "state", type: "real" as const };
 
     expect(dimensionTypeUpdate(real, "integer", [status])).toEqual({
@@ -114,7 +111,7 @@ describe("the type choices of a dimension", () => {
     });
     expect(dimensionTypeUpdate(real, "enum:status", [status])).toEqual({
       type: "enum",
-      enumTypeId: "status",
+      enumId: "status",
     });
     expect(
       dimensionTypeUpdate(real, "enum", [status]).values?.map(
@@ -123,12 +120,12 @@ describe("the type choices of a dimension", () => {
     ).toEqual(["value_1"]);
   });
 
-  it("detaches a dimension with a copy of the enum type's values", () => {
+  it("detaches a dimension with a copy of the enum's values", () => {
     const linked = {
       id: "e",
       name: "state",
       type: "enum" as const,
-      enumTypeId: "status",
+      enumId: "status",
     };
     const { values } = dimensionTypeUpdate(linked, "enum", [status]);
 

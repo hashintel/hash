@@ -274,8 +274,8 @@ const quoteNames = (names: readonly string[]): string =>
  * string, everywhere but in a frame buffer, where it is its ordinal: its
  * index in `names`. The default is the first value.
  *
- * An enum without values is one whose enum type was not resolved (see
- * `inlineEnumTypes`) or not given any yet: it has no valid value, and
+ * An enum without values is one whose `enumId` was not resolved (see
+ * `inlineEnums`) or not given any yet: it has no valid value, and
  * coercing to it throws.
  */
 export const enumTypePolicy = (names: readonly string[]): TypePolicy => {

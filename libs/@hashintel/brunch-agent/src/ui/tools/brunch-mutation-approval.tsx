@@ -286,6 +286,7 @@ type NetItems = Pick<
   | "places"
   | "transitions"
   | "types"
+  | "enums"
   | "differentialEquations"
   | "parameters"
   | "componentInstances"
@@ -299,6 +300,7 @@ const namedNetItemsOf = (
   ...net.places,
   ...net.transitions,
   ...net.types,
+  ...(net.enums ?? []),
   ...net.types.flatMap(({ elements }) => elements),
   ...net.differentialEquations,
   ...net.parameters,
@@ -403,6 +405,10 @@ const canonicalRemovalDescriptions = (
     case "removeType":
       return [
         `Remove type — ${nameOf(mutationActionInputSchemas.removeType.parse(input).typeId)}`,
+      ];
+    case "removeEnum":
+      return [
+        `Remove enum — ${nameOf(mutationActionInputSchemas.removeEnum.parse(input).enumId)}`,
       ];
     case "removeTypeElement": {
       const { elementId, typeId } =

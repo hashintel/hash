@@ -4,7 +4,7 @@ import {
 } from "../../composition/flatten-component-instances";
 import { sourceItemId } from "../../composition/scoped-id";
 import { getArcEndpointPlaceId } from "../../document/arc-endpoints";
-import { inlineEnumTypes } from "../../document/enum-types";
+import { inlineEnums } from "../../document/enums";
 import {
   deriveDefaultParameterValues,
   mergeParameterValues,
@@ -610,7 +610,7 @@ export function buildSimulation(input: SimulationInput): SimulationInstance {
     maxTime,
   } = input;
   const extensions = input.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
-  const sanitizedSdcpn = inlineEnumTypes(
+  const sanitizedSdcpn = inlineEnums(
     sanitizeSDCPNForExtensions(input.sdcpn, extensions),
   );
 

@@ -10,6 +10,7 @@ import {
 import type {
   ArcEndpoint,
   Color,
+  EnumDefinition,
   Component,
   ComponentInstance,
   DefaultImplementation,
@@ -53,6 +54,7 @@ export type SDCPNInput = {
   transitions: SDCPNTransitionInput[];
   /** @default [] */
   types?: Color[];
+  enums?: EnumDefinition[];
   /** @default [] */
   parameters?: Parameter[];
   /** @default [] */
@@ -151,7 +153,7 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * equivalent value.
  *
  * Optional output fields (`dynamics`, `capacity`, `isPort`, `portDirection`, `visualizerCode`,
- * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `components`,
+ * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `enums`, `components`,
  * `componentInstances`, `fusions`, `implementations`, `imports`) are only set when present on the input, so the result
  * matches the shape the editor itself produces (relevant for structural
  * dirty-tracking via `isSDCPNEqual`). Entity ids and the references to them
@@ -255,6 +257,9 @@ export function migrateSDCPN(rawInput: SDCPNInput): {
   }
   if (input.metrics !== undefined) {
     result.metrics = input.metrics;
+  }
+  if (input.enums !== undefined) {
+    result.enums = input.enums;
   }
   if (input.imports !== undefined) {
     result.imports = input.imports;

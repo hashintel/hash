@@ -6,6 +6,7 @@ import {
   arcIdSchema,
   colorElementSchema,
   colorSchema,
+  enumDefinitionSchema,
   componentInstanceSchema,
   componentReferenceSchema,
   differentialEquationSchema,
@@ -31,6 +32,7 @@ export {
   arcDirectionSchema,
   colorElementSchema,
   colorSchema,
+  enumDefinitionSchema,
   componentInstanceSchema,
   differentialEquationSchema,
   fusionSchema,
@@ -78,6 +80,14 @@ export const colorUpdateSchema = colorSchema
   .meta({
     description:
       "Fields to assign to an existing colour/type. Omitted fields are left unchanged.",
+  });
+
+export const enumDefinitionUpdateSchema = enumDefinitionSchema
+  .omit({ id: true })
+  .partial()
+  .meta({
+    description:
+      "Fields to assign to an existing enum. Omitted fields are left unchanged.",
   });
 
 export const colorElementUpdateSchema = colorElementSchema
@@ -245,6 +255,7 @@ export const itemTypeAndIdSchema = z
     z.strictObject({ type: z.literal("componentInstance"), id: idSchema }),
     z.strictObject({ type: z.literal("fusion"), id: idSchema }),
     z.strictObject({ type: z.literal("type"), id: idSchema }),
+    z.strictObject({ type: z.literal("enum"), id: idSchema }),
     z.strictObject({ type: z.literal("differentialEquation"), id: idSchema }),
     z.strictObject({ type: z.literal("parameter"), id: idSchema }),
   ])
@@ -407,6 +418,31 @@ export const mutationActionInputSchemas = {
     .meta({
       description:
         "Remove a colour/type and clear references from places and dynamics.",
+    }),
+  addEnum: enumDefinitionSchema
+    .extend({ targetComponentId: targetComponentIdSchema })
+    .meta({
+      description:
+        "Add an enum: a list of values that `enum` attributes of the net's token types share by naming it through `enumId`.",
+    }),
+  updateEnum: z
+    .strictObject({
+      enumId: idSchema,
+      update: enumDefinitionUpdateSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({
+      description:
+        "Update fields on an existing enum. A new `values` list keeps the ID of each value that stays: a value that keeps its ID under another name is renamed in stored token values, and one that is gone becomes the first value there.",
+    }),
+  removeEnum: z
+    .strictObject({
+      enumId: idSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({
+      description:
+        "Remove an enum. Each attribute that named it keeps a copy of its values as its own.",
     }),
   addTypeElement: z
     .strictObject({
@@ -641,6 +677,7 @@ export const mutationActionInputSchemas = {
 export type PlaceInput = z.infer<typeof placeSchema>;
 export type TransitionInput = z.infer<typeof transitionSchema>;
 export type ColorInput = z.infer<typeof colorSchema>;
+export type EnumDefinitionInput = z.infer<typeof enumDefinitionSchema>;
 export type DifferentialEquationInput = z.infer<
   typeof differentialEquationSchema
 >;

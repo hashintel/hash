@@ -1,5 +1,4 @@
 import { Form, Tooltip } from "@hashintel/ds-components";
-import { isEnumType } from "@hashintel/petrinaut-core";
 
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
@@ -15,7 +14,6 @@ import { TitleField } from "../../title-field";
 import { useTypePropertiesContext } from "../context";
 import { DimensionsTable } from "./dimensions-table";
 import { EnumValuesFields } from "./enum-values-fields";
-import { EnumValuesTable } from "./enum-values-table";
 
 export const TypeMainContent: React.FC = () => {
   const { type } = useTypePropertiesContext();
@@ -83,31 +81,17 @@ export const TypeMainContent: React.FC = () => {
       </Form.Section>
 
       <Form.Section className={fieldsSectionStyle}>
-        {isEnumType(type) ? (
-          <Form.Field
-            as="legend"
-            label="Values"
-            size="md"
-            disabled={isDisabled}
-            labelTooltip={`An enum type is an ordered list of values. An attribute of this type holds one of them, written in code as a string such as "${type.values?.[0]?.name ?? "value_1"}". The first value is the default. Renaming a value updates the tokens that hold it.`}
-          >
-            <EnumValuesTable
-              readOnly={!presentation.showMutationActions || isDisabled}
-            />
-          </Form.Field>
-        ) : (
-          <Form.Field
-            as="legend"
-            label="Dimensions"
-            size="md"
-            disabled={isDisabled}
-            labelTooltip="A type is an ordered tuple of token attributes. Real attributes can be updated by dynamics; the other kinds are discrete. An enum attribute holds one of a fixed list of values. Drag a row's gutter, or press Alt with an arrow key, to reorder."
-          >
-            <DimensionsTable
-              readOnly={!presentation.showMutationActions || isDisabled}
-            />
-          </Form.Field>
-        )}
+        <Form.Field
+          as="legend"
+          label="Dimensions"
+          size="md"
+          disabled={isDisabled}
+          labelTooltip="A type is an ordered tuple of token attributes. Real attributes can be updated by dynamics; the other kinds are discrete. An enum attribute holds one of a fixed list of values. Drag a row's gutter, or press Alt with an arrow key, to reorder."
+        >
+          <DimensionsTable
+            readOnly={!presentation.showMutationActions || isDisabled}
+          />
+        </Form.Field>
         <EnumValuesFields
           readOnly={!presentation.showMutationActions || isDisabled}
         />

@@ -29,7 +29,7 @@ import { resolveComponent } from "../composition/interfaces";
  * order, which matches the engine's `CompiledTransition.inputPlaces`.
  */
 import { getArcEndpoint } from "../document/arc-endpoints";
-import { inlineEnumTypesOf } from "../document/enum-types";
+import { inlineEnumsOf } from "../document/enums";
 import {
   createArcPlaceResolver,
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -74,7 +74,7 @@ export type HirTokenElementInfo = {
 
 /**
  * What code sees of a colour's attributes. An enum attribute that names an
- * enum type has no values here: `inlineEnumTypes` runs before a context is
+ * enum has no values here: `inlineEnums` runs before a context is
  * built.
  */
 const toElementInfos = (
@@ -389,13 +389,13 @@ function collectColors(
   sdcpn: SDCPN,
   extensions: PetrinautExtensionSettings,
 ): Map<string, Color> {
-  // A context is also built from a document the editor holds, where enum
-  // types have not been inlined yet.
+  // A context is also built from a document the editor holds, where an
+  // attribute still names its enum.
   const allColors = extensions.colors
     ? [
-        ...inlineEnumTypesOf(sdcpn.types),
+        ...inlineEnumsOf(sdcpn.types, sdcpn.enums),
         ...(sdcpn.components ?? []).flatMap((component) =>
-          inlineEnumTypesOf(component.types),
+          inlineEnumsOf(component.types, component.enums),
         ),
       ]
     : [];
@@ -548,7 +548,9 @@ export function buildScenarioExpressionContext(
 /**
  * Builds the context for a scenario's code-mode initial state. Places are
  * keyed by display name; a later place with the same name wins, matching the
- * runtime's name lookup.
+ * runtime's name lookup. `types` are those of the net with its enums
+ * inlined (`inlineEnumsOf`): an attribute that still names an enum has no
+ * values here.
  */
 export function buildScenarioCodeContext(
   netParameters: readonly Parameter[],
@@ -556,9 +558,7 @@ export function buildScenarioCodeContext(
   places: readonly Place[],
   types: readonly Color[],
 ): HirScenarioCodeContext {
-  const colorById = new Map(
-    inlineEnumTypesOf([...types]).map((color) => [color.id, color]),
-  );
+  const colorById = new Map(types.map((color) => [color.id, color]));
   const placesByName = new Map<string, HirScenarioPlaceInfo>();
   for (const place of places) {
     const color = place.colorId ? colorById.get(place.colorId) : undefined;

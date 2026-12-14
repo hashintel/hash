@@ -71,7 +71,7 @@ describe("entityGroups", () => {
   });
 
   it("gives a token type its colour and an entity with a title that title", () => {
-    const [, types, equations, parameters] = entityGroups(
+    const [, types, , equations, parameters] = entityGroups(
       net,
       DEFAULT_PETRINAUT_EXTENSIONS,
     );
@@ -87,51 +87,50 @@ describe("entityGroups", () => {
     ]);
   });
 
-  it("lists enum types under a group of their own once the net has one", () => {
+  it("lists the enums of the net under a group of their own", () => {
     const status = {
       id: "s1",
       name: "Status",
-      iconSlug: "circle",
-      displayColor: "#0f0",
-      elements: [],
+      title: "Machine status",
       values: [{ id: "v1", name: "idle" }],
     };
     const groups = entityGroups(
-      { ...net, types: [...net.types, status] },
+      { ...net, enums: [status] },
       DEFAULT_PETRINAUT_EXTENSIONS,
     );
 
-    expect(groups.map((group) => group.name)).toEqual([
-      "Nodes",
-      "Token Types",
-      "Enum Types",
-      "Differential Equations",
-      "Parameters",
-    ]);
     expect(groups[1]!.children.map((item) => item.id)).toEqual(["c1"]);
-    expect(groups[2]!.children).toEqual([
-      { id: "s1", type: "type", name: "Status", iconColor: "#0f0" },
-    ]);
+    expect(groups[2]).toMatchObject({
+      id: "group-enums",
+      name: "Enums",
+      children: [
+        { id: "s1", type: "enum", name: "Status", title: "Machine status" },
+      ],
+    });
   });
 
   it("leaves out the groups of an extension that is off", () => {
     expect(groupNames({})).toEqual([
       "Nodes",
       "Token Types",
+      "Enums",
       "Differential Equations",
       "Parameters",
     ]);
     expect(groupNames({ dynamics: false })).toEqual([
       "Nodes",
       "Token Types",
+      "Enums",
       "Parameters",
     ]);
     expect(groupNames({ parameters: false })).toEqual([
       "Nodes",
       "Token Types",
+      "Enums",
       "Differential Equations",
     ]);
-    // Equations are written over token types, so they go with the colours.
+    // Equations and enums are written over token types, so they go with the
+    // colours.
     expect(groupNames({ colors: false })).toEqual(["Nodes", "Parameters"]);
   });
 });
@@ -144,19 +143,26 @@ describe("entitiesMountedFirst", () => {
     );
 
   it("gives every entity of a list that fits", () => {
-    expect(ids(7)).toEqual([["p1", "p2", "t1", "t2"], ["c1"], ["e1"], ["r1"]]);
+    expect(ids(7)).toEqual([
+      ["p1", "p2", "t1", "t2"],
+      ["c1"],
+      [],
+      ["e1"],
+      ["r1"],
+    ]);
   });
 
   it("cuts the group that reaches the limit and gives the groups after it none", () => {
-    expect(ids(3)).toEqual([["p1", "p2", "t1"], [], [], []]);
-    expect(ids(4)).toEqual([["p1", "p2", "t1", "t2"], [], [], []]);
-    expect(ids(5)).toEqual([["p1", "p2", "t1", "t2"], ["c1"], [], []]);
+    expect(ids(3)).toEqual([["p1", "p2", "t1"], [], [], [], []]);
+    expect(ids(4)).toEqual([["p1", "p2", "t1", "t2"], [], [], [], []]);
+    expect(ids(5)).toEqual([["p1", "p2", "t1", "t2"], ["c1"], [], [], []]);
   });
 
   it("counts no entity of a collapsed group, and gives it none", () => {
-    expect(ids(2, ["group-nodes"])).toEqual([[], ["c1"], ["e1"], []]);
+    expect(ids(2, ["group-nodes"])).toEqual([[], ["c1"], [], ["e1"], []]);
     expect(ids(5, ["group-types"])).toEqual([
       ["p1", "p2", "t1", "t2"],
+      [],
       [],
       ["e1"],
       [],

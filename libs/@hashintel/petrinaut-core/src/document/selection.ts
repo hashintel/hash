@@ -23,6 +23,7 @@ export const selectionItemTypes = [
   "componentInstance",
   "fusion",
   "type",
+  "enum",
   "differentialEquation",
   "parameter",
 ] as const;
@@ -36,6 +37,7 @@ export type SelectionItem =
   | { type: "componentInstance"; id: string }
   | { type: "fusion"; id: string }
   | { type: "type"; id: string }
+  | { type: "enum"; id: string }
   | { type: "differentialEquation"; id: string }
   | { type: "parameter"; id: string };
 

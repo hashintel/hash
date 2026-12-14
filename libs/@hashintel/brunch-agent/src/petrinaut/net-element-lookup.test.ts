@@ -163,6 +163,13 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
         elements: [{ id: toPetrinautId("age"), name: "age", type: "real" }],
       },
     ],
+    enums: [
+      {
+        id: toPetrinautId("status"),
+        name: "Status",
+        values: [{ id: toPetrinautId("idle"), name: "Idle" }],
+      },
+    ],
     differentialEquations: [
       {
         id: toPetrinautId("decay"),
@@ -211,6 +218,7 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
     componentInstance: ["desk-1"],
     fusion: ["merge"],
     type: ["case"],
+    enum: ["status"],
     differentialEquation: ["decay"],
     parameter: ["rate"],
     typeElement: ["age"],

@@ -10,6 +10,8 @@ import { cloneAdHocScenarioState } from "../scenario/ad-hoc/ad-hoc-actions";
 import type { ResolvedLibraries } from "../composition/libraries";
 import type {
   Color,
+  EnumDefinition,
+  EnumValue,
   ComponentInstance,
   InputArc,
   OutputArc,
@@ -352,7 +354,7 @@ export const isSelectionTypeAvailableForExtensions = (
   type: string,
   extensions: PetrinautExtensionSettings,
 ): boolean => {
-  if (type === "type") {
+  if (type === "type" || type === "enum") {
     return extensions.colors;
   }
   if (type === "differentialEquation") {
@@ -426,6 +428,7 @@ type SanitizableNet = Pick<
   SDCPN,
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > & {
+  enums?: SDCPN["enums"];
   componentInstances?: SDCPN["componentInstances"];
   fusions?: SDCPN["fusions"];
 };
@@ -437,6 +440,7 @@ const stripDisabledExtensionDataFromNet = (
 ): void => {
   if (!extensions.colors) {
     net.types.splice(0);
+    net.enums?.splice(0);
   }
 
   if (!canUseDynamics(extensions)) {
@@ -519,7 +523,7 @@ export const stripDisabledExtensionData = (
   }
 };
 
-const cloneEnumValues = <Holder extends Pick<Color, "values">>(
+const cloneEnumValues = <Holder extends { values?: EnumValue[] }>(
   holder: Holder,
 ): Partial<Holder> =>
   holder.values === undefined
@@ -534,8 +538,13 @@ const cloneType = (type: Color): Color => ({
     ...element,
     ...cloneEnumValues(element),
   })),
-  ...cloneEnumValues(type),
 });
+
+const cloneEnums = (enums: EnumDefinition[]): EnumDefinition[] =>
+  enums.map((definition) => ({
+    ...definition,
+    values: definition.values.map((value) => ({ ...value })),
+  }));
 
 const cloneComponentInstances = (
   componentInstances: SDCPN["componentInstances"],
@@ -586,6 +595,10 @@ const cloneComponent = (
 
   // Only set optional keys that are present on the source — see
   // `sanitizeSDCPNForExtensions` below for why absent must stay absent.
+  if (component.enums !== undefined) {
+    next.enums = cloneEnums(component.enums);
+  }
+
   if (component.title !== undefined) {
     next.title = component.title;
   }
@@ -694,6 +707,10 @@ export const sanitizeSDCPNForExtensions = (
 
   if (sdcpn.metrics) {
     next.metrics = sdcpn.metrics.map((metric) => ({ ...metric }));
+  }
+
+  if (sdcpn.enums) {
+    next.enums = cloneEnums(sdcpn.enums);
   }
 
   if (sdcpn.imports) {

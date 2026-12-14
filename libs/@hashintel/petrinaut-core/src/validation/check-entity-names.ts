@@ -25,6 +25,7 @@ export type NetEntityNameKind =
   | "transition"
   | "componentInstance"
   | "type"
+  | "enum"
   | "differentialEquation"
   | "parameter";
 
@@ -82,6 +83,7 @@ export type NamedNet = {
   places: readonly Named[];
   transitions: readonly Named[];
   types: readonly Named[];
+  enums?: readonly Named[];
   differentialEquations: readonly Named[];
   parameters: readonly Named[];
   componentInstances?: readonly Named[];
@@ -103,6 +105,7 @@ const netEntries = (net: NamedNet): Entry[] => [
   ...entriesOf("transition", net.transitions),
   ...entriesOf("componentInstance", net.componentInstances),
   ...entriesOf("type", net.types),
+  ...entriesOf("enum", net.enums),
   ...entriesOf("differentialEquation", net.differentialEquations),
   ...entriesOf("parameter", net.parameters),
   ...entriesOf("metric", net.metrics),
@@ -121,7 +124,9 @@ type DocumentNet = Pick<
   SDCPN,
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > &
-  Partial<Pick<SDCPN, "componentInstances" | "metrics" | "scenarios">>;
+  Partial<
+    Pick<SDCPN, "componentInstances" | "enums" | "metrics" | "scenarios">
+  >;
 
 const netOf = (
   sdcpn: SDCPN,

@@ -27,7 +27,7 @@ one of these.
 | `getRunningEquationIds`, `withoutDifferentialEquations` | `place-dynamics.ts`          | The differential equations a place runs, and a place without some of them         |
 | `isSupportedArity`                                      | `equation-arity.ts`          | Whether one differential equation may couple that many tokens                     |
 | `resolveNetParameterValues`                             | `parameter-values.ts`        | The value of each parameter for a run, from its default and the inputs of the run |
-| `enumValuesOf`, `inlineEnumTypes`, `tokenTypesOf`       | `enum-types.ts`              | The values of an enum attribute, and a net whose attributes each carry their own  |
+| `enumValuesOf`, `inlineEnums`, `inlineEnumsOf`          | `enums.ts`                   | The values of an enum attribute, and a net whose attributes each carry their own  |
 | `canonicalizeSelection`                                 | `selection.ts`               | The one order of a selection, without duplicates                                  |
 | `GRID_SIZE`                                             | `grid-size.ts`               | The grid unit the node positions of the bundled examples are multiples of         |
 | `isSDCPNEqual`                                          | `deep-equal.ts`              | Whether two documents are equal                                                   |

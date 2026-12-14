@@ -44,11 +44,10 @@ is removed.
 `title.ts` holds the optional free text a reader sees in place of the name,
 and `entityLabel`, which gives the title or, without one, the name.
 
-`check-enum-types.ts` reads the enums of a document: an attribute of type
-`enum` lists its own values or names an enum type of its net, and never both;
-an enum has at least one value and no value twice; an enum type has no
-attributes and colours no place. The schemas accept each field alone, so the
-rules that join two fields are here.
+`check-enums.ts` reads the enums of a document: an attribute of type `enum`
+lists its own values or names an enum of its net, and never both; an enum has
+at least one value and no value twice. The schemas accept each field alone,
+so the rules that join two fields are here.
 
 `record-keys.ts` guards records keyed by user-authored strings: the
 `DANGEROUS_RECORD_KEYS` list (`Object.prototype` member names), prototype-free

@@ -12,8 +12,12 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
   id,
   type,
 }) => {
-  const { removeType, removeDifferentialEquation, removeParameter } =
-    usePetrinautMutations();
+  const {
+    removeType,
+    removeEnum,
+    removeDifferentialEquation,
+    removeParameter,
+  } = usePetrinautMutations();
   const globalMode = useEditorState((editor) => editor.globalMode);
   const isReadOnly = useIsReadOnly();
   const { enabled, entries, open } = useCodeNavigation();
@@ -34,6 +38,7 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
     : [];
   const deleteActions: Partial<Record<EntityItem["type"], () => void>> = {
     type: () => removeType({ typeId: id }),
+    enum: () => removeEnum({ enumId: id }),
     differentialEquation: () => removeDifferentialEquation({ equationId: id }),
     parameter: () => removeParameter({ parameterId: id }),
   };

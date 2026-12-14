@@ -151,7 +151,7 @@ describe("enum policies", () => {
     expect(typePolicyOf({ type: "enum", values: status.values })).toBe(policy);
   });
 
-  it("has no valid value before its enum type is resolved", () => {
+  it("has no valid value before its enum is resolved", () => {
     const unresolved = { id: "e", name: "e", type: "enum" as const };
     expect(() =>
       coerceTokenAttributeValue(unresolved, "first", "status"),

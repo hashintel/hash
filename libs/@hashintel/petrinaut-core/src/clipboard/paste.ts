@@ -14,7 +14,7 @@ import {
   type EntityNameKind,
 } from "../validation/entity-name";
 
-import type { Color, Component, SDCPN } from "../types/sdcpn";
+import type { Component, SDCPN } from "../types/sdcpn";
 import type { ClipboardPayload } from "./types";
 
 /** Offset pasted nodes so they don't overlap originals */
@@ -145,31 +145,30 @@ export function pastePayloadIntoSDCPN(
   for (const type of data.types) {
     const newId = idMap.get(type.id)!;
 
-    // An attribute keeps the enum type it names when that type is pasted
-    // with it, under its new id, and otherwise the one of the net it lands in.
-    const withNewValueIds = <Holder extends Pick<Color, "values">>(
-      holder: Holder,
-    ): Partial<Holder> =>
-      holder.values === undefined
-        ? {}
-        : ({
-            values: holder.values.map((value) => ({
-              ...value,
-              id: generatePetrinautId(),
-            })),
-          } as Partial<Holder>);
+    // A copied attribute that named an enum carries the link and the values
+    // (see `serializeSelection`). It keeps the link where the net it lands in
+    // has that enum, and otherwise lists the values itself.
+    const enumIds = new Set((sdcpn.enums ?? []).map(({ id }) => id));
     sdcpn.types.push({
       ...type,
       id: newId,
-      elements: type.elements.map((el) => ({
-        ...el,
-        id: generatePetrinautId(),
-        ...(el.enumTypeId === undefined
-          ? {}
-          : { enumTypeId: idMap.get(el.enumTypeId) ?? el.enumTypeId }),
-        ...withNewValueIds(el),
-      })),
-      ...withNewValueIds(type),
+      elements: type.elements.map((element) => {
+        const { values, enumId, ...rest } = element;
+        const linked = enumId !== undefined && enumIds.has(enumId);
+        return {
+          ...rest,
+          id: generatePetrinautId(),
+          ...(linked ? { enumId } : {}),
+          ...(!linked && values !== undefined
+            ? {
+                values: values.map((value) => ({
+                  ...value,
+                  id: generatePetrinautId(),
+                })),
+              }
+            : {}),
+        };
+      }),
     });
     newItemIds.push({ type: "type", id: newId });
   }

@@ -1,7 +1,7 @@
 /**
  * The Dimensions table of a type: one row per token attribute — a gutter,
  * the name, the value type — in the editor's spreadsheet grammar. The type
- * select names an element type or an enum type of the net; the values an
+ * select names an element type or an enum of the net; the values an
  * enum lists itself are edited below the table, in `EnumValuesFields`. Rows
  * reorder by dragging the gutter or with Alt and an arrow key; a quiet
  * trailing line adds a dimension and opens its name for editing; the
@@ -12,11 +12,7 @@ import { use, useRef, useState } from "react";
 
 import { Select } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import {
-  enumTypesOf,
-  generatePetrinautId,
-  type Color,
-} from "@hashintel/petrinaut-core";
+import { generatePetrinautId, type Color } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
@@ -88,7 +84,7 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
 }) => {
   const { type } = useTypePropertiesContext();
   const {
-    addType,
+    addEnum,
     addTypeElement,
     updateTypeElement,
     removeTypeElement,
@@ -97,8 +93,8 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
   const { activeNet } = use(ActiveNetContext);
   const names = useEntityNames();
   const { elements } = type;
-  const enumTypes = enumTypesOf(activeNet.types);
-  const typeChoices = dimensionTypeChoices(enumTypes);
+  const enums = activeNet.enums ?? [];
+  const typeChoices = dimensionTypeChoices(enums);
   const grid = useFocusGrid();
   const { register, attach } = grid;
   const rowSelection = useRowSelection();
@@ -214,17 +210,14 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
   };
 
   /**
-   * Makes the values of an enum dimension an enum type of the net, named
-   * after the dimension, and has the dimension take its values from it.
+   * Makes the values of an enum dimension an enum of the net, named after
+   * the dimension, and has the dimension take its values from it.
    */
   const shareValues = (element: Dimension) => {
     const id = generatePetrinautId();
-    addType({
+    addEnum({
       id,
-      name: names.unique({ kind: "type" }, element.name),
-      iconSlug: "circle",
-      displayColor: type.displayColor,
-      elements: [],
+      name: names.unique({ kind: "enum" }, element.name),
       values: (element.values ?? []).map((value) => ({
         ...value,
         id: generatePetrinautId(),
@@ -233,7 +226,7 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
     updateTypeElement({
       typeId: type.id,
       elementId: element.id,
-      update: { enumTypeId: id },
+      update: { enumId: id },
     });
   };
 
@@ -263,7 +256,7 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
             rowSelection.selectedRow === index && selectedRowCellStyle;
           const error = nameErrorOf(element);
           const ownsValues =
-            element.type === "enum" && element.enumTypeId === undefined;
+            element.type === "enum" && element.enumId === undefined;
           return (
             <ReorderableRow key={element.id} id={element.id}>
               <td className={cx(gutterCellStyle, gutterColumnStyle, selected)}>
@@ -273,7 +266,7 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
                   menuLabel={`Dimension ${index + 1} menu`}
                   items={[
                     ...(ownsValues
-                      ? [{ id: "share", label: "Share values as an enum type" }]
+                      ? [{ id: "share", label: "Share values as an enum" }]
                       : []),
                     {
                       id: "delete",
@@ -362,7 +355,7 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
                     updateTypeElement({
                       typeId: type.id,
                       elementId: element.id,
-                      update: dimensionTypeUpdate(element, choice, enumTypes),
+                      update: dimensionTypeUpdate(element, choice, enums),
                     })
                   }
                   items={typeChoices}

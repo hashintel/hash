@@ -46,6 +46,8 @@ const elementIds = (net: NetStructure, kind: NetElementKind): string[] => {
       return nets.flatMap(({ transitions }) => transitions.flatMap(arcIdsOf));
     case "type":
       return nets.flatMap(({ types }) => types.map(({ id }) => id));
+    case "enum":
+      return nets.flatMap(({ enums }) => (enums ?? []).map(({ id }) => id));
     case "typeElement":
       return nets.flatMap(({ types }) =>
         types.flatMap(({ elements }) => elements.map(({ id }) => id)),

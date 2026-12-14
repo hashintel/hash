@@ -8,7 +8,7 @@ import { lazy, Suspense, use, useEffect, useState } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { getDocumentUri, inlineEnumTypesOf } from "@hashintel/petrinaut-core";
+import { getDocumentUri, inlineEnumsOf } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { useStoreSelector } from "../../../../../../react/shared/use-store";
@@ -135,7 +135,7 @@ export const PlaceStateTooltip = ({ nodeId }: { nodeId: string }) => {
   ]);
 
   const place = activeNet.places.find((candidate) => candidate.id === nodeId);
-  const placeType = inlineEnumTypesOf(activeNet.types).find(
+  const placeType = inlineEnumsOf(activeNet.types, activeNet.enums).find(
     (type) => type.id === place?.colorId,
   );
   if (

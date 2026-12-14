@@ -72,6 +72,10 @@ export const petrinautToolEffects = {
   updateTypeElement: mutation("typeElement", "type"),
   removeTypeElement: removal("typeElement", "type"),
   moveTypeElement: mutation("typeElement", "type"),
+  addEnum: mutation("enum"),
+  // The values of an enum are those of every type element that names it.
+  updateEnum: mutation("enum", "typeElement"),
+  removeEnum: removal("enum"),
   addDifferentialEquation: mutation("differentialEquation"),
   updateDifferentialEquation: mutation("differentialEquation"),
   removeDifferentialEquation: removal("differentialEquation"),

@@ -50,9 +50,9 @@ export type EnumValue = {
  *
  * An `enum` attribute takes one of a fixed list of values. It says which in
  * one of two ways, never both: `values` lists them on the attribute itself,
- * and `enumTypeId` names an enum type of the same net (a `Color` with
- * `values`), which several attributes can share. `inlineEnumTypes` replaces
- * the second form with the first, so code that computes reads `values` alone.
+ * and `enumId` names an enum of the same net (an entry of `enums`), which
+ * several attributes can share. `inlineEnums` replaces the second form with
+ * the first, so code that computes reads `values` alone.
  */
 export type ColorElement = {
   id: ID;
@@ -61,8 +61,22 @@ export type ColorElement = {
   type: ColorElementType;
   /** For an `enum` attribute that lists its own values: those values, in order. */
   values?: EnumValue[];
-  /** For an `enum` attribute that takes the values of an enum type: that type's id. */
-  enumTypeId?: ID;
+  /** For an `enum` attribute that takes the values of an enum of its net: that enum's id. */
+  enumId?: ID;
+};
+
+/**
+ * A list of values that the `enum` attributes of a net can share: an entry
+ * of `enums`. An attribute names it through `enumId`. Its first value is the
+ * default of every such attribute.
+ */
+export type EnumDefinition = {
+  id: ID;
+  /** What a file names the enum by, in PascalCase and unique among the enums of its net. */
+  name: string;
+  title?: string;
+  description?: string;
+  values: EnumValue[];
 };
 
 /**
@@ -217,12 +231,6 @@ export type Color = {
   iconSlug: string; // e.g., "circle", "square"
   displayColor: string; // e.g., "#FF0000"
   elements: ColorElement[];
-  /**
-   * Present on an enum type: the values an attribute of this type can take,
-   * in order. An enum type has no `elements` and colours no place; attributes
-   * name it through `enumTypeId`.
-   */
-  values?: EnumValue[];
 };
 
 export type Parameter = {
@@ -529,6 +537,8 @@ export type Component = {
   places: Place[];
   transitions: Transition[];
   types: Color[];
+  /** The enums the attributes of this component's types can share. */
+  enums?: EnumDefinition[];
   differentialEquations: DifferentialEquation[];
   parameters: Parameter[];
   componentInstances?: ComponentInstance[];
@@ -543,6 +553,8 @@ export type SDCPN = {
   places: Place[];
   transitions: Transition[];
   types: Color[];
+  /** The enums the attributes of the root net's types can share. */
+  enums?: EnumDefinition[];
   differentialEquations: DifferentialEquation[];
   parameters: Parameter[];
   scenarios?: Scenario[];

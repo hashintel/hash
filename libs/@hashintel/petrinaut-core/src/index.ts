@@ -196,14 +196,12 @@ export {
   type TypePolicy,
 } from "./tokens/type-policies";
 export {
-  elementsOfEnumType,
-  enumTypesOf,
+  elementsOfEnum,
   enumValuesOf,
-  inlineEnumTypes,
-  inlineEnumTypesOf,
-  isEnumType,
-  tokenTypesOf,
-} from "./document/enum-types";
+  inlineEnums,
+  inlineEnumsOf,
+} from "./document/enums";
+export { checkEnums, type EnumProblem } from "./validation/check-enums";
 export {
   computeTokenSlotLayout,
   createTokenRegionViews,
