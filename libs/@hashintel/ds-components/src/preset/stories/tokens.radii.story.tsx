@@ -45,7 +45,7 @@ const RadiusSwatch = ({ step }: { step: string }) => {
         className={css({
           width: "[48px]",
           height: "[48px]",
-          bg: "blue.s90",
+          bg: "blue.s50",
           transition: "[border-radius_0.2s]",
         })}
         style={{ borderRadius: value }}
@@ -88,7 +88,7 @@ const ComponentDemo = ({ roundness }: { roundness: Roundness }) => {
           <VStack key={label} gap="2" css={{ alignItems: "center" }}>
             <div
               className={css({
-                bg: "neutral.s90",
+                bg: "neutral.s60",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",

@@ -24,55 +24,41 @@ const FIGMA_STEPS: readonly FigmaStep[] = [
   "95",
 ];
 
-const RADIX_STEPS: readonly SolidStep[] = [
-  "s00",
+const neutralSteps: readonly SolidStep[] = [
   "s05",
   "s10",
   "s15",
   "s20",
-  "s25",
   "s30",
-  "s35",
   "s40",
-  "s45",
   "s50",
-  "s55",
   "s60",
-  "s65",
   "s70",
-  "s75",
   "s80",
-  "s85",
   "s90",
-  "s95",
-  "s100",
-  "s105",
-  "s110",
-  "s115",
-  "s120",
-  "s125",
 ];
 
 /**
- * Initial best-guess mapping from figma gray steps to radix neutral steps.
- * Edit these values to visually align the figma chips under the correct radix chip.
+ * Best-guess mapping from each figma gray step to the neutral step nearest it
+ * in light-mode lightness. Edit these values to move a figma chip under a
+ * different neutral chip.
  */
-const FIGMA_TO_RADIX_MAP: Record<FigmaStep, SolidStep | undefined> = {
-  "00": "s05",
-  "10": "s25",
-  "20": "s45",
-  "30": "s60",
-  "35": "s75",
-  "40": "s85",
-  "50": "s105",
-  "60": "s110",
-  "70": "s115",
-  "80": undefined,
-  "90": "s120",
-  "95": "s125",
+const figmaToNeutralStep: Record<FigmaStep, SolidStep | undefined> = {
+  "00": "s15",
+  "10": "s20",
+  "20": "s30",
+  "30": "s40",
+  "35": "s40",
+  "40": "s50",
+  "50": "s70",
+  "60": "s80",
+  "70": "s80",
+  "80": "s90",
+  "90": "s90",
+  "95": "s90",
 };
 
-const COLS = RADIX_STEPS.length;
+const COLS = neutralSteps.length;
 const GRID_TEMPLATE = `100px repeat(${COLS}, 40px)`;
 const GRID_GAP = 4;
 
@@ -136,7 +122,7 @@ const FigmaSwatch = ({ step, isDark }: { step: string; isDark: boolean }) => {
   );
 };
 
-const RadixSwatch = ({ step }: { step: string }) => {
+const NeutralSwatch = ({ step }: { step: string }) => {
   const tokenPath = `colors.neutral.${step}` as Token;
   const bgColor = token(tokenPath);
 
@@ -154,16 +140,6 @@ const RadixSwatch = ({ step }: { step: string }) => {
 };
 
 export const ColorMappingsDemo = ({ isDark }: { isDark: boolean }) => {
-  const radixIndex = Object.fromEntries(
-    RADIX_STEPS.map((step, i) => [step, i]),
-  );
-
-  const figmaPositioned = FIGMA_STEPS.map((figmaStep) => {
-    const radixStep = FIGMA_TO_RADIX_MAP[figmaStep];
-    const col = radixStep != null ? (radixIndex[radixStep] ?? 0) : 0;
-    return { figmaStep, radixStep, col };
-  });
-
   return (
     <VStack gap="6" css={{ alignItems: "flex-start", p: "6" }}>
       <VStack gap="1" css={{ alignItems: "flex-start" }}>
@@ -173,7 +149,7 @@ export const ColorMappingsDemo = ({ isDark }: { isDark: boolean }) => {
             fontWeight: "semibold",
           })}
         >
-          Figma Gray → Radix Comparison
+          Figma Gray → Neutral Comparison
         </h1>
         <p
           className={css({
@@ -182,9 +158,9 @@ export const ColorMappingsDemo = ({ isDark }: { isDark: boolean }) => {
             maxWidth: "[700px]",
           })}
         >
-          The radix neutral scale is shown on top. Below it, legacy Figma gray
-          chips are positioned under their mapped radix step. Edit
-          FIGMA_TO_RADIX_MAP in the story source to adjust the alignment.
+          The neutral scale is shown on top. Below it, legacy Figma gray chips
+          are positioned under their mapped neutral step. Edit
+          figmaToNeutralStep in the story source to adjust the alignment.
         </p>
       </VStack>
 
@@ -198,34 +174,39 @@ export const ColorMappingsDemo = ({ isDark }: { isDark: boolean }) => {
       >
         {/* Row 1: Headers */}
         <span className={labelStyles} />
-        {RADIX_STEPS.map((step) => (
+        {neutralSteps.map((step) => (
           <span key={step} className={headerStyles}>
             {step}
           </span>
         ))}
 
-        {/* Row 2: Radix neutral */}
+        {/* Row 2: Neutral */}
         <span className={labelStyles}>neutral</span>
-        {RADIX_STEPS.map((step) => (
-          <RadixSwatch key={step} step={step} />
+        {neutralSteps.map((step) => (
+          <NeutralSwatch key={step} step={step} />
         ))}
 
-        {/* Row 3: Figma gray, placed in mapped columns */}
-        <span className={labelStyles}>figma gray</span>
-        {RADIX_STEPS.map((radixStep) => {
-          const figmaStep = figmaPositioned.find(
-            (f) => f.radixStep === radixStep,
-          );
-          return figmaStep ? (
-            <FigmaSwatch
-              key={radixStep}
-              step={figmaStep.figmaStep}
-              isDark={isDark}
-            />
-          ) : (
-            <div key={radixStep} />
-          );
-        })}
+        {/* Row 3: Figma gray, stacked in mapped columns */}
+        <span className={labelStyles} style={{ alignSelf: "start" }}>
+          figma gray
+        </span>
+        {neutralSteps.map((neutralStep) => (
+          <div
+            key={neutralStep}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: GRID_GAP,
+              alignSelf: "start",
+            }}
+          >
+            {FIGMA_STEPS.filter(
+              (figmaStep) => figmaToNeutralStep[figmaStep] === neutralStep,
+            ).map((figmaStep) => (
+              <FigmaSwatch key={figmaStep} step={figmaStep} isDark={isDark} />
+            ))}
+          </div>
+        ))}
       </div>
 
       {/* Mapping table */}
@@ -249,11 +230,11 @@ export const ColorMappingsDemo = ({ isDark }: { isDark: boolean }) => {
         >
           Edit{" "}
           <code className={css({ fontFamily: "mono", textStyle: "xs" })}>
-            FIGMA_TO_RADIX_MAP
+            figmaToNeutralStep
           </code>{" "}
           in{" "}
           <code className={css({ fontFamily: "mono", textStyle: "xs" })}>
-            colors.comparison.story.tsx
+            tokens.color-migration.story.tsx
           </code>{" "}
           to adjust these mappings.
         </p>
@@ -311,7 +292,7 @@ export const ColorMappingsDemo = ({ isDark }: { isDark: boolean }) => {
                     borderColor: "colorPalette.bd.subtle",
                   })}
                 >
-                  {FIGMA_TO_RADIX_MAP[step]}
+                  {figmaToNeutralStep[step]}
                 </td>
               </tr>
             ))}
