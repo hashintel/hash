@@ -477,7 +477,7 @@ describe("the mount path", () => {
         "application/problem+json",
       );
       expect(await response.json()).toEqual({
-        type: "about:blank",
+        type: "https://hash.ai/problems/atlas-unreachable",
         title: "Atlas server unreachable",
         status: 502,
       });
