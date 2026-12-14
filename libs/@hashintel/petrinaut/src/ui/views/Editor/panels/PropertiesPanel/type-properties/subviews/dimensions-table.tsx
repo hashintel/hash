@@ -1,17 +1,25 @@
 /**
  * The Dimensions table of a type: one row per token attribute — a gutter,
- * the name, the value type — in the editor's spreadsheet grammar. Rows
+ * the name, the value type — in the editor's spreadsheet grammar. The type
+ * select names an element type or an enum type of the net; the values an
+ * enum lists itself are edited below the table, in `EnumValuesFields`. Rows
  * reorder by dragging the gutter or with Alt and an arrow key; a quiet
  * trailing line adds a dimension and opens its name for editing; the
  * gutter's menu or Delete removes one, never the last.
  */
 
-import { useRef, useState } from "react";
+import { use, useRef, useState } from "react";
 
 import { Select } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { generatePetrinautId, type Color } from "@hashintel/petrinaut-core";
+import {
+  enumTypesOf,
+  generatePetrinautId,
+  type Color,
+} from "@hashintel/petrinaut-core";
 
+import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { FormSpreadsheet } from "../../../../../../spreadsheet-kit/form-spreadsheet";
 import {
@@ -40,7 +48,9 @@ import { useTypePropertiesContext } from "../context";
 import {
   dimensionNameError,
   dimensionNameOf,
-  dimensionTypeOptions,
+  dimensionTypeChoiceOf,
+  dimensionTypeChoices,
+  dimensionTypeUpdate,
   nextDimensionName,
 } from "./dimensions";
 
@@ -78,12 +88,17 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
 }) => {
   const { type } = useTypePropertiesContext();
   const {
+    addType,
     addTypeElement,
     updateTypeElement,
     removeTypeElement,
     moveTypeElement,
   } = usePetrinautMutations();
+  const { activeNet } = use(ActiveNetContext);
+  const names = useEntityNames();
   const { elements } = type;
+  const enumTypes = enumTypesOf(activeNet.types);
+  const typeChoices = dimensionTypeChoices(enumTypes);
   const grid = useFocusGrid();
   const { register, attach } = grid;
   const rowSelection = useRowSelection();
@@ -198,6 +213,30 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
     }
   };
 
+  /**
+   * Makes the values of an enum dimension an enum type of the net, named
+   * after the dimension, and has the dimension take its values from it.
+   */
+  const shareValues = (element: Dimension) => {
+    const id = generatePetrinautId();
+    addType({
+      id,
+      name: names.unique({ kind: "type" }, element.name),
+      iconSlug: "circle",
+      displayColor: type.displayColor,
+      elements: [],
+      values: (element.values ?? []).map((value) => ({
+        ...value,
+        id: generatePetrinautId(),
+      })),
+    });
+    updateTypeElement({
+      typeId: type.id,
+      elementId: element.id,
+      update: { enumTypeId: id },
+    });
+  };
+
   if (readOnly && elements.length === 0) {
     return <div className={emptyStyle}>No dimensions.</div>;
   }
@@ -223,6 +262,8 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
           const selected =
             rowSelection.selectedRow === index && selectedRowCellStyle;
           const error = nameErrorOf(element);
+          const ownsValues =
+            element.type === "enum" && element.enumTypeId === undefined;
           return (
             <ReorderableRow key={element.id} id={element.id}>
               <td className={cx(gutterCellStyle, gutterColumnStyle, selected)}>
@@ -231,6 +272,9 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
                   label={`Dimension ${index + 1} actions`}
                   menuLabel={`Dimension ${index + 1} menu`}
                   items={[
+                    ...(ownsValues
+                      ? [{ id: "share", label: "Share values as an enum type" }]
+                      : []),
                     {
                       id: "delete",
                       label: "Delete dimension",
@@ -241,6 +285,8 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
                   onMenuSelect={(id) => {
                     if (id === "delete") {
                       deleteDimension(index);
+                    } else if (id === "share") {
+                      shareValues(element);
                     }
                   }}
                   menuAnchor={
@@ -311,15 +357,15 @@ export const DimensionsTable: React.FC<DimensionsTableProps> = ({
                   required
                   size="sm"
                   aria-label={`Type of ${element.name}`}
-                  value={element.type}
-                  onChange={(elementType) =>
+                  value={dimensionTypeChoiceOf(element)}
+                  onChange={(choice) =>
                     updateTypeElement({
                       typeId: type.id,
                       elementId: element.id,
-                      update: { type: elementType },
+                      update: dimensionTypeUpdate(element, choice, enumTypes),
                     })
                   }
-                  items={dimensionTypeOptions}
+                  items={typeChoices}
                   disabled={readOnly}
                 />
               </td>

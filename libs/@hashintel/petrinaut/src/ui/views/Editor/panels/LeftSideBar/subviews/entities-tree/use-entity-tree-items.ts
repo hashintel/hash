@@ -6,6 +6,7 @@ import { usePetrinautPresentation } from "../../../../../../presentation/present
 import {
   AddConstraintAction,
   AddDifferentialEquationAction,
+  AddEnumTypeAction,
   AddMetricAction,
   AddParameterAction,
   AddTypeAction,
@@ -25,6 +26,7 @@ const noConstraints: readonly ModelConstraint[] = [];
 /** The Add button of each group that has one, by the group's id. */
 const addActions: Partial<Record<EntityGroupId, ComponentType>> = {
   "group-types": AddTypeAction,
+  "group-enums": AddEnumTypeAction,
   "group-equations": AddDifferentialEquationAction,
   "group-parameters": AddParameterAction,
   "group-metrics": AddMetricAction,

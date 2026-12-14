@@ -93,6 +93,36 @@ export const AddTypeAction: React.FC = () => {
   );
 };
 
+/** Adds an enum type from the tree's Enum Types group header. */
+export const AddEnumTypeAction: React.FC = () => {
+  const {
+    activeNet: { types },
+  } = use(ActiveNetContext);
+  const { addType } = usePetrinautMutations();
+  const names = useEntityNames();
+  const { selectItem } = useEditorActions();
+
+  return (
+    <AddEntityButton
+      label="Add enum type"
+      onClick={() => {
+        const id = generatePetrinautId();
+        addType({
+          id,
+          name: names.next({ kind: "type" }),
+          iconSlug: "circle",
+          displayColor: getNextAvailableColor(
+            types.map((type) => type.displayColor),
+          ),
+          elements: [],
+          values: [{ id: generatePetrinautId(), name: "value_1" }],
+        });
+        selectItem({ type: "type", id });
+      }}
+    />
+  );
+};
+
 /** Adds a differential equation from the tree's Differential Equations group header. */
 export const AddDifferentialEquationAction: React.FC = () => {
   const {
