@@ -61,7 +61,7 @@ export interface NetHoldings {
   readonly idleMetrics: readonly string[];
   /** Element ids, components' elements included. */
   readonly ids: ReadonlySet<string>;
-  /** Element names as words. */
+  /** Element names as words, in each form a person may write them. */
   readonly names: readonly string[];
 }
 
@@ -386,7 +386,7 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
       .map(({ name }) => name),
     idleMetrics: idleMetrics.map(({ name }) => name),
     ids: new Set(items.map(({ id }) => id)),
-    names: items.map(({ name }) => identifierWords(name)),
+    names: items.flatMap(({ name }) => identifierWords(name)),
   };
 };
 

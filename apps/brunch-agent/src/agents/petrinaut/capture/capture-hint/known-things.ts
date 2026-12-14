@@ -144,21 +144,26 @@ const fold = (char: string): string => {
   return lower.length === char.length ? lower : char;
 };
 
-/** The known things whose name, as matched, is no longer than `longest`, each with that name. */
+/**
+ * The known things whose name, as matched, is no longer than `longest`,
+ * each with that name: a net element once for each form of its name.
+ */
 const keyedNames = (
   known: readonly KnownThing[],
   longest: number,
 ): { key: string; thing: KnownThing }[] =>
   known.flatMap((thing) => {
-    const key = nameKey(
-      thing.source === "net" ? identifierWords(thing.name) : thing.name,
+    const forms =
+      thing.source === "net" ? identifierWords(thing.name) : [thing.name];
+    return [...new Set(forms.map(nameKey))].flatMap((key) =>
+      key !== "" && key.length <= longest ? [{ key, thing }] : [],
     );
-    return key !== "" && key.length <= longest ? [{ key, thing }] : [];
   });
 
 /**
  * The characters of the names {@link nameMatchers} would match with the
- * same `longest`: each name as matched, whitespace runs taken as one space.
+ * same `longest`: each name as matched, in every form, whitespace runs
+ * taken as one space.
  */
 export const matchedNameChars = (
   known: readonly KnownThing[],

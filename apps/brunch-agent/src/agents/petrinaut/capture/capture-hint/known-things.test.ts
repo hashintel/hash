@@ -99,6 +99,26 @@ describe("matching known names", () => {
     ).toEqual(["p3", "p1", "k1"]);
   });
 
+  test("links a net element whose name has a digit after a letter, written with or without a space", () => {
+    expect(namesIn("CO2 level", [element("k1", "co2_level")])).toEqual(["k1"]);
+    expect(namesIn("CO 2 level", [element("k1", "co2_level")])).toEqual(["k1"]);
+    expect(namesIn("CO2 level", [element("p1", "CO2Level")])).toEqual(["p1"]);
+    expect(namesIn("Tank3 fills", [element("p3", "Tank3")])).toEqual(["p3"]);
+    expect(namesIn("Tank 3 fills", [element("p3", "Tank3")])).toEqual(["p3"]);
+    expect(
+      namesIn("storage m3 per m", [element("k2", "storage_m3_per_m")]),
+    ).toEqual(["k2"]);
+  });
+
+  test("links a net element once when both forms of its name appear", () => {
+    expect(
+      matchKnownNames(
+        "Tank3 fills, then Tank 3 drains.",
+        nameMatchers([element("p3", "Tank3")]),
+      ),
+    ).toEqual([element("p3", "Tank3")]);
+  });
+
   test("links a net element named in one word", () => {
     expect(namesIn("The pump trips.", [element("t1", "Pump")])).toEqual(["t1"]);
   });
@@ -124,6 +144,9 @@ describe("matching known names", () => {
   test("counts a net element's name by the words it is matched as", () => {
     expect(matchedNameChars([element("p1", "ReservoirLevel")])).toBe(
       "reservoir level".length,
+    );
+    expect(matchedNameChars([element("p3", "Tank3")])).toBe(
+      "tank3".length + "tank 3".length,
     );
   });
 

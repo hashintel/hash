@@ -614,6 +614,20 @@ describe("entities the net may have no element for", () => {
     expect(ids(block({ state, net }))).toEqual([]);
   });
 
+  test("an entity an element with a digit after a letter is named after is not listed, the digit written either way", () => {
+    const state = ledger({
+      entities: [
+        entity("e1", "CO2 level", "resource"),
+        entity("e2", "Tank 3 depth", "lever"),
+      ],
+    });
+    const net = {
+      ...emptyNet,
+      parameters: [parameter("co2_level", "7"), parameter("tank3_depth", "3")],
+    };
+    expect(ids(block({ state, net }))).toEqual([]);
+  });
+
   test("the person and their organisation, and framing, scope and case entities, are not listed", () => {
     const state = ledger({
       entities: [
