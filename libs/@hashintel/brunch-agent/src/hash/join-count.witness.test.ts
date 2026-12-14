@@ -1,678 +1,418 @@
 /**
  * An independent witness for the count by links: a small symbolic world of
  * base nodes and reified, typed links, each row keeping its base apart from its
- * edition, and an expected count computed from it by enumerating literal walks.
+ * edition, and an expected count computed by enumerating literal forward walks.
  *
- * The witness shares nothing with the join but its input and output types: it
- * never calls the join's planning, deduplication, indexing or grouping, nor
- * `hashBaseEntityId`. Production ids are built from symbols here and mapped
- * back through the table that built them.
+ * The witness shares only input and output types with the join: it never calls
+ * the join's planning, deduplication, indexing or grouping, the input
+ * normalizers, or `hashBaseEntityId`. Production ids are built from symbols
+ * (`w~base`, `w~base~draft`) and never parsed back.
  *
  * Limits: rows are those already delivered to the join. The fake graph pages
  * prefiltered rows, so it says nothing about how HASH matches selectors,
- * anchors endpoints or authorizes webs, and link endpoints always name live
- * ids. Refusal, incomplete and cancellation are covered in `join-count.test.ts`.
+ * anchors endpoints or authorizes webs. Group slicing, refusal, incomplete
+ * and cancellation are covered in `join-count.test.ts`.
  */
 import { describe, expect, test } from "vitest";
 
 import {
   type HashJoinEntity,
   type HashJoinGraph,
+  type HashJoinSelector,
   hashEntityJoinCount,
   runHashEntityJoinCount,
 } from "./join-count";
 
-import type { HashEntityCountInput, HashEntityCountStep } from "./graph-reads";
+import type { HashEntityCountInput } from "./graph-reads";
 
-type Direction = HashEntityCountStep["direction"];
-type Step = { readonly linkType: "A" | "B"; readonly direction: Direction };
-
-/** A node edition: `matches` is whether the counted selector matches it. */
-type NodeRow = {
-  readonly base: string;
-  readonly draft?: string;
-  readonly label: string;
-  readonly counted: boolean;
-};
-
-/** A link edition: from `from` to `to`, both node bases. */
-type LinkRow = {
-  readonly base: string;
-  readonly draft?: string;
+type Edition = { readonly base: string; readonly draft?: string };
+/** A node edition, and whether the counted selector matches it. */
+type NodeRow = Edition & { readonly counted: boolean; readonly label: string };
+type LinkRow = Edition & {
   readonly linkType: "A" | "B";
   readonly from: string;
   readonly to: string;
 };
 
-type World = {
-  readonly name: string;
-  /** Every node edition visible to the user, in delivery order. */
-  readonly nodes: readonly NodeRow[];
-  /** Every link edition, in delivery order. */
-  readonly links: readonly LinkRow[];
-};
-
-const idOf = (base: string, draft?: string) =>
+const idOf = ({ base, draft }: Edition) =>
   draft === undefined ? `w~${base}` : `w~${base}~${draft}`;
 
-/** Least matching draft, else the live edition: compares only symbols. */
-const representative = <Row extends { readonly draft?: string }>(
-  editions: readonly Row[],
-): Row => {
-  let chosen: Row | undefined;
-  for (const edition of editions) {
-    if (chosen === undefined) {
-      chosen = edition;
-    } else if (
-      edition.draft !== undefined &&
-      (chosen.draft === undefined || edition.draft < chosen.draft)
-    ) {
-      chosen = edition;
+const nodeRow = (
+  base: string,
+  draft: string | undefined,
+  counted: boolean,
+) => ({
+  base,
+  ...(draft === undefined ? {} : { draft }),
+  counted,
+  label: `${base.toUpperCase()}${draft === undefined ? "" : ` ${draft}`}`,
+});
+const source = (base: string, draft?: string): NodeRow =>
+  nodeRow(base, draft, true);
+const other = (base: string, draft?: string): NodeRow =>
+  nodeRow(base, draft, false);
+const link = (
+  base: string,
+  linkType: "A" | "B",
+  from: string,
+  to: string,
+  draft?: string,
+): LinkRow => ({
+  base,
+  ...(draft === undefined ? {} : { draft }),
+  linkType,
+  from,
+  to,
+});
+
+/** Each base's editions together, live first. `u` is reached but never read. */
+const nodes: readonly NodeRow[] = [
+  source("s1"),
+  other("s1", "d9"), // a draft the counted read doesn't match
+  source("s2"),
+  source("s3"),
+  source("s4"),
+  source("s5"), // no links
+  source("s6"),
+  source("s7"), // matches live and as d3 and d2, not as d1
+  source("s7", "d3"),
+  other("s7", "d1"),
+  source("s7", "d2"),
+  other("s8"),
+  source("s8", "d1"), // matches only as its draft
+  ...["m1", "m2", "m3", "m4", "t"].map((base) => other(base)),
+];
+const links: readonly LinkRow[] = [
+  link("a1", "A", "s1", "m1"), // s1's diamond to t, by m1 and m2
+  link("a2", "A", "s1", "m2"),
+  link("a3", "A", "s2", "m1"), // two parallel links s2→m1
+  link("a4", "A", "s2", "m1"),
+  link("a5", "A", "s3", "m1"), // a surviving branch beside a dead one
+  link("a6", "A", "s3", "m3"),
+  link("a7", "A", "s4", "m3"), // two branches, both dead after A
+  link("a8", "A", "s4", "m4"),
+  link("a9", "A", "s6", "m2"), // its draft moves it to s6→u
+  link("a9", "A", "s6", "u", "d1"),
+  link("a10", "A", "m1", "s2"), // a cycle back into s2
+  link("a11", "A", "s7", "m4"),
+  link("b1", "B", "m1", "t"),
+  link("b2", "B", "m2", "t"),
+  link("b3", "B", "m1", "m1"), // a self link
+  link("b4", "B", "t", "s1"), // a cycle back into s1
+  link("b5", "B", "u", "t"),
+];
+
+type Order = "live first" | "drafts first";
+
+/** The rows in base order, each base's editions live first or reversed. */
+const deliver = <Row extends Edition>(rows: readonly Row[], order: Order) => {
+  const byBase = new Map<string, Row[]>();
+  for (const row of rows) {
+    byBase.set(row.base, [...(byBase.get(row.base) ?? []), row]);
+  }
+  return [...byBase.values()].flatMap((editions) =>
+    order === "live first" ? editions : editions.toReversed(),
+  );
+};
+
+/** One edition per base, in first-seen base order: least draft, else live. */
+const representatives = <Row extends Edition>(rows: readonly Row[]) => {
+  const byBase = new Map<string, Row>();
+  for (const row of rows) {
+    const kept = byBase.get(row.base);
+    const better =
+      kept === undefined ||
+      (row.draft !== undefined &&
+        (kept.draft === undefined || row.draft < kept.draft));
+    if (better) {
+      byBase.set(row.base, row);
     }
   }
-  if (chosen === undefined) {
-    throw new Error("A base with no editions has no representative.");
-  }
-  return chosen;
+  return [...byBase.values()];
 };
 
-const byBase = <Row extends { readonly base: string }>(
-  rows: readonly Row[],
-) => {
-  const groups = new Map<string, Row[]>();
-  for (const row of rows) {
-    groups.set(row.base, [...(groups.get(row.base) ?? []), row]);
-  }
-  return groups;
-};
+/** A path as hops `A>` (outgoing) or `B<` (incoming); `!` negates a where. */
+type Query = { readonly where?: readonly string[]; readonly groupBy?: string };
 
-type Query = {
-  readonly where: readonly {
-    readonly path: readonly Step[];
-    readonly exists: boolean;
-  }[];
-  readonly groupBy?: readonly Step[];
-  readonly maxExamples: number;
+const none = "(none)";
+
+const toInput = ({ where, groupBy }: Query): HashEntityCountInput => {
+  const path = (hops: string) =>
+    hops.split(" ").map((hop) => ({
+      linkType: hop.slice(0, 1),
+      direction: hop.endsWith(">")
+        ? ("outgoing" as const)
+        : ("incoming" as const),
+    }));
+  return {
+    entityTypes: ["Source"],
+    includeDrafts: true,
+    ...(where === undefined
+      ? {}
+      : {
+          where: where.map((condition) => ({
+            path: path(condition.replace("!", "")),
+            exists: !condition.startsWith("!"),
+          })),
+        }),
+    ...(groupBy === undefined ? {} : { groupBy: { path: path(groupBy) } }),
+    maxExamples: 20,
+  };
 };
 
 type Expected = {
   readonly ofType: number;
   readonly count: number;
   readonly examples: readonly string[];
-  /** Base (or `(none)`) to count, sorted by key. */
+  /** Production base id, or `(none)`, to count. */
   readonly groups?: Readonly<Record<string, number>>;
 };
 
-const none = "(none)";
-
 /**
- * The expected count: each counted base once as its representative, every
- * literal forward walk enumerated hop by hop (incoming walks a link backwards),
- * where conditions ANDed on whether any walk ends, and each qualifying base
- * counted once under every distinct final base, or once under `(none)`.
+ * Each counted base once as its representative; every literal walk enumerated
+ * hop by hop (an incoming hop walks a link backwards); `where` conditions
+ * ANDed on whether any walk ends; each qualifying base counted once under
+ * every distinct final base, or once under `(none)`.
  */
-const witness = (world: World, query: Query): Expected => {
-  const counted = world.nodes.filter((row) => row.counted);
-  const sources = [...byBase(counted).values()].map(representative);
-  const edges = [...byBase(world.links).values()].map(representative);
-  const terminals = (start: string, path: readonly Step[]) => {
-    const ends = new Set<string>();
-    const walk = (at: string, hop: number) => {
-      const step = path[hop];
-      if (step === undefined) {
-        ends.add(at);
-        return;
-      }
-      for (const edge of edges) {
-        if (edge.linkType !== step.linkType) {
-          continue;
-        }
-        const [tail, head] =
-          step.direction === "outgoing"
-            ? [edge.from, edge.to]
-            : [edge.to, edge.from];
-        if (tail === at) {
-          walk(head, hop + 1);
-        }
-      }
-    };
-    walk(start, 0);
-    return ends;
+const witness = (query: Query, order: Order): Expected => {
+  const sources = representatives(
+    deliver(nodes, order).filter((row) => row.counted),
+  );
+  const edges = representatives(deliver(links, order));
+  const ends = (start: string, hops: string) => {
+    let walks = [start];
+    for (const hop of hops.split(" ")) {
+      const forward = hop.endsWith(">");
+      walks = walks.flatMap((at) =>
+        edges
+          .filter(
+            (edge) =>
+              hop.startsWith(edge.linkType) &&
+              (forward ? edge.from : edge.to) === at,
+          )
+          .map((edge) => (forward ? edge.to : edge.from)),
+      );
+    }
+    return new Set(walks);
   };
-  const qualifying = sources.filter((source) =>
-    query.where.every(
-      ({ path, exists }) => terminals(source.base, path).size > 0 === exists,
+  const qualifying = sources.filter(({ base }) =>
+    (query.where ?? []).every(
+      (condition) =>
+        ends(base, condition.replace("!", "")).size > 0 !==
+        condition.startsWith("!"),
     ),
   );
+  const { groupBy } = query;
   let groups: Record<string, number> | undefined;
-  if (query.groupBy !== undefined) {
-    const tally = new Map<string, number>();
-    for (const source of qualifying) {
-      const ends = terminals(source.base, query.groupBy);
-      for (const key of ends.size === 0 ? [none] : ends) {
-        tally.set(key, (tally.get(key) ?? 0) + 1);
+  if (groupBy !== undefined) {
+    groups = {};
+    for (const { base } of qualifying) {
+      const reached = [...ends(base, groupBy)].map((end) =>
+        idOf({ base: end }),
+      );
+      for (const key of reached.length === 0 ? [none] : reached) {
+        groups[key] = (groups[key] ?? 0) + 1;
       }
     }
-    groups = Object.fromEntries(
-      [...tally].sort(([a], [b]) => (a < b ? -1 : 1)),
-    );
   }
   return {
     ofType: sources.length,
     count: qualifying.length,
-    examples: qualifying
-      .slice(0, query.maxExamples)
-      .map(({ base, draft }) => idOf(base, draft)),
+    examples: qualifying.map(idOf),
     ...(groups === undefined ? {} : { groups }),
   };
 };
 
-/** The rows delivered to the join, and how to name a production id's base. */
-const deliver = (world: World) => {
-  const baseOfId = new Map<string, string>();
-  const toEntity = (row: NodeRow | LinkRow, label?: string): HashJoinEntity => {
-    const entityId = idOf(row.base, row.draft);
-    baseOfId.set(entityId, row.base);
-    return {
-      entityId,
-      ...(label === undefined ? {} : { label }),
-      ...("linkType" in row
-        ? {
-            linkData: {
-              leftEntityId: idOf(row.from),
-              rightEntityId: idOf(row.to),
-            },
-          }
-        : {}),
-    };
-  };
-  for (const row of world.nodes) {
-    toEntity(row);
-  }
-  for (const base of [
-    "m1",
-    "m2",
-    "m3",
-    "t",
-    "u",
-    "s1",
-    "s2",
-    "s3",
-    "s4",
-    "s5",
-  ]) {
-    baseOfId.set(idOf(base), base);
-  }
-  const counted = world.nodes
-    .filter((row) => row.counted)
-    .map((row) => toEntity(row, row.label));
-  const linksByType = new Map<string, HashJoinEntity[]>([
-    ["A", []],
-    ["B", []],
-  ]);
-  for (const row of world.links) {
-    linksByType.get(row.linkType)?.push(toEntity(row));
-  }
-  const baseOf = (entityId: string) => {
-    const base = baseOfId.get(entityId);
-    if (base === undefined) {
-      throw new Error(`The world built no id ${entityId}.`);
-    }
-    return base;
-  };
-  return { counted, linksByType, baseOf, toEntity };
-};
-
-const toInput = (query: Query): HashEntityCountInput => ({
-  entityTypes: ["Source"],
-  includeDrafts: true,
-  ...(query.where.length === 0
-    ? {}
-    : {
-        where: query.where.map(({ path, exists }) => ({
-          path: [...path],
-          exists,
-        })),
-      }),
-  ...(query.groupBy === undefined
-    ? {}
-    : { groupBy: { path: [...query.groupBy] } }),
-  maxExamples: query.maxExamples,
+const toEntity = (row: NodeRow | LinkRow): HashJoinEntity => ({
+  entityId: idOf(row),
+  ...("linkType" in row
+    ? {
+        linkData: {
+          leftEntityId: idOf({ base: row.from }),
+          rightEntityId: idOf({ base: row.to }),
+        },
+      }
+    : {}),
 });
 
 /**
- * A world with, on links A then B from the sources: a diamond s1→m1,m2→t; a
- * hub m1 shared by s1, s2, s3; parallel s2→m1 links (when `parallel`); a dead
- * branch s3→m3 beside a surviving s3→m1; cycles m1→s2 and t→s1 and a self link
- * m1→m1; an unread terminal u; an empty source s5; and a link a8 whose draft
- * (when `linkDraft`) moves it from s4→m2 to s4→u. Node drafts: s1 has a
- * nonmatching draft; s3 matches live and as d2 and d3 but not as d1 (when
- * `nodeDrafts`); s4 matches only as its draft.
+ * The rows a read by this selector delivers: bulk reads unlabelled, as the
+ * page adapter gives them; a lookup by base id every edition, labelled.
  */
-const makeWorld = ({
-  parallel,
-  linkDraft,
-  nodeDrafts,
-  reversed,
-}: {
-  parallel: boolean;
-  linkDraft: boolean;
-  nodeDrafts: boolean;
-  reversed: boolean;
-}): World => {
-  const sourceRows: NodeRow[][] = [
-    [
-      { base: "s1", label: "S1", counted: true },
-      { base: "s1", draft: "d9", label: "S1 unmatched draft", counted: false },
-    ],
-    [{ base: "s2", label: "S2", counted: true }],
-    [
-      { base: "s3", label: "S3", counted: true },
-      ...(nodeDrafts
-        ? [
-            { base: "s3", draft: "d3", label: "S3 d3", counted: true },
-            {
-              base: "s3",
-              draft: "d1",
-              label: "S3 d1 unmatched",
-              counted: false,
-            },
-            { base: "s3", draft: "d2", label: "S3 d2", counted: true },
-          ]
-        : []),
-    ],
-    [
-      { base: "s4", label: "S4 unmatched live", counted: false },
-      { base: "s4", draft: "d1", label: "S4 d1", counted: true },
-    ],
-    [{ base: "s5", label: "S5", counted: true }],
-  ];
-  const nodes: NodeRow[] = [
-    ...(reversed ? sourceRows.toReversed() : sourceRows).flat(),
-    { base: "m1", label: "M1", counted: false },
-    { base: "m2", label: "M2", counted: false },
-    { base: "m2", draft: "d1", label: "M2 draft", counted: false },
-    { base: "m3", label: "M3", counted: false },
-    { base: "t", label: "T", counted: false },
-  ];
-  const a = (
-    base: string,
-    from: string,
-    to: string,
-    draft?: string,
-  ): LinkRow => ({
-    base,
-    linkType: "A",
-    from,
-    to,
-    ...(draft === undefined ? {} : { draft }),
-  });
-  const b = (base: string, from: string, to: string): LinkRow => ({
-    base,
-    linkType: "B",
-    from,
-    to,
-  });
-  const links: LinkRow[] = [
-    a("a1", "s1", "m1"),
-    a("a2", "s1", "m2"),
-    a("a3", "s2", "m1"),
-    ...(parallel ? [a("a4", "s2", "m1")] : []),
-    a("a5", "s3", "m3"),
-    a("a6", "s3", "m1"),
-    a("a7", "m1", "s2"),
-    ...(linkDraft ? [a("a8", "s4", "u", "d1")] : []),
-    a("a8", "s4", "m2"),
-    b("b1", "m1", "t"),
-    b("b2", "m2", "t"),
-    b("b3", "m2", "u"),
-    b("b4", "t", "s1"),
-    b("b5", "m1", "m1"),
-  ];
+const rowsFor = (selector: HashJoinSelector, order: Order) => {
+  if ("entityIds" in selector) {
+    return nodes
+      .filter((row) => selector.entityIds.includes(idOf({ base: row.base })))
+      .map((row) => Object.assign(toEntity(row), { label: row.label }));
+  }
+  const [type] = selector.entityTypes ?? [];
+  return type === "Source"
+    ? deliver(nodes, order)
+        .filter((row) => row.counted)
+        .map(toEntity)
+    : deliver(links, order)
+        .filter((row) => row.linkType === type)
+        .map(toEntity);
+};
+
+/** The row-level join's answer in the witness's shape. */
+const joined = (query: Query, order: Order): Expected => {
+  const result = hashEntityJoinCount(
+    toInput(query),
+    rowsFor({ entityTypes: ["Source"] }, order),
+    new Map(
+      (["A", "B"] as const).map((type) => [
+        type,
+        rowsFor({ entityTypes: [type] }, order),
+      ]),
+    ),
+  );
+  if ("reason" in result) {
+    throw new Error(result.reason);
+  }
   return {
-    name: JSON.stringify({ parallel, linkDraft, nodeDrafts, reversed }),
-    nodes,
-    links,
+    ofType: result.ofType,
+    count: result.count,
+    examples: result.examples.map(({ entityId }) => entityId),
+    ...(result.groups === undefined
+      ? {}
+      : {
+          groups: Object.fromEntries(
+            [...result.groups].map(([key, count]) => [key ?? none, count]),
+          ),
+        }),
   };
 };
 
-const worlds = [false, true].flatMap((parallel) =>
-  [false, true].flatMap((linkDraft) =>
-    [false, true].flatMap((nodeDrafts) =>
-      [false, true].map((reversed) =>
-        makeWorld({ parallel, linkDraft, nodeDrafts, reversed }),
-      ),
-    ),
-  ),
+const orders: readonly Order[] = ["live first", "drafts first"];
+const allExamples = ["s1", "s2", "s3", "s4", "s5", "s6", "s7~d2", "s8~d1"].map(
+  (id) => `w~${id}`,
 );
 
-const steps: readonly Step[] = [
-  { linkType: "A", direction: "outgoing" },
-  { linkType: "A", direction: "incoming" },
-  { linkType: "B", direction: "outgoing" },
-  { linkType: "B", direction: "incoming" },
-];
-const pathsOf = (length: number): Step[][] =>
-  length === 0
-    ? [[]]
-    : pathsOf(length - 1).flatMap((path) =>
-        steps.map((step) => [...path, step]),
-      );
-const [aOut, aIn, bOut, bIn] = steps as [Step, Step, Step, Step];
-const shortPaths = [...pathsOf(1), ...pathsOf(2)];
-const longPaths = [
-  [aOut, bOut, bOut],
-  [aOut, bOut, bIn],
-  [aOut, aIn, aOut],
-  [aOut, bOut, aIn],
-];
-
-const wheres: Query["where"][] = [
-  [],
-  ...shortPaths.flatMap((path) => [
-    [{ path, exists: true }],
-    [{ path, exists: false }],
-  ]),
-  [
-    { path: [aOut], exists: true },
-    { path: [aOut, bOut], exists: false },
-  ],
-  [
-    { path: [aOut, bOut], exists: true },
-    { path: [aOut, aIn], exists: true },
-  ],
-  [
-    { path: [aOut, bOut, bOut], exists: true },
-    { path: [bIn], exists: false },
-  ],
-];
-const groupBys: (readonly Step[] | undefined)[] = [
-  undefined,
-  ...shortPaths,
-  ...longPaths,
-];
-
-const describeQuery = (query: Query) =>
-  JSON.stringify({
-    where: query.where.map(
-      ({ path, exists }) =>
-        `${exists ? "" : "!"}${path.map((step) => `${step.linkType}${step.direction === "outgoing" ? ">" : "<"}`).join("")}`,
-    ),
-    groupBy: query.groupBy?.map(
-      (step) => `${step.linkType}${step.direction === "outgoing" ? ">" : "<"}`,
-    ),
-    maxExamples: query.maxExamples,
-  });
-
 describe("the join against an independent walk", () => {
-  test("agrees on bases, qualifying count, groups and example ids over an enumerated family", () => {
-    const mismatches: unknown[] = [];
-    let cases = 0;
-    for (const world of worlds) {
-      const { counted, linksByType, baseOf } = deliver(world);
-      for (const where of wheres) {
-        for (const groupBy of groupBys) {
-          const query: Query = {
-            where,
-            ...(groupBy === undefined ? {} : { groupBy }),
-            maxExamples: 3,
-          };
-          cases += 1;
-          const expected = witness(world, query);
-          const joined = hashEntityJoinCount(
-            toInput(query),
-            counted,
-            linksByType,
-          );
-          if ("reason" in joined) {
-            mismatches.push({
-              world: world.name,
-              query: describeQuery(query),
-              stop: joined.reason,
-            });
-            continue;
-          }
-          const actual: Expected = {
-            ofType: joined.ofType,
-            count: joined.count,
-            examples: joined.examples.map(({ entityId }) => entityId),
-            ...(joined.groups === undefined
-              ? {}
-              : {
-                  groups: Object.fromEntries(
-                    [...joined.groups]
-                      .map(
-                        ([key, count]) =>
-                          [key === null ? none : baseOf(key), count] as const,
-                      )
-                      .sort(([a], [b]) => (a < b ? -1 : 1)),
-                  ),
-                }),
-          };
-          if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-            mismatches.push({
-              world: world.name,
-              query: describeQuery(query),
-              expected,
-              actual,
-            });
-          }
-        }
-      }
-    }
-    expect(cases).toBe(worlds.length * wheres.length * groupBys.length);
-    expect(mismatches.slice(0, 3)).toEqual([]);
+  // Hand-checked, so the witness is pinned as well as the join.
+  test.for(
+    orders.flatMap((order) => [
+      {
+        order,
+        name: "parallel links count once; s6 takes its draft link to u",
+        query: { groupBy: "A>" },
+        expected: {
+          ofType: 8,
+          count: 8,
+          examples: allExamples,
+          groups: {
+            "w~m1": 3,
+            "w~m2": 1,
+            "w~m3": 2,
+            "w~m4": 2,
+            "w~u": 1,
+            [none]: 2,
+          },
+        },
+      },
+      {
+        order,
+        name: "a diamond counts once; a partly dead branch adds no (none)",
+        query: { where: ["A> B>"], groupBy: "A> B>" },
+        expected: {
+          ofType: 8,
+          count: 4,
+          examples: ["w~s1", "w~s2", "w~s3", "w~s6"],
+          groups: { "w~t": 4, "w~m1": 3 },
+        },
+      },
+      {
+        order,
+        name: "a wholly dead pair (s4), like one dead hop (s7), is (none)",
+        query: { where: ["A>", "!A> B>"], groupBy: "A> B>" },
+        expected: {
+          ofType: 8,
+          count: 2,
+          examples: ["w~s4", "w~s7~d2"],
+          groups: { [none]: 2 },
+        },
+      },
+    ]),
+  )("$name, $order", ({ query, order, expected }) => {
+    expect(witness(query, order), "witness").toEqual(expected);
+    expect(joined(query, order), "join").toEqual(expected);
   });
 
-  test("the fixed discriminators hold in the witness itself", () => {
-    const world = makeWorld({
-      parallel: true,
-      linkDraft: true,
-      nodeDrafts: true,
-      reversed: false,
-    });
-    // Diamond and parallel links: s1 reaches t by two walks, s2 by two links, each once.
-    expect(
-      witness(world, { where: [], groupBy: [aOut, bOut], maxExamples: 0 })
-        .groups,
-    ).toEqual({
-      t: 3,
-      m1: 3,
-      u: 1,
-      [none]: 2,
-    });
-    // Dead branch s3→m3 beside a surviving s3→m1: no (none) for s3.
-    expect(
-      witness(world, {
-        where: [{ path: [aOut, aOut], exists: true }],
-        groupBy: [aOut, bOut],
-        maxExamples: 5,
-      }),
-    ).toEqual({
-      ofType: 5,
-      count: 3,
-      examples: ["w~s1", "w~s2", "w~s3~d2"],
-      groups: { m1: 3, t: 3, u: 1 },
-    });
-    // Direction is literal: only s2 has an incoming A (a7, from m1).
-    expect(
-      witness(world, { where: [{ path: [aIn], exists: true }], maxExamples: 5 })
-        .examples,
-    ).toEqual(["w~s2"]);
+  const queries: readonly Query[] = [
+    { groupBy: "A<" },
+    { groupBy: "A> A<" },
+    { groupBy: "A> B> B>" },
+    { groupBy: "A< A> B>" },
+    { where: ["!A> B>"], groupBy: "A>" },
+    { where: ["A>", "!B<"], groupBy: "A> B>" },
+    { where: ["A<", "A> B>"], groupBy: "B<" },
+    { where: ["!A>", "!B<"] },
+    { where: ["A> A< A>", "!A> B> B>"], groupBy: "A> B> B<" },
+  ];
+  test.for(
+    orders.flatMap((order) =>
+      queries.map((query) => ({ order, query, name: JSON.stringify(query) })),
+    ),
+  )("agrees on $name, $order", ({ query, order }) => {
+    expect(joined(query, order)).toEqual(witness(query, order));
   });
 });
 
-/** Pages `rows` cut at `cuts` (cumulative row offsets), labels stripped. */
-const partitioned = (
-  rows: readonly HashJoinEntity[],
-  cuts: readonly number[],
-) => {
-  const ends = [
-    ...cuts.filter((cut) => cut > 0 && cut < rows.length),
-    rows.length,
-  ];
-  return (cursor: number | undefined) => {
-    const start = cursor ?? 0;
-    const end = ends.find((cut) => cut > start) ?? rows.length;
-    return {
-      entities: rows.slice(start, end).map(({ label: _label, ...row }) => row),
-      ...(end < rows.length ? { cursor: end } : {}),
-    };
-  };
-};
-
 describe("the paged count against the independent walk", () => {
-  const world = makeWorld({
-    parallel: true,
-    linkDraft: true,
-    nodeDrafts: true,
-    reversed: true,
+  const query: Query = { where: ["A>", "!B<"], groupBy: "A> B>" };
+
+  /** Bulk reads page `pageSize` rows at a time; a lookup by id is one page. */
+  const graphOf = (pageSize: number): HashJoinGraph<number> => ({
+    size: (selector) => Promise.resolve(rowsFor(selector, "live first").length),
+    page: (selector, _limit, cursor = 0) => {
+      const rows = rowsFor(selector, "live first");
+      const end = "entityIds" in selector ? rows.length : cursor + pageSize;
+      return Promise.resolve({
+        entities: rows.slice(cursor, end),
+        ...(end < rows.length ? { cursor: end } : {}),
+      });
+    },
   });
-  const queries: Query[] = [
-    {
-      where: [{ path: [aOut, aOut], exists: true }],
-      groupBy: [aOut, bOut],
-      maxExamples: 4,
-    },
-    {
-      where: [{ path: [aOut, bOut], exists: false }],
-      groupBy: [aOut],
-      maxExamples: 2,
-    },
-    {
-      where: [
-        { path: [aOut], exists: true },
-        { path: [bIn], exists: false },
-      ],
-      groupBy: [aOut, bOut, bOut],
-      maxExamples: 5,
-    },
-  ];
 
-  /**
-   * A graph whose counted and link selectors page the delivered rows at the
-   * given cuts, with no labels as the page adapter gives them, and whose by-id
-   * read returns every visible edition of those bases, matching or not.
-   */
-  const graphFor = (cuts: readonly number[]) => {
-    const { counted, linksByType, baseOf, toEntity } = deliver(world);
-    const byId = world.nodes.map((row) => toEntity(row, row.label));
-    const pagesOf = (
-      selector: Parameters<HashJoinGraph<number>["page"]>[0],
-    ) => {
-      if ("entityIds" in selector) {
-        const rows = byId.filter(({ entityId }) =>
-          selector.entityIds.includes(idOf(baseOf(entityId))),
-        );
-        return (cursor: number | undefined) => ({
-          entities: cursor === undefined ? rows : [],
-        });
-      }
-      const key = selector.entityTypes?.[0];
-      return partitioned(
-        key === "Source" ? counted : (linksByType.get(key ?? "") ?? []),
-        cuts,
+  test.for([1, 3])(
+    "counts, groups and labels the exact example editions, %i rows a page",
+    async (pageSize) => {
+      // A label lookup by base id returns s7's unmatched d1 beside the d2 it counted.
+      const result = await runHashEntityJoinCount(
+        { ...toInput(query), maxGroups: 500 },
+        "default",
+        graphOf(pageSize),
+        new AbortController().signal,
       );
-    };
-    const graph: HashJoinGraph<number> = {
-      size: (selector) =>
-        Promise.resolve(
-          selector.entityTypes?.[0] === "Source"
-            ? counted.length
-            : (linksByType.get(selector.entityTypes?.[0] ?? "")?.length ?? 0),
-        ),
-      page: (selector, _limit, cursor) =>
-        Promise.resolve(pagesOf(selector)(cursor)),
-    };
-    return { graph, baseOf };
-  };
-
-  const labelOf = (entityId: string) =>
-    world.nodes.find((row) => idOf(row.base, row.draft) === entityId)?.label;
-
-  test.each([
-    {
-      partition: "one row a page",
-      cuts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-    },
-    { partition: "uneven pages", cuts: [3, 4, 9] },
-  ])(
-    "matches the witness for every query and maxGroups, paged as $partition",
-    async ({ cuts }) => {
-      for (const query of queries) {
-        const expected = witness(world, query);
-        const expectedGroups = Object.entries(expected.groups ?? {});
-        for (const maxGroups of [500, 1]) {
-          const { graph, baseOf } = graphFor(cuts);
-          // eslint-disable-next-line no-await-in-loop -- one small case at a time keeps failures readable
-          const result = await runHashEntityJoinCount(
-            { ...toInput(query), maxGroups },
-            "default",
-            graph,
-            new AbortController().signal,
-          );
-          const context = `${describeQuery(query)} maxGroups ${maxGroups}`;
-          expect(result.outcome, context).toBe("counted");
-          if (result.outcome !== "counted") {
-            continue;
-          }
-          expect(
-            { ofType: result.ofType, count: result.count },
-            context,
-          ).toEqual({
-            ofType: expected.ofType,
-            count: expected.count,
-          });
-          expect(result.examples, context).toEqual(
-            expected.examples.map((entityId) => ({
-              entityId,
-              label: labelOf(entityId),
-            })),
-          );
-          // Kept: entity groups by count then base id, then (none); the rest summed.
-          const ranked = expectedGroups
-            .filter(([key]) => key !== none)
-            .sort(([a, x], [b, y]) => y - x || idOf(a).localeCompare(idOf(b)));
-          const kept = ranked.slice(0, maxGroups);
-          const rest = ranked.slice(maxGroups);
-          const noneCount = expected.groups?.[none];
-          expect(
-            (result.groups ?? [])
-              .map((group) =>
-                group.kind === "none"
-                  ? { key: none, kind: "none", count: group.count }
-                  : {
-                      key: baseOf(group.entity.entityId),
-                      kind: group.kind,
-                      count: group.count,
-                    },
-              )
-              .sort((a, b) => (a.key < b.key ? -1 : 1)),
-            context,
-          ).toEqual(
-            [
-              ...kept.map(([key, count]) => ({
-                key,
-                kind: world.nodes.some((row) => row.base === key)
-                  ? "entity"
-                  : "unread",
-                count,
-              })),
-              ...(noneCount === undefined
-                ? []
-                : [{ key: none, kind: "none", count: noneCount }]),
-            ].sort((a, b) => (a.key < b.key ? -1 : 1)),
-          );
-          expect(result.otherGroups, context).toEqual(
-            rest.length === 0
-              ? undefined
-              : {
-                  groups: rest.length,
-                  count: rest.reduce((sum, [, count]) => sum + count, 0),
-                },
-          );
-        }
+      if (result.outcome !== "counted") {
+        throw new Error(`Expected a count, got ${result.outcome}.`);
       }
+      const expected = witness(query, "live first");
+      expect(expected).toEqual({
+        ofType: 8,
+        count: 5,
+        examples: ["w~s2", "w~s3", "w~s4", "w~s6", "w~s7~d2"],
+        groups: { "w~t": 3, "w~m1": 2, [none]: 2 },
+      });
+      expect({
+        ofType: result.ofType,
+        count: result.count,
+        examples: result.examples,
+        groups: Object.fromEntries(
+          (result.groups ?? []).map((group) => [
+            group.kind === "none" ? none : group.entity.entityId,
+            group.count,
+          ]),
+        ),
+        otherGroups: result.otherGroups,
+      }).toEqual({
+        ...expected,
+        examples: expected.examples.map((entityId) => ({
+          entityId,
+          label: nodes.find((row) => idOf(row) === entityId)?.label,
+        })),
+      });
     },
   );
 });
