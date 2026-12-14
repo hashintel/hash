@@ -889,7 +889,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     env,
                     decoder,
                     column,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                 )?;
             }
             EntityPath::EntityUuid => {
@@ -898,19 +900,18 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     env,
                     decoder,
                     column,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                 )?;
             }
             EntityPath::DraftId => {
                 let value: Option<Uuid> = row.try_get(column.index).map_err(row_hydration_error)?;
-                let value = value.map(|uuid| uuid.hyphenated().to_string());
+                let mut buffer = Uuid::encode_buffer();
+                let value = value
+                    .map(|uuid| JsonValueRef::String(uuid.hyphenated().encode_lower(&mut buffer)));
 
-                self.hydrate_draft_id(
-                    env,
-                    decoder,
-                    column,
-                    value.as_deref().map(JsonValueRef::String),
-                )?;
+                self.hydrate_draft_id(env, decoder, column, value)?;
             }
             EntityPath::EditionId => {
                 let value: Uuid = row.try_get(column.index).map_err(row_hydration_error)?;
@@ -918,7 +919,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     env,
                     decoder,
                     column,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                 )?;
             }
             EntityPath::TemporalVersioning => {
@@ -964,7 +967,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     env,
                     decoder,
                     column,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                 )?;
             }
             EntityPath::CreatedAtTransactionTime => {
@@ -1027,7 +1032,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
                     env,
                     decoder,
                     column,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                 )?;
             }
             EntityPath::EditionArchivedById => {
@@ -1121,7 +1128,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
 
                 let value = decoder.try_decode(
                     r#type,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                     column,
                 )?;
                 hydrate!(self->link_data->left_entity_id->web_id = value);
@@ -1136,7 +1145,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
 
                 let value = decoder.try_decode(
                     r#type,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                     column,
                 )?;
                 hydrate!(self->link_data->left_entity_id->entity_uuid = value);
@@ -1151,7 +1162,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
 
                 let value = decoder.try_decode(
                     r#type,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                     column,
                 )?;
                 hydrate!(self->link_data->right_entity_id->web_id = value);
@@ -1166,7 +1179,9 @@ impl<'heap, A: Allocator> PartialEntity<'heap, A> {
 
                 let value = decoder.try_decode(
                     r#type,
-                    JsonValueRef::String(&value.hyphenated().to_string()),
+                    JsonValueRef::String(
+                        value.hyphenated().encode_lower(&mut Uuid::encode_buffer()),
+                    ),
                     column,
                 )?;
                 hydrate!(self->link_data->right_entity_id->entity_uuid = value);

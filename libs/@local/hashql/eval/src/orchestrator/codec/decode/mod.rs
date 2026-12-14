@@ -3,7 +3,9 @@ use core::{alloc::Allocator, mem::DropGuard};
 
 use hashql_core::{
     algorithms::co_sort,
-    heap::{CollectIn as _, FromIn as _, SymbolAllocator as _},
+    collections::InlineVec,
+    heap::{FromIn as _, SymbolAllocator as _},
+    intern::Interned,
     r#type::{
         TypeId,
         environment::Environment,
@@ -219,6 +221,8 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
     where
         A: Clone,
     {
+        const INLINE_FIELD_NAMES: usize = 16;
+
         let JsonValueRef::Object(object) = value else {
             return Err(DecodeError::type_mismatch(type_id, value));
         };
@@ -240,12 +244,6 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
                 });
             }
         }
-
-        let names: Vec<_, A> = fields
-            .iter()
-            .map(|field| field.name)
-            .collect_in(self.alloc.clone());
-        let names = self.interner.symbols.intern_slice(&names);
 
         // SAFETY: This Rc is fresh and unshared. The mutable borrow ends after `write_with`
         // initializes every slot with Unit. Its closure cannot panic, permitting `assume_init` over
@@ -271,6 +269,22 @@ impl<'env, 'heap, A: Allocator> Decoder<'env, 'heap, A> {
 
             values_mut[field] = self.decode(fields[field].value, value.into())?;
         }
+
+        // intern field names only after all fields decode so failed union probes skip interning
+        let names = match fields.as_slice() {
+            [] => Interned::empty(),
+            fields => {
+                let mut names = InlineVec::<_, { INLINE_FIELD_NAMES }, _>::with_capacity_in(
+                    fields.len(),
+                    self.alloc.clone(),
+                );
+                for &hashql_core::r#type::kind::r#struct::StructField { name, value: _ } in fields {
+                    names.push(name);
+                }
+
+                self.interner.symbols.intern_slice(&names)
+            }
+        };
 
         value::Struct::new(names, values).map(Value::Struct).ok_or(
             DecodeError::MalformedConstruction {
