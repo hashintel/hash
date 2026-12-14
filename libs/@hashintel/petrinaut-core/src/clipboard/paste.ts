@@ -14,7 +14,7 @@ import {
   type EntityNameKind,
 } from "../validation/entity-name";
 
-import type { Component, SDCPN } from "../types/sdcpn";
+import type { Color, Component, SDCPN } from "../types/sdcpn";
 import type { ClipboardPayload } from "./types";
 
 /** Offset pasted nodes so they don't overlap originals */
@@ -145,13 +145,31 @@ export function pastePayloadIntoSDCPN(
   for (const type of data.types) {
     const newId = idMap.get(type.id)!;
 
+    // An attribute keeps the enum type it names when that type is pasted
+    // with it, under its new id, and otherwise the one of the net it lands in.
+    const withNewValueIds = <Holder extends Pick<Color, "values">>(
+      holder: Holder,
+    ): Partial<Holder> =>
+      holder.values === undefined
+        ? {}
+        : ({
+            values: holder.values.map((value) => ({
+              ...value,
+              id: generatePetrinautId(),
+            })),
+          } as Partial<Holder>);
     sdcpn.types.push({
       ...type,
       id: newId,
       elements: type.elements.map((el) => ({
         ...el,
         id: generatePetrinautId(),
+        ...(el.enumTypeId === undefined
+          ? {}
+          : { enumTypeId: idMap.get(el.enumTypeId) ?? el.enumTypeId }),
+        ...withNewValueIds(el),
       })),
+      ...withNewValueIds(type),
     });
     newItemIds.push({ type: "type", id: newId });
   }

@@ -12,6 +12,7 @@ import {
   WgslBailError,
   WgslEmitter,
   wgslStringBailReason,
+  wgslEnumBailReason,
   wgslUuidBailReason,
 } from "../emit-wgsl";
 import { makeTokenReader, tokenSlotExpr } from "./token-layout";
@@ -118,6 +119,8 @@ export const probePlaceBindings = (
           throw new WgslBailError(wgslStringBailReason);
         case "uuid":
           throw new WgslBailError(wgslUuidBailReason);
+        case "enum":
+          throw new WgslBailError(wgslEnumBailReason);
       }
     },
   }));

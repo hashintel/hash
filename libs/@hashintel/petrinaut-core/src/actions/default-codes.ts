@@ -1,10 +1,10 @@
-import { TYPE_POLICIES } from "../tokens/type-policies";
+import { typePolicyOf } from "../tokens/type-policies";
 
 import type { Color } from "../types/sdcpn";
 
 const defaultTokenAttributeSource = (
   element: Color["elements"][number],
-): string => TYPE_POLICIES[element.type].defaultValueSource;
+): string => typePolicyOf(element).defaultValueSource;
 
 export function generateDefaultVisualizerCode(type: Color): string {
   return `// This function defines how to visualize the tokens in the place of type "${

@@ -4,10 +4,10 @@ import {
   decodeTokenAttributeValue,
   encodeTokenAttributeValue,
 } from "./token-values";
-import { TYPE_POLICIES } from "./type-policies";
+import { typePolicyOf } from "./type-policies";
 import { NIL_UUID, toUuid } from "./uuid";
 
-import type { Color, ColorElementType, TokenRecord } from "../types/sdcpn";
+import type { Color, TokenRecord } from "../types/sdcpn";
 import type { PhysicalKind } from "./type-policies";
 
 export type { PhysicalKind } from "./type-policies";
@@ -70,8 +70,8 @@ const PHYSICAL_TYPES: Record<PhysicalKind, PhysicalType> = {
   u64x2: { kind: "u64x2", byteSize: 16, align: 8 },
 };
 
-function physicalTypeFor(elementType: ColorElementType): PhysicalType {
-  return PHYSICAL_TYPES[TYPE_POLICIES[elementType].physicalKind];
+function physicalTypeFor(element: ColorElement): PhysicalType {
+  return PHYSICAL_TYPES[typePolicyOf(element).physicalKind];
 }
 
 const alignTo = (value: number, alignment: number): number =>
@@ -88,7 +88,7 @@ export function computeTokenSlotLayout(
 ): TokenSlotLayout {
   const withPhysical = elements.map((element) => ({
     element,
-    physical: physicalTypeFor(element.type),
+    physical: physicalTypeFor(element),
   }));
   // `Array.prototype.sort` is stable, so fields with equal alignment keep
   // their declaration order.

@@ -10,8 +10,11 @@ import { portDirections } from "../composition/ports";
 import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
 import { getParameterValueError } from "../document/parameter-values";
 import { canonicalizeArcId, petrinautIdSchema } from "../document/petrinaut-id";
-import { COLOR_ELEMENT_TYPES } from "../tokens/type-policies";
-import { entityNameSchema } from "../validation/entity-name";
+import { COLOR_ELEMENT_TYPES, MAX_ENUM_VALUES } from "../tokens/type-policies";
+import {
+  ENTITY_NAME_MAX_LENGTH,
+  entityNameSchema,
+} from "../validation/entity-name";
 import { titleSchema } from "../validation/title";
 
 import type {
@@ -21,6 +24,7 @@ import type {
   ComponentInstance,
   ComponentReference,
   DifferentialEquation,
+  EnumValue,
   Fusion,
   FusionMember,
   Import,
@@ -171,6 +175,30 @@ export const arcDirectionSchema = z.enum(["input", "output"]).meta({
     "Whether the arc connects a place into a transition or a transition out to a place.",
 });
 
+export const enumValueSchema = z
+  .strictObject({
+    id: idSchema.meta({
+      description: "Stable identifier for this enum value.",
+    }),
+    name: z
+      .string()
+      .max(ENTITY_NAME_MAX_LENGTH)
+      .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/, {
+        error:
+          "An enum value is named in snake_case: a lowercase letter, then lowercase letters and digits with single underscores between words, as in in_transit",
+      })
+      .meta({
+        description:
+          'snake_case name of the value, unique in its enum. Code and stored token values write it as a string: `token.status === "idle"`, `{ status: "busy" }`. At most 32 characters.',
+      }),
+    title: titleSchema,
+  })
+  .meta({
+    description: "One value of an enum.",
+  }) satisfies z.ZodType<EnumValue>;
+
+const enumValuesSchema = z.array(enumValueSchema).max(MAX_ENUM_VALUES);
+
 export const colorElementSchema = z
   .strictObject({
     id: idSchema.meta({
@@ -182,7 +210,15 @@ export const colorElementSchema = z
     }),
     type: z.enum(COLOR_ELEMENT_TYPES).meta({
       description:
-        "`real` is continuous and may be updated by dynamics. `integer`, `boolean`, `uuid`, and `string` are discrete token attributes updated by transition kernels. `integer` values are stored as Float64 and rounded on read/write: they are exact only within ±2^53 (±9,007,199,254,740,992); values beyond that lose precision silently. `uuid` is a 128-bit RFC 4122 identifier: runtime code sees it as a `bigint`, frame buffers store it as two little-endian 64-bit lanes, and at-rest data (documents, scenarios) uses canonical lowercase strings. `uuid` fields are OPTIONAL in kernel outputs — omitted values are auto-generated deterministically from the seeded simulation RNG — and non-UUID inputs are converted deterministically via UUIDv5. `string` is variable-length text, compared by value: runtime code sees plain JS strings, and each distinct value is stored once per run via interning — frame buffers hold 64-bit pool references. Kernels and markings write `string` values (missing values become the empty string); dynamics can read but never update them.",
+        "`real` is continuous and may be updated by dynamics. `integer`, `boolean`, `uuid`, and `string` are discrete token attributes updated by transition kernels. `integer` values are stored as Float64 and rounded on read/write: they are exact only within ±2^53 (±9,007,199,254,740,992); values beyond that lose precision silently. `uuid` is a 128-bit RFC 4122 identifier: runtime code sees it as a `bigint`, frame buffers store it as two little-endian 64-bit lanes, and at-rest data (documents, scenarios) uses canonical lowercase strings. `uuid` fields are OPTIONAL in kernel outputs — omitted values are auto-generated deterministically from the seeded simulation RNG — and non-UUID inputs are converted deterministically via UUIDv5. `string` is variable-length text, compared by value: runtime code sees plain JS strings, and each distinct value is stored once per run via interning — frame buffers hold 64-bit pool references. Kernels and markings write `string` values (missing values become the empty string); dynamics can read but never update them. `enum` is one of a fixed list of named values, given by `values` or by `enumTypeId`: runtime code sees the name of the value as a string and the checker refuses a name the enum does not have, frame buffers hold the ordinal of the value in one byte, and a missing value becomes the first of the list.",
+    }),
+    values: enumValuesSchema.optional().meta({
+      description:
+        "For an `enum` attribute that lists its own values: those values, in order. The first is the default. Leave out when `enumTypeId` is set, and on every other type.",
+    }),
+    enumTypeId: idSchema.optional().meta({
+      description:
+        "For an `enum` attribute that shares its values with others: the ID of an enum type of the same net (a type with `values`), whose values the attribute takes. Leave out when `values` is set, and on every other type.",
     }),
   })
   .meta({
@@ -330,12 +366,16 @@ export const colorSchema = z
     }),
     elements: z.array(colorElementSchema).meta({
       description:
-        "Typed token attributes available on tokens of this colour/type. Element order matters: coloured initial state in scenario per_place mode supplies rows in this order.",
+        "Typed token attributes available on tokens of this colour/type. Element order matters: coloured initial state in scenario per_place mode supplies rows in this order. Empty on an enum type.",
+    }),
+    values: enumValuesSchema.optional().meta({
+      description:
+        "Present on an enum type only: the values an `enum` attribute naming this type through `enumTypeId` can take, in order. An enum type has no `elements` and is not the `colorId` of any place.",
     }),
   })
   .meta({
     description:
-      "A coloured-token type. Coloured places store token objects with these attributes.",
+      "A type of the net. A token type lists `elements`: coloured places store token objects with these attributes. An enum type lists `values` instead, which `enum` attributes of token types share.",
   }) satisfies z.ZodType<Color>;
 
 export const differentialEquationSchema = z

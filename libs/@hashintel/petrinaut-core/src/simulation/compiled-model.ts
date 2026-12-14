@@ -1,5 +1,6 @@
 import { v4 as generateUuid } from "uuid";
 
+import { inlineEnumTypes } from "../document/enum-types";
 import { resolveNetParameterValues } from "../document/parameter-values";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -420,7 +421,9 @@ export function compilePetrinautModel(
   config: CompilePetrinautModelConfig,
 ): PetrinautCompiledModel {
   const extensions = config.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
-  const sdcpn = sanitizeSDCPNForExtensions(config.sdcpn, extensions);
+  const sdcpn = inlineEnumTypes(
+    sanitizeSDCPNForExtensions(config.sdcpn, extensions),
+  );
   validateIdentities("metric", sdcpn.metrics ?? []);
   validateIdentities("constraint", sdcpn.constraints ?? []);
   const compiled = config.hirArtifacts

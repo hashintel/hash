@@ -5,14 +5,20 @@
 
 import { formatUuid, NIL_UUID, toUuid } from "./uuid";
 
-import type { ColorElementType, TokenAttributeValue } from "../types/sdcpn";
+import type {
+  ColorElementType,
+  EnumValue,
+  ScalarElementType,
+  TokenAttributeValue,
+} from "../types/sdcpn";
 
 /**
  * Physical (buffer-level) representation of one token attribute in the
  * packed-struct token layout:
  *
  * - `f64`: 8 bytes, 8-byte aligned (`real` and `integer` elements).
- * - `u8`: 1 byte, 1-byte aligned (`boolean` elements).
+ * - `u8`: 1 byte, 1-byte aligned (`boolean` elements, and `enum` elements,
+ *   which store the ordinal of their value).
  * - `u64`: 8 bytes, 8-byte aligned (`string` elements — one little-endian
  *   64-bit ID into the simulation's `StringPool`, not the string itself).
  * - `u64x2`: 16 bytes, 8-byte aligned (`uuid` elements — two little-endian
@@ -29,10 +35,14 @@ export type PhysicalKind = "f64" | "u8" | "u64" | "u64x2";
 export type StoredTokenAttributeValue = number | boolean | string;
 
 /**
- * Everything the rest of the codebase needs to know about one
- * `ColorElementType`, gathered in a single registry so adding a new element
+ * Everything the rest of the codebase needs to know about the type of one
+ * token attribute, gathered in a single registry so adding a new element
  * type means filling in exactly one record (plus the genuinely structural
  * sites, e.g. uuid sentinel handling in `encode-kernel-token.ts`).
+ *
+ * A scalar type has one policy, in `TYPE_POLICIES`. An `enum` has one per
+ * list of values, which `enumTypePolicy` builds. `typePolicyOf` gives the
+ * policy of an attribute of either sort.
  *
  * `type-policies.test.ts` is the conformance test: it fails loudly when a
  * type is missing a policy or a policy is internally inconsistent.
@@ -73,6 +83,12 @@ export type TypePolicy = {
    * `token-layout.ts`).
    */
   decodeNumberSlot: ((encodedValue: number) => TokenAttributeValue) | null;
+  /**
+   * Encodes a coerced value into its number slot, for the types whose slot
+   * is not the value itself. Absent, a number is stored as it is and a
+   * boolean as 0 or 1.
+   */
+  encodeNumberSlot?: (value: TokenAttributeValue) => number;
   /** Converts a runtime value to its JSON-serializable at-rest form. */
   encodeAtRest: (value: TokenAttributeValue) => StoredTokenAttributeValue;
   /**
@@ -83,19 +99,30 @@ export type TypePolicy = {
 };
 
 /**
- * Every `ColorElementType`, in declaration order of the union. The canonical
- * runtime list — the zod colour element schema and the conformance test both
- * derive from it. `satisfies` keeps it in lockstep with the union (and
- * `TYPE_POLICIES` being a `Record` over the union guarantees the reverse
- * direction: a new union member without a policy fails to compile).
+ * Every `ScalarElementType`, in declaration order of the union. `satisfies`
+ * keeps it in lockstep with the union (and `TYPE_POLICIES` being a `Record`
+ * over the union guarantees the reverse direction: a new union member
+ * without a policy fails to compile).
  */
-export const COLOR_ELEMENT_TYPES = [
+export const SCALAR_ELEMENT_TYPES = [
   "real",
   "integer",
   "boolean",
   "uuid",
   "string",
+] as const satisfies readonly ScalarElementType[];
+
+/**
+ * Every `ColorElementType`. The canonical runtime list — the zod colour
+ * element schema and the conformance test both derive from it.
+ */
+export const COLOR_ELEMENT_TYPES = [
+  ...SCALAR_ELEMENT_TYPES,
+  "enum",
 ] as const satisfies readonly ColorElementType[];
+
+/** The most values an enum can list: its ordinals fit one byte. */
+export const MAX_ENUM_VALUES = 256;
 
 function coerceNumber(value: unknown, context: string): number {
   const numberValue = typeof value === "number" ? value : Number(value);
@@ -142,7 +169,7 @@ function parseFiniteNumber(rawValue: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export const TYPE_POLICIES: Record<ColorElementType, TypePolicy> = {
+export const TYPE_POLICIES: Record<ScalarElementType, TypePolicy> = {
   real: {
     physicalKind: "f64",
     defaultValue: 0,
@@ -221,4 +248,89 @@ export const TYPE_POLICIES: Record<ColorElementType, TypePolicy> = {
     // Identity — string cells keep the entered text verbatim (no trim).
     parseEditorText: (rawValue) => rawValue,
   },
+};
+
+/**
+ * What says how an attribute's values are typed: its type and, for an
+ * `enum`, its values. A colour element is one, and so is a spreadsheet
+ * column or a surface's view of a token attribute.
+ */
+export type ElementTypeSpec = {
+  type: ColorElementType;
+  values?: readonly Pick<EnumValue, "name">[];
+};
+
+const NO_VALUES: readonly Pick<EnumValue, "name">[] = [];
+
+/** The names of an enum attribute's values, in ordinal order. */
+export const enumValueNamesOf = (element: ElementTypeSpec): string[] =>
+  (element.values ?? NO_VALUES).map((value) => value.name);
+
+const quoteNames = (names: readonly string[]): string =>
+  names.map((name) => JSON.stringify(name)).join(", ");
+
+/**
+ * The policy of an enum with these value names. A value is its name, a
+ * string, everywhere but in a frame buffer, where it is its ordinal: its
+ * index in `names`. The default is the first value.
+ *
+ * An enum without values is one whose enum type was not resolved (see
+ * `inlineEnumTypes`) or not given any yet: it has no valid value, and
+ * coercing to it throws.
+ */
+export const enumTypePolicy = (names: readonly string[]): TypePolicy => {
+  const defaultValue = names[0] ?? "";
+  const ordinals = new Map(names.map((name, ordinal) => [name, ordinal]));
+  const literalUnion =
+    names.length === 0
+      ? "never"
+      : names.map((name) => JSON.stringify(name)).join(" | ");
+  return {
+    physicalKind: "u8",
+    defaultValue,
+    defaultValueSource: JSON.stringify(defaultValue),
+    tsInputType: literalUnion,
+    tsKernelOutputType: literalUnion,
+    kernelOutputOptional: false,
+    coerce: (value, context) => {
+      if (typeof value === "string" && ordinals.has(value)) {
+        return value;
+      }
+      throw new Error(
+        names.length === 0
+          ? `${context} is an enum without values.`
+          : `${context} must be one of ${quoteNames(names)}.`,
+      );
+    },
+    decodeNumberSlot: (ordinal) => names[ordinal] ?? defaultValue,
+    encodeNumberSlot: (value) => ordinals.get(String(value)) ?? 0,
+    encodeAtRest: storeVerbatim,
+    // A name of the enum is kept; anything else falls back to the default.
+    parseEditorText: (rawValue) => {
+      const trimmed = rawValue.trim();
+      return ordinals.has(trimmed) ? trimmed : defaultValue;
+    },
+  };
+};
+
+const EMPTY_ENUM_POLICY = enumTypePolicy([]);
+
+/** One policy per `values` array, so a hot path does not rebuild it per token. */
+const enumPolicyByValues = new WeakMap<object, TypePolicy>();
+
+/** The policy of an attribute: its scalar type's, or the one of its enum values. */
+export const typePolicyOf = (element: ElementTypeSpec): TypePolicy => {
+  if (element.type !== "enum") {
+    return TYPE_POLICIES[element.type];
+  }
+  const { values } = element;
+  if (!values) {
+    return EMPTY_ENUM_POLICY;
+  }
+  let policy = enumPolicyByValues.get(values);
+  if (!policy) {
+    policy = enumTypePolicy(enumValueNamesOf(element));
+    enumPolicyByValues.set(values, policy);
+  }
+  return policy;
 };

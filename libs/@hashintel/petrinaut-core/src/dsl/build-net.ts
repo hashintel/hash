@@ -97,6 +97,7 @@ const exampleValues: Record<ColorElementType, string> = {
   boolean: "false",
   uuid: '"…"',
   string: '"…"',
+  enum: '"…"',
 };
 
 type TokenRow = (number | boolean | string)[];

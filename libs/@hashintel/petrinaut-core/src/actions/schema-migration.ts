@@ -1,7 +1,8 @@
+import { enumValuesOf } from "../document/enum-types";
 import { coerceToStoredTokenAttributeValue } from "../tokens/token-values";
-import { TYPE_POLICIES } from "../tokens/type-policies";
+import { typePolicyOf } from "../tokens/type-policies";
 
-import type { ColorElementType, Color, SDCPN } from "../types/sdcpn";
+import type { Color, EnumValue, SDCPN } from "../types/sdcpn";
 
 type ColorElement = Color["elements"][number];
 
@@ -21,7 +22,32 @@ export type TypeElementEdit =
       index: number;
       /** The element AFTER the update was applied. */
       element: ColorElement;
+      /**
+       * For an enum whose values were renamed: the new name of each old one.
+       * A stored cell follows its value to the new name, where a cell that
+       * names a removed value falls back to the default.
+       */
+      renamedValues?: ReadonlyMap<string, string>;
     };
+
+/**
+ * The new name of each value of `previous` that `next` holds under the same
+ * id with another name: what a rename of enum values changes in stored cells.
+ */
+export const renamedEnumValues = (
+  previous: readonly EnumValue[],
+  next: readonly EnumValue[],
+): Map<string, string> => {
+  const nextNameById = new Map(next.map((value) => [value.id, value.name]));
+  const renamed = new Map<string, string>();
+  for (const value of previous) {
+    const name = nextNameById.get(value.id);
+    if (name !== undefined && name !== value.name) {
+      renamed.set(value.name, name);
+    }
+  }
+  return renamed;
+};
 
 /** JSON-serializable cell value stored in a scenario `per_place` row. */
 type ScenarioRowCell = number | boolean | string;
@@ -41,9 +67,9 @@ const coerceStoredCell = (
     `Scenario cell for element "${element.name}"`,
   );
 
-/** The element type's default value in its at-rest scenario-row form. */
-const defaultStoredCell = (type: ColorElementType): ScenarioRowCell => {
-  const policy = TYPE_POLICIES[type];
+/** The element's default value in its at-rest scenario-row form. */
+const defaultStoredCell = (element: ColorElement): ScenarioRowCell => {
+  const policy = typePolicyOf(element);
   return policy.encodeAtRest(policy.defaultValue);
 };
 
@@ -132,13 +158,19 @@ export function migrateScenarioRowsForTypeEdit(
     return;
   }
 
-  const type = [
-    ...sdcpn.types,
-    ...(sdcpn.components ?? []).flatMap((component) => component.types),
-  ].find((candidate) => candidate.id === typeId);
-  if (!type) {
+  // The net that holds the type also holds the enum types its attributes name.
+  const net = [sdcpn, ...(sdcpn.components ?? [])].find((candidate) =>
+    candidate.types.some((held) => held.id === typeId),
+  );
+  const type = net?.types.find((candidate) => candidate.id === typeId);
+  if (!net || !type) {
     return;
   }
+  const elements = type.elements.map((element): ColorElement =>
+    element.type === "enum"
+      ? { ...element, values: enumValuesOf(element, net.types) }
+      : element,
+  );
 
   const affectedPlaceIds = new Set(
     [
@@ -154,6 +186,8 @@ export function migrateScenarioRowsForTypeEdit(
 
   const sourceIndexes = buildSourceIndexes(edit, type.elements);
   const coerceIndex = edit.kind === "changeType" ? edit.index : -1;
+  const renamedValues =
+    edit.kind === "changeType" ? edit.renamedValues : undefined;
 
   for (const scenario of scenarios) {
     if (scenario.initialState.type !== "per_place") {
@@ -167,13 +201,18 @@ export function migrateScenarioRowsForTypeEdit(
         continue;
       }
       for (const [rowIndex, row] of rows.entries()) {
-        rows[rowIndex] = type.elements.map((element, columnIndex) => {
+        rows[rowIndex] = elements.map((element, columnIndex) => {
           const sourceIndex = sourceIndexes[columnIndex]!;
           const cell = sourceIndex >= 0 ? row[sourceIndex] : undefined;
           if (columnIndex === coerceIndex) {
-            return coerceStoredCell(element, cell);
+            return coerceStoredCell(
+              element,
+              typeof cell === "string"
+                ? (renamedValues?.get(cell) ?? cell)
+                : cell,
+            );
           }
-          return cell ?? defaultStoredCell(element.type);
+          return cell ?? defaultStoredCell(element);
         });
       }
     }

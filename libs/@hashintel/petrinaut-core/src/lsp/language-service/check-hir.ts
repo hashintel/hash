@@ -111,6 +111,7 @@ export const HIR_DIAGNOSTIC_CODES: Record<string, number> = {
   "hir:metric-read": 99097,
   "hir:metric-in-component": 99098,
   "hir:metrics-in-dynamics": 99099,
+  "hir:unknown-enum-value": 99100,
 };
 
 /** Codes for syntax that still works but has a standard replacement: shown

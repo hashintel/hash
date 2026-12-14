@@ -219,7 +219,7 @@ export const createActualModeTimelineFrameReader = (params: {
     const defaultToken = Object.fromEntries(
       color.elements.map((element) => [
         element.name,
-        defaultTokenAttributeValue(element.type),
+        defaultTokenAttributeValue(element),
       ]),
     ) as TokenRecord;
     tokensByPlaceId.set(

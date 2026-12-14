@@ -9,6 +9,7 @@ import { cloneAdHocScenarioState } from "../scenario/ad-hoc/ad-hoc-actions";
 
 import type { ResolvedLibraries } from "../composition/libraries";
 import type {
+  Color,
   ComponentInstance,
   InputArc,
   OutputArc,
@@ -518,6 +519,24 @@ export const stripDisabledExtensionData = (
   }
 };
 
+const cloneEnumValues = <Holder extends Pick<Color, "values">>(
+  holder: Holder,
+): Partial<Holder> =>
+  holder.values === undefined
+    ? {}
+    : ({
+        values: holder.values.map((value) => ({ ...value })),
+      } as Partial<Holder>);
+
+const cloneType = (type: Color): Color => ({
+  ...type,
+  elements: type.elements.map((element) => ({
+    ...element,
+    ...cloneEnumValues(element),
+  })),
+  ...cloneEnumValues(type),
+});
+
 const cloneComponentInstances = (
   componentInstances: SDCPN["componentInstances"],
 ): SDCPN["componentInstances"] =>
@@ -558,10 +577,7 @@ const cloneComponent = (
       inputArcs: transition.inputArcs.map((arc) => ({ ...arc })),
       outputArcs: transition.outputArcs.map((arc) => ({ ...arc })),
     })),
-    types: component.types.map((type) => ({
-      ...type,
-      elements: type.elements.map((element) => ({ ...element })),
-    })),
+    types: component.types.map(cloneType),
     differentialEquations: component.differentialEquations.map((equation) => ({
       ...equation,
     })),
@@ -632,10 +648,7 @@ export const sanitizeSDCPNForExtensions = (
       inputArcs: transition.inputArcs.map((arc) => ({ ...arc })),
       outputArcs: transition.outputArcs.map((arc) => ({ ...arc })),
     })),
-    types: sdcpn.types.map((type) => ({
-      ...type,
-      elements: type.elements.map((element) => ({ ...element })),
-    })),
+    types: sdcpn.types.map(cloneType),
     differentialEquations: sdcpn.differentialEquations.map((equation) => ({
       ...equation,
     })),
