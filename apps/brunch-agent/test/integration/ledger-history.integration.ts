@@ -349,6 +349,58 @@ try {
   observed.commentMessageId = finalHistory.messages.find(
     (message) => message.signal?.tagName === brunchSignals.ledgerComments,
   )?.id;
+
+  // A closing commit whose `endTurn` is a string is refused rather than
+  // cleaned, since the fold reads the arguments as written; the repair closes
+  // the turn, and a further request would take the guard step.
+  const docks = [
+    "entity/create",
+    {
+      name: "Loading docks",
+      kind: "resource",
+      origin: "stated",
+      status: "confirmed",
+    },
+  ];
+  steps.push(
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxText("Noted the loading docks."),
+          fauxToolCall(
+            "ledger_commit",
+            { entries: [docks], endTurn: "true" },
+            { id: "commit-string-end" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    (context) => {
+      observed.stringEnd = toolOutput(context, "commit-string-end");
+      return call("commit-repaired-end", "ledger_commit", {
+        entries: [docks],
+        endTurn: true,
+      });
+    },
+    () => {
+      observed.requestAfterRepair = true;
+      return fauxAssistantMessage([fauxText("Unexpected.")]);
+    },
+  );
+  await speak("There are three loading docks.");
+  observed.stepsLeftAfterRepair = steps.splice(0).length;
+  const repairHistory = await client.history();
+  save("history-turn-repair", repairHistory);
+  observed.stringEndPart = repairHistory.messages
+    .flatMap((message) => message.parts)
+    .find(
+      (part) =>
+        part.type === "dynamic-tool" && part.toolCallId === "commit-string-end",
+    );
+  const repairLedger = foldCommits(repairHistory);
+  observed.repairRejected = repairLedger.rejected;
+  observed.repairLastCommit = repairLedger.commits.at(-1)?.commitId;
+  observed.repairEntities = repairLedger.state.entities;
 } finally {
   save("contexts", contexts);
   save("observations", observed);
@@ -496,6 +548,38 @@ assert(
   afterCompaction,
 );
 assert(afterCompaction.includes("superseded `c2`"), afterCompaction);
+assert.partialDeepStrictEqual(
+  observed.stringEnd,
+  { isError: true },
+  `A commit whose endTurn is the string "true" is refused: ${JSON.stringify(observed.stringEnd)}`,
+);
+assert.match(
+  (observed.stringEnd as { unparsed?: string }).unparsed ?? "",
+  /endTurn/u,
+);
+assert.partialDeepStrictEqual(
+  observed.stringEndPart,
+  { state: "output-error", input: { endTurn: "true" } },
+  "History records the refused call as the model wrote it.",
+);
+assert.equal(
+  observed.requestAfterRepair,
+  undefined,
+  "The repaired commit ends the turn without another model request.",
+);
+assert.equal(observed.stepsLeftAfterRepair, 1);
+assert.deepEqual(
+  observed.repairRejected,
+  [],
+  "The fold rejects nothing: the refused call was never recorded.",
+);
+assert.equal(observed.repairLastCommit, "commit-repaired-end");
+assert(
+  (observed.repairEntities as { name?: string }[]).some(
+    (entity) => entity.name === "Loading docks",
+  ),
+  `The repaired commit's entity is in the Ledger: ${JSON.stringify(observed.repairEntities)}`,
+);
 process.stdout.write(
   `LEDGER_SIBLINGS ${siblingRecorded ? "sequential" : "concurrent"}; SUMMARY_REQUESTS ${String(observed.summaryRequests)}; TURN3_CONTEXT_MESSAGES ${String(observed.turn3ContextMessages)}; TURN3_CONTEXT_HAS_COMMIT1 ${String(observed.turn3ContextHasCommit1)}\n`,
 );

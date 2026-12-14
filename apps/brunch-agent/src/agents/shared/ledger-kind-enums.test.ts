@@ -1445,6 +1445,53 @@ test("every mount of the commit tool with one append schema gets the same input"
   expect(other?.input).not.toBe(first?.input);
 });
 
+test("the commit tool refuses arguments the Ledger could not rebuild from history", async () => {
+  const input = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  });
+  const trucks = (name: unknown) => [
+    [
+      "entity/create",
+      { name, kind: "resource", origin: "stated", status: "confirmed" },
+    ],
+  ];
+  const cases = [
+    {
+      label: 'endTurn as the string "true"',
+      raw: { entries: trucks("Trucks"), endTurn: "true" },
+      cleaned: trucks("Trucks"),
+    },
+    {
+      label: "endTurn as null",
+      raw: { entries: trucks("Trucks"), endTurn: null },
+      cleaned: trucks("Trucks"),
+    },
+    {
+      label: "an entity name as a number",
+      raw: { entries: trucks(42), endTurn: true },
+      cleaned: trucks("42"),
+    },
+  ];
+  const validations = await Promise.all(
+    cases.map(({ raw }) => Promise.resolve(input["~standard"].validate(raw))),
+  );
+  for (const [index, { label, raw, cleaned }] of cases.entries()) {
+    expect(validations[index]?.issues, label).toBeDefined();
+
+    // Had the call been cleaned into a valid one and recorded, history would
+    // still keep the raw arguments beside the receipt, and the fold reads those.
+    const history = settledHistory([toBatch(cleaned)]);
+    const part = history.messages[1]?.parts[0] as MutableToolPart | undefined;
+    if (part === undefined) throw new Error("Missing fabricated commit part");
+    expect(part.output, label).toMatchObject({ status: "recorded" });
+    expect(foldCommits(history).rejected, label).toEqual([]);
+    part.input = raw;
+    const folded = foldCommits(history);
+    expect(folded.rejected, label).toEqual(["commit-1"]);
+    expect(folded.state.entities, label).toEqual([]);
+  }
+});
+
 /** A batch whose reflection names the dryer place with each address given. */
 const dryerReflection = (netElements: unknown[]) => [
   [
