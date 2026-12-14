@@ -1,5 +1,6 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
+import { formColors } from "../../util/form-color.recipe";
 import { formSizes } from "../../util/form-size.recipe";
 import { formWidths } from "../../util/form-width.recipe";
 
@@ -16,13 +17,10 @@ export const textAreaRecipe = sva({
     wrapper: {
       // defines --form-min-width, referenced by `root`'s minWidth below
       ...formWidths.base,
+      ...formColors.base,
       width: "[100%]",
       position: "relative",
       isolation: "isolate",
-      "--base-input-background-color": "var(--colors-white)",
-      "--base-input-focus-color": "var(--colors-neutral-s40)",
-      "--base-input-border-color": "var(--colors-neutral-s40)",
-      "--base-input-border-hover-color": "var(--colors-neutral-s80)",
     },
     root: {
       width: "[100%]",
@@ -33,12 +31,13 @@ export const textAreaRecipe = sva({
       position: "relative",
       anchorName: "[--textarea-root]",
       overflow: "hidden",
-      background: "[var(--base-input-background-color)]",
+      background: "[var(--form-bg)]",
       borderWidth: "var(--form-border-width)",
       borderStyle: "solid",
       borderColor: "[transparent]",
       borderRadius: "var(--base-input-border-radius)",
-      transition: "[background 0.15s ease, border 0.15s ease]",
+      transition:
+        "[background var(--form-transition), border var(--form-transition)]",
     },
     subtleOverlay: {
       position: "absolute",
@@ -50,10 +49,11 @@ export const textAreaRecipe = sva({
       height: "[calc(anchor-size(--textarea-root height))]",
       zIndex: "[-1]",
       borderRadius: "var(--base-input-border-radius)",
-      border: "1px solid var(--textarea-overlay-border-color, transparent)",
-      background: "[var(--base-input-background-color)]",
+      border: "var(--form-border-width) solid var(--form-border-color)",
+      background: "[var(--form-bg)]",
       pointerEvents: "none",
-      transition: "[background 0.15s ease, border 0.15s ease]",
+      transition:
+        "[background var(--form-transition), border var(--form-transition)]",
     },
     textarea: {
       height: "[100%]",
@@ -73,7 +73,7 @@ export const textAreaRecipe = sva({
       fontWeight: "[inherit]",
       lineHeight: "[inherit]",
       scrollbarWidth: "[thin]",
-      _placeholder: { color: "neutral.s80" },
+      _placeholder: { color: "var(--form-placeholder-color)" },
       _disabled: { cursor: "auto" },
     },
     readonly: {
@@ -94,14 +94,19 @@ export const textAreaRecipe = sva({
     variant: {
       default: {
         root: {
-          borderColor: "var(--base-input-border-color)",
-          color: "fg.body",
+          borderColor: "var(--form-border-color)",
+          color: "var(--form-color)",
           "&:not(.layer-style_disabled):hover": {
-            borderColor: "var(--base-input-border-hover-color)",
-            "--base-input-background-color": "var(--colors-neutral-s10)",
+            "--form-bg": "var(--form-bg-hover)",
+            "--form-border-color": "var(--form-border-color-hover)",
           },
           "&:focus-within:not(.layer-style_disabled)": {
-            outline: "[1px solid var(--base-input-focus-color)]",
+            outline:
+              "[var(--form-focus-ring-width) solid var(--form-focus-ring-color)]",
+          },
+          "&:focus-within:not(.layer-style_disabled):not(:hover)": {
+            "--form-bg": "var(--form-bg-focus)",
+            "--form-border-color": "var(--form-border-color-focus)",
           },
         },
         textarea: {
@@ -111,19 +116,17 @@ export const textAreaRecipe = sva({
       },
       subtle: {
         wrapper: {
-          "--base-input-border-hover-color": "var(--colors-neutral-a40)",
-          "--base-input-background-color": "transparent",
-          "--textarea-overlay-border-color": "transparent",
+          ...formColors.variants.states.subtle,
           // hovering the box (not the character counter) shows the subtle border
-          "&:has([data-part='textarea-box']:not(.layer-style_disabled):hover)":
+          "&:has([data-part='textarea-box']:not(.layer-style_disabled):hover):not(:focus-within)":
             {
-              "--textarea-overlay-border-color":
-                "var(--base-input-border-hover-color)",
+              "--form-bg": "var(--form-bg-hover)",
+              "--form-border-color": "var(--form-border-color-hover)",
             },
           // focusing the textarea fills the background and shows the border
           "&:focus-within": {
-            "--base-input-background-color": "var(--colors-white)",
-            "--textarea-overlay-border-color": "var(--base-input-border-color)",
+            "--form-bg": "var(--form-bg-focus)",
+            "--form-border-color": "var(--form-border-color-focus)",
           },
         },
         root: {
@@ -183,15 +186,12 @@ export const textAreaRecipe = sva({
     },
     invalid: {
       true: {
-        wrapper: {
-          "--base-input-focus-color": "var(--colors-red-s60)",
-          "--base-input-border-color": "var(--colors-red-s60)",
-          "--base-input-border-hover-color": "var(--colors-red-s65)",
-        },
+        wrapper: { ...formColors.variants.states.invalid },
       },
     },
     disabled: {
       true: {
+        wrapper: { ...formColors.variants.states.disabled },
         root: {
           ...({ layerStyle: "disabled" } as Record<string, string>),
           cursor: "auto",
@@ -255,13 +255,7 @@ export const textAreaRecipe = sva({
       variant: "default",
       disabled: true,
       css: {
-        wrapper: {
-          "--base-input-border-color": "var(--colors-neutral-s50)",
-          "--base-input-background-color": "var(--colors-neutral-s20)",
-        },
-        root: {
-          color: "neutral.s80",
-        },
+        wrapper: { ...formColors.variants.states.defaultDisabled },
       },
     },
     {
@@ -269,7 +263,7 @@ export const textAreaRecipe = sva({
       disabled: true,
       css: {
         root: {
-          color: "neutral.s80",
+          color: "var(--form-color)",
         },
       },
     },
@@ -277,20 +271,7 @@ export const textAreaRecipe = sva({
       variant: "default",
       invalid: true,
       css: {
-        root: {
-          "&:not(.layer-style_disabled):hover": {
-            "--base-input-background-color": "var(--colors-red-s05)",
-          },
-        },
-      },
-    },
-    {
-      variant: "subtle",
-      invalid: true,
-      css: {
-        wrapper: {
-          "--textarea-overlay-border-color": "var(--base-input-border-color)",
-        },
+        wrapper: { ...formColors.variants.states.defaultInvalid },
       },
     },
   ],

@@ -1,5 +1,6 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
+import { formColors } from "../../util/form-color.recipe";
 import { formSizes } from "../../util/form-size.recipe";
 
 export const styles = sva({
@@ -14,6 +15,7 @@ export const styles = sva({
   ],
   base: {
     root: {
+      ...formColors.base,
       "--sc-item-radius": "[calc(var(--sc-radius) - 2px)]",
       // Default-variant active-pill "raise": the pill overhangs its item box on
       // every side by --sc-raise. Constant across sizes.
@@ -42,7 +44,7 @@ export const styles = sva({
       padding: "[2px]",
       gap: "[2px]",
       boxShadow:
-        "[inset 0 0 0 1px rgb(from {colors.neutral.s40} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
+        "[inset 0 0 0 var(--form-border-width) rgb(from var(--form-border-color) calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
       borderRadius: "[var(--sc-radius)]",
       backgroundColor:
         "[rgb(from {colors.neutral.s20} calc((r - var(--sc-frost-bg)) / 0.9) calc((g - var(--sc-frost-bg)) / 0.9) calc((b - var(--sc-frost-bg)) / 0.9) / 0.9)]",
@@ -81,7 +83,7 @@ export const styles = sva({
       whiteSpace: "nowrap",
       color: "fg.subtle",
       cursor: "pointer",
-      transition: "[color 0.15s ease]",
+      transition: "[color var(--form-transition)]",
       // Hover fill on a pseudo pinned to the item box, one layer below the pill
       // (see the no-z-index note above). The item element itself only carries
       // text colour; the fill fades in here.
@@ -91,7 +93,7 @@ export const styles = sva({
         inset: "[1.5px]",
         zIndex: "[-1]",
         borderRadius: "[calc(var(--sc-item-radius) - 1.5px)]",
-        transition: "[background-color 0.15s ease]",
+        transition: "[background-color var(--form-transition)]",
         pointerEvents: "none",
       },
       // Zero-width strut, ordered first: the baseline stays on the label, not an icon's bottom edge
@@ -119,7 +121,8 @@ export const styles = sva({
         color: "fg.body.disabled",
       },
       "&[data-focus-visible]": {
-        outline: "[2px solid {colors.black.a40}]",
+        outline:
+          "[var(--form-focus-ring-width) solid var(--form-focus-ring-color)]",
         outlineOffset: "[1px]",
       },
     },

@@ -1,6 +1,7 @@
 import { cva, sva } from "@hashintel/ds-helpers/css";
 
 import { srOnly } from "../../util/css-mixins";
+import { formColors } from "../../util/form-color.recipe";
 import { formInlineElements, formSizes } from "../../util/form-size.recipe";
 import { formWidths } from "../../util/form-width.recipe";
 
@@ -121,6 +122,7 @@ export const comboboxMultiRecipe = sva({
   base: {
     wrapper: {
       ...formWidths.base,
+      ...formColors.base,
       display: "inline-flex",
       position: "relative",
       "--clear-size": "round(0.625em, 2px)",
@@ -133,16 +135,13 @@ export const comboboxMultiRecipe = sva({
       width: "[100%]",
       minWidth: "var(--form-min-width)",
       position: "relative",
-      background: "[var(--base-input-background-color)]",
+      background: "[var(--form-bg)]",
       borderWidth: "var(--form-border-width)",
       borderStyle: "solid",
       borderColor: "[transparent]",
       borderRadius: "var(--base-input-border-radius)",
-      transition: "[background 0.15s ease, border 0.15s ease]",
-      "--base-input-background-color": "var(--colors-white)",
-      "--base-input-focus-color": "var(--colors-neutral-s40)",
-      "--base-input-border-color": "var(--colors-neutral-s40)",
-      "--base-input-border-hover-color": "var(--colors-neutral-s80)",
+      transition:
+        "[background var(--form-transition), border var(--form-transition)]",
       "--caret-slot":
         "calc(var(--before-input-inset, var(--spacing-1)) + var(--caret-gap-boost, 0px) + 1px)",
       "&:not(.layer-style_disabled):hover [data-part='clear']": {
@@ -208,10 +207,13 @@ export const comboboxMultiRecipe = sva({
       opacity: "0",
       visibility: "hidden",
       transition: "[opacity 0.08s ease]",
-      color: "neutral.s110",
+      color: "var(--form-clear-color)",
       cursor: "pointer",
-      _hover: { color: "neutral.s125" },
-      _focus: { _after: { background: "neutral.s30" }, outline: "none" },
+      _hover: { color: "var(--form-clear-color-hover)" },
+      _focus: {
+        _after: { background: "[var(--form-clear-bg-focus)]" },
+        outline: "none",
+      },
       _before: {
         content: "'\\200B'",
         position: "absolute",
@@ -220,7 +222,7 @@ export const comboboxMultiRecipe = sva({
         right: "[calc(-1 * var(--clear-edge-offset))]",
         maskImage:
           "[linear-gradient(to right, transparent, #000 var(--clear-backdrop-fade, 16px))]",
-        background: "[var(--base-input-background-color)]",
+        background: "[var(--form-bg)]",
         zIndex: "[-2]",
         borderRightRadius: "var(--base-input-border-radius)",
         pointerEvents: "none",
@@ -257,24 +259,25 @@ export const comboboxMultiRecipe = sva({
     variant: {
       default: {
         frame: {
-          borderColor: "var(--base-input-border-color)",
-          color: "fg.body",
+          borderColor: "var(--form-border-color)",
+          color: "var(--form-color)",
           "&:not(.layer-style_disabled):hover": {
-            borderColor: "var(--base-input-border-hover-color)",
-            "--base-input-background-color": "var(--colors-neutral-s10)",
-            "& [data-part='connector']": {
-              color: "var(--base-input-border-hover-color)",
-            },
+            "--form-bg": "var(--form-bg-hover)",
+            "--form-border-color": "var(--form-border-color-hover)",
           },
           "&:focus-within:not(.layer-style_disabled)": {
-            outline: "[1px solid var(--base-input-focus-color)]",
+            outline:
+              "[var(--form-focus-ring-width) solid var(--form-focus-ring-color)]",
+          },
+          "&:focus-within:not(.layer-style_disabled):not(:hover)": {
+            "--form-bg": "var(--form-bg-focus)",
+            "--form-border-color": "var(--form-border-color-focus)",
           },
         },
       },
       subtle: {
+        wrapper: { ...formColors.variants.states.subtle },
         frame: {
-          "--base-input-border-hover-color": "var(--colors-neutral-a40)",
-          "--base-input-background-color": "transparent",
           "--form-inline-edge": "var(--base-input-padding-right)",
           // Unlike BaseInput's subtle overlay (±1 padding-x), this one hugs
           // the frame on every side: the chip row carries its own horizontal
@@ -284,12 +287,13 @@ export const comboboxMultiRecipe = sva({
           _before: {
             content: '""',
             position: "absolute",
-            inset: "[-1px]",
+            inset: "[calc(-1 * var(--form-border-width))]",
             borderRadius: "var(--base-input-border-radius)",
-            border: "1px solid transparent",
+            border: "var(--form-border-width) solid var(--form-border-color)",
             pointerEvents: "none",
-            background: "[var(--base-input-background-color)]",
-            transition: "[background 0.15s ease, border 0.15s ease]",
+            background: "[var(--form-bg)]",
+            transition:
+              "[background var(--form-transition), border var(--form-transition)]",
           },
           // BaseInput's subtle slots pull adornments out into its extended
           // overlay; this overlay hugs the frame, so they stay put
@@ -312,16 +316,13 @@ export const comboboxMultiRecipe = sva({
               maskImage:
                 "[linear-gradient(to right, black, black calc(100% - var(--clear-mask-span) - var(--clear-backdrop-fade, 13px)), transparent calc(100% - var(--clear-mask-span)))]",
             },
-          "&:not(.layer-style_disabled):hover": {
-            _before: {
-              borderColor: "var(--base-input-border-hover-color)",
-            },
+          "&:not(.layer-style_disabled):hover:not(:focus-within)": {
+            "--form-bg": "var(--form-bg-hover)",
+            "--form-border-color": "var(--form-border-color-hover)",
           },
           "&:focus-within:not(.layer-style_disabled)": {
-            "--base-input-background-color": "var(--colors-white)",
-            _before: {
-              borderColor: "var(--base-input-border-color)",
-            },
+            "--form-bg": "var(--form-bg-focus)",
+            "--form-border-color": "var(--form-border-color-focus)",
           },
         },
       },
@@ -395,15 +396,12 @@ export const comboboxMultiRecipe = sva({
     },
     invalid: {
       true: {
-        frame: {
-          "--base-input-focus-color": "var(--colors-red-s60)",
-          "--base-input-border-color": "var(--colors-red-s60)",
-          "--base-input-border-hover-color": "var(--colors-red-s65)",
-        },
+        wrapper: { ...formColors.variants.states.invalid },
       },
     },
     disabled: {
       true: {
+        wrapper: { ...formColors.variants.states.disabled },
         frame: {
           ...({ layerStyle: "disabled" } as Record<string, string>),
           cursor: "auto",
@@ -555,11 +553,7 @@ export const comboboxMultiRecipe = sva({
       variant: "default",
       disabled: true,
       css: {
-        frame: {
-          "--base-input-border-color": "var(--colors-neutral-s50)",
-          "--base-input-background-color": "var(--colors-neutral-s20)",
-          color: "neutral.s80",
-        },
+        wrapper: { ...formColors.variants.states.defaultDisabled },
       },
     },
     {
@@ -567,7 +561,7 @@ export const comboboxMultiRecipe = sva({
       disabled: true,
       css: {
         frame: {
-          color: "neutral.s80",
+          color: "var(--form-color)",
         },
       },
     },
@@ -575,22 +569,7 @@ export const comboboxMultiRecipe = sva({
       variant: "default",
       invalid: true,
       css: {
-        frame: {
-          "&:not(.layer-style_disabled):hover": {
-            "--base-input-background-color": "var(--colors-red-s05)",
-          },
-        },
-      },
-    },
-    {
-      variant: "subtle",
-      invalid: true,
-      css: {
-        frame: {
-          _before: {
-            borderColor: "var(--base-input-border-color)",
-          },
-        },
+        wrapper: { ...formColors.variants.states.defaultInvalid },
       },
     },
     {
