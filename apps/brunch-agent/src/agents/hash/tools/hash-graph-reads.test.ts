@@ -37,7 +37,7 @@ import {
   hashWebReadForModel,
 } from "./hash-graph-reads.ts";
 
-import type { FlueLogger } from "@flue/runtime";
+import type { FlueLogger, JsonValue } from "@flue/runtime";
 
 const personWebId = "7bb3aed2-1d4c-447b-bc75-6ca7028a9b5a";
 const personTypeId = "https://hash.ai/@h/types/entity-type/user/v/7";
@@ -2126,6 +2126,47 @@ test("an incomplete count by links shows no count, says it is not an answer, wha
     'Read before it stopped: 520 "Sales Order", in 3 graph requests.',
     "If the reason gives a way to proceed, do that; if it gives none, or that fails, tell the user the count couldn't be completed and why.",
   ]);
+});
+
+test("an incomplete count by links that also carries the total, groups and examples its page had joined still reaches the model through the count tool with no count", async () => {
+  // Replay: the page's output is given here, not produced by the page.
+  const incomplete = {
+    outcome: "incomplete",
+    reason:
+      "Reading the labelled entities failed on page 1: HASH didn't respond in time.",
+    reads: [{ role: "counted", entityTypes: ["Sales Order"], entities: 520 }],
+    requests: 12,
+  };
+  const published = async (output: JsonValue) => {
+    const countTool = createHashGraphReadTools(async () => ({ output })).find(
+      ({ name }) => name === brunchTools.hashCountEntities,
+    );
+    const result = await countTool!.run({
+      data: undeliveredByCustomer,
+      toolCallId: "late-label-failure",
+      log: {
+        info: vi.fn<FlueLogger["info"]>(),
+        warn: vi.fn<FlueLogger["warn"]>(),
+        error: vi.fn<FlueLogger["error"]>(),
+      },
+    });
+    return browserToolEnvelopeOf(
+      typeof result === "object" ? result.output : undefined,
+    )?.output;
+  };
+  const text = await published(incomplete);
+  expect(text).toMatch(
+    /^Incomplete: no count\. Reading the labelled entities/u,
+  );
+  expect(
+    await published({
+      ...incomplete,
+      ofType: 520,
+      count: 7,
+      groups: [{ kind: "none", count: 7 }],
+      examples: [{ entityId: "w~o1", label: "SO-1" }],
+    }),
+  ).toBe(text);
 });
 
 test("a count by links in an unknown shape, such as a plain count's, fails the read rather than reaching the model", () => {

@@ -3899,6 +3899,368 @@ test("a count by links pins one server-resolved temporal snapshot across every s
   });
 });
 
+/**
+ * FE-2323 Unit 1.2: the join witness's `partlyDeadPair` world (two sources
+ * grouped by `A> B> B<`; hand count 2, M1:1, (none):1) through this tool and
+ * the real join. Replay boundary: `pairGraph` answers each request from the
+ * rows below by the request's own type, endpoint-anchor and uuid filters, one
+ * row a page with a cursor while more remain; it says nothing of how HASH
+ * matches selectors, authorizes webs or resolves the snapshot.
+ */
+const pairRows: readonly {
+  uuid: string;
+  type: string;
+  link?: readonly [string, string];
+}[] = [
+  { uuid: "s3", type: "Source" },
+  { uuid: "s4", type: "Source" },
+  ...["m1", "m3", "m4", "t"].map((uuid) => ({ uuid, type: "Node" })),
+  { uuid: "a5", type: "A", link: ["s3", "m1"] },
+  { uuid: "a6", type: "A", link: ["s3", "m3"] },
+  { uuid: "a7", type: "A", link: ["s4", "m3"] },
+  { uuid: "a8", type: "A", link: ["s4", "m4"] },
+  { uuid: "b1", type: "B", link: ["m1", "t"] },
+  { uuid: "b3", type: "B", link: ["m1", "m1"] },
+];
+const pairId = (uuid: string) => `${acmeWebId}~${uuid}`;
+
+/** Every `{ equal: [{ path }, { parameter }] }` in a filter, by its path. */
+const equalsIn = (filter: unknown): (readonly [string, unknown])[] => {
+  if (typeof filter !== "object" || filter === null) {
+    return [];
+  }
+  if ("equal" in filter && Array.isArray(filter.equal)) {
+    const [{ path }, { parameter }] = filter.equal as [
+      { path: unknown },
+      { parameter: unknown },
+    ];
+    return [[JSON.stringify(path), parameter]];
+  }
+  return Object.values(filter).flatMap(equalsIn);
+};
+
+/** One request as the graph saw it, and what it gave back. */
+type PairStep = {
+  kind: "probe" | "size" | "page";
+  read: string;
+  temporalAxes: unknown;
+  cursor?: unknown;
+  returned?: number | readonly string[];
+  next?: unknown;
+  resolved?: unknown;
+  failed?: true;
+};
+
+const pairGraph = (fails?: { read: string; page: number }) => {
+  const steps: PairStep[] = [];
+  const select = (filter: unknown) => {
+    const equals = equalsIn(filter);
+    const of = (path: string) =>
+      equals.flatMap(([key, value]) => (key === path ? [value] : []));
+    const uuids = of('["uuid"]');
+    const types = of('["type","title"]');
+    const lefts = of('["leftEntity","type","title"]');
+    const typeOf = (uuid: string) =>
+      pairRows.find((row) => row.uuid === uuid)?.type;
+    const read =
+      uuids.length > 0
+        ? "ids"
+        : `${types.join()}${lefts.length > 0 ? ` from ${lefts.join()}` : ""}`;
+    const rows = pairRows.filter((row) =>
+      uuids.length > 0
+        ? uuids.includes(row.uuid)
+        : types.includes(row.type) &&
+          (lefts.length === 0 || lefts.includes(typeOf(row.link?.[0] ?? ""))),
+    );
+    return { read, rows };
+  };
+  const summarize = vi.fn<SummarizeEntities>((request) => {
+    const { read, rows } = select(request.filter);
+    steps.push({
+      kind: "size",
+      read,
+      temporalAxes: request.temporalAxes,
+      returned: rows.length,
+    });
+    return Promise.resolve(summary({ count: rows.length }));
+  });
+  const query = vi.fn<QueryEntitySubgraph>((request) => {
+    if (request.limit === 0) {
+      steps.push({
+        kind: "probe",
+        read: "snapshot",
+        temporalAxes: request.temporalAxes,
+        resolved: resolvedTemporalAxes,
+      });
+      return Promise.resolve(joinPage([]));
+    }
+    const { read, rows } = select(request.filter);
+    const page =
+      steps.filter((step) => step.kind === "page" && step.read === read)
+        .length + 1;
+    const step: PairStep = {
+      kind: "page",
+      read,
+      temporalAxes: request.temporalAxes,
+      cursor: request.cursor,
+    };
+    steps.push(step);
+    if (fails?.read === read && fails.page === page) {
+      step.failed = true;
+      return Promise.reject(new Error("HASH didn't respond in time."));
+    }
+    const start = Number(
+      (request.cursor as unknown as [string] | undefined)?.[0] ?? 0,
+    );
+    const served = rows.slice(start, start + 1);
+    step.returned = served.map(({ uuid }) => uuid);
+    if (start + 1 < rows.length) {
+      step.next = [String(start + 1)];
+    }
+    return Promise.resolve(
+      joinPage(
+        served.map(({ uuid, link }) =>
+          joinVertex(
+            pairId(uuid),
+            link === undefined ? uuid.toUpperCase() : undefined,
+            link === undefined
+              ? undefined
+              : {
+                  leftEntityId: pairId(link[0]),
+                  rightEntityId: pairId(link[1]),
+                },
+          ),
+        ),
+        step.next as EntityQueryCursor | undefined,
+      ),
+    );
+  });
+  return { summarize, query, steps };
+};
+
+/**
+ * The laws a count's graph trace and settled output can break: `snapshot`
+ * (one limit-0 probe first; every size and page at the axes it resolved),
+ * `continuation` (each read's page 1 has no cursor and every later page the
+ * one before it gave; a counted read ended on a page with none) and
+ * `partialCount` (only `counted` or `sized` carries a count, groups or
+ * examples). What an incomplete count says it read is diagnostic: no law.
+ */
+const brokenCountLaws = (
+  steps: readonly PairStep[],
+  output: unknown,
+): string[] => {
+  const broken: string[] = [];
+  const [probe, ...rest] = steps;
+  if (
+    probe?.kind !== "probe" ||
+    rest.some(
+      (step) =>
+        step.kind === "probe" ||
+        JSON.stringify(step.temporalAxes) !== JSON.stringify(probe.resolved),
+    )
+  ) {
+    broken.push("snapshot");
+  }
+  const outcome = (output as { outcome?: unknown }).outcome;
+  const pagesByRead = Map.groupBy(
+    rest.filter((step) => step.kind === "page"),
+    ({ read }) => read,
+  );
+  if (
+    [...pagesByRead.values()].some(
+      (pages) =>
+        pages.some(
+          (page, index) =>
+            JSON.stringify(page.cursor) !==
+            JSON.stringify(index === 0 ? undefined : pages[index - 1]!.next),
+        ) ||
+        (outcome === "counted" &&
+          (pages.at(-1)!.next !== undefined || pages.at(-1)!.failed)),
+    )
+  ) {
+    broken.push("continuation");
+  }
+  if (
+    outcome !== "counted" &&
+    outcome !== "sized" &&
+    ["count", "ofType", "groups", "otherGroups", "examples"].some(
+      (key) => typeof output === "object" && output !== null && key in output,
+    )
+  ) {
+    broken.push("partialCount");
+  }
+  return broken;
+};
+
+const pairInput = {
+  entityTypes: ["Source"],
+  groupBy: {
+    path: [
+      { linkType: "A", direction: "outgoing" },
+      { linkType: "B", direction: "outgoing" },
+      { linkType: "B", direction: "incoming" },
+    ],
+  },
+} satisfies HashEntityCountInput;
+
+const countPair = async (
+  input: HashEntityCountInput,
+  fails?: { read: string; page: number },
+) => {
+  const { summarize, query, steps } = pairGraph(fails);
+  const output = await count(summarize, input, { query });
+  return { output, steps };
+};
+
+test("a count by links settles its total only when every short page's cursor was followed and the label lookup completed at the probe's snapshot; a later bulk or label page that fails settles incomplete, with no count", async () => {
+  const counted = await countPair(pairInput);
+  expect(brokenCountLaws(counted.steps, counted.output)).toEqual([]);
+  expect(counted.output).toEqual({
+    outcome: "counted",
+    webScope: "default",
+    ofType: 2,
+    count: 2,
+    groups: [
+      {
+        kind: "entity",
+        entity: { entityId: pairId("m1"), label: "M1" },
+        count: 1,
+      },
+      { kind: "none", count: 1 },
+    ],
+    examples: [
+      { entityId: pairId("s3"), label: "S3" },
+      { entityId: pairId("s4"), label: "S4" },
+    ],
+    reads: [
+      { role: "counted", entityTypes: ["Source"], entities: 2 },
+      {
+        role: "link",
+        entityTypes: ["A"],
+        entities: 4,
+        limitedToCountedTypes: true,
+      },
+      {
+        role: "link",
+        entityTypes: ["B"],
+        entities: 2,
+        limitedToCountedTypes: false,
+      },
+      { role: "labelled", entityTypes: [], entities: 3 },
+    ],
+    requests: 14,
+  });
+  // Every page is short (one row against the graph's page limit) and each
+  // but a read's last gives a cursor: 3 sizes, 2 + 4 + 2 bulk pages, then
+  // 3 label pages.
+  const issued = counted.steps.map(({ kind, read, returned }) => ({
+    kind,
+    read,
+    returned,
+  }));
+  expect(issued).toEqual(
+    expect.arrayContaining([
+      { kind: "size", read: "Source", returned: 2 },
+      { kind: "size", read: "A from Source", returned: 4 },
+      { kind: "size", read: "B", returned: 2 },
+      { kind: "page", read: "B", returned: ["b3"] },
+      { kind: "page", read: "ids", returned: ["m1"] },
+    ]),
+  );
+  expect(counted.steps).toHaveLength(1 + 14);
+
+  const lateBulk = await countPair(pairInput, { read: "B", page: 2 });
+  const lateLabel = await countPair(pairInput, { read: "ids", page: 1 });
+  expect(lateBulk.output).toMatchObject({
+    outcome: "incomplete",
+    reason: expect.stringMatching(/^Reading the B links failed on page 2: /u),
+  });
+  expect(lateLabel.output).toEqual({
+    outcome: "incomplete",
+    reason:
+      "Reading the labelled entities failed on page 1: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
+    // Diagnostic: the bulk reads all completed, and the joined total was known.
+    reads: [
+      { role: "counted", entityTypes: ["Source"], entities: 2 },
+      {
+        role: "link",
+        entityTypes: ["A"],
+        entities: 4,
+        limitedToCountedTypes: true,
+      },
+      {
+        role: "link",
+        entityTypes: ["B"],
+        entities: 2,
+        limitedToCountedTypes: false,
+      },
+      { role: "labelled", entityTypes: [], entities: 0 },
+    ],
+    requests: 12,
+  });
+  for (const { steps, output } of [lateBulk, lateLabel]) {
+    expect(brokenCountLaws(steps, output)).toEqual([]);
+  }
+
+  // Calibration: one corrupted fact breaks exactly its law.
+  const labelPage = counted.steps.findIndex(({ read }) => read === "ids");
+  const unpinned = counted.steps.with(labelPage, {
+    ...counted.steps[labelPage]!,
+    temporalAxes: hashEntityReadRequest({}, readerWebs).temporalAxes,
+  });
+  expect(brokenCountLaws(unpinned, counted.output)).toEqual(["snapshot"]);
+  const bPages = counted.steps.flatMap((step, index) =>
+    step.kind === "page" && step.read === "B" ? [index] : [],
+  );
+  const restarted = counted.steps.with(bPages[1]!, {
+    ...counted.steps[bPages[1]!]!,
+    cursor: undefined,
+  });
+  expect(brokenCountLaws(restarted, counted.output)).toEqual(["continuation"]);
+  const { outcome: _outcome, ...known } = counted.output as object & {
+    outcome: string;
+  };
+  expect(
+    brokenCountLaws(lateLabel.steps, {
+      ...known,
+      ...(lateLabel.output as object),
+    }),
+  ).toEqual(["partialCount"]);
+});
+
+test("an anchored step's zero is an answer either way: no source starts a B link, so with it none qualify, sized without reading, and without it both do; every source starts an A link, so without one none qualify, after reading", async () => {
+  const whereOne = (linkType: string, exists: boolean) =>
+    countPair({
+      entityTypes: ["Source"],
+      where: { path: [{ linkType, direction: "outgoing" }], exists },
+    });
+  const [withB, withoutB, withoutA] = await Promise.all([
+    whereOne("B", true),
+    whereOne("B", false),
+    whereOne("A", false),
+  ]);
+  expect(withB.output).toMatchObject({
+    outcome: "sized",
+    count: 0,
+    stepWithoutLinks: { linkType: "B", direction: "outgoing" },
+  });
+  expect(withB.steps.filter(({ kind }) => kind === "page")).toEqual([]);
+  expect(withoutB.output).toMatchObject({
+    outcome: "counted",
+    ofType: 2,
+    count: 2,
+  });
+  expect(withoutA.output).toMatchObject({
+    outcome: "counted",
+    ofType: 2,
+    count: 0,
+  });
+  for (const { steps, output } of [withB, withoutB, withoutA]) {
+    expect(brokenCountLaws(steps, output)).toEqual([]);
+  }
+});
+
 test("an entity type read is returned at and one byte under the 12 MiB wire limit, and refused one byte over it", async () => {
   const unitUrl = "https://hash.ai/@alice/types/property-type/unit/";
   const readingUrl = "https://hash.ai/@alice/types/property-type/reading/";
