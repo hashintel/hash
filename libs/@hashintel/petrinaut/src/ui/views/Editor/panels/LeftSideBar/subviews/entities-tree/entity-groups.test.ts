@@ -87,6 +87,33 @@ describe("entityGroups", () => {
     ]);
   });
 
+  it("lists enum types under a group of their own once the net has one", () => {
+    const status = {
+      id: "s1",
+      name: "Status",
+      iconSlug: "circle",
+      displayColor: "#0f0",
+      elements: [],
+      values: [{ id: "v1", name: "idle" }],
+    };
+    const groups = entityGroups(
+      { ...net, types: [...net.types, status] },
+      DEFAULT_PETRINAUT_EXTENSIONS,
+    );
+
+    expect(groups.map((group) => group.name)).toEqual([
+      "Nodes",
+      "Token Types",
+      "Enum Types",
+      "Differential Equations",
+      "Parameters",
+    ]);
+    expect(groups[1]!.children.map((item) => item.id)).toEqual(["c1"]);
+    expect(groups[2]!.children).toEqual([
+      { id: "s1", type: "type", name: "Status", iconColor: "#0f0" },
+    ]);
+  });
+
   it("leaves out the groups of an extension that is off", () => {
     expect(groupNames({})).toEqual([
       "Nodes",

@@ -12,6 +12,7 @@ import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
   placeUsesDifferentialEquation,
+  tokenTypesOf,
 } from "@hashintel/petrinaut-core";
 
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
@@ -104,7 +105,12 @@ const codeForArity = (
 };
 
 export const DiffEqMainContent: React.FC = () => {
-  const { differentialEquation, types, places } = useDiffEqPropertiesContext();
+  const {
+    differentialEquation,
+    types: netTypes,
+    places,
+  } = useDiffEqPropertiesContext();
+  const types = tokenTypesOf(netTypes);
   const { updateDifferentialEquation } = usePetrinautMutations();
   const names = useEntityNames();
   // The type the user picked, while the dialog asks to confirm it.

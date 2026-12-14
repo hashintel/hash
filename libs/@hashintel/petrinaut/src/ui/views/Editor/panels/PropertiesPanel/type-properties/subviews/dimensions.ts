@@ -5,7 +5,9 @@
  */
 
 import {
+  enumValuesOf,
   formatEntityName,
+  generatePetrinautId,
   newEntityName,
   validateEntityName,
 } from "@hashintel/petrinaut-core";
@@ -21,7 +23,59 @@ export const dimensionTypeOptions: { value: ColorElementType; text: string }[] =
     { value: "boolean", text: "Boolean" },
     { value: "uuid", text: "UUID" },
     { value: "string", text: "String" },
+    { value: "enum", text: "Enum" },
   ];
+
+/**
+ * What the type select of a dimension holds: an element type, where `enum`
+ * is an enum that lists its own values, or an enum type of the net.
+ */
+export type DimensionTypeChoice = ColorElementType | `enum:${string}`;
+
+/** The choice a dimension shows: its type, or the enum type it names. */
+export const dimensionTypeChoiceOf = (
+  element: Pick<Dimension, "type" | "enumTypeId">,
+): DimensionTypeChoice =>
+  element.enumTypeId === undefined
+    ? element.type
+    : `enum:${element.enumTypeId}`;
+
+/** Every choice of the select: the element types, then the net's enum types by name. */
+export const dimensionTypeChoices = (
+  enumTypes: readonly Pick<Color, "id" | "name">[],
+): { value: DimensionTypeChoice; text: string }[] => [
+  ...dimensionTypeOptions,
+  ...enumTypes.map((type) => ({
+    value: `enum:${type.id}` as const,
+    text: type.name,
+  })),
+];
+
+/**
+ * The update that gives `element` the type `choice`. Choosing `enum` on a
+ * dimension that names an enum type detaches it: it keeps a copy of that
+ * type's values as its own. On any other dimension it starts with one value.
+ */
+export const dimensionTypeUpdate = (
+  element: Dimension,
+  choice: DimensionTypeChoice,
+  enumTypes: readonly Color[],
+): Partial<Omit<Dimension, "id">> => {
+  if (choice.startsWith("enum:")) {
+    return { type: "enum", enumTypeId: choice.slice("enum:".length) };
+  }
+  if (choice !== "enum") {
+    return { type: choice as ColorElementType };
+  }
+  const shared = enumValuesOf(element, enumTypes);
+  return {
+    type: "enum",
+    values:
+      shared.length > 0
+        ? shared.map((value) => ({ ...value, id: generatePetrinautId() }))
+        : [{ id: generatePetrinautId(), name: "value_1" }],
+  };
+};
 
 /**
  * The name a typed text becomes: its words in lower case, joined by

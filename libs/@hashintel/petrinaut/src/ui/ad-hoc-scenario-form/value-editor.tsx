@@ -547,7 +547,7 @@ export const ValueEditor: React.FC<ValueEditorProps> = ({
       ? "boolean"
       : kind === "ratio"
         ? "ratio"
-        : kind === "string" || kind === "uuid"
+        : kind === "string" || kind === "uuid" || kind === "enum"
           ? "none"
           : "number";
   const stepValueWithArrows = (event: React.KeyboardEvent) => {

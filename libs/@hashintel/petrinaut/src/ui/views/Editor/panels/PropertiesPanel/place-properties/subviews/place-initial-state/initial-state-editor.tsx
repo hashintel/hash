@@ -13,7 +13,9 @@ import type {
 import type { Color, Place } from "@hashintel/petrinaut-core";
 
 const getDefaultValue = (column: SpreadsheetColumn): SpreadsheetCellValue =>
-  column.type ? defaultTokenAttributeValue(column.type) : 0;
+  column.type
+    ? defaultTokenAttributeValue({ type: column.type, values: column.values })
+    : 0;
 
 /**
  * Converts one stored marking value to a spreadsheet cell value. uuid columns
@@ -30,7 +32,7 @@ const toCellValue = (
   if (column.type === "uuid") {
     return toUuid(raw);
   }
-  if (column.type === "string") {
+  if (column.type === "string" || column.type === "enum") {
     return typeof raw === "string" ? raw : String(raw);
   }
   // Mirror the engine's coercion (parseCellValue in spreadsheet.tsx):
@@ -69,6 +71,7 @@ export const InitialStateEditor: React.FC<InitialStateEditorProps> = ({
     id: element.id,
     name: element.name,
     type: element.type,
+    values: element.values,
   }));
   const marking = initialMarking[place.id];
   const data: SpreadsheetCellValue[][] =

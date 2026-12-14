@@ -65,7 +65,15 @@ export const adHocIntervalSelection = (
  */
 export const adHocSelectionApplies = (
   selection: AdHocFormSelection,
-  kind: "real" | "integer" | "boolean" | "ratio" | "string" | "uuid" | "count",
+  kind:
+    | "real"
+    | "integer"
+    | "boolean"
+    | "ratio"
+    | "string"
+    | "uuid"
+    | "enum"
+    | "count",
 ): boolean =>
   adHocIntervalSelection(selection) &&
   (kind === "real" ||

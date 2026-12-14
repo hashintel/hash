@@ -1,3 +1,5 @@
+import { enumTypesOf, tokenTypesOf } from "@hashintel/petrinaut-core";
+
 import {
   DifferentialEquationIcon,
   ParameterIcon,
@@ -8,6 +10,7 @@ import {
 
 import type { ActiveNetDefinition } from "../../../../../../../react/document/active-net-context";
 import type {
+  Color,
   PetrinautExtensionSettings,
   SelectionItem,
 } from "@hashintel/petrinaut-core";
@@ -27,6 +30,7 @@ export interface EntityItem {
 export type EntityGroupId =
   | "group-nodes"
   | "group-types"
+  | "group-enums"
   | "group-equations"
   | "group-parameters";
 
@@ -81,9 +85,18 @@ export const entitiesMountedFirst = (
 const titleOf = ({ title }: { title?: string }): { title?: string } =>
   title === undefined ? {} : { title };
 
+const typeItem = (type: Color): EntityItem => ({
+  id: type.id,
+  type: "type",
+  name: type.name,
+  ...titleOf(type),
+  iconColor: type.displayColor,
+});
+
 /**
  * The entities of a net in the order the sidebar lists them, under the groups
- * the document's extensions allow.
+ * the document's extensions allow. Enum types have a group of their own,
+ * which shows once the net has one: the first is made from an attribute.
  */
 export const entityGroups = (
   {
@@ -123,14 +136,18 @@ export const entityGroups = (
           id: "group-types" as const,
           name: "Token Types",
           emptyGroupMessage: "No token types",
-          children: types.map((type) => ({
-            id: type.id,
-            type: "type" as const,
-            name: type.name,
-            ...titleOf(type),
-            iconColor: type.displayColor,
-          })),
+          children: tokenTypesOf(types).map(typeItem),
         },
+        ...(enumTypesOf(types).length > 0
+          ? [
+              {
+                id: "group-enums" as const,
+                name: "Enum Types",
+                emptyGroupMessage: "No enum types",
+                children: enumTypesOf(types).map(typeItem),
+              },
+            ]
+          : []),
       ]
     : []),
   ...(extensions.colors && extensions.dynamics

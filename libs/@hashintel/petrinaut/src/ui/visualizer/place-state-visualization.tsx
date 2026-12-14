@@ -124,7 +124,7 @@ const useCurrentTokens = (
           `Initial marking for place ${place.name}`,
         );
       } catch {
-        coerced[element.name] = defaultTokenAttributeValue(element.type);
+        coerced[element.name] = defaultTokenAttributeValue(element);
       }
     }
     return coerced;

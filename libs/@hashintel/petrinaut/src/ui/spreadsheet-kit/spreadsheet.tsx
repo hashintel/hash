@@ -6,7 +6,7 @@ import {
   defaultTokenAttributeValue,
   formatUuid,
   toUuid,
-  TYPE_POLICIES,
+  typePolicyOf,
 } from "@hashintel/petrinaut-core";
 
 import { useFocusStops } from "../worksheet/use-focus-stops";
@@ -15,11 +15,14 @@ import { useRowSelection } from "./use-row-selection";
 import { useSelectFirstActivation } from "./use-select-first";
 
 import type { FocusStop, FocusStopTarget } from "../worksheet/use-focus-stops";
+import type { ColorElementType, EnumValue } from "@hashintel/petrinaut-core";
 
 export interface SpreadsheetColumn {
   id: string;
   name: string;
-  type?: "real" | "integer" | "boolean" | "uuid" | "string";
+  type?: ColorElementType;
+  /** The values of an `enum` column, in order. */
+  values?: readonly EnumValue[];
 }
 
 export type SpreadsheetCellValue = number | boolean | bigint | string;
@@ -243,14 +246,18 @@ const uuidExpandedOverlayStyle = cva({
 const getDefaultCellValue = (
   column: SpreadsheetColumn | undefined,
 ): SpreadsheetCellValue =>
-  column?.type ? defaultTokenAttributeValue(column.type) : 0;
+  column?.type
+    ? defaultTokenAttributeValue({ type: column.type, values: column.values })
+    : 0;
 
 const toCanonicalUuidString = (value: SpreadsheetCellValue): string =>
   formatUuid(typeof value === "bigint" ? value : toUuid(value));
 
 /** Columns edited as free text, and whose full value shows in a tooltip. */
 const isTextColumn = (column: SpreadsheetColumn | undefined): boolean =>
-  column?.type === "uuid" || column?.type === "string";
+  column?.type === "uuid" ||
+  column?.type === "string" ||
+  column?.type === "enum";
 
 /** The full value: the editor's initial text, and the tooltip. */
 const fullText = (
@@ -273,7 +280,10 @@ const parseCellValue = (
   column: SpreadsheetColumn | undefined,
   rawValue: string,
 ): SpreadsheetCellValue =>
-  TYPE_POLICIES[column?.type ?? "real"].parseEditorText(rawValue);
+  typePolicyOf({
+    type: column?.type ?? "real",
+    values: column?.values,
+  }).parseEditorText(rawValue);
 
 const handled = (event: React.KeyboardEvent) => {
   event.preventDefault();

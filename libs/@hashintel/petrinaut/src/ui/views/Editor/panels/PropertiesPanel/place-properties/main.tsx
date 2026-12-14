@@ -1,3 +1,5 @@
+import { inlineEnumTypesOf } from "@hashintel/petrinaut-core";
+
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { usePetrinautPresentation } from "../../../../../presentation/presentation-context";
 import { VerticalSubViewsContainer } from "../../../../../sub-view/vertical-sub-views-container";
@@ -26,7 +28,7 @@ export const PlaceProperties: React.FC<PlacePropertiesProps> = ({
 
   const placeType =
     extensions.colors && place.colorId
-      ? (types.find((tp) => tp.id === place.colorId) ?? null)
+      ? (inlineEnumTypesOf(types).find((tp) => tp.id === place.colorId) ?? null)
       : null;
   const baseSubViews: SubView[] = [
     {
