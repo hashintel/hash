@@ -359,13 +359,20 @@ export const createGrafanaReader = (
       submissionId: string,
     ): Promise<SubmissionSpans> => {
       const uid = await datasource("tempo");
+      // Tempo takes whole seconds and refuses a start that is not before the
+      // end, so both round outwards. Where that takes a 168-hour window past
+      // Tempo's limit, the start moves up to the limit.
+      const end = Math.ceil(window.end.getTime() / 1000);
+      const start = Math.max(
+        Math.floor(window.start.getTime() / 1000),
+        end - tempoSearchLimitMs / 1000,
+      );
       const search = (await get(
         `/api/datasources/proxy/uid/${uid}/api/search`,
         {
           q: `{resource.service.name=${quoted(config.service)} && span.flue.submission.id=${quoted(submissionId)}}`,
-          // Tempo takes whole seconds; rounding the start up keeps a 168-hour window within its limit.
-          start: String(Math.ceil(window.start.getTime() / 1000)),
-          end: String(Math.ceil(window.end.getTime() / 1000)),
+          start: String(start),
+          end: String(end),
           limit: String(tempoTraceLimit),
         },
       )) as { traces?: readonly { traceID: string }[] };

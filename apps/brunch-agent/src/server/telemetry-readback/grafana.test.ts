@@ -480,6 +480,28 @@ test("a 168-hour window reaches Tempo as at most 168 hours in whole seconds, how
   ).toBe(168 * 3_600);
 });
 
+test("a submission that starts and settles within one second is searched across that whole second", async () => {
+  const { requests, fetchImpl } = fakeGrafana();
+
+  await createGrafanaReader(config, fetchImpl).spans(
+    {
+      start: new Date("2026-12-03T10:00:00.100Z"),
+      end: new Date("2026-12-03T10:00:00.900Z"),
+    },
+    "sub-1",
+  );
+
+  const search = requests
+    .map((request) => new URL(request.url))
+    .find((url) => url.pathname.endsWith("/api/search"));
+  expect(search?.searchParams.get("start")).toBe(
+    String(Date.parse("2026-12-03T10:00:00.000Z") / 1000),
+  );
+  expect(search?.searchParams.get("end")).toBe(
+    String(Date.parse("2026-12-03T10:00:01.000Z") / 1000),
+  );
+});
+
 test("a submission Tempo no longer holds reads as no spans, not as a failure", async () => {
   const { fetchImpl } = fakeGrafana();
   const emptyTempo = (async (
