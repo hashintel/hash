@@ -153,7 +153,7 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       [
         fauxToolCall(
           "updateScenario",
-          { scenarioId: scenario.id, update: { name: "Updated baseline" } },
+          { scenarioId: scenario.id, update: { name: "UpdatedBaseline" } },
           { id: "update-scenario-call" },
         ),
       ],
@@ -163,7 +163,7 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       [
         fauxToolCall(
           "updateMetric",
-          { metricId: metric.id, update: { name: "Updated throughput" } },
+          { metricId: metric.id, update: { name: "UpdatedThroughput" } },
           { id: "update-metric-call" },
         ),
       ],
@@ -325,8 +325,8 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
       name: scenario.name,
     };
     const originalMetric = { id: toPetrinautId(metric.id), name: metric.name };
-    const updatedScenario = { ...originalScenario, name: "Updated baseline" };
-    const updatedMetric = { ...originalMetric, name: "Updated throughput" };
+    const updatedScenario = { ...originalScenario, name: "UpdatedBaseline" };
+    const updatedMetric = { ...originalMetric, name: "UpdatedThroughput" };
     expect(
       changes.map(({ scenarios, metrics }) => ({ scenarios, metrics })),
     ).toEqual([
