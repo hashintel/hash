@@ -416,8 +416,8 @@ pub mod types {
                 (sym::entity_type_ids, entity_type_ids),
                 (sym::archived, ty.boolean()),
                 (sym::read_only, ty.boolean()),
-                // HACK(BE-551): a filter that compares `draft_id` with `None` does not run in
-                // Postgres, and one that reads this field does.
+                // HACK(BE-551): reading this field needs no equality on `Option<DraftId>`, which
+                // runs in Postgres only where placement proves it safe in `jsonb`.
                 (sym::__hack_is_draft, ty.boolean()),
                 (sym::provenance, provenance),
                 (sym::confidence, option(ty, confidence)),

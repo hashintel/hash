@@ -279,9 +279,6 @@ impl EntityPath {
     }
 
     /// Returns a unique symbol identifying this path variant.
-    ///
-    /// Used as column aliases in SQL generation so the interpreter can locate
-    /// result columns by name.
     #[must_use]
     pub const fn as_symbol(self) -> Symbol<'static> {
         match self {
@@ -933,7 +930,7 @@ const HAS_ANCESTOR_COUNT: usize = {
 ///
 /// Insertions respect the composite hierarchy: inserting a composite removes its children,
 /// and inserting a child when its ancestor is already present is a no-op. The lattice top
-/// contains exactly the root-level and childless paths.
+/// contains exactly the paths without an ancestor composite.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct EntityPathBitSet(FiniteBitSet<EntityPath, FiniteBitSetWidth>);
 
