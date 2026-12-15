@@ -40,7 +40,7 @@ export type ColorElementType = ScalarElementType | "enum";
  */
 export type EnumValue = {
   id: ID;
-  /** What code writes, as the string `"<name>"`, in snake_case and unique in its enum. */
+  /** What code writes, as the string `"<name>"`, in PascalCase and unique in its enum. */
   name: string;
   title?: string;
 };

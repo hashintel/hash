@@ -58,7 +58,7 @@ export const EnumMainContent: React.FC = () => {
           label="Values"
           size="sm"
           disabled={isDisabled}
-          labelTooltip={`An enum is an ordered list of values. A dimension of this enum holds one of them, written in code as a string such as "${definition.values[0]?.name ?? "value_1"}". The first value is the default. Renaming a value updates the tokens that hold it.`}
+          labelTooltip={`An enum is an ordered list of values. A dimension of this enum holds one of them, written in code as a string such as "${definition.values[0]?.name ?? "Value1"}". The first value is the default. Renaming a value updates the tokens that hold it.`}
         >
           <EnumValuesTable
             values={definition.values}

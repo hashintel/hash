@@ -86,8 +86,8 @@ describe("the type choices of a dimension", () => {
     id: "status",
     name: "Status",
     values: [
-      { id: "a", name: "idle" },
-      { id: "b", name: "busy" },
+      { id: "a", name: "Idle" },
+      { id: "b", name: "Busy" },
     ],
   };
 
@@ -120,7 +120,7 @@ describe("the type choices of a dimension", () => {
       dimensionTypeUpdate(real, "enum", [status]).values?.map(
         ({ name }) => name,
       ),
-    ).toEqual(["value_1"]);
+    ).toEqual(["Value1"]);
   });
 
   it("detaches a dimension with a copy of the enum's values", () => {
@@ -132,7 +132,7 @@ describe("the type choices of a dimension", () => {
     };
     const { values } = dimensionTypeUpdate(linked, "enum", [status]);
 
-    expect(values?.map(({ name }) => name)).toEqual(["idle", "busy"]);
+    expect(values?.map(({ name }) => name)).toEqual(["Idle", "Busy"]);
     expect(values?.map(({ id }) => id)).not.toContain("a");
   });
 });

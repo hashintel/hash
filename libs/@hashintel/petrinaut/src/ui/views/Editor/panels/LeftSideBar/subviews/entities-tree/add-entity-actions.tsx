@@ -4,6 +4,7 @@ import { Button } from "@hashintel/ds-components";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generatePetrinautId,
+  newEntityName,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
@@ -107,7 +108,12 @@ export const AddEnumAction: React.FC = () => {
         addEnum({
           id,
           name: names.next({ kind: "enum" }),
-          values: [{ id: generatePetrinautId(), name: "value_1" }],
+          values: [
+            {
+              id: generatePetrinautId(),
+              name: newEntityName("enumValue", new Set()),
+            },
+          ],
         });
         selectItem({ type: "enum", id });
       }}
