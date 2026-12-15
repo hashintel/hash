@@ -90,6 +90,8 @@ const userInput = (text: string): ChatInput => {
       },
     };
   const { versionLoad } = readPetrinautSubmissionContext(parsed);
+  // A refused version load is stored no more than it is recorded or shown.
+  const { versionLoad: _sentLoad, ...admittedContext } = submissionContext;
   return {
     content:
       diagnosticsContext === ""
@@ -102,7 +104,10 @@ const userInput = (text: string): ChatInput => {
         userText,
         ...diagnostics,
         // Parsed from JSON, so JSON.
-        submissionContext: submissionContext as JsonObject,
+        submissionContext: {
+          ...admittedContext,
+          ...(versionLoad === undefined ? {} : { versionLoad }),
+        } as JsonObject,
       },
     },
     ...(versionLoad === undefined ? {} : { versionLoad }),

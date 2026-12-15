@@ -933,6 +933,24 @@ describe("POST /chat records a version load for the version_load section (fold 2
     expect(
       (await harness.snapshot(VersionLoadsDoc, root.id, context))?.loads ?? [],
     ).toEqual([]);
+    const entries = await root.entries(
+      { order: "ascending" },
+      100,
+      undefined,
+      context,
+    );
+    expect(
+      entries.items
+        .filter(({ kind }) => kind === "brunch.user")
+        .map(({ data }) => data),
+    ).toEqual([
+      {
+        body: "contextual",
+        userText: "Add a dryer.",
+        submissionContext: {},
+        requestId: "user-1",
+      },
+    ]);
   });
 
   test("a load admitted while another run is busy shows in its own run, not in the busy run's next request (V1)", async () => {
