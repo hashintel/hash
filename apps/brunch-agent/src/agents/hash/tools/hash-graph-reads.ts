@@ -1765,9 +1765,25 @@ const countOutputRefusedLine = (
 ) =>
   `Refused: this count's ${what} would be about ${formatInt(tokens)} tokens, over the ${formatInt(maxTokens)} token limit (default ${formattedDefaultMaxTokens}, max ${formattedMaxMaxTokens}), so it is not shown.`;
 
-/** Why a count's details would be too long to show, though it is small. */
-const countSelectorsTooLongBullet =
-  "- shorten what the count names (fewer or shorter entityTypes, link types or propertyEquals values), which the result repeats";
+/**
+ * How to see the `details` a count's refusal leaves out: by raising maxTokens
+ * when the full text fits the largest allowed budget, else that they can't be
+ * shown at any allowed budget.
+ */
+const countDetailsBullet = (tokens: number, details: string) =>
+  tokens <= hashReadMaxMaxTokens
+    ? `- raise maxTokens (up to ${formattedMaxMaxTokens}; this result needs about ${formatInt(tokens)}) to see ${details}`
+    : `- ${details} can't be shown at any allowed maxTokens: this result needs about ${formatInt(tokens)} tokens, over the ${formattedMaxMaxTokens} maximum`;
+
+/** A count's `propertyEquals` as a refusal names it: how many, no values. */
+const propertyConditionsCount = (
+  propertyEquals: HashEntityCountInput["propertyEquals"],
+) =>
+  propertyEquals === undefined
+    ? []
+    : [
+        `counted where: ${formatInt(propertyEquals.length)} propertyEquals ${propertyEquals.length === 1 ? "condition" : "conditions"} (not shown)`,
+      ];
 
 /** What the model is shown of a settled plain entity count: compact text. */
 export const hashEntityCountForModel = (
@@ -1800,25 +1816,28 @@ export const hashEntityCountForModel = (
   const total = includeDrafts
     ? `editions: ${formatInt(count)} (live and draft editions counted separately, so an entity with a live and a draft edition is counted twice: not a count of entities)`
     : `entities: ${formatInt(count)}`;
-  if (count === 0)
+  if (count === 0) {
+    const zeroNotes = [
+      entityCountEmptyNote({ includeDrafts, includeArchived }),
+      ...(propertyEquals === undefined ? [] : [propertyValueTypeNote]),
+    ];
     return countWithinBudget(
-      [
+      ["entities: 0", scope, filtersLine, ...conditions, ...zeroNotes].join(
+        "\n",
+      ),
+      maxTokens,
+      // Only the property values echoed can make it long; the rest is fixed.
+      (tokens) => [
+        countOutputRefusedLine(tokens, maxTokens),
         "entities: 0",
         scope,
         filtersLine,
-        ...conditions,
-        entityCountEmptyNote({ includeDrafts, includeArchived }),
-        ...(propertyEquals === undefined ? [] : [propertyValueTypeNote]),
-      ].join("\n"),
-      maxTokens,
-      (tokens) => [
-        countOutputRefusedLine(tokens, maxTokens),
-        "Total matched: 0 entities.",
-        "To see what it counted under:",
-        ...raiseMaxTokensBullet(tokens, maxTokens),
-        countSelectorsTooLongBullet,
+        ...propertyConditionsCount(propertyEquals),
+        ...zeroNotes,
+        countDetailsBullet(tokens, "the property values it counted where"),
       ],
     );
+  }
   const byType = entityTypes.reduce((sum, type) => sum + type.count, 0);
   const text = [
     total,
@@ -1849,7 +1868,7 @@ export const hashEntityCountForModel = (
   return countWithinBudget(text, maxTokens, (tokens) => [
     countOutputRefusedLine(tokens, maxTokens, "breakdown"),
     `Total matched: ${includeDrafts ? `${formatInt(count)} editions (an entity with a live and a draft edition is counted twice)` : `${formatInt(count)} entities`} across ${formatInt(entityTypes.length)} entity ${entityTypes.length === 1 ? "type" : "types"} and ${formatInt(webs.length)} ${webs.length === 1 ? "web" : "webs"}.`,
-    "Narrow it (or raise maxTokens) and count again:",
+    `Narrow it${tokens <= hashReadMaxMaxTokens ? " (or raise maxTokens)" : ""} and count again:`,
     ...raiseMaxTokensBullet(tokens, maxTokens),
     "- filter by entityTypes, webIds or propertyEquals",
   ]);
@@ -1988,9 +2007,7 @@ export const hashEntityCountJoinForModel = (
         "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
         `What stopped it, and what it read, are not shown: about ${formatInt(tokens)} tokens, over the ${formatInt(maxTokens)} token limit (default ${formattedDefaultMaxTokens}, max ${formattedMaxMaxTokens}).`,
         "How to proceed:",
-        ...raiseMaxTokensBullet(tokens, maxTokens).map(
-          (bullet) => `${bullet}, to see what stopped it`,
-        ),
+        countDetailsBullet(tokens, "what stopped it"),
         `- narrow it by entityTypes, webIds or propertyEquals${maxJoinEntities < hashEntityCountMaxJoinEntities ? `, or raise maxJoinEntities (up to ${formattedMaxJoinEntities})` : ""}, and count again`,
         "- if that fails, tell the user the count couldn't be completed",
       ],
@@ -2063,9 +2080,7 @@ export const hashEntityCountJoinForModel = (
               "Before trusting this 0, check that each where step's direction is the one you meant and which types its link type joins.",
             ]
           : []),
-        "To see which step it was:",
-        ...raiseMaxTokensBullet(tokens, maxTokens),
-        countSelectorsTooLongBullet,
+        countDetailsBullet(tokens, "which step it was"),
       ],
     );
   }
@@ -2172,23 +2187,42 @@ export const hashEntityCountJoinForModel = (
     `read: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}`,
   ].join("\n");
 
-  // Whether a where note says an exists: false condition holds for every
-  // counted entity: a refusal keeps that caveat, without the step it names.
-  const holdsForEvery = hashEntityCountWhereConditions(where).some(
-    (condition) => holdsForEveryNote(condition) !== undefined,
-  );
   return countWithinBudget(text, maxTokens, (tokens) => [
     countOutputRefusedLine(tokens, maxTokens),
     `Qualifying entities: ${formatInt(result.count)} (of ${formatInt(result.ofType)} counted entities read).`,
-    ...(holdsForEvery
+    ...(result.ofType === 0
       ? [
-          "note: a where exists: false condition holds for every counted entity, since a link type on its path had no links read; before using this count, raise maxTokens to see which step, and check its direction.",
+          scope,
+          filtersLine,
+          ...propertyConditionsCount(propertyEquals),
+          entityCountEmptyNote({ includeDrafts, includeArchived }),
+          ...(propertyEquals === undefined ? [] : [propertyValueTypeNote]),
         ]
       : []),
-    "Narrow the output (or raise maxTokens) and count again:",
-    ...raiseMaxTokensBullet(tokens, maxTokens),
-    "- lower maxGroups or maxExamples (0 for no examples)",
-    "- filter by entityTypes, webIds or propertyEquals",
+    // Whether a where note said an exists: false condition holds for every
+    // counted entity: the refusal keeps that caveat, without the step it names.
+    ...(hashEntityCountWhereConditions(where).some(
+      (condition) => holdsForEveryNote(condition) !== undefined,
+    )
+      ? [
+          `note: a where exists: false condition holds for every counted entity, since a link type on its path had no links read; before using this count, check that each exists: false step follows the direction you meant (${tokens <= hashReadMaxMaxTokens ? "raise maxTokens to see which step it was" : `which step it was can't be shown at any allowed maxTokens`}).`,
+        ]
+      : []),
+    // With nothing counted, no group or example made it long: only what the
+    // count names did, which narrowing would change.
+    ...(result.ofType === 0
+      ? [
+          countDetailsBullet(
+            tokens,
+            "the types, conditions and values it counted under",
+          ),
+        ]
+      : [
+          `Narrow the output${tokens <= hashReadMaxMaxTokens ? " (or raise maxTokens)" : ""} and count again:`,
+          ...raiseMaxTokensBullet(tokens, maxTokens),
+          "- lower maxGroups or maxExamples (0 for no examples)",
+          "- filter by entityTypes, webIds or propertyEquals",
+        ]),
   ]);
 };
 

@@ -3501,6 +3501,10 @@ test("every count result, early or late, keeps to maxTokens; over it, a bounded 
   const [firstOrderType = ""] = orderTypes;
   const byNote = [{ property: property("delivery-note"), value: note }];
   const shipsTo = { linkType: "Ships To", direction: "outgoing" as const };
+  const countEmptyNote =
+    "No entities matched that the signed-in user can see. One may still exist but be hidden from them, archived (pass includeArchived: true), a draft (pass includeDrafts: true), or filed under another type title or web.";
+  const valueTypeNote =
+    'A value matches only exactly and in the type it is stored as: "42" doesn\'t match 42.';
   const outputRefused =
     /^Refused: this count's (output|breakdown) would be about /u;
   const longReason = `Reading the links of ${orderTypes.join(", ")} failed on page 3: HASH didn't respond in time.`;
@@ -3523,10 +3527,16 @@ test("every count result, early or late, keeps to maxTokens; over it, a bounded 
           { propertyEquals: byNote, maxTokens },
         ),
       firstLine: outputRefused,
-      refusalStart: ["Total matched: 0 entities."],
+      refusalStart: [
+        "entities: 0",
+        "webs counted: the user's own web and their organizations' webs (the default; name webIds to count in others)",
+        "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
+        "counted where: 1 propertyEquals condition (not shown)",
+        countEmptyNote,
+        valueTypeNote,
+      ],
       refusalHolds: (fits) => [
-        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")})`,
-        "- shorten what the count names",
+        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")}) to see the property values it counted where`,
       ],
     },
     {
@@ -3681,8 +3691,7 @@ test("every count result, early or late, keeps to maxTokens; over it, a bounded 
         "Before trusting this 0, check that each where step's direction is the one you meant and which types its link type joins.",
       ],
       refusalHolds: (fits) => [
-        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")})`,
-        "- shorten what the count names",
+        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")}) to see which step it was`,
       ],
     },
   ];
@@ -3737,8 +3746,46 @@ test("every count result, early or late, keeps to maxTokens; over it, a bounded 
     },
   );
   expect(huge).not.toContain("raise maxTokens");
-  expect(huge).toContain("- shorten what the count names");
+  expect(huge).not.toContain("shorten");
+  expect(huge).toContain(
+    "- the property values it counted where can't be shown at any allowed maxTokens: this result needs about",
+  );
+  expect(huge).toContain(countEmptyNote);
   expect(estimateTokens(huge)).toBeLessThanOrEqual(hashReadMinMaxTokens);
+
+  // A count by links that counted nothing keeps its scope, filters and
+  // zero caveats, and offers no narrowing of a count that is already 0.
+  const nothingCounted = hashEntityCountJoinForModel(
+    {
+      outcome: "counted",
+      webScope: "default",
+      ofType: 0,
+      count: 0,
+      examples: [],
+      reads: [{ role: "counted", entityTypes: orderTypes, entities: 0 }],
+      requests: 1,
+    },
+    {
+      entityTypes: orderTypes,
+      where: { path: [shipsTo], exists: false },
+      propertyEquals: byNote,
+      maxTokens: hashReadMinMaxTokens,
+    },
+  );
+  expect(nothingCounted.split("\n").slice(1)).toEqual([
+    "Qualifying entities: 0 (of 0 counted entities read).",
+    defaultScopeLine,
+    "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
+    "counted where: 1 propertyEquals condition (not shown)",
+    countEmptyNote,
+    valueTypeNote,
+    expect.stringMatching(
+      /^- raise maxTokens \(up to 60,000; this result needs about [\d,]+\) to see the types, conditions and values it counted under$/u,
+    ),
+  ]);
+  expect(estimateTokens(nothingCounted)).toBeLessThanOrEqual(
+    hashReadMinMaxTokens,
+  );
 });
 
 test("a count by links refused for its output keeps the caveat that an exists: false condition held for every counted entity", () => {
@@ -3776,5 +3823,51 @@ test("a count by links refused for its output keeps the caveat that an exists: f
   expect(refused).toContain(
     "note: a where exists: false condition holds for every counted entity",
   );
+  expect(refused).toContain("(raise maxTokens to see which step it was)");
   expect(refused).not.toContain("Holds");
+
+  // Past the largest budget, it says which step can't be shown, not to raise.
+  const beyondAny = hashEntityCountJoinForModel(
+    {
+      outcome: "counted",
+      webScope: "default",
+      ofType: 40,
+      count: 40,
+      examples: [],
+      reads: [
+        { role: "counted", entityTypes: ["Crate"], entities: 40 },
+        {
+          role: "link",
+          entityTypes: ["Holds"],
+          entities: 0,
+          limitedToCountedTypes: true,
+        },
+      ],
+      requests: 2,
+    },
+    {
+      entityTypes: ["Crate"],
+      propertyEquals: [
+        {
+          property: property("packing-note"),
+          value:
+            "Pack fragile parts in the lined crates on the upper shelf. ".repeat(
+              5_000,
+            ),
+        },
+      ],
+      where: {
+        path: [{ linkType: "Holds", direction: "incoming" }],
+        exists: false,
+      },
+      maxExamples: 0,
+      maxTokens: hashReadMaxMaxTokens,
+    },
+  );
+  expect(beyondAny).toContain(
+    "(which step it was can't be shown at any allowed maxTokens)",
+  );
+  expect(beyondAny).not.toContain("raise maxTokens");
+  expect(beyondAny).toContain("Narrow the output and count again:");
+  expect(estimateTokens(beyondAny)).toBeLessThanOrEqual(hashReadMinMaxTokens);
 });
