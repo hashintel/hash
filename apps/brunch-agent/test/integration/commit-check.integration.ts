@@ -400,8 +400,8 @@ try {
       [fauxAssistantMessage([fauxText("Noted.")])],
       ledgerCommentsMessage([
         {
-          id: "comment-1",
-          records: [],
+          id: "n1",
+          records: ["e1"],
           quote: "Flowbind",
           text: "Check this.",
         },
