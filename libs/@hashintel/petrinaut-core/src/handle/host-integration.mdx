@@ -76,16 +76,17 @@ Per member, on the current code:
 | `capabilities` | Resolved once at instance creation and merged with the `readonly` prop. Drives extension sanitization and the readonly check.                                              |
 | `id`           | Keys per-net worker state: the simulation and language-server providers remount when it changes. Also shown to the UI as the net id.                                       |
 | `history`      | Adapted to the undo/redo UI (buttons, Cmd/Ctrl+Z, version-history menu). When absent, that UI disappears and the shortcuts are inert.                                      |
-| `state`        | Not consumed by the editor today. `useDocumentState()` / `useIsDocumentReady()` are exported for hosts.                                                                    |
+| `state`        | Not consumed by the editor today.                                                                                                                                          |
 | `whenReady()`  | Never called by the editor today.                                                                                                                                          |
 
 ## Requirements a custom handle must keep
 
-The editor relies on these, and the type does not express them. A violation
-appears as a failure far from the handle implementation, so check each one
-against yours.
-[Contract gaps](doc:core.handle/contract-gaps) tracks moving them into the contract
-proper.
+The editor relies on these. A violation appears as a failure far from the
+handle implementation, so check each one against yours. The rules about a
+member are also written on that member of `PetrinautDocHandle`, and
+[Check a handle against the contract](#check-a-handle-against-the-contract)
+runs them. [Contract gaps](doc:core.handle/contract-gaps) lists what the
+contract still leaves open.
 
 - **`change(fn)` is synchronous and atomic.** `fn` must run before `change()`
   returns, and `doc()` must reflect the result at that point. Commands such as
@@ -115,6 +116,15 @@ proper.
   `toPetrinautId`, which maps the same key to the same UUID every time, or
   mint one with `generatePetrinautId`. `createJsonDocHandle` converts any other
   id it is given, so its `handle.id` may differ from `opts.id`.
+- **The document holds nothing the handle's capabilities rule out.** `doc()`
+  equals what `sanitizeSDCPNForExtensions` returns for it, from the first
+  call on. That covers data of a disabled extension, and with every extension
+  enabled it covers code a transition cannot have, such as a kernel on a
+  transition with no coloured output place. A mutation sanitizes the whole
+  document, so anything a handle leaves in is removed by the first edit,
+  whatever that edit is about, and lands in that edit's patches and undo
+  entry. `createJsonDocHandle` sanitizes the document it is given. A handle
+  over a store sanitizes a document once, when it is imported into the store.
 - **Entity ids are lowercase UUIDs too.** This covers places, transitions,
   types, type elements, parameters, equations, scenarios, metrics, component
   instances and components, and every reference to them. `normalizeSDCPN` and
@@ -135,6 +145,39 @@ proper.
   not, the editor lists each name under **Names** in Diagnostics.
 - **`subscribe` returns an unsubscribe function** and tolerates it being
   called after disposal.
+
+## Check a handle against the contract
+
+`docHandleContractChecks` holds the rules above that can be checked from
+outside a handle. Each check has the rule as its `name` and a `run` that
+opens a handle through the function it is given and rejects with a
+`DocHandleContractViolation` when the handle breaks the rule. The checks
+depend on no test runner. With Vitest:
+
+```ts
+import { docHandleContractChecks } from "@hashintel/petrinaut-core";
+import { describe, it } from "vitest";
+
+describe("my handle keeps the handle contract: it", () => {
+  for (const check of docHandleContractChecks) {
+    it.skipIf(check.requires === "history")(check.name, () =>
+      check.run(({ initial, readonly }) => openMyHandle(initial, { readonly })),
+    );
+  }
+});
+```
+
+The function receives the document to open the handle on and whether the
+handle is read-only, and may return a promise. A handle over a store imports
+`initial` into the store first, the way its host would, which is where the
+document is sanitized. A check about an optional part of the contract names
+it in `requires`, `"readonly"` or `"history"`, so a handle without that part
+leaves the check out.
+
+The checks cover readiness, the sanitized document, the id, the identity of
+`doc()`, a change that applies, changes nothing or throws, events and their
+patches, unsubscribing, read-only handles and the history. They do not cover
+entity ids or names, and they make no remote change.
 
 ## Map your model to SDCPN
 

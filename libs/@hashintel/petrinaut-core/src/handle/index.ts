@@ -4,6 +4,13 @@
  */
 
 export {
+  docHandleContractChecks,
+  DocHandleContractViolation,
+  type DocHandleContractCheck,
+  type DocHandleContractSetup,
+  type OpenDocHandleForContract,
+} from "./doc-handle-contract-checks";
+export {
   createJsonDocHandle,
   type CreateJsonDocHandleOptions,
 } from "./json-doc-handle/create-json-doc-handle";

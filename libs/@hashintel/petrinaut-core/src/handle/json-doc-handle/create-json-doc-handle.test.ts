@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { isPetrinautId, toPetrinautId } from "../../document/petrinaut-id";
 import { createPetrinaut } from "../../instance/instance";
 import { createReadableStore } from "../../store";
+import { docHandleContractChecks } from "../doc-handle-contract-checks";
 import { createJsonDocHandle } from "./create-json-doc-handle";
 
 import type { SDCPN } from "../../types/sdcpn";
@@ -61,6 +62,16 @@ const coloured = (): SDCPN => ({
       },
     },
   ],
+});
+
+describe("createJsonDocHandle keeps the handle contract: it", () => {
+  for (const check of docHandleContractChecks) {
+    it(check.name, () =>
+      check.run(({ initial, readonly }) =>
+        createJsonDocHandle({ initial, capabilities: { readonly } }),
+      ),
+    );
+  }
 });
 
 describe("createJsonDocHandle", () => {

@@ -118,11 +118,16 @@ export { sdcpnToTikZ } from "./file-format/sdcpn-to-tikz";
 // --- Document handle: core.handle ---
 export {
   createJsonDocHandle,
+  docHandleContractChecks,
+  DocHandleContractViolation,
   type CreateJsonDocHandleOptions,
   type DocChangeEvent,
+  type DocHandleContractCheck,
+  type DocHandleContractSetup,
   type DocHandleState,
   type DocumentId,
   type HistoryEntry,
+  type OpenDocHandleForContract,
   type PetrinautDocHandle,
   type PetrinautHistory,
   type PetrinautPatch,

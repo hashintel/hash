@@ -10,38 +10,27 @@ the code in August 2026. Each entry states what happens today and the change
 it calls for. The companion guide is
 [Embedding in a host application](doc:core.handle/host-integration).
 
-## Implicit requirements
+## Requirements the checks do not reach
 
-The requirements in the
-[guide](doc:core.handle/host-integration#requirements-a-custom-handle-must-keep)
-exist only as prose. The type says `change(fn): void` and
-`doc(): SDCPN | undefined`; nothing states that `fn` runs synchronously, that
-a throw inside `fn` must leave the document unchanged, that `doc()` must be
-referentially stable between changes, or that `id` keys per-net worker state.
-The reference implementation satisfies all of them for free through Immer,
-which hides the requirements from anyone reading it as a specification.
+The rules about a member are written on that member of `PetrinautDocHandle`,
+and `docHandleContractChecks` runs the ones that can be checked from outside
+a handle; `createJsonDocHandle` is run against them in this package. Three
+kinds of rule remain prose in the
+[guide](doc:core.handle/host-integration#requirements-a-custom-handle-must-keep):
 
-- **Move the requirements into TSDoc** on `PetrinautDocHandle` in
-  `handle/types.ts`, where an implementer's editor shows them on hover.
-- **Ship a conformance suite**: an exported
-  `docHandleContractTests(create: () => PetrinautDocHandle)` covering
-  synchronous visibility, emit-per-change, atomicity under a throwing
-  callback, snapshot identity, unsubscribe, and readonly semantics. Run it
-  against `createJsonDocHandle` in-repo so the suite cannot diverge from what
-  the editor relies on. Without it, an external handle has no signal when an
-  upgrade tightens an implicit expectation.
-- **Export the store factory.** `createReadableStore` exists in
-  `petrinaut-core/src/store/` and is not reachable through any package
-  export, so every integrator hand-rolls stores; a minimal handle needs one,
-  a handle with history needs five. The editor itself hand-rolls a
-  `constStore` helper for the same reason.
+- **Entity ids and names.** That every id is a lowercase UUID and every name
+  follows the rule of its kind is checked by nothing on the handle path.
+- **Remote changes.** No check delivers a change from outside the handle, so
+  one event per remote change, and `source: "remote"` on it, are unverified.
+- **What a mutation writes.** The checks require a sanitized document when a
+  handle opens. That a mutation then writes only what it is about is a
+  property of the mutations, and no check holds it.
 
 ## Readiness and lifecycle
 
 `state` and `whenReady()` are required by the interface, and the editor UI
-consumes neither: `whenReady()` has no callers at all, and `state` is read
-only by the exported `useDocumentState()` / `useIsDocumentReady()` hooks,
-which no editor component uses. The definition store substitutes an empty net
+consumes neither: `whenReady()` and `state` have no callers at all. The
+definition store substitutes an empty net
 while `doc()` is `undefined` and notifies subscribers only when a
 `DocChangeEvent` fires. Three consequences:
 
@@ -164,10 +153,8 @@ inverse application is impossible.
 
 ## Sequencing
 
-The gaps are not equally expensive. TSDoc plus the conformance suite change
-no behaviour and remove the most integration risk per line, so they come
-first. The error channel and readiness semantics come next; they are additive
-and every async backend needs them. Shared validation puts both input
+The gaps are not equally expensive. The error channel and readiness
+semantics come first; they are additive and every async backend needs them. Shared validation puts both input
 paths on one standard at the cost of one new module. The local/remote and history work
 is real design, only worth doing alongside the first collaborative backend
 rather than speculatively.
