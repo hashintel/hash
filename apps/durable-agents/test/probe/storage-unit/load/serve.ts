@@ -129,14 +129,18 @@ export const serve = async (config: ServeConfig) => {
   });
   pool.on("error", () => {});
   const slots = createRequestSlots(config.requestSlots);
-  const prefix = schemaPrefix(config.runId);
+  const schemaAt = (index: number) => {
+    const schema = config.schemas[index];
+    if (schema === undefined) throw new Error(`No schema ${index} for run.`);
+    return schema;
+  };
 
   const openStarted = performance.now();
   const served = new Map<string, Served>();
   const harnesses: AgentHarness[] = [];
   if (config.mode === "web") {
     const opened = await openAgentHarness({
-      storage: await openPostgresStorage({ pool, schema: `${prefix}_web` }),
+      storage: await openPostgresStorage({ pool, schema: schemaAt(0) }),
       models,
       model,
       slots,
@@ -169,7 +173,7 @@ export const serve = async (config: ServeConfig) => {
         const opened = await openAgentHarness({
           storage: await openPostgresStorage({
             pool,
-            schema: `${prefix}_c${index}`,
+            schema: schemaAt(index),
           }),
           models,
           model,

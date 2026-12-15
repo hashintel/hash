@@ -16,6 +16,8 @@
  * are submitted with a request ID and resent after a restart; browser ops are
  * retried. At the end the server counts, from the stored entries, each turn's
  * user messages, answers and tool results, and the driver drops the schemas.
+ * The driver creates each schema new for the run, failing if one exists, and
+ * drops only the ones it created.
  */
 import { type ChildProcess, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -269,9 +271,14 @@ const runScenario = async (
   if (profile === undefined) throw new Error(`No profile ${profileName}.`);
   const runId = randomUUID().replaceAll("-", "").slice(0, 8);
   const names = Array.from({ length: k }, (_, index) => `c${index}`);
+  const prefix = schemaPrefix(runId);
   const config: ServeConfig = {
     mode,
     runId,
+    schemas:
+      mode === "web"
+        ? [`${prefix}_web`]
+        : names.map((name) => `${prefix}_${name}`),
     names,
     latencyMs: profile.latencyMs,
     requestSlots: 64,
@@ -413,7 +420,15 @@ const runScenario = async (
 
   const wallStarted = performance.now();
   let killInfo: Record<string, unknown> | undefined;
+  /** The schemas this run created. */
+  const created: string[] = [];
   try {
+    for (const schema of config.schemas) {
+      // Each create takes its own catalog locks.
+      // eslint-disable-next-line no-await-in-loop
+      await admin.query(`CREATE SCHEMA "${schema}"`);
+      created.push(schema);
+    }
     const first = link.spawnServer();
     const ready = await first.ready;
     const readyAt = performance.now();
@@ -568,19 +583,13 @@ const runScenario = async (
   } finally {
     for (const entry of link.children())
       if (entry.alive) entry.child.kill("SIGKILL");
-    const { rows } = await admin.query<{ nspname: string }>(
-      "SELECT nspname FROM pg_namespace WHERE nspname LIKE $1",
-      [`${schemaPrefix(runId)}\\_%`],
-    );
-    for (const { nspname } of rows)
+    for (const schema of created)
       // Each drop takes its own catalog locks.
       // eslint-disable-next-line no-await-in-loop
-      await admin.query(
-        `DROP SCHEMA IF EXISTS "${nspname.replaceAll('"', '""')}" CASCADE`,
-      );
+      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await admin.end();
     print(
-      `  dropped ${rows.length} schema(s) of run ${runId} (${round(performance.now() - wallStarted)} ms total)`,
+      `  dropped ${created.length} schema(s) of run ${runId} (${round(performance.now() - wallStarted)} ms total)`,
     );
   }
 };
