@@ -318,6 +318,9 @@ const rowsFor = (
         .map(toEntity);
 };
 
+/** A group's key, as the witness keys it, and its count. */
+type GroupCount = readonly [key: string, count: number];
+
 /** What a join or a paged count answered, keyed as the witness keys it. */
 type Observation = {
   readonly ofType: number;
@@ -326,7 +329,8 @@ type Observation = {
     readonly entityId: string;
     readonly label?: string;
   }[];
-  readonly groups?: Readonly<Record<string, number>>;
+  /** Every group as listed, so a key listed twice stays twice. */
+  readonly groups?: readonly GroupCount[];
 };
 
 const laws = [
@@ -352,12 +356,15 @@ const brokenLaws = (
   expected: Expected,
   labels?: World,
 ): { law: Law; expected: unknown; actual: unknown }[] => {
-  const entityGroups = (groups?: Readonly<Record<string, number>>) =>
-    groups === undefined
-      ? undefined
-      : Object.fromEntries(
-          Object.entries(groups).filter(([key]) => key !== none),
-        );
+  // Compared as sorted lists, not records, so a key listed twice breaks a law.
+  const entityGroups = (groups?: readonly GroupCount[]) =>
+    groups
+      ?.filter(([key]) => key !== none)
+      .toSorted(([one], [two]) => one.localeCompare(two));
+  const noneCounts = (groups?: readonly GroupCount[]) =>
+    groups?.filter(([key]) => key === none).map(([, count]) => count);
+  const expectedGroups =
+    expected.groups === undefined ? undefined : Object.entries(expected.groups);
   const facts: Record<Law, readonly [unknown, unknown]> = {
     ofType: [expected.ofType, observed.ofType],
     count: [expected.count, observed.count],
@@ -375,8 +382,8 @@ const brokenLaws = (
             ),
             observed.examples.map(({ label }) => label),
           ],
-    membership: [entityGroups(expected.groups), entityGroups(observed.groups)],
-    none: [expected.groups?.[none], observed.groups?.[none]],
+    membership: [entityGroups(expectedGroups), entityGroups(observed.groups)],
+    none: [noneCounts(expectedGroups), noneCounts(observed.groups)],
   };
   return laws.flatMap((law) => {
     const [want, got] = facts[law];
@@ -408,9 +415,10 @@ const joined = (query: Query, order: Order): Observation => {
     ...(result.groups === undefined
       ? {}
       : {
-          groups: Object.fromEntries(
-            [...result.groups].map(([key, count]) => [key ?? none, count]),
-          ),
+          groups: [...result.groups].map(([key, count]): GroupCount => [
+            key ?? none,
+            count,
+          ]),
         }),
   };
 };
@@ -512,7 +520,11 @@ const graphOf = (pageSize: number, world: World): HashJoinGraph<number> => ({
 });
 
 /** The paged count's answer, through `runHashEntityJoinCount`. */
-const counted = async (query: Query, pageSize: number, world: World) => {
+const countedAnswer = async (
+  query: Query,
+  pageSize: number,
+  world: World,
+): Promise<CountedAnswer> => {
   const result = await runHashEntityJoinCount(
     { ...toInput(query), maxGroups: 500 },
     "default",
@@ -523,22 +535,26 @@ const counted = async (query: Query, pageSize: number, world: World) => {
     throw new Error(`Expected a count, got ${result.outcome}.`);
   }
   expect(result.otherGroups, "otherGroups").toBeUndefined();
-  return {
-    ofType: result.ofType,
-    count: result.count,
-    examples: result.examples,
-    ...(result.groups === undefined
-      ? {}
-      : {
-          groups: Object.fromEntries(
-            result.groups.map((group) => [
-              group.kind === "none" ? none : group.entity.entityId,
-              group.count,
-            ]),
-          ),
-        }),
-  } satisfies Observation;
+  return result;
 };
+
+/** A paged answer keyed as the witness keys it. */
+const observationOf = (result: CountedAnswer): Observation => ({
+  ofType: result.ofType,
+  count: result.count,
+  examples: result.examples,
+  ...(result.groups === undefined
+    ? {}
+    : {
+        groups: result.groups.map((group): GroupCount => [
+          group.kind === "none" ? none : group.entity.entityId,
+          group.count,
+        ]),
+      }),
+});
+
+const counted = async (query: Query, pageSize: number, world: World) =>
+  observationOf(await countedAnswer(query, pageSize, world));
 
 describe("the paged count against the independent walk", () => {
   const query: Query = { where: ["A>", "!B<"], groupBy: "A> B>" };
@@ -580,7 +596,9 @@ describe("the checker against corrupted counts", () => {
     });
     const observed = await counted(query, 1, partlyDeadPair);
     const lawsWith = (groups: Record<string, number>) =>
-      brokenLaws({ ...observed, groups }, expected).map(({ law }) => law);
+      brokenLaws({ ...observed, groups: Object.entries(groups) }, expected).map(
+        ({ law }) => law,
+      );
     expect(brokenLaws(observed, expected, partlyDeadPair)).toEqual([]);
     expect(lawsWith({ "w~m1": 2, [none]: 1 }), "s3 once per walk").toEqual([
       "membership",
@@ -618,6 +636,24 @@ describe("the checker against corrupted counts", () => {
     expect(lawsWithS7({ entityId: "w~s7~d1", label: "S7 d1" })).toEqual([
       "edition",
     ]);
+  });
+
+  test("a paged group listed twice", async () => {
+    const query: Query = { groupBy: "A> B> B<" };
+    const expected = witness(query, "live first", partlyDeadPair);
+    const answer = await countedAnswer(query, 1, partlyDeadPair);
+    const m1 = answer.groups?.find(({ kind }) => kind === "entity");
+    const dead = answer.groups?.find(({ kind }) => kind === "none");
+    if (m1 === undefined || dead === undefined) {
+      throw new Error("Expected an m1 group and a (none) group.");
+    }
+    const lawsWith = (groups: NonNullable<CountedAnswer["groups"]>) =>
+      brokenLaws(observationOf({ ...answer, groups }), expected).map(
+        ({ law }) => law,
+      );
+    expect(lawsWith([m1, dead])).toEqual([]);
+    expect(lawsWith([m1, m1, dead]), "m1 twice").toEqual(["membership"]);
+    expect(lawsWith([m1, dead, dead]), "(none) twice").toEqual(["none"]);
   });
 });
 
@@ -688,7 +724,8 @@ const groupKey = (rowById: ReadonlyMap<string, NodeRow>, entityId: string) => {
  * groups and their membership mass (a source counts once under each group),
  * not distinct sources. `groupLabel`: a group cites an edition of its own
  * base with that edition's label, and is `unread` only when its base has no
- * row at all.
+ * row at all. Each base is listed once, and `(none)` at most once: `cutoff`
+ * counts distinct bases, and `membership` and `none` keep a repeat.
  */
 const brokenTopGroupLaws = (
   answer: CountedAnswer,
@@ -723,14 +760,16 @@ const brokenTopGroupLaws = (
     world.nodes.some((row) => idOf({ base: row.base }) === key);
   const facts = {
     none: [
-      expected.groups[none],
-      answer.groups?.find(({ kind }) => kind === "none")?.count,
+      expected.groups[none] === undefined ? [] : [expected.groups[none]],
+      (answer.groups ?? []).flatMap((group) =>
+        group.kind === "none" ? [group.count] : [],
+      ),
     ],
     membership: [
-      Object.fromEntries(listed.map(({ key }) => [key, expectedCount(key)])),
-      Object.fromEntries(listed.map(({ key, group }) => [key, group.count])),
+      [...listedKeys].map((key) => [key, expectedCount(key)]),
+      listed.map(({ key, group }) => [key, group.count]),
     ],
-    cutoff: [Math.min(maxGroups, entityGroups.length), listed.length],
+    cutoff: [Math.min(maxGroups, entityGroups.length), listedKeys.size],
     rank: [
       [],
       listed.flatMap(({ key }) =>
@@ -1013,6 +1052,85 @@ const cutoffTieHistory: History = {
   maxExamples: 2,
   partitions: { Source: [1], A: [2, 1], B: [1], ids: [1] },
 };
+
+/**
+ * Grouped by `A>` with two groups listed: n0 2 (a, b), n1 1 (a), and c under
+ * (none). n0 has a draft d1, which its group cites, so its live edition can
+ * cite the same base again.
+ */
+const topGroupsHistory: History = {
+  world: {
+    nodes: [
+      source("a"),
+      source("b"),
+      source("c"),
+      other("n0"),
+      other("n0", "d1"),
+      other("n1"),
+    ],
+    links: [
+      link("l0", "A", "a", "n0"),
+      link("l1", "A", "b", "n0"),
+      link("l2", "A", "a", "n1"),
+    ],
+  },
+  order: "live first",
+  query: { groupBy: "A>" },
+  maxGroups: 2,
+  maxExamples: 3,
+  partitions: { Source: [1], A: [1], B: [1], ids: [1] },
+};
+
+/**
+ * The top-group checker must reject a listed group repeated in place of one
+ * it omits: one base cited twice, by one edition or by two, or (none) twice.
+ */
+describe("the top-group checker against repeated groups", () => {
+  test("each listed group is a distinct base, and (none) is listed once", async () => {
+    const { expected, answer, broken } = await checkHistory(topGroupsHistory);
+    expect(expected.groups).toEqual({ "w~n0": 2, "w~n1": 1, [none]: 1 });
+    expect(broken).toEqual([]);
+    const listed = answer?.groups ?? [];
+    const n0 = listed.find(
+      (group) => group.kind === "entity" && group.entity.entityId === "w~n0~d1",
+    );
+    const n1 = listed.find(
+      (group) => group.kind === "entity" && group.entity.entityId === "w~n1",
+    );
+    const dead = listed.find(({ kind }) => kind === "none");
+    if (
+      answer === undefined ||
+      n0?.kind !== "entity" ||
+      n1 === undefined ||
+      dead === undefined
+    ) {
+      throw new Error("Expected n0 (as its draft d1), n1 and (none) listed.");
+    }
+    const n0Live = {
+      ...n0,
+      entity: { entityId: "w~n0", label: "N0" },
+    };
+    const lawsWith = (
+      groups: NonNullable<CountedAnswer["groups"]>,
+      otherGroups?: CountedAnswer["otherGroups"],
+    ) =>
+      brokenTopGroupLaws(
+        { ...answer, groups, ...(otherGroups ? { otherGroups } : {}) },
+        expected,
+        topGroupsHistory,
+      ).map(({ law }) => law);
+    const n1Omitted = { groups: 1, count: 1 };
+    expect(lawsWith([n0, n0, dead], n1Omitted), "n0 twice").toEqual([
+      "membership",
+      "cutoff",
+    ]);
+    expect(
+      lawsWith([n0, n0Live, dead], n1Omitted),
+      "n0 by two editions",
+    ).toEqual(["membership", "cutoff"]);
+    expect(lawsWith([n0, n1, dead, dead]), "(none) twice").toEqual(["none"]);
+  });
+});
 
 /**
  * Fixed, so every run checks the same histories; a failure prints its
