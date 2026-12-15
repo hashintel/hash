@@ -58,14 +58,20 @@ const observedPool = (
     if (args.length > 0) return (connect as (...a: unknown[]) => void)(...args);
     const client = await connect();
     if (!patched.has(client)) {
-      patched.add(client);
       const query = client.query.bind(client) as (
         ...a: unknown[]
       ) => Promise<unknown>;
-      const { rows } = await client.query<{ pid: number }>(
-        "SELECT pg_backend_pid() AS pid",
-      );
-      if (rows[0]) backendPids.add(rows[0].pid);
+      try {
+        const { rows } = await client.query<{ pid: number }>(
+          "SELECT pg_backend_pid() AS pid",
+        );
+        if (rows[0]) backendPids.add(rows[0].pid);
+      } catch (error) {
+        // The caller never receives this client, so release it here.
+        client.release(error instanceof Error ? error : true);
+        throw error;
+      }
+      patched.add(client);
       client.query = (async (...queryArgs: unknown[]) => {
         const [first] = queryArgs;
         const text =
@@ -121,6 +127,33 @@ const storedConversations = async (schema: string) =>
       )
     ).rows[0]?.count,
   );
+
+test("the observed pool releases a client whose PID query fails", async () => {
+  const { pool, backendPids } = observedPool();
+  let failNext = true;
+  pool.on("connect", (client) => {
+    const query = client.query.bind(client) as (
+      ...a: unknown[]
+    ) => Promise<unknown>;
+    Object.assign(client, {
+      query: async (...queryArgs: unknown[]) => {
+        if (failNext) {
+          failNext = false;
+          throw new Error("PID query failed");
+        }
+        return query(...queryArgs);
+      },
+    });
+  });
+  try {
+    await expect(pool.connect()).rejects.toThrow("PID query failed");
+    const client = await pool.connect();
+    client.release();
+    expect(backendPids.size).toBe(1);
+  } finally {
+    await pool.end();
+  }
+});
 
 test("a read that gets no pool connection in time is retried and succeeds", async () => {
   const { pool } = observedPool();
