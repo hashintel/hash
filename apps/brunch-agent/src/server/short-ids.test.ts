@@ -91,6 +91,28 @@ test("hex digits directly around the UUID shape are not a UUID", () => {
   expect(table.short.size).toBe(0);
 });
 
+test("a UUID expands back from its alias whatever characters stand around it", () => {
+  for (const text of [
+    `${place}Name`,
+    `x${place}z`,
+    `${place}_x`,
+    `${place}é`,
+    `${place}.`,
+    `Nam${place}`,
+    `${place}9`,
+    `${place}G`,
+  ]) {
+    const table = aliasTableOf([text]);
+    expect(expandText(shortenText(text, table), table)).toBe(text);
+  }
+  expect(aliasTableOf([`${place}Name`]).short.size).toBe(0);
+  expect(aliasTableOf([`${place}9`]).short.size).toBe(0);
+  for (const text of [`${place}_x`, `${place}é`])
+    expect(shortenText(text, aliasTableOf([text]))).toBe(
+      text.replace(place, placeAlias),
+    );
+});
+
 test("a request that gains a non-colliding UUID keeps the earlier aliases", () => {
   const before = aliasTableOf([place, transition]);
   const after = aliasTableOf([place, transition, collidingA]);
@@ -122,6 +144,12 @@ test("expanding a shortened text gives the text back, for generated texts", () =
     " ",
     '"',
     "@",
+    "Name",
+    "z",
+    "G",
+    "7",
+    "_",
+    "é",
     collidingA,
     collidingB,
   ];
@@ -507,4 +535,147 @@ test("a task child's reply recorded from its text deltas holds the UUID and no a
   expect(deltas.length).toBeGreaterThan(2);
   expect(deltas.join("")).toBe(`The place ${place} now feeds ${place}.`);
   expect(deltas.join("")).not.toContain(placeAlias);
+});
+
+test("an alias followed by any character streams at every split as the whole text expands", async () => {
+  const table = aliasTableOf([`Describe ${place}.`]);
+  const cases: { split: string[]; expanded: string }[] = [];
+  for (const after of ["Name", "7", "_x", "é", " now", ""]) {
+    const text = `At ${placeAlias}${after}`;
+    const expanded = expandText(text, table);
+    for (let first = 0; first <= text.length; first += 1) {
+      for (let second = first; second <= text.length; second += 1) {
+        cases.push({
+          split: [
+            text.slice(0, first),
+            text.slice(first, second),
+            text.slice(second),
+          ],
+          expanded,
+        });
+      }
+    }
+  }
+  const reads = await Promise.all(cases.map(({ split }) => readText(split)));
+  for (const [index, read] of reads.entries()) {
+    const expanded = cases[index]?.expanded;
+    expect([read.joined, read.end, read.done, read.result]).toEqual([
+      expanded,
+      expanded,
+      expanded,
+      expanded,
+    ]);
+  }
+});
+
+test("a call copying a shortened value and key next to a letter or underscore reads back the original strings", async () => {
+  const followedByLetter = `${place}Name`;
+  const followedByUnderscore = `${place}_x`;
+  const context = transcript([
+    { role: "user", content: `Rename ${place}.`, timestamp: 1 },
+    fauxAssistantMessage([fauxToolCall("browser", {}, { id: "call-1" })], {
+      stopReason: "toolUse",
+    }),
+    {
+      role: "toolResult",
+      toolCallId: "call-1",
+      toolName: "browser",
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            [followedByLetter]: followedByLetter,
+            [followedByUnderscore]: followedByUnderscore,
+          }),
+        },
+      ],
+      isError: false,
+      timestamp: 2,
+    },
+  ]);
+  const { table } = shortenContext(context);
+  const copiedLetter = shortenText(followedByLetter, table);
+  const copiedUnderscore = shortenText(followedByUnderscore, table);
+  expect(copiedUnderscore).toBe(`${placeAlias}_x`);
+  const faux = fauxProvider({ provider: "anthropic" });
+  faux.setResponses([
+    fauxAssistantMessage(
+      [
+        fauxToolCall(
+          "browser",
+          {
+            [copiedLetter]: copiedLetter,
+            [copiedUnderscore]: copiedUnderscore,
+          },
+          { id: "call-2" },
+        ),
+      ],
+      { stopReason: "toolUse" },
+    ),
+  ]);
+  const model = faux.provider.getModels()[0]!;
+  const stream = withShortIds(faux.provider).streamSimple(model, context);
+  const events: AssistantMessageEvent[] = [];
+  for await (const event of stream) events.push(event);
+  const result = await stream.result();
+  const original = {
+    [followedByLetter]: followedByLetter,
+    [followedByUnderscore]: followedByUnderscore,
+  };
+  const end = events.find((event) => event.type === "toolcall_end");
+  expect(end?.type === "toolcall_end" && end.toolCall.arguments).toEqual(
+    original,
+  );
+  const call = result.content.find((part) => part.type === "toolCall");
+  expect(call?.type === "toolCall" && call.arguments).toEqual(original);
+});
+
+const textsOf = (messages: Message[]) =>
+  messages.flatMap((message): string[] => {
+    const partTexts = (
+      content: string | readonly { type: string; text?: string }[],
+    ) =>
+      typeof content === "string"
+        ? [content]
+        : content.flatMap((part) =>
+            part.type === "text" && part.text !== undefined ? [part.text] : [],
+          );
+    return message.role === "system"
+      ? [
+          ...partTexts(message.content),
+          ...(message.toolsAdded ?? []).map((tool) => tool.description),
+        ]
+      : partTexts(message.content);
+  });
+
+test("expanding each text of a shortened context gives the original texts", () => {
+  const context = normalizeContext({
+    systemPrompt: `The first place is ${place}Name, then ${place}.`,
+    tools: [
+      {
+        name: "browser",
+        description: `Edits elements such as ${place}G.`,
+        parameters: { type: "object", properties: {} } as never,
+      },
+    ],
+    messages: [
+      { role: "user", content: `Rename ${place}z.`, timestamp: 1 },
+      fauxAssistantMessage([fauxText(`Renaming ${place}Name.`)]),
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "browser",
+        content: [{ type: "text", text: `Renamed ${place}x_y.` }],
+        isError: false,
+        timestamp: 2,
+      },
+    ],
+  });
+  const original = textsOf(context.messages);
+  expect(original).toHaveLength(5);
+  const { context: shortened, table } = shortenContext(context);
+  expect(table.short.get(place)).toBe(placeAlias);
+  expect(
+    textsOf(shortened.messages).map((text) => expandText(text, table)),
+  ).toEqual(original);
 });

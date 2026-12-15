@@ -29,9 +29,13 @@ export type AliasTable = {
   readonly long: ReadonlyMap<string, string>;
 };
 
-const uuidPattern =
-  /(?<![0-9a-fA-F])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9a-fA-F])/g;
-const aliasPattern = /@[0-9a-fA-F]{6}(?![0-9A-Za-z])/g;
+/** A UUID is shortened only where its alias would end, so every alias it leaves expands back. */
+const trailingBoundary = "(?![0-9A-Za-z])";
+const uuidPattern = new RegExp(
+  `(?<![0-9a-fA-F])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}${trailingBoundary}`,
+  "g",
+);
+const aliasPattern = new RegExp(`@[0-9a-fA-F]{6}${trailingBoundary}`, "g");
 
 const aliasOf = (uuid: string) => `@${uuid.slice(-6)}`;
 
