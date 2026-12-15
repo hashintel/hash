@@ -151,36 +151,29 @@ const brunchSessionScopeOf = (session: BrunchSessionScope) =>
 export const brunchSessionScopeKeyOf = (session: BrunchSessionScope): string =>
   JSON.stringify(brunchSessionScopeOf(session));
 
+/** The `useBrunchAssistant` props that say which session they describe. */
+export type BrunchSessionProps = BrunchSessionScope &
+  Pick<
+    Parameters<typeof useBrunchAssistant>[0],
+    "openDocument" | "conversationPointer"
+  >;
+
 /**
- * Which session a set of `useBrunchAssistant` props describes. The session's
- * client is rebuilt on its binding (the open document and the conversation
- * the host's pointer stores for it), the actor, the actor header and the
- * endpoint, so the key covers each of them; it leaves out `selected`, which
- * `BrunchProvider` decides, the editor's handle, which a version load replaces
- * on the same document, and `fetch`, which the session reads through a stable
- * delegate. A conversation the hook picks itself (a fresh one after Clear, or
- * this browser's stored one when the host passes no pointer) is not a prop and
- * is not in the key.
+ * The conversation the session binds for a document: the one it picked itself
+ * after Clear, else the one the pointer names, which is the document's first
+ * when the pointer stores none; `undefined` while the pointer is read.
  */
-export const brunchSessionKeyOf = (
-  session: BrunchSessionScope &
-    Pick<
-      Parameters<typeof useBrunchAssistant>[0],
-      "openDocument" | "conversationPointer"
-    >,
-): string => {
-  const pointer = session.conversationPointer;
-  return JSON.stringify([
-    session.openDocument?.documentId ?? null,
-    pointer === undefined
-      ? ["browser"]
-      : pointer.conversationId === undefined
-        ? ["reading"]
-        : pointer.conversationId === null
-          ? ["first"]
-          : ["stored", pointer.conversationId],
-    ...brunchSessionScopeOf(session),
-  ]);
+const conversationToBind = (
+  pointer: Pick<BrunchConversationPointer, "conversationId">,
+  documentId: string,
+  picked: Readonly<Record<string, string>>,
+): string | undefined => {
+  const pickedId = picked[documentId];
+  if (pickedId !== undefined) return pickedId;
+  const storedId = pointer.conversationId;
+  return storedId === undefined
+    ? undefined
+    : (storedId ?? ordinaryConstructionConversationIdFrom(documentId));
 };
 
 const useProcessAgentSession = (
@@ -278,6 +271,22 @@ export interface BrunchWordsPreferences {
   readonly enabled: boolean;
 }
 
+/** What `useBrunchAssistant` returns, with the props it still holds for. */
+export interface BrunchSessionAssistant extends BrunchAssistant {
+  /**
+   * Whether what the hook returned holds for a session given these props: the
+   * same actor, actor header, endpoint and document, and a pointer that leads
+   * to the conversation the session is bound to. A pointer that catches up
+   * with the conversation the session already chose (the document's first
+   * once stored, or the one Clear picked) changes nothing, so the assistant
+   * stays; one that names another conversation does not hold. It leaves out
+   * `selected`, which `BrunchProvider` decides, the editor's handle, which a
+   * version load replaces on the same document, and `fetch`, which the
+   * session reads through a stable delegate.
+   */
+  readonly holdsFor: (session: BrunchSessionProps) => boolean;
+}
+
 export interface BrunchAssistant {
   /**
    * Brunch's assistant configuration for `BrunchAssistantContext`, or `null`
@@ -351,7 +360,7 @@ export const useBrunchAssistant = ({
    * agent once, and the Ledger marks reflections on elements the net lacks.
    */
   readonly versionLoad?: VersionLoad;
-}): BrunchAssistant => {
+}): BrunchSessionAssistant => {
   const currentNetId = openDocument?.documentId ?? null;
   const editor = openDocument?.editor ?? null;
   const interviewBudgetEnabled = interviewBudget.enabled;
@@ -400,16 +409,55 @@ export const useBrunchAssistant = ({
       (currentNetId === null ? null : browserConversationPointer(currentNetId)),
     [conversationPointer, currentNetId],
   );
-  const baseConstructionConversationId = useMemo(() => {
-    if (!selected || currentNetId === null || pointer === null)
-      return undefined;
-    const freshId = freshConversationIds[currentNetId];
-    if (freshId !== undefined) return freshId;
-    const storedId = pointer.conversationId;
-    return storedId === undefined
-      ? undefined
-      : (storedId ?? ordinaryConstructionConversationIdFrom(currentNetId));
-  }, [selected, currentNetId, freshConversationIds, pointer]);
+  const baseConstructionConversationId = useMemo(
+    () =>
+      !selected || currentNetId === null || pointer === null
+        ? undefined
+        : conversationToBind(pointer, currentNetId, freshConversationIds),
+    [selected, currentNetId, freshConversationIds, pointer],
+  );
+  // Callbacks read the pointer when they run, so a pointer that catches up
+  // with the bound conversation rebuilds neither the transport nor the
+  // assistant.
+  const latestPointer = useLatest(pointer);
+  const scopeKey = brunchSessionScopeKeyOf({
+    actorKey,
+    legacyActorHeader,
+    chatEndpoint,
+  });
+  const hostKeepsPointer = conversationPointer !== undefined;
+  const holdsFor = useCallback(
+    (session: BrunchSessionProps) => {
+      if (
+        brunchSessionScopeKeyOf(session) !== scopeKey ||
+        (session.openDocument?.documentId ?? null) !== currentNetId
+      ) {
+        return false;
+      }
+      if (session.conversationPointer === undefined) {
+        return !hostKeepsPointer;
+      }
+      // Unselected or without a document, the session binds no conversation.
+      return (
+        hostKeepsPointer &&
+        (!selected ||
+          currentNetId === null ||
+          conversationToBind(
+            session.conversationPointer,
+            currentNetId,
+            freshConversationIds,
+          ) === baseConstructionConversationId)
+      );
+    },
+    [
+      scopeKey,
+      currentNetId,
+      hostKeepsPointer,
+      selected,
+      freshConversationIds,
+      baseConstructionConversationId,
+    ],
+  );
   // No conversation is bound while the host still reads which one applies:
   // binding the document's first conversation meanwhile would show, and could
   // write to, a conversation the user has cleared.
@@ -749,7 +797,7 @@ export const useBrunchAssistant = ({
             },
             onSubmission: (messageId) => {
               if (baseConstructionConversationId !== undefined) {
-                pointer?.start(baseConstructionConversationId);
+                latestPointer.current?.start(baseConstructionConversationId);
               }
               setHighlightDismissal({
                 tracker: conversationTracker,
@@ -785,7 +833,7 @@ export const useBrunchAssistant = ({
           }),
     [
       baseConstructionConversationId,
-      pointer,
+      latestPointer,
       conversationTracker,
       conversationId,
       constructionBrowser,
@@ -1009,11 +1057,12 @@ export const useBrunchAssistant = ({
       },
       messages: flueHistory.messages,
       onClearMessages: () => {
-        if (currentNetId === null || pointer === null) return;
+        const currentPointer = latestPointer.current;
+        if (currentNetId === null || currentPointer === null) return;
         conversationWords.clear();
         const initialId = ordinaryConstructionConversationIdFrom(currentNetId);
         const nextId = `${initialId}:${crypto.randomUUID()}`;
-        pointer.replace(nextId);
+        currentPointer.replace(nextId);
         setFreshConversationIds((current) => ({
           ...current,
           [currentNetId]: nextId,
@@ -1034,7 +1083,7 @@ export const useBrunchAssistant = ({
     conversationWords,
     conversationTracker,
     currentNetId,
-    pointer,
+    latestPointer,
     draftInteractiveTool,
     editor,
     flueClientPromise,
@@ -1063,5 +1112,6 @@ export const useBrunchAssistant = ({
   return {
     assistant,
     openAIVoiceConfig: selected ? openAIVoiceConfig : null,
+    holdsFor,
   };
 };

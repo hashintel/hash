@@ -725,3 +725,146 @@ describe("the session's own state", () => {
     expect(flueClients).toHaveLength(1);
   });
 });
+
+/**
+ * The host's pointer catching up with the conversation the session already
+ * chose: it stores the document's first conversation once the first message
+ * is sent, or the fresh one Clear picked. Nothing about the session changes,
+ * so a consumer keeps the same assistant in every phase of every commit, and
+ * the chat panel under it stays mounted.
+ */
+/** Stands where the editor's chat panel sits, and reports each mount. */
+const Panel = ({ onMount }: { onMount: () => void }) => {
+  useEffect(() => {
+    onMount();
+  }, [onMount]);
+  return null;
+};
+
+describe("a pointer that catches up with the session's conversation", () => {
+  const pointerCatchUp = (handle: PetrinautDocHandle) => {
+    const seen: {
+      phase: "render" | "layout" | "passive";
+      assistant: PetrinautAiAssistant | null | undefined;
+    }[] = [];
+    const onPanelMount = vi.fn<() => void>();
+    /** Records what a consumer sees, and renders a panel where the editor's chat sits. */
+    const PhaseProbe = () => {
+      const assistant = use(BrunchAssistantContext)?.assistant;
+      seen.push({ phase: "render", assistant });
+      useLayoutEffect(() => {
+        seen.push({ phase: "layout", assistant });
+      });
+      useEffect(() => {
+        seen.push({ phase: "passive", assistant });
+      });
+      return assistant ? <Panel onMount={onPanelMount} /> : null;
+    };
+    const withProbe = (session: BrunchProviderSession) => (
+      <ErrorTracker>
+        <BrunchProvider session={session}>
+          <BrunchContent handle={handle} />
+          <PhaseProbe />
+        </BrunchProvider>
+      </ErrorTracker>
+    );
+    return {
+      withProbe,
+      seen,
+      latest: () => seen.at(-1)?.assistant,
+      panelMounts: () => onPanelMount.mock.calls.length,
+    };
+  };
+
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+
+  test("the first conversation's id stored: the same assistant throughout, one panel mount, no new client", async () => {
+    const handle = handleFor("net-1");
+    const before = sessionFor("net-1", handle);
+    const probe = pointerCatchUp(handle);
+    const view = render(probe.withProbe(before));
+    await waitFor(() => {
+      expect(probe.latest()).toBeTruthy();
+      expect(flueClients).toHaveLength(1);
+    });
+    const assistant = probe.latest();
+    const tracker = panelSessions.at(-1)?.tracker;
+    const from = probe.seen.length;
+    const mountsBefore = probe.panelMounts();
+
+    const pointer = before.conversationPointer;
+    if (pointer === undefined) throw new Error("The session has no pointer.");
+    view.rerender(
+      probe.withProbe({
+        ...before,
+        conversationPointer: {
+          conversationId: ordinaryConstructionConversationIdFrom("net-1"),
+          start: pointer.start,
+          replace: pointer.replace,
+        },
+      }),
+    );
+    await settle();
+
+    expect(
+      probe.seen.slice(from).filter((entry) => entry.assistant !== assistant),
+    ).toEqual([]);
+    expect(probe.panelMounts()).toBe(mountsBefore);
+    expect(flueClients).toHaveLength(1);
+    expect(panelSessions.at(-1)?.tracker).toBe(tracker);
+  });
+
+  test("the conversation Clear picked stored: the same assistant throughout, one panel mount, no new client", async () => {
+    const handle = handleFor("net-1");
+    const replaced: string[] = [];
+    const pointer = {
+      conversationId: null,
+      start: () => {},
+      replace: (conversationId: string) => {
+        replaced.push(conversationId);
+      },
+    };
+    const before: BrunchProviderSession = {
+      ...sessionFor("net-1", handle),
+      conversationPointer: pointer,
+    };
+    const probe = pointerCatchUp(handle);
+    const view = render(probe.withProbe(before));
+    await waitFor(() => expect(probe.latest()).toBeTruthy());
+    const first = probe.latest();
+    act(() => {
+      first?.onClearMessages?.();
+    });
+    await waitFor(() => {
+      expect(probe.latest()).toBeTruthy();
+      expect(probe.latest()).not.toBe(first);
+      expect(flueClients).toHaveLength(2);
+    });
+    const assistant = probe.latest();
+    const tracker = panelSessions.at(-1)?.tracker;
+    const from = probe.seen.length;
+    const mountsBefore = probe.panelMounts();
+    const [nextId] = replaced;
+    if (nextId === undefined) throw new Error("Clear stored no conversation.");
+
+    view.rerender(
+      probe.withProbe({
+        ...before,
+        conversationPointer: { ...pointer, conversationId: nextId },
+      }),
+    );
+    await settle();
+
+    expect(
+      probe.seen.slice(from).filter((entry) => entry.assistant !== assistant),
+    ).toEqual([]);
+    expect(probe.panelMounts()).toBe(mountsBefore);
+    expect(flueClients).toHaveLength(2);
+    expect(panelSessions.at(-1)?.tracker).toBe(tracker);
+  });
+});

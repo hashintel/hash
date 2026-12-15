@@ -11,10 +11,10 @@ import {
 
 import { BrunchAssistantContext } from "./editor-api-plugin";
 import {
-  brunchSessionKeyOf,
   brunchSessionScopeKeyOf,
   useBrunchAssistant,
   type BrunchAssistant,
+  type BrunchSessionAssistant,
 } from "./use-brunch-assistant";
 
 /**
@@ -42,11 +42,6 @@ const noAssistant: BrunchAssistant = {
   openAIVoiceConfig: undefined,
 };
 
-/** What a session handed the provider, with the session it was run for. */
-interface BrunchPublished extends BrunchAssistant {
-  readonly sessionKey: string;
-}
-
 /**
  * Runs Brunch's assistant for one session and hands what it returns to the
  * provider. Memoised: its props come from the app's render, so the provider's
@@ -57,13 +52,13 @@ const BrunchSession = memo(
     onChange,
     ...input
   }: Parameters<typeof useBrunchAssistant>[0] & {
-    onChange: (published: BrunchPublished | null) => void;
+    onChange: (published: BrunchSessionAssistant | null) => void;
   }) => {
-    const { assistant, openAIVoiceConfig } = useBrunchAssistant(input);
-    const sessionKey = brunchSessionKeyOf(input);
+    const { assistant, openAIVoiceConfig, holdsFor } =
+      useBrunchAssistant(input);
     useLayoutEffect(() => {
-      onChange({ sessionKey, assistant, openAIVoiceConfig });
-    }, [sessionKey, assistant, openAIVoiceConfig, onChange]);
+      onChange({ assistant, openAIVoiceConfig, holdsFor });
+    }, [assistant, openAIVoiceConfig, holdsFor, onChange]);
     useLayoutEffect(() => () => onChange(null), [onChange]);
     return null;
   },
@@ -135,13 +130,16 @@ export const BrunchProvider = ({
     documentId !== null &&
     shownOn.documentId === documentId;
 
-  const [published, setPublished] = useState<BrunchPublished | null>(null);
-  // A publication counts only while its key matches the session's: a session
-  // with a new key publishes only in a layout effect after its first commit,
-  // and until then no consumer renders or runs an effect with the previous
-  // session's assistant, which the provider's tests check for each key input.
+  const [published, setPublished] = useState<BrunchSessionAssistant | null>(
+    null,
+  );
+  // A publication counts only while it holds for the session's props: a
+  // session given props it does not hold for publishes again only in a layout
+  // effect after its next commit, and until then no consumer renders or runs
+  // an effect with the previous session's assistant, which the provider's
+  // tests check for each input that decides it.
   const { assistant, openAIVoiceConfig } =
-    session !== null && published?.sessionKey === brunchSessionKeyOf(session)
+    session !== null && published?.holdsFor(session) === true
       ? published
       : noAssistant;
   const host = useMemo(() => ({ assistant, show }), [assistant, show]);
@@ -149,7 +147,7 @@ export const BrunchProvider = ({
   return (
     <BrunchAssistantContext value={host}>
       {/* Remounted for another actor or endpoint, whose session shares none
-          of the hook's state; kept across the rest of the key, so a version
+          of the hook's state; kept across any other change, so a version
           load or the pointer storing the conversation keeps the turn. */}
       {session === null ? null : (
         <BrunchSession
