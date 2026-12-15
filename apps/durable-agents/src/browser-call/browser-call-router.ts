@@ -5,7 +5,9 @@
  *
  * - `POST <id>/browser-calls/<callId>` claims, with
  *   `browserCallClaimBodySchema`; a claim for a call not yet issued waits up
- *   to `issueWaitMs` for its issue commit before answering 404;
+ *   to `issueWaitMs` for its issue commit before answering 404, and is
+ *   refused with 429 and `Retry-After` while `maxIssueWaits` of its
+ *   conversation's claims are waiting;
  * - `POST …/start` says the holder is executing it, with the lease body;
  * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies. An
  *   outcome's proof (capability, binding and tool) is checked against the
@@ -153,6 +155,9 @@ const claimStatusCodes = {
  */
 export const defaultIssueWaitMs = 3_000;
 
+/** The most claims of one conversation waiting at once for their calls' issue commits. */
+export const maxIssueWaits = 8;
+
 /** How often a waiting claim looks for the record: a committed in-memory read. */
 const issuePollMs = 20;
 
@@ -234,6 +239,8 @@ export const createBrowserCallRouter = ({
 }): Hono => {
   const router = new Hono();
   const conversationId = ROOT_CONVERSATION_ID;
+  /** The claims waiting for an issue commit, per conversation's Harness. */
+  const issueWaits = new Map<Harness, number>();
 
   /** The route's Harness and call ID, after its body parsed. */
   const addressed = async <Schema extends v.GenericSchema>(
@@ -376,13 +383,27 @@ export const createBrowserCallRouter = ({
       );
     let outcome = await claim();
     if (outcome.status === "not-issued" && issueWaitMs > 0) {
-      await waitForIssue(
-        target.harness,
-        conversationId,
-        target.toolCallId,
-        Date.now() + issueWaitMs,
-        signal,
-      );
+      const { harness } = target;
+      const waiting = issueWaits.get(harness) ?? 0;
+      if (waiting >= maxIssueWaits) {
+        // A wait ends within `issueWaitMs`, freeing its place.
+        request.header("Retry-After", String(Math.ceil(issueWaitMs / 1_000)));
+        return request.json({ error: "too-many-waits" }, 429);
+      }
+      issueWaits.set(harness, waiting + 1);
+      try {
+        await waitForIssue(
+          harness,
+          conversationId,
+          target.toolCallId,
+          Date.now() + issueWaitMs,
+          signal,
+        );
+      } finally {
+        const left = (issueWaits.get(harness) ?? 1) - 1;
+        if (left > 0) issueWaits.set(harness, left);
+        else issueWaits.delete(harness);
+      }
       if (signal.aborted) return request.json({ error: "not-issued" }, 404);
       outcome = await claim();
     }

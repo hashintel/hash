@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   type Conversation,
@@ -57,6 +59,7 @@ import {
 import {
   type BrowserCallView,
   createBrowserCallRouter,
+  maxIssueWaits,
   outcomeJsonBounds,
 } from "./browser-call-router";
 import {
@@ -624,6 +627,34 @@ describe("browser-call router: early claims and committed records", () => {
     ).toBe(200);
     expect((await submission.wait(context)).status).toBe("done");
     await harness.close(context);
+  });
+
+  test("claims waiting for an issue commit are bounded per conversation; one beyond is refused 429 with Retry-After until a wait ends", async () => {
+    const issueWaitMs = 300;
+    const { harness, submission, app } = await openConversation({
+      issueWaitMs,
+      issued: false,
+    });
+    try {
+      const claimUnissued = (index: number) =>
+        browserOf(app, `call-unissued-${index}`).claim("tab-a");
+      const waiting = Array.from({ length: maxIssueWaits }, async (_, index) =>
+        claimUnissued(index),
+      );
+      // By now each of them has missed its record and is waiting.
+      await sleep(issueWaitMs / 3);
+      const refused = await claimUnissued(maxIssueWaits);
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get("retry-after")).toBe("1");
+      expect(await refused.json()).toEqual({ error: "too-many-waits" });
+      expect((await Promise.all(waiting)).map(({ status }) => status)).toEqual(
+        waiting.map(() => 404),
+      );
+      // Their waits over, a claim waits again rather than being refused.
+      expect((await claimUnissued(maxIssueWaits)).status).toBe(404);
+    } finally {
+      await abandon(harness, submission);
+    }
   });
 
   test("a claim whose client disconnects while it waits for the issue commit claims nothing", async () => {
