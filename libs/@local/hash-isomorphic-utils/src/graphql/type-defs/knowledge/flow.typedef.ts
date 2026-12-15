@@ -321,6 +321,14 @@ export const flowTypedef = gql`
     nextCursor: String
   }
 
+  """
+  One of a run's input requests.
+  """
+  input InputRequestOfFlowRunInput {
+    flowRunEntityId: EntityId!
+    requestId: String!
+  }
+
   extend type Query {
     """
     The open requests that name the viewer among the people asked and haven't expired, from the running flow runs the
@@ -328,6 +336,11 @@ export const flowTypedef = gql`
     question, isn't included.
     """
     getMyOpenInputRequests(
+      """
+      Requests the viewer has answered, left out of the requests and their count. A run's entity lists an answered
+      request as open until its workflow saves it, a moment after the answer is sent.
+      """
+      answered: [InputRequestOfFlowRunInput!]
       """
       An opaque cursor returned from a previous query, used to fetch the next page.
       """

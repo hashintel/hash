@@ -1,10 +1,16 @@
-import { useQuery } from "@apollo/client";
-import { useMemo, useState } from "react";
+import { useApolloClient } from "@apollo/client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { flowRunsQueryMaxLimit } from "@local/hash-isomorphic-utils/flows/types";
 import { getMyOpenInputRequestsQuery } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
-import { useOpenInputRequestsCount } from "../../../shared/open-input-requests-count-context";
+import {
+  openInputRequestsPollIntervalMultiplier,
+  useOpenInputRequestsCount,
+} from "../../../shared/open-input-requests-count-context";
+import { usePollInterval } from "../../../shared/use-poll-interval";
 import { isAnsweredByPerson } from "../../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-state";
+import { getApprovalKey, mergeApprovals } from "./merge-approvals";
 
 import type {
   GetMyOpenInputRequestsQuery,
@@ -20,66 +26,169 @@ export type Approval = Omit<OpenInputRequestOfFlowRun, "request"> & {
   request: ExternalInputRequest<PersonRequestType>;
 };
 
+type Listed = {
+  requests: OpenInputRequestOfFlowRun[];
+  totalCount: number;
+  nextCursor: string | null;
+};
+
 /**
- * The requests waiting on the viewer, a page at a time. An answered request stays on the page, which shows it was
- * sent, until the page loads again: only the count is refreshed when one is answered.
+ * The requests waiting on the viewer, a page more at a time, polled as the Inbox's count is so that new ones appear.
+ * Each poll reads again as many requests as are shown, from the first, so the viewer keeps their place however far
+ * they've paged. A request the viewer is answering or has answered stays where it is after the API stops listing it,
+ * so that its unsent answer, or that it was sent, shows.
  */
 export const useMyOpenInputRequests = () => {
-  const { count, refetch: refetchCount } = useOpenInputRequestsCount();
+  const client = useApolloClient();
+  const { count, answered, markAnswered } = useOpenInputRequestsCount();
+  const pollInterval =
+    usePollInterval() * openInputRequestsPollIntervalMultiplier;
+  const [listed, setListed] = useState<Listed>();
   const [loadingMore, setLoadingMore] = useState(false);
+  const [kept, setKept] = useState<ReadonlyMap<string, Approval>>(new Map());
 
-  const { data, fetchMore } = useQuery<
-    GetMyOpenInputRequestsQuery,
-    GetMyOpenInputRequestsQueryVariables
-  >(getMyOpenInputRequestsQuery, {
-    variables: { limit: pageSize },
-    fetchPolicy: "network-only",
-  });
+  /* What the next read starts from. Reads run one at a time, so a poll and Show more don't overwrite each other. */
+  const listedRef = useRef<Listed>(undefined);
+  const answeredRef = useRef(answered);
+  answeredRef.current = answered;
+  const reads = useRef(Promise.resolve());
 
-  const page = data?.getMyOpenInputRequests;
+  const read = useCallback(
+    (getNext: (current: Listed | undefined) => Promise<Listed | undefined>) => {
+      const next = reads.current.then(async () => {
+        const result = await getNext(listedRef.current);
+
+        if (result) {
+          listedRef.current = result;
+          setListed(result);
+        }
+      });
+
+      reads.current = next.catch(() => undefined);
+
+      return next;
+    },
+    [],
+  );
+
+  const fetchPage = useCallback(
+    async (cursor: string | null, limit: number) =>
+      (
+        await client.query<
+          GetMyOpenInputRequestsQuery,
+          GetMyOpenInputRequestsQueryVariables
+        >({
+          query: getMyOpenInputRequestsQuery,
+          variables: { cursor, limit, answered: answeredRef.current },
+          fetchPolicy: "network-only",
+        })
+      ).data.getMyOpenInputRequests,
+    [client],
+  );
+
+  /* Every request shown, read again a page of up to the API's limit at a time. */
+  const refresh = useCallback(
+    () =>
+      read(async (current) => {
+        const wanted = Math.max(current?.requests.length ?? 0, pageSize);
+        const requests: OpenInputRequestOfFlowRun[] = [];
+        let cursor: string | null = null;
+        let totalCount = 0;
+
+        do {
+          const page = await fetchPage(
+            cursor,
+            Math.min(wanted - requests.length, flowRunsQueryMaxLimit),
+          );
+
+          requests.push(...page.requests);
+          totalCount = page.totalCount;
+          cursor = page.nextCursor;
+        } while (cursor && requests.length < wanted);
+
+        return { requests, totalCount, nextCursor: cursor };
+      }),
+    [read, fetchPage],
+  );
+
+  /* On mount, after each answer so the list leaves it out, and every poll. */
+  useEffect(() => {
+    void refresh().catch(() => undefined);
+  }, [refresh, answered]);
+
+  useEffect(() => {
+    if (!pollInterval) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      void refresh().catch(() => undefined);
+    }, pollInterval);
+
+    return () => clearInterval(interval);
+  }, [refresh, pollInterval]);
 
   const approvals = useMemo(
     () =>
-      (page?.requests ?? []).flatMap((approval): Approval[] =>
-        isAnsweredByPerson(approval.request)
-          ? [{ ...approval, request: approval.request }]
-          : [],
+      mergeApprovals(
+        (listed?.requests ?? []).flatMap((approval): Approval[] =>
+          isAnsweredByPerson(approval.request)
+            ? [{ ...approval, request: approval.request }]
+            : [],
+        ),
+        kept.values(),
       ),
-    [page],
+    [listed, kept],
   );
+
+  const setKeeping = (approval: Approval, keeping: boolean) =>
+    setKept((current) => {
+      const next = new Map(current);
+
+      if (keeping) {
+        next.set(getApprovalKey(approval), approval);
+      } else {
+        next.delete(getApprovalKey(approval));
+      }
+
+      return next;
+    });
 
   return {
     approvals,
     /* The Inbox's count, which drops as the viewer answers, once it's loaded. */
-    totalCount: count ?? page?.totalCount ?? 0,
-    hasMore: !!page?.nextCursor,
+    totalCount: count ?? listed?.totalCount ?? 0,
+    hasMore: !!listed?.nextCursor,
     loadingMore,
     loadMore: async () => {
-      if (!page?.nextCursor) {
-        return;
-      }
-
       setLoadingMore(true);
 
       try {
-        await fetchMore({
-          variables: { cursor: page.nextCursor, limit: pageSize },
-          updateQuery: (previous, { fetchMoreResult }) => ({
-            getMyOpenInputRequests: {
-              ...fetchMoreResult.getMyOpenInputRequests,
-              requests: [
-                ...previous.getMyOpenInputRequests.requests,
-                ...fetchMoreResult.getMyOpenInputRequests.requests,
-              ],
-            },
-          }),
+        await read(async (current) => {
+          if (!current?.nextCursor) {
+            return undefined;
+          }
+
+          const page = await fetchPage(current.nextCursor, pageSize);
+
+          return {
+            requests: [...current.requests, ...page.requests],
+            totalCount: page.totalCount,
+            nextCursor: page.nextCursor,
+          };
         });
       } finally {
         setLoadingMore(false);
       }
     },
-    onAnswered: () => {
-      void refetchCount();
+    /** Keeps a request in the list while the viewer answers it, or lets it go when they stop. */
+    onReviewing: setKeeping,
+    onAnswered: (approval: Approval) => {
+      setKeeping(approval, true);
+      markAnswered({
+        flowRunEntityId: approval.flowRunEntityId,
+        requestId: approval.request.requestId,
+      });
     },
   };
 };

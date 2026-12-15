@@ -144,20 +144,34 @@ const getSortKey = ({
  * The open requests waiting on the viewer, across the running runs they can see. The runs' entities hold their open
  * requests, but the graph can't filter on who a request asks, so every running run is read and its requests picked
  * here. Only runs whose workflow is verified as still running are kept, and requests that don't have the shape this
- * list reads are skipped.
+ * list reads are skipped, as are those the viewer says they've answered.
  */
 export const getMyOpenInputRequestsResolver: ResolverFn<
   PaginatedOpenInputRequests,
   Record<string, never>,
   GraphQLContext,
   QueryGetMyOpenInputRequestsArgs
-> = async (_parent, { cursor, limit }, context) => {
+> = async (_parent, { cursor, limit, answered }, context) => {
   const { actorId } = context.authentication;
   const now = new Date();
+  const answeredKeys = new Set(
+    answered?.map(({ flowRunEntityId, requestId }) =>
+      JSON.stringify([flowRunEntityId, requestId]),
+    ),
+  );
+
+  const waitsOnViewer = (
+    request: unknown,
+    flowRunEntityId: string,
+  ): request is AskedPersonRequest =>
+    waitsOn(request, actorId, now) &&
+    !answeredKeys.has(JSON.stringify([flowRunEntityId, request.requestId]));
 
   const runsAskingViewer = (await getRunningFlowRuns(context)).filter(
-    ({ openInputRequests }) =>
-      openInputRequests.some((request) => waitsOn(request, actorId, now)),
+    ({ openInputRequests, flowRunEntityId }) =>
+      openInputRequests.some((request) =>
+        waitsOnViewer(request, flowRunEntityId),
+      ),
   );
 
   /* Only runs that ask the viewer something have their workflow checked, to keep this cheap to poll. */
@@ -170,7 +184,7 @@ export const getMyOpenInputRequestsResolver: ResolverFn<
     .flatMap(
       ({ openInputRequests, flowRunEntityId, flowDefinitionEntityId, name }) =>
         openInputRequests
-          .filter((request) => waitsOn(request, actorId, now))
+          .filter((request) => waitsOnViewer(request, flowRunEntityId))
           .map((request) => ({
             request,
             flowRunEntityId,

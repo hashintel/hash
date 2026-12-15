@@ -42,3 +42,17 @@ export const getExpiry = (
     state: days === 0 ? "soon" : "later",
   };
 };
+
+/** How long until the next of these expiries still to come, in milliseconds, or `null` if none is. */
+export const getNextExpiryDelay = (
+  expiries: (string | undefined)[],
+  now: Date,
+): number | null => {
+  const delays = expiries.flatMap((expiresAt) => {
+    const delay = expiresAt ? Date.parse(expiresAt) - now.getTime() : NaN;
+
+    return delay > 0 ? [delay] : [];
+  });
+
+  return delays.length > 0 ? Math.min(...delays) : null;
+};

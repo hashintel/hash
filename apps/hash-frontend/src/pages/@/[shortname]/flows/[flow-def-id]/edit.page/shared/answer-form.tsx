@@ -85,6 +85,12 @@ export const AnswerForm = ({
       return;
     }
 
+    /* A form left open can outlast its request, which takes no answer after it expires. */
+    if (request.expiresAt && Date.parse(request.expiresAt) <= Date.now()) {
+      setSending({ status: "failed", message: "the request has expired" });
+      return;
+    }
+
     setSending({ status: "sending" });
 
     try {
