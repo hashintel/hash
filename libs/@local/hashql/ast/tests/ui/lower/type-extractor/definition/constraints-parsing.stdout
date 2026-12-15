@@ -1,7 +1,7 @@
-Expr#4294967040@28
+Expr#4294967040@27
   ExprKind (Underscore)
 
 ------------------------
 
-┌─ Sortable:0<T:0?30>
-└→ <T:0?30: Number>(items: List<T:0?30>)
+┌─ Sortable'0<T'0?30>
+└→ <T'0?30: Number>(items: List<T'0?30>)

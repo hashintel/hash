@@ -25,6 +25,12 @@ const config: OxlintConfig = defineConfig({
       },
     },
     {
+      files: ["src/Client.ts", "src/Client.test.ts"],
+      rules: {
+        "typescript/promise-function-async": "allow", // `Client.runPromise` returns the promise of an Effect it runs, and its cases stand in for `fetch`.
+      },
+    },
+    {
       files: ["src/**/*.ts"],
       rules: {
         "unicorn/filename-case": [

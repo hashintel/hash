@@ -115,7 +115,7 @@
     "@vitest/coverage-istanbul": "catalog:",
     "eslint": "9.39.4",
     "rimraf": "6.1.4",
-    "ts-json-schema-generator": "1.5.1",
+    "ts-json-schema-generator": "2.10.0",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

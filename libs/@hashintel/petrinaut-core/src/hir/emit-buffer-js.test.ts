@@ -54,7 +54,7 @@ const poolElements = [
   { name: "alive", type: "boolean" as const },
 ];
 const poolColorElements = poolElements.map((element, index) => ({
-  elementId: `e${index}`,
+  id: `e${index}`,
   name: element.name,
   type: element.type,
 }));
@@ -250,7 +250,7 @@ describe("emitBufferKernelJs (token format v2)", () => {
   ];
   const outLayout = computeTokenSlotLayout(
     outElements.map((element, index) => ({
-      elementId: `o${index}`,
+      id: `o${index}`,
       name: element.name,
       type: element.type,
     })),
@@ -588,11 +588,11 @@ const metricContext: HirMetricContext = {
 };
 
 const metricPoolLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
-  { elementId: "e1", name: "status", type: "string" },
+  { id: "e0", name: "x", type: "real" },
+  { id: "e1", name: "status", type: "string" },
 ]);
 const metricBufferLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
+  { id: "e0", name: "x", type: "real" },
 ]);
 
 /**

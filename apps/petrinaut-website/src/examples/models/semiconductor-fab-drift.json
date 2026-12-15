@@ -1,245 +1,592 @@
 {
+  "version": 1,
+  "meta": {
+    "generator": "Petrinaut"
+  },
+  "title": "Semiconductor fab — process drift & multi-chamber tools (v3)",
+  "description": "A wafer fab as a dynamic coloured net: lots of three product types cycle through 28 layers across litho, etch, furnace, and inspection chambers grouped into multi-chamber tools. Chambers degrade, gather particles, and drift continuously; the defects a step adds scale with that state, and maintenance recalibrates a chamber at the cost of taking it and a crew member out of service.",
+  "parameters": [
+    {
+      "name": "litho_time",
+      "title": "Litho process time (hours)",
+      "type": "real",
+      "defaultValue": "2.0"
+    },
+    {
+      "name": "etch_time",
+      "title": "Etch process time (hours)",
+      "type": "real",
+      "defaultValue": "1.5"
+    },
+    {
+      "name": "furnace_time",
+      "title": "Furnace process time (hours)",
+      "type": "real",
+      "defaultValue": "5.0"
+    },
+    {
+      "name": "inspect_time",
+      "title": "Inspection time (hours)",
+      "type": "real",
+      "defaultValue": "0.5"
+    },
+    {
+      "name": "process_sigma",
+      "title": "Process time lognormal sigma",
+      "type": "real",
+      "defaultValue": "0.25"
+    },
+    {
+      "name": "degradation_rate",
+      "title": "Chamber degradation rate (per hour)",
+      "type": "real",
+      "defaultValue": "0.004"
+    },
+    {
+      "name": "maintenance_threshold",
+      "title": "Condition triggering maintenance",
+      "type": "real",
+      "defaultValue": "0.85"
+    },
+    {
+      "name": "maintenance_duration",
+      "title": "Maintenance duration median (hours)",
+      "type": "real",
+      "defaultValue": "18"
+    },
+    {
+      "name": "maintenance_sigma",
+      "title": "Maintenance duration sigma",
+      "type": "real",
+      "defaultValue": "0.35"
+    },
+    {
+      "name": "breakdown_base_rate",
+      "title": "Breakdown base rate (per hour)",
+      "type": "real",
+      "defaultValue": "0.0003"
+    },
+    {
+      "name": "breakdown_condition_factor",
+      "title": "Breakdown exponential factor",
+      "type": "real",
+      "defaultValue": "4.0"
+    },
+    {
+      "name": "breakdown_repair_time",
+      "title": "Breakdown repair median (hours)",
+      "type": "real",
+      "defaultValue": "36"
+    },
+    {
+      "name": "breakdown_sigma",
+      "title": "Breakdown repair sigma",
+      "type": "real",
+      "defaultValue": "0.4"
+    },
+    {
+      "name": "base_defect_rate",
+      "title": "Base defect rate per step",
+      "type": "real",
+      "defaultValue": "0.01"
+    },
+    {
+      "name": "condition_sensitivity",
+      "title": "Defect sensitivity to condition",
+      "type": "real",
+      "defaultValue": "8.0"
+    },
+    {
+      "name": "particle_sensitivity",
+      "title": "Defect sensitivity to particles",
+      "type": "real",
+      "defaultValue": "5.0"
+    },
+    {
+      "name": "drift_defect_factor",
+      "title": "Defect sensitivity to process drift",
+      "type": "real",
+      "defaultValue": "3.0"
+    },
+    {
+      "name": "scrap_threshold",
+      "title": "Cumulative defects causing scrap",
+      "type": "real",
+      "defaultValue": "1.5"
+    },
+    {
+      "name": "particle_baseline",
+      "title": "Particle count baseline",
+      "type": "real",
+      "defaultValue": "0.1"
+    },
+    {
+      "name": "particle_drift",
+      "title": "Particle drift per hour since maintenance",
+      "type": "real",
+      "defaultValue": "0.003"
+    },
+    {
+      "name": "particle_reversion",
+      "title": "Particle OU reversion rate",
+      "type": "real",
+      "defaultValue": "0.4"
+    },
+    {
+      "name": "particle_volatility",
+      "title": "Particle OU volatility",
+      "type": "real",
+      "defaultValue": "0.08"
+    },
+    {
+      "name": "drift_reversion",
+      "title": "Process drift OU reversion rate",
+      "type": "real",
+      "defaultValue": "0.1"
+    },
+    {
+      "name": "drift_volatility",
+      "title": "Process drift OU volatility",
+      "type": "real",
+      "defaultValue": "0.02"
+    },
+    {
+      "name": "calibration_residual",
+      "title": "Residual drift sigma after calibration",
+      "type": "real",
+      "defaultValue": "0.005"
+    },
+    {
+      "name": "diffusion_step",
+      "title": "Diffusion step interval (hours)",
+      "type": "real",
+      "defaultValue": "0.5"
+    },
+    {
+      "name": "demand_rate",
+      "title": "Demand arrival rate (lots/hour)",
+      "type": "real",
+      "defaultValue": "0.12"
+    },
+    {
+      "name": "wip_cap",
+      "title": "WIP lot cap",
+      "type": "integer",
+      "defaultValue": "50"
+    },
+    {
+      "name": "target_cycle_time",
+      "title": "Target cycle time (hours)",
+      "type": "real",
+      "defaultValue": "180"
+    },
+    {
+      "name": "priority_update_interval",
+      "title": "Priority recalculation interval (hours)",
+      "type": "real",
+      "defaultValue": "2.0"
+    },
+    {
+      "name": "deadline_grace_period",
+      "title": "Hours past due before renegotiation",
+      "type": "real",
+      "defaultValue": "30"
+    },
+    {
+      "name": "batch_size",
+      "title": "Furnace batch size",
+      "type": "integer",
+      "defaultValue": "4"
+    },
+    {
+      "name": "batch_timeout",
+      "title": "Batch timeout (hours)",
+      "type": "real",
+      "defaultValue": "3.0"
+    },
+    {
+      "name": "particle_threshold",
+      "title": "Particle count that doubles the wear rate",
+      "type": "real",
+      "defaultValue": "0.5"
+    },
+    {
+      "name": "particle_condition_factor",
+      "title": "Extra particle equilibrium per unit of chamber wear",
+      "type": "real",
+      "defaultValue": "0.15"
+    },
+    {
+      "name": "max_priority",
+      "title": "Priority ceiling for continuous escalation",
+      "type": "real",
+      "defaultValue": "10"
+    }
+  ],
+  "types": [
+    {
+      "name": "Lot",
+      "description": "A wafer lot: product type (0 logic, 1 memory, 2 analog), current layer of 28, priority, age, accumulated defects, remaining process time, wait and batch clocks, due date, process bias, and the chamber holding it (tool_id times 100 plus chamber index, or -1).",
+      "iconSlug": "circle",
+      "displayColor": "#8b5cf6",
+      "elements": [
+        {
+          "name": "product_type",
+          "type": "integer"
+        },
+        {
+          "name": "layer",
+          "type": "integer"
+        },
+        {
+          "name": "priority",
+          "type": "real"
+        },
+        {
+          "name": "age",
+          "type": "real"
+        },
+        {
+          "name": "defect_count",
+          "type": "real"
+        },
+        {
+          "name": "process_remaining",
+          "type": "real"
+        },
+        {
+          "name": "wait_time",
+          "type": "real"
+        },
+        {
+          "name": "due_date",
+          "type": "real"
+        },
+        {
+          "name": "process_bias",
+          "type": "real"
+        },
+        {
+          "name": "batch_wait",
+          "type": "real"
+        },
+        {
+          "name": "processing_chamber",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "name": "Chamber",
+      "description": "A process chamber within a tool: machine group (0 litho, 1 etch, 2 furnace, 3 inspection), tool and chamber index, product qualification, and its state: condition, particle count, hours since maintenance, maintenance countdown, diffusion clock, lots processed, process drift, and furnace batch count.",
+      "iconSlug": "circle",
+      "displayColor": "#06b6d4",
+      "elements": [
+        {
+          "name": "condition",
+          "type": "real"
+        },
+        {
+          "name": "particle_count",
+          "type": "real"
+        },
+        {
+          "name": "hours_since_maintenance",
+          "type": "real"
+        },
+        {
+          "name": "maintenance_remaining",
+          "type": "real"
+        },
+        {
+          "name": "diffusion_clock",
+          "type": "real"
+        },
+        {
+          "name": "lots_processed",
+          "type": "integer"
+        },
+        {
+          "name": "machine_group",
+          "type": "integer"
+        },
+        {
+          "name": "tool_id",
+          "type": "integer"
+        },
+        {
+          "name": "chamber_idx",
+          "type": "integer"
+        },
+        {
+          "name": "qualification",
+          "type": "integer"
+        },
+        {
+          "name": "process_drift",
+          "type": "real"
+        },
+        {
+          "name": "batch_count",
+          "type": "integer"
+        }
+      ]
+    }
+  ],
+  "differentialEquations": [
+    {
+      "name": "LotUrgencyEscalation",
+      "title": "Lot urgency escalation (+ age, wait clocks)",
+      "type": "Lot",
+      "code": "export default Dynamics((lot, parameters) => ({\n    priority: lot.priority < parameters.max_priority\n      ? (lot.priority * lot.priority) / parameters.target_cycle_time\n      : 0,\n    age: 1, defect_count: 0, process_remaining: 0, wait_time: 1, due_date: 0, process_bias: 0, batch_wait: 0\n  }));",
+      "arity": 1
+    },
+    {
+      "name": "ClockProcessCountdownAge",
+      "title": "Clock: process countdown (+ age)",
+      "type": "Lot",
+      "code": "export default Dynamics((token) => ({\n    priority: 0, age: 1, defect_count: 0, process_remaining: -1, wait_time: 0, due_date: 0, process_bias: 0, batch_wait: 1\n  }));",
+      "arity": 1
+    },
+    {
+      "name": "ChamberWearAndContamination",
+      "title": "Chamber wear and contamination (coupled)",
+      "type": "Chamber",
+      "code": "export default Dynamics((chamber, parameters) => {\n    const particleTarget = parameters.particle_baseline\n      + parameters.particle_drift * chamber.hours_since_maintenance\n      + parameters.particle_condition_factor * chamber.condition;\n    return {\n      condition: parameters.degradation_rate\n        * (1 + chamber.particle_count / parameters.particle_threshold),\n      particle_count: parameters.particle_reversion\n        * (particleTarget - chamber.particle_count),\n      hours_since_maintenance: 1,\n      maintenance_remaining: 0,\n      diffusion_clock: -1,\n      process_drift: -parameters.drift_reversion * chamber.process_drift\n    };\n  });",
+      "arity": 1
+    },
+    {
+      "name": "ClockMaintenanceCountdown",
+      "title": "Clock: maintenance countdown",
+      "type": "Chamber",
+      "code": "export default Dynamics((token) => ({\n    condition: 0, particle_count: 0, hours_since_maintenance: 0, maintenance_remaining: -1, diffusion_clock: 0, process_drift: 0\n  }));",
+      "arity": 1
+    },
+    {
+      "name": "LotUrgencyEscalationInBatchQueue",
+      "title": "Lot urgency escalation in batch queue (+ age, wait, batch clocks)",
+      "type": "Lot",
+      "code": "export default Dynamics((lot, parameters) => ({\n    priority: lot.priority < parameters.max_priority\n      ? (lot.priority * lot.priority) / parameters.target_cycle_time\n      : 0,\n    age: 1, defect_count: 0, process_remaining: 0, wait_time: 1, due_date: 0, process_bias: 0, batch_wait: 1\n  }));",
+      "arity": 1
+    }
+  ],
+  "components": [],
   "places": [
     {
-      "id": "place__fab_entrance",
       "name": "FabEntrance",
       "description": "Lots created by demand but not yet released into the fab; they wait here for a WIP permit.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "LotUrgencyEscalation"
+        }
+      ],
       "showAsInitialState": false,
       "x": 2360,
-      "y": 423.5,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__aging"
-        }
-      ]
+      "y": 423.5
     },
     {
-      "id": "place__wip_queue",
       "name": "WIPQueue",
       "description": "Released lots waiting for a chamber. The urgency dynamics raise priority as the due date approaches, and wait_time drives the periodic priority updates.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "LotUrgencyEscalation"
+        }
+      ],
       "showAsInitialState": false,
       "x": -255,
-      "y": 1515,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__aging"
-        }
-      ]
+      "y": 1515
     },
     {
-      "id": "place__batch_queue",
       "name": "BatchQueue",
       "description": "Lots at a furnace layer waiting to be loaded into a batch. batch_wait accumulates so a partial batch can start on timeout.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "LotUrgencyEscalationInBatchQueue"
+        }
+      ],
       "showAsInitialState": false,
       "x": 375,
-      "y": 1515,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__batch_wait"
-        }
-      ]
+      "y": 1515
     },
     {
-      "id": "place__in_process",
       "name": "InProcess",
       "description": "Lots inside a chamber. process_remaining counts down to zero, at which point the chamber holding the lot releases it.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "ClockProcessCountdownAge"
+        }
+      ],
       "showAsInitialState": false,
       "x": 975,
-      "y": 1515,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__processing"
-        }
-      ]
+      "y": 1515
     },
     {
-      "id": "place__post_process",
       "name": "PostProcess",
       "description": "Lots that have just finished a step, one layer further on, before routing back to the queue or, at layer 28, to final test.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "LotUrgencyEscalation"
+        }
+      ],
       "showAsInitialState": false,
       "x": 1800,
-      "y": 569.3333333333334,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__aging"
-        }
-      ]
+      "y": 569.3333333333334
     },
     {
-      "id": "place__in_inspection",
       "name": "InInspection",
       "description": "Lots on an inspection chamber. The inspection countdown runs like a process step but adds no defects.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": true,
-      "showAsInitialState": false,
-      "x": 930,
-      "y": 585,
       "dynamics": [
         {
-          "differentialEquationId": "de__processing"
+          "equation": "ClockProcessCountdownAge"
         }
-      ]
+      ],
+      "showAsInitialState": false,
+      "x": 930,
+      "y": 585
     },
     {
-      "id": "place__finished",
       "name": "Finished",
       "description": "Lots that completed all 28 layers with a defect count under scrap_threshold.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 2360,
       "y": 256
     },
     {
-      "id": "place__scrapped",
       "name": "Scrapped",
       "description": "Lots lost, either failing final test with too many defects or destroyed when their chamber broke down mid-process.",
-      "colorId": "type__lot",
+      "type": "Lot",
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 2355,
       "y": 885
     },
     {
-      "id": "place__wip_permits",
       "name": "WIPPermits",
       "description": "Release permits capping work in progress at wip_cap lots. A release takes one; a finished or scrapped lot returns one.",
-      "colorId": null,
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 2355,
       "y": 1110
     },
     {
-      "id": "place__chambers_available",
       "name": "ChambersAvailable",
       "description": "Idle chambers ready to accept a lot, or furnaces still filling a batch. Each carries its condition, particle count, drift, and product qualification.",
-      "colorId": "type__chamber",
+      "type": "Chamber",
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 0,
       "y": 1020
     },
     {
-      "id": "place__chambers_processing",
       "name": "ChambersProcessing",
       "description": "Chambers running a lot or batch. The wear dynamics raise condition and particle count while they run, and the diffusion step injects process noise.",
-      "colorId": "type__chamber",
+      "type": "Chamber",
       "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "ChamberWearAndContamination"
+        }
+      ],
       "showAsInitialState": false,
       "x": 930,
-      "y": 1020,
-      "dynamics": [
-        {
-          "differentialEquationId": "de__chamber_processing"
-        }
-      ]
+      "y": 1020
     },
     {
-      "id": "place__chambers_in_maintenance",
       "name": "ChambersInMaintenance",
       "description": "Chambers with a crew member assigned, counting maintenance_remaining down to recalibration.",
-      "colorId": "type__chamber",
+      "type": "Chamber",
       "dynamicsEnabled": true,
-      "showAsInitialState": false,
-      "x": 1875,
-      "y": 1515,
       "dynamics": [
         {
-          "differentialEquationId": "de__chamber_maintenance"
+          "equation": "ClockMaintenanceCountdown"
         }
-      ]
+      ],
+      "showAsInitialState": false,
+      "x": 1875,
+      "y": 1515
     },
     {
-      "id": "place__chambers_broken",
       "name": "ChambersBroken",
       "description": "Chambers that need maintenance or failed while no crew member was free; they wait here until one is released.",
-      "colorId": "type__chamber",
+      "type": "Chamber",
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 1800,
       "y": 930
     },
     {
-      "id": "place__maintenance_crew",
       "name": "MaintenanceCrew",
       "description": "Technicians free to service or repair a chamber. Each maintenance holds one until it completes.",
-      "colorId": null,
       "dynamicsEnabled": false,
       "showAsInitialState": true,
       "x": 1260,
       "y": 1230
     },
     {
-      "id": "place__maintenance_events",
       "name": "MaintenanceEvents",
       "description": "Cumulative count of maintenance visits, whether preventive or forced by a chamber's condition at the end of a step.",
-      "colorId": null,
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 1800,
       "y": 1080
     },
     {
-      "id": "place__breakdown_events",
       "name": "BreakdownEvents",
       "description": "Cumulative count of chamber breakdowns.",
-      "colorId": null,
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 1800,
       "y": 1231
     },
     {
-      "id": "place__lots_released",
       "name": "LotsReleased",
       "description": "Cumulative count of lots released into the fab.",
-      "colorId": null,
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 2925,
       "y": 1110
     },
     {
-      "id": "place__lots_completed",
       "name": "LotsCompleted",
       "description": "Cumulative count of lots that passed final test.",
-      "colorId": null,
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 2360,
       "y": 106
     },
     {
-      "id": "place__calibrations",
       "name": "Calibrations",
       "description": "Cumulative count of completed maintenances, each of which resets condition and re-centres process drift.",
-      "colorId": null,
       "dynamicsEnabled": false,
       "showAsInitialState": false,
       "x": 2505,
       "y": 1515
     }
   ],
+  "componentInstances": [],
   "transitions": [
     {
-      "id": "transition__demand_logic",
-      "name": "Demand arrives (logic)",
+      "name": "DemandArrivesLogic",
+      "title": "Demand arrives (logic)",
       "description": "Logic lots arrive at half of demand_rate with a 200 hour due date and enter FabEntrance at layer 0.",
       "inputArcs": [],
       "outputArcs": [
         {
-          "placeId": "place__fab_entrance",
+          "place": "FabEntrance",
           "weight": 1
         }
       ],
@@ -250,13 +597,13 @@
       "y": 456
     },
     {
-      "id": "transition__demand_memory",
-      "name": "Demand arrives (memory)",
+      "name": "DemandArrivesMemory",
+      "title": "Demand arrives (memory)",
       "description": "Memory lots arrive at 35% of demand_rate with a 180 hour due date.",
       "inputArcs": [],
       "outputArcs": [
         {
-          "placeId": "place__fab_entrance",
+          "place": "FabEntrance",
           "weight": 1
         }
       ],
@@ -267,13 +614,13 @@
       "y": 156
     },
     {
-      "id": "transition__demand_analog",
-      "name": "Demand arrives (analog)",
+      "name": "DemandArrivesAnalog",
+      "title": "Demand arrives (analog)",
       "description": "Analog lots arrive at 15% of demand_rate with a 250 hour due date.",
       "inputArcs": [],
       "outputArcs": [
         {
-          "placeId": "place__fab_entrance",
+          "place": "FabEntrance",
           "weight": 1
         }
       ],
@@ -284,28 +631,28 @@
       "y": 356
     },
     {
-      "id": "transition__release_lot",
-      "name": "Release lot into fab",
+      "name": "ReleaseLotIntoFab",
+      "title": "Release lot into fab",
       "description": "Moves a waiting lot into the WIP queue once a WIP permit is free and counts a release.",
       "inputArcs": [
         {
-          "placeId": "place__fab_entrance",
+          "place": "FabEntrance",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__wip_permits",
+          "place": "WIPPermits",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1
         },
         {
-          "placeId": "place__lots_released",
+          "place": "LotsReleased",
           "weight": 1
         }
       ],
@@ -316,19 +663,19 @@
       "y": 1110
     },
     {
-      "id": "transition__priority_update",
-      "name": "Update lot priority toward deadline",
+      "name": "UpdateLotPriorityTowardDeadline",
+      "title": "Update lot priority toward deadline",
       "description": "After priority_update_interval hours of waiting, recomputes a queued lot's priority as target_cycle_time over the time left to its due date (10 once overdue, never below 1) and resets its wait clock.",
       "inputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1
         }
       ],
@@ -339,19 +686,19 @@
       "y": 1110
     },
     {
-      "id": "transition__extend_deadline",
-      "name": "Renegotiate deadline (lot past due)",
+      "name": "RenegotiateDeadlineLotPastDue",
+      "title": "Renegotiate deadline (lot past due)",
       "description": "A lot more than deadline_grace_period hours past its due date gets a new due date one target_cycle_time ahead and its priority reset to 1.",
       "inputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1
         }
       ],
@@ -362,28 +709,28 @@
       "y": 1290
     },
     {
-      "id": "transition__dispatch_litho",
-      "name": "Dispatch lot to litho chamber",
+      "name": "DispatchLotToLithoChamber",
+      "title": "Dispatch lot to litho chamber",
       "description": "Sends a queued lot at a litho layer (0, 4, 9, 12, 16, 20, 24) to an idle litho chamber qualified for its product type, drawing a lognormal process time around litho_time scaled by product type.",
       "inputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1
         }
       ],
@@ -394,28 +741,28 @@
       "y": 1125
     },
     {
-      "id": "transition__dispatch_etch",
-      "name": "Dispatch lot to etch chamber",
+      "name": "DispatchLotToEtchChamber",
+      "title": "Dispatch lot to etch chamber",
       "description": "Sends a queued lot at an etch layer to an idle etch chamber qualified for its product type, drawing a lognormal process time around etch_time scaled by product type.",
       "inputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1
         }
       ],
@@ -426,19 +773,19 @@
       "y": 915
     },
     {
-      "id": "transition__enter_batch_queue",
-      "name": "Lot enters furnace batch queue",
+      "name": "LotEntersFurnaceBatchQueue",
+      "title": "Lot enters furnace batch queue",
       "description": "A queued lot at a furnace layer (2, 7, 14, 19, 22, 26) moves to the batch queue instead of being dispatched on its own.",
       "inputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__batch_queue",
+          "place": "BatchQueue",
           "weight": 1
         }
       ],
@@ -449,28 +796,28 @@
       "y": 1515
     },
     {
-      "id": "transition__load_furnace",
-      "name": "Load lot into furnace batch",
+      "name": "LoadLotIntoFurnaceBatch",
+      "title": "Load lot into furnace batch",
       "description": "Loads a batch-queued lot into a qualified furnace chamber with room under batch_size. The chamber stays available while its batch fills; the lot's process time is lognormal around furnace_time.",
       "inputArcs": [
         {
-          "placeId": "place__batch_queue",
+          "place": "BatchQueue",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1
         }
       ],
@@ -481,19 +828,19 @@
       "y": 1515
     },
     {
-      "id": "transition__start_furnace_full",
-      "name": "Start furnace (batch full)",
+      "name": "StartFurnaceBatchFull",
+      "title": "Start furnace (batch full)",
       "description": "A furnace whose batch_count has reached batch_size starts processing.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1
         }
       ],
@@ -504,24 +851,24 @@
       "y": 1020
     },
     {
-      "id": "transition__start_furnace_timeout",
-      "name": "Start furnace (batch timeout)",
+      "name": "StartFurnaceBatchTimeout",
+      "title": "Start furnace (batch timeout)",
       "description": "A furnace holding a partial batch starts anyway once one of its loaded lots has waited batch_timeout hours.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1,
           "type": "read"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1
         }
       ],
@@ -532,28 +879,28 @@
       "y": 1215
     },
     {
-      "id": "transition__dispatch_inspect",
-      "name": "Dispatch lot to inspection",
+      "name": "DispatchLotToInspection",
+      "title": "Dispatch lot to inspection",
       "description": "Sends a queued lot at an inspection layer (3, 6, 11, 18, 23) to an idle inspection chamber with a lognormal time around inspect_time.",
       "inputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__in_inspection",
+          "place": "InInspection",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1
         }
       ],
@@ -564,28 +911,28 @@
       "y": 810
     },
     {
-      "id": "transition__process_complete_ok",
-      "name": "Processing complete, chamber ok",
+      "name": "ProcessingCompleteChamberOk",
+      "title": "Processing complete, chamber ok",
       "description": "When a lot's countdown ends in its chamber, the lot advances one layer with defects added at base_defect_rate scaled up by the chamber's condition, particle count, and drift, and inherits the chamber's drift as process bias. The chamber returns to available with lots_processed incremented. Fires only while the chamber's condition is under maintenance_threshold.",
       "inputArcs": [
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__post_process",
+          "place": "PostProcess",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1
         }
       ],
@@ -596,28 +943,28 @@
       "y": 690
     },
     {
-      "id": "transition__furnace_batch_continues",
-      "name": "Furnace lot completes (batch continues)",
+      "name": "FurnaceLotCompletes",
+      "title": "Furnace lot completes (batch continues)",
       "description": "A finished lot leaves a furnace that still holds other lots of its batch; the chamber keeps processing with batch_count reduced by one.",
       "inputArcs": [
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__post_process",
+          "place": "PostProcess",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1
         }
       ],
@@ -628,32 +975,32 @@
       "y": 690
     },
     {
-      "id": "transition__process_complete_maintenance",
-      "name": "Processing complete, chamber needs maintenance",
+      "name": "CompleteChamberNeedsMaintenance",
+      "title": "Processing complete, chamber needs maintenance",
       "description": "As for a healthy chamber, except that condition has reached maintenance_threshold: the lot advances and the chamber goes to ChambersBroken to wait for crew, counting a maintenance event.",
       "inputArcs": [
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__post_process",
+          "place": "PostProcess",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_broken",
+          "place": "ChambersBroken",
           "weight": 1
         },
         {
-          "placeId": "place__maintenance_events",
+          "place": "MaintenanceEvents",
           "weight": 1
         }
       ],
@@ -664,19 +1011,19 @@
       "y": 915
     },
     {
-      "id": "transition__route_to_queue",
-      "name": "Route lot back to WIP queue",
+      "name": "RouteLotBackToWIPQueue",
+      "title": "Route lot back to WIP queue",
       "description": "A lot below layer 28 returns to the WIP queue for its next step.",
       "inputArcs": [
         {
-          "placeId": "place__post_process",
+          "place": "PostProcess",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1
         }
       ],
@@ -687,27 +1034,27 @@
       "y": 570
     },
     {
-      "id": "transition__lot_passes",
-      "name": "Lot passes final test",
+      "name": "LotPassesFinalTest",
+      "title": "Lot passes final test",
       "description": "A lot at layer 28 with defect_count under scrap_threshold is finished; its WIP permit is released and a completion counted.",
       "inputArcs": [
         {
-          "placeId": "place__post_process",
+          "place": "PostProcess",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__finished",
+          "place": "Finished",
           "weight": 1
         },
         {
-          "placeId": "place__wip_permits",
+          "place": "WIPPermits",
           "weight": 1
         },
         {
-          "placeId": "place__lots_completed",
+          "place": "LotsCompleted",
           "weight": 1
         }
       ],
@@ -718,23 +1065,23 @@
       "y": 256
     },
     {
-      "id": "transition__lot_fails",
-      "name": "Lot fails final test",
+      "name": "LotFailsFinalTest",
+      "title": "Lot fails final test",
       "description": "A lot at layer 28 with defect_count at or above scrap_threshold is scrapped and its WIP permit released.",
       "inputArcs": [
         {
-          "placeId": "place__post_process",
+          "place": "PostProcess",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__scrapped",
+          "place": "Scrapped",
           "weight": 1
         },
         {
-          "placeId": "place__wip_permits",
+          "place": "WIPPermits",
           "weight": 1
         }
       ],
@@ -745,28 +1092,28 @@
       "y": 772
     },
     {
-      "id": "transition__inspection_complete",
-      "name": "Inspection complete",
+      "name": "InspectionComplete",
+      "title": "Inspection complete",
       "description": "The inspection countdown ends: the lot advances a layer back to the WIP queue and the chamber returns to available.",
       "inputArcs": [
         {
-          "placeId": "place__in_inspection",
+          "place": "InInspection",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__wip_queue",
+          "place": "WIPQueue",
           "weight": 1
         },
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1
         }
       ],
@@ -777,28 +1124,28 @@
       "y": 585
     },
     {
-      "id": "transition__start_maintenance",
-      "name": "Start preventive maintenance",
+      "name": "StartPreventiveMaintenance",
+      "title": "Start preventive maintenance",
       "description": "An idle chamber whose condition has reached maintenance_threshold takes a crew member and begins a lognormal maintenance_duration.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__maintenance_crew",
+          "place": "MaintenanceCrew",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_in_maintenance",
+          "place": "ChambersInMaintenance",
           "weight": 1
         },
         {
-          "placeId": "place__maintenance_events",
+          "place": "MaintenanceEvents",
           "weight": 1
         }
       ],
@@ -809,27 +1156,27 @@
       "y": 1395
     },
     {
-      "id": "transition__maintenance_complete",
-      "name": "Maintenance complete (drift recalibrated)",
+      "name": "MaintenanceComplete",
+      "title": "Maintenance complete (drift recalibrated)",
       "description": "Maintenance ends: condition resets to 0, particles to 0.05, and process_drift is re-centred within calibration_residual. The crew member is freed and a calibration counted.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_in_maintenance",
+          "place": "ChambersInMaintenance",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_available",
+          "place": "ChambersAvailable",
           "weight": 1
         },
         {
-          "placeId": "place__maintenance_crew",
+          "place": "MaintenanceCrew",
           "weight": 1
         },
         {
-          "placeId": "place__calibrations",
+          "place": "Calibrations",
           "weight": 1
         }
       ],
@@ -840,41 +1187,41 @@
       "y": 1515
     },
     {
-      "id": "transition__breakdown",
-      "name": "Chamber breakdown",
+      "name": "ChamberBreakdown",
+      "title": "Chamber breakdown",
       "description": "A litho, etch, or inspection chamber fails mid-run at breakdown_base_rate grown exponentially with condition. The lot inside is scrapped and its WIP permit released; a free crew member starts a lognormal breakdown_repair_time repair at once.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__maintenance_crew",
+          "place": "MaintenanceCrew",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_in_maintenance",
+          "place": "ChambersInMaintenance",
           "weight": 1
         },
         {
-          "placeId": "place__scrapped",
+          "place": "Scrapped",
           "weight": 1
         },
         {
-          "placeId": "place__breakdown_events",
+          "place": "BreakdownEvents",
           "weight": 1
         },
         {
-          "placeId": "place__wip_permits",
+          "place": "WIPPermits",
           "weight": 1
         }
       ],
@@ -885,41 +1232,41 @@
       "y": 1515
     },
     {
-      "id": "transition__breakdown_no_crew",
-      "name": "Chamber breakdown (no crew available)",
+      "name": "ChamberBreakdownNoCrewAvailable",
+      "title": "Chamber breakdown (no crew available)",
       "description": "The same failure hazard when no crew member is free: the lot is scrapped and the chamber waits in ChambersBroken.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__in_process",
+          "place": "InProcess",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__maintenance_crew",
+          "place": "MaintenanceCrew",
           "weight": 1,
           "type": "inhibitor"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_broken",
+          "place": "ChambersBroken",
           "weight": 1
         },
         {
-          "placeId": "place__scrapped",
+          "place": "Scrapped",
           "weight": 1
         },
         {
-          "placeId": "place__breakdown_events",
+          "place": "BreakdownEvents",
           "weight": 1
         },
         {
-          "placeId": "place__wip_permits",
+          "place": "WIPPermits",
           "weight": 1
         }
       ],
@@ -930,24 +1277,24 @@
       "y": 1020
     },
     {
-      "id": "transition__crew_reaches_broken",
-      "name": "Crew reaches broken chamber",
+      "name": "CrewReachesBrokenChamber",
+      "title": "Crew reaches broken chamber",
       "description": "A freed crew member takes on a broken chamber and starts its repair, keeping any repair time already assigned.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_broken",
+          "place": "ChambersBroken",
           "weight": 1,
           "type": "standard"
         },
         {
-          "placeId": "place__maintenance_crew",
+          "place": "MaintenanceCrew",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_in_maintenance",
+          "place": "ChambersInMaintenance",
           "weight": 1
         }
       ],
@@ -958,19 +1305,19 @@
       "y": 1256
     },
     {
-      "id": "transition__drift_diffusion",
-      "name": "Process noise injection (diffusion step)",
+      "name": "ProcessNoiseInjection",
+      "title": "Process noise injection (diffusion step)",
       "description": "Every diffusion_step hours a processing chamber's particle count and process drift take a Gaussian step scaled by their volatilities, the stochastic half of the drift that the wear dynamics revert.",
       "inputArcs": [
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1,
           "type": "standard"
         }
       ],
       "outputArcs": [
         {
-          "placeId": "place__chambers_processing",
+          "place": "ChambersProcessing",
           "weight": 1
         }
       ],
@@ -981,510 +1328,156 @@
       "y": 810
     }
   ],
-  "types": [
+  "metrics": [
     {
-      "id": "type__lot",
-      "name": "Lot",
-      "description": "A wafer lot: product type (0 logic, 1 memory, 2 analog), current layer of 28, priority, age, accumulated defects, remaining process time, wait and batch clocks, due date, process bias, and the chamber holding it (tool_id times 100 plus chamber index, or -1).",
-      "iconSlug": "circle",
-      "displayColor": "#8b5cf6",
-      "elements": [
-        {
-          "elementId": "type__lot__product_type",
-          "name": "product_type",
-          "type": "integer"
-        },
-        {
-          "elementId": "type__lot__layer",
-          "name": "layer",
-          "type": "integer"
-        },
-        {
-          "elementId": "type__lot__priority",
-          "name": "priority",
-          "type": "real"
-        },
-        {
-          "elementId": "type__lot__age",
-          "name": "age",
-          "type": "real"
-        },
-        {
-          "elementId": "type__lot__defect_count",
-          "name": "defect_count",
-          "type": "real"
-        },
-        {
-          "elementId": "type__lot__process_remaining",
-          "name": "process_remaining",
-          "type": "real"
-        },
-        {
-          "elementId": "type__lot__wait_time",
-          "name": "wait_time",
-          "type": "real"
-        },
-        {
-          "elementId": "type__lot__due_date",
-          "name": "due_date",
-          "type": "real"
-        },
-        {
-          "elementId": "type__lot__process_bias",
-          "name": "process_bias",
-          "type": "real"
-        },
-        {
-          "elementId": "type__lot__batch_wait",
-          "name": "batch_wait",
-          "type": "real"
-        },
-        {
-          "elementId": "elem__processing_chamber",
-          "name": "processing_chamber",
-          "type": "integer"
-        }
-      ]
+      "name": "Throughput",
+      "description": "Lots completing all layers.",
+      "code": "return state.places.Finished.count;"
     },
     {
-      "id": "type__chamber",
-      "name": "Chamber",
-      "description": "A process chamber within a tool: machine group (0 litho, 1 etch, 2 furnace, 3 inspection), tool and chamber index, product qualification, and its state: condition, particle count, hours since maintenance, maintenance countdown, diffusion clock, lots processed, process drift, and furnace batch count.",
-      "iconSlug": "circle",
-      "displayColor": "#06b6d4",
-      "elements": [
-        {
-          "elementId": "type__chamber__condition",
-          "name": "condition",
-          "type": "real"
-        },
-        {
-          "elementId": "type__chamber__particle_count",
-          "name": "particle_count",
-          "type": "real"
-        },
-        {
-          "elementId": "type__chamber__hours_since_maintenance",
-          "name": "hours_since_maintenance",
-          "type": "real"
-        },
-        {
-          "elementId": "type__chamber__maintenance_remaining",
-          "name": "maintenance_remaining",
-          "type": "real"
-        },
-        {
-          "elementId": "type__chamber__diffusion_clock",
-          "name": "diffusion_clock",
-          "type": "real"
-        },
-        {
-          "elementId": "type__chamber__lots_processed",
-          "name": "lots_processed",
-          "type": "integer"
-        },
-        {
-          "elementId": "type__chamber__machine_group",
-          "name": "machine_group",
-          "type": "integer"
-        },
-        {
-          "elementId": "type__chamber__tool_id",
-          "name": "tool_id",
-          "type": "integer"
-        },
-        {
-          "elementId": "type__chamber__chamber_idx",
-          "name": "chamber_idx",
-          "type": "integer"
-        },
-        {
-          "elementId": "type__chamber__qualification",
-          "name": "qualification",
-          "type": "integer"
-        },
-        {
-          "elementId": "type__chamber__process_drift",
-          "name": "process_drift",
-          "type": "real"
-        },
-        {
-          "elementId": "type__chamber__batch_count",
-          "name": "batch_count",
-          "type": "integer"
-        }
-      ]
-    }
-  ],
-  "differentialEquations": [
-    {
-      "id": "de__aging",
-      "name": "Lot urgency escalation (+ age, wait clocks)",
-      "colorId": "type__lot",
-      "code": "export default Dynamics((lot, parameters) => ({\n    priority: lot.priority < parameters.max_priority\n      ? (lot.priority * lot.priority) / parameters.target_cycle_time\n      : 0,\n    age: 1, defect_count: 0, process_remaining: 0, wait_time: 1, due_date: 0, process_bias: 0, batch_wait: 0\n  }));",
-      "arity": 1
+      "name": "Yield",
+      "description": "Fraction of exiting lots that pass.",
+      "code": "const finished = state.places.Finished.count;\nconst scrapped = state.places.Scrapped.count;\nconst total = finished + scrapped;\nreturn total === 0 ? 1 : finished / total;"
     },
     {
-      "id": "de__processing",
-      "name": "Clock: process countdown (+ age)",
-      "colorId": "type__lot",
-      "code": "export default Dynamics((token) => ({\n    priority: 0, age: 1, defect_count: 0, process_remaining: -1, wait_time: 0, due_date: 0, process_bias: 0, batch_wait: 1\n  }));",
-      "arity": 1
+      "name": "AverageCycleTimeHours",
+      "title": "Average cycle time (hours)",
+      "description": "Mean age of finished lots.",
+      "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 0;\nreturn lots.reduce((sum, lot) => sum + lot.age, 0) / lots.length;"
     },
     {
-      "id": "de__chamber_processing",
-      "name": "Chamber wear and contamination (coupled)",
-      "colorId": "type__chamber",
-      "code": "export default Dynamics((chamber, parameters) => {\n    const particleTarget = parameters.particle_baseline\n      + parameters.particle_drift * chamber.hours_since_maintenance\n      + parameters.particle_condition_factor * chamber.condition;\n    return {\n      condition: parameters.degradation_rate\n        * (1 + chamber.particle_count / parameters.particle_threshold),\n      particle_count: parameters.particle_reversion\n        * (particleTarget - chamber.particle_count),\n      hours_since_maintenance: 1,\n      maintenance_remaining: 0,\n      diffusion_clock: -1,\n      process_drift: -parameters.drift_reversion * chamber.process_drift\n    };\n  });",
-      "arity": 1
+      "name": "OnTimeDeliveryRate",
+      "title": "On-time delivery rate",
+      "description": "Fraction of finished lots within original due date.",
+      "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 1;\nconst onTime = lots.reduce((n, lot) => lot.age <= lot.due_date ? n + 1 : n, 0);\nreturn onTime / lots.length;"
     },
     {
-      "id": "de__chamber_maintenance",
-      "name": "Clock: maintenance countdown",
-      "colorId": "type__chamber",
-      "code": "export default Dynamics((token) => ({\n    condition: 0, particle_count: 0, hours_since_maintenance: 0, maintenance_remaining: -1, diffusion_clock: 0, process_drift: 0\n  }));",
-      "arity": 1
+      "name": "AverageProcessBias",
+      "title": "Average process bias",
+      "description": "Mean absolute accumulated drift across finished lots.",
+      "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 0;\nreturn lots.reduce((sum, lot) => sum + Math.abs(lot.process_bias), 0) / lots.length;"
     },
     {
-      "id": "de__batch_wait",
-      "name": "Lot urgency escalation in batch queue (+ age, wait, batch clocks)",
-      "colorId": "type__lot",
-      "code": "export default Dynamics((lot, parameters) => ({\n    priority: lot.priority < parameters.max_priority\n      ? (lot.priority * lot.priority) / parameters.target_cycle_time\n      : 0,\n    age: 1, defect_count: 0, process_remaining: 0, wait_time: 1, due_date: 0, process_bias: 0, batch_wait: 1\n  }));",
-      "arity": 1
-    }
-  ],
-  "parameters": [
-    {
-      "id": "param__litho_time",
-      "name": "Litho process time (hours)",
-      "variableName": "litho_time",
-      "type": "real",
-      "defaultValue": "2.0"
+      "name": "MaximumChamberDrift",
+      "title": "Maximum chamber drift",
+      "description": "Worst-case absolute process drift across all active chambers.",
+      "code": "const all = state.places.ChambersAvailable.tokens.concat(state.places.ChambersProcessing.tokens);\nif (all.length === 0) return 0;\nreturn all.reduce((mx, c) => Math.max(mx, Math.abs(c.process_drift)), 0);"
     },
     {
-      "id": "param__etch_time",
-      "name": "Etch process time (hours)",
-      "variableName": "etch_time",
-      "type": "real",
-      "defaultValue": "1.5"
+      "name": "ChamberUtilisation",
+      "title": "Chamber utilisation",
+      "description": "Fraction of chambers currently processing.",
+      "code": "const processing = state.places.ChambersProcessing.count;\nconst available = state.places.ChambersAvailable.count;\nconst inMaint = state.places.ChambersInMaintenance.count;\nconst broken = state.places.ChambersBroken.count;\nconst total = processing + available + inMaint + broken;\nreturn total === 0 ? 0 : processing / total;"
     },
     {
-      "id": "param__furnace_time",
-      "name": "Furnace process time (hours)",
-      "variableName": "furnace_time",
-      "type": "real",
-      "defaultValue": "5.0"
+      "name": "MaintenanceEventCount",
+      "title": "Maintenance events",
+      "description": "Cumulative maintenance starts.",
+      "code": "return state.places.MaintenanceEvents.count;"
     },
     {
-      "id": "param__inspect_time",
-      "name": "Inspection time (hours)",
-      "variableName": "inspect_time",
-      "type": "real",
-      "defaultValue": "0.5"
+      "name": "UnplannedBreakdowns",
+      "title": "Unplanned breakdowns",
+      "description": "Cumulative breakdowns.",
+      "code": "return state.places.BreakdownEvents.count;"
     },
     {
-      "id": "param__process_sigma",
-      "name": "Process time lognormal sigma",
-      "variableName": "process_sigma",
-      "type": "real",
-      "defaultValue": "0.25"
+      "name": "CalibrationCount",
+      "title": "Calibrations",
+      "description": "Drift recalibrations (completed maintenance).",
+      "code": "return state.places.Calibrations.count;"
     },
     {
-      "id": "param__degradation_rate",
-      "name": "Chamber degradation rate (per hour)",
-      "variableName": "degradation_rate",
-      "type": "real",
-      "defaultValue": "0.004"
+      "name": "WIPLevel",
+      "title": "WIP level",
+      "description": "Lots currently in the fab.",
+      "code": "return state.places.WIPQueue.count + state.places.InProcess.count + state.places.InInspection.count + state.places.PostProcess.count + state.places.BatchQueue.count;"
     },
     {
-      "id": "param__maintenance_threshold",
-      "name": "Condition triggering maintenance",
-      "variableName": "maintenance_threshold",
-      "type": "real",
-      "defaultValue": "0.85"
-    },
-    {
-      "id": "param__maintenance_duration",
-      "name": "Maintenance duration median (hours)",
-      "variableName": "maintenance_duration",
-      "type": "real",
-      "defaultValue": "18"
-    },
-    {
-      "id": "param__maintenance_sigma",
-      "name": "Maintenance duration sigma",
-      "variableName": "maintenance_sigma",
-      "type": "real",
-      "defaultValue": "0.35"
-    },
-    {
-      "id": "param__breakdown_base_rate",
-      "name": "Breakdown base rate (per hour)",
-      "variableName": "breakdown_base_rate",
-      "type": "real",
-      "defaultValue": "0.0003"
-    },
-    {
-      "id": "param__breakdown_condition_factor",
-      "name": "Breakdown exponential factor",
-      "variableName": "breakdown_condition_factor",
-      "type": "real",
-      "defaultValue": "4.0"
-    },
-    {
-      "id": "param__breakdown_repair_time",
-      "name": "Breakdown repair median (hours)",
-      "variableName": "breakdown_repair_time",
-      "type": "real",
-      "defaultValue": "36"
-    },
-    {
-      "id": "param__breakdown_sigma",
-      "name": "Breakdown repair sigma",
-      "variableName": "breakdown_sigma",
-      "type": "real",
-      "defaultValue": "0.4"
-    },
-    {
-      "id": "param__base_defect_rate",
-      "name": "Base defect rate per step",
-      "variableName": "base_defect_rate",
-      "type": "real",
-      "defaultValue": "0.01"
-    },
-    {
-      "id": "param__condition_sensitivity",
-      "name": "Defect sensitivity to condition",
-      "variableName": "condition_sensitivity",
-      "type": "real",
-      "defaultValue": "8.0"
-    },
-    {
-      "id": "param__particle_sensitivity",
-      "name": "Defect sensitivity to particles",
-      "variableName": "particle_sensitivity",
-      "type": "real",
-      "defaultValue": "5.0"
-    },
-    {
-      "id": "param__drift_defect_factor",
-      "name": "Defect sensitivity to process drift",
-      "variableName": "drift_defect_factor",
-      "type": "real",
-      "defaultValue": "3.0"
-    },
-    {
-      "id": "param__scrap_threshold",
-      "name": "Cumulative defects causing scrap",
-      "variableName": "scrap_threshold",
-      "type": "real",
-      "defaultValue": "1.5"
-    },
-    {
-      "id": "param__particle_baseline",
-      "name": "Particle count baseline",
-      "variableName": "particle_baseline",
-      "type": "real",
-      "defaultValue": "0.1"
-    },
-    {
-      "id": "param__particle_drift",
-      "name": "Particle drift per hour since maintenance",
-      "variableName": "particle_drift",
-      "type": "real",
-      "defaultValue": "0.003"
-    },
-    {
-      "id": "param__particle_reversion",
-      "name": "Particle OU reversion rate",
-      "variableName": "particle_reversion",
-      "type": "real",
-      "defaultValue": "0.4"
-    },
-    {
-      "id": "param__particle_volatility",
-      "name": "Particle OU volatility",
-      "variableName": "particle_volatility",
-      "type": "real",
-      "defaultValue": "0.08"
-    },
-    {
-      "id": "param__drift_reversion",
-      "name": "Process drift OU reversion rate",
-      "variableName": "drift_reversion",
-      "type": "real",
-      "defaultValue": "0.1"
-    },
-    {
-      "id": "param__drift_volatility",
-      "name": "Process drift OU volatility",
-      "variableName": "drift_volatility",
-      "type": "real",
-      "defaultValue": "0.02"
-    },
-    {
-      "id": "param__calibration_residual",
-      "name": "Residual drift sigma after calibration",
-      "variableName": "calibration_residual",
-      "type": "real",
-      "defaultValue": "0.005"
-    },
-    {
-      "id": "param__diffusion_step",
-      "name": "Diffusion step interval (hours)",
-      "variableName": "diffusion_step",
-      "type": "real",
-      "defaultValue": "0.5"
-    },
-    {
-      "id": "param__demand_rate",
-      "name": "Demand arrival rate (lots/hour)",
-      "variableName": "demand_rate",
-      "type": "real",
-      "defaultValue": "0.12"
-    },
-    {
-      "id": "param__wip_cap",
-      "name": "WIP lot cap",
-      "variableName": "wip_cap",
-      "type": "integer",
-      "defaultValue": "50"
-    },
-    {
-      "id": "param__target_cycle_time",
-      "name": "Target cycle time (hours)",
-      "variableName": "target_cycle_time",
-      "type": "real",
-      "defaultValue": "180"
-    },
-    {
-      "id": "param__priority_update_interval",
-      "name": "Priority recalculation interval (hours)",
-      "variableName": "priority_update_interval",
-      "type": "real",
-      "defaultValue": "2.0"
-    },
-    {
-      "id": "param__deadline_grace_period",
-      "name": "Hours past due before renegotiation",
-      "variableName": "deadline_grace_period",
-      "type": "real",
-      "defaultValue": "30"
-    },
-    {
-      "id": "param__batch_size",
-      "name": "Furnace batch size",
-      "variableName": "batch_size",
-      "type": "integer",
-      "defaultValue": "4"
-    },
-    {
-      "id": "param__batch_timeout",
-      "name": "Batch timeout (hours)",
-      "variableName": "batch_timeout",
-      "type": "real",
-      "defaultValue": "3.0"
-    },
-    {
-      "id": "param__particle_threshold",
-      "name": "Particle count that doubles the wear rate",
-      "variableName": "particle_threshold",
-      "type": "real",
-      "defaultValue": "0.5"
-    },
-    {
-      "id": "param__particle_condition_factor",
-      "name": "Extra particle equilibrium per unit of chamber wear",
-      "variableName": "particle_condition_factor",
-      "type": "real",
-      "defaultValue": "0.15"
-    },
-    {
-      "id": "param__max_priority",
-      "name": "Priority ceiling for continuous escalation",
-      "variableName": "max_priority",
-      "type": "real",
-      "defaultValue": "10"
+      "name": "BatchQueueSize",
+      "title": "Batch queue size",
+      "description": "Lots waiting for furnace batch.",
+      "code": "return state.places.BatchQueue.count;"
     }
   ],
   "scenarios": [
     {
-      "id": "scenario__normal",
-      "name": "Normal operation",
+      "name": "NormalOperation",
+      "title": "Normal operation",
       "description": "16 chambers (4 litho, 6 etch, 4 furnace, 2 inspection) across 7 physical tools. Each chamber drifts independently.",
       "scenarioParameters": [
         {
+          "name": "wip_cap",
           "type": "integer",
-          "identifier": "wip_cap",
           "default": 50
         },
         {
+          "name": "demand_rate",
           "type": "real",
-          "identifier": "demand_rate",
           "default": 0.12
         },
         {
+          "name": "maintenance_threshold",
           "type": "real",
-          "identifier": "maintenance_threshold",
           "default": 0.85
         }
       ],
       "parameterOverrides": {
-        "param__wip_cap": "scenario.wip_cap",
-        "param__demand_rate": "scenario.demand_rate",
-        "param__maintenance_threshold": "scenario.maintenance_threshold"
+        "wip_cap": "scenario.wip_cap",
+        "demand_rate": "scenario.demand_rate",
+        "maintenance_threshold": "scenario.maintenance_threshold"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "50",
+              "optimize": null,
               "name": "wip_cap",
               "type": "integer",
-              "expression": "50",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.12",
+              "optimize": null,
               "name": "demand_rate",
               "type": "real",
-              "expression": "0.12",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.85",
+              "optimize": null,
               "name": "maintenance_threshold",
               "type": "real",
-              "expression": "0.85",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__wip_cap",
               "expression": "scenario.wip_cap",
-              "optimize": null
+              "optimize": null,
+              "parameter": "wip_cap"
             },
             {
-              "parameterId": "param__demand_rate",
               "expression": "scenario.demand_rate",
-              "optimize": null
+              "optimize": null,
+              "parameter": "demand_rate"
             },
             {
-              "parameterId": "param__maintenance_threshold",
               "expression": "scenario.maintenance_threshold",
-              "optimize": null
+              "optimize": null,
+              "parameter": "maintenance_threshold"
             }
           ],
           "places": {
-            "place__fab_entrance": {
+            "FabEntrance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_queue": {
+            "WIPQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -3206,50 +3199,50 @@
               ],
               "sharedColumns": {}
             },
-            "place__batch_queue": {
+            "BatchQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_process": {
+            "InProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__post_process": {
+            "PostProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_inspection": {
+            "InInspection": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__finished": {
+            "Finished": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__scrapped": {
+            "Scrapped": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_permits": {
+            "WIPPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "Math.max(0, parameters.wip_cap - 35)",
                 "optimize": null
               }
             },
-            "place__chambers_available": {
+            "ChambersAvailable": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -4104,60 +4097,60 @@
               ],
               "sharedColumns": {}
             },
-            "place__chambers_processing": {
+            "ChambersProcessing": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_in_maintenance": {
+            "ChambersInMaintenance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_broken": {
+            "ChambersBroken": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__maintenance_crew": {
+            "MaintenanceCrew": {
               "kind": "uncoloured",
               "count": {
                 "expression": "3",
                 "optimize": null
               }
             },
-            "place__maintenance_events": {
+            "MaintenanceEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__breakdown_events": {
+            "BreakdownEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_released": {
+            "LotsReleased": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_completed": {
+            "LotsCompleted": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__calibrations": {
+            "Calibrations": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -4169,88 +4162,88 @@
       }
     },
     {
-      "id": "scenario__high_drift",
-      "name": "High process drift",
+      "name": "HighProcessDrift",
+      "title": "High process drift",
       "description": "Drift volatility doubled (0.04 vs 0.02). Chambers diverge faster from nominal, increasing defect rate and yield loss.",
       "scenarioParameters": [
         {
+          "name": "wip_cap",
           "type": "integer",
-          "identifier": "wip_cap",
           "default": 50
         },
         {
+          "name": "demand_rate",
           "type": "real",
-          "identifier": "demand_rate",
           "default": 0.12
         },
         {
+          "name": "maintenance_threshold",
           "type": "real",
-          "identifier": "maintenance_threshold",
           "default": 0.85
         }
       ],
       "parameterOverrides": {
-        "param__wip_cap": "scenario.wip_cap",
-        "param__demand_rate": "scenario.demand_rate",
-        "param__maintenance_threshold": "scenario.maintenance_threshold",
-        "param__drift_volatility": "0.04"
+        "wip_cap": "scenario.wip_cap",
+        "demand_rate": "scenario.demand_rate",
+        "maintenance_threshold": "scenario.maintenance_threshold",
+        "drift_volatility": "0.04"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "50",
+              "optimize": null,
               "name": "wip_cap",
               "type": "integer",
-              "expression": "50",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.12",
+              "optimize": null,
               "name": "demand_rate",
               "type": "real",
-              "expression": "0.12",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.85",
+              "optimize": null,
               "name": "maintenance_threshold",
               "type": "real",
-              "expression": "0.85",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__wip_cap",
               "expression": "scenario.wip_cap",
-              "optimize": null
+              "optimize": null,
+              "parameter": "wip_cap"
             },
             {
-              "parameterId": "param__demand_rate",
               "expression": "scenario.demand_rate",
-              "optimize": null
+              "optimize": null,
+              "parameter": "demand_rate"
             },
             {
-              "parameterId": "param__maintenance_threshold",
               "expression": "scenario.maintenance_threshold",
-              "optimize": null
+              "optimize": null,
+              "parameter": "maintenance_threshold"
             },
             {
-              "parameterId": "param__drift_volatility",
               "expression": "0.04",
-              "optimize": null
+              "optimize": null,
+              "parameter": "drift_volatility"
             }
           ],
           "places": {
-            "place__fab_entrance": {
+            "FabEntrance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_queue": {
+            "WIPQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -5972,50 +5965,50 @@
               ],
               "sharedColumns": {}
             },
-            "place__batch_queue": {
+            "BatchQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_process": {
+            "InProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__post_process": {
+            "PostProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_inspection": {
+            "InInspection": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__finished": {
+            "Finished": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__scrapped": {
+            "Scrapped": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_permits": {
+            "WIPPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "Math.max(0, parameters.wip_cap - 35)",
                 "optimize": null
               }
             },
-            "place__chambers_available": {
+            "ChambersAvailable": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -6870,60 +6863,60 @@
               ],
               "sharedColumns": {}
             },
-            "place__chambers_processing": {
+            "ChambersProcessing": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_in_maintenance": {
+            "ChambersInMaintenance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_broken": {
+            "ChambersBroken": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__maintenance_crew": {
+            "MaintenanceCrew": {
               "kind": "uncoloured",
               "count": {
                 "expression": "3",
                 "optimize": null
               }
             },
-            "place__maintenance_events": {
+            "MaintenanceEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__breakdown_events": {
+            "BreakdownEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_released": {
+            "LotsReleased": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_completed": {
+            "LotsCompleted": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__calibrations": {
+            "Calibrations": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -6935,82 +6928,82 @@
       }
     },
     {
-      "id": "scenario__frequent_calibration",
-      "name": "Frequent calibration",
+      "name": "FrequentCalibration",
+      "title": "Frequent calibration",
       "description": "Maintenance threshold lowered to 0.6. Chambers are serviced more often, keeping drift low but reducing available capacity.",
       "scenarioParameters": [
         {
+          "name": "wip_cap",
           "type": "integer",
-          "identifier": "wip_cap",
           "default": 50
         },
         {
+          "name": "demand_rate",
           "type": "real",
-          "identifier": "demand_rate",
           "default": 0.12
         },
         {
+          "name": "maintenance_threshold",
           "type": "real",
-          "identifier": "maintenance_threshold",
           "default": 0.6
         }
       ],
       "parameterOverrides": {
-        "param__wip_cap": "scenario.wip_cap",
-        "param__demand_rate": "scenario.demand_rate",
-        "param__maintenance_threshold": "scenario.maintenance_threshold"
+        "wip_cap": "scenario.wip_cap",
+        "demand_rate": "scenario.demand_rate",
+        "maintenance_threshold": "scenario.maintenance_threshold"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "50",
+              "optimize": null,
               "name": "wip_cap",
               "type": "integer",
-              "expression": "50",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.12",
+              "optimize": null,
               "name": "demand_rate",
               "type": "real",
-              "expression": "0.12",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.6",
+              "optimize": null,
               "name": "maintenance_threshold",
               "type": "real",
-              "expression": "0.6",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__wip_cap",
               "expression": "scenario.wip_cap",
-              "optimize": null
+              "optimize": null,
+              "parameter": "wip_cap"
             },
             {
-              "parameterId": "param__demand_rate",
               "expression": "scenario.demand_rate",
-              "optimize": null
+              "optimize": null,
+              "parameter": "demand_rate"
             },
             {
-              "parameterId": "param__maintenance_threshold",
               "expression": "scenario.maintenance_threshold",
-              "optimize": null
+              "optimize": null,
+              "parameter": "maintenance_threshold"
             }
           ],
           "places": {
-            "place__fab_entrance": {
+            "FabEntrance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_queue": {
+            "WIPQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -8732,50 +8725,50 @@
               ],
               "sharedColumns": {}
             },
-            "place__batch_queue": {
+            "BatchQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_process": {
+            "InProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__post_process": {
+            "PostProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_inspection": {
+            "InInspection": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__finished": {
+            "Finished": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__scrapped": {
+            "Scrapped": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_permits": {
+            "WIPPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "Math.max(0, parameters.wip_cap - 35)",
                 "optimize": null
               }
             },
-            "place__chambers_available": {
+            "ChambersAvailable": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -9630,60 +9623,60 @@
               ],
               "sharedColumns": {}
             },
-            "place__chambers_processing": {
+            "ChambersProcessing": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_in_maintenance": {
+            "ChambersInMaintenance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_broken": {
+            "ChambersBroken": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__maintenance_crew": {
+            "MaintenanceCrew": {
               "kind": "uncoloured",
               "count": {
                 "expression": "3",
                 "optimize": null
               }
             },
-            "place__maintenance_events": {
+            "MaintenanceEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__breakdown_events": {
+            "BreakdownEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_released": {
+            "LotsReleased": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_completed": {
+            "LotsCompleted": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__calibrations": {
+            "Calibrations": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -9695,82 +9688,82 @@
       }
     },
     {
-      "id": "scenario__half_crew",
-      "name": "Reduced maintenance crew",
+      "name": "ReducedMaintenanceCrew",
+      "title": "Reduced maintenance crew",
       "description": "Only 2 technicians instead of 3. When one chamber of a multi-chamber tool is down, the other keeps running but drift accumulates.",
       "scenarioParameters": [
         {
+          "name": "wip_cap",
           "type": "integer",
-          "identifier": "wip_cap",
           "default": 50
         },
         {
+          "name": "demand_rate",
           "type": "real",
-          "identifier": "demand_rate",
           "default": 0.12
         },
         {
+          "name": "maintenance_threshold",
           "type": "real",
-          "identifier": "maintenance_threshold",
           "default": 0.85
         }
       ],
       "parameterOverrides": {
-        "param__wip_cap": "scenario.wip_cap",
-        "param__demand_rate": "scenario.demand_rate",
-        "param__maintenance_threshold": "scenario.maintenance_threshold"
+        "wip_cap": "scenario.wip_cap",
+        "demand_rate": "scenario.demand_rate",
+        "maintenance_threshold": "scenario.maintenance_threshold"
       },
       "initialState": {
         "type": "adhoc",
         "content": {
           "variables": [
             {
+              "expression": "50",
+              "optimize": null,
               "name": "wip_cap",
               "type": "integer",
-              "expression": "50",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.12",
+              "optimize": null,
               "name": "demand_rate",
               "type": "real",
-              "expression": "0.12",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             },
             {
+              "expression": "0.85",
+              "optimize": null,
               "name": "maintenance_threshold",
               "type": "real",
-              "expression": "0.85",
-              "exposed": true,
-              "optimize": null
+              "exposed": true
             }
           ],
           "netParameters": [
             {
-              "parameterId": "param__wip_cap",
               "expression": "scenario.wip_cap",
-              "optimize": null
+              "optimize": null,
+              "parameter": "wip_cap"
             },
             {
-              "parameterId": "param__demand_rate",
               "expression": "scenario.demand_rate",
-              "optimize": null
+              "optimize": null,
+              "parameter": "demand_rate"
             },
             {
-              "parameterId": "param__maintenance_threshold",
               "expression": "scenario.maintenance_threshold",
-              "optimize": null
+              "optimize": null,
+              "parameter": "maintenance_threshold"
             }
           ],
           "places": {
-            "place__fab_entrance": {
+            "FabEntrance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_queue": {
+            "WIPQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -11492,50 +11485,50 @@
               ],
               "sharedColumns": {}
             },
-            "place__batch_queue": {
+            "BatchQueue": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_process": {
+            "InProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__post_process": {
+            "PostProcess": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__in_inspection": {
+            "InInspection": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__finished": {
+            "Finished": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__scrapped": {
+            "Scrapped": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__wip_permits": {
+            "WIPPermits": {
               "kind": "uncoloured",
               "count": {
                 "expression": "Math.max(0, parameters.wip_cap - 35)",
                 "optimize": null
               }
             },
-            "place__chambers_available": {
+            "ChambersAvailable": {
               "kind": "coloured",
               "variables": [],
               "rows": [
@@ -12390,60 +12383,60 @@
               ],
               "sharedColumns": {}
             },
-            "place__chambers_processing": {
+            "ChambersProcessing": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_in_maintenance": {
+            "ChambersInMaintenance": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__chambers_broken": {
+            "ChambersBroken": {
               "kind": "coloured",
               "variables": [],
               "rows": [],
               "sharedColumns": {}
             },
-            "place__maintenance_crew": {
+            "MaintenanceCrew": {
               "kind": "uncoloured",
               "count": {
                 "expression": "2",
                 "optimize": null
               }
             },
-            "place__maintenance_events": {
+            "MaintenanceEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__breakdown_events": {
+            "BreakdownEvents": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_released": {
+            "LotsReleased": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__lots_completed": {
+            "LotsCompleted": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
                 "optimize": null
               }
             },
-            "place__calibrations": {
+            "Calibrations": {
               "kind": "uncoloured",
               "count": {
                 "expression": "0",
@@ -12454,87 +12447,5 @@
         }
       }
     }
-  ],
-  "metrics": [
-    {
-      "id": "metric__throughput",
-      "name": "Throughput",
-      "description": "Lots completing all layers.",
-      "code": "return state.places.Finished.count;"
-    },
-    {
-      "id": "metric__yield",
-      "name": "Yield",
-      "description": "Fraction of exiting lots that pass.",
-      "code": "const finished = state.places.Finished.count;\nconst scrapped = state.places.Scrapped.count;\nconst total = finished + scrapped;\nreturn total === 0 ? 1 : finished / total;"
-    },
-    {
-      "id": "metric__avg_cycle_time",
-      "name": "Average cycle time (hours)",
-      "description": "Mean age of finished lots.",
-      "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 0;\nreturn lots.reduce((sum, lot) => sum + lot.age, 0) / lots.length;"
-    },
-    {
-      "id": "metric__on_time_delivery",
-      "name": "On-time delivery rate",
-      "description": "Fraction of finished lots within original due date.",
-      "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 1;\nconst onTime = lots.reduce((n, lot) => lot.age <= lot.due_date ? n + 1 : n, 0);\nreturn onTime / lots.length;"
-    },
-    {
-      "id": "metric__avg_process_bias",
-      "name": "Average process bias",
-      "description": "Mean absolute accumulated drift across finished lots.",
-      "code": "const lots = state.places.Finished.tokens;\nif (lots.length === 0) return 0;\nreturn lots.reduce((sum, lot) => sum + Math.abs(lot.process_bias), 0) / lots.length;"
-    },
-    {
-      "id": "metric__max_drift",
-      "name": "Maximum chamber drift",
-      "description": "Worst-case absolute process drift across all active chambers.",
-      "code": "const all = state.places.ChambersAvailable.tokens.concat(state.places.ChambersProcessing.tokens);\nif (all.length === 0) return 0;\nreturn all.reduce((mx, c) => Math.max(mx, Math.abs(c.process_drift)), 0);"
-    },
-    {
-      "id": "metric__chamber_utilisation",
-      "name": "Chamber utilisation",
-      "description": "Fraction of chambers currently processing.",
-      "code": "const processing = state.places.ChambersProcessing.count;\nconst available = state.places.ChambersAvailable.count;\nconst inMaint = state.places.ChambersInMaintenance.count;\nconst broken = state.places.ChambersBroken.count;\nconst total = processing + available + inMaint + broken;\nreturn total === 0 ? 0 : processing / total;"
-    },
-    {
-      "id": "metric__maintenance_events",
-      "name": "Maintenance events",
-      "description": "Cumulative maintenance starts.",
-      "code": "return state.places.MaintenanceEvents.count;"
-    },
-    {
-      "id": "metric__breakdowns",
-      "name": "Unplanned breakdowns",
-      "description": "Cumulative breakdowns.",
-      "code": "return state.places.BreakdownEvents.count;"
-    },
-    {
-      "id": "metric__calibrations",
-      "name": "Calibrations",
-      "description": "Drift recalibrations (completed maintenance).",
-      "code": "return state.places.Calibrations.count;"
-    },
-    {
-      "id": "metric__wip_level",
-      "name": "WIP level",
-      "description": "Lots currently in the fab.",
-      "code": "return state.places.WIPQueue.count + state.places.InProcess.count + state.places.InInspection.count + state.places.PostProcess.count + state.places.BatchQueue.count;"
-    },
-    {
-      "id": "metric__batch_queue_size",
-      "name": "Batch queue size",
-      "description": "Lots waiting for furnace batch.",
-      "code": "return state.places.BatchQueue.count;"
-    }
-  ],
-  "components": [],
-  "componentInstances": [],
-  "version": 1,
-  "meta": {
-    "generator": "Petrinaut"
-  },
-  "title": "Semiconductor fab — process drift & multi-chamber tools (v3)",
-  "description": "A wafer fab as a dynamic coloured net: lots of three product types cycle through 28 layers across litho, etch, furnace, and inspection chambers grouped into multi-chamber tools. Chambers degrade, gather particles, and drift continuously; the defects a step adds scale with that state, and maintenance recalibrates a chamber at the cost of taking it and a crew member out of service."
+  ]
 }

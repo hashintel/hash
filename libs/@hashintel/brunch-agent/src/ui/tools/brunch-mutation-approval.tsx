@@ -5,6 +5,7 @@ import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   aiCommandActionInputSchemas,
+  fusionLabel,
   mutationActionInputSchemas,
   parseArcEndpointKey,
   parseArcId,
@@ -316,27 +317,32 @@ type NetItems = Pick<
   | "fusions"
 >;
 
-const namedNetItemsOf = (net: NetItems): NamedItem[] => [
+const namedNetItemsOf = (
+  definition: Pick<SDCPN, "components">,
+  net: NetItems,
+): NamedItem[] => [
   ...net.places,
   ...net.transitions,
   ...net.types,
-  ...net.types.flatMap(({ elements }) =>
-    elements.map(({ elementId, name }) => ({ id: elementId, name })),
-  ),
+  ...net.types.flatMap(({ elements }) => elements),
   ...net.differentialEquations,
   ...net.parameters,
   ...(net.componentInstances ?? []),
-  ...(net.fusions ?? []),
+  // A fusion has no name of its own: it goes by the place that leads it.
+  ...(net.fusions ?? []).map((fusion) => ({
+    id: fusion.id,
+    name: fusionLabel(definition, net, fusion) ?? fusion.id,
+  })),
 ];
 
 /** The document's named items, components included. Ids are UUIDs, so names describe removals. */
 const namedItemsOf = (definition: SDCPN): NamedItem[] => [
-  ...namedNetItemsOf(definition),
+  ...namedNetItemsOf(definition, definition),
   ...(definition.scenarios ?? []),
   ...(definition.metrics ?? []),
   ...(definition.components ?? []).flatMap((component) => [
     component,
-    ...namedNetItemsOf(component),
+    ...namedNetItemsOf(definition, component),
   ]),
 ];
 

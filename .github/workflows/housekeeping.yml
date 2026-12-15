@@ -51,7 +51,7 @@ jobs:
       actions: read # Renovate downloads its repository cache artifact
       contents: read
       id-token: write # Vault JWT login that mints the Renovate installation token
-    uses: hashintel/actions/.github/workflows/housekeeping-dependencies.yml@60db780b37434c6b8308b1c36000fde2d03bae60 # main
+    uses: hashintel/actions/.github/workflows/housekeeping-dependencies.yml@7c3b86d6a274ba00dba87ea34f7f36de8cd1f110 # main
     with:
       vault-role: ci-hashintel-hash-renovate
       environment: Renovate

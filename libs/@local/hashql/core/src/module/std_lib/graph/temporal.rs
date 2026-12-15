@@ -15,22 +15,31 @@ pub mod types {
 
     #[must_use]
     pub fn timestamp(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::Timestamp, ty.integer())
+        ty.opaque(sym::path::graph::temporal::Timestamp, ty.integer())
     }
 
     #[must_use]
     pub fn unbounded_temporal_bound(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::UnboundedTemporalBound, ty.null())
+        ty.opaque(
+            sym::path::graph::temporal::UnboundedTemporalBound,
+            ty.null(),
+        )
     }
 
     #[must_use]
     pub fn inclusive_temporal_bound(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::InclusiveTemporalBound, self::timestamp(ty))
+        ty.opaque(
+            sym::path::graph::temporal::InclusiveTemporalBound,
+            self::timestamp(ty),
+        )
     }
 
     #[must_use]
     pub fn exclusive_temporal_bound(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::ExclusiveTemporalBound, self::timestamp(ty))
+        ty.opaque(
+            sym::path::graph::temporal::ExclusiveTemporalBound,
+            self::timestamp(ty),
+        )
     }
 
     #[must_use]
@@ -53,13 +62,13 @@ pub mod types {
     // newtype DecisionTime<T> = T
     #[must_use]
     pub fn decision_time(ty: &TypeBuilder<'_, '_>, inner: TypeId) -> TypeId {
-        ty.opaque(sym::path::DecisionTime, inner)
+        ty.opaque(sym::path::graph::temporal::DecisionTime, inner)
     }
 
     // newtype TransactionTime<T> = T
     #[must_use]
     pub fn transaction_time(ty: &TypeBuilder<'_, '_>, inner: TypeId) -> TypeId {
-        ty.opaque(sym::path::TransactionTime, inner)
+        ty.opaque(sym::path::graph::temporal::TransactionTime, inner)
     }
 
     /// `newtype Interval<S, E> = (start: S, end: E)`.
@@ -70,7 +79,7 @@ pub mod types {
     #[must_use]
     pub fn interval(ty: &TypeBuilder<'_, '_>, start: TypeId, end: TypeId) -> TypeId {
         ty.opaque(
-            sym::path::Interval,
+            sym::path::graph::temporal::Interval,
             ty.r#struct([(sym::start, start), (sym::end, end)]),
         )
     }
@@ -253,7 +262,7 @@ impl<'heap> StandardLibraryModule<'heap> for Temporal {
         //   variable: DecisionTime<RightBoundedTemporalInterval>,
         // )
         let pinned_tx_ty = context.ty.opaque(
-            sym::path::PinnedTransactionTimeTemporalAxes,
+            sym::path::graph::temporal::PinnedTransactionTimeTemporalAxes,
             context.ty.r#struct([
                 (
                     sym::pinned,
@@ -275,7 +284,7 @@ impl<'heap> StandardLibraryModule<'heap> for Temporal {
         //   variable: TransactionTime<RightBoundedTemporalInterval>,
         // )
         let pinned_dt_ty = context.ty.opaque(
-            sym::path::PinnedDecisionTimeTemporalAxes,
+            sym::path::graph::temporal::PinnedDecisionTimeTemporalAxes,
             context.ty.r#struct([
                 (sym::pinned, types::decision_time(&context.ty, timestamp_ty)),
                 (

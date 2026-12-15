@@ -39,7 +39,7 @@ const color = (id: string, elements: Color["elements"]): Color => ({
 });
 
 describe("applyFusions", () => {
-  it("keeps the root place's id, names it after the fusion and moves the port's arcs onto it", () => {
+  it("keeps the root place's id and name and moves the port's arcs onto it", () => {
     const net = {
       places: [place("buffer"), place("m1::in")],
       transitions: [
@@ -58,13 +58,13 @@ describe("applyFusions", () => {
     ]);
 
     expect([...aliases]).toEqual([["m1::in", "buffer"]]);
-    expect(net.places).toMatchObject([{ id: "buffer", name: "Belt" }]);
+    expect(net.places).toMatchObject([{ id: "buffer", name: "buffer" }]);
     expect(net.transitions[0]!.inputArcs).toEqual([
       { placeId: "buffer", weight: 2, type: "standard" },
     ]);
   });
 
-  it("fuses two ports into the first one and names it after the fusion", () => {
+  it("fuses two ports into the first one, which keeps its id and name", () => {
     const net = {
       places: [place("m1::out"), place("m2::in")],
       transitions: [
@@ -83,7 +83,7 @@ describe("applyFusions", () => {
     ]);
 
     expect([...aliases]).toEqual([["m2::in", "m1::out"]]);
-    expect(net.places).toMatchObject([{ id: "m1::out", name: "Conveyor" }]);
+    expect(net.places).toMatchObject([{ id: "m1::out", name: "m1::out" }]);
     expect(net.transitions[1]!.inputArcs[0]!.placeId).toBe("m1::out");
   });
 
@@ -106,7 +106,7 @@ describe("applyFusions", () => {
     expect(net.places.map(({ id }) => id)).toEqual(["top"]);
   });
 
-  it("names a chain of fusions after the one that holds the outermost place", () => {
+  it("keeps the name of the outermost place of a chain of fusions", () => {
     const net = {
       places: [place("a::b::deep"), place("a::mid"), place("top")],
       transitions: [],
@@ -118,10 +118,10 @@ describe("applyFusions", () => {
       { name: "Outer", placeIds: ["a::mid", "top"] },
     ]);
 
-    expect(net.places).toMatchObject([{ id: "top", name: "Outer" }]);
+    expect(net.places).toMatchObject([{ id: "top", name: "top" }]);
   });
 
-  it("names a port fused inside its component and in the net above after the outer fusion", () => {
+  it("keeps the id and name of a port fused inside its component and in the net above", () => {
     const net = {
       places: [place("a::out"), place("a::b::deep"), place("c::in")],
       transitions: [],
@@ -133,10 +133,10 @@ describe("applyFusions", () => {
       { name: "Outer", placeIds: ["a::out", "c::in"] },
     ]);
 
-    expect(net.places).toMatchObject([{ id: "a::out", name: "Outer" }]);
+    expect(net.places).toMatchObject([{ id: "a::out", name: "a::out" }]);
   });
 
-  it("names the place of a one-member fusion, whether or not another fusion merges anything", () => {
+  it("leaves the place of a one-member fusion as it is, whether or not another fusion merges anything", () => {
     const lone = { name: "Conveyor", placeIds: ["m1::out"] };
     const ports = () => ({
       places: [place("m1::out"), place("m2::in"), place("m3::in")],
@@ -146,14 +146,15 @@ describe("applyFusions", () => {
     const alone = ports();
     const beside = ports();
 
-    applyFusions(alone, [lone]);
+    const { aliases } = applyFusions(alone, [lone]);
     applyFusions(beside, [
       lone,
       { name: "f2", placeIds: ["m2::in", "m3::in"] },
     ]);
 
-    expect(alone.places[0]).toMatchObject({ id: "m1::out", name: "Conveyor" });
-    expect(beside.places[0]).toMatchObject({ id: "m1::out", name: "Conveyor" });
+    expect(aliases.size).toBe(0);
+    expect(alone.places).toEqual(ports().places);
+    expect(beside.places).toEqual([place("m1::out"), place("m2::in")]);
   });
 
   it("keeps arcs of different kinds onto one fused place apart, in their order", () => {
@@ -223,8 +224,8 @@ describe("applyFusions", () => {
       ],
       transitions: [],
       types: [
-        color("root_part", [{ elementId: "w", name: "weight", type: "real" }]),
-        color("m1::part", [{ elementId: "w", name: "weight", type: "real" }]),
+        color("root_part", [{ id: "w", name: "weight", type: "real" }]),
+        color("m1::part", [{ id: "w", name: "weight", type: "real" }]),
       ],
     };
 
@@ -339,8 +340,8 @@ describe("applyFusions", () => {
       ],
       transitions: [],
       types: [
-        color("root_part", [{ elementId: "w", name: "weight", type: "real" }]),
-        color("m1::part", [{ elementId: "n", name: "count", type: "integer" }]),
+        color("root_part", [{ id: "w", name: "weight", type: "real" }]),
+        color("m1::part", [{ id: "n", name: "count", type: "integer" }]),
       ],
     };
 

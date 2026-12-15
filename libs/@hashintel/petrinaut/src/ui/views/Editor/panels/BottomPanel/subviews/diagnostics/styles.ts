@@ -36,6 +36,18 @@ export const diagnosticButtonStyle = css({
   },
 });
 
+/**
+ * A problem in a list that a click leads nowhere from: the text without the
+ * control. Its colour comes from its `data-severity` too.
+ */
+export const diagnosticTextStyle = css({
+  marginLeft: "[8px]",
+  padding: "[2px 4px]",
+  fontSize: "[11px]",
+  fontFamily: "mono",
+  lineHeight: "[1.5]",
+});
+
 export const bulletStyle = css({
   marginRight: "[4px]",
 });

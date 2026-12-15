@@ -171,13 +171,32 @@ type Reduce<
       >
     : Result;
 
-/** Simplifies explicit unions and intersections without widening the parent expression's type. */
+/** `T` when `Simplified` has the same members in the same order, and `Simplified` otherwise. The `readonly` modifier of the member tuple is part of a descriptor's type, and `Simplified` always has it. */
+type Keep<T extends Type.Any, Simplified extends Type.Any> = [T] extends [
+  {
+    readonly _tag: infer Kind;
+    readonly types: infer Members extends readonly Type.Any[];
+  },
+]
+  ? [Simplified] extends [
+      {
+        readonly _tag: Kind;
+        readonly types: infer Kept extends readonly Type.Any[];
+      },
+    ]
+    ? Same<Kept, readonly [...Members]> extends true
+      ? T
+      : Simplified
+    : Simplified
+  : Simplified;
+
+/** Simplifies explicit unions and intersections without widening the parent expression's type. A descriptor with nothing to simplify stays the type it is. */
 export type Normalize<T extends Type.Any> = [T] extends [never]
   ? Type.Never
   : [T] extends [Type.Union<infer Members>]
-    ? Reduce<"Union", Members, Type.Never>
+    ? Keep<T, Reduce<"Union", Members, Type.Never>>
     : [T] extends [Type.Intersection<infer Members>]
-      ? Reduce<"Intersection", Members, Type.Unknown>
+      ? Keep<T, Reduce<"Intersection", Members, Type.Unknown>>
       : T;
 
 type Combine<
@@ -408,7 +427,7 @@ type FunctionMembers<T extends Type.Any, Inputs> = Readonly<
 /**
  * Host call signatures that construct calls to fixed or generic HashQL functions.
  *
- * Fixed signatures constrain each argument by its declared descriptor. Generic signatures apply the argument descriptors to the declared type-level function. Both forms merge the callee's input requirements with those of every argument. Non-function descriptors contribute no call signature. On a callable handle, `name`, `length` and `prototype` are `never` unless the descriptor has a field of that name.
+ * Fixed signatures constrain each argument by its declared descriptor. Generic signatures apply the argument descriptors to the declared type-level function and simplify the result with {@link Normalize}, so a union of equal descriptors is that descriptor. Both forms merge the callee's input requirements with those of every argument. Non-function descriptors contribute no call signature. On a callable handle, `name`, `length` and `prototype` are `never` unless the descriptor has a field of that name.
  */
 export type Callable<T extends Type.Any, Inputs> =
   T extends Type.Function<infer Parameters, infer Returns>
@@ -429,7 +448,9 @@ export type Callable<T extends Type.Any, Inputs> =
               >["parameters"]
             >
         ) => Expression.Expression<
-          Type.TypeLambda.Apply<Signature, Arguments.Types<Values>>["returns"],
+          Normalize<
+            Type.TypeLambda.Apply<Signature, Arguments.Types<Values>>["returns"]
+          >,
           Input.Merge<Inputs, Arguments.Inputs<Values>>
         >) &
           FunctionMembers<T, Inputs>

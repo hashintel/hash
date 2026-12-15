@@ -4,9 +4,15 @@
  */
 
 import { getArcEndpointPlaceId } from "../document/arc-endpoints";
+import { followNameChanges, readCodeNames } from "../document/code-names";
 import { generatePetrinautId } from "../document/petrinaut-id";
 import { remapPlaceDynamics } from "../document/place-dynamics";
-import { deduplicateName } from "./deduplicate-name";
+import { netEntityNames } from "../validation/check-entity-names";
+import {
+  isEntityName,
+  settleEntityNames,
+  type EntityNameKind,
+} from "../validation/entity-name";
 
 import type { Component, SDCPN } from "../types/sdcpn";
 import type { ClipboardPayload } from "./types";
@@ -14,8 +20,45 @@ import type { ClipboardPayload } from "./types";
 /** Offset pasted nodes so they don't overlap originals */
 const PASTE_OFFSET = 50;
 
+type Pasted = { name: string; title?: string };
+
 /**
- * Paste a clipboard payload into an SDCPN, creating new UUIDs and deduplicating names.
+ * Gives each pasted entity the name it takes in a namespace that has
+ * `taken`. A name that is not a name of its kind, as a payload copied by an
+ * older build can hold, is kept as the `title` where `titled` says the kind
+ * has one. A name that only took a number is not: the copy is a new entity.
+ */
+const settlePastedNames = (
+  entities: readonly { kind: EntityNameKind; entity: Pasted }[],
+  taken: Set<string>,
+  titled: boolean,
+): void => {
+  const names = settleEntityNames(
+    entities.map(({ kind, entity }) => ({ kind, name: entity.name })),
+    taken,
+  );
+  entities.forEach(({ kind, entity }, index) => {
+    const formerName = entity.name.trim();
+    if (
+      titled &&
+      entity.title === undefined &&
+      formerName !== "" &&
+      !isEntityName(kind, formerName)
+    ) {
+      // eslint-disable-next-line no-param-reassign -- a copy made for the paste
+      entity.title = formerName;
+    }
+    // eslint-disable-next-line no-param-reassign -- a copy made for the paste
+    entity.name = names[index]!;
+  });
+};
+
+/**
+ * Paste a clipboard payload into a net, creating new UUIDs. A pasted entity
+ * whose name the net already has takes the next free one: the net is one
+ * namespace, so a pasted place cannot take the name of a transition either.
+ * The pasted code follows the name each pasted entity takes, so a copied
+ * transition reads the copy of its place.
  * This mutates the sdcpn in place (designed to be called inside mutatePetriNetDefinition).
  *
  * Returns the IDs of the newly created items so they can be selected.
@@ -24,27 +67,50 @@ export function pastePayloadIntoSDCPN(
   sdcpn: SDCPN | Component,
   payload: ClipboardPayload,
 ): { newItemIds: Array<{ type: string; id: string }> } {
-  const { data } = payload;
   const newItemIds: Array<{ type: string; id: string }> = [];
+
+  // The pasted entities as a net of their own, under the ids they were
+  // copied with: names are settled there and the code follows, before any
+  // of it reaches the target.
+  const data: SDCPN = {
+    places: payload.data.places.map((place) => ({ ...place })),
+    transitions: payload.data.transitions.map((transition) => ({
+      ...transition,
+    })),
+    types: payload.data.types.map((type) => ({
+      ...type,
+      elements: type.elements.map((element) => ({ ...element })),
+    })),
+    differentialEquations: payload.data.differentialEquations.map(
+      (equation) => ({ ...equation }),
+    ),
+    parameters: payload.data.parameters.map((parameter) => ({ ...parameter })),
+  };
+  const namesBefore = readCodeNames(data);
+  const entitiesOf = (kind: EntityNameKind, entities: Pasted[]) =>
+    entities.map((entity) => ({ kind, entity }));
+  settlePastedNames(
+    [
+      ...entitiesOf("place", data.places),
+      ...entitiesOf("parameter", data.parameters),
+      ...entitiesOf("transition", data.transitions),
+      ...entitiesOf("type", data.types),
+      ...entitiesOf("differentialEquation", data.differentialEquations),
+    ],
+    netEntityNames(sdcpn),
+    true,
+  );
+  for (const type of data.types) {
+    settlePastedNames(
+      entitiesOf("typeElement", type.elements),
+      new Set(),
+      false,
+    );
+  }
+  followNameChanges(data, namesBefore);
 
   // Build ID remapping: old ID -> new ID
   const idMap = new Map<string, string>();
-
-  // Collect existing names for deduplication
-  const existingPlaceNames = new Set(sdcpn.places.map((place) => place.name));
-  const existingTransitionNames = new Set(
-    sdcpn.transitions.map((transition) => transition.name),
-  );
-  const existingTypeNames = new Set(sdcpn.types.map((type) => type.name));
-  const existingEquationNames = new Set(
-    sdcpn.differentialEquations.map((equation) => equation.name),
-  );
-  const existingParameterNames = new Set(
-    sdcpn.parameters.map((param) => param.name),
-  );
-  const existingVariableNames = new Set(
-    sdcpn.parameters.map((param) => param.variableName),
-  );
 
   // Pre-generate all new IDs
   for (const { id } of [
@@ -59,17 +125,14 @@ export function pastePayloadIntoSDCPN(
 
   // Paste types
   for (const type of data.types) {
-    const newName = deduplicateName(type.name, existingTypeNames);
-    existingTypeNames.add(newName);
     const newId = idMap.get(type.id)!;
 
     sdcpn.types.push({
       ...type,
       id: newId,
-      name: newName,
       elements: type.elements.map((el) => ({
         ...el,
-        elementId: generatePetrinautId(),
+        id: generatePetrinautId(),
       })),
     });
     newItemIds.push({ type: "type", id: newId });
@@ -77,14 +140,11 @@ export function pastePayloadIntoSDCPN(
 
   // Paste differential equations
   for (const equation of data.differentialEquations) {
-    const newName = deduplicateName(equation.name, existingEquationNames);
-    existingEquationNames.add(newName);
     const newId = idMap.get(equation.id)!;
 
     sdcpn.differentialEquations.push({
       ...equation,
       id: newId,
-      name: newName,
       // Remap colorId if the type was also copied, otherwise keep original
       colorId: equation.colorId
         ? (idMap.get(equation.colorId) ?? equation.colorId)
@@ -95,34 +155,22 @@ export function pastePayloadIntoSDCPN(
 
   // Paste parameters
   for (const parameter of data.parameters) {
-    const newName = deduplicateName(parameter.name, existingParameterNames);
-    existingParameterNames.add(newName);
-    const newVariableName = deduplicateName(
-      parameter.variableName,
-      existingVariableNames,
-    );
-    existingVariableNames.add(newVariableName);
     const newId = idMap.get(parameter.id)!;
 
     sdcpn.parameters.push({
       ...parameter,
       id: newId,
-      name: newName,
-      variableName: newVariableName,
     });
     newItemIds.push({ type: "parameter", id: newId });
   }
 
   // Paste places
   for (const place of data.places) {
-    const newName = deduplicateName(place.name, existingPlaceNames);
-    existingPlaceNames.add(newName);
     const newId = idMap.get(place.id)!;
 
     sdcpn.places.push({
       ...place,
       id: newId,
-      name: newName,
       x: place.x + PASTE_OFFSET,
       y: place.y + PASTE_OFFSET,
       // Remap references if the referenced items were also copied
@@ -140,14 +188,11 @@ export function pastePayloadIntoSDCPN(
 
   // Paste transitions (with remapped arc references)
   for (const transition of data.transitions) {
-    const newName = deduplicateName(transition.name, existingTransitionNames);
-    existingTransitionNames.add(newName);
     const newId = idMap.get(transition.id)!;
 
     sdcpn.transitions.push({
       ...transition,
       id: newId,
-      name: newName,
       x: transition.x + PASTE_OFFSET,
       y: transition.y + PASTE_OFFSET,
       inputArcs: transition.inputArcs
