@@ -64,6 +64,30 @@ describe("parseSpans", () => {
     ]);
   });
 
+  test.each([
+    ["The level is about 5.25 m.", "about 5.25 m"],
+    ["The pipe is 5.25 km long.", "5.25 km"],
+    ["Losses are 5.25% a day.", "5.25% a day"],
+  ])(
+    "marks a decimal with a unit after it as a quantity and no time: %s",
+    (message, quantity) => {
+      const [span] = parseSpans(message);
+      expect(span?.marks.quantities).toEqual([quantity]);
+      expect(span?.marks.times.filter((time) => /\d/.test(time))).toEqual([]);
+    },
+  );
+
+  test.each([
+    ["It ends at 16.30 pm.", "at 16.30 pm"],
+    ["It opens at 9.15 am.", "at 9.15 am"],
+    ["We stop about 16.30.", "about 16.30"],
+    ["We stop at 16.30.", "at 16.30"],
+    ["Level hits around 5:25 m.", "around 5:25"],
+  ])("still marks the clock time in %s", (message, time) => {
+    const [span] = parseSpans(message);
+    expect(span?.marks.times).toEqual([time]);
+  });
+
   test("marks reported speech and negation", () => {
     const report = spanHolding(spans, "RheinGate");
     expect(report.marks.reported).toEqual(["RheinGate says"]);

@@ -414,6 +414,23 @@ describe("values the net may not hold", () => {
     expect(quotes(result)).toEqual([]);
   });
 
+  test("a hedged decimal quantity held where a guard reads it is not listed", () => {
+    const result = block({
+      state: ledger({}),
+      net: {
+        ...emptyNet,
+        parameters: [parameter("level", "5.25")],
+        transitions: [
+          transition("t1", "Spill", {
+            lambdaCode: "return input.Tank[0].metres > parameters.level;",
+          }),
+        ],
+      },
+      message: "The level is about 5.25 m.",
+    });
+    expect(quotes(result)).toEqual([]);
+  });
+
   test("a duration given in minutes and held in seconds is not listed", () => {
     const result = block({
       state: reservoir([

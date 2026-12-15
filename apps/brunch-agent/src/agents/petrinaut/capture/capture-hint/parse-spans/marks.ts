@@ -84,7 +84,7 @@ const patterns: readonly (readonly [MarkKind, RegExp])[] = [
   [
     "time",
     new RegExp(
-      `\\b(?:at|from|until|by|before|after|around|about)?\\s?\\d{1,2}[:.]\\d{2}\\b(?:\\s?(?:am|pm))?(?:\\s(?:${weekday}))?`,
+      `\\b(?:at|from|until|by|before|after|around|about)?\\s?\\d{1,2}(?::\\d{2}\\b|\\.\\d{2}\\b(?!\\s?(?:${unitWords})(?![\\w])))(?:\\s?(?:am|pm))?(?:\\s(?:${weekday}))?`,
       "gi",
     ),
   ],
