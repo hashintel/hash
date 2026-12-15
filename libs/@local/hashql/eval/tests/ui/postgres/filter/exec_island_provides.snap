@@ -1,0 +1,87 @@
+---
+source: libs/@local/hashql/eval/src/postgres/filter/tests.rs
+expression: report.to_string()
+---
+===================================== MIR ======================================
+
+fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> ? {
+    let %2: ?
+    let %3: ?
+    let %4: ?
+    let %5: ?
+    let %6: ?
+    let %7: () -> ?
+    let %8: ?
+
+    bb0(): {
+        %2 = %1.metadata.record_id
+        %3 = %1.metadata.temporal_versioning
+        %4 = %1.properties
+        %5 = input LOAD b
+
+        goto -> bb1(%2)
+    }
+
+    bb1(%8): {
+        %7 = ({def@99} as FnPtr)
+        %8 = apply %7
+        %6 = %1.metadata.archived
+
+        return %6
+    }
+}
+===================================== SQL ======================================
+
+SELECT
+    "entity_editions_0_0_1"."archived" AS "archived",
+    ("continuation_0_0"."row")."block" AS "continuation_0_0_block",
+    ("continuation_0_0"."row")."locals" AS "continuation_0_0_locals",
+    ("continuation_0_0"."row")."values" AS "continuation_0_0_values"
+FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
+CROSS JOIN LATERAL (
+    SELECT
+        "ee"."entity_edition_id" AS "entity_edition_id",
+        "ee"."properties" AS "properties",
+        "ee"."archived" AS "archived",
+        "ee"."confidence" AS "confidence",
+        "ee"."provenance" AS "provenance",
+        "ee"."property_metadata" AS "property_metadata",
+        "ee"."created_by_id" AS "created_by_id"
+    FROM "entity_editions" AS "ee"
+    WHERE
+        "ee"."entity_edition_id"
+        = "entity_temporal_metadata_0_0_0"."entity_edition_id"
+) AS "entity_editions_0_0_1"
+CROSS JOIN LATERAL
+    (
+        SELECT
+            (
+                ROW(
+                    NULL,
+                    1,
+                    ARRAY[8]::int4 [],
+                    ARRAY[
+                        JSONB_BUILD_OBJECT(
+                            ($6::text),
+                            JSONB_BUILD_OBJECT(($3::text), "entity_temporal_metadata_0_0_0"."web_id", ($4::text), "entity_temporal_metadata_0_0_0"."entity_uuid", ($5::text), "entity_temporal_metadata_0_0_0"."draft_id"),
+                            ($7::text),
+                            "entity_temporal_metadata_0_0_0"."entity_edition_id"
+                        )
+                    ]::jsonb []
+                )::continuation
+            ) AS "row"
+    ) AS "continuation_0_0"
+WHERE
+    ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange))
+    AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange))
+    AND (("continuation_0_0"."row")."filter" IS NOT FALSE)
+
+================================== Parameters ==================================
+
+$1: TemporalAxis(Transaction)
+$2: TemporalAxis(Decision)
+$3: Symbol(web_id)
+$4: Symbol(entity_uuid)
+$5: Symbol(draft_id)
+$6: Symbol(entity_id)
+$7: Symbol(edition_id)

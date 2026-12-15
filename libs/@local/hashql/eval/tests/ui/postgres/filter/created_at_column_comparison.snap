@@ -24,11 +24,17 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
         COALESCE(
             (
                 (
-                    TO_JSONB(
-                        (EXTRACT(EPOCH FROM "entity_ids_0_0_1"."created_at_transaction_time") * 1000)::int8
-                    )
-                    = TO_JSONB(($1::jsonb))
-                )::bool
+                    EXTRACT(EPOCH FROM "entity_ids_0_0_1"."created_at_transaction_time") * 1000
+                )::int8
+                = CASE
+                    WHEN JSONB_TYPEOF(($1::jsonb)) = 'number'::text THEN CASE WHEN (FLOOR((($1::jsonb)::numeric)) = (($1::jsonb)::numeric)) AND ((($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric)) AND ((($1::jsonb)::numeric) <= (9223372036854775807::numeric)) THEN ((($1::jsonb)::numeric)::int8) END
+                END
+            )
+            AND (
+                (
+                    (CASE WHEN JSONB_TYPEOF(($1::jsonb)) = 'number'::text THEN CASE WHEN (FLOOR((($1::jsonb)::numeric)) = (($1::jsonb)::numeric)) AND ((($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric)) AND ((($1::jsonb)::numeric) <= (9223372036854775807::numeric)) THEN ((($1::jsonb)::numeric)::int8) END END IS NOT NULL)
+                    OR (($1::jsonb) IS NULL)
+                )
             ),
             FALSE
         ),

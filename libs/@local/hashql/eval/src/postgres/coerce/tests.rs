@@ -1,6 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Constant, Expression, ExpressionKind, ExpressionNullability, ExpressionType,
-    ParameterIndex, Table, TextFormat, TextLiteral, Transpile as _, table::EntityIds,
+    Aliased, Constant, Expression, ExpressionNullability, ExpressionType, ParameterIndex, Table,
+    TextFormat, TextLiteral, Transpile as _, table::EntityIds,
 };
 
 use super::{
@@ -13,7 +13,7 @@ fn parameter(r#type: ExpressionType, nullability: ExpressionNullability) -> Expr
         ParameterIndex::MIN,
         r#type
             .to_postgres_type()
-            .expect("should be a type a parameter can be declared as"),
+            .expect("should be a valid parameter PostgresType"),
         nullability,
     );
     parameter.info.r#type = r#type;
@@ -220,9 +220,7 @@ fn jsonb_untyped() {
         "to_jsonb(\"entities\".\"web_id\")"
     );
     assert_eq!(
-        coerce::<Jsonb>(Expression::new(ExpressionKind::Row(vec![
-            Expression::from(Constant::Boolean(true))
-        ]))),
+        coerce::<Jsonb>(Expression::row([Expression::from(Constant::Boolean(true))])),
         "to_jsonb(ROW(TRUE))"
     );
     assert_eq!(coerce::<Jsonb>(Expression::from(Constant::Null)), "NULL");

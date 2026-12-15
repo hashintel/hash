@@ -30,27 +30,26 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 
 CASE
     WHEN
-        ((($1::jsonb))::int4) IS NULL
-        THEN
-            (
-                ROW(
-                    COALESCE(((FALSE)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
+        CASE
+            WHEN
+                jsonb_typeof(($1::jsonb)) = 'boolean'::text
+                THEN (($1::jsonb)::bool)
+        END IS NULL
+        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
     WHEN
-        ((($1::jsonb))::int4) = 0
-        THEN
-            (
-                ROW(
-                    COALESCE(((0)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
+        NOT (
+            CASE
+                WHEN
+                    jsonb_typeof(($1::jsonb)) = 'boolean'::text
+                    THEN (($1::jsonb)::bool)
+            END
+        )
+        THEN (row(FALSE, NULL, NULL, NULL)::continuation)
     WHEN
-        ((($1::jsonb))::int4) = 1
-        THEN
-            (
-                ROW(
-                    COALESCE(((1)::bool), FALSE), NULL, NULL, NULL
-                )::continuation
-            )
+        CASE
+            WHEN
+                jsonb_typeof(($1::jsonb)) = 'boolean'::text
+                THEN (($1::jsonb)::bool)
+        END
+        THEN (row(TRUE, NULL, NULL, NULL)::continuation)
 END

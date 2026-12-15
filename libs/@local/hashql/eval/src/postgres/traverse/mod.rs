@@ -1,13 +1,13 @@
 //! Mapping from logical entity fields to physical PostgreSQL columns.
 //!
-//! This module contains [`eval_entity_path`], the single translation table between
-//! [`EntityPath`] values (used by MIR traversal analysis) and the physical Postgres schema
-//! (spanning `entity_temporal_metadata`, `entity_editions`, `entity_ids`, and edge tables).
+//! [`eval_entity_path`] translates [`EntityPath`] values from MIR traversal analysis into SQL
+//! expressions over `entity_temporal_metadata`, `entity_editions`, `entity_ids`, and edge tables.
 
 use core::alloc::Allocator;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, Column, Constant, Expression, table,
+    self, Constant, Expression,
+    table::{self, EntityEditions, EntityIds, EntityTemporalMetadata},
 };
 use hashql_core::symbol::{Symbol, sym};
 use hashql_mir::pass::execution::traversal::EntityPath;
@@ -16,55 +16,21 @@ use self::provenance::{
     eval_actor_type, eval_jsonb_timestamp_as_epoch_ms, eval_origin_field, eval_origin_type,
     eval_property_provenance, eval_sources,
 };
-use super::DatabaseContext;
+use super::{
+    DatabaseContext,
+    coerce::{Coerce as _, JsonbElement},
+};
 
 mod provenance;
 
-/// Decomposes a `tstzrange` into a `LeftClosedTemporalInterval` JSONB representation.
-///
-/// A `LeftClosedTemporalInterval` has:
-/// - `start`: always `InclusiveTemporalBound` (just the epoch-ms integer)
-/// - `end`: `ExclusiveTemporalBound` (epoch-ms integer) or `UnboundedTemporalBound` (`null`)
-///
-/// Produces:
-/// ```sql
-/// jsonb_build_object(
-///     'start', (extract(epoch from lower(range)) * 1000)::int8,
-///     'end',   CASE WHEN upper_inf(range) THEN NULL
-///                   ELSE (extract(epoch from upper(range)) * 1000)::int8
-///              END
-/// )
-/// ```
-///
-/// The epoch values are milliseconds since Unix epoch, matching the HashQL
-/// `Timestamp` representation. The start bound needs no conditional because
-/// `LeftClosedTemporalInterval` guarantees it is always inclusive. The end
-/// bound uses `upper_inf` to distinguish `ExclusiveTemporalBound` (finite)
-/// from `UnboundedTemporalBound` (infinite).
-fn eval_tstzrange_as_left_closed_interval<A: Allocator>(
-    db: &mut DatabaseContext<'_, A>,
-    range: Expression,
-) -> Expression {
-    let lower = Expression::from(query::Function::Lower(Box::new(range.clone())));
-    let upper = Expression::from(query::Function::Upper(Box::new(range.clone())));
-    let upper_inf = Expression::from(query::Function::UpperInf(Box::new(range)));
-
-    // end: NULL for unbounded, epoch-ms for exclusive
-    let end = Expression::case_when(
-        [(upper_inf, Expression::from(Constant::Null))],
-        Some(upper.extract_epoch_ms()),
-    );
-
-    object(
-        db,
-        [(sym::start, lower.extract_epoch_ms()), (sym::end, end)],
-    )
-}
-
 /// Builds a `jsonb` object under HashQL field names.
 ///
-/// An SQL `NULL` value becomes JSON `null`, which an optional field reads as `None`.
-fn object<A: Allocator, const N: usize>(
+/// ```sql
+/// jsonb_build_object($k1, <v1>, ...)
+/// ```
+///
+/// A SQL `NULL` value becomes JSON `null`, which an optional field decodes as `None`.
+pub(super) fn object<A: Allocator, const N: usize>(
     db: &mut DatabaseContext<'_, A>,
     fields: [(Symbol<'static>, Expression); N],
 ) -> Expression {
@@ -75,174 +41,181 @@ fn object<A: Allocator, const N: usize>(
     )
 }
 
-fn optional(stored: Expression, value: Expression) -> Expression {
+/// Guards `value` with `NULL` when `stored` is `NULL`.
+///
+/// ```sql
+/// CASE WHEN <stored> IS NULL THEN NULL ELSE <value> END
+/// ```
+pub(super) fn optional(stored: Expression, value: Expression) -> Expression {
     Expression::case_when(
         [(stored.is_null(), Expression::from(Constant::Null))],
         Some(value),
     )
 }
 
-fn eval_composite<A: Allocator, const N: usize>(
-    db: &mut DatabaseContext<'_, A>,
-    fields: [(Symbol<'static>, EntityPath); N],
-) -> Expression {
-    Expression::json_build_object(fields.map(|(name, path)| {
-        (
-            db.parameters.symbol(name).to_expr(),
-            eval_entity_path(db, path),
-        )
-    }))
+enum EditionProvenancePath {
+    Edition,
+    CreatedById,
+    ArchivedById,
+    CreatedFromDraftId,
+    Provided,
+    ProvidedSources,
+    ProvidedActorType,
+    ProvidedOrigin,
+    OriginType,
+    OriginField(&'static str),
 }
 
-/// Reads the `provenance` JSONB of an edition: the edition's keys and the provided ones.
-fn edition_provenance<A: Allocator>(db: &mut DatabaseContext<'_, A>) -> Expression {
-    Expression::untyped_column(
-        db.projections.entity_editions(),
-        Column::EntityEditions(table::EntityEditions::Provenance),
-    )
+enum LinkEntityPath {
+    LeftWebId,
+    LeftUuid,
+    RightWebId,
+    RightUuid,
+    LeftConfidence,
+    RightConfidence,
+    LeftProvenance,
+    RightProvenance,
 }
 
-/// Lowers an [`EntityPath`] to a SQL [`Expression`], requesting joins and allocating parameters
-/// as needed.
-///
-/// Composite paths (e.g. [`EntityPath::RecordId`]) are assembled recursively from their
-/// constituent columns.
-#[expect(clippy::too_many_lines, reason = "match statement")]
-pub(crate) fn eval_entity_path<A: Allocator>(
-    db: &mut DatabaseContext<'_, A>,
-    path: EntityPath,
-) -> Expression {
-    match path {
-        EntityPath::Properties => Expression::untyped_column(
-            db.projections.entity_editions(),
-            Column::EntityEditions(table::EntityEditions::Properties),
-        ),
-        EntityPath::Vectors => unreachable!(
-            "entity vectors should never reach postgres compilation; the placement pass should \
-             have rejected this"
-        ),
-        EntityPath::RecordId => eval_composite(
-            db,
-            [
-                (sym::entity_id, EntityPath::EntityId),
-                (sym::edition_id, EntityPath::EditionId),
-            ],
-        ),
-        EntityPath::EntityId => eval_composite(
-            db,
-            [
-                (sym::web_id, EntityPath::WebId),
-                (sym::entity_uuid, EntityPath::EntityUuid),
-                (sym::draft_id, EntityPath::DraftId),
-            ],
-        ),
-        EntityPath::WebId => Expression::untyped_column(
-            db.projections.temporal_metadata(),
-            Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId),
-        ),
-        EntityPath::EntityUuid => Expression::untyped_column(
-            db.projections.temporal_metadata(),
-            Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid),
-        ),
-        EntityPath::DraftId => Expression::untyped_column(
-            db.projections.temporal_metadata(),
-            Column::EntityTemporalMetadata(table::EntityTemporalMetadata::DraftId),
-        ),
-        EntityPath::EditionId => Expression::untyped_column(
-            db.projections.temporal_metadata(),
-            Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EditionId),
-        ),
-        EntityPath::TemporalVersioning => eval_composite(
-            db,
-            [
-                (sym::decision_time, EntityPath::DecisionTime),
-                (sym::transaction_time, EntityPath::TransactionTime),
-            ],
-        ),
-        EntityPath::DecisionTime => {
-            let range = Expression::untyped_column(
-                db.projections.temporal_metadata(),
-                Column::EntityTemporalMetadata(table::EntityTemporalMetadata::DecisionTime),
-            );
+struct EntityTraversal<'db, 'heap, A: Allocator> {
+    db: &'db mut DatabaseContext<'heap, A>,
+}
 
-            eval_tstzrange_as_left_closed_interval(db, range)
-        }
-        EntityPath::TransactionTime => {
-            let range = Expression::untyped_column(
-                db.projections.temporal_metadata(),
-                Column::EntityTemporalMetadata(table::EntityTemporalMetadata::TransactionTime),
-            );
+impl<A: Allocator> EntityTraversal<'_, '_, A> {
+    fn object<const N: usize>(&mut self, fields: [(Symbol<'static>, Expression); N]) -> Expression {
+        object(self.db, fields)
+    }
 
-            eval_tstzrange_as_left_closed_interval(db, range)
-        }
-        EntityPath::EntityTypeIds => db.projections.entity_type_ids(),
-        EntityPath::Archived => Expression::untyped_column(
-            db.projections.entity_editions(),
-            Column::EntityEditions(table::EntityEditions::Archived),
-        ),
-        EntityPath::Confidence => Expression::untyped_column(
-            db.projections.entity_editions(),
-            Column::EntityEditions(table::EntityEditions::Confidence),
-        ),
-        EntityPath::ReadOnly => Expression::untyped_column(
-            db.projections.entity_ids(),
-            Column::EntityIds(table::EntityIds::ReadOnly),
-        ),
-        EntityPath::CreatedById => Expression::untyped_column(
-            db.projections.entity_ids(),
-            Column::EntityIds(table::EntityIds::CreatedById),
-        ),
-        EntityPath::CreatedAtTransactionTime => Expression::untyped_column(
-            db.projections.entity_ids(),
-            Column::EntityIds(table::EntityIds::CreatedAtTransactionTime),
-        )
-        .extract_epoch_ms(),
-        EntityPath::CreatedAtDecisionTime => Expression::untyped_column(
-            db.projections.entity_ids(),
-            Column::EntityIds(table::EntityIds::CreatedAtDecisionTime),
-        )
-        .extract_epoch_ms(),
-        EntityPath::FirstNonDraftCreatedAtTransactionTime => eval_jsonb_timestamp_as_epoch_ms(
-            &Expression::untyped_column(
-                db.projections.entity_ids(),
-                Column::EntityIds(table::EntityIds::Provenance),
+    fn temporal_metadata_column(&self, column: table::EntityTemporalMetadata) -> Expression {
+        self.db.projections.temporal_metadata().column(&column)
+    }
+
+    fn edition_column(&mut self, column: table::EntityEditions) -> Expression {
+        self.db.projections.entity_editions().column(&column)
+    }
+
+    fn entity_ids_column(&mut self, column: table::EntityIds) -> Expression {
+        self.db.projections.entity_ids().column(&column)
+    }
+
+    fn left_entity_column(&mut self, column: table::EntityHasLeftEntity) -> Expression {
+        self.db.projections.left_entity().column(&column)
+    }
+
+    fn right_entity_column(&mut self, column: table::EntityHasRightEntity) -> Expression {
+        self.db.projections.right_entity().column(&column)
+    }
+
+    fn edition_provenance(&mut self) -> Expression {
+        self.edition_column(table::EntityEditions::Provenance)
+    }
+
+    /// Decomposes a temporal `tstzrange` column into a `LeftClosedTemporalInterval` `jsonb` object.
+    ///
+    /// ```sql
+    /// jsonb_build_object(
+    ///     'start', (extract(epoch from lower(range)) * 1000)::int8,
+    ///     'end',   CASE WHEN upper_inf(range) THEN NULL
+    ///                   ELSE (extract(epoch from upper(range)) * 1000)::int8
+    ///              END
+    /// )
+    /// ```
+    ///
+    /// Epoch values are milliseconds since the Unix epoch, matching the HashQL `Timestamp`
+    /// representation. The start bound is always inclusive, and `upper_inf` distinguishes an
+    /// exclusive finite end bound from an unbounded `null` end bound.
+    fn eval_temporal_range(&mut self, column: table::EntityTemporalMetadata) -> Expression {
+        let range = self.temporal_metadata_column(column);
+        let lower = Expression::from(query::Function::Lower(Box::new(range.clone())));
+        let upper = Expression::from(query::Function::Upper(Box::new(range.clone())));
+        let upper_inf = Expression::from(query::Function::UpperInf(Box::new(range)));
+
+        let end = Expression::case_when(
+            [(upper_inf, Expression::from(Constant::Null))],
+            Some(upper.extract_epoch_ms()),
+        );
+
+        self.object([(sym::start, lower.extract_epoch_ms()), (sym::end, end)])
+    }
+
+    fn eval_entity_ids_timestamp(&mut self, key: &'static str) -> Expression {
+        eval_jsonb_timestamp_as_epoch_ms(&self.entity_ids_column(table::EntityIds::Provenance), key)
+    }
+
+    fn eval_provenance_deletion(&mut self) -> Expression {
+        let entity_ids = self.db.projections.entity_ids();
+
+        // `entity_ids_deletion_tombstone_total` keeps all three columns either set or `NULL`.
+        let deletion = self.object([
+            (
+                sym::deleted_by_id,
+                entity_ids.column(&table::EntityIds::DeletedById),
             ),
-            "firstNonDraftCreatedAtTransactionTime",
-        ),
-        EntityPath::FirstNonDraftCreatedAtDecisionTime => eval_jsonb_timestamp_as_epoch_ms(
-            &Expression::untyped_column(
-                db.projections.entity_ids(),
-                Column::EntityIds(table::EntityIds::Provenance),
+            (
+                sym::deleted_at_transaction_time,
+                entity_ids
+                    .column(&table::EntityIds::DeletedAtTransactionTime)
+                    .extract_epoch_ms(),
             ),
-            "firstNonDraftCreatedAtDecisionTime",
-        ),
-        EntityPath::ProvenanceDeletion => {
-            let entity_ids = db.projections.entity_ids();
-            let column =
-                |column| Expression::untyped_column(entity_ids.clone(), Column::EntityIds(column));
+            (
+                sym::deleted_at_decision_time,
+                entity_ids
+                    .column(&table::EntityIds::DeletedAtDecisionTime)
+                    .extract_epoch_ms(),
+            ),
+        ]);
 
-            // `entity_ids_deletion_tombstone_total` keeps the three columns all set or all `NULL`.
-            // `deleted_by_id` alone decides between `None` and the assembled value.
-            let deletion = object(
-                db,
-                [
-                    (sym::deleted_by_id, column(table::EntityIds::DeletedById)),
-                    (
-                        sym::deleted_at_transaction_time,
-                        column(table::EntityIds::DeletedAtTransactionTime).extract_epoch_ms(),
-                    ),
-                    (
-                        sym::deleted_at_decision_time,
-                        column(table::EntityIds::DeletedAtDecisionTime).extract_epoch_ms(),
-                    ),
-                ],
-            );
+        optional(entity_ids.column(&table::EntityIds::DeletedById), deletion)
+    }
 
-            optional(column(table::EntityIds::DeletedById), deletion)
+    fn eval_link_entity(&mut self, path: &LinkEntityPath) -> Expression {
+        use LinkEntityPath as Path;
+
+        match *path {
+            Path::LeftWebId => self.left_entity_column(table::EntityHasLeftEntity::LeftEntityWebId),
+            Path::LeftUuid => self.left_entity_column(table::EntityHasLeftEntity::LeftEntityUuid),
+            Path::RightWebId => {
+                self.right_entity_column(table::EntityHasRightEntity::RightEntityWebId)
+            }
+            Path::RightUuid => {
+                self.right_entity_column(table::EntityHasRightEntity::RightEntityUuid)
+            }
+            Path::LeftConfidence => self.left_entity_column(table::EntityHasLeftEntity::Confidence),
+            Path::RightConfidence => {
+                self.right_entity_column(table::EntityHasRightEntity::Confidence)
+            }
+            Path::LeftProvenance => {
+                let edge = self.eval_link_entity(&Path::LeftUuid);
+                let provenance = self.left_entity_column(table::EntityHasLeftEntity::Provenance);
+                eval_property_provenance(self.db, edge, &provenance)
+            }
+            Path::RightProvenance => {
+                let edge = self.eval_link_entity(&Path::RightUuid);
+                let provenance = self.right_entity_column(table::EntityHasRightEntity::Provenance);
+                eval_property_provenance(self.db, edge, &provenance)
+            }
         }
-        EntityPath::ProvenanceEdition => eval_composite(
-            db,
-            [
+    }
+
+    fn eval_composite<const N: usize>(
+        &mut self,
+        fields: [(Symbol<'static>, EntityPath); N],
+    ) -> Expression {
+        let entries = fields.map(|(name, path)| {
+            (
+                name,
+                JsonbElement::coerce(self.eval(path)).into_expression(),
+            )
+        });
+
+        self.object(entries)
+    }
+
+    fn eval_edition_provenance(&mut self, path: &EditionProvenancePath) -> Expression {
+        use EditionProvenancePath as Path;
+
+        match *path {
+            Path::Edition => self.eval_composite([
                 (sym::created_by_id, EntityPath::EditionCreatedById),
                 (sym::archived_by_id, EntityPath::EditionArchivedById),
                 (
@@ -250,35 +223,26 @@ pub(crate) fn eval_entity_path<A: Allocator>(
                     EntityPath::EditionCreatedFromDraftId,
                 ),
                 (sym::provided, EntityPath::EditionProvided),
-            ],
-        ),
-        EntityPath::EditionCreatedById => Expression::untyped_column(
-            db.projections.entity_editions(),
-            Column::EntityEditions(table::EntityEditions::CreatedById),
-        ),
-        EntityPath::EditionArchivedById => edition_provenance(db).json_extract("archivedById"),
-        EntityPath::EditionCreatedFromDraftId => {
-            edition_provenance(db).json_extract("createdFromDraftId")
-        }
-        EntityPath::EditionProvided => eval_composite(
-            db,
-            [
+            ]),
+            Path::CreatedById => self.edition_column(table::EntityEditions::CreatedById),
+            Path::ArchivedById => self.edition_provenance().json_extract("archivedById"),
+            Path::CreatedFromDraftId => {
+                self.edition_provenance().json_extract("createdFromDraftId")
+            }
+            Path::Provided => self.eval_composite([
                 (sym::sources, EntityPath::ProvidedSources),
                 (sym::actor_type, EntityPath::ProvidedActorType),
                 (sym::origin, EntityPath::ProvidedOrigin),
-            ],
-        ),
-        EntityPath::ProvidedSources => {
-            let provenance = edition_provenance(db);
-            eval_sources(db, &provenance)
-        }
-        EntityPath::ProvidedActorType => {
-            let provenance = edition_provenance(db);
-            eval_actor_type(db, &provenance)
-        }
-        EntityPath::ProvidedOrigin => eval_composite(
-            db,
-            [
+            ]),
+            Path::ProvidedSources => {
+                let provenance = self.edition_provenance();
+                eval_sources(self.db, &provenance)
+            }
+            Path::ProvidedActorType => {
+                let provenance = self.edition_provenance();
+                eval_actor_type(self.db, &provenance)
+            }
+            Path::ProvidedOrigin => self.eval_composite([
                 (sym::r#type, EntityPath::OriginType),
                 (sym::id, EntityPath::OriginId),
                 (sym::version, EntityPath::OriginVersion),
@@ -288,67 +252,125 @@ pub(crate) fn eval_entity_path<A: Allocator>(
                 (sym::session_id, EntityPath::OriginSessionId),
                 (sym::api_key_public_id, EntityPath::OriginApiKeyPublicId),
                 (sym::user_agent, EntityPath::OriginUserAgent),
-            ],
-        ),
-        EntityPath::OriginType => {
-            let provenance = edition_provenance(db);
-            eval_origin_type(db, &provenance)
-        }
-        EntityPath::OriginId => eval_origin_field(&edition_provenance(db), "id"),
-        EntityPath::OriginVersion => eval_origin_field(&edition_provenance(db), "version"),
-        EntityPath::OriginSemanticVersion => {
-            eval_origin_field(&edition_provenance(db), "semanticVersion")
-        }
-        EntityPath::OriginEnvironment => eval_origin_field(&edition_provenance(db), "environment"),
-        EntityPath::OriginDeviceId => eval_origin_field(&edition_provenance(db), "deviceId"),
-        EntityPath::OriginSessionId => eval_origin_field(&edition_provenance(db), "sessionId"),
-        EntityPath::OriginApiKeyPublicId => {
-            eval_origin_field(&edition_provenance(db), "apiKeyPublicId")
-        }
-        EntityPath::OriginUserAgent => eval_origin_field(&edition_provenance(db), "userAgent"),
-        EntityPath::PropertyMetadata => Expression::untyped_column(
-            db.projections.entity_editions(),
-            Column::EntityEditions(table::EntityEditions::PropertyMetadata),
-        ),
-        EntityPath::LeftEntityWebId => Expression::untyped_column(
-            db.projections.left_entity(),
-            Column::EntityHasLeftEntity(table::EntityHasLeftEntity::LeftEntityWebId),
-        ),
-        EntityPath::LeftEntityUuid => Expression::untyped_column(
-            db.projections.left_entity(),
-            Column::EntityHasLeftEntity(table::EntityHasLeftEntity::LeftEntityUuid),
-        ),
-        EntityPath::RightEntityWebId => Expression::untyped_column(
-            db.projections.right_entity(),
-            Column::EntityHasRightEntity(table::EntityHasRightEntity::RightEntityWebId),
-        ),
-        EntityPath::RightEntityUuid => Expression::untyped_column(
-            db.projections.right_entity(),
-            Column::EntityHasRightEntity(table::EntityHasRightEntity::RightEntityUuid),
-        ),
-        EntityPath::LeftEntityConfidence => Expression::untyped_column(
-            db.projections.left_entity(),
-            Column::EntityHasLeftEntity(table::EntityHasLeftEntity::Confidence),
-        ),
-        EntityPath::RightEntityConfidence => Expression::untyped_column(
-            db.projections.right_entity(),
-            Column::EntityHasRightEntity(table::EntityHasRightEntity::Confidence),
-        ),
-        EntityPath::LeftEntityProvenance => {
-            let edge = eval_entity_path(db, EntityPath::LeftEntityUuid);
-            let provenance = Expression::untyped_column(
-                db.projections.left_entity(),
-                Column::EntityHasLeftEntity(table::EntityHasLeftEntity::Provenance),
-            );
-            eval_property_provenance(db, edge, &provenance)
-        }
-        EntityPath::RightEntityProvenance => {
-            let edge = eval_entity_path(db, EntityPath::RightEntityUuid);
-            let provenance = Expression::untyped_column(
-                db.projections.right_entity(),
-                Column::EntityHasRightEntity(table::EntityHasRightEntity::Provenance),
-            );
-            eval_property_provenance(db, edge, &provenance)
+            ]),
+            Path::OriginType => {
+                let provenance = self.edition_provenance();
+                eval_origin_type(self.db, &provenance)
+            }
+            Path::OriginField(key) => eval_origin_field(&self.edition_provenance(), key),
         }
     }
+
+    fn eval(&mut self, path: EntityPath) -> Expression {
+        use EditionProvenancePath as Edition;
+        use LinkEntityPath as Link;
+
+        match path {
+            EntityPath::Properties => self.edition_column(EntityEditions::Properties),
+            EntityPath::Vectors => unreachable!(
+                "entity vectors should never reach postgres compilation; the placement pass \
+                 should have rejected this"
+            ),
+            EntityPath::RecordId => self.eval_composite([
+                (sym::entity_id, EntityPath::EntityId),
+                (sym::edition_id, EntityPath::EditionId),
+            ]),
+            EntityPath::EntityId => self.eval_composite([
+                (sym::web_id, EntityPath::WebId),
+                (sym::entity_uuid, EntityPath::EntityUuid),
+                (sym::draft_id, EntityPath::DraftId),
+            ]),
+            EntityPath::WebId => self.temporal_metadata_column(EntityTemporalMetadata::WebId),
+            EntityPath::EntityUuid => {
+                self.temporal_metadata_column(EntityTemporalMetadata::EntityUuid)
+            }
+            EntityPath::DraftId => self.temporal_metadata_column(EntityTemporalMetadata::DraftId),
+            EntityPath::EditionId => {
+                self.temporal_metadata_column(EntityTemporalMetadata::EditionId)
+            }
+            EntityPath::TemporalVersioning => self.eval_composite([
+                (sym::decision_time, EntityPath::DecisionTime),
+                (sym::transaction_time, EntityPath::TransactionTime),
+            ]),
+            EntityPath::DecisionTime => {
+                self.eval_temporal_range(EntityTemporalMetadata::DecisionTime)
+            }
+            EntityPath::TransactionTime => {
+                self.eval_temporal_range(EntityTemporalMetadata::TransactionTime)
+            }
+            EntityPath::EntityTypeIds => self.db.projections.entity_type_ids(),
+            EntityPath::Archived => self.edition_column(EntityEditions::Archived),
+            EntityPath::Confidence => self.edition_column(EntityEditions::Confidence),
+            EntityPath::ReadOnly => self.entity_ids_column(EntityIds::ReadOnly),
+            EntityPath::CreatedById => self.entity_ids_column(EntityIds::CreatedById),
+            EntityPath::CreatedAtTransactionTime => self
+                .entity_ids_column(EntityIds::CreatedAtTransactionTime)
+                .extract_epoch_ms(),
+            EntityPath::CreatedAtDecisionTime => self
+                .entity_ids_column(EntityIds::CreatedAtDecisionTime)
+                .extract_epoch_ms(),
+            EntityPath::FirstNonDraftCreatedAtTransactionTime => {
+                self.eval_entity_ids_timestamp("firstNonDraftCreatedAtTransactionTime")
+            }
+            EntityPath::FirstNonDraftCreatedAtDecisionTime => {
+                self.eval_entity_ids_timestamp("firstNonDraftCreatedAtDecisionTime")
+            }
+            EntityPath::ProvenanceDeletion => self.eval_provenance_deletion(),
+            EntityPath::PropertyMetadata => self.edition_column(EntityEditions::PropertyMetadata),
+            EntityPath::ProvenanceEdition => self.eval_edition_provenance(&Edition::Edition),
+            EntityPath::EditionCreatedById => self.eval_edition_provenance(&Edition::CreatedById),
+            EntityPath::EditionArchivedById => self.eval_edition_provenance(&Edition::ArchivedById),
+            EntityPath::EditionCreatedFromDraftId => {
+                self.eval_edition_provenance(&Edition::CreatedFromDraftId)
+            }
+            EntityPath::EditionProvided => self.eval_edition_provenance(&Edition::Provided),
+            EntityPath::ProvidedSources => self.eval_edition_provenance(&Edition::ProvidedSources),
+            EntityPath::ProvidedActorType => {
+                self.eval_edition_provenance(&Edition::ProvidedActorType)
+            }
+            EntityPath::ProvidedOrigin => self.eval_edition_provenance(&Edition::ProvidedOrigin),
+            EntityPath::OriginType => self.eval_edition_provenance(&Edition::OriginType),
+            EntityPath::OriginId => self.eval_edition_provenance(&Edition::OriginField("id")),
+            EntityPath::OriginVersion => {
+                self.eval_edition_provenance(&Edition::OriginField("version"))
+            }
+            EntityPath::OriginSemanticVersion => {
+                self.eval_edition_provenance(&Edition::OriginField("semanticVersion"))
+            }
+            EntityPath::OriginEnvironment => {
+                self.eval_edition_provenance(&Edition::OriginField("environment"))
+            }
+            EntityPath::OriginDeviceId => {
+                self.eval_edition_provenance(&Edition::OriginField("deviceId"))
+            }
+            EntityPath::OriginSessionId => {
+                self.eval_edition_provenance(&Edition::OriginField("sessionId"))
+            }
+            EntityPath::OriginApiKeyPublicId => {
+                self.eval_edition_provenance(&Edition::OriginField("apiKeyPublicId"))
+            }
+            EntityPath::OriginUserAgent => {
+                self.eval_edition_provenance(&Edition::OriginField("userAgent"))
+            }
+            EntityPath::LeftEntityWebId => self.eval_link_entity(&Link::LeftWebId),
+            EntityPath::LeftEntityUuid => self.eval_link_entity(&Link::LeftUuid),
+            EntityPath::RightEntityWebId => self.eval_link_entity(&Link::RightWebId),
+            EntityPath::RightEntityUuid => self.eval_link_entity(&Link::RightUuid),
+            EntityPath::LeftEntityConfidence => self.eval_link_entity(&Link::LeftConfidence),
+            EntityPath::RightEntityConfidence => self.eval_link_entity(&Link::RightConfidence),
+            EntityPath::LeftEntityProvenance => self.eval_link_entity(&Link::LeftProvenance),
+            EntityPath::RightEntityProvenance => self.eval_link_entity(&Link::RightProvenance),
+        }
+    }
+}
+
+/// Lowers an [`EntityPath`] to a SQL [`Expression`].
+///
+/// Requests table joins and allocates parameters on demand. Composite paths such as
+/// [`EntityPath::RecordId`] assemble recursively from their constituent columns.
+pub(crate) fn eval_entity_path<A: Allocator>(
+    db: &mut DatabaseContext<'_, A>,
+    path: EntityPath,
+) -> Expression {
+    EntityTraversal { db }.eval(path)
 }
