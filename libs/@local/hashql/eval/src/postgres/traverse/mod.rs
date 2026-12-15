@@ -1,7 +1,8 @@
 //! Mapping from logical entity fields to physical PostgreSQL columns.
 //!
 //! [`eval_entity_path`] translates [`EntityPath`] values from MIR traversal analysis into SQL
-//! expressions over `entity_temporal_metadata`, `entity_editions`, `entity_ids`, and edge tables.
+//! expressions over `entity_temporal_metadata`, `entity_editions`, `entity_ids`,
+//! `entity_edition_cache`, and edge tables.
 
 use core::alloc::Allocator;
 
@@ -12,9 +13,12 @@ use hash_graph_postgres_store::store::postgres::query::{
 use hashql_core::symbol::{Symbol, sym};
 use hashql_mir::pass::execution::traversal::EntityPath;
 
-use self::provenance::{
-    eval_actor_type, eval_jsonb_timestamp_as_epoch_ms, eval_origin_field, eval_origin_type,
-    eval_property_provenance, eval_sources,
+use self::{
+    provenance::{
+        eval_actor_type, eval_jsonb_timestamp_as_epoch_ms, eval_origin_field, eval_origin_type,
+        eval_property_provenance, eval_sources,
+    },
+    type_ids::eval_entity_type_ids,
 };
 use super::{
     DatabaseContext,
@@ -22,6 +26,7 @@ use super::{
 };
 
 mod provenance;
+mod type_ids;
 
 /// Builds a `jsonb` object under HashQL field names.
 ///
@@ -91,7 +96,7 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
     }
 
     fn edition_column(&mut self, column: table::EntityEditions) -> Expression {
-        self.db.projections.entity_editions().column(&column)
+        self.db.projections.entity_edition_column(column)
     }
 
     fn entity_ids_column(&mut self, column: table::EntityIds) -> Expression {
@@ -139,7 +144,7 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
     }
 
     fn eval_entity_ids_timestamp(&mut self, key: &'static str) -> Expression {
-        eval_jsonb_timestamp_as_epoch_ms(&self.entity_ids_column(table::EntityIds::Provenance), key)
+        eval_jsonb_timestamp_as_epoch_ms(self.entity_ids_column(table::EntityIds::Provenance), key)
     }
 
     fn eval_provenance_deletion(&mut self) -> Expression {
@@ -187,12 +192,12 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             Path::LeftProvenance => {
                 let edge = self.eval_link_entity(&Path::LeftUuid);
                 let provenance = self.left_entity_column(table::EntityHasLeftEntity::Provenance);
-                eval_property_provenance(self.db, edge, &provenance)
+                eval_property_provenance(self.db, edge, provenance)
             }
             Path::RightProvenance => {
                 let edge = self.eval_link_entity(&Path::RightUuid);
                 let provenance = self.right_entity_column(table::EntityHasRightEntity::Provenance);
-                eval_property_provenance(self.db, edge, &provenance)
+                eval_property_provenance(self.db, edge, provenance)
             }
         }
     }
@@ -236,11 +241,11 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             ]),
             Path::ProvidedSources => {
                 let provenance = self.edition_provenance();
-                eval_sources(self.db, &provenance)
+                eval_sources(self.db, provenance)
             }
             Path::ProvidedActorType => {
                 let provenance = self.edition_provenance();
-                eval_actor_type(self.db, &provenance)
+                eval_actor_type(self.db, provenance)
             }
             Path::ProvidedOrigin => self.eval_composite([
                 (sym::r#type, EntityPath::OriginType),
@@ -255,9 +260,9 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             ]),
             Path::OriginType => {
                 let provenance = self.edition_provenance();
-                eval_origin_type(self.db, &provenance)
+                eval_origin_type(self.db, provenance)
             }
-            Path::OriginField(key) => eval_origin_field(&self.edition_provenance(), key),
+            Path::OriginField(key) => eval_origin_field(self.edition_provenance(), key),
         }
     }
 
@@ -298,7 +303,7 @@ impl<A: Allocator> EntityTraversal<'_, '_, A> {
             EntityPath::TransactionTime => {
                 self.eval_temporal_range(EntityTemporalMetadata::TransactionTime)
             }
-            EntityPath::EntityTypeIds => self.db.projections.entity_type_ids(),
+            EntityPath::EntityTypeIds => eval_entity_type_ids(self.db),
             EntityPath::Archived => self.edition_column(EntityEditions::Archived),
             EntityPath::Confidence => self.edition_column(EntityEditions::Confidence),
             EntityPath::ReadOnly => self.entity_ids_column(EntityIds::ReadOnly),

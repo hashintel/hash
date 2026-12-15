@@ -1,11 +1,11 @@
 use core::mem;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Alias, AliasedCorrelation, Column, Correlation, ForeignKeyReference, FromItem, JoinType, Table,
-    TableName, TableReference, table,
+    Alias, AliasedCorrelation, Correlation, FromItem, JoinType, Table, TableName, TableReference,
+    table,
 };
 
-use super::Projections;
+use super::{EntityEditionsProjection, Projections};
 
 /// Tracks joins that authorization conditions need.
 ///
@@ -68,33 +68,40 @@ impl AuxiliaryProjections {
         Correlation::of(Table::EntityIds).at(alias)
     }
 
-    pub(crate) const fn entity_edition_alias(&self) -> Option<Alias> {
+    pub(crate) const fn entity_editions(&self) -> Option<EntityEditionsProjection> {
         self.base.entity_editions
     }
 
-    /// Requests the cached type assignments for an entity edition.
+    /// Requests cached type assignments for an entity edition.
     ///
-    /// Registers a separate join from the base projections' type-ID aggregate, which does not
-    /// expose the cache columns.
+    /// Reuses the base query's top-level `LEFT OUTER JOIN` (with [`AliasedCorrelation::nullable`])
+    /// when present, and registers a fresh `INNER JOIN` assembled by [`Self::build_joins`]
+    /// otherwise.
     pub(crate) const fn entity_edition_cache(
         &mut self,
     ) -> AliasedCorrelation<table::EntityEditionCache> {
-        let alias = if let Some(alias) = self.entity_edition_cache {
-            alias
+        if let Some(base_alias) = self.base.entity_edition_cache {
+            Correlation::of(Table::EntityEditionCache)
+                .at(base_alias)
+                .nullable()
         } else {
-            let alias = self.next_alias();
-            self.entity_edition_cache = Some(alias);
-            alias
-        };
+            let alias = if let Some(alias) = self.entity_edition_cache {
+                alias
+            } else {
+                let alias = self.next_alias();
+                self.entity_edition_cache = Some(alias);
+                alias
+            };
 
-        Correlation::of(Table::EntityEditionCache).at(alias)
+            Correlation::of(Table::EntityEditionCache).at(alias)
+        }
     }
 
     /// Appends authorization joins before the `LATERAL` subqueries.
     ///
-    /// The compiled `FROM` tree ends with a chain of `CROSS JOIN LATERAL` nodes
-    /// (`entity_editions`, then continuations). Authorization joins must appear before these so
-    /// that the `LATERAL` subqueries can reference them.
+    /// The compiled `FROM` tree ends with a chain of `CROSS JOIN LATERAL` nodes (`entity_editions`,
+    /// then continuations). Authorization joins appear before these subqueries to keep their
+    /// aliases in scope for `LATERAL` expressions.
     pub(crate) fn build_joins(&self, mut from: FromItem<'static>) -> FromItem<'static> {
         // a constant placeholder lets us move the insertion subtree into the join builders without
         // cloning it. The joined subtree replaces it before return.
@@ -120,7 +127,7 @@ impl AuxiliaryProjections {
             inner = left;
         }
 
-        // temporarily swap the core out so we can append joins to it.
+        // temporarily swap the core out to append joins without cloning.
         let mut core = mem::replace(inner, SENTINEL);
 
         if let Some(alias) = self.entity_ids {
@@ -128,20 +135,11 @@ impl AuxiliaryProjections {
         }
 
         if let Some(alias) = self.entity_edition_cache {
-            let fk = ForeignKeyReference::Single {
-                on: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EditionId),
-                join: Column::EntityEditionCache(table::EntityEditionCache::EntityEditionId),
-                join_type: JoinType::Inner,
-            };
-
-            core = core
-                .join(
-                    JoinType::Inner,
-                    FromItem::table(Table::EntityEditionCache)
-                        .alias(Table::EntityEditionCache.aliased_name(alias)),
-                )
-                .on(fk.conditions(self.base.base_alias, alias))
-                .build();
+            // the inner join loses no edition: the store's write paths insert the cache row in the
+            // transaction that creates the edition, and every edition names at least one type.
+            core = self
+                .base
+                .build_entity_edition_cache(core, alias, JoinType::Inner);
         }
 
         *inner = core;

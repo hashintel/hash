@@ -11,8 +11,8 @@ use hash_graph_authorization::policies::{
     ContextBuilder, Effect, MergePolicies, Policy, PolicyComponents, PolicyId, ResolvedPolicy,
     action::ActionName,
     resource::{
-        DataTypeResource, EntityResource, EntityTypeResource, PropertyTypeResource,
-        ResourceConstraint,
+        DataTypeResource, EntityResource, EntityResourceConstraint, EntityResourceFilter,
+        EntityTypeResource, PropertyTypeResource, ResourceConstraint,
     },
     store::{
         CreateWebParameter, CreateWebResponse, PolicyCreationParams, PolicyFilter, PolicyStore,
@@ -35,12 +35,19 @@ use hash_graph_store::filter::{
     },
 };
 use hashql_core::{
-    heap::Heap, module::std_lib::graph::types::knowledge::entity as entity_types, symbol::sym,
+    heap::{Heap, SymbolAllocator as _},
+    module::std_lib::graph::types::knowledge::entity as entity_types,
+    symbol::sym,
     r#type::environment::Environment,
+    value,
 };
 use hashql_mir::{
-    body::{basic_block::BasicBlockId, local::Local, terminator::GraphReadBody},
+    body::{
+        basic_block::BasicBlockId, constant::Constant, local::Local, operand::Operand,
+        terminator::GraphReadBody,
+    },
     builder::body,
+    def::DefId,
     intern::Interner,
 };
 use insta::{Settings, assert_snapshot};
@@ -62,9 +69,9 @@ use super::{policy::PolicyTranslationUnit, protection::ProtectionTranslationUnit
 use crate::{
     context::CodeGenerationContext,
     postgres::{
-        AuthorizationPatch, Parameters, PostgresCompiler, PreparedQueryPatch,
+        AuthorizationPatch, Parameters, PostgresCompiler, PreparedQuery, PreparedQueryPatch,
         parameters::AuxiliaryParameters,
-        projections::{AuxiliaryProjections, Projections},
+        projections::{AuxiliaryProjections, EntityEditionColumns, Projections},
         tests::{CompilationFixture, format_body, lint_sql},
     },
 };
@@ -82,6 +89,17 @@ impl Fixture {
         Self {
             projections: AuxiliaryProjections::new(&base),
             parameters: AuxiliaryParameters::new(&params, Global),
+        }
+    }
+
+    pub(crate) fn with_shared_edition_cache() -> Self {
+        let mut base = Projections::new();
+        base.entity_edition_cache();
+        let parameters = Parameters::new_in(Global);
+
+        Self {
+            projections: AuxiliaryProjections::new(&base),
+            parameters: AuxiliaryParameters::new(&parameters, Global),
         }
     }
 
@@ -110,7 +128,7 @@ impl Fixture {
     }
 }
 
-/// Returns pre-configured policies for a given actor.
+/// Mock [`PolicyStore`] backed by pre-configured policies for an actor.
 pub(crate) struct MockStore<F> {
     pub actor_id: Option<ActorId>,
     pub is_instance_admin: bool,
@@ -469,8 +487,7 @@ fn snapshot_settings() -> Settings {
     settings
 }
 
-/// Compiles a property-accessing filter, then applies authorization with
-/// constrained permits, forbids, and property protection masking.
+/// Applies constrained policy admission and property protection masking to a property filter.
 #[test]
 fn patch_with_policy_and_protection() {
     let heap = Heap::new();
@@ -549,8 +566,7 @@ fn patch_with_policy_and_protection() {
     assert_snapshot!("patch_with_policy_and_protection", report);
 }
 
-/// Blank permit with no protection produces minimal changes:
-/// WHERE gets TRUE, no property masking, no auxiliary joins.
+/// Blank permit without protection rules appends `TRUE` to `WHERE` and leaves projections intact.
 #[test]
 fn patch_blank_permit_no_protection() {
     let heap = Heap::new();
@@ -580,10 +596,9 @@ fn patch_blank_permit_no_protection() {
     assert_snapshot!("patch_blank_permit_no_protection", report);
 }
 
-/// Blank forbid produces FALSE in WHERE regardless of other policies.
-/// Protection masking still applies as defense-in-depth.
+/// Blank forbid appends `FALSE` to `WHERE` while keeping property protection masking intact.
 #[test]
-fn patch_blank_forbid_denies_all() {
+fn patch_blank_forbid() {
     let heap = Heap::new();
     let interner = Interner::new(&heap);
     let env = Environment::new(&heap);
@@ -612,13 +627,12 @@ fn patch_blank_forbid_denies_all() {
 
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();
-    assert_snapshot!("patch_blank_forbid_denies_all", report);
+    assert_snapshot!("patch_blank_forbid", report);
 }
 
-/// Instance admin bypasses property protection entirely, even with
-/// a non-empty protection config.
+/// Instance admin bypasses property protection even with non-empty protection rules.
 #[test]
-fn patch_instance_admin_bypasses_protection() {
+fn patch_instance_admin() {
     let heap = Heap::new();
     let interner = Interner::new(&heap);
     let env = Environment::new(&heap);
@@ -647,12 +661,10 @@ fn patch_instance_admin_bypasses_protection() {
 
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();
-    assert_snapshot!("patch_instance_admin_bypasses_protection", report);
+    assert_snapshot!("patch_instance_admin", report);
 }
 
-/// Protection filter that references `TypeBaseUrls`, requiring the
-/// `entity_edition_cache` auxiliary join to be in scope inside the
-/// `entity_editions` LATERAL mask expression.
+/// `TypeBaseUrls` protection filter keeps `entity_edition_cache` in scope inside `entity_editions`.
 #[test]
 fn patch_protection_with_type_base_urls() {
     let heap = Heap::new();
@@ -700,4 +712,566 @@ fn patch_protection_with_type_base_urls() {
     let settings = snapshot_settings();
     let _guard = settings.bind_to_scope();
     assert_snapshot!("patch_protection_with_type_base_urls", report);
+}
+
+#[test]
+fn patch_empty_editions_projection() {
+    use hash_graph_postgres_store::store::postgres::query::{
+        Constant, SelectExpression, SelectStatement, SimpleSelect,
+    };
+    use hashql_mir::pass::execution::VertexType;
+
+    let mut projections = Projections::new();
+    projections.entity_edition_columns(EntityEditionColumns::EMPTY);
+    let from = projections.build_from(Vec::new());
+    let statement = SelectStatement::builder()
+        .select_clause(
+            SimpleSelect::builder()
+                .selects(vec![SelectExpression::new(Constant::U32(1))])
+                .from(from)
+                .build(),
+        )
+        .build();
+    let parameters = Parameters::new_in(Global);
+    let auxiliary_parameters = AuxiliaryParameters::new(&parameters, Global);
+    let mut query = PreparedQuery {
+        vertex_type: VertexType::Entity,
+        parameters,
+        statement,
+        columns: Vec::new_in(Global),
+        projections,
+        auxiliary_parameters,
+    };
+
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(actor, vec![permit(|| None)]);
+    let properties = PropertyProtectionFilterConfig::hash_default();
+    PreparedQueryPatch::new()
+        .layer(AuthorizationPatch::new(&policy, &properties))
+        .apply(&mut query, Global);
+
+    let sql = query.transpile().to_string();
+    assert!(
+        sql.contains("SELECT 1\nFROM \"entity_editions\" AS \"ee\""),
+        "empty entity_editions projection should remain `SELECT 1` without grafting:\n{sql}",
+    );
+    assert!(
+        !sql.contains(r#""entity_edition_cache""#),
+        "empty entity_editions projection should not pull in `entity_edition_cache`:\n{sql}",
+    );
+}
+
+#[test]
+fn patch_archived_only() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             archived: Bool;
+        @proj metadata = vertex.metadata: ?,
+              archived_field = metadata.archived: Bool;
+
+        bb0() {
+            archived = load archived_field;
+            return archived;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(actor, vec![permit(|| None)]);
+    let properties = PropertyProtectionFilterConfig::hash_default();
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert!(
+        !report.contains(r#""entity_edition_cache""#),
+        "archived-only query should not join entity_edition_cache:\n{report}",
+    );
+    assert!(
+        !report.contains(r#""properties""#),
+        "archived-only query should omit `properties`:\n{report}",
+    );
+    assert!(
+        !report.contains(r#""property_metadata""#),
+        "archived-only query should omit `property_metadata`:\n{report}",
+    );
+    assert!(
+        report.contains(r#""ee"."archived" AS "archived""#),
+        "archived-only query should project `archived`:\n{report}",
+    );
+}
+
+#[test]
+fn patch_provenance_only() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             edition_provenance: ?, expected: ?, result: Bool;
+        @proj metadata = vertex.metadata: ?,
+              provenance = metadata.provenance: ?,
+              edition = provenance.edition: ?;
+
+        bb0() {
+            edition_provenance = load edition;
+            expected = input.load! "expected";
+            result = bin.== edition_provenance expected;
+            return result;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(actor, vec![permit(|| None)]);
+    let properties = PropertyProtectionFilterConfig::hash_default();
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert!(
+        !report.contains(r#""entity_edition_cache""#),
+        "edition-provenance query should not join entity_edition_cache:\n{report}",
+    );
+    assert!(
+        !report.contains(r#""properties""#),
+        "edition-provenance query should omit `properties`:\n{report}",
+    );
+    assert!(
+        !report.contains(r#""property_metadata""#),
+        "edition-provenance query should omit `property_metadata`:\n{report}",
+    );
+    assert!(
+        report.contains(r#""ee"."created_by_id" AS "created_by_id""#)
+            && report.contains(r#""ee"."provenance" AS "provenance""#),
+        "edition-provenance query should project `created_by_id` and `provenance`:\n{report}",
+    );
+}
+
+#[test]
+fn patch_shared_edition_cache() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             field_value: ?, type_ids: ?, expected_types: ?, equal_types: Bool, equal_name: Bool,
+             expected_name: ?, result: Bool;
+        @proj properties_place = vertex.properties: ?,
+              name_place = properties_place.name: ?,
+              metadata_place = vertex.metadata: ?,
+              type_ids_place = metadata_place.entity_type_ids: ?;
+
+        bb0() {
+            field_value = load name_place;
+            expected_name = input.load! "expected_name";
+            equal_name = bin.== field_value expected_name;
+            type_ids = load type_ids_place;
+            expected_types = input.load! "expected_types";
+            equal_types = bin.== type_ids expected_types;
+            result = bin.& equal_name equal_types;
+            return result;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(
+        actor,
+        vec![permit(|| {
+            Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+                filter: EntityResourceFilter::IsOfType {
+                    entity_type: make_url(
+                        "https://hash.ai/@h/types/entity-type/user/",
+                        OntologyTypeMajorVersion::MIN,
+                    ),
+                },
+            }))
+        })],
+    );
+    let properties = PropertyProtectionFilterConfig::hash_default();
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert_eq!(
+        report.matches(r#"FROM "entity_edition_cache""#).count(),
+        0,
+        "entity_edition_cache must not nest inside a LATERAL subquery:\n{report}",
+    );
+    assert_eq!(
+        report.matches(r#"JOIN "entity_edition_cache""#).count(),
+        1,
+        "query should join and share entity_edition_cache once:\n{report}",
+    );
+    assert!(
+        report.contains("@> ARRAY["),
+        "IsOfType policy should emit `@> ARRAY[...]::text[]`:\n{report}",
+    );
+    assert!(
+        report.contains(r#""ee"."properties""#) && report.contains("IS NOT FALSE"),
+        "entity_editions LATERAL should mask `properties`:\n{report}",
+    );
+    assert!(
+        !report.contains(r#""property_metadata""#),
+        "unrequested `property_metadata` should omit projection and `[\"value\"]` \
+         parameter:\n{report}",
+    );
+}
+
+#[test]
+fn patch_property_metadata_only() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    // `EntityPath::PropertyMetadata` maps to `vertex.metadata.properties`.
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             metadata_value: ?, expected: ?, result: Bool;
+        @proj metadata = vertex.metadata: ?,
+              property_metadata = metadata.properties: ?;
+
+        bb0() {
+            metadata_value = load property_metadata;
+            expected = input.load! "expected";
+            result = bin.== metadata_value expected;
+            return result;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(actor, vec![permit(|| None)]);
+    let mut properties = PropertyProtectionFilterConfig::new();
+    properties.protect_property(
+        BaseUrl::new("https://hash.ai/@h/types/property-type/email/".to_owned())
+            .expect("valid base URL"),
+        PropertyFilter::Equal(
+            PropertyFilterExpression::Path {
+                path: PropertyFilterEntityQueryPath::Uuid,
+            },
+            PropertyFilterExpression::ActorId,
+        ),
+    );
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert!(
+        report.contains(r#"AS "property_metadata""#)
+            && (report.contains("jsonb_set(") || report.contains("JSONB_SET(")),
+        "masking should wrap property_metadata in jsonb_set:\n{report}",
+    );
+    assert!(
+        !report.contains(r#"AS "properties""#),
+        "projection should omit unrequested `properties` column:\n{report}",
+    );
+}
+
+#[test]
+fn patch_masked_columns_only() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             properties_value: ?, metadata_value: ?, equal: Bool;
+        @proj properties_place = vertex.properties: ?,
+              metadata_place = vertex.metadata: ?,
+              property_metadata = metadata_place.properties: ?;
+
+        bb0() {
+            properties_value = load properties_place;
+            metadata_value = load property_metadata;
+            equal = bin.== properties_value metadata_value;
+            return equal;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(actor, vec![permit(|| None)]);
+    let mut properties = PropertyProtectionFilterConfig::new();
+    properties.protect_property(
+        BaseUrl::new("https://hash.ai/@h/types/property-type/email/".to_owned())
+            .expect("valid base URL"),
+        PropertyFilter::Equal(
+            PropertyFilterExpression::Path {
+                path: PropertyFilterEntityQueryPath::Uuid,
+            },
+            PropertyFilterExpression::ActorId,
+        ),
+    );
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert!(
+        report.contains(r#"AS "properties""#) && report.contains(r#"AS "property_metadata""#),
+        "should project and mask both `properties` and `property_metadata`:\n{report}",
+    );
+    assert!(
+        !report.contains(r#"AS "archived""#)
+            && !report.contains(r#"AS "confidence""#)
+            && !report.contains(r#"AS "provenance""#),
+        "should omit unrequested non-sensitive `entity_editions` columns:\n{report}",
+    );
+}
+
+#[test]
+fn patch_full_entity_hydration() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    // calling a function forces an interpreter Data island whose `provides` set includes every
+    // entity field (`properties`, `property_metadata`, `entity_type_ids`, and provenance).
+    let callee_id = DefId::new(99);
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             entity_uuid: ?, function: [fn() -> ?], result: ?;
+        @proj uuid_place = vertex.entity_uuid: ?;
+
+        bb0() {
+            entity_uuid = load uuid_place;
+            function = load callee_id;
+            result = apply function;
+            return result;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(
+        actor,
+        vec![permit(|| {
+            Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+                filter: EntityResourceFilter::IsOfBaseType {
+                    entity_type: BaseUrl::new(
+                        "https://hash.ai/@h/types/entity-type/user/".to_owned(),
+                    )
+                    .expect("valid base URL"),
+                },
+            }))
+        })],
+    );
+    let properties = PropertyProtectionFilterConfig::hash_default();
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert_eq!(
+        report.matches(r#"JOIN "entity_edition_cache""#).count(),
+        1,
+        "query should join entity_edition_cache once across entity_type_ids, policy, and \
+         protection:\n{report}",
+    );
+    assert!(
+        report.contains("@> ARRAY["),
+        "IsOfBaseType policy should emit `@> ARRAY[...]::text[]`:\n{report}",
+    );
+    assert!(
+        report.contains(r#"AS "properties""#) && report.contains(r#"AS "property_metadata""#),
+        "full-entity hydration should project both sensitive columns:\n{report}",
+    );
+    assert!(
+        report.contains("jsonb_set(") || report.contains("JSONB_SET("),
+        "masking should wrap property_metadata in jsonb_set:\n{report}",
+    );
+    assert!(
+        report.contains("IS NOT FALSE"),
+        "masking should cover both sensitive columns:\n{report}",
+    );
+}
+
+#[test]
+fn patch_shared_cache_fail_closed() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             field_value: ?, expected_name: ?, equal_name: Bool,
+             type_ids: ?, expected_types: ?, equal_types: Bool,
+             result: Bool;
+        @proj properties_place = vertex.properties: ?,
+              name_place = properties_place.name: ?,
+              metadata_place = vertex.metadata: ?,
+              type_ids_place = metadata_place.entity_type_ids: ?;
+
+        bb0() {
+            field_value = load name_place;
+            expected_name = input.load! "expected_name";
+            equal_name = bin.== field_value expected_name;
+            type_ids = load type_ids_place;
+            expected_types = input.load! "expected_types";
+            equal_types = bin.== type_ids expected_types;
+            result = bin.& equal_name equal_types;
+            return result;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(
+        actor,
+        vec![
+            permit(|| {
+                Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+                    filter: EntityResourceFilter::IsOfBaseType {
+                        entity_type: BaseUrl::new(
+                            "https://hash.ai/@h/types/entity-type/user/".to_owned(),
+                        )
+                        .expect("valid base URL"),
+                    },
+                }))
+            }),
+            forbid(|| {
+                Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+                    filter: EntityResourceFilter::IsOfType {
+                        entity_type: make_url(
+                            "https://hash.ai/@h/types/entity-type/restricted/",
+                            OntologyTypeMajorVersion::MIN,
+                        ),
+                    },
+                }))
+            }),
+        ],
+    );
+    let mut properties = PropertyProtectionFilterConfig::new();
+    properties.protect_property(
+        BaseUrl::new("https://hash.ai/@h/types/property-type/email/".to_owned())
+            .expect("valid base URL"),
+        PropertyFilter::In(
+            PropertyFilterExpression::Parameter {
+                parameter: Parameter::Text(alloc::borrow::Cow::Borrowed(
+                    "https://hash.ai/@h/types/entity-type/user/",
+                )),
+            },
+            PropertyFilterExpressionList::Path {
+                path: PropertyFilterEntityQueryPath::TypeBaseUrls,
+            },
+        ),
+    );
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert_eq!(
+        report
+            .matches(r#"LEFT OUTER JOIN "entity_edition_cache""#)
+            .count(),
+        1,
+        "shared entity_edition_cache join must remain a single top-level LEFT OUTER \
+         JOIN:\n{report}",
+    );
+    assert_eq!(
+        report
+            .matches(r#"INNER JOIN "entity_edition_cache""#)
+            .count(),
+        0,
+        "auxiliary projections must not add a second INNER JOIN:\n{report}",
+    );
+
+    let settings = snapshot_settings();
+    let _guard = settings.bind_to_scope();
+    assert_snapshot!("patch_shared_cache_fail_closed", report);
+}
+
+#[test]
+fn patch_inlined_filter() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let canonical_web_id = Operand::Constant(Constant::Primitive(value::Primitive::String(
+        value::String::new(heap.alloc_symbol("550e8400-e29b-41d4-a716-446655440000")),
+    )));
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (), vertex: (|r#type| entity_types::types::entity(r#type, r#type.unknown(), None)),
+             web_id: String, target_web: String, web_match: Bool,
+             archived: Bool, read_only: Bool, disjunction: Bool, not_archived: Bool,
+             flags_match: Bool, email: String, expected_email: String, email_match: Bool,
+             first_conjunction: Bool, result: Bool;
+        @proj metadata = vertex.metadata: ?,
+              record_id = metadata.record_id: ?,
+              entity_id = record_id.entity_id: ?,
+              web_place = entity_id.web_id: String,
+              archived_place = metadata.archived: Bool,
+              read_only_place = metadata.read_only: Bool,
+              properties_place = vertex.properties: ?,
+              email_place = properties_place.email: String;
+
+        bb0() {
+            web_id = load web_place;
+            target_web = load canonical_web_id;
+            web_match = bin.== web_id target_web;
+            archived = load archived_place;
+            read_only = load read_only_place;
+            disjunction = bin.| archived read_only;
+            not_archived = un.~ archived;
+            flags_match = bin.& disjunction not_archived;
+            email = load email_place;
+            expected_email = input.load! "expected_email";
+            email_match = bin.== email expected_email;
+            first_conjunction = bin.& web_match flags_match;
+            result = bin.& first_conjunction email_match;
+            return result;
+        }
+    });
+
+    let compilation = CompilationFixture::new(&heap, env, body);
+    let actor = Some(ActorId::User(UserId::new(ACTOR_UUID)));
+    let policy = policy_components(
+        actor,
+        vec![permit(|| {
+            Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+                filter: EntityResourceFilter::IsOfBaseType {
+                    entity_type: BaseUrl::new(
+                        "https://hash.ai/@h/types/entity-type/user/".to_owned(),
+                    )
+                    .expect("valid base URL"),
+                },
+            }))
+        })],
+    );
+    let properties = PropertyProtectionFilterConfig::hash_default();
+
+    let report = compile_and_patch(&compilation, &heap, &policy, &properties);
+
+    assert!(
+        !report.contains("::continuation"),
+        "pure-filter query should inline into WHERE without continuations:\n{report}",
+    );
+    assert!(
+        report.contains(r#""entity_temporal_metadata_0_0_0"."web_id" = (($3::text)::uuid)"#),
+        "canonical web_id literal should produce bare SARGable uuid equality:\n{report}",
+    );
+    assert!(
+        !report.contains(" OR ")
+            && report.contains(r#"NOT ("entity_editions_0_0_1"."archived")"#)
+            && report.contains(r#""entity_ids_0_0_2"."read_only""#),
+        "3VL distributive factoring should eliminate OR in `(archived OR read_only) AND NOT \
+         archived`:\n{report}",
+    );
+    assert!(
+        report.contains(r#"AS "archived""#)
+            && report.contains(r#"AS "properties""#)
+            && !report.contains(r#"AS "property_metadata""#)
+            && !report.contains(r#"AS "confidence""#)
+            && !report.contains(r#"AS "provenance""#),
+        "entity_editions LATERAL should project only `archived` and masked `properties`:\n{report}",
+    );
+    assert_eq!(
+        report.matches(r#"JOIN "entity_edition_cache""#).count(),
+        1,
+        "query should join entity_edition_cache once across policy and protection:\n{report}",
+    );
+    assert!(
+        report.contains("@> ARRAY[") && report.contains("IS NOT FALSE"),
+        "policy and property protection should apply cleanly alongside inlined filter:\n{report}",
+    );
 }
