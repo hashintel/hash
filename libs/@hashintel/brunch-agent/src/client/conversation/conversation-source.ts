@@ -72,12 +72,17 @@ export const createConversationSource = <Context>(
   }: ConversationSourceOptions<Context>,
 ): ConversationSource => {
   const callEntries = new Map<string, ConversationCall>();
-  /** One entry per status, and one per set of options for a call awaiting consent. */
+  /**
+   * One entry per status and answer, and one per set of options for a call
+   * awaiting consent, so a refused call and a stopped one never share one.
+   */
   const callEntryOf = (call: ConversationCall): ConversationCall => {
     const key =
       call.status === "awaiting-consent"
         ? `${call.status}:${call.approval.options.join(" ")}`
-        : call.status;
+        : call.approved === undefined
+          ? call.status
+          : `${call.status}:approved=${call.approved}`;
     const existing = callEntries.get(key);
     if (existing !== undefined) return existing;
     callEntries.set(key, call);

@@ -14,6 +14,11 @@ export type ConversationApprovals = {
   /** The calls awaiting consent; a new set whenever the gate changes. */
   readonly getPendingSnapshot: () => ReadonlySet<string>;
   readonly approvalState: (toolCallId: string) => ToolApprovalState | null;
+  /**
+   * Whether the person answered the call with Deny. A call stopped or closed
+   * before anyone answered is refused in `approvalState` but not here.
+   */
+  readonly refusedByPerson: (toolCallId: string) => boolean;
   readonly optionsFor: (toolName: string) => readonly ApprovalOptionKind[];
   /**
    * Returns whether a call awaiting consent took the answer: `false` when no
@@ -25,5 +30,5 @@ export type ConversationApprovals = {
 /** What the view reads of the gate. */
 export type ConversationApprovalsView = Pick<
   ConversationApprovals,
-  "getPendingSnapshot" | "approvalState" | "optionsFor"
+  "getPendingSnapshot" | "approvalState" | "refusedByPerson" | "optionsFor"
 >;

@@ -76,6 +76,7 @@ const fakeCoordinator = () => {
     (decision: { decision: "allow" | "deny" }) => void
   >();
   const refused = new Set<string>();
+  const deniedByPerson = new Set<string>();
   let snapshot: ReadonlySet<string> = new Set();
   const notify = () => {
     snapshot = new Set(pending.keys());
@@ -102,8 +103,12 @@ const fakeCoordinator = () => {
         : refused.has(toolCallId)
           ? ("refused" as const)
           : null,
-    resolve: (toolCallId: string, choice: string) =>
-      settle(toolCallId, choice === "deny" ? "deny" : "allow"),
+    refusedByPerson: (toolCallId: string) => deniedByPerson.has(toolCallId),
+    resolve: (toolCallId: string, choice: string) => {
+      if (!pending.has(toolCallId)) return false;
+      if (choice === "reject-once") deniedByPerson.add(toolCallId);
+      return settle(toolCallId, choice === "reject-once" ? "deny" : "allow");
+    },
     close: vi.fn(() => {
       for (const toolCallId of pending.keys()) settle(toolCallId, "deny");
     }),
@@ -281,4 +286,57 @@ test("ending the session leaves it: its reply is stopped, the store closes, and 
   // The store took in nothing after the end.
   expect(listener).not.toHaveBeenCalled();
   expect(session.source.getView()).toBe(endedView);
+});
+
+test("a call the person denies shows their refusal", async () => {
+  const hostFetch = { current: serverFetch([]) };
+  const { session, client, executed } = await sessionWith(hostFetch);
+
+  session.source.actions.send({ text: "Remove the place." });
+  await vi.waitFor(() =>
+    expect(session.source.getView().messages).toEqual([
+      expect.objectContaining({ sendState: "sending" }),
+    ]),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  client.observe(waitingOnRemoval);
+  await vi.waitFor(() =>
+    expect(session.source.getView().calls["call-remove"]?.status).toBe(
+      "awaiting-consent",
+    ),
+  );
+
+  session.source.actions.respondToApproval({
+    toolCallId: "call-remove",
+    kind: "reject-once",
+  });
+  expect(session.source.getView().calls).toStrictEqual({
+    "call-remove": { status: "ended", approved: false },
+  });
+  expect(executed).toEqual([]);
+  session.end();
+});
+
+test("a call stopped by the session's end, before anyone answered, shows no refusal", async () => {
+  const hostFetch = { current: serverFetch([]) };
+  const { session, client } = await sessionWith(hostFetch);
+
+  session.source.actions.send({ text: "Remove the place." });
+  await vi.waitFor(() =>
+    expect(session.source.getView().messages).toEqual([
+      expect.objectContaining({ sendState: "sending" }),
+    ]),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  client.observe(waitingOnRemoval);
+  await vi.waitFor(() =>
+    expect(session.source.getView().calls["call-remove"]?.status).toBe(
+      "awaiting-consent",
+    ),
+  );
+
+  session.end();
+  expect(session.source.getView().calls).toStrictEqual({
+    "call-remove": { status: "ended" },
+  });
 });

@@ -72,7 +72,12 @@ export const createBrowserCallRunner = ({
               input: call.input,
               signal,
             },
-            (input) => execute({ ...call, input, signal }),
+            // Consent can be given and the call stopped before the
+            // admission's answer reaches it: a stopped call never starts.
+            async (input) => {
+              signal.throwIfAborted();
+              return execute({ ...call, input, signal });
+            },
           );
           if (!aborted()) onStatus(call.toolCallId, "done");
         } catch (error) {

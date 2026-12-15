@@ -105,13 +105,18 @@ test("nothing running offers no Stop", () => {
   });
 });
 
-/** An approval gate that holds `pending` and has refused `refused`. */
+/**
+ * An approval gate that holds `pending` and has refused `refused`, of which
+ * the person denied `deniedByPerson`.
+ */
 const approvalsWith = ({
   pending = [],
   refused = [],
+  deniedByPerson = [],
 }: {
   readonly pending?: readonly string[];
   readonly refused?: readonly string[];
+  readonly deniedByPerson?: readonly string[];
 }): ConversationApprovalsView => ({
   getPendingSnapshot: () => new Set(pending),
   approvalState: (toolCallId) =>
@@ -120,6 +125,7 @@ const approvalsWith = ({
       : refused.includes(toolCallId)
         ? "refused"
         : null,
+  refusedByPerson: (toolCallId) => deniedByPerson.includes(toolCallId),
   optionsFor: (toolName) =>
     toolName === "removePlace"
       ? ["allow-once", "allow-always", "reject-once"]
@@ -160,17 +166,20 @@ test("a call the approval gate holds awaits consent, with the options its policy
   });
 });
 
-test("a call whose approval was refused or stopped is ended, whatever its runner reported", () => {
+test("a call whose approval was refused or stopped is ended, whatever its runner reported, and only the person's Deny says they refused it", () => {
   const view = selectConversationStateView(
     withCalls(
       ["call-denied", "removePlace", "done"],
       ["call-stopped", "removePlace", "ended"],
       ["call-allowed", "removePlace", "done"],
     ),
-    approvalsWith({ refused: ["call-denied", "call-stopped"] }),
+    approvalsWith({
+      refused: ["call-denied", "call-stopped"],
+      deniedByPerson: ["call-denied"],
+    }),
   );
-  expect(view.calls).toEqual({
-    "call-denied": { status: "ended" },
+  expect(view.calls).toStrictEqual({
+    "call-denied": { status: "ended", approved: false },
     "call-stopped": { status: "ended" },
     "call-allowed": { status: "done" },
   });

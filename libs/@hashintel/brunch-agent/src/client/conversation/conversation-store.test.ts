@@ -310,6 +310,7 @@ test("a send refused as not admitted after the store closes, while a Stop waits 
 const approvalGate = () => {
   const pending = new Map<string, (allowed: boolean) => void>();
   const refused = new Set<string>();
+  const deniedByPerson = new Set<string>();
   const listeners = new Set<() => void>();
   let snapshot: ReadonlySet<string> = new Set();
   const settleCall = (toolCallId: string, allowed: boolean) => {
@@ -334,10 +335,14 @@ const approvalGate = () => {
         : refused.has(toolCallId)
           ? "refused"
           : null,
+    refusedByPerson: (toolCallId) => deniedByPerson.has(toolCallId),
     optionsFor: () => ["allow-once", "allow-always", "reject-once"],
-    resolve: vi.fn((toolCallId: string, kind: ApprovalOptionKind) =>
-      settleCall(toolCallId, kind !== "reject-once"),
-    ),
+    resolve: vi.fn((toolCallId: string, kind: ApprovalOptionKind) => {
+      if (kind === "reject-once" && pending.has(toolCallId)) {
+        deniedByPerson.add(toolCallId);
+      }
+      return settleCall(toolCallId, kind !== "reject-once");
+    }),
   };
   const request = ({ toolCallId, signal }: RunnableBrowserCall) =>
     new Promise<boolean>((resolveCall) => {
@@ -468,7 +473,9 @@ test("a refused call ends, and its action never runs", async () => {
   await settle();
   store.respondToApproval({ toolCallId: "call-1", kind: "reject-once" });
   await settle();
-  expect(view().calls).toEqual({ "call-1": { status: "ended" } });
+  expect(view().calls).toStrictEqual({
+    "call-1": { status: "ended", approved: false },
+  });
   expect(execute).not.toHaveBeenCalled();
   store.close();
 });
@@ -483,14 +490,14 @@ test("a Stop while a call awaits consent ends it, and a later answer changes not
 
   store.dispatch({ type: "stopRequested" });
   await settle();
-  expect(view().calls).toEqual({ "call-1": { status: "ended" } });
+  expect(view().calls).toStrictEqual({ "call-1": { status: "ended" } });
   expect(approvals.getPendingSnapshot().size).toBe(0);
 
   store.respondToApproval({ toolCallId: "call-1", kind: "allow-once" });
   expect(vi.mocked(approvals.resolve).mock.results.at(-1)?.value).toBe(false);
   await settle();
   expect(execute).not.toHaveBeenCalled();
-  expect(view().calls).toEqual({ "call-1": { status: "ended" } });
+  expect(view().calls).toStrictEqual({ "call-1": { status: "ended" } });
   store.close();
 });
 

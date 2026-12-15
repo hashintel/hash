@@ -19,7 +19,9 @@ import type {
  * A started call's entry: awaiting consent while the approval gate holds it,
  * with the answers its policy offers; ended once its approval was refused or
  * stopped, though the refusal is posted as its output and its runner reports
- * it done; otherwise its runner's status.
+ * it done, and refused (`approved: false`) only when the person denied it: a
+ * call stopped or closed before anyone answered ends with no answer;
+ * otherwise its runner's status.
  */
 const callOf = (
   call: StartedCall,
@@ -32,9 +34,12 @@ const callOf = (
       approval: { options: [...(approvals?.optionsFor(call.toolName) ?? [])] },
     };
   }
-  return approvals?.approvalState(call.toolCallId) === "refused"
-    ? { status: "ended" }
-    : { status: call.status };
+  if (approvals?.approvalState(call.toolCallId) === "refused") {
+    return approvals.refusedByPerson(call.toolCallId)
+      ? { status: "ended", approved: false }
+      : { status: "ended" };
+  }
+  return { status: call.status };
 };
 
 const heldElsewhere: ConversationCall = { status: "held-elsewhere" };

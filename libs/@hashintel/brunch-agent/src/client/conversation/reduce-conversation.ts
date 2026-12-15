@@ -202,13 +202,17 @@ const finished: ReadonlySet<StartedCallStatus> = new Set([
 
 /**
  * Starts each call the record shows waiting on a browser, of a submission
- * this page started, once, in the record's order; ends each started call not
- * yet finished whose part has left the record or whose submission has
- * settled, and each whose part has an output, whether it waits or runs: the
- * output gives its ending (`done` or `failed`), and the call is aborted, so a
- * call the server gave up on stops. When the output is this page's own
- * answer, the abort comes after the result was posted and changes nothing.
- * A submission a pending Stop is ending starts no calls.
+ * this page started, once, in the record's order. The record's output for a
+ * call says how it ended (`done` or `failed`), even when it arrives with its
+ * submission's settlement or contradicts what the runner reported, as when
+ * the answer to a posted result was lost. A call not yet finished whose part
+ * has an output is aborted, so a call the server gave up on stops; when the
+ * output is this page's own answer, the abort comes after the result was
+ * posted and changes nothing. A call the runner already finished is only
+ * corrected, as there is nothing left to abort. A call not yet finished whose
+ * part has left the record, or whose submission settled with no output for
+ * it, ends. A call that ended (stopped, left, or gone from the record) stays
+ * ended. A submission a pending Stop is ending starts no calls.
  */
 const reconcileCalls = <Context>(
   state: ConversationState<Context>,
@@ -225,21 +229,33 @@ const reconcileCalls = <Context>(
     state.stop?.state === "requested" ? state.stop.submissionId : undefined;
   const commands: ConversationCommand<Context>[] = [];
   const calls = new Map(state.calls);
+  let changed = false;
 
   const byId = new Map(recorded.map((call) => [call.toolCallId, call]));
   for (const call of state.calls.values()) {
-    if (finished.has(call.status)) continue;
+    if (call.status === "ended") continue;
     const part = byId.get(call.toolCallId);
+    const output: StartedCallStatus | undefined =
+      part?.state === "output-available"
+        ? "done"
+        : part?.state === "output-error"
+          ? "failed"
+          : undefined;
+    if (finished.has(call.status)) {
+      if (output !== undefined && output !== call.status) {
+        calls.set(call.toolCallId, { ...call, status: output });
+        changed = true;
+      }
+      continue;
+    }
     const ending: StartedCallStatus | undefined =
-      part === undefined || settled.has(call.submissionId)
+      output ??
+      (part === undefined || settled.has(call.submissionId)
         ? "ended"
-        : part.state === "output-available"
-          ? "done"
-          : part.state === "output-error"
-            ? "failed"
-            : undefined;
+        : undefined);
     if (ending !== undefined) {
       calls.set(call.toolCallId, { ...call, status: ending });
+      changed = true;
       commands.push(
         ending === "failed"
           ? {
@@ -271,6 +287,7 @@ const reconcileCalls = <Context>(
       submissionId,
       status: "waiting",
     });
+    changed = true;
     commands.push({
       type: "startCall",
       call: {
@@ -282,9 +299,9 @@ const reconcileCalls = <Context>(
     });
   }
 
-  return commands.length === 0
-    ? { state, commands }
-    : { state: { ...state, calls }, commands };
+  return changed
+    ? { state: { ...state, calls }, commands }
+    : { state, commands };
 };
 
 /** Drops each send the record shows, matched by the page's id or by its submission, never by text. */

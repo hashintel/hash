@@ -35,6 +35,7 @@ import {
   approvalOptionsFor,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
+  toThreadMessages,
 } from "@hashintel/brunch-agent/ui";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
@@ -1673,6 +1674,126 @@ test("a Stop while a removal awaits consent ends it, and an answer after that ch
     expect(finalView.messages.at(-1)).toMatchObject({
       role: "assistant",
       status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(restored).toEqual([]);
+    expect(reported).toEqual([]);
+  } finally {
+    close();
+  }
+}, 30_000);
+
+test("a removal the person denies shows their refusal to the thread, and a Stop's ending shows none", async () => {
+  const conversation = await conversationFor("store-approval-denied");
+  faux.setResponses(removalScript("o12-denied"));
+  const gate = approvalGateFor();
+  const executed: string[] = [];
+  const { store, restored, reported, settledHere, close } = storeFor(
+    conversation,
+    conversation.client,
+    async ({ toolName }) => {
+      executed.push(toolName);
+      return toolName === "removePlace" ? { applied: true } : outline;
+    },
+    gate,
+  );
+  const source = createConversationSource(store, {
+    tools: browserTools,
+    approvals: gate.approvals,
+  });
+  try {
+    store.dispatch({
+      type: "sendRequested",
+      messageId: `page-message-${crypto.randomUUID()}`,
+      text: "Remove the place.",
+    });
+    await vi.waitFor(
+      () =>
+        expect(source.getView().calls["o12-denied-remove"]).toEqual(
+          awaitingRemoval,
+        ),
+      { timeout: 10_000, interval: 10 },
+    );
+
+    source.actions.respondToApproval({
+      toolCallId: "o12-denied-remove",
+      kind: "reject-once",
+    });
+    expect(gate.answers).toEqual([{ kind: "reject-once", took: true }]);
+    const settlement = await settledHere();
+
+    expect(settlement.outcome).toBe("completed");
+    expect(executed).toEqual(["readNetOutline"]);
+    const view = source.getView();
+    expect(view.calls["o12-denied-remove"]).toStrictEqual({
+      status: "ended",
+      approved: false,
+    });
+    // The thread keeps the person's refusal on the call.
+    const removal = toThreadMessages(view)
+      .flatMap(({ content }) => (typeof content === "string" ? [] : content))
+      .find(
+        (part) =>
+          part.type === "tool-call" && part.toolCallId === "o12-denied-remove",
+      );
+    expect(removal).toMatchObject({
+      approval: { id: "o12-denied-remove", approved: false },
+    });
+    expect(restored).toEqual([]);
+    expect(reported).toEqual([]);
+  } finally {
+    close();
+  }
+}, 30_000);
+
+test("a Stop right after the person allows a removal, before its admission resumes, runs nothing and posts nothing", async () => {
+  const conversation = await conversationFor("store-approval-allowed-stopped");
+  faux.setResponses(removalScript("o12-allowed"));
+  const gate = approvalGateFor();
+  const executed: string[] = [];
+  const { store, restored, reported, settledHere, close } = storeFor(
+    conversation,
+    conversation.client,
+    async ({ toolName }) => {
+      executed.push(toolName);
+      return toolName === "removePlace" ? { applied: true } : outline;
+    },
+    gate,
+  );
+  const view = () =>
+    selectConversationStateView(store.getState(), gate.approvals);
+  try {
+    store.dispatch({
+      type: "sendRequested",
+      messageId: `page-message-${crypto.randomUUID()}`,
+      text: "Remove the place.",
+    });
+    await vi.waitFor(
+      () => expect(view().calls["o12-allowed-remove"]).toEqual(awaitingRemoval),
+      { timeout: 10_000, interval: 10 },
+    );
+
+    // Both land in one task: the admission's answer reaches the call after the Stop.
+    const stoppedAt = now();
+    store.respondToApproval({
+      toolCallId: "o12-allowed-remove",
+      kind: "allow-once",
+    });
+    store.dispatch({ type: "stopRequested" });
+    expect(gate.answers).toEqual([{ kind: "allow-once", took: true }]);
+
+    const settlement = await settledHere();
+    faux.setResponses([]);
+    expect(settlement.outcome).toBe("aborted");
+    await sleep(300);
+
+    expect(executed).toEqual(["readNetOutline"]);
+    expect(
+      wireUnder(conversation, "o12-allowed-remove").filter(
+        (event) => event.startedAt >= stoppedAt && event.method === "POST",
+      ),
+    ).toEqual([]);
+    expect(view().calls["o12-allowed-remove"]).toStrictEqual({
+      status: "ended",
     });
     expect(restored).toEqual([]);
     expect(reported).toEqual([]);

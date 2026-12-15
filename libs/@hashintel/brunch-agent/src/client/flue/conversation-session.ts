@@ -116,6 +116,7 @@ export const createConversationSession = async <
     subscribe: coordinator.subscribe,
     getPendingSnapshot: coordinator.getPendingSnapshot,
     approvalState: coordinator.approvalState,
+    refusedByPerson: coordinator.refusedByPerson,
     resolve: coordinator.resolve,
     optionsFor: approvals.optionsFor,
   };

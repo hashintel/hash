@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 
+import { toThreadMessages } from "../../ui/conversation-runtime/to-thread-messages";
 import { createConversationSource } from "./conversation-source";
 import { createConversationStore } from "./conversation-store";
 import { ConversationSendRefusal } from "./send-refusal";
@@ -57,10 +58,15 @@ const observed = (
   error: undefined,
 });
 
-/** An approval gate the test holds calls in, recording the answers it is given. */
+/**
+ * An approval gate the test holds calls in and refuses them at, recording the
+ * answers it is given.
+ */
 const fakeGate = () => {
   const listeners = new Set<() => void>();
   let pending: ReadonlySet<string> = new Set();
+  /** Each refused call, and whether the person denied it. */
+  const refused = new Map<string, boolean>();
   const answers: (readonly [string, ApprovalOptionKind])[] = [];
   const gate: ConversationApprovals = {
     subscribe: (listener) => {
@@ -69,18 +75,32 @@ const fakeGate = () => {
     },
     getPendingSnapshot: () => pending,
     approvalState: (toolCallId) =>
-      pending.has(toolCallId) ? "awaiting" : null,
+      pending.has(toolCallId)
+        ? "awaiting"
+        : refused.has(toolCallId)
+          ? "refused"
+          : null,
+    refusedByPerson: (toolCallId) => refused.get(toolCallId) === true,
     optionsFor: () => ["allow-once", "allow-always", "reject-once"],
     resolve: (toolCallId, kind) => {
       answers.push([toolCallId, kind]);
       return true;
     },
   };
-  const hold = (toolCallIds: readonly string[]) => {
-    pending = new Set(toolCallIds);
+  const notify = () => {
     for (const listener of listeners) listener();
   };
-  return { gate, hold, answers };
+  const hold = (toolCallIds: readonly string[]) => {
+    pending = new Set(toolCallIds);
+    notify();
+  };
+  /** Settles a held call as refused: by the person's Deny, or stopped. */
+  const refuse = (toolCallId: string, by: "person" | "stop") => {
+    pending = new Set([...pending].filter((id) => id !== toolCallId));
+    refused.set(toolCallId, by === "person");
+    notify();
+  };
+  return { gate, hold, refuse, answers };
 };
 
 /** A store over a backend whose observation the test sets, with a source over it. */
@@ -98,7 +118,7 @@ const sourceWith = ({
     // A started call stays running.
     browserCalls: { run: () => new Promise(() => {}) },
   };
-  const { gate, hold, answers } = fakeGate();
+  const { gate, hold, refuse, answers } = fakeGate();
   const store = createConversationStore({
     backend,
     tools: { runsInBrowser: (toolName) => toolName === "removePlace" },
@@ -122,6 +142,7 @@ const sourceWith = ({
     source,
     backend,
     hold,
+    refuse,
     answers,
     observe: (observation: ObservedConversation) => observe(observation),
   };
@@ -234,6 +255,68 @@ test("a change at the approval gate alone gives a new view and tells subscribers
   expect(stopping.calls["call-remove"]).toBe(awaiting.calls["call-remove"]);
   unsubscribe();
 });
+
+/** The record once this page's send is admitted, its reply waiting on two removals. */
+const waitingOnTwoRemovals = observed([
+  userMessage("user-1", "submission-1", "Remove both places."),
+  replyMessage(
+    "reply-1",
+    "submission-1",
+    ["call-denied", "call-stopped"].map((toolCallId) => ({
+      type: "dynamic-tool" as const,
+      toolCallId,
+      toolName: "removePlace",
+      state: "input-available" as const,
+      input: { placeId: toolCallId },
+    })),
+  ),
+]);
+
+test.each([
+  ["the denial first", ["call-denied", "call-stopped"]],
+  ["the stopped call first", ["call-stopped", "call-denied"]],
+] as const)(
+  "a call the person denied and one stopped before an answer keep their own entries, refused with %s, and the thread shows only the denial",
+  async (_order, refusals) => {
+    const { source, observe, hold, refuse } = sourceWith();
+    source.actions.send({ text: "Remove both places." });
+    await settle();
+    observe(waitingOnTwoRemovals);
+    await settle();
+    hold(["call-denied", "call-stopped"]);
+    for (const toolCallId of refusals) {
+      refuse(toolCallId, toolCallId === "call-denied" ? "person" : "stop");
+    }
+
+    const view = source.getView();
+    expect(view.calls).toStrictEqual({
+      "call-denied": { status: "ended", approved: false },
+      "call-stopped": { status: "ended" },
+    });
+
+    // Something else changes: each call keeps its entry.
+    source.actions.stop();
+    const stopping = source.getView();
+    expect(stopping).not.toBe(view);
+    expect(stopping.calls["call-denied"]).toBe(view.calls["call-denied"]);
+    expect(stopping.calls["call-stopped"]).toBe(view.calls["call-stopped"]);
+
+    // What the thread shows of each: the person's refusal, and no answer.
+    const content = toThreadMessages(stopping).at(-1)?.content ?? [];
+    const approvalOf = (toolCallId: string) => {
+      const part = (typeof content === "string" ? [] : content).find(
+        (entry) =>
+          entry.type === "tool-call" && entry.toolCallId === toolCallId,
+      );
+      return part?.type === "tool-call" ? part.approval : "no part";
+    };
+    expect(approvalOf("call-denied")).toStrictEqual({
+      id: "call-denied",
+      approved: false,
+    });
+    expect(approvalOf("call-stopped")).toBeUndefined();
+  },
+);
 
 test("an issued call of a submission another page started shows held elsewhere, and never starts here", async () => {
   const { source, observe, backend } = sourceWith();

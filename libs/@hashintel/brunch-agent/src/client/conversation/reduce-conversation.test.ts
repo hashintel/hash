@@ -353,6 +353,98 @@ test("a call its runner already reported done is not aborted by its output", () 
   expect(step.state.calls.get("call-1")?.status).toBe("done");
 });
 
+const failedRecord = observed([
+  userMessage("recorded-1", "submission-1"),
+  assistantMessage("submission-1", [toolPart("call-1", "output-error")]),
+]);
+
+test("a call its runner reported failed ends done once the record shows its output, as when the result's answer was lost", () => {
+  const failed = reduceConversation(
+    runningCall,
+    { type: "callStatusChanged", toolCallId: "call-1", status: "failed" },
+    tools,
+  ).state;
+  const step = reduceConversation(failed, answeredRecord, tools);
+  // The runner has finished: there is nothing to abort.
+  expect(step.commands).toEqual([]);
+  expect(step.state.calls.get("call-1")?.status).toBe("done");
+});
+
+test("a call its runner reported done ends failed once the record shows the server failed it", () => {
+  const done = reduceConversation(
+    runningCall,
+    { type: "callStatusChanged", toolCallId: "call-1", status: "done" },
+    tools,
+  ).state;
+  const step = reduceConversation(done, failedRecord, tools);
+  expect(step.commands).toEqual([]);
+  expect(step.state.calls.get("call-1")?.status).toBe("failed");
+});
+
+test("a runner status that contradicts the record's output after it is ignored", () => {
+  const answered = reduceConversation(runningCall, answeredRecord, tools).state;
+  const reported = reduceConversation(
+    answered,
+    { type: "callStatusChanged", toolCallId: "call-1", status: "failed" },
+    tools,
+  );
+  expect(reported.state).toBe(answered);
+  expect(reported.state.calls.get("call-1")?.status).toBe("done");
+});
+
+test.each([
+  ["output-available", "done", { type: "abortCall", toolCallId: "call-1" }],
+  [
+    "output-error",
+    "failed",
+    { type: "abortCall", toolCallId: "call-1", reportsError: true },
+  ],
+] as const)(
+  "a running call whose %s arrives with its submission's settlement ends %s",
+  (state, status, abort) => {
+    const step = reduceConversation(
+      runningCall,
+      observed(
+        [
+          userMessage("recorded-1", "submission-1"),
+          assistantMessage("submission-1", [toolPart("call-1", state)]),
+        ],
+        [{ submissionId: "submission-1", outcome: "completed" }],
+      ),
+      tools,
+    );
+    expect(step.commands).toEqual([abort]);
+    expect(step.state.calls.get("call-1")?.status).toBe(status);
+  },
+);
+
+test.each([
+  ["a Stop", { type: "stopRequested" }],
+  ["leaving", { type: "pageLeft" }],
+] as const)(
+  "a call ended by %s stays ended when its output reaches the record later",
+  (_name, event) => {
+    const stopped = reduceConversation(runningCall, event, tools).state;
+    expect(stopped.calls.get("call-1")?.status).toBe("ended");
+    for (const record of [answeredRecord, failedRecord]) {
+      const step = reduceConversation(stopped, record, tools);
+      expect(step.commands).toEqual([]);
+      expect(step.state.calls.get("call-1")?.status).toBe("ended");
+    }
+  },
+);
+
+test("a call ended when its part left the record stays ended when the part returns with an output", () => {
+  const ended = reduceConversation(
+    startedCall,
+    observed([userMessage("recorded-1", "submission-1")]),
+    tools,
+  ).state;
+  const step = reduceConversation(ended, answeredRecord, tools);
+  expect(step.commands).toEqual([]);
+  expect(step.state.calls.get("call-1")?.status).toBe("ended");
+});
+
 test("a status reported after a call ended is ignored", () => {
   const ended = reduceConversation(
     startedCall,
