@@ -631,6 +631,129 @@ describe("createHandEditReporter", () => {
     expect(resent).toEqual(lost);
     stop();
   });
+
+  test("a report the server is unavailable for after a 429 is sent again by the timer alone, after the 503's `Retry-After`", async () => {
+    const net = openDocument();
+    const answers = [
+      () => Response.json({ error: "too-many-unread" }, { status: 429 }),
+      () =>
+        Response.json(
+          { error: "unavailable" },
+          { status: 503, headers: { "retry-after": "30" } },
+        ),
+    ];
+    const server = serverAnswering(
+      (body) => answers.shift()?.() ?? admitted(body),
+    );
+    const refusals: unknown[] = [];
+    const reporter = createHandEditReporter({
+      conversation: { ...conversation, fetch: server.fetch },
+      binding: panelBinding,
+      document: net.document,
+      idleMs,
+      onRefused: (refusal) => refusals.push(refusal),
+    });
+    const stop = reporter.start();
+
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2));
+    // The 503's `Retry-After` is longer than the doubled pause, so it sets the wait.
+    await vi.advanceTimersByTimeAsync(30_000 - 500);
+    expect(server.sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(500);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(3));
+
+    const bodies = server.sent.map(({ body }) => JSON.stringify(body));
+    expect(new Set(bodies).size).toBe(1);
+    expect(refusals).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.sent).toHaveLength(3);
+    stop();
+  });
+
+  test("a report whose request fails is sent again by the timer alone, under the same identity", async () => {
+    const net = openDocument();
+    let failing = true;
+    const server = serverAnswering((body) => {
+      if (failing) throw new TypeError("Failed to fetch");
+      return admitted(body);
+    });
+    const reporter = createHandEditReporter({
+      conversation: { ...conversation, fetch: server.fetch },
+      binding: panelBinding,
+      document: net.document,
+      idleMs,
+    });
+    const stop = reporter.start();
+
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(1));
+    failing = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2));
+
+    const [lost, resent] = server.sent.map(({ body }) => body);
+    expect(resent).toEqual(lost);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.sent).toHaveLength(2);
+    stop();
+  });
+
+  test("a report the server keeps failing is retried less and less often until it is admitted, which ends the backoff", async () => {
+    const net = openDocument();
+    let failing = true;
+    const server = serverAnswering((body) =>
+      failing
+        ? Response.json({ error: "internal" }, { status: 500 })
+        : admitted(body),
+    );
+    const reporter = createHandEditReporter({
+      conversation: { ...conversation, fetch: server.fetch },
+      binding: panelBinding,
+      document: net.document,
+      idleMs,
+    });
+    const stop = reporter.start();
+
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(1));
+    const pausesMs = [5000, 10_000, 20_000, 40_000, 60_000, 60_000];
+    for (const [index, pauseMs] of pausesMs.entries()) {
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(pauseMs - 500);
+      expect(server.sent).toHaveLength(index + 1);
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(500);
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(server.sent).toHaveLength(index + 2));
+    }
+
+    failing = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() =>
+      expect(server.sent).toHaveLength(pausesMs.length + 2),
+    );
+    const bodies = server.sent.map(({ body }) => JSON.stringify(body));
+    expect(new Set(bodies).size).toBe(1);
+
+    // An admitted report ends the backoff: the next failure waits five seconds again.
+    failing = true;
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await vi.waitFor(() =>
+      expect(server.sent).toHaveLength(pausesMs.length + 3),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() =>
+      expect(server.sent).toHaveLength(pausesMs.length + 4),
+    );
+    stop();
+  });
 });
 
 /** A call the server issued to this tab. */
