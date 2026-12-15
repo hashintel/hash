@@ -46,6 +46,34 @@ A weight-2 pairwise condition is scanned over every pair by combinatorial
 unranking, which preserves the CPU's lexicographic firing order. The pair that
 fires is the lowest-indexed passing one, not the one with the largest rate.
 
+## Two ways to step
+
+The backend is built with a stepping, and each is a simulator in the picker.
+**WebGPU fixed step** advances every run by `dt` per frame and tests each
+transition once per step. **WebGPU adaptive** moves each run from firing to
+firing and takes `dt` as the sample period only. Its stepping, its generator
+and its registration are a folder of their own,
+[core.webgpu-adaptive](layer:core.webgpu-adaptive), which plugs into the
+shader generator through one seam. It takes timed nets without typed tokens.
+
+Measured on an Apple M-series GPU, 4000 runs, sampled every 0.1 s:
+
+| Net                                                         | Exact       | Event stepping | Fixed step, `dt` 0.1 |
+| ----------------------------------------------------------- | ----------- | -------------- | -------------------- |
+| Queue, 20 arrivals and 25 services per second, mean at 60 s | 4.00        | 4.07           | 2.22                 |
+| Same queue, variance                                        | 20.0        | 21.2           | 3.1                  |
+| Immigration at 50/s, death at 0.5/s per token, mean at 2 s  | 63.2        | 63.2           | 13.9                 |
+| Same net, mean and variance at 30 s                         | 100 and 100 | 100.1 and 103  | 54.7 and 9.6         |
+
+With 100 000 runs a mass-action SIR net agrees with an f64 direct-method
+reference to within the sampling error at every time compared. The queue
+with one million runs gives a mean of 3.999 and a variance of 20.05 in under
+a second, for 2.4 billion firings.
+
+Event stepping costs a run its firings rather than its frames. The queue
+above takes 38 ms where the fixed step takes 6 ms, because each run executes
+about 2400 firings against 600 steps.
+
 ## Results are not seed-identical
 
 WebGPU cannot reproduce the CPU generator, so trajectories differ while

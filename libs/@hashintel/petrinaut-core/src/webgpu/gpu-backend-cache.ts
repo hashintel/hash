@@ -197,6 +197,8 @@ export function gpuBackendSetupKey(options: {
   metricIds: readonly string[];
   dt: number;
   odeMethod: string;
+  /** The id of the stepping, or `fixed`: each compiles a shader of its own. */
+  stepping: string;
   initialMarking: unknown;
 }): string {
   const buffered = new Set(options.runParameterIds);
@@ -214,6 +216,7 @@ export function gpuBackendSetupKey(options: {
     options.metricIds.join(","),
     options.dt,
     options.odeMethod,
+    options.stepping,
     JSON.stringify(options.initialMarking),
   ].join("|");
 }

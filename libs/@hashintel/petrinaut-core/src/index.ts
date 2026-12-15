@@ -719,6 +719,16 @@ export {
 // `./webgpu` entry point, which bundles the HIR frontend and must not reach UI.
 export { isWebGpuAvailable } from "./webgpu/support";
 
+// --- WebGPU adaptive simulator: core.webgpu-adaptive ---
+// The registration and the check a picker makes from the net alone. The
+// backend that runs it is behind the `./webgpu` entry point.
+export {
+  createWebGpuAdaptiveSimulator,
+  WEBGPU_ADAPTIVE_SIMULATOR_ID,
+} from "./webgpu-adaptive/webgpu-adaptive-simulator";
+export type { WebGpuAdaptiveSimulatorOptions } from "./webgpu-adaptive/webgpu-adaptive-simulator";
+export { webGpuAdaptiveRefusal } from "./webgpu-adaptive/webgpu-adaptive-support";
+
 // --- Optimization: core.optimization ---
 export {
   PETRINAUT_OPTIMIZATION_CANCELLED_ERROR_CODE,
