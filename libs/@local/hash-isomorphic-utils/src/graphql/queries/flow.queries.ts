@@ -24,16 +24,19 @@ export const getMyOpenInputRequestsQuery = gql`
   query getMyOpenInputRequests(
     $cursor: String
     $limit: Int
-    $answered: [InputRequestOfFlowRunInput!]
+    $answered: [String!]
   ) {
     getMyOpenInputRequests(
       cursor: $cursor
       limit: $limit
       answered: $answered
     ) {
+      pendingAnswerKeys
       totalCount
       nextCursor
       requests {
+        executionId
+        requestKey
         request
         flowRunEntityId
         flowDefinitionEntityId
@@ -92,10 +95,12 @@ export const getFlowRunEventsQuery = gql`
 export const submitExternalInputResponseMutation = gql`
   mutation submitExternalInputResponse(
     $flowRunEntityId: EntityId!
+    $expectedExecutionId: String
     $response: ExternalInputResponseWithoutUser!
   ) {
     submitExternalInputResponse(
       flowRunEntityId: $flowRunEntityId
+      expectedExecutionId: $expectedExecutionId
       response: $response
     )
   }

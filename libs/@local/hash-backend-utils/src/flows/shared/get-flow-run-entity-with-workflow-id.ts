@@ -37,6 +37,8 @@ export const getFlowRunEntityWithWorkflowId = async ({
 }): Promise<{
   flowRunEntity: HashEntity<FlowRunEntity>;
   workflowId: string;
+  /** The execution Temporal verified, or null when only the stored record remains. */
+  executionId: string | null;
 } | null> => {
   const flowRunEntity = await getFlowRunEntityById(params);
 
@@ -50,12 +52,14 @@ export const getFlowRunEntityWithWorkflowId = async ({
     ];
 
   let origin: FlowRunOrigin | null;
+  let executionId: string | null = null;
 
   try {
-    const { memo } = await temporalClient.workflow
+    const { memo, runId } = await temporalClient.workflow
       .getHandle(workflowId)
       .describe();
 
+    executionId = runId;
     origin = getFlowRunOrigin(memo ?? {});
   } catch (error) {
     if (!(error instanceof WorkflowNotFoundError)) {
@@ -74,5 +78,5 @@ export const getFlowRunEntityWithWorkflowId = async ({
     return null;
   }
 
-  return { flowRunEntity, workflowId };
+  return { flowRunEntity, workflowId, executionId };
 };

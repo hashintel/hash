@@ -59,7 +59,7 @@ export const DraftEntities: FunctionComponent<{
   >([]);
 
   const { draftEntities } = useDraftEntities();
-  const { count: openInputRequestsCount = 0 } = useOpenInputRequestsCount();
+  const { count: openInputRequestsCount } = useOpenInputRequestsCount();
 
   const creatorAccountIds = useMemo(
     () =>

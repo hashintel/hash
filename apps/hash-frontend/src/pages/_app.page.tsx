@@ -202,13 +202,13 @@ const App: FunctionComponent<AppProps> = ({
                 <SnackbarProvider maxSnack={3}>
                   <NotificationCountContextProvider>
                     <DraftEntitiesCountContextProvider>
-                      <OpenInputRequestsCountContextProvider>
-                        <InvitesContextProvider>
-                          <EntityTypesContextProvider>
-                            <PropertyTypesContextProvider includeArchived>
-                              <DataTypesContextProvider
-                                key={authenticatedUser?.accountId ?? "public"}
-                              >
+                      <InvitesContextProvider>
+                        <EntityTypesContextProvider>
+                          <PropertyTypesContextProvider includeArchived>
+                            <DataTypesContextProvider
+                              key={authenticatedUser?.accountId ?? "public"}
+                            >
+                              <OpenInputRequestsCountContextProvider>
                                 <FileUploadsProvider>
                                   <SidebarContextProvider>
                                     <SlideStackProvider>
@@ -232,11 +232,11 @@ const App: FunctionComponent<AppProps> = ({
                                     </SlideStackProvider>
                                   </SidebarContextProvider>
                                 </FileUploadsProvider>
-                              </DataTypesContextProvider>
-                            </PropertyTypesContextProvider>
-                          </EntityTypesContextProvider>
-                        </InvitesContextProvider>
-                      </OpenInputRequestsCountContextProvider>
+                              </OpenInputRequestsCountContextProvider>
+                            </DataTypesContextProvider>
+                          </PropertyTypesContextProvider>
+                        </EntityTypesContextProvider>
+                      </InvitesContextProvider>
                     </DraftEntitiesCountContextProvider>
                   </NotificationCountContextProvider>
                 </SnackbarProvider>

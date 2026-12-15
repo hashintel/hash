@@ -58,7 +58,7 @@ const createTemporalClient = (
             ? Promise.reject(
                 new WorkflowNotFoundError("Not found", workflowId, undefined),
               )
-            : Promise.resolve({ memo }),
+            : Promise.resolve({ memo, runId: "run-2" }),
       }),
     },
   }) as unknown as TemporalClient;
@@ -121,7 +121,7 @@ describe("getFlowRunEntityWithWorkflowId", () => {
   it("gives a run's entity and workflow when the workflow's memo names its web and creator", async () => {
     await expect(
       get({ temporalClient: createTemporalClient(runOrigin) }),
-    ).resolves.toMatchObject({ workflowId });
+    ).resolves.toMatchObject({ workflowId, executionId: "run-2" });
   });
 
   it("doesn't give another user's workflow named by an entity they didn't create", async () => {
@@ -149,7 +149,7 @@ describe("getFlowRunEntityWithWorkflowId", () => {
           temporalClient,
           storageProvider: createStorageProvider(runOrigin),
         }),
-      ).resolves.toMatchObject({ workflowId });
+      ).resolves.toMatchObject({ workflowId, executionId: null });
     });
 
     it("doesn't give another user's workflow named by an entity they didn't create", async () => {
