@@ -20,7 +20,11 @@ import {
 } from "@hashintel/brunch-agent/server";
 
 import { scriptedModel } from "../../../test/scripted-model";
-import { createHashEntry, hashEntryFromEnvironment } from "./hash-entry";
+import {
+  createHashEntry,
+  handEditReportsPerMinute,
+  hashEntryFromEnvironment,
+} from "./hash-entry";
 import { serveNode } from "./serve-node";
 
 const context = BACKGROUND_CONTEXT;
@@ -361,6 +365,40 @@ describe("HASH entry", () => {
     expect((await send(app, bobs[0]!, { session: bob.cookie })).status).toBe(
       200,
     );
+  });
+
+  test("hand-edit reports count toward a limit of their own, per actor, apart from turns", async () => {
+    const { app, reached } = openEntry();
+    const own = routesFor(await instanceOf(alice.actorKey));
+    const chat = own.find(({ name }) => name === "chat")!;
+    const handEdits = own.find(({ name }) => name === "hand-edits")!;
+    const claim = own.find(({ name }) => name === "claim")!;
+    const statuses = [];
+    for (let i = 0; i < handEditReportsPerMinute; i++)
+      // Each report waits for the one before, as the limit counts in order.
+      // eslint-disable-next-line no-await-in-loop
+      statuses.push((await send(app, handEdits)).status);
+    expect(statuses.every((status) => status === 200)).toBe(true);
+    const limited = await send(app, handEdits);
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: "too many hand-edits" });
+    expect(limited.headers.get("retry-after")).not.toBeNull();
+    expect(reached.filter((route) => route === "hand-edits")).toHaveLength(
+      handEditReportsPerMinute,
+    );
+    // Turns and browser calls keep their own budgets, and other actors theirs.
+    expect((await send(app, chat)).status).toBe(200);
+    expect((await send(app, claim)).status).toBe(200);
+    const bobs = routesFor(await instanceOf(bob.actorKey));
+    expect(
+      (
+        await send(
+          app,
+          bobs.find(({ name }) => name === "hand-edits")!,
+          { session: bob.cookie },
+        )
+      ).status,
+    ).toBe(200);
   });
 
   test("a conversation admits only the actor and web its creating request recorded", async () => {

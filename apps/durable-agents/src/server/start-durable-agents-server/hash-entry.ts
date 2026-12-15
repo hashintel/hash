@@ -20,7 +20,9 @@
  *    and `brunchHeaders.web` must name a web. 401 without either header, 400
  *    for one longer than 256 characters, 403 for another instance; a chat
  *    body's binding naming another conversation than the header is also 403.
- * 5. The turn limit (`hashTurnLimit`), on `POST /chat` alone.
+ * 5. The turn limit (`hashTurnLimit`), on `POST /chat` alone, and a limit
+ *    of its own on hand-edit reports, `handEditReportsPerMinute` per actor,
+ *    refused with 429 `too many hand-edits` and `Retry-After` beyond it.
  *
  * All of these refuse a request before the server's routes, so before it
  * counts as watching a turn. Behind them, the server asks the entry twice:
@@ -67,12 +69,19 @@ export type HashEntryOptions = HashEntryConfig & {
   readonly logWarning: SessionCheckWarning;
   readonly sessionCache?: SessionActorCache;
   readonly turnWindows?: TurnWindows;
+  readonly handEditWindows?: TurnWindows;
 };
 
 const variables = {
   apiOrigin: "API_ORIGIN",
   allowedOrigins: "BRUNCH_HASH_CORS_ALLOWED_ORIGINS",
 } as const satisfies Record<keyof HashEntryConfig, string>;
+
+/**
+ * Hand-edit reports each actor may make per minute. A person's edits, each
+ * reported once the net has been idle for a second, stay far below it.
+ */
+export const handEditReportsPerMinute = 60;
 
 /** The longest conversation or web header the entry reads. */
 const maxHeaderLength = 256;
@@ -134,6 +143,7 @@ export const createHashEntry = ({
   logWarning,
   sessionCache,
   turnWindows,
+  handEditWindows,
 }: HashEntryOptions & {
   /** Where the browser-call routes are mounted: `<prefix>/:id/browser-calls/…`. */
   readonly browserCallsPrefix: string;
@@ -236,6 +246,15 @@ export const createHashEntry = ({
           isTurnSubmission: (request) =>
             request.req.method === "POST" && request.req.path === "/chat",
           windows: turnWindows,
+        }),
+      );
+      app.use(
+        `${browserCallsPrefix}/:id/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
+        hashTurnLimit({
+          isTurnSubmission: (request) => request.req.method === "POST",
+          windows: handEditWindows,
+          perMinute: handEditReportsPerMinute,
+          error: "too many hand-edits",
         }),
       );
     },
