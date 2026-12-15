@@ -5,6 +5,7 @@ import {
   canonicalizePetrinautIds,
   createJsonDocHandle,
   createPetrinaut,
+  entityLabel,
   isPetrinautId,
   type SDCPN,
   toPetrinautId,
@@ -54,7 +55,8 @@ const stationNet = (): SDCPN => {
         transitions: [
           {
             id: id("station-serve"),
-            name: "Serve [fast]",
+            name: "ServeFast",
+            title: "Serve [fast]",
             inputArcs: [
               {
                 endpoint: { kind: "place", placeId: id("station-intake") },
@@ -77,7 +79,7 @@ const stationNet = (): SDCPN => {
             iconSlug: "circle",
             displayColor: "#000000",
             elements: [
-              { elementId: id("station-job-cost"), name: "cost", type: "real" },
+              { id: id("station-job-cost"), name: "cost", type: "real" },
             ],
           },
         ],
@@ -93,8 +95,8 @@ const stationNet = (): SDCPN => {
         parameters: [
           {
             id: id("station-rate"),
-            name: "Service rate",
-            variableName: "service_rate",
+            name: "service_rate",
+            title: "Service rate",
             type: "real",
             defaultValue: "1",
           },
@@ -111,10 +113,10 @@ const stationNet = (): SDCPN => {
         y: 0,
       },
     ],
+    // A fusion has no name, so it is not offered.
     fusions: [
       {
         id: id("intake-fusion"),
-        name: "Shared intake",
         members: [
           { kind: "place", placeId: rawMaterials.id },
           {
@@ -132,43 +134,46 @@ const allItems = (adapter: TriggerAdapter): readonly TriggerItem[] =>
   adapter.search?.("") ?? [];
 
 describe("netElementReferences", () => {
-  test("offers every named element of the stored net by its kind, stored ID and name", () => {
+  test("offers every named element of the stored net by its kind, stored ID and label, its title or else its name", () => {
     const net = stationNet();
     const items = allItems(netElementReferences(net));
 
     const expected = [
-      ...net.places.map(({ id: placeId, name }) => ["place", placeId, name]),
-      ...net.transitions.map(({ id: transitionId, name }) => [
+      ...net.places.map((place) => ["place", place.id, entityLabel(place)]),
+      ...net.transitions.map((transition) => [
         "transition",
-        transitionId,
-        name,
+        transition.id,
+        entityLabel(transition),
       ]),
-      ...net.types.map(({ id: typeId, name }) => ["type", typeId, name]),
+      ...net.types.map((type) => ["type", type.id, entityLabel(type)]),
       ...net.types.flatMap(({ elements }) =>
-        elements.map(({ elementId, name }) => ["typeElement", elementId, name]),
+        elements.map((element) => [
+          "typeElement",
+          element.id,
+          entityLabel(element),
+        ]),
       ),
-      ...net.differentialEquations.map(({ id: equationId, name }) => [
+      ...net.differentialEquations.map((equation) => [
         "differentialEquation",
-        equationId,
-        name,
+        equation.id,
+        entityLabel(equation),
       ]),
-      ...net.parameters.map(({ id: parameterId, name }) => [
+      ...net.parameters.map((parameter) => [
         "parameter",
-        parameterId,
-        name,
+        parameter.id,
+        entityLabel(parameter),
       ]),
-      ...(net.scenarios ?? []).map(({ id: scenarioId, name }) => [
+      ...(net.scenarios ?? []).map((scenario) => [
         "scenario",
-        scenarioId,
-        name,
+        scenario.id,
+        entityLabel(scenario),
       ]),
-      ...(net.metrics ?? []).map(({ id: metricId, name }) => [
+      ...(net.metrics ?? []).map((metric) => [
         "metric",
-        metricId,
-        name,
+        metric.id,
+        entityLabel(metric),
       ]),
       ["componentInstance", id("station-one"), "StationOne"],
-      ["fusion", id("intake-fusion"), "Shared intake"],
       ["component", id("station"), "Station"],
       ["place", id("station-intake"), "RawMaterials"],
       ["transition", id("station-serve"), "Serve [fast]"],
@@ -177,17 +182,19 @@ describe("netElementReferences", () => {
       ["differentialEquation", id("station-wear"), "Wear"],
       ["parameter", id("station-rate"), "Service rate"],
     ];
+    // The example's transitions are titled, so the labels are not all names.
+    expect(net.transitions.some(({ title }) => title !== undefined)).toBe(true);
     expect(
       items.map(({ type, id: itemId, label }) => [type, itemId, label]),
     ).toEqual(expect.arrayContaining(expected));
     expect(items).toHaveLength(expected.length);
-    // The example has every kind but components; their IDs are what it stores.
+    // The example has every named kind but components; their IDs are what it
+    // stores.
     expect(new Set(items.map(({ type }) => type))).toEqual(
       new Set([
         "place",
         "transition",
         "componentInstance",
-        "fusion",
         "type",
         "typeElement",
         "differentialEquation",
@@ -200,10 +207,11 @@ describe("netElementReferences", () => {
     expect(items.every((item) => isPetrinautId(item.id))).toBe(true);
   });
 
-  test("offers no arc and no element without a name", () => {
+  test("offers no arc, no fusion and no element without a name", () => {
     const items = allItems(netElementReferences(stationNet()));
 
     expect(items.some(({ type }) => type === "arc")).toBe(false);
+    expect(items.some(({ type }) => type === "fusion")).toBe(false);
     expect(
       items.some(({ id: itemId }) => itemId === id("station-unnamed")),
     ).toBe(false);
@@ -237,7 +245,7 @@ describe("netElementReferences", () => {
     expect(new Set(costs?.map(({ id: itemId }) => itemId)).size).toBe(3);
   });
 
-  test("matches a query anywhere in a name, in any case, and every name without one", () => {
+  test("matches a query anywhere in a label or a name, in any case, and every element without one", () => {
     const adapter = netElementReferences(stationNet());
     const items = allItems(adapter);
 
@@ -247,6 +255,21 @@ describe("netElementReferences", () => {
         .map(({ label }) => label),
     );
     expect(adapter.search?.("supplier a").length).toBeGreaterThan(0);
+    // A titled element is found by its title and by its name alike.
+    expect(adapter.search?.("serve [FAST]")).toEqual([
+      {
+        id: id("station-serve"),
+        type: "transition",
+        label: "Serve [fast]",
+        description: "Station",
+      },
+    ]);
+    expect(adapter.search?.("servefast")).toEqual(
+      adapter.search?.("serve [FAST]"),
+    );
+    expect(
+      adapter.search?.("service_RATE").map(({ id: itemId }) => itemId),
+    ).toEqual([id("station-rate")]);
     expect(adapter.search?.("no such element")).toEqual([]);
     // More than any list cut short would show.
     expect(items.length).toBeGreaterThan(100);
@@ -280,6 +303,108 @@ describe("netElementReferences", () => {
     expect(
       after.search?.("RawMaterials").map(({ id: itemId }) => itemId),
     ).not.toContain(id("station-intake"));
+
+    // A title becomes the label; the name still finds it, under the same ID.
+    const titled = api.document.edit.updatePlace({
+      placeId: id("station-intake"),
+      update: { title: "Loading dock" },
+      targetComponentId: id("station"),
+    });
+    expect(titled.applied).toBe(true);
+    const afterTitle = netElementReferences(api.document.net.get());
+    const loadingDock = [
+      {
+        id: id("station-intake"),
+        type: "place",
+        label: "Loading dock",
+        description: "Station",
+      },
+    ];
+    expect(afterTitle.search?.("Loading dock")).toEqual(loadingDock);
+    expect(afterTitle.search?.("LoadingDock")).toEqual(loadingDock);
+  });
+
+  test("names each element's name where rows of one kind, label and holder would otherwise read alike", () => {
+    const place = (placeId: string, name: string, title?: string) => ({
+      id: id(placeId),
+      name,
+      ...(title === undefined ? {} : { title }),
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    const adapter = netElementReferences({
+      places: [
+        place("front-queue", "FrontQueue", "Queue"),
+        place("back-queue", "BackQueue", "Queue"),
+        place("queue", "Queue"),
+        place("waiting", "Waiting", "Queue time"),
+      ],
+      transitions: [
+        {
+          id: id("queue-transition"),
+          name: "QueueUp",
+          title: "Queue",
+          inputArcs: [],
+          outputArcs: [],
+          lambdaType: "predicate",
+          lambdaCode: "",
+          transitionKernelCode: "",
+          x: 0,
+          y: 0,
+        },
+      ],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+      components: [
+        {
+          id: id("station"),
+          name: "Station",
+          title: "Service station",
+          places: [
+            place("station-front", "FrontQueue", "Queue"),
+            place("station-back", "BackQueue", "Queue"),
+          ],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+      ],
+    });
+
+    expect(adapter.search?.("queue")).toEqual([
+      {
+        id: id("front-queue"),
+        type: "place",
+        label: "Queue",
+        description: "FrontQueue",
+      },
+      {
+        id: id("back-queue"),
+        type: "place",
+        label: "Queue",
+        description: "BackQueue",
+      },
+      { id: id("queue"), type: "place", label: "Queue", description: "Queue" },
+      { id: id("waiting"), type: "place", label: "Queue time" },
+      // Its kind already tells it apart.
+      { id: id("queue-transition"), type: "transition", label: "Queue" },
+      {
+        id: id("station-front"),
+        type: "place",
+        label: "Queue",
+        description: "Service station · FrontQueue",
+      },
+      {
+        id: id("station-back"),
+        type: "place",
+        label: "Queue",
+        description: "Service station · BackQueue",
+      },
+    ]);
   });
 
   test("each element's directive reads back as its kind, ID and name", () => {

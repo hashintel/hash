@@ -401,7 +401,7 @@ describe("ComposerRichTextField", () => {
       name,
       iconSlug: "circle",
       displayColor: "#000000",
-      elements: [{ elementId, name: "cost", type: "real" as const }],
+      elements: [{ id: elementId, name: "cost", type: "real" as const }],
     });
     const { handle } = mount({
       field: {

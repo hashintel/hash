@@ -18,7 +18,7 @@ import { useState, useSyncExternalStore } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { brunchTools } from "@hashintel/brunch-agent";
-import { createJsonDocHandle, toPetrinautId } from "@hashintel/petrinaut-core";
+import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 import {
   definePetrinautPlugin,
@@ -66,7 +66,8 @@ Range.prototype.getClientRects = () =>
 
 afterEach(cleanup);
 
-const queueId = toPetrinautId("queue");
+// The place's stored id: a Petrinaut id, not its name.
+const queueId = "4f0c7c9e-0000-4000-8000-00000000a001";
 const queueDirective = `:place[Queue]{name=${queueId}}`;
 const quickSync: TriggerItem = {
   id: "web-1~entity-1",
@@ -78,7 +79,7 @@ const quickSyncDirective = ":entity[Quick Sync]{name=web-1~entity-1}";
 const net = {
   places: [
     {
-      id: "queue",
+      id: queueId,
       name: "Queue",
       colorId: null,
       dynamicsEnabled: false,
