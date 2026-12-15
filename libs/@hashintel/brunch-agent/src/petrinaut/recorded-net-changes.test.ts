@@ -87,6 +87,7 @@ const change = (
   input: object,
   revisions: { before: string; after: string },
   readBack: object,
+  target?: object,
 ) => ({
   type: "dynamic-tool",
   toolName,
@@ -95,7 +96,11 @@ const change = (
   input,
   output: {
     brunchBrowserResult: true,
-    output: { applied: true, title: toolName },
+    output: {
+      applied: true,
+      title: toolName,
+      ...(target === undefined ? {} : { target }),
+    },
     metadata: { documentRevision: revisions, readBack },
   },
 });
@@ -443,6 +448,244 @@ test("a type element gives the type element with its type as parent, not the typ
       parent: { kind: "type", id: "order", name: "Order" },
       change: "added",
     }),
+  ]);
+});
+
+/**
+ * One change from `before` to `after`, its result showing `target`, each as
+ * kind, ID, parent ID and kind of change.
+ */
+const single = (
+  toolName: string,
+  input: object,
+  nets: { before: object; after: object },
+  target?: object,
+) =>
+  recordedNetChanges({
+    messages: [
+      user("user-1", "Change the net."),
+      assistant("assistant-1", [
+        read("read", "r1", nets.before),
+        change(
+          "change",
+          toolName,
+          input,
+          { before: "r1", after: "r2" },
+          nets.after,
+          target,
+        ),
+      ]),
+    ],
+  }).map(({ element, parent, change: kind }) => [
+    element?.kind,
+    element?.id,
+    parent?.id,
+    kind,
+  ]);
+
+/** The IDs the document stores for those the calls below write. */
+const stored = {
+  order: toPetrinautId("order"),
+  size: toPetrinautId("size"),
+  weight: toPetrinautId("weight"),
+  queue: toPetrinautId("queue"),
+  serve: toPetrinautId("serve"),
+  rush: toPetrinautId("rush"),
+};
+const storedOrder = (
+  elements: readonly string[],
+  elementType: string = "real",
+) => ({
+  id: stored.order,
+  name: "Order",
+  iconSlug: "circle",
+  displayColor: "#000",
+  elements: elements.map((name) => ({
+    id: toPetrinautId(name),
+    name,
+    type: elementType,
+  })),
+});
+const orderSelected = {
+  kind: "selection",
+  item: { type: "type", id: "order" },
+};
+const coloredQueue = place(stored.queue, "Queue", { colorId: stored.order });
+const rushScenario = (rows: readonly (readonly number[])[]) => ({
+  id: stored.rush,
+  name: "Rush",
+  scenarioParameters: [],
+  parameterOverrides: {},
+  initialState: { type: "per_place", content: { [stored.queue]: rows } },
+});
+
+/** Each move call, canonical and HASH's, moving `size` behind `weight`. */
+const moveCalls = [
+  ["moveTypeElement", { typeId: "order", elementId: "size", toIndex: 1 }],
+  [
+    "petrinaut_update_type_element",
+    {
+      editor_id: "process-editor",
+      typeId: "order",
+      elementId: "size",
+      toIndex: 1,
+    },
+  ],
+] as const;
+
+const moved = (
+  toolName: string,
+  input: object,
+  scenarios: { before: object[]; after: object[] },
+) =>
+  single(
+    toolName,
+    input,
+    {
+      before: net({
+        places: [coloredQueue],
+        types: [storedOrder(["size", "weight"])],
+        scenarios: scenarios.before,
+      }),
+      after: net({
+        places: [coloredQueue],
+        types: [storedOrder(["weight", "size"])],
+        scenarios: scenarios.after,
+      }),
+    },
+    orderSelected,
+  );
+
+test.for(moveCalls)(
+  "moving a type element with no scenario rows to move with it is an update of the moved element, under its type (%s)",
+  ([toolName, input]) => {
+    expect(moved(toolName, input, { before: [], after: [] })).toEqual([
+      ["typeElement", stored.size, stored.order, "updated"],
+    ]);
+  },
+);
+
+test.for(moveCalls)(
+  "moving a type element whose scenario rows move with it is an update of the moved element and of the scenario (%s)",
+  ([toolName, input]) => {
+    expect(
+      moved(toolName, input, {
+        before: [rushScenario([[1, 2]])],
+        after: [rushScenario([[2, 1]])],
+      }),
+    ).toEqual([
+      ["typeElement", stored.size, stored.order, "updated"],
+      ["scenario", stored.rush, undefined, "updated"],
+    ]);
+  },
+);
+
+test.for([
+  [
+    "addTypeElement",
+    {
+      typeId: "order",
+      element: { id: "weight", name: "weight", type: "real" },
+    },
+    { before: storedOrder(["size"]), after: storedOrder(["size", "weight"]) },
+    [["typeElement", stored.weight, stored.order, "added"]],
+  ],
+  [
+    "updateTypeElement",
+    { typeId: "order", elementId: "size", update: { type: "integer" } },
+    { before: storedOrder(["size"]), after: storedOrder(["size"], "integer") },
+    [["typeElement", stored.size, stored.order, "updated"]],
+  ],
+  [
+    "removeTypeElement",
+    { typeId: "order", elementId: "size" },
+    { before: storedOrder(["size", "weight"]), after: storedOrder(["weight"]) },
+    [["typeElement", stored.size, stored.order, "removed"]],
+  ],
+] as const)(
+  "a %s the comparison shows is recorded once, with nothing for its type",
+  ([toolName, input, types, expected]) => {
+    expect(
+      single(
+        toolName,
+        input,
+        {
+          before: net({ types: [types.before] }),
+          after: net({ types: [types.after] }),
+        },
+        orderSelected,
+      ),
+    ).toEqual(expected);
+  },
+);
+
+test("a change the comparison shows, made by a call or result naming its element by another ID form, is recorded once", () => {
+  const queue = place(stored.queue, "Queue");
+  const serve = (name: string, extra: object = {}) =>
+    transition(stored.serve, name, { inputs: [stored.queue] }, extra);
+  const queueSelected = {
+    kind: "selection",
+    item: { type: "place", id: "queue" },
+  };
+  expect(
+    single(
+      "addPlace",
+      {},
+      { before: net(), after: net({ places: [queue] }) },
+      queueSelected,
+    ),
+  ).toEqual([["place", stored.queue, undefined, "added"]]);
+  expect(
+    single(
+      "updateTransition",
+      { transitionId: "serve", update: { name: "Serve now" } },
+      {
+        before: net({ places: [queue], transitions: [serve("Serve")] }),
+        after: net({ places: [queue], transitions: [serve("Serve now")] }),
+      },
+      { kind: "selection", item: { type: "transition", id: "serve" } },
+    ),
+  ).toEqual([["transition", stored.serve, undefined, "updated"]]);
+  expect(
+    single(
+      "removePlace",
+      { placeId: "queue" },
+      {
+        before: net({ places: [queue], transitions: [serve("Serve")] }),
+        after: net({
+          transitions: [transition(stored.serve, "Serve")],
+        }),
+      },
+    ),
+  ).toEqual([
+    ["place", stored.queue, undefined, "removed"],
+    [
+      "arc",
+      arcId(stored.serve, "input", stored.queue),
+      stored.serve,
+      "removed",
+    ],
+  ]);
+  // A rename that rewrites the code that reads the place by name.
+  expect(
+    single(
+      "updatePlace",
+      { placeId: "queue", update: { name: "Line" } },
+      {
+        before: net({
+          places: [queue],
+          transitions: [serve("Serve", { lambdaCode: "return Queue;" })],
+        }),
+        after: net({
+          places: [place(stored.queue, "Line")],
+          transitions: [serve("Serve", { lambdaCode: "return Line;" })],
+        }),
+      },
+      queueSelected,
+    ),
+  ).toEqual([
+    ["place", stored.queue, undefined, "updated"],
+    ["transition", stored.serve, undefined, "updated"],
   ]);
 });
 

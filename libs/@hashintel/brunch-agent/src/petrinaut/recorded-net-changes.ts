@@ -368,7 +368,9 @@ const entry = (
 /**
  * Each element added, updated or removed between two views of the net. An
  * outline as the net before is compared at the outline's level, so a change
- * to code alone is not seen there; the caller records it by its target.
+ * to code alone is not seen there, nor is a type element's position. The
+ * caller records a change's target itself whenever the comparison leaves it
+ * out, whether or not it shows other elements.
  */
 const compareViews = (
   before: NetView,
@@ -467,6 +469,29 @@ const callTargetOf = (
     if (kind === undefined || others.length > 0 || !isRecord(input)) continue;
     const id = input[`${kind}Id`];
     if (typeof id === "string") return { kind, id };
+  }
+  return undefined;
+};
+
+/**
+ * The type element a call names beside its type, by `elementId` or as the
+ * `element` it adds. It is the call's target rather than the type its result
+ * shows: a change to a type element changes the type only through it.
+ */
+const callTypeElementOf = (
+  calls: readonly CanonicalPetrinautCall[],
+): WrittenElement | undefined => {
+  for (const { toolName, input } of calls) {
+    if (
+      !browserToolFacts(toolName).targets.includes("typeElement") ||
+      !isRecord(input) ||
+      typeof input.typeId !== "string"
+    )
+      continue;
+    const id =
+      input.elementId ??
+      (isRecord(input.element) ? input.element.id : undefined);
+    if (typeof id === "string") return { kind: "typeElement", id };
   }
   return undefined;
 };
@@ -578,21 +603,25 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
               (operation) =>
                 browserToolFacts(operation.toolName).targets.length > 0,
             );
+      const written =
+        callTypeElementOf(operations) ??
+        resultTargetOf(envelope.output) ??
+        callTargetOf(operations);
+      /** The change as an update of the element its result or call names. */
+      const targetedChange = (view: NetView | undefined) =>
+        written === undefined
+          ? undefined
+          : targetedChangeOf(written, facts.targets, view);
       /**
-       * The change as an update of the element its result or call names, for
-       * a change the comparison can't show; with no element when neither
-       * names one, which no reflection can name, so that is the last resort.
+       * `targetedChange`, for a change the comparison can't show; with no
+       * element when neither names one, which no reflection can name, so
+       * that is the last resort.
        */
       const targeted = (
         call: RecordedCall,
         view: NetView | undefined,
       ): RecordedNetChange => {
-        const written =
-          resultTargetOf(envelope.output) ?? callTargetOf(operations);
-        const change =
-          written === undefined
-            ? undefined
-            : targetedChangeOf(written, facts.targets, view);
+        const change = targetedChange(view);
         return change === undefined ? call : { ...call, ...change };
       };
       if (before === undefined && after === undefined) {
@@ -625,10 +654,24 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
         continue;
       }
       const compared = compareViews(startedFrom, netAfter);
-      // The revision moved, yet the views show nothing: a change to code
-      // alone, compared against an outline that leaves code out.
-      if (compared.length === 0 && changesMeaning)
-        record(targeted(call, startedFrom));
+      if (compared.length === 0) {
+        // The revision moved, yet the views show nothing: a change to code
+        // alone, compared against an outline that leaves code out, or a type
+        // element's move with nothing moved beside it.
+        if (changesMeaning) record(targeted(call, startedFrom));
+      } else if (changesMeaning) {
+        // The views show what the change took with it, such as the scenario
+        // rows a type element's move reorders, but not its target, whose
+        // change they leave out.
+        const target = targetedChange(startedFrom);
+        const shown = compared.some(
+          ({ element }) =>
+            written !== undefined &&
+            element.kind === written.kind &&
+            namesId(written.id, element.id),
+        );
+        if (target !== undefined && !shown) record({ ...call, ...target });
+      }
       for (const change of compared) record({ ...call, ...change });
     }
   }
