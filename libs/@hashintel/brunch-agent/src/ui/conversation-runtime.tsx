@@ -171,9 +171,16 @@ export const ConversationRuntimeProvider = ({
     isRunning: view.isRunning,
     isSendDisabled: view.isRunning,
     onNew: async (message) => actions.send({ text: textOf(message) }),
-    onCancel: view.mayStop ? async () => actions.stop() : undefined,
-    // Read at the answer, not from this render: assistant-ui installs the
-    // handler in an effect, so it can run after the source has a newer view.
+    // assistant-ui installs these handlers in an effect, so they can run after
+    // the source has a newer view: each reads the source's view when it runs,
+    // not the one from this render.
+    onCancel: view.mayStop
+      ? async () => {
+          if (source.getView().mayStop) {
+            actions.stop();
+          }
+        }
+      : undefined,
     onRespondToToolApproval: (response) =>
       actions.respondToApproval(toApprovalResponse(source.getView(), response)),
     extras,

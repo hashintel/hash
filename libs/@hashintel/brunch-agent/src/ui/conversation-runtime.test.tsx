@@ -655,18 +655,19 @@ describe("an approval answer is taken only where the thread shows one pending", 
   });
 });
 
+const Canceller = ({ read }: { read: (canCancel: boolean) => void }) => {
+  const aui = useAui();
+  read(useAuiState((state) => state.thread.capabilities.cancel));
+  return (
+    <button type="button" onClick={() => aui.thread().cancelRun()}>
+      Stop
+    </button>
+  );
+};
+
 test("a view that may stop lets the thread cancel through actions.stop", async () => {
   const source = fixedSource({ ...view, mayStop: true });
   const onCanCancel = vi.fn<(canCancel: boolean) => void>();
-  const Canceller = ({ read }: { read: (canCancel: boolean) => void }) => {
-    const aui = useAui();
-    read(useAuiState((state) => state.thread.capabilities.cancel));
-    return (
-      <button type="button" onClick={() => aui.thread().cancelRun()}>
-        Stop
-      </button>
-    );
-  };
 
   render(
     <ConversationRuntimeProvider source={source}>
@@ -679,6 +680,44 @@ test("a view that may stop lets the thread cancel through actions.stop", async (
     screen.getByRole("button", { name: "Stop" }).click();
   });
   expect(source.actions.stop).toHaveBeenCalledTimes(1);
+});
+
+/**
+ * Renders with a view that may stop, then gives the source `mayStopAtStop`
+ * without telling its subscribers, so the runtime still holds the handler from
+ * the render when Stop is pressed: the gap before it takes a new adapter.
+ */
+const stopAfterViewChange = async (mayStopAtStop: boolean) => {
+  let current: ConversationView = { ...view, mayStop: true };
+  const source: ConversationSource = {
+    subscribe: () => () => {},
+    getView: () => current,
+    actions: actionsSpy(),
+  };
+  const onCanCancel = vi.fn<(canCancel: boolean) => void>();
+  render(
+    <ConversationRuntimeProvider source={source}>
+      <Canceller read={onCanCancel} />
+    </ConversationRuntimeProvider>,
+  );
+  expect(onCanCancel).toHaveBeenLastCalledWith(true);
+  current = { ...current, mayStop: mayStopAtStop };
+  await act(async () => {
+    screen.getByRole("button", { name: "Stop" }).click();
+  });
+  return source.actions.stop;
+};
+
+describe("a Stop reads whether this page may stop when it is pressed", () => {
+  test("a view that no longer may stop by then does not reach actions.stop", async () => {
+    const stop = await stopAfterViewChange(false);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  test("a view that still may stop reaches actions.stop once", async () => {
+    const stop = await stopAfterViewChange(true);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
 });
 
 const Sender = () => {
