@@ -1385,7 +1385,7 @@ fn client_router_reading(source: ClientIpSource) -> Router {
     )
 }
 
-/// A response the gate refuses, an authentication failure and an unknown path each carry an ID of
+/// A request the gate refuses, an authentication failure and an unknown path each carry an ID of
 /// their own.
 #[tokio::test]
 async fn request_id_on_rejections() {
@@ -1529,9 +1529,10 @@ async fn request_id_not_adopted_without_service_secret() {
     );
 }
 
-/// The APIs ignore the ID a request brings, even one presenting the service secret.
+/// The APIs answer a request presenting the service secret with the ID it brings, as the legacy
+/// routes do.
 #[tokio::test]
-async fn request_id_not_adopted_on_apis() {
+async fn request_id_adopted_on_apis() {
     let request = with_request_id(
         with_service_secret(request_to("/first/test")),
         &FORWARDED_REQUEST_ID.to_string(),
@@ -1539,10 +1540,10 @@ async fn request_id_not_adopted_on_apis() {
 
     let response = send_request(&client_router(), request).await;
     assert_eq!(response.status(), StatusCode::OK);
-    assert_ne!(
+    assert_eq!(
         request_id(&response),
         FORWARDED_REQUEST_ID,
-        "the APIs should keep the ID the Graph gave the request"
+        "the response should carry the ID the forwarding service gave the request"
     );
 }
 

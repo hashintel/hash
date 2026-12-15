@@ -7,9 +7,9 @@ use uuid::Uuid;
 
 /// The ID of a request a client made.
 ///
-/// The Graph gives every HTTP request an ID of its own, unless a service forwarding the client's
-/// request brings one, which the Graph requests serving that request then share. The Graph answers
-/// with the ID in the `Request-Id` header.
+/// The Graph gives every HTTP request an ID of its own. A request presenting the service secret
+/// instead brings the ID of the client request it serves, which the Graph requests serving that
+/// client request then share. The Graph answers with the ID in the `Request-Id` header.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 #[repr(transparent)]
 pub struct RequestId(Uuid);

@@ -217,9 +217,9 @@ where
     /// response, rejections included. Every response that sets no `Cache-Control` of its own
     /// carries [`DEFAULT_CACHE_CONTROL`].
     ///
-    /// [`request::capture`] wraps all of this, so every response carries the ID of its request. On
-    /// the legacy routes, ahead of authentication, [`request::adopt`] answers a request presenting
-    /// the service secret with the ID it brings.
+    /// [`request::capture`] wraps all of this, so every response carries the ID of its request. A
+    /// request presenting the service secret is answered with the ID it brings, on every route and
+    /// ahead of authentication.
     ///
     /// # Panics
     ///
@@ -230,20 +230,15 @@ where
         apis: impl IntoIterator<Item = Api>,
         documentation: Router,
     ) -> Router {
-        let mut router = self
-            .attach::<Option<ActorId>>(
-                legacy_routes,
-                &self.legacy_provider,
-                Some(Bootstrap {
-                    routes: legacy::is_bootstrap_route,
-                    service_secret: Pin::clone(&self.service_secret),
-                }),
-                Challenge::Service,
-            )
-            .layer(from_fn_with_state(
-                Pin::clone(&self.service_secret),
-                request::adopt,
-            ));
+        let mut router = self.attach::<Option<ActorId>>(
+            legacy_routes,
+            &self.legacy_provider,
+            Some(Bootstrap {
+                routes: legacy::is_bootstrap_route,
+                service_secret: Pin::clone(&self.service_secret),
+            }),
+            Challenge::Service,
+        );
         let mut prefixes = Vec::new();
         for api in apis {
             prefixes.push((api.prefix, api.audience));
@@ -272,6 +267,7 @@ where
             .layer(from_fn_with_state(
                 Capture {
                     client_ip_source: self.rate_limiters.client_ip_source(),
+                    service_secret: Pin::clone(&self.service_secret),
                     metrics: self.request_metrics.clone(),
                 },
                 request::capture,

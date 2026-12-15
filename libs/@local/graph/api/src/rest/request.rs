@@ -1,14 +1,15 @@
 //! The ID the Graph answers every request with, and what it learns about the request's client.
 //!
-//! [`capture`] wraps every other layer of the API router: it reads the client of a request into a
-//! [`ClientRequest`] extension and answers every response, rejections included, with the ID of the
-//! request.
-//! [`adopt`] covers the legacy routes, whose callers forward requests made to them: a request
-//! presenting the service secret is answered with the ID it brings.
+//! [`capture`] wraps the layers [`Middleware::assemble`] adds and runs inside the request's
+//! telemetry span, on which it records the ID. It reads the client of a request into a
+//! [`ClientRequest`] extension and answers every response it wraps, rejections included, with the
+//! ID of the request. A request presenting the service secret brings the ID of the client request
+//! it serves. The health probe is merged outside it and carries no ID.
+//!
+//! [`Middleware::assemble`]: super::middleware::Middleware::assemble
 
 use alloc::sync::Arc;
 use core::{future, pin::Pin};
-use std::sync::OnceLock;
 
 use aide::OperationInput;
 use axum::{
@@ -25,25 +26,20 @@ use hash_middleware::{
     response::{problem_response, status_problem},
     telemetry::REQUEST_ID_FIELD,
 };
-use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header::USER_AGENT, request::Parts};
+use http::{
+    HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header::USER_AGENT, request::Parts,
+};
 use opentelemetry::{
     KeyValue,
     metrics::{Counter, Meter},
 };
-use problematic::{ProblemDetails, ProblemVariant as _};
+use problematic::{Answer, Expose, Problem, Rejection, Variant};
 use type_system::provenance::UserAgent;
 use uuid::Uuid;
 
-/// The header a response carries the ID of its request in, and a request forwarded to a legacy
-/// route the ID it brings.
+/// The header a response carries the ID of its request in, and a request presenting the service
+/// secret the ID it brings.
 pub(super) static REQUEST_ID: HeaderName = HeaderName::from_static("request-id");
-
-/// The ID [`adopt`] took over, which [`capture`] answers the request with.
-///
-/// It travels in the request's extensions rather than the response's, because the response to a
-/// panic is built outside [`adopt`].
-#[derive(Clone, Default)]
-struct AdoptedRequestId(Arc<OnceLock<RequestId>>);
 
 /// The instruments [`capture`] records on.
 #[derive(Clone)]
@@ -68,20 +64,36 @@ impl RequestMetrics {
 pub(super) struct Capture {
     /// The source the client's address is read from, the one the rate limits read.
     pub client_ip_source: ClientIpSource,
+    /// The secret whose presenters bring the ID of the request they serve.
+    pub service_secret: Pin<Arc<Secret<str>>>,
     pub metrics: RequestMetrics,
 }
 
 /// Reads the client of `request` into a [`ClientRequest`] extension, and answers the request with
 /// its ID in [`REQUEST_ID`].
+///
+/// A request presenting the service secret keeps the ID it brings in [`REQUEST_ID`]; one bringing
+/// a value that is not a UUID is answered with `400 Bad Request`. Every other request gets an ID of
+/// its own.
 pub(super) async fn capture(
     State(Capture {
         client_ip_source,
+        service_secret,
         metrics,
     }): State<Capture>,
     mut request: Request,
     next: Next,
 ) -> Response {
-    let id = RequestId::new(Uuid::now_v7());
+    let (forwarded, rejection) = match forwarded_request_id(request.headers(), &service_secret) {
+        Ok(forwarded) => (forwarded, None),
+        Err(MalformedRequestId) => (
+            None,
+            Some(problem_response(
+                &status_problem(StatusCode::BAD_REQUEST).with_detail("`Request-Id` is not a UUID"),
+            )),
+        ),
+    };
+    let id = forwarded.unwrap_or_else(|| RequestId::new(Uuid::now_v7()));
     tracing::Span::current().record(REQUEST_ID_FIELD, tracing::field::display(id));
 
     let client_ip = client_ip_source.client_address(&request);
@@ -97,13 +109,14 @@ pub(super) async fn capture(
         client_ip: client_ip.ok(),
         user_agent: user_agent(request.headers()),
     };
-    let adopted = AdoptedRequestId::default();
-    request.extensions_mut().insert(client_request);
-    request.extensions_mut().insert(adopted.clone());
 
-    let mut response = next.run(request).await;
+    let mut response = if let Some(rejection) = rejection {
+        rejection
+    } else {
+        request.extensions_mut().insert(client_request);
+        next.run(request).await
+    };
 
-    let id = adopted.0.get().copied().unwrap_or(id);
     let mut buffer = Uuid::encode_buffer();
     response.headers_mut().insert(
         REQUEST_ID.clone(),
@@ -113,49 +126,33 @@ pub(super) async fn capture(
     response
 }
 
-/// Answers a request presenting the service secret with the ID it brings in [`REQUEST_ID`].
+/// A request presenting the service secret brings a [`REQUEST_ID`] that is not a UUID.
+struct MalformedRequestId;
+
+/// The ID a request presenting the service secret brings in [`REQUEST_ID`].
 ///
-/// A request bringing a value that is not a UUID is answered with `400 Bad Request`. A request
-/// bringing none, or not presenting the service secret, keeps the ID [`capture`] gave it.
-pub(super) async fn adopt(
-    State(service_secret): State<Pin<Arc<Secret<str>>>>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    if !presents_service_secret(request.headers(), &service_secret) {
-        return next.run(request).await;
+/// [`None`] for a request that brings none or does not present the secret.
+fn forwarded_request_id(
+    headers: &HeaderMap,
+    service_secret: &Secret<str>,
+) -> Result<Option<RequestId>, MalformedRequestId> {
+    if !presents_service_secret(headers, service_secret) {
+        return Ok(None);
     }
-    let Some(value) = request.headers().get(&REQUEST_ID) else {
-        return next.run(request).await;
+    let Some(value) = headers.get(&REQUEST_ID) else {
+        return Ok(None);
     };
-    let Some(id) = value
+    value
         .to_str()
         .ok()
         .and_then(|value| Uuid::try_parse(value).ok())
-        .map(RequestId::new)
-    else {
-        tracing::warn!(
-            "a request presenting the service secret brings a `Request-Id` that is not a UUID"
-        );
-        return problem_response(
-            &status_problem(StatusCode::BAD_REQUEST).with_detail("`Request-Id` is not a UUID"),
-        );
-    };
-
-    let adopted = request.extensions().get::<AdoptedRequestId>().cloned();
-    let (Some(AdoptedRequestId(adopted)), Some(client_request)) =
-        (adopted, request.extensions_mut().get_mut::<ClientRequest>())
-    else {
-        tracing::error!(
-            path = request.uri().path(),
-            "the route is served without the layer capturing the client"
-        );
-        return next.run(request).await;
-    };
-    client_request.id = id;
-    adopted.get_or_init(|| id);
-    tracing::Span::current().record(REQUEST_ID_FIELD, tracing::field::display(id));
-    next.run(request).await
+        .map(|uuid| Some(RequestId::new(uuid)))
+        .ok_or_else(|| {
+            tracing::warn!(
+                "a request presenting the service secret brings a `Request-Id` that is not a UUID"
+            );
+            MalformedRequestId
+        })
 }
 
 /// The `User-Agent` header of a request.
@@ -170,14 +167,36 @@ pub(super) fn user_agent(headers: &HeaderMap) -> Option<UserAgent> {
         .map(UserAgent::new)
 }
 
-/// The client of a request, as [`capture`] read it, with the ID [`adopt`] took over on the legacy
-/// routes.
+/// The client of a request, as [`capture`] read it.
 ///
 /// Rejects the request on routes without [`capture`].
 pub(super) struct Client(pub ClientRequest);
 
+/// [`Client`] was extracted on a route without [`capture`].
+///
+/// Answered as an internal error: the fault is the router's wiring, never the request.
+#[derive(Debug, derive_more::Display, derive_more::Error)]
+#[display("`Client` extracted on `{method} {path}` without the layer capturing the client")]
+pub(super) struct ClientNotCaptured {
+    method: Method,
+    path: String,
+}
+
+/// The ways [`Client`] rejects a request.
+pub(super) struct ClientProblem;
+
+impl Problem for ClientProblem {
+    const VARIANTS: &'static [Variant] = &[Variant::of::<InternalServerError>()];
+}
+
+impl Expose<ClientProblem> for ClientNotCaptured {
+    fn expose(&self) -> Answer<'_, ClientProblem> {
+        Answer::new(InternalServerError)
+    }
+}
+
 impl<S: Sync> FromRequestParts<S> for Client {
-    type Rejection = Response;
+    type Rejection = Rejection<ClientProblem>;
 
     fn from_request_parts(
         parts: &mut Parts,
@@ -190,15 +209,10 @@ impl<S: Sync> FromRequestParts<S> for Client {
                 .cloned()
                 .map(Self)
                 .ok_or_else(|| {
-                    tracing::error!(
-                        method = %parts.method,
-                        path = parts.uri.path(),
-                        "the route is served without the layer capturing the client"
-                    );
-                    problem_response(
-                        &ProblemDetails::from(InternalServerError::TYPE)
-                            .with_detail(InternalServerError.to_string()),
-                    )
+                    Rejection::from(ClientNotCaptured {
+                        method: parts.method.clone(),
+                        path: parts.uri.path().to_owned(),
+                    })
                 }),
         )
     }
@@ -208,10 +222,30 @@ impl OperationInput for Client {}
 
 #[cfg(test)]
 mod tests {
-    use http::{HeaderMap, HeaderValue, header::USER_AGENT};
+    use axum::{Router, body::Body, extract::Request, routing::get};
+    use http::{HeaderMap, HeaderValue, StatusCode, header::USER_AGENT};
+    use tower::ServiceExt as _;
     use type_system::provenance::UserAgent;
 
-    use super::user_agent;
+    use super::{Client, user_agent};
+
+    /// A route served without [`capture`](super::capture) answers `500` rather than a client of
+    /// its own making.
+    #[tokio::test]
+    async fn client_not_captured() {
+        let response = Router::new()
+            .route("/", get(async |Client(_): Client| "ok"))
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .body(Body::empty())
+                    .expect("the request should build"),
+            )
+            .await
+            .expect("the router should answer");
+
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
 
     fn headers(value: HeaderValue) -> HeaderMap {
         let mut headers = HeaderMap::new();

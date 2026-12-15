@@ -84,6 +84,7 @@ fn create_http_span<B>(request: &Request<B>, skip: fn(&str) -> bool) -> Span {
         { trace::ERROR_TYPE } = Empty,
         // The authentication middleware records this field.
         { "actor_entity_uuid" } = Empty,
+        // The layer capturing the request's client records this field.
         { REQUEST_ID_FIELD } = Empty,
     );
 
