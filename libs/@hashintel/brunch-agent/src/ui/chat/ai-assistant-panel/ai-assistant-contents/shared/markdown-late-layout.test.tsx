@@ -12,10 +12,28 @@ import type { ReactNode } from "react";
 // jsdom has no canvas; Pele measures text with its own metrics instead.
 vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 
+// Holds the Markdown renderer's load until the first test has seen the plain
+// text draw, so the swap can't land before that test looks.
+const streamdownGate = vi.hoisted(() => {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open: () => open(), opened };
+});
+
+vi.mock("./streamdown-markdown", async (importOriginal) => {
+  await streamdownGate.opened;
+  return importOriginal();
+});
+
 const lateLayout = vi.fn();
 
 beforeEach(() => lateLayout.mockReset());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  streamdownGate.open();
+});
 
 const InTranscript = ({ children }: { children: ReactNode }) => (
   <MarkdownLateLayoutContext value={lateLayout}>
@@ -44,6 +62,7 @@ test("signals once per answer when the Markdown renderer replaces plain text, an
   await afterEffects();
   expect(lateLayout).not.toHaveBeenCalled();
 
+  streamdownGate.open();
   await waitFor(() =>
     expect(first.container.querySelectorAll("strong")).toHaveLength(2),
   );
