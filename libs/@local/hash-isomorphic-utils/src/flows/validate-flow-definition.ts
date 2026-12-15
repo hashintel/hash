@@ -5,6 +5,7 @@ import {
 import {
   getBuiltSourceShape,
   getSourceParts,
+  personAttributeValueTarget,
   propertyValueTarget,
   validateBuiltSource,
 } from "./built-sources.js";
@@ -465,7 +466,13 @@ export const validateFlowDefinition = (
       }
 
       case "properties":
-      case "property-patches": {
+      case "property-patches":
+      case "person-attributes": {
+        const partTarget =
+          source.kind === "person-attributes"
+            ? personAttributeValueTarget
+            : propertyValueTarget;
+
         for (const part of getSourceParts(source)) {
           const partPath = [...path, ...part.path];
 
@@ -481,7 +488,7 @@ export const validateFlowDefinition = (
 
           const check = canConnect({
             source: partShape,
-            target: propertyValueTarget,
+            target: partTarget,
             wrap: wrapOf(part.from),
             skipWhenMissing: skipsWhenMissing(part.from),
           });
@@ -490,7 +497,7 @@ export const validateFlowDefinition = (
             report(
               "incompatibleConnection",
               check.problem === "payloadKind"
-                ? `A ${partShape.payloadKind} value can't be a property's value`
+                ? `A ${partShape.payloadKind} value can't be ${source.kind === "person-attributes" ? "an attribute's" : "a property's"} value`
                 : check.message,
               partPath,
             );

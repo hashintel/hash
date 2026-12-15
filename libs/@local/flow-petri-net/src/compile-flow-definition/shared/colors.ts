@@ -77,6 +77,7 @@ const payloadKindDisplayColors: Record<PayloadKind, string> = {
   EntityProperty: "#EC4899",
   Category: "#831843",
   PersonFilter: "#0F766E",
+  PersonAttributes: "#115E59",
   GoogleAccountId: "#65A30D",
   GoogleSheet: "#4D7C0F",
 };

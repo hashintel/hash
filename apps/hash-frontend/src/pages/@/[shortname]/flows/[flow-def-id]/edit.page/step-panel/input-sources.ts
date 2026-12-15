@@ -293,9 +293,10 @@ export const getSourceLabel = (
     case "constant":
       return "Fixed value";
 
-    /* An entity's properties show as rows instead, each with its own value. */
+    /* An entity's properties and a person's attributes show as rows instead, each with its own value. */
     case "properties":
     case "property-patches":
+    case "person-attributes":
       return "Several values";
   }
 };
@@ -323,6 +324,7 @@ const canBeTyped = {
   GoogleAccountId: false,
   GoogleSheet: false,
   PersistedEntityMetadata: false,
+  PersonAttributes: false,
   PersonFilter: false,
   PropertyObjectWithMetadata: false,
   PropertyPatch: false,

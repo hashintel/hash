@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { getStepReadiness } from "./process-flow-workflow.js";
+import { buildInputsWithoutMissingParts } from "./process-flow-workflow/build-inputs.js";
 import { getStepsInFlowById } from "./process-flow-workflow/get-all-steps-in-flow.js";
+import { getStepDefinitionFromFlowDefinition } from "./process-flow-workflow/get-step-definition-from-flow.js";
 import {
   initializeActionStep,
   initializeFlow,
@@ -16,6 +18,7 @@ import type {
   FlowInputValues,
   LocalFlowRun,
   StepInputSource,
+  ValueSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 
 describe("getStepReadiness", () => {
@@ -754,5 +757,225 @@ describe("an input built from several values", () => {
         },
       },
     });
+  });
+});
+
+describe("attributes left out when missing", () => {
+  const enrichStep: ActionStepDefinition = {
+    kind: "action",
+    stepId: "enrich",
+    actionDefinitionId: "enrichPerson",
+    description: "",
+    inputs: { email: { kind: "flow-input", inputName: "email" } },
+  };
+
+  const fromEnrich = (outputName: string) => ({
+    kind: "step-output" as const,
+    stepId: "enrich",
+    outputName,
+  });
+
+  const updateStep = (
+    values: { attribute: string; from: ValueSource }[],
+  ): ActionStepDefinition => ({
+    kind: "action",
+    stepId: "update",
+    actionDefinitionId: "updatePerson",
+    description: "",
+    inputs: {
+      person: { kind: "flow-input", inputName: "person" },
+      attributes: { kind: "person-attributes", values },
+      stamp: {
+        kind: "constant",
+        payload: { kind: "Text", value: "enriched_at" },
+      },
+    },
+  });
+
+  /** Saves what Clay found about the person, the flow's source, and the referrer the run may be given. */
+  const update = updateStep([
+    { attribute: "title", from: fromEnrich("title") },
+    { attribute: "company_domain", from: fromEnrich("companyDomain") },
+    { attribute: "linkedin_url", from: fromEnrich("linkedInUrl") },
+    {
+      attribute: "source",
+      from: { kind: "constant", payload: { kind: "Text", value: "signup" } },
+    },
+    {
+      attribute: "referrer",
+      from: { kind: "flow-input", inputName: "referrer" },
+    },
+  ]);
+
+  const flowDefinition: FlowDefinition = {
+    name: "",
+    description: "",
+    inputs: [
+      { name: "person", payloadKind: "Text", array: false, required: true },
+      { name: "email", payloadKind: "Text", array: false, required: true },
+      { name: "referrer", payloadKind: "Text", array: false, required: false },
+    ],
+    steps: [enrichStep, update],
+    outputs: [],
+  };
+
+  const startRun = (
+    definition = flowDefinition,
+    extraFlowInputs: FlowInputValues = {},
+  ) => {
+    const flow = initializeFlow({
+      flowDefinition: definition,
+      flowDefinitionEntityId:
+        "d4e16033-c281-4cde-aa35-9085bf2e7579~0f5f3bd1-3a28-4b9f-9e3a-5b4a6b1c2d00" as EntityId,
+      flowInputs: {
+        person: { kind: "Text", value: "a3000001" },
+        email: { kind: "Text", value: "ada@example.com" },
+        ...extraFlowInputs,
+      },
+      name: "",
+      temporalWorkflowId: "",
+    });
+    const stepsById = getStepsInFlowById(flow);
+    const processed = new Set<string>();
+    const skipped = new Set<string>();
+    const failed = new Set<string>();
+    const updateRun = stepsById.get("update") as ActionStep;
+
+    return {
+      processed,
+      skipped,
+      failed,
+      readiness: () =>
+        getStepReadiness(updateRun, {
+          flowDefinition: definition,
+          stepsById,
+          processedStepIds: processed,
+          skippedStepIds: skipped,
+          failedStepIds: failed,
+        }),
+      /** The attributes the step is given once it starts, as the workflow builds them. */
+      start: () => {
+        buildInputsWithoutMissingParts({
+          step: updateRun,
+          stepDefinition: getStepDefinitionFromFlowDefinition({
+            step: updateRun,
+            flowDefinition: definition,
+          }),
+        });
+
+        return updateRun.inputs?.find(
+          ({ inputName }) => inputName === "attributes",
+        )?.payload;
+      },
+      finishEnrich: (outputs: Record<string, string>) => {
+        const stepOutputs = Object.entries(outputs).map(
+          ([outputName, value]) => ({
+            outputName,
+            payload: { kind: "Text" as const, value },
+          }),
+        );
+        processed.add("enrich");
+        passOutputsToUnprocessedSteps({
+          stepsById,
+          flowDefinition: definition,
+          stepId: "enrich",
+          outputs: stepOutputs,
+          processedStepIds: processed,
+        });
+      },
+    };
+  };
+
+  it("waits for the lookup, then saves the attributes it found and leaves out the rest", () => {
+    const run = startRun();
+
+    expect(run.readiness()).toBe("waiting");
+
+    /* Clay found a title and an empty domain, but no LinkedIn URL; the run wasn't given a referrer. */
+    run.finishEnrich({ title: "Founder", companyDomain: "" });
+
+    expect(run.readiness()).toBe("ready");
+    expect(run.start()).toEqual({
+      kind: "PersonAttributes",
+      value: { title: "Founder", company_domain: "", source: "signup" },
+    });
+  });
+
+  it("saves every attribute when the lookup found them all and the run was given a referrer", () => {
+    const run = startRun(flowDefinition, {
+      referrer: { kind: "Text", value: "newsletter" },
+    });
+
+    run.finishEnrich({
+      title: "Founder",
+      companyDomain: "example.com",
+      linkedInUrl: "https://linkedin.com/in/ada",
+    });
+
+    expect(run.readiness()).toBe("ready");
+    expect(run.start()).toEqual({
+      kind: "PersonAttributes",
+      value: {
+        title: "Founder",
+        company_domain: "example.com",
+        linkedin_url: "https://linkedin.com/in/ada",
+        source: "signup",
+        referrer: "newsletter",
+      },
+    });
+  });
+
+  it("still saves the stamp alone when the lookup found nothing", () => {
+    const run = startRun();
+
+    run.finishEnrich({});
+
+    expect(run.readiness()).toBe("ready");
+    expect(run.start()).toEqual({
+      kind: "PersonAttributes",
+      value: { source: "signup" },
+    });
+  });
+
+  it("runs without the lookup's attributes when the lookup was skipped", () => {
+    const run = startRun();
+
+    run.processed.add("enrich");
+    run.skipped.add("enrich");
+
+    expect(run.readiness()).toBe("ready");
+    expect(run.start()).toEqual({
+      kind: "PersonAttributes",
+      value: { source: "signup" },
+    });
+  });
+
+  it("never starts when the lookup failed, so a failed lookup isn't stamped as done", () => {
+    const run = startRun();
+
+    run.processed.add("enrich");
+    run.failed.add("enrich");
+
+    expect(run.readiness()).toBe("waiting");
+  });
+
+  it("skips the step instead when an attribute's connection says to", () => {
+    const run = startRun({
+      ...flowDefinition,
+      steps: [
+        enrichStep,
+        updateStep([
+          {
+            attribute: "title",
+            from: { ...fromEnrich("title"), whenMissing: "skip" },
+          },
+          { attribute: "company_domain", from: fromEnrich("companyDomain") },
+        ]),
+      ],
+    });
+
+    run.finishEnrich({ companyDomain: "example.com" });
+
+    expect(run.readiness()).toBe("skip");
   });
 });

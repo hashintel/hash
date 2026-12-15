@@ -28,7 +28,10 @@ import { stringifyError } from "@local/hash-isomorphic-utils/stringify-error";
 import { StatusCode } from "@local/status";
 
 import { getActionActivityOptions } from "./action-activity-options.js";
-import { getMissingInputParts } from "./process-flow-workflow/build-inputs.js";
+import {
+  buildInputsWithoutMissingParts,
+  getMissingInputParts,
+} from "./process-flow-workflow/build-inputs.js";
 import { getStepsInFlowById } from "./process-flow-workflow/get-all-steps-in-flow.js";
 import { getStepDefinitionFromFlowDefinition } from "./process-flow-workflow/get-step-definition-from-flow.js";
 import {
@@ -147,9 +150,15 @@ export const getStepReadiness = (
   const getMissingValueReadiness = ({
     source,
     required,
+    waitsOnFailure = false,
   }: {
     source: ValueSource;
     required: boolean;
+    /**
+     * Whether a value that isn't required still never arrives from a producer that failed, rather than being missing:
+     * so that a part left out when missing isn't left out because its lookup failed.
+     */
+    waitsOnFailure?: boolean;
   }): StepReadiness => {
     if (source.kind !== "step-output") {
       /*
@@ -181,7 +190,9 @@ export const getStepReadiness = (
     }
 
     if (!required) {
-      return "ready";
+      return waitsOnFailure && failedStepIds.has(producerStepId)
+        ? "waiting"
+        : "ready";
     }
 
     /*
@@ -277,12 +288,19 @@ export const getStepReadiness = (
 
   const actionDefinition = actionDefinitions[step.actionDefinitionId];
 
-  /* An input built from several values needs every one of them, whether or not the input itself is required. */
+  /*
+   * An input built from several values needs every one of them that isn't optional, whether or not the input itself is
+   * required. An optional one is waited for until it's known whether it comes, and left out if it doesn't.
+   */
   const readinessOfInputParts = getMissingInputParts({
     step,
     stepDefinition,
   }).map(({ part }) =>
-    getMissingValueReadiness({ source: part.from, required: true }),
+    getMissingValueReadiness({
+      source: part.from,
+      required: !part.optional,
+      waitsOnFailure: true,
+    }),
   );
 
   const readinessOfInputs = Object.entries(stepDefinition.inputs).map(
@@ -622,6 +640,12 @@ const processFlow = async (
       const actionStepDefinition = getStepDefinitionFromFlowDefinition({
         step: currentStep,
         flowDefinition,
+      });
+
+      /* The step is ready, so any part an input still lacks is optional, and won't come. */
+      buildInputsWithoutMissingParts({
+        step: currentStep,
+        stepDefinition: actionStepDefinition,
       });
 
       const actionActivity = proxyActionActivity({

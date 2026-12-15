@@ -18,6 +18,7 @@ import {
   maxDraftMessageEntities,
   maxEntitiesPerStep,
 } from "./limits.js";
+import { checkUpdatePersonStep } from "./person-attributes.js";
 import {
   checkFindPeopleStep,
   defaultPeopleLimit,
@@ -89,7 +90,8 @@ export type IntegrationFlowActionDefinitionId =
   | "getLiveFlightPositions"
   | "getPerson"
   | "getScheduledFlights"
-  | "persistIntegrationEntities";
+  | "persistIntegrationEntities"
+  | "updatePerson";
 
 /* How each action's activity is run (see `ActionActivitySettings`). */
 
@@ -1786,6 +1788,54 @@ const integrationFlowActionDefinitionsAsConst = {
         required: false,
       },
     ],
+  },
+  updatePerson: {
+    actionDefinitionId: "updatePerson",
+    activitySettings: defaultActivitySettings,
+    name: "Update Person",
+    description:
+      "Save attributes to an existing person in the Customer.io workspace of the user the flow runs as, by their Customer.io ID, leaving their other attributes as they are. Never creates a person.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "person",
+        description:
+          "The person's Customer.io ID (cio_id), e.g. from Find people.",
+        required: true,
+        array: false,
+        size: "short",
+      },
+      {
+        oneOfPayloadKinds: ["PersonAttributes"],
+        name: "attributes",
+        description:
+          "The attributes to save, by name, each a text, number or boolean. One that's missing, or is empty text, is left out and the others are still saved, as empty text would delete the attribute. Identity, subscription and reserved attributes can't be saved: id, email, created_at, unsubscribed, and names starting with cio_ or _.",
+        required: false,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "stamp",
+        description:
+          "An attribute to set to the time of the update, in Unix seconds, e.g. 'enriched_at' after a lookup found the person or 'processed_at' after it found no match. Set even if no other attribute is saved.",
+        constantOnly: true,
+        required: false,
+        array: false,
+        size: "short",
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "person",
+        description:
+          "The Customer.io ID given. Customer.io accepts an update without saying whether the person exists, and never creates one, so an update to a person who doesn't exist saves nothing.",
+        array: false,
+        required: true,
+      },
+    ],
+    check: checkUpdatePersonStep,
   },
   getHistoricalFlightArrivals: {
     actionDefinitionId: "getHistoricalFlightArrivals",

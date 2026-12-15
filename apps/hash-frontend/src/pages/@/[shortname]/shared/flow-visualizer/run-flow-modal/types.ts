@@ -22,6 +22,7 @@ const unsupportedPayloadKinds = [
   "FailedEntityProposal",
   "FilterCondition",
   "PersistedEntityMetadata",
+  "PersonAttributes",
   "PersonFilter",
   "PropertyObjectWithMetadata",
   "PropertyPatch",
