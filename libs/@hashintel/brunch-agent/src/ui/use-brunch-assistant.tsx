@@ -418,8 +418,11 @@ export const useBrunchAssistant = ({
   );
   // Callbacks read the pointer when they run, so a pointer that catches up
   // with the bound conversation rebuilds neither the transport nor the
-  // assistant.
+  // assistant. A transport records its conversation only while the latest
+  // pointer is still its document's: it calls `onSubmission` once its client
+  // arrives, by which time another document may be open.
   const latestPointer = useLatest(pointer);
+  const latestNetId = useLatest(currentNetId);
   const scopeKey = brunchSessionScopeKeyOf({
     actorKey,
     legacyActorHeader,
@@ -796,7 +799,10 @@ export const useBrunchAssistant = ({
               );
             },
             onSubmission: (messageId) => {
-              if (baseConstructionConversationId !== undefined) {
+              if (
+                baseConstructionConversationId !== undefined &&
+                latestNetId.current === currentNetId
+              ) {
                 latestPointer.current?.start(baseConstructionConversationId);
               }
               setHighlightDismissal({
@@ -833,7 +839,9 @@ export const useBrunchAssistant = ({
           }),
     [
       baseConstructionConversationId,
+      currentNetId,
       latestPointer,
+      latestNetId,
       conversationTracker,
       conversationId,
       constructionBrowser,
