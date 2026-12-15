@@ -231,7 +231,7 @@ const latestEntityByIdProgram = Draft.program(
           WebId(ActorGroupEntityUuid(Uuid(webId))),
         );
 
-        // HACK(BE-XXX): use type classes, type narrowing and/or deserialisation protocols instead
+        // HACK(BE-645): use type classes, type narrowing and/or deserialisation protocols instead
         const isDraftId = $.eq(
           vertex.metadata.record_id.entity_id.draft_id,
           $.if($.eq(draftId, ""), {
