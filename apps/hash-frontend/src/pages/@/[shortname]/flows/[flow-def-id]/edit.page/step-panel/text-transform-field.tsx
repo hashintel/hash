@@ -1,24 +1,16 @@
 import { Form, Select, TextInput } from "@hashintel/ds-components";
 import { payloadKindSchemas } from "@local/hash-isomorphic-utils/flows/payload-schemas";
 
+import { textTransformOperations } from "../shared/text-transform-operations";
 import { getPathInSource } from "./field-problems";
 import { InputField } from "./input-field";
 import { UnreadableCondition } from "./shared/condition-rows";
 
+import type { TextTransformOperation } from "../shared/text-transform-operations";
 import type { TextTransform } from "@local/hash-isomorphic-utils/flows/text-transform";
 import type { ComponentProps } from "react";
 
-type Operation = TextTransform["operation"];
 type Part = Extract<TextTransform, { operation: "split" }>["part"];
-
-/** In the order Operation lists them. */
-const operations: { value: Operation; text: string }[] = [
-  { value: "extractEmailDomain", text: "Extract email domain" },
-  { value: "trim", text: "Trim whitespace" },
-  { value: "lowercase", text: "Lowercase" },
-  { value: "uppercase", text: "Uppercase" },
-  { value: "split", text: "Split" },
-];
 
 const parts: { value: Part; text: string }[] = [
   { value: "first", text: "First part" },
@@ -82,8 +74,8 @@ export const TextTransformField = (
         label="Operation"
         errors={operationErrors.length > 0 ? operationErrors : undefined}
       >
-        <Select<Operation>
-          items={operations}
+        <Select<TextTransformOperation>
+          items={textTransformOperations}
           value={transform?.operation ?? null}
           placeholder="Choose…"
           onChange={(operation) =>

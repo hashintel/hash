@@ -66,6 +66,21 @@ describe("searchListedActions", () => {
     ]);
   });
 
+  it("also matches what a step can do, which its name doesn't say", () => {
+    for (const query of ["domain", "SPLIT", "trim", "upper", "format"]) {
+      expect(labelsOf(searchListedActions(query))).toEqual(["Transform text"]);
+    }
+    /* Among the steps named for emails, where its group puts it. */
+    expect(labelsOf(searchListedActions("email"))).toEqual([
+      "Send email",
+      "Draft email",
+      "Transform text",
+    ]);
+    /* A word from a description alone finds nothing. */
+    expect(searchListedActions("separator")).toEqual([]);
+    expect(searchListedActions("download")).toEqual([]);
+  });
+
   it("lists matches in the order of their groups, not by name", () => {
     expect(labelsOf(searchListedActions("f"))).toEqual([
       "Draft email",
