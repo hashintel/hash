@@ -910,6 +910,24 @@ describe("POST /chat records a version load for the version_load section (fold 2
     ]);
   });
 
+  test("a load whose id is longer than 256 characters is admitted as no load, and records nothing", async () => {
+    const { server, transport } = openChat({
+      responses: [fauxAssistantMessage("Answered.")],
+    });
+    await recorder(
+      await send(transport, {
+        message: loadMessage("user-1", "Add a dryer.", {
+          ...load1,
+          id: "l".repeat(257),
+        }),
+      }),
+    ).drain();
+    const { harness, root } = await openConversation(server);
+    expect(
+      (await harness.snapshot(VersionLoadsDoc, root.id, context))?.loads ?? [],
+    ).toEqual([]);
+  });
+
   test("a load admitted while another run is busy shows in its own run, not in the busy run's next request (V1)", async () => {
     const hold = holdTool();
     const requests: Message[][] = [];

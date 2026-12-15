@@ -65,6 +65,21 @@ test("round trips a version load on its own, and reads an invalid one as none", 
       submitted(petrinautSubmissionContext({ versionLoad: longLoad })),
     ),
   ).toEqual({ versionLoad: longLoad, words: [], selection: [] });
+  const longestLoad = { ...versionLoad, id: "l".repeat(256) };
+  expect(
+    readPetrinautSubmissionContext(
+      submitted(petrinautSubmissionContext({ versionLoad: longestLoad })),
+    ),
+  ).toEqual({ versionLoad: longestLoad, words: [], selection: [] });
+  expect(
+    readPetrinautSubmissionContext(
+      submitted(
+        petrinautSubmissionContext({
+          versionLoad: { ...versionLoad, id: "l".repeat(257) },
+        }),
+      ),
+    ),
+  ).toEqual({ words: [], selection: [] });
   expect(
     readPetrinautSubmissionContext(
       parsePetrinautUserMessageBody(
