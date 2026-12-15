@@ -639,9 +639,13 @@ export {
   SOLVER_ERROR_DIAGNOSTIC,
 } from "./simulation/event-trace";
 export type {
+  ConstraintRunResult,
+  ConstraintRunResults,
+  ConstraintVerdict,
   EventSimulation,
   EventSimulationEvent,
   EventTraceSummary,
+  MarginBounds,
   TraceEvent,
   TraceEventKind,
 } from "./simulation/event-trace";

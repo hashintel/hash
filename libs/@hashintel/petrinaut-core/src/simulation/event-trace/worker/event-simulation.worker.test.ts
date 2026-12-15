@@ -74,6 +74,28 @@ const wait = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
+/** Two tokens that leave one at a time, with a constraint on each end of the run. */
+const draining: SDCPN = {
+  ...idle,
+  transitions: [
+    {
+      id: "leave",
+      name: "Leave",
+      inputArcs: [{ placeId: "hold", weight: 1, type: "standard" }],
+      outputArcs: [],
+      lambdaType: "stochastic",
+      lambdaCode: "export default Lambda(() => 5);",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    },
+  ],
+  constraints: [
+    { id: "drains", name: "Drains", expression: "EVENTUALLY(Hold = 0)" },
+    { id: "keeps", name: "Keeps", expression: "ALWAYS(Hold >= 1)" },
+  ],
+};
+
 describe("event simulation worker", () => {
   it("computes no further than the latest demand, even a lower one", async () => {
     await import("./event-simulation.worker");
@@ -101,6 +123,78 @@ describe("event simulation worker", () => {
     await wait(100);
     send({ type: "pause" });
     expect(posted("paused").at(-1)!.time).toBe(covered);
+    send({ type: "stop" });
+  });
+
+  it("posts what the run says of the net's constraints, the last before the end", async () => {
+    await import("./event-simulation.worker");
+    host.posted.length = 0;
+    send({
+      type: "init",
+      sdcpn: draining,
+      hirArtifacts: compileHirArtifacts(draining).artifacts,
+      initialMarking: { hold: 2 },
+      parameterValues: {},
+      seed: 3,
+      maxTime: null,
+      simulator: { id: "js-adaptive", parameters: { tolerance: 1e-6 } },
+    });
+
+    // The state the run starts from is judged before the run is ready.
+    const types = () =>
+      (host.posted as ToEventMainMessage[]).map((message) => message.type);
+    expect(types()).toEqual(["events", "constraints", "ready"]);
+    expect(posted("constraints")[0]!.results).toEqual({
+      drains: {
+        status: "monitored",
+        approximate: false,
+        verdict: {
+          holds: null,
+          margin: {
+            lo: Number.NEGATIVE_INFINITY,
+            hi: Number.POSITIVE_INFINITY,
+          },
+          at: null,
+        },
+      },
+      keeps: {
+        status: "monitored",
+        approximate: false,
+        verdict: {
+          holds: null,
+          margin: {
+            lo: Number.NEGATIVE_INFINITY,
+            hi: Number.POSITIVE_INFINITY,
+          },
+          at: null,
+        },
+      },
+    });
+
+    send({ type: "start" });
+    send({ type: "demand", time: Number.POSITIVE_INFINITY });
+    for (let waits = 0; waits < 100 && posted("complete").length === 0;) {
+      waits += 1;
+      await wait(20);
+    }
+    const [complete] = posted("complete");
+    expect(complete).toMatchObject({ reason: "deadlock" });
+    expect(types().at(-1)).toBe("complete");
+    expect(types().at(-2)).toBe("constraints");
+
+    // Both are settled by the firing that takes the last token, at the time
+    // the run ends.
+    const { results } = posted("constraints").at(-1)!;
+    expect(results.drains).toEqual({
+      status: "monitored",
+      approximate: false,
+      verdict: { holds: true, margin: { lo: 0, hi: 0 }, at: complete!.time },
+    });
+    expect(results.keeps).toEqual({
+      status: "monitored",
+      approximate: false,
+      verdict: { holds: false, margin: { lo: -1, hi: -1 }, at: complete!.time },
+    });
     send({ type: "stop" });
   });
 });

@@ -7,16 +7,16 @@ role: The expression language of metrics and constraints, with its check against
 
 An expression is a formula over the names of a model, written the way a spreadsheet formula is: `ROUND(RATIO(Infected, Population) * 100)`. Two things are written in it. A **metric** is an expression that gives a number at one instant. A **constraint** is an expression that gives a condition, at one instant or over a whole run: `ALWAYS[0, 100](Infected < 500)`.
 
-This layer is a prototype. Metrics reach the simulator through the TypeScript body an expression lowers to. A constraint is kept in the model as its text, in `SDCPN.constraints`, and the net-wide check reports what does not check in it; nothing compiles a constraint yet.
+This layer is a prototype. Metrics reach the simulator through the TypeScript body an expression lowers to. A constraint is kept in the model as its text, in `SDCPN.constraints`, and the net-wide check reports what does not check in it. `compileHirArtifacts` compiles its comparisons, and a single run judges it through the [constraint monitor](layer:core.simulation.constraint-monitor).
 
 ## Stages
 
 The language is built in stages. Each stage adds to the function table or to the formula tree and changes nothing of what the stage before it wrote, so a constraint saved at stage 1 reads the same at every later one.
 
-1. **Now: write and check.** A constraint is a condition at one instant, joined to others with `and`, `or` and `not`, and `ALWAYS` and `EVENTUALLY` over the rest of the run or a window of it. It is checked as it is typed, saved with the model, and lowered to a `ConstraintProgram`. No run is judged.
-2. **Next: judge a recorded run.** Whether a constraint holds on a run that has ended, and the first instant it fails at. `evaluateExpression` already judges a tree on a trace of samples: this stage gives it the samples of a run.
-3. **Then: measure.** The margin of each comparison as a number, for experiments and optimisation, and the share of the runs of a Monte Carlo experiment that hold. An atom of the program already carries its margin.
-4. **Later: more to write, and judging as a run goes.** `UNTIL`, and `=>` as another way to write `not a or b`. Judging while a run goes is what `horizon` is for: it says how much of the run a monitor has to keep.
+1. **Built: write and check.** A constraint is a condition at one instant, joined to others with `and`, `or` and `not`, and `ALWAYS` and `EVENTUALLY` over the rest of the run or a window of it. It is checked as it is typed, saved with the model, and lowered to a `ConstraintProgram`.
+2. **Built: judge a single run.** Whether a constraint holds on a run, by what margin, and the first instant an `ALWAYS` fails at, while the run is computed. The [constraint monitor](layer:core.simulation.constraint-monitor) does it in the event simulation worker, on every instant of the run. `evaluateExpression` is a second, simpler judge, which reads a trace at its sample times. The editor uses it for the value of a condition on the initial marking.
+3. **Next: measure.** The share of the runs of a Monte Carlo experiment that hold, and the margin as a number for optimisation. A monitor already gives the margin of one run.
+4. **Later: more to write.** `UNTIL`, and `=>` as another way to write `not a or b`.
 
 ## Grammar
 

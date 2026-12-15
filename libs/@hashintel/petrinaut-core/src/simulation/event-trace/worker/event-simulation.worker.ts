@@ -7,9 +7,16 @@
  * `messages.ts` is the protocol: the host demands a time, and the worker
  * posts batches of events with the time its trace covers. `flush-policy.ts`
  * decides when a batch leaves.
+ *
+ * The constraints of the net are judged as the run goes: their monitors read
+ * the run after each advance, and what they say leaves with the batch.
  */
 
 import { createWorkerThreadRuntime } from "../../../environment/environment";
+import {
+  createRunConstraintMonitors,
+  type RunConstraintMonitors,
+} from "../../constraint-monitor/run-monitors";
 import { createRunStepper } from "../../steppers/steppers";
 import {
   COMPUTE_SLICE_MS,
@@ -30,6 +37,10 @@ const runtime = createWorkerThreadRuntime<
 >();
 
 let recorder: TraceRecorder | null = null;
+/** The monitors of the net's constraints. Null for a net with none to judge. */
+let monitors: RunConstraintMonitors | null = null;
+/** Whether the monitors have read the run since their results last left. */
+let constraintsChanged = false;
 /** The run's string pool, for the pool deltas sent with its events. */
 let stringPool: StringPool | null = null;
 let status: "ready" | "running" | "complete" | "error" | null = null;
@@ -46,6 +57,13 @@ let pending: TraceEvent[] = [];
 let pendingAdvances = 0;
 let lastFlushAt = 0;
 
+const postConstraints = (): void => {
+  if (monitors && constraintsChanged) {
+    constraintsChanged = false;
+    runtime.postMessage({ type: "constraints", results: monitors.read() });
+  }
+};
+
 const flush = (): void => {
   if (!recorder) {
     return;
@@ -55,6 +73,7 @@ const flush = (): void => {
     events: pending,
     coveredTime: recorder.time,
   });
+  postConstraints();
   pending = [];
   pendingAdvances = 0;
   lastFlushAt = Date.now();
@@ -129,6 +148,13 @@ const computeLoop = async (loop: number): Promise<void> => {
         stop = { type: "error", message: result.error, itemId: null };
         break;
       }
+      if (monitors) {
+        monitors.observe();
+        if (result.completion !== null) {
+          monitors.finish(result.completion);
+        }
+        constraintsChanged = true;
+      }
       if (result.completion !== null) {
         stop = {
           type: "complete",
@@ -143,6 +169,7 @@ const computeLoop = async (loop: number): Promise<void> => {
     if (stop) {
       isRunning = false;
       status = stop.type;
+      postConstraints();
       runtime.postMessage(stop);
       return;
     }
@@ -168,6 +195,13 @@ runtime.onMessage((message) => {
           maxTime: message.maxTime,
         });
         recorder = createTraceRecorder(stepper);
+        monitors = createRunConstraintMonitors({
+          position: stepper,
+          constraints: message.sdcpn.constraints,
+          artifacts: message.hirArtifacts?.constraints,
+          places: message.sdcpn.places,
+        });
+        constraintsChanged = monitors !== null;
         stringPool = stepper.run.simulation.stringPool;
         status = "ready";
         isRunning = false;
@@ -179,6 +213,7 @@ runtime.onMessage((message) => {
           events: [withStringsDelta(recorder.initialEvent)],
           coveredTime: 0,
         });
+        postConstraints();
         runtime.postMessage({ type: "ready" });
       } catch (error) {
         status = "error";
@@ -241,6 +276,8 @@ runtime.onMessage((message) => {
     case "stop": {
       isRunning = false;
       recorder = null;
+      monitors = null;
+      constraintsChanged = false;
       stringPool = null;
       status = null;
       demandedTime = 0;

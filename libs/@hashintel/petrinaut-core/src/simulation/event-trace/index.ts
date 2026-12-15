@@ -14,6 +14,12 @@ export type {
   EventSimulation,
   EventSimulationConfig,
 } from "./runtime";
+export type { MarginBounds } from "../constraint-monitor/margin";
+export type { ConstraintVerdict } from "../constraint-monitor/monitor";
+export type {
+  ConstraintRunResult,
+  ConstraintRunResults,
+} from "../constraint-monitor/run-monitors";
 export { interpolateFrame } from "./interpolation";
 export { createInMemoryEventTraceStore } from "./trace-store";
 export type { EventTraceStore } from "./trace-store";
