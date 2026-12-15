@@ -22,6 +22,7 @@ import {
   scriptedModel,
 } from "../../test/scripted-model";
 import { createHostBinding } from "../agent/host-binding";
+import { netViewMarkOf } from "../net-state/visible-net-view";
 import {
   bindBrowserDocument,
   browserCallExtension,
@@ -192,7 +193,7 @@ const answer = async (
   );
 };
 
-test("a settled result reaches the model rendered: a read with netRevision, a change with netAfterChanges and netRevision, anything else bare; details keep Brunch's envelope", async () => {
+test("a settled result reaches the model rendered: a read with netRevision, a change with netAfterChanges and netRevision, anything else bare; details keep Brunch's envelope and the host's view mark", async () => {
   const requests: Message[][] = [];
   const recorded =
     (step: FauxResponseStep): FauxResponseStep =>
@@ -307,8 +308,22 @@ test("a settled result reaches the model rendered: a read with netRevision, a ch
         brunchBrowserResult: true,
         output: { applied: true },
         metadata: changeMetadata,
+        brunchNetView: { kind: "read-back", revision: "R2" },
       },
     );
+    // Only the read and the change are marked as views of the net.
+    const marks = Object.fromEntries(
+      messages.flatMap((message) =>
+        message.role === "toolResult"
+          ? [[message.toolCallId, netViewMarkOf(message.details)]]
+          : [],
+      ),
+    );
+    expect(marks).toEqual({
+      read: { kind: "read", revision: "R1" },
+      change: { kind: "read-back", revision: "R2" },
+      doc: undefined,
+    });
     // The change was issued against the read the model was sent.
     expect(
       (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls.change

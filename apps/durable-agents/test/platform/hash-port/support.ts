@@ -5,8 +5,8 @@
  * for the HASH pieces that do not exist yet, and the I1 check.
  *
  * Nothing here is product code. The stand-ins:
- * - `petrinaut_create_place` renders a change with its read-back through the
- *   successor's own `renderBrowserResult`, so the real pruning hook and
+ * - `petrinaut_create_place` renders and marks a change with its read-back
+ *   through the successor's own `renderBrowserResult`, so the real pruning hook and
  *   `visibleNetView` read it as they read a browser change; unlike a browser
  *   tool, it can ask to end the run.
  * - `ledger_commit` holds its call open until released and asks to end the
@@ -38,7 +38,10 @@ import {
   createHostBinding,
   type HostBinding,
 } from "../../../src/agent/host-binding";
-import { renderBrowserResult } from "../../../src/net-state/visible-net-view";
+import {
+  renderBrowserResult,
+  withNetViewMark,
+} from "../../../src/net-state/visible-net-view";
 import { context } from "../support";
 
 import type { Message } from "@earendil-works/pi-ai";
@@ -85,13 +88,26 @@ export const definitionAt = (revision: string) => ({
   revision,
 });
 
-/** A change from `before` to `after` with its read-back, rendered as the successor renders a browser change. */
-export const changeText = (before: string, after: string) =>
+/** A change from `before` to `after` with its read-back, rendered and marked as the successor renders a browser change. */
+const renderedChange = (before: string, after: string) =>
   renderBrowserResult(
     createPlaceToolName,
     { applied: true },
     { documentRevision: { before, after }, readBack: definitionAt(after) },
   );
+
+/** The change's text, as the model reads it. */
+export const changeText = (before: string, after: string) =>
+  renderedChange(before, after).text;
+
+/** The change as a tool returns it: its text, and its details with the host's view mark. */
+export const changeResult = (before: string, after: string) => {
+  const { text, netView } = renderedChange(before, after);
+  return {
+    output: [{ type: "text" as const, text }],
+    details: withNetViewMark({}, netView),
+  };
+};
 
 /** The change's bare output, as the pruning write leaves it. */
 export const prunedChangeText = JSON.stringify({ applied: true });
@@ -105,7 +121,7 @@ const createPlaceTool = defineTool({
     after,
     endTurn,
   }): Promise<ToolExecutionResult> => ({
-    output: [{ type: "text", text: changeText(before, after) }],
+    ...changeResult(before, after),
     ...(endTurn ? { control: { terminate: true } } : {}),
   }),
 });

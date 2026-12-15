@@ -55,6 +55,7 @@ import {
   renderNetChange,
   renderNetRead,
   renderNetViewSection,
+  withNetViewMark,
 } from "../../../src/net-state/visible-net-view";
 import { context } from "../support";
 
@@ -66,6 +67,7 @@ export { restoredView } from "../../../src/agent/hash-agent/net-view-section";
 export {
   pruneEdits,
   visibleNetView,
+  withNetViewMark,
 } from "../../../src/net-state/visible-net-view";
 
 // ─── Renderings ──────────────────────────────────────────────────────────────
@@ -213,11 +215,14 @@ export const changeTool = defineTool({
       output: [
         { type: "text", text: renderChange(output, readBack, revision) },
       ],
-      details: {
-        brunchBrowserResult: true,
-        output,
-        metadata: { documentRevision: { after: revision } },
-      },
+      details: withNetViewMark(
+        {
+          brunchBrowserResult: true,
+          output,
+          metadata: { documentRevision: { after: revision } },
+        },
+        { kind: "read-back", revision },
+      ),
     };
   },
 });
@@ -231,11 +236,14 @@ export const readNetTool = defineTool({
     const output = netAt(revision, Number(padding));
     return {
       output: [{ type: "text", text: renderRead(output, revision) }],
-      details: {
-        brunchBrowserResult: true,
-        output,
-        metadata: { documentRevision: { before: revision } },
-      },
+      details: withNetViewMark(
+        {
+          brunchBrowserResult: true,
+          output,
+          metadata: { documentRevision: { before: revision } },
+        },
+        { kind: "read", revision },
+      ),
     };
   },
 });

@@ -52,8 +52,10 @@ import {
   renderRead,
   restoredView,
   scriptedModel,
+  withNetViewMark,
 } from "../../platform/fold-boundaries/support";
 
+import type { NetViewMark } from "../../../src/net-state/visible-net-view";
 import type { Message } from "@earendil-works/pi-ai";
 
 const poolConfig = postgresConfigFromEnvironment();
@@ -86,26 +88,41 @@ const callEntry = (
   ],
 });
 
+/** A tool result; with `mark`, its details carry the host's view mark, as a browser tool's do. */
 const resultMessage = (
   toolName: string,
   id: string,
   text: string,
+  mark?: NetViewMark,
 ): Message => ({
   role: "toolResult",
   toolCallId: id,
   toolName,
   content: [{ type: "text", text }],
+  ...(mark === undefined ? {} : { details: withNetViewMark({}, mark) }),
   isError: false,
   timestamp: 0,
 });
 
-const result = (toolName: string, id: string, text: string): EntryDraft => ({
+const result = (
+  toolName: string,
+  id: string,
+  text: string,
+  mark?: NetViewMark,
+): EntryDraft => ({
   kind: "probe.tool-result",
-  model: [resultMessage(toolName, id, text)],
+  model: [resultMessage(toolName, id, text, mark)],
 });
 
 const changeText = (revision: string) =>
   renderChange({ ok: true }, netAt(revision, padding), revision);
+
+/** Change `id`'s result, its read-back at `revision`. */
+const changeResult = (id: string, revision = id) =>
+  result(changeToolName, id, changeText(revision), {
+    kind: "read-back",
+    revision,
+  });
 
 /** The prune write for change `id`'s result entry `target`: its bare output. */
 const prune = (
@@ -134,14 +151,19 @@ const appendTurn = async (tx: Tx, conversation: Conversation, turn: number) => {
   const r = `t${turn}r`;
   await append(user(`Turn ${turn}: change the net twice, then read it.`));
   await append(callEntry(changeToolName, a, { revision: `${a}` }));
-  const resultA = await append(result(changeToolName, a, changeText(a)));
+  const resultA = await append(changeResult(a));
   const callB = await append(
     callEntry(changeToolName, b, { revision: `${b}` }),
   );
-  const resultB = await append(result(changeToolName, b, changeText(b)));
+  const resultB = await append(changeResult(b));
   await append(prune(resultA.id, a, callB.id));
   const callR = await append(callEntry(readNetToolName, r, { revision: r }));
-  await append(result(readNetToolName, r, renderRead(netAt(r, padding), r)));
+  await append(
+    result(readNetToolName, r, renderRead(netAt(r, padding), r), {
+      kind: "read",
+      revision: r,
+    }),
+  );
   await append(prune(resultB.id, b, callR.id));
   await append({
     kind: "probe.assistant",
@@ -153,9 +175,9 @@ const appendTurn = async (tx: Tx, conversation: Conversation, turn: number) => {
 const tailEntries = (): EntryDraft[] => [
   user("Last: change the net twice."),
   callEntry(changeToolName, "z1", { revision: "Z1" }),
-  result(changeToolName, "z1", changeText("Z1")),
+  changeResult("z1", "Z1"),
   callEntry(changeToolName, "z2", { revision: "Z2" }),
-  result(changeToolName, "z2", changeText("Z2")),
+  changeResult("z2", "Z2"),
   user("Thanks."),
   { kind: "probe.assistant", model: [fauxAssistantMessage("You're welcome.")] },
 ];

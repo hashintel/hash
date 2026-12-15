@@ -34,6 +34,7 @@ import {
 
 import { scriptedModel } from "../test/platform/compaction-placement/support";
 import {
+  changeResult,
   changeText,
   createPlaceToolName,
   expectI1,
@@ -114,7 +115,7 @@ const createPlaceTool = defineTool({
   description: "Stand-in: creates a place and reads the net back.",
   parameters: obj({ before: str(), after: str(), endTurn: bool() }),
   execute: async ({ before, after, endTurn }) => ({
-    output: [{ type: "text", text: changeText(before, after) }],
+    ...changeResult(before, after),
     ...(endTurn ? { control: { terminate: true } } : {}),
   }),
 });

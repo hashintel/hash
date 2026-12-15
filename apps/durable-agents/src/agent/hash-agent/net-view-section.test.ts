@@ -3,9 +3,9 @@
  * compaction drops the model's last visible net view, the baseline Pi writes
  * after the head restores it, unless the kept tail decides.
  *
- * Stand-in net tools under the real tool names return the rendered results
- * Phase C gives them, so `visibleNetView` judges them as it judges the real
- * tools. Hand-edit notes are host writes of kind `brunch.hand-edit`. The faux
+ * Stand-in net tools under the real tool names return the rendered and
+ * marked results a browser tool gives them, so `visibleNetView` judges them
+ * as it judges the real tools. Hand-edit notes are host writes of kind `brunch.hand-edit`. The faux
  * summary never carries a net view, as native summaries need not.
  */
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -50,6 +50,7 @@ import {
   renderNetViewSection,
   renderPlainResult,
   visibleNetView,
+  withNetViewMark,
 } from "../../net-state/visible-net-view";
 import { createHostBinding, type HostBinding } from "../host-binding";
 import { netViewSectionExtension } from "./net-view-section";
@@ -171,6 +172,7 @@ const netTools = defineExtension({
             text: renderNetRead(structureAt(revision), revision),
           },
         ],
+        details: withNetViewMark({}, { kind: "read", revision }),
       }),
     }),
     defineTool({
@@ -196,6 +198,7 @@ const netTools = defineExtension({
                   ),
                 },
               ],
+              details: withNetViewMark({}, { kind: "read-back", revision }),
             },
     }),
   ],

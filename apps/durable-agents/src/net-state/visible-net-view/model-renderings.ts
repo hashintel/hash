@@ -2,10 +2,16 @@
  * The host-rendered text of everything freshness counts, and its parsers:
  * net results as tool results carry them, the `net_view` section, and the
  * hand-edit note. Freshness parses only these, never model or user text.
+ *
+ * `renderBrowserResult` decides with the text whether a browser result is a
+ * view of the net, and the tool stores that mark (`NetViewMark`) in the
+ * result's `details`.
  */
 import { netResultView } from "@hashintel/brunch-agent";
 
 import { escapeXmlAttribute, escapeXmlText } from "../../shared/xml-text";
+
+import type { JsonObject } from "@earendil-works/pi-durable";
 
 // ─── Net results ─────────────────────────────────────────────────────────────
 
@@ -26,20 +32,73 @@ export const renderPlainResult = (output: unknown): string =>
   JSON.stringify(output);
 
 /**
- * A successful browser result as the model reads it: a read with its
- * revision, a change with its read-back and revision, anything else bare.
+ * The host's mark that it rendered a tool result as a view of the net: a read
+ * at the revision it observed, or a change's read-back at the revision it
+ * produced. The tool stores it in the result's `details` (`withNetViewMark`),
+ * which the model never reads and the browser never writes; the browser's
+ * own output and metadata sit under other keys there.
+ */
+export type NetViewMark = {
+  readonly kind: "read" | "read-back";
+  readonly revision: string;
+};
+
+/** The key of `details` that holds a result's `NetViewMark`. */
+const netViewMarkKey = "brunchNetView";
+
+/**
+ * A successful browser result as the model reads it, and the host's mark when
+ * the text is a view: a read with its revision, a change with its read-back
+ * and revision, anything else bare and unmarked.
  */
 export const renderBrowserResult = (
   toolName: string,
   output: unknown,
   metadata: unknown,
-): string => {
+): { readonly text: string; readonly netView: NetViewMark | undefined } => {
   const view = netResultView(toolName, metadata);
   if (view?.kind === "read" && view.revision !== undefined)
-    return renderNetRead(output, view.revision);
+    return {
+      text: renderNetRead(output, view.revision),
+      netView: { kind: "read", revision: view.revision },
+    };
   if (view?.kind === "change")
-    return renderNetChange(output, view.readBack, view.revision);
-  return renderPlainResult(output);
+    return {
+      text: renderNetChange(output, view.readBack, view.revision),
+      netView: { kind: "read-back", revision: view.revision },
+    };
+  return { text: renderPlainResult(output), netView: undefined };
+};
+
+/** `details` carrying `mark`, or unchanged without one. */
+export const withNetViewMark = (
+  details: JsonObject,
+  mark: NetViewMark | undefined,
+): JsonObject =>
+  mark === undefined
+    ? details
+    : {
+        ...details,
+        [netViewMarkKey]: { kind: mark.kind, revision: mark.revision },
+      };
+
+/** `details` without a mark: what a result keeps once its view is pruned. */
+export const withoutNetViewMark = <Details>(details: Details): Details => {
+  if (!isRecord(details) || !(netViewMarkKey in details)) return details;
+  const { [netViewMarkKey]: _mark, ...rest } = details;
+  return rest as Details;
+};
+
+/** The host's mark a result's `details` hold, if any. */
+export const netViewMarkOf = (details: unknown): NetViewMark | undefined => {
+  const mark = isRecord(details) ? details[netViewMarkKey] : undefined;
+  if (
+    !isRecord(mark) ||
+    (mark.kind !== "read" && mark.kind !== "read-back") ||
+    typeof mark.revision !== "string"
+  )
+    return undefined;
+  return { kind: mark.kind, revision: mark.revision };
 };
 
 export type NetResultText = {

@@ -45,6 +45,8 @@ import type {
 export {
   handEditEntryKind,
   type NetResultText,
+  type NetViewMark,
+  netViewMarkOf,
   netViewSectionKey,
   parseHandEditNote,
   parseNetResultText,
@@ -55,6 +57,8 @@ export {
   renderNetRead,
   renderNetViewSection,
   renderPlainResult,
+  withNetViewMark,
+  withoutNetViewMark,
 } from "./visible-net-view/model-renderings";
 
 export type NetViewKind = "read" | "read-back" | "section";

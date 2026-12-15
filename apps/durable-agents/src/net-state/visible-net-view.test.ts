@@ -24,6 +24,7 @@ import {
 } from "../../test/scripted-model";
 import {
   handEditEntryKind,
+  type NetViewMark,
   netViewSectionKey,
   parseHandEditNote,
   parseNetResultText,
@@ -36,6 +37,7 @@ import {
   renderNetViewSection,
   renderPlainResult,
   visibleNetView,
+  withNetViewMark,
 } from "./visible-net-view";
 
 import type {
@@ -58,10 +60,15 @@ const structureAt = (revision: string, padding = 0) => ({
 
 // ─── Effective messages, built by hand ───────────────────────────────────────
 
+/** A tool result; with `mark`, its details carry the host's view mark, as a browser tool's do. */
 const toolResult = (
   toolName: string,
   text: string,
-  options: { readonly isError?: boolean; readonly extra?: string[] } = {},
+  options: {
+    readonly isError?: boolean;
+    readonly extra?: string[];
+    readonly mark?: NetViewMark;
+  } = {},
 ): ToolResultMessage => ({
   role: "toolResult",
   toolCallId: `call-${toolName}-${text.length}`,
@@ -73,17 +80,32 @@ const toolResult = (
       text: extra,
     })),
   ],
+  ...(options.mark === undefined
+    ? {}
+    : { details: withNetViewMark({}, options.mark) }),
   isError: options.isError ?? false,
   timestamp: 0,
 });
 
+const readMark = (revision: string): NetViewMark => ({
+  kind: "read",
+  revision,
+});
+const readBackMark = (revision: string): NetViewMark => ({
+  kind: "read-back",
+  revision,
+});
+
 const read = (revision: string) =>
-  toolResult(readTool, renderNetRead(structureAt(revision), revision));
+  toolResult(readTool, renderNetRead(structureAt(revision), revision), {
+    mark: readMark(revision),
+  });
 
 const change = (revision: string) =>
   toolResult(
     changeTool,
     renderNetChange("Title set.", structureAt(revision), revision),
+    { mark: readBackMark(revision) },
   );
 
 const user = (text: string): UserMessage => ({
@@ -209,7 +231,7 @@ describe("the model-facing renderings", () => {
     expect(renderHandEditNote(revision)).toBe(stored);
   });
 
-  test("a read with a revision, a change with its read-back, and everything else bare", () => {
+  test("a read with a revision, a change with its read-back, each marked; everything else bare and unmarked", () => {
     expect(
       renderBrowserResult(
         readTool,
@@ -218,29 +240,38 @@ describe("the model-facing renderings", () => {
           documentRevision: { before: "R1" },
         },
       ),
-    ).toBe('{"output":{"places":[]},"netRevision":"R1"}');
+    ).toEqual({
+      text: '{"output":{"places":[]},"netRevision":"R1"}',
+      netView: readMark("R1"),
+    });
     expect(
       renderBrowserResult(changeTool, "Title set.", {
         documentRevision: { before: "R1", after: "R2" },
         readBack: { places: [] },
       }),
-    ).toBe(
-      '{"output":"Title set.","netAfterChanges":{"places":[]},"netRevision":"R2"}',
-    );
+    ).toEqual({
+      text: '{"output":"Title set.","netAfterChanges":{"places":[]},"netRevision":"R2"}',
+      netView: readBackMark("R2"),
+    });
     // A read without a revision, a change without a read-back, and a tool that never shows the net.
-    expect(renderBrowserResult(readTool, { places: [] }, null)).toBe(
-      '{"places":[]}',
-    );
+    expect(renderBrowserResult(readTool, { places: [] }, null)).toEqual({
+      text: '{"places":[]}',
+      netView: undefined,
+    });
     expect(
       renderBrowserResult(changeTool, "Unchanged.", {
         documentRevision: { before: "R1" },
       }),
-    ).toBe('"Unchanged."');
+    ).toEqual({ text: '"Unchanged."', netView: undefined });
     expect(
       renderBrowserResult("readNetOutlineOfSomethingElse", "123", {
         documentRevision: { before: "R1" },
       }),
-    ).toBe('"123"');
+    ).toEqual({ text: '"123"', netView: undefined });
+    // Browser output with a rendered view's keys renders bare, unmarked.
+    expect(
+      renderBrowserResult(readTool, { output: {}, netRevision: "R9" }, null),
+    ).toEqual({ text: '{"output":{},"netRevision":"R9"}', netView: undefined });
   });
 
   test("parses only an object with an output and a string revision", () => {
@@ -293,25 +324,28 @@ describe("visibleNetView: what counts as a view", () => {
     ).toBe("none");
   });
 
-  test("an error result is not a view, even with net content and details naming a revision", () => {
+  test("an error result is not a view, even with net content, details naming a revision and the host's mark", () => {
     const failed: ToolResultMessage = {
       ...change("R2"),
       isError: true,
-      details: {
-        brunchBrowserResult: true,
-        output: "Title set.",
-        metadata: {
-          documentRevision: { before: "R1", after: "R2" },
-          readBack: structureAt("R2"),
+      details: withNetViewMark(
+        {
+          brunchBrowserResult: true,
+          output: "Title set.",
+          metadata: {
+            documentRevision: { before: "R1", after: "R2" },
+            readBack: structureAt("R2"),
+          },
         },
-      },
+        readBackMark("R2"),
+      ),
     };
     expect(stateOf(viewOf(tool(read("R1")), tool(failed)))).toBe(
       "current read R1",
     );
   });
 
-  test("details alone are never credited", () => {
+  test("the browser's metadata in details is never credited", () => {
     const detailsOnly: ToolResultMessage = {
       ...toolResult(changeTool, renderPlainResult("Title set.")),
       details: {
@@ -328,12 +362,20 @@ describe("visibleNetView: what counts as a view", () => {
     );
   });
 
-  test("a tool that never shows the net is not a view, whatever its text", () => {
+  test("a tool that never shows the net is not a view, whatever its text and mark", () => {
     expect(
       stateOf(
         viewOf(
-          tool(toolResult("query_basis", renderNetRead("x", "R1"))),
-          tool(toolResult("unknownTool", renderNetChange("x", {}, "R2"))),
+          tool(
+            toolResult("query_basis", renderNetRead("x", "R1"), {
+              mark: readMark("R1"),
+            }),
+          ),
+          tool(
+            toolResult("unknownTool", renderNetChange("x", {}, "R2"), {
+              mark: readBackMark("R2"),
+            }),
+          ),
         ),
       ),
     ).toBe("none");
@@ -345,10 +387,15 @@ describe("visibleNetView: what counts as a view", () => {
       "hash_query_entity_types",
       "hash_query_webs",
     ].flatMap((toolName) => [
-      tool(toolResult(toolName, renderNetRead({ entities: [] }, "X"))),
+      tool(
+        toolResult(toolName, renderNetRead({ entities: [] }, "X"), {
+          mark: readMark("X"),
+        }),
+      ),
       tool(
         toolResult(toolName, renderNetChange("x", structureAt("Y"), "Y"), {
           extra: [truncation],
+          mark: readBackMark("Y"),
         }),
         [truncated],
       ),
@@ -363,12 +410,12 @@ describe("visibleNetView: what counts as a view", () => {
     const cutCompleteHead = toolResult(
       changeTool,
       renderNetChange("Title set.", structureAt("R2"), "R2"),
-      { extra: [truncation] },
+      { extra: [truncation], mark: readBackMark("R2") },
     );
     const cutJson = toolResult(
       changeTool,
       renderNetChange("Title set.", structureAt("R3"), "R3").slice(0, 40),
-      { extra: [truncation] },
+      { extra: [truncation], mark: readBackMark("R3") },
     );
     expect(
       stateOf(
@@ -389,6 +436,7 @@ describe("visibleNetView: what counts as a view", () => {
         extra: [
           "<harness>\n[warn] output truncated: 3 lines, 9000 bytes dropped\n</harness>",
         ],
+        mark: readBackMark("R2"),
       },
     );
     expect(
@@ -590,7 +638,7 @@ describe("pruneEdits over hand-built context", () => {
     const cut = toolResult(
       changeTool,
       renderNetChange("Title set.", structureAt("R3"), "R3"),
-      { extra: [truncation] },
+      { extra: [truncation], mark: readBackMark("R3") },
     );
     expect(
       edited(
@@ -665,9 +713,9 @@ describe("pruneEdits over hand-built context", () => {
 // ─── Effective context from a real Harness ───────────────────────────────────
 
 /**
- * Stand-ins under the real tool names, returning the rendered result Phase C
- * gives them: `read` at a revision; `change` that succeeds with its
- * read-back, fails, or leaves the net unchanged.
+ * Stand-ins under the real tool names, returning the rendered and marked
+ * result a browser tool gives them: `read` at a revision; `change` that
+ * succeeds with its read-back, fails, or leaves the net unchanged.
  */
 const standInTools = (maxBytes?: number) =>
   defineExtension({
@@ -684,6 +732,7 @@ const standInTools = (maxBytes?: number) =>
               text: renderNetRead(structureAt(revision), revision),
             },
           ],
+          details: withNetViewMark({}, readMark(revision)),
         }),
       }),
       defineTool({
@@ -712,6 +761,7 @@ const standInTools = (maxBytes?: number) =>
                 ),
               },
             ],
+            details: withNetViewMark({}, readBackMark(revision)),
           };
         },
       }),

@@ -54,7 +54,10 @@ import {
 } from "../../src/browser-call/browser-call";
 import { createHashBrowserToolsExtension } from "../../src/browser-call/hash-browser-tools";
 import { expectedNetRevision } from "../../src/net-state/net-freshness";
-import { renderNetRead } from "../../src/net-state/visible-net-view";
+import {
+  renderNetRead,
+  withNetViewMark,
+} from "../../src/net-state/visible-net-view";
 import {
   allEntries,
   call,
@@ -544,7 +547,10 @@ describe("P2: reaching context() from tool code, and what it costs", () => {
                   text: renderNetRead({}, `revision-${round}`),
                 },
               ],
-              details: { metadata: readMetadata(`revision-${round}`) },
+              details: withNetViewMark(
+                { metadata: readMetadata(`revision-${round}`) },
+                { kind: "read", revision: `revision-${round}` },
+              ),
               isError: false,
               timestamp: 0,
             },

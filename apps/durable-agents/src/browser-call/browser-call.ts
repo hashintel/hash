@@ -70,7 +70,10 @@ import {
 } from "@hashintel/brunch-agent";
 
 import { netFreshnessAtIssue } from "../net-state/net-freshness";
-import { renderBrowserResult } from "../net-state/visible-net-view";
+import {
+  renderBrowserResult,
+  withNetViewMark,
+} from "../net-state/visible-net-view";
 import { checkpointEvery } from "../shared/checkpoint-when";
 
 import type { HostBinding } from "../agent/host-binding";
@@ -676,7 +679,7 @@ const messageOf = (error: unknown) =>
  * A settled result reaches the model as `present` shows it: a text-result
  * tool's string as itself, anything else rendered (`renderBrowserResult`), a
  * read with its `netRevision`, a change with `netAfterChanges` and
- * `netRevision`. A tool that may show the net gets `netToolOutputLimits`, a
+ * `netRevision`, and only those two marked as views of the net. A tool that may show the net gets `netToolOutputLimits`, a
  * text-result tool `textToolOutputLimits`.
  */
 export const defineWaitingBrowserTool = <
@@ -804,26 +807,21 @@ export const defineWaitingBrowserTool = <
       } catch (error) {
         return mayHaveRunError(messageOf(error));
       }
-      // The model sees the presented output: a text result's string as itself, anything else rendered with what it shows of the net. The UI's details carry Brunch's envelope with the presented output and the metadata.
+      // The model sees the presented output: a text result's string as itself, anything else rendered with what it shows of the net. The UI's details carry Brunch's envelope with the presented output and the metadata, and the host's mark when the text is a view of the net.
+      const rendered =
+        facts.textResult && typeof presented === "string"
+          ? { text: presented, netView: undefined }
+          : renderBrowserResult(definition.name, presented, result.metadata);
       return {
-        output: [
+        output: [{ type: "text", text: rendered.text }],
+        details: withNetViewMark(
           {
-            type: "text",
-            text:
-              facts.textResult && typeof presented === "string"
-                ? presented
-                : renderBrowserResult(
-                    definition.name,
-                    presented,
-                    result.metadata,
-                  ),
-          },
-        ],
-        details: {
-          brunchBrowserResult: true,
-          output: presented,
-          ...(result.metadata === null ? {} : { metadata: result.metadata }),
-        } satisfies BrowserToolEnvelope,
+            brunchBrowserResult: true,
+            output: presented,
+            ...(result.metadata === null ? {} : { metadata: result.metadata }),
+          } satisfies BrowserToolEnvelope,
+          rendered.netView,
+        ),
       };
     },
   });

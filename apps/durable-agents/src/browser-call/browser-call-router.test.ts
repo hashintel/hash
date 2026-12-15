@@ -48,6 +48,7 @@ import {
   renderHandEditNote,
   renderNetRead,
   visibleNetView,
+  withNetViewMark,
 } from "../net-state/visible-net-view";
 import {
   bindBrowserDocument,
@@ -1277,6 +1278,7 @@ const standInRead = (revision: string) =>
           output: [
             { type: "text", text: renderNetRead({ title: "Net" }, revision) },
           ],
+          details: withNetViewMark({}, { kind: "read", revision }),
         }),
       }),
     ],
