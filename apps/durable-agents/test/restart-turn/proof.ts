@@ -8,6 +8,14 @@
  * the compose Postgres up. No model is called (scripted faux models answer);
  * it takes a few seconds.
  *
+ * Each run creates its own database, `restart_proof_<run id>`, on the server
+ * and as the user the `DURABLE_AGENTS_POSTGRES_*` variables name, so it needs
+ * the `CREATEDB` privilege. Both server processes and the driver use only that
+ * database, so no proof route reaches another conversation. The run drops it
+ * at the end, whether it passed or not; a run killed before then leaves it,
+ * and `DROP DATABASE restart_proof_<run id> WITH (FORCE)` removes it (the run
+ * prints the name when it starts).
+ *
  * Without arguments this is the driver; with a role it is a server process
  * (`proof/server.ts`), running the same wiring `src/main.ts` runs. The driver:
  *
@@ -44,7 +52,7 @@ import {
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
-import { Pool } from "pg";
+import { Client, Pool, type PoolConfig } from "pg";
 
 import {
   type BrowserCallClaim,
@@ -78,7 +86,6 @@ import {
 import { type ServerProcess, spawnServer } from "./proof/server-process";
 
 const context = BACKGROUND_CONTEXT;
-const poolConfig = postgresConfigFromEnvironment();
 const browserOutput = { ok: true, placeId: placeInput.id };
 
 const show = (heading: string, value: unknown) =>
@@ -149,7 +156,7 @@ const textOf = (entry: EntryRecord) =>
     .join("");
 
 /** The conversation as stored, read by a read-only Harness after both servers are gone. */
-const readStored = async (chatId: string) => {
+const readStored = async (poolConfig: PoolConfig, chatId: string) => {
   const registry = createRegistry();
   const host = createHostBinding();
   for (const extension of createHashAgent().extensions(host))
@@ -189,7 +196,10 @@ const readStored = async (chatId: string) => {
   }
 };
 
-const drive = async (outcome?: "success" | "failure") => {
+const drive = async (
+  poolConfig: PoolConfig,
+  outcome?: "success" | "failure",
+) => {
   const chatId = `restart-turn-${randomUUID()}`;
   const binding: BrowserContext["binding"] = {
     conversationId: chatId,
@@ -352,7 +362,7 @@ const drive = async (outcome?: "success" | "failure") => {
       first.server.kill("SIGKILL");
       const killed = await first.server.exited;
       await Promise.all([result, sent.drain()]);
-      const before = await readStored(chatId);
+      const before = await readStored(poolConfig, chatId);
       const storedCall = before.calls.find(
         (call) => call.toolCallId === callId,
       );
@@ -389,7 +399,7 @@ const drive = async (outcome?: "success" | "failure") => {
         "stopped",
       );
       await second.server.exited;
-      const after = await readStored(chatId);
+      const after = await readStored(poolConfig, chatId);
       const results = after.transcript.filter(
         (entry) => entry.toolCallId === callId,
       );
@@ -470,7 +480,7 @@ const drive = async (outcome?: "success" | "failure") => {
       "stopped",
     );
     await second.server.exited;
-    const stored = await readStored(chatId);
+    const stored = await readStored(poolConfig, chatId);
     const message = await reduce(reconnected?.chunks ?? []);
     show("Reconnected stream (chunk types)", reconnected?.types() ?? null);
     show("Second client's stream (chunk types)", viewer?.types() ?? null);
@@ -595,9 +605,49 @@ const drive = async (outcome?: "success" | "failure") => {
   process.exitCode = failed === 0 ? 0 : 1;
 };
 
+/** Postgres's code for a missing privilege. */
+const insufficientPrivilege = "42501";
+
+/**
+ * Run `body` against a database created for this run, which the server
+ * processes inherit through `DURABLE_AGENTS_POSTGRES_DATABASE`, then drop it.
+ */
+const withProofDatabase = async (
+  body: (poolConfig: PoolConfig) => Promise<void>,
+) => {
+  const ordinary = postgresConfigFromEnvironment();
+  const database = `restart_proof_${randomUUID().replaceAll("-", "")}`;
+  const admin = new Client(ordinary);
+  await admin.connect();
+  try {
+    try {
+      await admin.query(`CREATE DATABASE "${database}"`);
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== insufficientPrivilege)
+        throw error;
+      print(
+        `Postgres user ${String(ordinary.user)} may not create the proof's database: it needs the CREATEDB privilege.`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    print(`Database ${database}`);
+    process.env.DURABLE_AGENTS_POSTGRES_DATABASE = database;
+    try {
+      await body({ ...ordinary, database });
+    } finally {
+      await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+    }
+  } finally {
+    await admin.end();
+  }
+};
+
 const [role] = process.argv.slice(2);
 if (role === undefined) {
-  await drive();
-  await drive("success");
-  await drive("failure");
+  await withProofDatabase(async (poolConfig) => {
+    await drive(poolConfig);
+    await drive(poolConfig, "success");
+    await drive(poolConfig, "failure");
+  });
 } else await serve(role);

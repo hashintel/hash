@@ -1,7 +1,8 @@
 /**
  * A server process of the restart-turn proof: the real wiring
- * (`startDurableAgentsServer`) on the compose Postgres, on a free port, with a
- * scripted model for its role.
+ * (`startDurableAgentsServer`) on the Postgres database its environment names
+ * (the driver's own, for the proof), on a free port, with a scripted model for
+ * its role.
  *
  * - `issue`: the model reads the net, then calls `petrinaut_create_place`
  *   (server 1, which the driver kills); net freshness admits the change
