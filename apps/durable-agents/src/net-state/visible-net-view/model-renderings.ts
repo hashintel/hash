@@ -5,7 +5,8 @@
  *
  * `renderBrowserResult` decides with the text whether a browser result is a
  * view of the net, and the tool stores that mark (`NetViewMark`) in the
- * result's `details`.
+ * result's `details`. A tool result is a view only by that mark: browser
+ * output that looks like a rendered view is still bare output.
  */
 import { netResultView } from "@hashintel/brunch-agent";
 

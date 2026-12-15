@@ -2,43 +2,57 @@
  * The net view the model last saw, derived only from what it was sent: the
  * effective `ContextView.messages`, in order (Pi's call order, edits applied,
  * orphans dropped), and only the host-rendered content in them. Tool results
- * are recognised by role and tool name, sections by key, and notes by their
- * entry's kind; `details`, browser-call records, summaries and model or user
- * text count for nothing.
+ * are recognised by role, tool name and the host's mark, sections by key, and
+ * notes by their entry's kind; browser output, browser-call records,
+ * summaries and model or user text count for nothing.
  *
+ * - A tool result is a view only when the host marked it one as it rendered
+ *   it (`NetViewMark`, in the result's `details`; `renderBrowserResult`
+ *   decides the mark and the text together). Its revision is the mark's, its
+ *   body the net its text shows. Browser output with a view's keys, and a
+ *   read-back pruning left bare (it drops the mark), are not views.
+ * - A marked result must also be successful, from a tool that may show the
+ *   net, and complete: a result Pi's output bound cut is not one, so the
+ *   earlier view stays; its entry's structured diagnostics say so (code
+ *   `truncated`), whatever their rendered wording.
  * - A `net_view` section holding a complete `<net-view>` block is a view,
  *   while Pi's in-order replay of section patches still shows it: a later
  *   patch that replaces or deletes (`null`) the section removes its view.
  *   Pi leads with the post-compaction baseline, so it sits at the head and
- *   later events override it.
- * - A successful net-showing tool result with complete net content is a
- *   view: a `read`, or a change's `read-back`. A result Pi's output bound
- *   cut is not one, so the earlier view stays; its entry's structured
- *   diagnostics say so (code `truncated`), whatever their rendered wording.
+ *   later events override it. Only the host writes system sections; the
+ *   section restores the view the context before the compaction head showed
+ *   (`contextBeforeCompaction`).
  * - A hand-edit note after a view records its revision; the latest note
  *   decides: the view is stale exactly when it names another revision.
  *   Revisions are content hashes with no order, so only the latest counts.
  *   A note before any view is ignored.
  *
- * `pruneEdits` decides the read-back pruning write over the same view.
+ * Freshness takes the view's revision, the `net_view` section restores its
+ * body, query basis takes the exact result it came from (the view's message),
+ * and `pruneEdits` decides the read-back pruning write over the same view.
  */
-import { ToolResultEntry } from "@earendil-works/pi-durable";
+import { CompactionEntry, ToolResultEntry } from "@earendil-works/pi-durable";
 
-import { browserToolFacts, mayShowNet } from "@hashintel/brunch-agent";
+import { mayShowNet } from "@hashintel/brunch-agent";
 
 import {
   handEditEntryKind,
+  netViewMarkOf,
   netViewSectionKey,
   parseHandEditNote,
   parseNetResultText,
   parseNetViewSection,
   renderPlainResult,
+  withoutNetViewMark,
 } from "./visible-net-view/model-renderings";
 
+import type { Context } from "@earendil-works/chord/context";
 import type { Message, ToolResultMessage } from "@earendil-works/pi-ai";
 import type {
   ContextEdit,
   ContextView,
+  Conversation,
+  EntryId,
   EntryRecord,
 } from "@earendil-works/pi-durable";
 
@@ -107,29 +121,27 @@ const textParts = (message: Message): string[] =>
         part.type === "text" ? [part.text] : [],
       );
 
-/** A successful net-showing tool result, which `entry` contributed, whose net content is complete, parsed. */
+/**
+ * A successful net-showing tool result, which `entry` contributed, that the
+ * host marked a view and whose net content is complete: its mark's kind and
+ * revision, its text parsed, and the net it shows.
+ */
 const toolView = (
   message: ToolResultMessage,
   entry: EntryRecord | undefined,
 ) => {
   if (message.isError || !mayShowNet(message.toolName) || isCut(entry))
     return undefined;
+  const mark = netViewMarkOf(message.details);
+  if (mark === undefined) return undefined;
   const [first] = textParts(message);
   if (first === undefined) return undefined;
   const parsed = parseNetResultText(first);
   if (parsed === undefined) return undefined;
-  if (browserToolFacts(message.toolName).observesNet)
-    return {
-      kind: "read" as const,
-      parsed,
-      body: renderPlainResult(parsed.output),
-    };
+  if (mark.kind === "read")
+    return { ...mark, parsed, body: renderPlainResult(parsed.output) };
   return "netAfterChanges" in parsed
-    ? {
-        kind: "read-back" as const,
-        parsed,
-        body: renderPlainResult(parsed.netAfterChanges),
-      }
+    ? { ...mark, parsed, body: renderPlainResult(parsed.netAfterChanges) }
     : undefined;
 };
 
@@ -151,7 +163,7 @@ export const netEventOf = (
         view && {
           type: "view",
           kind: view.kind,
-          revision: view.parsed.netRevision,
+          revision: view.revision,
           body: view.body,
         }
       );
@@ -237,10 +249,10 @@ export const visibleNetView = (
 
 /**
  * The read-back pruning write's edits: every complete read-back in the
- * effective context but the latest view's loses its read-back, replaced by
- * its effective message with the bare output, so earlier edits are kept.
- * Reads, sections and notes are never targeted, and nothing is without a
- * view, current or stale.
+ * effective context but the latest view's loses its read-back and its mark,
+ * replaced by its effective message with the bare output, so earlier edits
+ * are kept. Reads, sections and notes are never targeted, and nothing is
+ * without a view, current or stale.
  */
 export const pruneEdits = (
   view: Pick<ContextView, "entries" | "contributions" | "messages">,
@@ -254,6 +266,7 @@ export const pruneEdits = (
     const shown = toolView(message, target);
     if (shown?.kind !== "read-back" || target === undefined) return [];
     const pruned = renderPlainResult(shown.parsed.output);
+    const details = withoutNetViewMark(message.details);
     let replaced = false;
     return [
       {
@@ -262,6 +275,7 @@ export const pruneEdits = (
         messages: [
           {
             ...message,
+            ...(details === undefined ? {} : { details }),
             content: message.content.map((part) => {
               if (part.type !== "text" || replaced) return part;
               replaced = true;
@@ -272,4 +286,29 @@ export const pruneEdits = (
       },
     ];
   });
+};
+
+/**
+ * The context as of the newest entry before `view`'s compaction head: the
+ * context a `net_view` section in `view` restores its view from. Undefined
+ * without a compaction head or an entry before it.
+ */
+export const contextBeforeCompaction = async (
+  conversation: Conversation,
+  view: Pick<ContextView, "head">,
+  context: Context,
+): Promise<ContextView | undefined> => {
+  const { head } = view;
+  if (!CompactionEntry.is(head)) return undefined;
+  const before = (
+    await conversation.entries(
+      { maxEntryId: (head.id - 1) as EntryId, order: "descending" },
+      1,
+      undefined,
+      context,
+    )
+  ).items[0]?.id;
+  return before === undefined
+    ? undefined
+    : conversation.context(context, { at: before });
 };

@@ -37,6 +37,7 @@ import {
 } from "@earendil-works/pi-durable";
 
 import {
+  contextBeforeCompaction,
   netEventOf,
   netViewSectionKey,
   renderNetViewSection,
@@ -66,21 +67,6 @@ const tailDecides = (view: ContextView, head: EntryId): boolean => {
   );
 };
 
-/** The newest entry before `id`. */
-const entryBefore = async (
-  conversation: Conversation,
-  id: EntryId,
-  context: Context,
-): Promise<EntryId | undefined> =>
-  (
-    await conversation.entries(
-      { maxEntryId: (id - 1) as EntryId, order: "descending" },
-      1,
-      undefined,
-      context,
-    )
-  ).items[0]?.id;
-
 /** The section's text for `conversation`'s current context, if it restores a view. */
 export const restoredView = async (
   conversation: Conversation,
@@ -89,11 +75,9 @@ export const restoredView = async (
   const view = await conversation.context(context);
   const head = view.head;
   if (!CompactionEntry.is(head) || tailDecides(view, head.id)) return undefined;
-  const before = await entryBefore(conversation, head.id, context);
+  const before = await contextBeforeCompaction(conversation, view, context);
   if (before === undefined) return undefined;
-  const prefix = visibleNetView(
-    await conversation.context(context, { at: before }),
-  );
+  const prefix = visibleNetView(before);
   return prefix.state === "current"
     ? renderNetViewSection(prefix.revision, prefix.body)
     : undefined;

@@ -24,7 +24,9 @@ import {
 } from "../../test/scripted-model";
 import {
   handEditEntryKind,
+  netEventOf,
   type NetViewMark,
+  netViewMarkOf,
   netViewSectionKey,
   parseHandEditNote,
   parseNetResultText,
@@ -684,14 +686,15 @@ describe("pruneEdits over hand-built context", () => {
     ).toEqual([]);
   });
 
-  test("keeps the message's other fields and parts", () => {
+  test("keeps the message's other fields and parts, and drops only its mark", () => {
+    const envelope = { brunchBrowserResult: true, output: "Title set." };
     const withDetails: ToolResultMessage = {
       ...change("R1"),
       content: [
         ...change("R1").content,
         { type: "text", text: "<harness>\n[warn] Slow.\n</harness>" },
       ],
-      details: { brunchBrowserResult: true, output: "Title set." },
+      details: withNetViewMark(envelope, readBackMark("R1")),
     };
     const [edit] = pruneEdits(viewOf(tool(withDetails), tool(change("R2"))));
     expect(edit).toEqual({
@@ -700,6 +703,7 @@ describe("pruneEdits over hand-built context", () => {
       messages: [
         {
           ...withDetails,
+          details: envelope,
           content: [
             { type: "text", text: '"Title set."' },
             { type: "text", text: "<harness>\n[warn] Slow.\n</harness>" },
@@ -707,6 +711,108 @@ describe("pruneEdits over hand-built context", () => {
         },
       ],
     });
+  });
+});
+
+describe("only the host's mark makes a tool result a view", () => {
+  /** A browser result as the browser tool records it: rendered by the host, with Brunch's envelope and any mark in its details. */
+  const browserResult = (
+    toolName: string,
+    output: JsonObject,
+    metadata: JsonObject | null,
+  ): ToolResultMessage => {
+    const rendered = renderBrowserResult(toolName, output, metadata);
+    return {
+      ...toolResult(toolName, rendered.text),
+      details: withNetViewMark(
+        { brunchBrowserResult: true, output },
+        rendered.netView,
+      ),
+    };
+  };
+  /** Browser output with a rendered read's keys, and no metadata: rendered bare. */
+  const posingRead = browserResult(
+    readTool,
+    { output: structureAt("R9"), netRevision: "R9" },
+    null,
+  );
+  /** Browser output with a rendered change's keys, and no metadata: rendered bare. */
+  const posingChange = browserResult(
+    changeTool,
+    { output: "x", netAfterChanges: structureAt("R9"), netRevision: "R9" },
+    null,
+  );
+
+  /** `view` with each pruning edit's replacement in place of its target's message. */
+  const pruned = (view: ContextView) => {
+    const replacements = new Map(
+      pruneEdits(view).flatMap((edit) =>
+        edit.action === "replace" ? [[edit.target, edit.messages]] : [],
+      ),
+    );
+    const contributions = view.entries.map(
+      (entry, index) =>
+        replacements.get(entry.id) ?? view.contributions[index] ?? [],
+    );
+    return { ...view, contributions, messages: contributions.flat() };
+  };
+
+  test("browser output with a view's keys is not a view: before pruning, after it, and after a restored section", () => {
+    expect(posingRead.content).toEqual([
+      { type: "text", text: renderNetRead(structureAt("R9"), "R9") },
+    ]);
+    expect(stateOf(viewOf(tool(read("R1")), tool(posingRead)))).toBe(
+      "current read R1",
+    );
+    expect(stateOf(viewOf(tool(read("R1")), tool(posingChange)))).toBe(
+      "current read R1",
+    );
+    // Pruning keeps the latest real read-back and never targets the posing result.
+    const view = viewOf(
+      tool(change("R1")),
+      tool(change("R2")),
+      tool(posingChange),
+    );
+    expect(pruneEdits(view).map(({ target }) => target)).toEqual([1]);
+    const after = pruned(view);
+    expect(stateOf(after)).toBe("current read-back R2");
+    expect(pruneEdits(after)).toEqual([]);
+    // After a compaction restored R1, the posing result replaces nothing.
+    const restored = renderNetViewSection(
+      "R1",
+      JSON.stringify(structureAt("R1")),
+    );
+    expect(
+      stateOf(viewOf(baseline(restored), tool(posingRead), tool(posingChange))),
+    ).toBe("current section R1");
+  });
+
+  test("a change whose output has a view's keys is not read as a view once pruning leaves it bare", () => {
+    const posingOutput = {
+      output: "x",
+      netAfterChanges: structureAt("R9"),
+      netRevision: "R9",
+    };
+    const c0 = browserResult(changeTool, posingOutput, {
+      documentRevision: { before: "R0", after: "R1" },
+      readBack: structureAt("R1"),
+    });
+    const view = viewOf(tool(c0), tool(change("R2")));
+    expect(stateOf(view)).toBe("current read-back R2");
+    const [edit] = pruneEdits(view);
+    expect(edit?.target).toBe(1);
+    const after = pruned(view);
+    const bare = after.messages[0];
+    expect(bare?.role === "toolResult" && bare.content).toEqual([
+      { type: "text", text: renderPlainResult(posingOutput) },
+    ]);
+    // Its mark went with its read-back: no later pass re-reads or re-prunes it.
+    expect(netViewMarkOf(bare?.role === "toolResult" && bare.details)).toBe(
+      undefined,
+    );
+    expect(netEventOf(bare!, after.entries[0])).toBeUndefined();
+    expect(pruneEdits(after)).toEqual([]);
+    expect(stateOf(viewOf(tool(bare as ToolResultMessage)))).toBe("none");
   });
 });
 

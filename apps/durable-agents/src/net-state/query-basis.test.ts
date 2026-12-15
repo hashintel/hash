@@ -249,6 +249,7 @@ const query = (
   netView: QueryBasisInput["netView"] = {
     state: "current",
     revision: "revision-2",
+    toolCallId: "read-queue",
   },
 ) => {
   const calls: Record<string, BrowserCallRecord> = {};
@@ -325,7 +326,7 @@ describe("query_basis", () => {
       await query(
         [user, commit, add, read, addDryer],
         { kind: "place", name: "Dryer" },
-        { state: "current", revision: "revision-3" },
+        { state: "current", revision: "revision-3", toolCallId: "add-dryer" },
       ),
     ).toMatchObject({
       disposition: "basis-absent",
@@ -393,7 +394,7 @@ describe("query_basis", () => {
       await query(
         [user, commit, add, read, queueReflection],
         { kind: "place", name: "Queue" },
-        { state: "current", revision: "revision-1" },
+        { state: "current", revision: "revision-1", toolCallId: "read-queue" },
       ),
     ).toMatchObject({
       disposition: "stale-read",
@@ -420,6 +421,46 @@ describe("query_basis", () => {
     });
   });
 
+  test("answers from the read the model saw, not a later one at the same revision it never saw", async () => {
+    const dryer = { ...queue, id: "dryer", name: "Dryer" };
+    const unseen = netCall(
+      "read-unseen",
+      "getLatestNetDefinition",
+      {},
+      {
+        title: "Queue and dryer",
+        definition: { ...definition, places: [queue, dryer] },
+      },
+      { documentRevision: { before: "revision-2" } },
+    );
+    const answer = await query([user, commit, add, read, unseen], {
+      kind: "place",
+      name: "Dryer",
+    });
+    expect(answer).toMatchObject({
+      disposition: "not-found",
+      readToolCallId: "read-queue",
+      target: undefined,
+    });
+    // A change the model never saw still moved the net and still names its element.
+    const discardedChange = netCall(
+      "add-dryer",
+      "addPlace",
+      { id: "dryer", name: "Dryer" },
+      { title: "Added place Dryer", applied: true },
+      { documentRevision: { before: "revision-2", after: "revision-3" } },
+    );
+    expect(
+      await query([user, commit, add, read, discardedChange], {
+        kind: "place",
+        name: "Queue",
+      }),
+    ).toMatchObject({
+      disposition: "stale-read",
+      readToolCallId: "read-queue",
+    });
+  });
+
   test("attributes a HASH merged arc update to the arc it retargeted, per canonical call (§3.1)", async () => {
     const getNet = netCall(
       "get-net",
@@ -439,7 +480,11 @@ describe("query_basis", () => {
       },
     );
     expect(
-      await query([user, commit, getNet, retarget], arcTo("buffer")),
+      await query([user, commit, getNet, retarget], arcTo("buffer"), {
+        state: "current",
+        revision: "revision-2",
+        toolCallId: "arc-moved",
+      }),
     ).toMatchObject({
       disposition: "basis-absent",
       readToolCallId: "arc-moved",
@@ -512,7 +557,10 @@ describe("the query_basis tool", () => {
    * The HASH agent's Ledger, browser tools and `ledger_query_basis` on one
    * Harness over its host binding, bound to the editor.
    */
-  const openAgent = async (responses: FauxResponseStep[]) => {
+  const openAgent = async (
+    responses: FauxResponseStep[],
+    options: { readonly compaction?: boolean } = {},
+  ) => {
     const { models, model } = scriptedModel(responses);
     const host = createHostBinding();
     const ledgerTools = createLedgerExtension(host);
@@ -528,7 +576,22 @@ describe("the query_basis tool", () => {
     registry.install(queryBasisTools);
     const harness = await Harness.open(
       new MemoryStorage(),
-      { models, registry },
+      {
+        models,
+        registry,
+        ...(options.compaction === false
+          ? {
+              settings: () => ({
+                compaction: {
+                  enabled: false,
+                  keepRecentTokens: 1,
+                  reserveTokens: 16_384,
+                  backgroundTokens: 0,
+                },
+              }),
+            }
+          : {}),
+      },
       context,
     );
     host.bind(harness);
@@ -743,6 +806,55 @@ describe("the query_basis tool", () => {
       expect(JSON.stringify(entries)).not.toContain("Dependent call refused");
       await harness.close(context);
     });
+  });
+
+  test("a newer read Pi's output bound cut is not the view: the answer comes from the read the model saw in full", async () => {
+    const dryer = { ...queue, id: "dryer", name: "Dryer" };
+    const { harness, root } = await openAgent(
+      [
+        browserCall("read-1", "petrinaut_get_net", getNetInput),
+        browserCall("read-2", "petrinaut_get_net", getNetInput),
+        browserCall("query-1", brunchTools.ledgerQueryBasis, {
+          selector: { kind: "place", name: "Dryer" },
+        }),
+        fauxAssistantMessage("Done."),
+      ],
+      // The cut read still fills the faux model's window; no summary is wanted here.
+      { compaction: false },
+    );
+    const submission = await root.submit(
+      { type: "input", content: "Why the dryer?" },
+      context,
+    );
+    await answer(harness, root.id, "read-1", queueDefinition, {
+      documentRevision: { before: "revision-2" },
+    });
+    await answer(
+      harness,
+      root.id,
+      "read-2",
+      {
+        title: "Queue and dryer",
+        definition: { ...definition, places: [queue, dryer] },
+        padding: "x".repeat(300_000),
+      },
+      { documentRevision: { before: "revision-2" } },
+    );
+    expect((await submission.wait(context)).status).toBe("done");
+    const entries = await allEntriesOf(root);
+    // Pi's bound cut the second read for the model; its record keeps it whole.
+    expect(
+      entries.find(
+        (entry) =>
+          entry.model?.[0]?.role === "toolResult" &&
+          entry.model[0].toolCallId === "read-2",
+      )?.data,
+    ).toMatchObject({ diagnostics: [{ code: "truncated" }] });
+    expect(resultOf(entries, "query-1")).toMatchObject({
+      isError: false,
+      output: { disposition: "not-found", readToolCallId: "read-1" },
+    });
+    await harness.close(context);
   });
 
   describe("a hand edit after the model's view answers stale-read (H8)", () => {

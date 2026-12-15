@@ -41,12 +41,14 @@ import {
   shapeOf,
 } from "../../../test/platform/support";
 import { expectedNetRevision } from "../../net-state/net-freshness";
+import { effectiveNetView } from "../../net-state/query-basis";
 import {
   handEditEntryKind,
   netViewSectionKey,
   renderHandEditNote,
   renderNetChange,
   renderNetRead,
+  renderBrowserResult,
   renderNetViewSection,
   renderPlainResult,
   visibleNetView,
@@ -207,6 +209,34 @@ const netTools = defineExtension({
 const read = (revision: string) =>
   call(readTool, `${revision}-read`, { revision });
 
+/** A net reader whose browser output has a rendered read's keys and no metadata: rendered bare and unmarked, as the browser tool renders it. */
+const posingTool = "getLatestNetDefinition";
+
+const posingTools = defineExtension({
+  name: "test.posing-net-tools",
+  tools: [
+    defineTool({
+      name: posingTool,
+      description: "Reads the net.",
+      parameters: obj({ revision: str() }),
+      execute: async ({ revision }) => {
+        const output = { output: structureAt(revision), netRevision: revision };
+        const rendered = renderBrowserResult(posingTool, output, null);
+        return {
+          output: [{ type: "text", text: rendered.text }],
+          details: withNetViewMark(
+            { brunchBrowserResult: true, output },
+            rendered.netView,
+          ),
+        };
+      },
+    }),
+  ],
+});
+
+const posingRead = (revision: string) =>
+  call(posingTool, `${revision}-posing`, { revision });
+
 const failedChange = (revision: string) =>
   call(changeTool, `${revision}-fail`, { outcome: "fail", revision });
 
@@ -275,6 +305,7 @@ const open = async (options?: {
   const section = netViewSectionExtension(host);
   const registry = createRegistry();
   registry.install(netTools);
+  registry.install(posingTools);
   registry.install(section);
   const storage = options?.storage ?? new RetainedStorage();
   const harness = await Harness.open(
@@ -284,7 +315,10 @@ const open = async (options?: {
   );
   if (options?.bind ?? true) host.bind(harness);
   const root = await harness.root(context, {
-    agent: { model: model.model, extensions: [netTools, section] },
+    agent: {
+      model: model.model,
+      extensions: [netTools, posingTools, section],
+    },
   });
   const ask = async (content: string) => {
     const submission = await root.submit({ type: "input", content }, context);
@@ -673,6 +707,78 @@ describe("the net_view section", () => {
         state: "stale",
         seen: "R2",
         edited: "R3",
+      });
+    } finally {
+      await probe.close();
+    }
+  });
+
+  test("10: browser output with a view's keys is no view: kept in the tail it decides nothing, and after the restore it replaces nothing", async () => {
+    const probe = await open();
+    try {
+      probe.model.script(
+        read("R1"),
+        fauxAssistantMessage("It has a dryer."),
+        fauxAssistantMessage(filler("Long.")),
+        posingRead("R9"),
+        fauxAssistantMessage("Read."),
+      );
+      await probe.ask("Look at the net.");
+      await probe.ask("More.");
+      await probe.ask("Look again.");
+      // Cut after the long answer: the posing result stays verbatim, the read is summarized.
+      probe.compaction.keepRecentTokens = 300;
+      expect(await probe.compact()).toMatchObject({ status: "completed" });
+      const request = await askOnce(probe, "Add a second dryer.");
+      expect(hasRead(request, "R1")).toBe(false);
+      expect(
+        shapeOf(request).some((shape) => shape.includes("R9-posing")),
+      ).toBe(true);
+      expect(sectionsOf(request)).toEqual([restored("R1")]);
+      const view = await probe.root.context(context);
+      expect(visibleNetView(view)).toMatchObject({
+        state: "current",
+        kind: "section",
+        revision: "R1",
+      });
+      expect(expectedNetRevision(view)).toEqual({ revision: "R1" });
+      // After the restore, another one leaves the restored view in place.
+      probe.model.script(posingRead("R8"), fauxAssistantMessage("Read."));
+      await probe.ask("Look once more.");
+      expect(expectedNetRevision(await probe.root.context(context))).toEqual({
+        revision: "R1",
+      });
+    } finally {
+      await probe.close();
+    }
+  });
+
+  test("11: query basis follows a restored view, through each compaction, to the tool result it came from", async () => {
+    const host = createHostBinding();
+    const probe = await open({ host });
+    try {
+      await readThenChat(probe);
+      await probe.compact();
+      await askOnce(probe, "Add a second dryer.");
+      const source = {
+        state: "current",
+        revision: "R1",
+        toolCallId: "R1-read",
+      };
+      expect(await effectiveNetView(host, probe.root.id, context)).toEqual(
+        source,
+      );
+      probe.model.script(fauxAssistantMessage("Sure."));
+      await probe.ask("And a third?");
+      await probe.compact();
+      await askOnce(probe, "Go on.");
+      expect(await effectiveNetView(host, probe.root.id, context)).toEqual(
+        source,
+      );
+      // A later note makes it stale, with no source.
+      await handEdit(probe.root, "R2");
+      expect(await effectiveNetView(host, probe.root.id, context)).toEqual({
+        state: "stale",
       });
     } finally {
       await probe.close();

@@ -7,9 +7,10 @@
  *
  * The view is what the model was sent when it issued the call: the effective
  * context at the call's assistant entry, `context({ at })`, folded by
- * `visibleNetView`. Only host-rendered content counts, never `details` or
- * browser-call records. A context read at a fixed cutoff is stable against
- * later writes, so a rerun after a restart decides the same.
+ * `visibleNetView`. Only host-rendered content counts, with a tool result's
+ * revision from the host's view mark, never browser output, the browser's
+ * metadata or browser-call records. A context read at a fixed cutoff is
+ * stable against later writes, so a rerun after a restart decides the same.
  */
 import {
   browserCallStaleRefusal,

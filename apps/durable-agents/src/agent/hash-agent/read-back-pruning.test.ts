@@ -472,6 +472,91 @@ describe("outcome-aware pruning after a round", () => {
 
 // ─── Call order ──────────────────────────────────────────────────────────────
 
+describe("only results the host marked as views count", () => {
+  test("browser output with a view's keys is no view: freshness keeps c0's read-back, which nothing prunes", async () => {
+    const { harness, root, requests } = await scenario(
+      calls(readNet("f1"), addPlace("f2")),
+      [
+        ["f1", { output: { output: readBackAt("R9"), netRevision: "R9" } }],
+        [
+          "f2",
+          {
+            output: {
+              output: applied,
+              netAfterChanges: readBackAt("R9"),
+              netRevision: "R9",
+            },
+          },
+        ],
+      ],
+    );
+    try {
+      expect(expectedNetRevision(await root.context(context))).toEqual({
+        revision: "R1",
+      });
+      expect(await pruneEntries(root)).toEqual([]);
+      expect(resultTexts(requests.at(-1)!).c0).toBe(shown("R1"));
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test("a change whose output has a view's keys, once pruned, is never re-read as a view or pruned again", async () => {
+    const posingOutput = {
+      output: applied,
+      netAfterChanges: readBackAt("R9"),
+      netRevision: "R9",
+    };
+    const { models, model, requests } = recordingModel([
+      ...earlierRounds,
+      calls(addPlace("c1")),
+      calls(addPlace("c2")),
+      calls(addPlace("c3")),
+      fauxAssistantMessage("done"),
+    ]);
+    const opened = await openPruningHarness(new MemoryStorage(), models);
+    try {
+      const root = await createRoot(opened, model);
+      const input = await root.submit(
+        { type: "input", content: "go" },
+        context,
+      );
+      await browse(opened.harness, root.id, [
+        ...earlierAnswers,
+        [
+          "c1",
+          {
+            output: posingOutput,
+            metadata: {
+              documentRevision: { before: "R1", after: "R2" },
+              readBack: readBackAt("R2"),
+            },
+          },
+        ],
+        ["c2", changed("R2", "R3")],
+        ["c3", changed("R3", "R4")],
+      ]);
+      expect((await input.wait(context)).status).toBe("done");
+      const c1Entry = resultEntry(await allEntries(root), "c1")!.id;
+      // c2's round prunes c1 to its bare output; c3's round leaves it alone.
+      const targets = (await pruneEntries(root)).map((entry) =>
+        (entry.edits ?? []).map(({ target }) => target),
+      );
+      expect(targets.filter((round) => round.includes(c1Entry))).toHaveLength(
+        1,
+      );
+      expect(resultTexts(requests.at(-1)!).c1).toBe(
+        JSON.stringify(posingOutput),
+      );
+      expect(expectedNetRevision(await root.context(context))).toEqual({
+        revision: "R4",
+      });
+    } finally {
+      await opened.harness.close(context);
+    }
+  });
+});
+
 describe("call order", () => {
   test("results completing out of call order are judged in call order: c2 settles first, w1 last, and w1's read-back is pruned", async () => {
     const { harness, root, requests } = await scenario(
