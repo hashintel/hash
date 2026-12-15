@@ -987,7 +987,7 @@
       "name": "Lot",
       "description": "A wafer lot: product type (0 logic, 1 memory, 2 analog), current layer of 28, priority, age, accumulated defects, remaining process time, wait and batch clocks, due date, process bias, and the chamber holding it (tool_id times 100 plus chamber index, or -1).",
       "iconSlug": "circle",
-      "displayColor": "#8b5cf6",
+      "displayColor": "#b116ff",
       "elements": [
         {
           "elementId": "type__lot__product_type",
@@ -1051,7 +1051,7 @@
       "name": "Chamber",
       "description": "A process chamber within a tool: machine group (0 litho, 1 etch, 2 furnace, 3 inspection), tool and chamber index, product qualification, and its state: condition, particle count, hours since maintenance, maintenance countdown, diffusion clock, lots processed, process drift, and furnace batch count.",
       "iconSlug": "circle",
-      "displayColor": "#06b6d4",
+      "displayColor": "#5594ff",
       "elements": [
         {
           "elementId": "type__chamber__condition",

@@ -177,8 +177,8 @@ export const supplyChainWithDisruption: {
 const maxEta = Math.max(1, parameters.max_eta_visual || 10);
 
 return (
-  <Visualizer.Svg backgroundColor="#eff6ff">
-    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#1e3a8a">
+  <Visualizer.Svg backgroundColor="#cfe1ff">
+    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#003ca3">
       Inbound lanes
     </text>
 
@@ -187,7 +187,7 @@ return (
       y1={height / 2}
       x2={width - 50}
       y2={height / 2}
-      stroke="#93c5fd"
+      stroke="#94bcff"
       strokeWidth="8"
       strokeLinecap="round"
     />
@@ -197,7 +197,7 @@ return (
         60 +
         (1 - Math.min(maxEta, Math.max(0, t.eta)) / maxEta) * (width - 110);
       const y = height / 2 - 24 + (i % 3) * 24;
-      const color = t.source < 1.5 ? "#2563eb" : "#7c3aed";
+      const color = t.source < 1.5 ? "#166cff" : "#b116ff";
 
       return (
         <g key={i}>
@@ -210,13 +210,13 @@ return (
             fill={color}
             opacity={0.9}
           />
-          <circle cx={x - 6} cy={y + 10} r="3" fill="#0f172a" />
-          <circle cx={x + 7} cy={y + 10} r="3" fill="#0f172a" />
+          <circle cx={x - 6} cy={y + 10} r="3" fill="#101828" />
+          <circle cx={x + 7} cy={y + 10} r="3" fill="#101828" />
         </g>
       );
     })}
 
-    <text x="18" y={height - 18} fontSize="14" fill="#475569">
+    <text x="18" y={height - 18} fontSize="14" fill="#4a5565">
       {tokens.length} shipments moving toward dock
     </text>
   </Visualizer.Svg>
@@ -244,8 +244,8 @@ const rows = Math.max(1, Math.floor((height - 80) / 52));
 const maxTime = Math.max(1, parameters.production_time_mean || 3);
 
 return (
-  <Visualizer.Svg backgroundColor="#f0fdf4">
-    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#14532d">
+  <Visualizer.Svg backgroundColor="#b1ecae">
+    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#104b0e">
       Factory WIP
     </text>
 
@@ -254,7 +254,7 @@ return (
         1 - Math.min(maxTime, Math.max(0, b.processing_left)) / maxTime;
       const x = 24 + (i % columns) * 68;
       const y = 46 + Math.floor(i / columns) * 52;
-      const fill = b.quality >= parameters.min_quality ? "#22c55e" : "#ef4444";
+      const fill = b.quality >= parameters.min_quality ? "#28b721" : "#ff1621";
 
       return (
         <g key={i}>
@@ -264,8 +264,8 @@ return (
             width="52"
             height="34"
             rx="6"
-            fill="#dcfce7"
-            stroke="#166534"
+            fill="#b1ecae"
+            stroke="#104b0e"
           />
           <rect
             x={x}
@@ -280,7 +280,7 @@ return (
             y={y + 20}
             textAnchor="middle"
             fontSize="12"
-            fill="#14532d"
+            fill="#104b0e"
           >
             {Math.round(b.quality * 100)}%
           </text>
@@ -288,7 +288,7 @@ return (
       );
     })}
 
-    <text x="18" y={height - 18} fontSize="14" fill="#166534">
+    <text x="18" y={height - 18} fontSize="14" fill="#104b0e">
       {tokens.length} batches being processed
     </text>
   </Visualizer.Svg>
@@ -315,8 +315,8 @@ const rows = Math.max(1, Math.floor((height - 100) / 34));
 const urgent = tokens.filter((o) => o.age > o.promised_lead_time).length;
 
 return (
-  <Visualizer.Svg backgroundColor="#fff7ed">
-    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#9a3412">
+  <Visualizer.Svg backgroundColor="#f5b600">
+    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#a33900">
       Customer queue
     </text>
 
@@ -324,7 +324,7 @@ return (
       const x = 24 + (i % columns) * 23;
       const y = 48 + Math.floor(i / columns) * 34;
       const late = o.age > o.promised_lead_time;
-      const fill = late ? "#dc2626" : o.priority > 0.5 ? "#f97316" : "#fdba74";
+      const fill = late ? "#ff1621" : o.priority > 0.5 ? "#ff9055" : "#ffba94";
 
       return (
         <circle
@@ -333,13 +333,13 @@ return (
           cy={y}
           r="8"
           fill={fill}
-          stroke="#7c2d12"
+          stroke="#a33900"
           strokeWidth="1"
         />
       );
     })}
 
-    <text x="18" y={height - 36} fontSize="14" fill="#9a3412">
+    <text x="18" y={height - 36} fontSize="14" fill="#a33900">
       {tokens.length} open orders · {urgent} late
     </text>
 
@@ -349,7 +349,7 @@ return (
       width={Math.min(width - 36, tokens.length * 8)}
       height="10"
       rx="5"
-      fill="#fb923c"
+      fill="#ff9055"
     />
   </Visualizer.Svg>
 );`,
@@ -371,8 +371,8 @@ return (
 const maxAge = tokens.reduce((m, o) => Math.max(m, o.age), 0);
 
 return (
-  <Visualizer.Svg backgroundColor="#fef2f2">
-    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#991b1b">
+  <Visualizer.Svg backgroundColor="#ffcfd2">
+    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#a30008">
       Backorder heat
     </text>
 
@@ -388,13 +388,13 @@ return (
           width="11"
           height={h}
           rx="3"
-          fill={o.priority > 0.5 ? "#7f1d1d" : "#ef4444"}
+          fill={o.priority > 0.5 ? "#a30008" : "#ff1621"}
           opacity="0.85"
         />
       );
     })}
 
-    <text x="18" y={height - 18} fontSize="14" fill="#991b1b">
+    <text x="18" y={height - 18} fontSize="14" fill="#a30008">
       {tokens.length} waiting · oldest {maxAge.toFixed(1)} days
     </text>
   </Visualizer.Svg>
@@ -417,8 +417,8 @@ return (
 const maxEta = Math.max(1, parameters.outbound_lead_time * 2 || 3);
 
 return (
-  <Visualizer.Svg backgroundColor="#f8fafc">
-    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#334155">
+  <Visualizer.Svg backgroundColor="#f9fafb">
+    <text x="18" y="26" fontSize="18" fontWeight="700" fill="#4a5565">
       Last-mile deliveries
     </text>
 
@@ -427,7 +427,7 @@ return (
       y1={height / 2}
       x2={width - 50}
       y2={height / 2}
-      stroke="#cbd5e1"
+      stroke="#cbcfd7"
       strokeWidth="7"
       strokeLinecap="round"
     />
@@ -446,14 +446,14 @@ return (
             width="20"
             height="14"
             rx="3"
-            fill="#0f766e"
+            fill="#20931b"
           />
-          <path d={\`M \${x + 12} \${y} l 13 -8 v 16 z\`} fill="#14b8a6" />
+          <path d={\`M \${x + 12} \${y} l 13 -8 v 16 z\`} fill="#28b721" />
         </g>
       );
     })}
 
-    <text x="18" y={height - 18} fontSize="14" fill="#475569">
+    <text x="18" y={height - 18} fontSize="14" fill="#4a5565">
       {tokens.length} customer shipments in transit
     </text>
   </Visualizer.Svg>
@@ -475,8 +475,8 @@ const health = Math.max(0, Math.min(1, m.health));
 const wear = Math.max(0, Math.min(1, m.wear));
 
 return (
-  <Visualizer.Svg backgroundColor="#f8fafc">
-    <text x="18" y="26" fontSize="17" fontWeight="700" fill="#334155">
+  <Visualizer.Svg backgroundColor="#f9fafb">
+    <text x="18" y="26" fontSize="17" fontWeight="700" fill="#4a5565">
       Machine condition
     </text>
 
@@ -486,7 +486,7 @@ return (
       width={width - 100}
       height="22"
       rx="11"
-      fill="#e2e8f0"
+      fill="#cfe1ff"
     />
     <rect
       x="26"
@@ -494,9 +494,9 @@ return (
       width={(width - 100) * health}
       height="22"
       rx="11"
-      fill={health > 0.5 ? "#22c55e" : "#f59e0b"}
+      fill={health > 0.5 ? "#28b721" : "#f5b600"}
     />
-    <text x={width - 60} y={height * 0.4 + 17} fontSize="13" fill="#334155">
+    <text x={width - 60} y={height * 0.4 + 17} fontSize="13" fill="#4a5565">
       health
     </text>
 
@@ -506,7 +506,7 @@ return (
       width={width - 100}
       height="18"
       rx="9"
-      fill="#e2e8f0"
+      fill="#cfe1ff"
     />
     <rect
       x="26"
@@ -514,9 +514,9 @@ return (
       width={(width - 100) * wear}
       height="18"
       rx="9"
-      fill="#64748b"
+      fill="#798191"
     />
-    <text x={width - 60} y={height * 0.7 + 14} fontSize="13" fill="#334155">
+    <text x={width - 60} y={height * 0.7 + 14} fontSize="13" fill="#4a5565">
       wear
     </text>
   </Visualizer.Svg>
@@ -1247,7 +1247,7 @@ return {};`,
         description:
           "Goods in transit, inbound or outbound: time to arrival (eta), damage/loss risk score, originating supplier, and accumulated cost.",
         iconSlug: "truck",
-        displayColor: "#2563eb",
+        displayColor: "#166cff",
         elements: [
           {
             elementId: "ship_eta",
@@ -1277,7 +1277,7 @@ return {};`,
         description:
           "A customer order: its age since arrival, VIP-or-standard priority, and the lead time promised to the customer.",
         iconSlug: "clipboard",
-        displayColor: "#f97316",
+        displayColor: "#ff9055",
         elements: [
           {
             elementId: "order_age",
@@ -1302,7 +1302,7 @@ return {};`,
         description:
           "A batch on the factory floor: remaining processing time, decaying quality, the supplier mix of its material, and accumulated cost.",
         iconSlug: "box",
-        displayColor: "#16a34a",
+        displayColor: "#20931b",
         elements: [
           {
             elementId: "batch_processing_left",
@@ -1332,7 +1332,7 @@ return {};`,
         description:
           "The production machine, tracked by health (gates production and drops on breakdown) and wear (raises the breakdown hazard).",
         iconSlug: "cog",
-        displayColor: "#64748b",
+        displayColor: "#798191",
         elements: [
           {
             elementId: "machine_health",

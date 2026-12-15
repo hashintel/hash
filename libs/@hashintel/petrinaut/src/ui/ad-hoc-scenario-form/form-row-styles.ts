@@ -17,8 +17,8 @@ import { css } from "@hashintel/ds-helpers/css";
  * compose without per-combination styles. A fixed row sets neither and gets
  * the kit's fallbacks.
  */
-const BLUE_RGB = "59 130 246";
-const PURPLE_RGB = "147 51 234";
+const BLUE_RGB = "22 108 255";
+const PURPLE_RGB = "177 22 255";
 
 export const rowPaletteVars: Record<
   "fixed" | "dynamic" | "optimized",
@@ -68,7 +68,7 @@ export const columnHeaderStyle = css({
  */
 export const dependencyHighlightStyle = css({
   backgroundImage:
-    "[linear-gradient(rgba(100, 116, 139, 0.12), rgba(100, 116, 139, 0.12))]",
+    "[linear-gradient(rgba(121, 129, 145, 0.12), rgba(121, 129, 145, 0.12))]",
 });
 
 /**

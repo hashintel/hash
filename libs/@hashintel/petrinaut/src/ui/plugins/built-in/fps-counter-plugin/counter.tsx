@@ -10,7 +10,7 @@ import { useBrowserFps } from "./counter/use-browser-fps";
 import { useCounterDrag } from "./counter/use-counter-drag";
 
 const fpsColor = (fps: number) =>
-  fps >= 50 ? "#3fb950" : fps >= 30 ? "#e3b341" : "#f85149";
+  fps >= 50 ? "#28b721" : fps >= 30 ? "#f5b600" : "#ff1621";
 
 const closeStyle = css({
   display: "flex",
@@ -21,8 +21,8 @@ const closeStyle = css({
   borderRadius: "[6px]",
   cursor: "pointer",
   flexShrink: 0,
-  _hover: { background: "[rgba(128, 128, 128, 0.18)]" },
-  _focusVisible: { outline: "[2px solid #6b8aff]", outlineOffset: "[2px]" },
+  _hover: { background: "[rgba(121, 129, 145, 0.18)]" },
+  _focusVisible: { outline: "[2px solid #5594ff]", outlineOffset: "[2px]" },
 });
 
 const FpsHistory = ({ frames }: { frames: readonly number[] }) => {
@@ -77,8 +77,8 @@ export const FpsCounter = ({ onClose }: { onClose: () => void }) => {
         maxWidth: "[calc(100% - 32px)]",
         padding: "[10px 12px]",
         borderRadius: "[16px]",
-        background: "[#181a20]",
-        color: "[#f6f7f9]",
+        background: "[#101828]",
+        color: "[#f9fafb]",
         colorScheme: "dark",
         border: "[1px solid rgba(255,255,255,0.10)]",
         boxShadow: "[0 6px 18px rgba(0,0,0,0.18)]",
@@ -112,7 +112,7 @@ export const FpsCounter = ({ onClose }: { onClose: () => void }) => {
             "[data-dragging] &": { cursor: "grabbing" },
             borderRadius: "[6px]",
             _focusVisible: {
-              outline: "[2px solid #6b8aff]",
+              outline: "[2px solid #5594ff]",
               outlineOffset: "[3px]",
             },
           })}
@@ -130,7 +130,7 @@ export const FpsCounter = ({ onClose }: { onClose: () => void }) => {
           >
             {fps === undefined ? "–" : Math.round(fps)}
           </span>
-          <span className={css({ textStyle: "xs", color: "[#aeb7c6]" })}>
+          <span className={css({ textStyle: "xs", color: "[#b4bac5]" })}>
             browser FPS
           </span>
         </button>

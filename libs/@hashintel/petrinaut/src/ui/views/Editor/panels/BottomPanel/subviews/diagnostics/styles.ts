@@ -27,7 +27,7 @@ export const diagnosticButtonStyle = css({
   textAlign: "left",
   width: "[100%]",
   _hover: {
-    backgroundColor: "[rgba(220, 38, 38, 0.08)]",
+    backgroundColor: "[rgba(255, 22, 33, 0.08)]",
   },
   // A warning or a note is not an error: its hover is plain.
   "&:is([data-severity=warning], [data-severity=info]):hover": {

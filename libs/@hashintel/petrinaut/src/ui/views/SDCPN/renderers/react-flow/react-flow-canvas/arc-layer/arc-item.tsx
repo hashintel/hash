@@ -9,14 +9,14 @@ import type { ArcShape } from "./arc-shapes";
 const symbolTextStyle = css({
   textStyle: "xs",
   fontWeight: "normal",
-  fill: "[#999]",
+  fill: "[#838b9a]",
   pointerEvents: "none",
 });
 
 const weightTextStyle = css({
   textStyle: "sm",
   fontWeight: "semibold",
-  fill: "[#333]",
+  fill: "[#101828]",
   pointerEvents: "none",
 });
 
@@ -31,7 +31,7 @@ const WeightLabel: React.FC<{ shape: ArcShape }> = ({ shape }) => (
       width="32"
       height="20"
       fill="white"
-      stroke="#ddd"
+      stroke="#cbcfd7"
       strokeWidth="1"
       rx="3"
     />

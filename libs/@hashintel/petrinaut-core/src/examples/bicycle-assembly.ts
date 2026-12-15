@@ -70,19 +70,19 @@ const stockScenario = ({
 const rimPart = `
           <path
             d="M-13.5 0H13.5M0 -13.5V13.5M-9.5 -9.5L9.5 9.5M-9.5 9.5L9.5 -9.5"
-            stroke="#cbd5e1"
+            stroke="#cbcfd7"
             strokeWidth="0.8"
           />
-          <circle r="13.5" fill="none" stroke="#94a3b8" strokeWidth="2.4" />
-          <circle r="2.2" fill="#64748b" />`;
+          <circle r="13.5" fill="none" stroke="#838b9a" strokeWidth="2.4" />
+          <circle r="2.2" fill="#798191" />`;
 
 /** A tyre around the origin, wide enough to take a rim. */
 const tyrePart = `
-          <circle r="17" fill="none" stroke="#1f2937" strokeWidth="4.4" />
+          <circle r="17" fill="none" stroke="#101828" strokeWidth="4.4" />
           <circle
             r="18.6"
             fill="none"
-            stroke="#6b7280"
+            stroke="#798191"
             strokeWidth="1.2"
             strokeDasharray="1.2 2.7"
           />`;
@@ -96,30 +96,30 @@ const saddlePart = `
           <path
             d="M-9 0L-3 7H7L11 -2M2 7V16"
             fill="none"
-            stroke="#64748b"
+            stroke="#798191"
             strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path d="${saddleShape}" fill="#92400e" />`;
+          <path d="${saddleShape}" fill="#a33900" />`;
 
 /** A workstand in a box of 100 by 66: the base, the post and the clamp. */
 const standPart = `
           <path
             d="M50 60V16M38 61H62"
             fill="none"
-            stroke="#94a3b8"
+            stroke="#838b9a"
             strokeWidth="3"
             strokeLinecap="round"
           />
-          <rect x="44.5" y="8.5" width="11" height="8" rx="2.5" fill="#f59e0b" />`;
+          <rect x="44.5" y="8.5" width="11" height="8" rx="2.5" fill="#f5b600" />`;
 
 /** A frame in the same box: the two triangles, then the fork, the bar, the seat post and the chainring. */
 const framePart = `
           <path
             d="M20 44H44L37 20ZM44 44L70 26L68 18L37 20"
             fill="none"
-            stroke="#2563eb"
+            stroke="#166cff"
             strokeWidth="2.8"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -127,25 +127,25 @@ const framePart = `
           <path
             d="M70 26L80 44M68 18L66.5 11H73.5M37 20L35 13"
             fill="none"
-            stroke="#475569"
+            stroke="#4a5565"
             strokeWidth="2.2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx="44" cy="44" r="3.2" fill="#475569" />`;
+          <circle cx="44" cy="44" r="3.2" fill="#4a5565" />`;
 
 /** The two wheels of that frame, on its axles. */
 const wheelsPart = `
           <path
             d="M7.6 44H32.4M20 31.6V56.4M11.2 35.2L28.8 52.8M11.2 52.8L28.8 35.2M67.6 44H92.4M80 31.6V56.4M71.2 35.2L88.8 52.8M71.2 52.8L88.8 35.2"
-            stroke="#cbd5e1"
+            stroke="#cbcfd7"
             strokeWidth="0.7"
           />
-          <g fill="none" stroke="#94a3b8" strokeWidth="1.4">
+          <g fill="none" stroke="#838b9a" strokeWidth="1.4">
             <circle cx="20" cy="44" r="12.4" />
             <circle cx="80" cy="44" r="12.4" />
           </g>
-          <g fill="none" stroke="#1f2937" strokeWidth="3">
+          <g fill="none" stroke="#101828" strokeWidth="3">
             <circle cx="20" cy="44" r="15" />
             <circle cx="80" cy="44" r="15" />
           </g>`;
@@ -154,7 +154,7 @@ const wheelsPart = `
 const fittedSaddlePart = `
           <path
             d="${saddleShape}"
-            fill="#92400e"
+            fill="#a33900"
             transform="translate(35.5 12) scale(0.55)"
           />`;
 
@@ -209,10 +209,10 @@ const layouts: Record<
 const partsVisualizer = ({
   comment,
   title,
-  background = "#f8fafc",
+  background = "#f9fafb",
   summary,
   empty,
-  emptyInk = "#94a3b8",
+  emptyInk = "#838b9a",
   layout,
   part,
 }: {
@@ -249,14 +249,14 @@ const left = 16 + (rows > 1 ? 0 : ((columns - shown) * cellWidth) / 2);
 
 return (
   <Visualizer.Svg viewBox="0 0 360 240" backgroundColor="${background}">
-    <text x="16" y="22" fontSize="13" fontWeight="600" fill="#0f172a">
+    <text x="16" y="22" fontSize="13" fontWeight="600" fill="#101828">
       ${title}
     </text>
-    <text x="16" y="36" fontSize="10.5" fill="#64748b">
+    <text x="16" y="36" fontSize="10.5" fill="#798191">
       {${summary}}
       {count > shown && " · the first " + shown + " drawn"}
     </text>
-    <line x1="16" x2="344" y1="44" y2="44" stroke="#e2e8f0" />
+    <line x1="16" x2="344" y1="44" y2="44" stroke="#cfe1ff" />
     {count === 0 && (
       <g>
         <rect
@@ -266,7 +266,7 @@ return (
           height="72"
           rx="12"
           fill="none"
-          stroke="#cbd5e1"
+          stroke="#cbcfd7"
           strokeWidth="1.2"
           strokeDasharray="5 5"
         />
@@ -317,7 +317,7 @@ const stockVisualizer = ({
     title,
     summary: `count > 0 ? count + " in stock" : "none left"`,
     empty,
-    emptyInk: "#b45309",
+    emptyInk: "#a33900",
     layout,
     part,
   });
@@ -439,7 +439,7 @@ export const bicycleAssembly: { title: string; petriNetDefinition: SDCPN } = {
           title: "Free workstands",
           summary: `count > 0 ? count + " free" : "none free"`,
           empty: "Every stand is taken",
-          emptyInk: "#b45309",
+          emptyInk: "#a33900",
           layout: "large",
           part: standPart,
         }),
@@ -509,7 +509,7 @@ export const bicycleAssembly: { title: string; petriNetDefinition: SDCPN } = {
           comment:
             "// Finished bicycles, off their stand: frame, two wheels and a saddle.",
           title: "Bicycles",
-          background: "#f0fdf4",
+          background: "#b1ecae",
           summary: `count > 0 ? count + " built" : "none yet"`,
           empty: "No bicycle is built yet",
           layout: "large",

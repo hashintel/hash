@@ -131,7 +131,7 @@ return {
         description:
           "A patrol drone, tracked by its battery charge (100 when full) and its current altitude (0 on the ground).",
         iconSlug: "circle",
-        displayColor: "#1E90FF",
+        displayColor: "#5594ff",
         elements: [
           {
             elementId: "element__battery",

@@ -8,7 +8,7 @@ const lineXStyle = css({
   top: "[0]",
   bottom: "[0]",
   width: "[1px]",
-  backgroundColor: "[rgba(217, 119, 6, 0.65)]",
+  backgroundColor: "[rgba(255, 144, 85, 0.65)]",
   pointerEvents: "none",
 });
 
@@ -17,7 +17,7 @@ const lineYStyle = css({
   left: "[0]",
   right: "[0]",
   height: "[1px]",
-  backgroundColor: "[rgba(217, 119, 6, 0.65)]",
+  backgroundColor: "[rgba(255, 144, 85, 0.65)]",
   pointerEvents: "none",
 });
 
@@ -28,7 +28,7 @@ const dotStyle = css({
   borderRadius: "full",
   borderWidth: "[2px]",
   borderStyle: "solid",
-  borderColor: "[rgba(217, 119, 6, 0.95)]",
+  borderColor: "[rgba(255, 144, 85, 0.95)]",
   backgroundColor: "[rgba(255, 255, 255, 0.6)]",
   transform: "translate(-50%, -50%)",
   pointerEvents: "none",

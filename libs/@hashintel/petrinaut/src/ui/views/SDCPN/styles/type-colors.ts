@@ -9,8 +9,8 @@
 import { hexToHsl } from "./hsl-color";
 
 const UNTYPED_PLACE_FILL = "var(--colors-neutral-s10)";
-const UNTYPED_MINI_MAP_PLACE_FILL = "#0F0F0F";
-const UNTYPED_ARC_STROKE = "#777";
+const UNTYPED_MINI_MAP_PLACE_FILL = "#101828";
+const UNTYPED_ARC_STROKE = "#798191";
 
 export const placeBorderColor = (
   typeColor: string | undefined,

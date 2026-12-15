@@ -19,8 +19,8 @@ const miniMapClassName = css({
   },
 });
 
-const DEFAULT_TRANSITION_FILL = "#6b7280";
-const DEFAULT_COMPONENT_FILL = "#0f766e";
+const DEFAULT_TRANSITION_FILL = "#798191";
+const DEFAULT_COMPONENT_FILL = "#20931b";
 /** Thick and solid: at map scale a ring has to carry the whole signal. */
 const FOCUS_STROKE_WIDTH = 22;
 

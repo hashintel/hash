@@ -64,11 +64,11 @@ const scrollShadowStyle = cva({
     position: {
       top: {
         top: "[0]",
-        background: "[linear-gradient(to bottom, #D0D0D0, #FFFFFF10)]",
+        background: "[linear-gradient(to bottom, #cbcfd7, #FFFFFF10)]",
       },
       bottom: {
         bottom: "[0]",
-        background: "[linear-gradient(to top, #D0D0D0, #FFFFFF10)]",
+        background: "[linear-gradient(to top, #cbcfd7, #FFFFFF10)]",
       },
     },
     visible: {

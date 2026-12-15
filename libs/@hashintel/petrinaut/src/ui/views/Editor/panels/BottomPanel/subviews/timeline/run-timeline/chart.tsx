@@ -51,8 +51,8 @@ const LABEL_GAP_PX = RULER_PX + 2;
 const FIRING_MARK_PX = 9;
 const REFERENCE_MARK_PX = 4;
 
-const PLAYHEAD_COLOR = "#1e293b";
-const ACCENT_COLOR = "#2563eb";
+const PLAYHEAD_COLOR = "#101828";
+const ACCENT_COLOR = "#166cff";
 
 /** A position in the tooltip: a time, or the step it falls in. */
 const formatPosition = (clock: RunClock, position: number): string =>
@@ -106,14 +106,14 @@ const drawRuler = (u: uPlot): void => {
   const { ctx, bbox } = u;
   const dpr = devicePixelRatio;
   ctx.save();
-  ctx.fillStyle = "#f8fafc";
+  ctx.fillStyle = "#f9fafb";
   ctx.fillRect(
     bbox.left,
     bbox.top - RULER_PX * dpr,
     bbox.width,
     RULER_PX * dpr,
   );
-  ctx.strokeStyle = "#e2e8f0";
+  ctx.strokeStyle = "#cfe1ff";
   ctx.lineWidth = dpr;
   ctx.beginPath();
   ctx.moveTo(bbox.left, bbox.top - dpr / 2);
@@ -151,7 +151,7 @@ const drawReferences = (u: uPlot, state: ChartState): void => {
   const { ctx } = u;
   ctx.save();
   ctx.lineWidth = devicePixelRatio;
-  ctx.strokeStyle = "rgba(100, 116, 139, 0.35)";
+  ctx.strokeStyle = "rgba(121, 129, 145, 0.35)";
   drawTicks(u, state.references, state.viewRange, REFERENCE_MARK_PX);
   ctx.restore();
 };
@@ -197,8 +197,8 @@ const drawPlayhead = (
   paint.save();
   if (raised) {
     paint.strokeStyle = feel.active
-      ? "rgba(37, 99, 235, 0.18)"
-      : "rgba(30, 41, 59, 0.12)";
+      ? "rgba(22, 108, 255, 0.18)"
+      : "rgba(16, 24, 40, 0.12)";
     paint.lineWidth = 7 * dpr;
     paint.beginPath();
     paint.moveTo(x, stripTop);
@@ -579,7 +579,7 @@ const buildOptions = (
         size: AXIS_PX,
         gap: LABEL_GAP_PX,
         font: "10px system-ui",
-        stroke: "#475569",
+        stroke: "#4a5565",
         grid: { stroke: "#f3f4f6", width: 1 },
         ticks: { show: false },
         ...(stateRef.current.clock === "steps"
@@ -594,7 +594,7 @@ const buildOptions = (
         ? {
             size: 96,
             font: "10px system-ui",
-            stroke: "#475569",
+            stroke: "#4a5565",
             grid: { stroke: "#f3f4f6", width: 1 },
             ticks: { show: false },
             splits: () => laneLabels.map((_, index) => index),
@@ -607,9 +607,9 @@ const buildOptions = (
         : {
             size: 54,
             font: "10px system-ui",
-            stroke: "#999",
+            stroke: "#838b9a",
             grid: { stroke: "#f3f4f6", width: 1, dash: [4, 4] },
-            ticks: { stroke: "#e5e7eb", width: 1 },
+            ticks: { stroke: "#eef0f2", width: 1 },
             values: (_u, splits, _axis, _space, increment) =>
               splits.map((split) => formatTick(split, increment)),
           },
@@ -667,7 +667,7 @@ const hostStyle = css({
   outline: "none",
   userSelect: "none",
   _focusVisible: {
-    boxShadow: "[inset 0 0 0 2px rgba(37, 99, 235, 0.35)]",
+    boxShadow: "[inset 0 0 0 2px rgba(22, 108, 255, 0.35)]",
   },
 });
 

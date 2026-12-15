@@ -33,16 +33,16 @@ const itemContainerStyle = css({
 
 /** Ten colours that tell apart well, to pick one from. */
 const colorPool = [
-  { value: "#3b82f6", text: "Blue" },
-  { value: "#ef4444", text: "Red" },
-  { value: "#10b981", text: "Green" },
-  { value: "#f59e0b", text: "Amber" },
-  { value: "#8b5cf6", text: "Violet" },
-  { value: "#ec4899", text: "Pink" },
-  { value: "#14b8a6", text: "Teal" },
-  { value: "#f97316", text: "Orange" },
-  { value: "#6366f1", text: "Indigo" },
-  { value: "#84cc16", text: "Lime" },
+  { value: "#5594ff", text: "Blue" },
+  { value: "#ff1621", text: "Red" },
+  { value: "#28b721", text: "Green" },
+  { value: "#f5b600", text: "Amber" },
+  { value: "#b116ff", text: "Violet" },
+  { value: "#ff16a2", text: "Pink" },
+  { value: "#28b721", text: "Teal" },
+  { value: "#ff9055", text: "Orange" },
+  { value: "#166cff", text: "Indigo" },
+  { value: "#66d561", text: "Lime" },
 ];
 
 const ColorItem = ({

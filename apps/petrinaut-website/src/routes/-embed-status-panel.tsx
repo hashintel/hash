@@ -13,19 +13,19 @@ const panelStyle = css({
   alignItems: "center",
   justifyContent: "center",
   padding: "[24px]",
-  backgroundColor: "[#f6f7f8]",
+  backgroundColor: "[#f3f4f6]",
   textAlign: "center",
 });
 
 const titleStyle = css({
-  color: "[#1f2933]",
+  color: "[#101828]",
   fontSize: "[14px]",
   fontWeight: "[700]",
 });
 
 const bodyStyle = css({
   marginTop: "[4px]",
-  color: "[#4b5563]",
+  color: "[#4a5565]",
   fontSize: "[12px]",
 });
 

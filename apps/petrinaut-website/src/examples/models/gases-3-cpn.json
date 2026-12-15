@@ -1154,7 +1154,7 @@
       "name": "Tanker",
       "description": "A road tanker, tagged with the product it carries (nitrogen or oxygen); only a tanker of the matching product can serve an order.",
       "iconSlug": "circle",
-      "displayColor": "#0ea5e9",
+      "displayColor": "#5594ff",
       "elements": [
         {
           "elementId": "type__tanker__product",

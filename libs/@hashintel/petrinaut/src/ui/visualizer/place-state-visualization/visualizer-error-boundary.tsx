@@ -4,8 +4,8 @@ import { css } from "@hashintel/ds-helpers/css";
 
 const errorContainerStyle = css({
   padding: "[16px]",
-  backgroundColor: "[#ffebee]",
-  color: "[#c62828]",
+  backgroundColor: "[#ffcfd2]",
+  color: "[#ff1621]",
   borderRadius: "sm",
   textStyle: "xs",
   fontFamily: "mono",
@@ -26,7 +26,7 @@ const errorSectionStyle = css({
 const stackPreStyle = css({
   margin: "[4px 0 0 0]",
   padding: "[8px]",
-  backgroundColor: "[#ffcdd2]",
+  backgroundColor: "[#ffcfd2]",
   borderRadius: "[2px]",
   textStyle: "xs",
   whiteSpace: "pre-wrap",

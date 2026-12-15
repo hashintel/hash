@@ -34,7 +34,7 @@ const aiCtaModalStyle = css({
   borderColor: "neutral.a30",
   backgroundColor: "white.a95",
   boxShadow:
-    "[0px 20px 60px rgba(15, 23, 42, 0.14), 0px 2px 8px rgba(15, 23, 42, 0.06)]",
+    "[0px 20px 60px rgba(16, 24, 40, 0.14), 0px 2px 8px rgba(16, 24, 40, 0.06)]",
   textAlign: "center",
   userSelect: "text",
   backdropFilter: "[blur(12px)]",
@@ -54,7 +54,7 @@ const aiCtaModalIconStyle = css({
   height: "[56px]",
   borderRadius: "3xl",
   backgroundColor: "blue.s20",
-  boxShadow: "[0px 0px 0px 8px rgba(42, 128, 200, 0.08)]",
+  boxShadow: "[0px 0px 0px 8px rgba(22, 108, 255, 0.08)]",
   color: "blue.s90",
 });
 
@@ -76,7 +76,7 @@ const aiCtaModalInputStyle = css({
   overflow: "hidden",
   borderRadius: "[18px]",
   boxShadow:
-    "[0px 0px 0px 1px rgba(0,0,0,0.06), 0px 8px 24px rgba(15, 23, 42, 0.06)]",
+    "[0px 0px 0px 1px rgba(0,0,0,0.06), 0px 8px 24px rgba(16, 24, 40, 0.06)]",
   "& > div": {
     minHeight: "[56px]",
     borderRadius: "[18px]",

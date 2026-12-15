@@ -309,7 +309,7 @@ const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
         <span
           aria-hidden="true"
           className={colourDotStyle}
-          style={{ backgroundColor: "#ccc" }}
+          style={{ backgroundColor: "#cbcfd7" }}
         />
         <span>{place.name}</span>
       </span>

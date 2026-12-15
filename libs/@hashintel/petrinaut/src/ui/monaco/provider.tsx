@@ -54,11 +54,11 @@ async function initMonaco(): Promise<MonacoContextValue> {
     inherit: true,
     rules: [],
     colors: {
-      "editor.selectionBackground": "#99C2FF",
-      "editor.inactiveSelectionBackground": "#CCE0FF",
-      "editor.selectionHighlightBackground": "#BAD5FF",
-      "editor.wordHighlightBackground": "#C6DCFF",
-      "editor.wordHighlightStrongBackground": "#B0CDFF",
+      "editor.selectionBackground": "#94bcff",
+      "editor.inactiveSelectionBackground": "#cfe1ff",
+      "editor.selectionHighlightBackground": "#cfe1ff",
+      "editor.wordHighlightBackground": "#cfe1ff",
+      "editor.wordHighlightStrongBackground": "#94bcff",
     },
   });
 

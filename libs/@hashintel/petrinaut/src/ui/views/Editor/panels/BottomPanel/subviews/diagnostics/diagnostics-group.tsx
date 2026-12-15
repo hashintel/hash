@@ -25,7 +25,7 @@ const entityButtonStyle = css({
 const countStyle = css({
   fontWeight: "normal",
   color: "neutral.s100",
-  "&[data-errors]": { color: "[#dc2626]" },
+  "&[data-errors]": { color: "[#ff1621]" },
 });
 
 const expandedContentStyle = css({

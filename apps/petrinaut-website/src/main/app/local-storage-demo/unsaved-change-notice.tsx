@@ -26,11 +26,11 @@ export const UnsavedChangeNotice = ({ message }: { message: string }) => (
     <p
       role="alert"
       style={{
-        background: "#fff1f0",
-        border: "1px solid #ffa39e",
+        background: "#cbcfd7",
+        border: "1px solid #ff555e",
         borderRadius: 8,
-        boxShadow: "0 2px 8px rgba(20, 33, 50, 0.12)",
-        color: "#a8071a",
+        boxShadow: "0 2px 8px rgba(16, 24, 40, 0.12)",
+        color: "#a30008",
         margin: 0,
         padding: "10px 12px",
       }}

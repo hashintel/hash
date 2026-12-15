@@ -16,12 +16,12 @@ export const distributionBandSeries: {
   width: number;
   dash?: number[];
 }[] = [
-  { label: "10th", fraction: 0.1, stroke: "#9ca3af", width: 1, dash: [3, 3] },
-  { label: "25th", fraction: 0.25, stroke: "#6b7280", width: 1 },
-  { label: "Median", fraction: 0.5, stroke: "#111827", width: 1.5 },
-  { label: "Mean", fraction: null, stroke: "#d97706", width: 2 },
-  { label: "75th", fraction: 0.75, stroke: "#6b7280", width: 1 },
-  { label: "90th", fraction: 0.9, stroke: "#9ca3af", width: 1, dash: [3, 3] },
+  { label: "10th", fraction: 0.1, stroke: "#b4bac5", width: 1, dash: [3, 3] },
+  { label: "25th", fraction: 0.25, stroke: "#798191", width: 1 },
+  { label: "Median", fraction: 0.5, stroke: "#101828", width: 1.5 },
+  { label: "Mean", fraction: null, stroke: "#ff9055", width: 2 },
+  { label: "75th", fraction: 0.75, stroke: "#798191", width: 1 },
+  { label: "90th", fraction: 0.9, stroke: "#b4bac5", width: 1, dash: [3, 3] },
 ];
 
 export const distributionBandLegend: {
@@ -29,10 +29,10 @@ export const distributionBandLegend: {
   stroke: string;
   dash: boolean;
 }[] = [
-  { label: "Mean", stroke: "#d97706", dash: false },
-  { label: "Median", stroke: "#111827", dash: false },
-  { label: "25–75%", stroke: "#6b7280", dash: false },
-  { label: "10–90%", stroke: "#9ca3af", dash: true },
+  { label: "Mean", stroke: "#ff9055", dash: false },
+  { label: "Median", stroke: "#101828", dash: false },
+  { label: "25–75%", stroke: "#798191", dash: false },
+  { label: "10–90%", stroke: "#b4bac5", dash: true },
 ];
 
 export function bandValueFromBins(

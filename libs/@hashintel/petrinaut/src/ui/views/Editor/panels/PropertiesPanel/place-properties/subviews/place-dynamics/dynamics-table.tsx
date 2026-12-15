@@ -71,12 +71,12 @@ const nameButtonStyle = css({
   cursor: "pointer",
   textAlign: "left",
   _hover: {
-    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 100 116 139) / 0.06)]",
+    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 121 129 145) / 0.06)]",
   },
   _focus: {
-    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 37 99 235))]",
+    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 22 108 255))]",
     outlineOffset: "[-2px]",
-    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.08)]",
+    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 22 108 255) / 0.08)]",
   },
   "&[aria-disabled=true]": { color: "neutral.s80", cursor: "default" },
   "& [data-open-hint]": { display: "none", color: "neutral.s70" },

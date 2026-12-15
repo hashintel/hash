@@ -71,8 +71,8 @@ export const AiExperimentsDemo = () => {
       <div
         style={{
           padding: "12px 20px",
-          background: "#eaf5ff",
-          color: "#174368",
+          background: "#cfe1ff",
+          color: "#003ca3",
           fontSize: 14,
           fontFamily: hostFontFamily,
         }}
