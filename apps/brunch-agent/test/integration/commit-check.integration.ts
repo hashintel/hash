@@ -3,6 +3,8 @@
  * scripted model; no provider calls. Spawned by `commit-check.test.ts` once
  * for each setting of `BRUNCH_COMMIT_CHECK`, since the built application reads
  * the switch when it loads. The check is on unless the variable is `false`.
+ * `COMMIT_CHECK_CAPTURE_HINT=parse` turns the capture hint on, parsed only;
+ * otherwise it is off. No run asks TypeSafe.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -36,6 +38,7 @@ import {
 import { createFlueAiSdkAdapter } from "@local/flue-aisdk-transport";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
+import { captureHintSignalType } from "../../src/agents/petrinaut/capture/capture-hint.ts";
 import {
   commitCheckSignal,
   commitCheckSignalType,
@@ -52,8 +55,9 @@ process.env.BRUNCH_DEV_DB_PATH = join(directory, "conversation.db");
 process.env.BRUNCH_DB_KIND = "sqlite";
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
 process.env.BRUNCH_STEP_A_ACCOUNTING = "";
-// The capture hint has its own test; off here, so no run asks TypeSafe.
-process.env.BRUNCH_CAPTURE_HINT = "off";
+const hintOn = process.env.COMMIT_CHECK_CAPTURE_HINT === "parse";
+process.env.BRUNCH_CAPTURE_HINT = hintOn ? "parse" : "off";
+delete process.env.TYPESAFE_API_KEY;
 delete process.env.HASH_OTLP_ENDPOINT;
 
 const faux = fauxProvider({ provider: "openai" });
@@ -354,6 +358,13 @@ try {
       { kind: "user", body: messageWith({ remaining: 4, selected }) },
     );
     assert.equal(steppedTurn.signals.length, 1, "One signal in the turn.");
+    assert.equal(
+      steppedTurn.history.messages.filter(
+        (each) => each.signal?.tagName === captureHintSignalType,
+      ).length,
+      hintOn ? 1 : 0,
+      "The capture hint precedes the check only when it is on.",
+    );
     assert.equal(steppedTurn.requests.length, 3);
     const [openingRequest, ...afterSignal] = steppedTurn.requests;
     assert.ok(openingRequest);
@@ -648,7 +659,9 @@ try {
     );
   }
 
-  process.stdout.write(`COMMIT_CHECK_${checkOn ? "ON" : "OFF"}_PASS\n`);
+  process.stdout.write(
+    `COMMIT_CHECK_${checkOn ? "ON" : "OFF"}${hintOn ? "_HINT" : ""}_PASS\n`,
+  );
 } finally {
   await application.stop();
   rmSync(directory, { recursive: true, force: true });

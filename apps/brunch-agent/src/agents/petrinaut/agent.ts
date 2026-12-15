@@ -48,8 +48,9 @@ import {
   selectCaptureHintMode,
   useCaptureHint,
 } from "./capture/capture-hint.ts";
-import { useCommitCheck } from "./commit-check.ts";
+import { commitCheckSignalType, useCommitCheck } from "./commit-check.ts";
 import { useGuidance } from "./guidance.ts";
+import { useTurnSubmissionContext } from "./turn-submission-context.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
@@ -65,6 +66,10 @@ const askJev =
     ? createTypeSafeJev(process.env[brunchEnv.typesafeApiKey])
     : undefined;
 const hostRecordSignalTypes = new Set([captureHintSignalType]);
+const continuingSignalTypes = new Set([
+  commitCheckSignalType,
+  captureHintSignalType,
+]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -81,17 +86,22 @@ const netViewTracker = createNetViewTracker();
 
 export function PetrinautAgent({ id }: AgentProps) {
   const initialData = useInitialData<SdcpnInitialData>();
-  // Initial data is fixed when the conversation is created; the current user
-  // delivery carries the changing host context. An absent or malformed
-  // allowance means Off, and absent or malformed words an empty snapshot. A
-  // signal delivery, such as a turn of Ledger comments, carries neither: it
-  // sits outside the interview, and the kept words still apply.
+  // Initial data is fixed when the conversation is created; the person's
+  // message carries the changing host context, kept for the signals that
+  // continue its turn. An absent or malformed allowance means Off, and absent
+  // or malformed words an empty snapshot. Another signal delivery, such as a
+  // turn of Ledger comments, carries neither: it sits outside the interview,
+  // and the kept words still apply.
   const delivery = useDelivery();
   const body =
     delivery.kind === "user"
       ? parsePetrinautUserMessageBody(delivery.body)
       : undefined;
-  const incoming = body && readPetrinautSubmissionContext(body);
+  const submitted = useTurnSubmissionContext({
+    delivery,
+    incoming: body && readPetrinautSubmissionContext(body),
+    continuingSignalTypes,
+  });
   // Agent-local acquisition of this already-authorized instance's public history.
   // Reuse the existing router and storage; no listener, companion log or private records.
   const history = () => {
@@ -104,20 +114,15 @@ export function PetrinautAgent({ id }: AgentProps) {
         ),
     }).history();
   };
-  // The hint's signal becomes the current delivery, so with the hint on the
-  // host context comes through it while the hint is that delivery.
-  const submitted = captureHintEnabled
-    ? useCaptureHint({
-        delivery,
-        submitted: incoming,
-        userText:
-          body === undefined || body.kind === "invalid-contextual"
-            ? undefined
-            : body.userText,
-        readHistory: history,
-        ...(askJev === undefined ? {} : { askJev }),
-      })
-    : incoming;
+  if (captureHintEnabled)
+    useCaptureHint({
+      userText:
+        body === undefined || body.kind === "invalid-contextual"
+          ? undefined
+          : body.userText,
+      readHistory: history,
+      ...(askJev === undefined ? {} : { askJev }),
+    });
   const words = useWords(submitted?.words);
   useContextProjection(
     createBrunchContextProjection({

@@ -1,9 +1,4 @@
-import {
-  type AgentStartContext,
-  type DeliveredMessage,
-  useAgentStart,
-  usePersistentState,
-} from "@flue/runtime";
+import { type AgentStartContext, useAgentStart } from "@flue/runtime";
 
 import {
   type AskJev,
@@ -48,7 +43,6 @@ import {
 import { leadingPart } from "./capture-hint/text-parts.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
-import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
 
 /**
  * The signal's type, which doubles as its tag name: Flue's history keeps the
@@ -499,46 +493,23 @@ export const runCaptureHint = async ({
   }
 };
 
-const keptSubmissionStateName = "brunch.capture-hint.submission.v1";
-
 /**
- * Appends the hint after each message from the person, and returns the host
- * context the render should read.
+ * Appends the hint after each message from the person.
  *
- * Appending a signal moves Flue's current delivery from the person's message
- * to the hint, and the interview allowance and the selection are read off
- * the current delivery. So every delivery keeps its submission's context in
- * persistent state (the parsed context for a message from the person, none
- * for a signal), and while the current delivery is the hint, the render
- * reads the kept context. Any other signal, such as a turn of Ledger
- * comments, still reads none: it sits outside the interview.
- *
- * @param submitted The current delivery's parsed host context, or
- *   `undefined` for a signal delivery.
  * @param userText The person's own words, or `undefined` when the delivery
  *   holds none.
  * @param askJev Sends a request to Jev; given, the hint adds its pointers.
  */
 export const useCaptureHint = ({
-  delivery,
-  submitted,
   userText,
   readHistory,
   askJev,
 }: {
-  readonly delivery: DeliveredMessage;
-  readonly submitted: PetrinautSubmissionContext | undefined;
   readonly userText: string | undefined;
   readonly readHistory: () => Promise<FlueConversationSnapshot>;
   readonly askJev?: AskJev;
-}): PetrinautSubmissionContext | undefined => {
-  const [kept, setKept] = usePersistentState<PetrinautSubmissionContext | null>(
-    keptSubmissionStateName,
-    null,
-  );
+}): void =>
   useAgentStart(async ({ append, log, signal }) => {
-    const next = submitted ?? null;
-    if (JSON.stringify(next) !== JSON.stringify(kept)) setKept(next);
     if (userText === undefined) return;
     await runCaptureHint({
       build: (deadline, endsAt) =>
@@ -554,8 +525,3 @@ export const useCaptureHint = ({
       signal,
     });
   });
-  if (delivery.kind === "user") return submitted;
-  return delivery.type === captureHintSignalType
-    ? (kept ?? undefined)
-    : undefined;
-};
