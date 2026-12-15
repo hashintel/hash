@@ -79,6 +79,19 @@ const timeUnitAfter = new RegExp(
 const perUnit =
   /\b(?:per|an|a|each|every)\s+(seconds?|secs?|minutes?|mins?|hours?|hrs?|h|days?|nights?|weeks?|months?|years?)\b|\/\s*(s|min|h|hr|day|week)\b/i;
 const clockPattern = /\b(\d{1,2})(?:[:.](\d{2}))?\s?(am|pm)?\b/i;
+const clockPart = String.raw`\d{1,2}(?:[:.]\d{2})?(?:\s?(?:am|pm))?`;
+const weekday =
+  "monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekdays?|weekends?";
+/**
+ * A quote that is a clock time and nothing more, in the forms the parser
+ * marks one: "at 4:10", "16.30", "4 pm", "8 to 10 am", "by 16:30 Monday",
+ * "Tuesday 05:28". A number with a unit or a currency ("5.25 m",
+ * "1.25 hours", "£3.75") is no clock time.
+ */
+const clockQuote = new RegExp(
+  `^(?:(?:(?:on|this|last|next|every|each|the)\\s)?(?:${weekday})\\s)?(?:(?:at|from|until|by|before|after|around|about)\\s?)?${clockPart}(?:\\s?(?:-|–|to)\\s?${clockPart})?(?:\\s(?:${weekday}))?$`,
+  "i",
+);
 
 /**
  * A rate's unit after a quote the parser cut short ("50" in "50 an hour"),
@@ -104,7 +117,11 @@ const withReciprocals = (values: readonly number[]): number[] => [
 
 /** Clock times ("4:10", "4 am", "16.30") as hours, minutes and seconds past midnight. */
 const clockReadings = (quote: string): number[][] | undefined => {
-  if (!/\d{1,2}[:.]\d{2}|\d\s?(?:am|pm)\b/i.test(quote)) return undefined;
+  if (
+    !clockQuote.test(quote) ||
+    !/\d{1,2}[:.]\d{2}|\d\s?(?:am|pm)\b/i.test(quote)
+  )
+    return undefined;
   const match = clockPattern.exec(quote.slice(quote.search(/\d/)));
   if (!match) return undefined;
   const hours =

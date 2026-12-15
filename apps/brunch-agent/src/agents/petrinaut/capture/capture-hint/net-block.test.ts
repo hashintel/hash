@@ -397,6 +397,23 @@ describe("values the net may not hold", () => {
     ]);
   });
 
+  test("a decimal quantity held where a guard reads it is not listed", () => {
+    const result = block({
+      state: ledger({}),
+      net: {
+        ...emptyNet,
+        parameters: [parameter("pipe_length", "5.25")],
+        transitions: [
+          transition("t1", "Fill", {
+            lambdaCode: "return input.Pipe[0].metres < parameters.pipe_length;",
+          }),
+        ],
+      },
+      message: "The pipe is 5.25 m long.",
+    });
+    expect(quotes(result)).toEqual([]);
+  });
+
   test("a duration given in minutes and held in seconds is not listed", () => {
     const result = block({
       state: reservoir([
