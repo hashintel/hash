@@ -1,0 +1,12 @@
+════ SQL ═══════════════════════════════════════════════════════════════════════
+
+SELECT 1 AS "placeholder"
+FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
+WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange)) AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)) AND (((("entity_temporal_metadata_0_0_0"."draft_id" = CASE WHEN ((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]) = ((CASE WHEN (jsonb_typeof(jsonb_extract_path(($3::jsonb), ($4::text))) = 'string'::text) AND (pg_input_is_valid(((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]), 'uuid')) THEN ((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]) END::uuid)::text) THEN (CASE WHEN (jsonb_typeof(jsonb_extract_path(($3::jsonb), ($4::text))) = 'string'::text) AND (pg_input_is_valid(((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]), 'uuid')) THEN ((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]) END::uuid) END) AND (CASE WHEN ((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]) = ((CASE WHEN (jsonb_typeof(jsonb_extract_path(($3::jsonb), ($4::text))) = 'string'::text) AND (pg_input_is_valid(((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]), 'uuid')) THEN ((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]) END::uuid)::text) THEN (CASE WHEN (jsonb_typeof(jsonb_extract_path(($3::jsonb), ($4::text))) = 'string'::text) AND (pg_input_is_valid(((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]), 'uuid')) THEN ((jsonb_extract_path(($3::jsonb), ($4::text))) #>> '{}'::text[]) END::uuid) END IS NOT NULL) AND ("entity_temporal_metadata_0_0_0"."draft_id" IS NOT NULL) AND (jsonb_extract_path(($3::jsonb), ($4::text)) IS NOT NULL)) OR (("entity_temporal_metadata_0_0_0"."draft_id" IS NULL) AND (((jsonb_extract_path(($3::jsonb), ($4::text)) IS NULL) OR (jsonb_extract_path(($3::jsonb), ($4::text)) = 'null'::jsonb))))))
+
+════ Parameters ════════════════════════════════════════════════════════════════
+
+$1: TemporalAxis(Transaction)
+$2: TemporalAxis(Decision)
+$3: Input(id)
+$4: Symbol(draft_id)

@@ -1,0 +1,17 @@
+// Compare the result of `draft_id == None` with `false`. The inner comparison is a value here
+// and not the filter itself. Selects the drafts.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        ["==",
+          "vertex.metadata.record_id.entity_id.draft_id",
+          ["::core::option::None"]
+        ],
+        { "#literal": false }
+      ]
+    ]
+  ]
+]

@@ -1,0 +1,14 @@
+// Compare the optional `draft_id` with the `null` literal. `None` wraps `null` in a name, and no
+// `Option` equals a bare `null`, so no entity matches.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.record_id.entity_id.draft_id",
+        { "#literal": null }
+      ]
+    ]
+  ]
+]

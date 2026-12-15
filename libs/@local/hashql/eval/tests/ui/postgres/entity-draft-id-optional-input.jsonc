@@ -1,0 +1,13 @@
+//@ run: pass
+//@ description: Comparing the optional draft_id with the optional draft_id of an EntityId input compares None as a value
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "time_axis", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["let", "id", ["input", "id", "::graph::types::knowledge::entity::EntityId"],
+        ["==", "vertex.metadata.record_id.entity_id.draft_id", "id.draft_id"]
+      ]
+    ]
+  ]
+]

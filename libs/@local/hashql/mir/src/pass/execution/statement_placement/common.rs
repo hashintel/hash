@@ -338,12 +338,25 @@ where
         location: Location,
         terminator: &Terminator<'heap>,
     ) -> Self::Result {
+        // block parameters with serialization-unsafe types always stay off this target
+        // (`SupportedAnalysis::transfer_edge`). placing the terminator here would send the argument
+        // across the boundary to be decoded as the parameter's type.
         let is_supported = self.supported.is_supported_terminator(
             self.context,
             self.body,
             self.dispatchable,
             terminator,
-        );
+        ) && terminator.kind.successor_targets().iter().all(|target| {
+            self.body.basic_blocks[target.block]
+                .params
+                .iter()
+                .all(|&param| {
+                    self.supported.is_type_serialization_safe(
+                        self.context,
+                        self.body.local_decls[param].r#type,
+                    )
+                })
+        });
 
         if is_supported {
             self.terminator_costs.insert(location.block, self.cost);
