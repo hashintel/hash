@@ -32,7 +32,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
 use hash_crypto::Secret;
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::store::{PolicyStore as _, PrincipalStore as _};
 use hash_graph_postgres_store::{
     Environment, load_env,
@@ -105,11 +105,11 @@ use type_system::{
 
 pub struct DatabaseTestWrapper {
     _pool: PostgresStorePool,
-    connection: <PostgresStorePool as StorePool>::Store<'static, Unrequested>,
+    connection: <PostgresStorePool as StorePool>::Store<'static, StoreContext<(), Internal>>,
 }
 
 pub struct DatabaseApi<'pool> {
-    store: PostgresStore<Transaction<'pool>, InTransaction, Unrequested>,
+    store: PostgresStore<Transaction<'pool>, InTransaction, StoreContext<(), Internal>>,
     account_id: ActorId,
 }
 
@@ -190,7 +190,9 @@ impl DatabaseTestWrapper {
                 .expect("could not connect to database");
 
         let connection = pool
-            .acquire_owned(None, Unrequested)
+            .acquire()
+            .origin(Internal)
+            .owned()
             .await
             .expect("could not acquire a database connection");
 

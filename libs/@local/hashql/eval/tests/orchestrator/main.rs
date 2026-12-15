@@ -13,7 +13,7 @@ use std::{
 };
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_postgres_store::store::{
     AsClient as _, NoTransaction, PostgresStore, PostgresStoreSettings,
 };
@@ -52,7 +52,7 @@ const SETUP_LOCK: i64 = 0x6F72_6368;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(120);
 
 struct TestContext {
-    store: Arc<PostgresStore<Client, NoTransaction, Unrequested>>,
+    store: Arc<PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>>,
     entities: SeededEntities,
 }
 
@@ -194,7 +194,10 @@ async fn setup() -> Result<TestContext, Report<SetupError>> {
         client,
         None,
         Arc::new(PostgresStoreSettings::default()),
-        Arc::new(Unrequested),
+        Arc::new(StoreContext {
+            actor: (),
+            origin: Internal,
+        }),
     );
 
     let entities = if seeded {

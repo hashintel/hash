@@ -187,7 +187,7 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(())
+        .acquire()
         .await
         .map_err(report_to_response)?
         .get_or_create_system_machine(&identifier)
@@ -219,7 +219,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .get_machine_by_identifier(&identifier)
@@ -251,7 +252,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .create_user_actor(params)
@@ -283,7 +285,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .create_ai_actor(params)
@@ -315,7 +318,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .get_ai_by_identifier(&identifier)
@@ -346,7 +350,11 @@ async fn create_org_web<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .create_org_web(params)
@@ -378,7 +386,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .get_web_by_id(web_id)
@@ -418,7 +427,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .update_web_shortname(web_id, &params.shortname)
@@ -449,7 +459,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .get_web_by_shortname(&shortname)
@@ -481,7 +492,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .get_web_roles(web_id)
@@ -513,7 +525,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor)
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
         .get_team_by_name(&name)
@@ -545,7 +558,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .get_team_roles(team_id)
@@ -578,7 +592,11 @@ async fn get_actor_group_role_assignments<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .get_role_assignments(actor_group_id, role_name)
@@ -611,7 +629,11 @@ async fn get_actor_group_role<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .get_actor_group_role(actor_id, actor_group_id)
@@ -650,7 +672,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor)
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
         .assign_role(actor_id, actor_group_id, role_name)
@@ -689,7 +712,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor)
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
         .unassign_role(actor_id, actor_group_id, role_name)

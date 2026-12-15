@@ -5,7 +5,7 @@
 
 use core::error::Error;
 
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::{
     Effect,
     action::ActionName,
@@ -103,7 +103,7 @@ impl SeedConfig {
 /// Seeds realistic benchmark data according to config.
 #[expect(clippy::too_many_lines)]
 pub async fn seed_benchmark_data(
-    store: &mut PostgresStore<impl AsClient, NoTransaction, Unrequested>,
+    store: &mut PostgresStore<impl AsClient, NoTransaction, StoreContext<(), Internal>>,
     system_actor_id: ActorId,
     config: &SeedConfig,
 ) -> Result<BenchmarkData, Box<dyn Error>> {
@@ -336,7 +336,7 @@ pub async fn seed_benchmark_data(
 /// Creates nested team hierarchy that triggers recursive CTE performance issues.
 /// Returns (`all_teams`, `leaf_teams`) where `leaf_teams` are the deepest level teams.
 async fn create_team_hierarchy(
-    store: &mut PostgresStore<impl AsClient, impl TransactionState, Unrequested>,
+    store: &mut PostgresStore<impl AsClient, impl TransactionState, StoreContext<(), Internal>>,
     web_id: WebId,
     root_teams: usize,
     max_depth: usize,

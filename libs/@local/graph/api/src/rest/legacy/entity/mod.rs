@@ -309,7 +309,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .create_entity(params)
@@ -346,7 +350,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .create_entities(params)
@@ -388,7 +396,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .validate_entity(params)
@@ -424,7 +436,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor)
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
         .has_permission_for_entities(params)
@@ -523,7 +536,11 @@ where
         .await
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .search_entities(params)
@@ -557,7 +574,11 @@ async fn patch_entity<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .patch_entity(params)
@@ -600,7 +621,11 @@ async fn patch_entities<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .patch_entities(params)
@@ -647,7 +672,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .update_entity_embeddings(params)
@@ -697,7 +726,11 @@ where
         .transpose()
         .expect("semaphore should never be closed");
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .cluster_entities(params)
@@ -735,7 +768,11 @@ where
         query_logger.capture(Some(actor_id), OpenApiQuery::DiffEntity(&params));
     }
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .diff_entity(params)

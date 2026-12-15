@@ -128,7 +128,8 @@ where
         } = compiled?;
 
         let store = stores
-            .acquire(actor_id)
+            .acquire()
+            .actor(actor_id)
             .await
             .change_context(QueryError::StoreUnavailable)?;
 

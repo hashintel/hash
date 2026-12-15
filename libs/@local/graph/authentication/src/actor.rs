@@ -50,7 +50,7 @@ where
         actor_entity_uuid: ActorEntityUuid,
     ) -> Result<ActorId, Report<DetermineActorError>> {
         self.pool
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(DetermineActorError::StoreError)?
             .determine_actor(actor_entity_uuid)

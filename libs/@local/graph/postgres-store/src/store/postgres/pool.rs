@@ -7,6 +7,7 @@ use core::{
 use deadpool::managed::{Object, Pool};
 use error_stack::{Report, ResultExt as _};
 use futures::TryStreamExt as _;
+use hash_graph_audit::StoreContext;
 use hash_graph_store::pool::StorePool;
 use hash_temporal_client::TemporalClient;
 use postgres_types::BorrowToSql;
@@ -82,29 +83,31 @@ impl PostgresStorePool {
 
 impl StorePool for PostgresStorePool {
     type Error = ConnectionError;
-    type Store<'pool, A>
-        = PostgresStore<PooledConnection, NoTransaction, A>
+    type Store<'pool, C>
+        = PostgresStore<PooledConnection, NoTransaction, C>
     where
-        A: Send + Sync + 'static;
+        C: Send + Sync + 'static;
 
-    async fn acquire<A>(
+    async fn acquire_in<A, O>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-        context: A,
-    ) -> Result<Self::Store<'_, A>, Report<Self::Error>>
+        context: StoreContext<A, O>,
+    ) -> Result<Self::Store<'_, StoreContext<A, O>>, Report<Self::Error>>
     where
         A: Send + Sync + 'static,
+        O: Send + Sync + 'static,
     {
-        self.acquire_owned(temporal_client, context).await
+        self.acquire_owned_in(temporal_client, context).await
     }
 
-    async fn acquire_owned<A>(
+    async fn acquire_owned_in<A, O>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-        context: A,
-    ) -> Result<Self::Store<'static, A>, Report<Self::Error>>
+        context: StoreContext<A, O>,
+    ) -> Result<Self::Store<'static, StoreContext<A, O>>, Report<Self::Error>>
     where
         A: Send + Sync + 'static,
+        O: Send + Sync + 'static,
     {
         let connection = self.pool.get().await.map_err(ConnectionError::from_pool)?;
 

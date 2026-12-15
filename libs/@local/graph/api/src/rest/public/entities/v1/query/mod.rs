@@ -245,7 +245,8 @@ where
     );
 
     let mut store = stores
-        .acquire(ActorId::from(actor))
+        .acquire()
+        .actor(ActorId::from(actor))
         .await
         .change_context(QueryEntitiesError::Unavailable)?;
     let entities = store

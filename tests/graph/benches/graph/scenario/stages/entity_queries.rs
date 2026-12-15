@@ -1,7 +1,7 @@
 use core::error::Error;
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::{StoreContext, Unrequested};
+use hash_graph_audit::Internal;
 use hash_graph_store::{
     entity::{EntityQuerySorting, EntityStore as _, QueryEntitiesParams},
     filter::Filter,
@@ -103,13 +103,9 @@ impl QueryEntitiesByUserStage {
             .change_context(QueryEntitiesError::Acquire)?;
 
         let mut store = pool
-            .acquire(
-                None,
-                StoreContext {
-                    actor,
-                    origin: Unrequested,
-                },
-            )
+            .acquire()
+            .actor(actor)
+            .origin(Internal)
             .await
             .change_context(QueryEntitiesError::Acquire)?;
 

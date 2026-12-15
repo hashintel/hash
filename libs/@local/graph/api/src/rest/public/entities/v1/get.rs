@@ -108,7 +108,8 @@ where
     S: StorePool + Send + Sync + 'static,
 {
     let mut store = stores
-        .acquire(ActorId::from(actor))
+        .acquire()
+        .actor(ActorId::from(actor))
         .await
         .change_context(GetEntityError::Unavailable)?;
     let entity = store

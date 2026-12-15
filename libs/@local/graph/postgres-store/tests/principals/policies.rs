@@ -2,7 +2,7 @@ use alloc::borrow::Cow;
 use core::error::Error;
 use std::collections::{HashMap, HashSet};
 
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::{
     Effect, PolicyId,
     action::ActionName,
@@ -141,7 +141,7 @@ struct TestPolicyIds {
 /// ```
 #[expect(clippy::too_many_lines)]
 async fn setup_policy_test_environment(
-    client: &mut PostgresStore<impl AsClient, impl TransactionState, Unrequested>,
+    client: &mut PostgresStore<impl AsClient, impl TransactionState, StoreContext<(), Internal>>,
     actor_id: ActorId,
 ) -> Result<TestPolicyEnvironment, Box<dyn Error>> {
     // Create web teams (top level)

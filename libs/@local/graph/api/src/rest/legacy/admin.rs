@@ -204,10 +204,7 @@ async fn restore_snapshot(
     snapshot: Body,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("restoring snapshot");
-    let store = store_pool
-        .acquire(None, ())
-        .await
-        .map_err(report_to_response)?;
+    let store = store_pool.acquire().await.map_err(report_to_response)?;
 
     SnapshotStore::new(store)
         .restore_snapshot(
@@ -238,7 +235,7 @@ async fn delete_accounts(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all accounts");
-    pool.acquire(None, ())
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_principals()
@@ -262,7 +259,7 @@ async fn delete_data_types(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all data types");
-    pool.acquire(None, ())
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_data_types()
@@ -286,7 +283,7 @@ async fn delete_property_types(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all property types");
-    pool.acquire(None, ())
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_property_types()
@@ -310,7 +307,7 @@ async fn delete_entity_types(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all entity types");
-    pool.acquire(None, ())
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_entity_types()
@@ -343,7 +340,8 @@ async fn delete_entities(
     })?;
 
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .delete_entities(params)
@@ -367,7 +365,11 @@ async fn delete_user(
     http_client: Extension<Arc<reqwest::Client>>,
     Json(request): Json<DeleteUserRequest>,
 ) -> Result<BoxedResponse, BoxedResponse> {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let (user_id, kratos_identity_id) = match request {
         DeleteUserRequest::ById { user_id } => (UserId::new(user_id), None),

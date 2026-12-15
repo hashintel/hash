@@ -3,7 +3,9 @@ use core::mem;
 use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
+use hash_graph_audit::{
+    ActorAttribution, CallerAttribution, Contextual, OriginAttribution, StoreContext,
+};
 use hash_graph_authorization::policies::{
     ContextBuilder, Policy, PolicyId, ResolvedPolicy,
     resource::{DataTypeResource, EntityResource, EntityTypeResource, PropertyTypeResource},
@@ -149,35 +151,37 @@ where
     P: StorePool + Send + Sync,
 {
     type Error = P::Error;
-    type Store<'pool, A>
-        = FetchingStore<P::Store<'pool, A>>
+    type Store<'pool, C>
+        = FetchingStore<P::Store<'pool, C>>
     where
-        A: Send + Sync + 'static;
+        C: Send + Sync + 'static;
 
-    async fn acquire<A>(
+    async fn acquire_in<A, O>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-        context: A,
-    ) -> Result<Self::Store<'_, A>, Report<Self::Error>>
+        context: StoreContext<A, O>,
+    ) -> Result<Self::Store<'_, StoreContext<A, O>>, Report<Self::Error>>
     where
         A: Send + Sync + 'static,
+        O: Send + Sync + 'static,
     {
         Ok(FetchingStore {
-            store: self.pool.acquire(temporal_client, context).await?,
+            store: self.pool.acquire_in(temporal_client, context).await?,
             connection_info: self.connection_info.clone(),
         })
     }
 
-    async fn acquire_owned<A>(
+    async fn acquire_owned_in<A, O>(
         &self,
         temporal_client: Option<Arc<TemporalClient>>,
-        context: A,
-    ) -> Result<Self::Store<'static, A>, Report<Self::Error>>
+        context: StoreContext<A, O>,
+    ) -> Result<Self::Store<'static, StoreContext<A, O>>, Report<Self::Error>>
     where
         A: Send + Sync + 'static,
+        O: Send + Sync + 'static,
     {
         Ok(FetchingStore {
-            store: self.pool.acquire_owned(temporal_client, context).await?,
+            store: self.pool.acquire_owned_in(temporal_client, context).await?,
             connection_info: self.connection_info.clone(),
         })
     }

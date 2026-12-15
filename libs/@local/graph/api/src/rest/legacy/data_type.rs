@@ -176,7 +176,11 @@ where
     S: StorePool + Send + Sync,
     for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let Json(CreateDataTypeRequest {
         schema,
@@ -278,7 +282,11 @@ where
     S: StorePool + Send + Sync,
     for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     match request {
         LoadExternalDataTypeRequest::Fetch { data_type_id } => {
@@ -375,7 +383,11 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .query_data_types(params)
@@ -448,7 +460,11 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .query_data_type_subgraph(params)
@@ -492,7 +508,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor_id.map(|AuthenticatedActorId(actor_id)| actor_id))
+        .acquire()
+        .actor(actor_id.map(|AuthenticatedActorId(actor_id)| actor_id))
         .await
         .map_err(report_to_response)?
         .find_data_type_conversion_targets(request)
@@ -550,7 +567,11 @@ where
 
     let data_type = patch_id_and_parse(&type_to_update, schema).map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .update_data_type(UpdateDataTypesParams {
@@ -587,7 +608,11 @@ async fn update_data_types<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let params = bodies
         .0
@@ -650,7 +675,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .update_data_type_embeddings(params)
@@ -689,7 +718,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .archive_data_type(params)
@@ -737,7 +770,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .unarchive_data_type(params)
@@ -777,7 +814,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor)
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
         .has_permission_for_data_types(params)

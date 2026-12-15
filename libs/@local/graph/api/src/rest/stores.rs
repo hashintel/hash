@@ -8,9 +8,8 @@ use axum::{
     extract::{FromRef, FromRequestParts},
     response::{IntoResponse, Response},
 };
-use error_stack::Report;
-use hash_graph_audit::{ClientRequest, StoreContext};
-use hash_graph_store::pool::StorePool;
+use hash_graph_audit::ClientRequest;
+use hash_graph_store::pool::{Acquire, StorePool};
 use hash_temporal_client::TemporalClient;
 use http::request::Parts;
 
@@ -65,31 +64,18 @@ impl<S: StorePool + Send + Sync> RequestStores<S> {
         &self.request
     }
 
-    /// Acquires a store for the request, acting as `actor`.
+    /// Starts acquiring a store for the request.
     ///
-    /// An `actor` of [`None`] reads as the public actor. An `actor` of `()` reaches only operations
-    /// without an actor, such as seeding the system policies.
-    ///
-    /// The store starts the workflows that follow a write, such as computing embeddings, through
-    /// the Temporal client.
-    ///
-    /// # Errors
-    ///
-    /// Returns the pool's error if no store can be acquired.
-    pub(crate) async fn acquire<A: Send + Sync + 'static>(
-        &self,
-        actor: A,
-    ) -> Result<S::Store<'_, StoreContext<A, ClientRequest>>, Report<S::Error>> {
+    /// The store serves the request and acts as the actor [`Acquire::actor`] sets. Without one it
+    /// reaches only operations without an actor, such as seeding the system policies. It starts
+    /// the workflows that follow a write, such as computing embeddings, through the Temporal
+    /// client.
+    pub(crate) fn acquire(&self) -> Acquire<'_, S, (), ClientRequest> {
         self.access
             .pool
-            .acquire(
-                self.access.temporal_client.clone(),
-                StoreContext {
-                    actor,
-                    origin: self.request.clone(),
-                },
-            )
-            .await
+            .acquire()
+            .origin(self.request.clone())
+            .temporal_client(self.access.temporal_client.clone())
     }
 }
 

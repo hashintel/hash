@@ -4,7 +4,7 @@ use core::mem::ManuallyDrop;
 use std::{collections::HashMap, path::Path};
 
 use hash_crypto::Secret;
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_postgres_store::{
     Environment, load_env,
     store::{
@@ -41,7 +41,7 @@ use type_system::{
 };
 
 type Pool = PostgresStorePool;
-pub type Store = <Pool as StorePool>::Store<'static, Unrequested>;
+pub type Store = <Pool as StorePool>::Store<'static, StoreContext<(), Internal>>;
 
 // TODO - deduplicate with integration/postgres.rs
 pub struct StoreWrapper {
@@ -121,7 +121,9 @@ impl StoreWrapper {
         // Create a new connection to the source database, copy the database, drop the connection
         {
             let conn = source_db_pool
-                .acquire_owned(None, Unrequested)
+                .acquire()
+                .origin(Internal)
+                .owned()
                 .await
                 .expect("could not acquire a database connection");
             let client = conn.as_client();
@@ -209,7 +211,8 @@ impl StoreWrapper {
             .expect("could not connect to database");
 
             db_pool
-                .acquire(None, Unrequested)
+                .acquire()
+                .origin(Internal)
                 .await
                 .expect("could not acquire a database connection")
                 .run_migrations()
@@ -226,7 +229,9 @@ impl StoreWrapper {
 
         // _owned is necessary as otherwise we have a self-referential struct
         let store = pool
-            .acquire_owned(None, Unrequested)
+            .acquire()
+            .origin(Internal)
+            .owned()
             .await
             .expect("could not acquire a database connection");
 
@@ -258,7 +263,9 @@ impl Drop for StoreWrapper {
         let runtime = Runtime::new().expect("could not create runtime");
         runtime.block_on(async {
             self.source_db_pool
-                .acquire_owned(None, Unrequested)
+                .acquire()
+                .origin(Internal)
+                .owned()
                 .await
                 .expect("could not acquire a database connection")
                 .as_client()
@@ -284,7 +291,7 @@ impl Drop for StoreWrapper {
 }
 
 pub async fn seed<D, P, E, C, S>(
-    store: &mut PostgresStore<C, S, Unrequested>,
+    store: &mut PostgresStore<C, S, StoreContext<(), Internal>>,
     account_id: ActorId,
     data_types: D,
     property_types: P,

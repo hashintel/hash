@@ -182,19 +182,20 @@ impl Default for PostgresStoreSettings {
 /// [`Contextual`]; transactions begun on the store act in the same context.
 ///
 /// A store makes writes for a caller only when its context names an actor and the origin of the
-/// work, here work no client requested:
+/// work, here internal work no client requested:
 ///
 /// ```no_run
-/// # use hash_graph_audit::{StoreContext, Unrequested};
+/// # use hash_graph_audit::Internal;
 /// # use hash_graph_postgres_store::store::PostgresStorePool;
 /// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
 /// # use type_system::principal::actor::ActorId;
 /// # async fn write(pool: &PostgresStorePool, actor: ActorId) {
-/// let context = StoreContext {
-///     actor,
-///     origin: Unrequested,
-/// };
-/// let mut store = pool.acquire(None, context).await.expect("should acquire");
+/// let mut store = pool
+///     .acquire()
+///     .actor(actor)
+///     .origin(Internal)
+///     .await
+///     .expect("should acquire");
 /// let _created = store.create_entities(Vec::new()).await;
 /// # }
 /// # let _ = write;
@@ -203,13 +204,11 @@ impl Default for PostgresStoreSettings {
 /// A store without an origin cannot write, even with an actor:
 ///
 /// ```compile_fail,E0277
-/// # use hash_graph_audit::StoreContext;
 /// # use hash_graph_postgres_store::store::PostgresStorePool;
 /// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
 /// # use type_system::principal::actor::ActorId;
 /// # async fn write(pool: &PostgresStorePool, actor: ActorId) {
-/// let context = StoreContext { actor, origin: () };
-/// let mut store = pool.acquire(None, context).await.expect("should acquire");
+/// let mut store = pool.acquire().actor(actor).await.expect("should acquire");
 /// let _created = store.create_entities(Vec::new()).await;
 /// # }
 /// ```
@@ -217,11 +216,11 @@ impl Default for PostgresStoreSettings {
 /// Nor can a store without an actor:
 ///
 /// ```compile_fail,E0277
-/// # use hash_graph_audit::Unrequested;
+/// # use hash_graph_audit::Internal;
 /// # use hash_graph_postgres_store::store::PostgresStorePool;
 /// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
 /// # async fn write(pool: &PostgresStorePool) {
-/// let mut store = pool.acquire(None, Unrequested).await.expect("should acquire");
+/// let mut store = pool.acquire().origin(Internal).await.expect("should acquire");
 /// let _created = store.create_entities(Vec::new()).await;
 /// # }
 /// ```
@@ -229,20 +228,21 @@ impl Default for PostgresStoreSettings {
 /// Nor one that may act as the public actor:
 ///
 /// ```compile_fail,E0271
-/// # use hash_graph_audit::{StoreContext, Unrequested};
+/// # use hash_graph_audit::Internal;
 /// # use hash_graph_postgres_store::store::PostgresStorePool;
 /// # use hash_graph_store::{entity::EntityStore as _, pool::StorePool as _};
 /// # use type_system::principal::actor::ActorId;
 /// # async fn write(pool: &PostgresStorePool, actor: Option<ActorId>) {
-/// let context = StoreContext {
-///     actor,
-///     origin: Unrequested,
-/// };
-/// let mut store = pool.acquire(None, context).await.expect("should acquire");
+/// let mut store = pool
+///     .acquire()
+///     .actor(actor)
+///     .origin(Internal)
+///     .await
+///     .expect("should acquire");
 /// let _created = store.create_entities(Vec::new()).await;
 /// # }
 /// ```
-pub struct PostgresStore<C, S: TransactionState = NoTransaction, A = ()> {
+pub struct PostgresStore<C, S: TransactionState = NoTransaction, A = StoreContext<(), ()>> {
     client: C,
     pub temporal_client: Option<Arc<TemporalClient>>,
     pub settings: Arc<PostgresStoreSettings>,

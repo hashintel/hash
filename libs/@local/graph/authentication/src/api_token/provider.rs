@@ -115,7 +115,8 @@ where
         F: FnOnce(&ApiTokenCredential) -> Result<(), ApiTokenVerificationError> + Send,
     {
         self.pool
-            .acquire(None, request.clone())
+            .acquire()
+            .origin(request.clone())
             .await
             .change_context(ApiTokenAuthenticationError::Store)?
             .authenticate_api_token(token_id, verify)

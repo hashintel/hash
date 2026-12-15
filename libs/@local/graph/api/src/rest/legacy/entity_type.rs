@@ -167,7 +167,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor)
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
         .has_permission_for_entity_types(params)
@@ -213,7 +214,7 @@ where
     S: StorePool + Send + Sync,
     for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(|report| {
+    let mut store = stores.acquire().actor(actor_id).await.map_err(|report| {
         tracing::error!(error=?report, "Could not acquire store");
         status_to_response(Status::new(
             hash_status::StatusCode::Internal,
@@ -403,7 +404,7 @@ where
     S: StorePool + Send + Sync,
     for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(|report| {
+    let mut store = stores.acquire().actor(actor_id).await.map_err(|report| {
         tracing::error!(error=?report, "Could not acquire store");
         status_to_response(Status::new(
             hash_status::StatusCode::Internal,
@@ -517,7 +518,11 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .query_entity_types(params)
@@ -616,7 +621,11 @@ where
         .await
         .map_err(report_to_response)?;
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .search_entity_types(params)
@@ -660,7 +669,11 @@ where
         query_logger.capture(actor_id, OpenApiQuery::GetClosedMultiEntityTypes(&request));
     }
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     // Manually deserialize the query from a JSON value to allow borrowed deserialization
     // and better error reporting.
@@ -752,7 +765,11 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .query_entity_type_subgraph(params)
@@ -820,7 +837,11 @@ where
 
     let entity_type = patch_id_and_parse(&type_to_update, schema).map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .update_entity_type(UpdateEntityTypesParams {
@@ -856,7 +877,11 @@ async fn update_entity_types<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let params = bodies
         .0
@@ -917,7 +942,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .update_entity_type_embeddings(params)
@@ -956,7 +985,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .archive_entity_type(params)
@@ -1004,7 +1037,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .unarchive_entity_type(params)

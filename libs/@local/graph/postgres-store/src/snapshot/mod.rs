@@ -30,6 +30,7 @@ use futures::{
     Sink, SinkExt as _, Stream, StreamExt as _, TryFutureExt as _, TryStreamExt as _,
     channel::mpsc, stream,
 };
+use hash_graph_audit::StoreContext;
 use hash_graph_store::{error::InsertionError, filter::QueryRecord, pool::StorePool, query::Read};
 use hash_status::StatusCode;
 use postgres_types::{Json, ToSql};
@@ -300,7 +301,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -357,7 +358,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -417,7 +418,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -477,7 +478,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -518,7 +519,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -572,7 +573,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -624,7 +625,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -667,7 +668,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -727,7 +728,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -765,12 +766,12 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     >
     where
-        <Self as StorePool>::Store<'pool, ()>: Read<T>,
+        <Self as StorePool>::Store<'pool, StoreContext<(), ()>>: Read<T>,
         T: QueryRecord + 'pool,
     {
         Ok(Read::<T>::read(
             &self
-                .acquire(None, ())
+                .acquire()
                 .await
                 .change_context(SnapshotDumpError::Query)?,
             &[],
@@ -789,7 +790,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -827,7 +828,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -865,7 +866,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()
@@ -903,7 +904,7 @@ impl PostgresStorePool {
         Report<SnapshotDumpError>,
     > {
         Ok(self
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(SnapshotDumpError::Query)?
             .as_client()

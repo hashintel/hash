@@ -15,7 +15,7 @@ mod user;
 mod web;
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::{
     Effect,
     action::ActionName,
@@ -33,7 +33,7 @@ impl DatabaseTestWrapper {
         &mut self,
     ) -> Result<
         (
-            PostgresStore<Transaction<'_>, InTransaction, Unrequested>,
+            PostgresStore<Transaction<'_>, InTransaction, StoreContext<(), Internal>>,
             ActorId,
         ),
         Report<StoreError>,

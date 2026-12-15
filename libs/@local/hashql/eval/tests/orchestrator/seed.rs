@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::store::{PolicyStore as _, PrincipalStore as _};
 use hash_graph_postgres_store::store::{AsClient as _, NoTransaction, PostgresStore};
 use hash_graph_store::{
@@ -118,7 +118,7 @@ fn flow_provenance(entity_id: EntityId) -> ProvidedEntityEditionProvenance {
 /// Ensures the state table exists and returns the previously seeded entities
 /// if seeding was already completed.
 async fn load_existing_seed(
-    store: &PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
 ) -> Result<Option<SeededEntities>, Report<SetupError>> {
     let client = store.as_client();
 
@@ -156,7 +156,7 @@ async fn load_existing_seed(
 }
 
 async fn save_seed(
-    store: &PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
     entities: &SeededEntities,
 ) -> Result<(), Report<SetupError>> {
     let value = serde_json::to_value(entities)
@@ -178,7 +178,7 @@ async fn save_seed(
 
 /// Returns the entities that a completed [`setup`] stored in this database.
 pub(crate) async fn load(
-    store: &PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
 ) -> Result<SeededEntities, Report<SetupError>> {
     load_existing_seed(store).await?.ok_or_else(|| {
         Report::new(SetupError::Seed).attach("the database is marked as seeded and has no seed")
@@ -190,7 +190,7 @@ pub(crate) async fn load(
 /// On a reused container where seeding already completed, returns the
 /// previously stored entity IDs without creating duplicates.
 pub(crate) async fn setup(
-    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &mut PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
 ) -> Result<SeededEntities, Report<SetupError>> {
     store
         .run_migrations()
@@ -214,7 +214,7 @@ pub(crate) async fn setup(
 
 /// Seeds all ontology types (data types, property types, entity types).
 async fn seed_ontology(
-    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &mut PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
     actor_id: ActorId,
     ownership: &OntologyOwnership,
 ) -> Result<(), Report<SetupError>> {
@@ -300,7 +300,7 @@ async fn seed_ontology(
 
 /// Creates a non-link entity from a property JSON fixture and entity type JSON.
 async fn create_entity(
-    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &mut PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
     actor_id: ActorId,
     web_id: WebId,
     entity_type_json: &str,
@@ -335,7 +335,7 @@ async fn create_entity(
 
 /// Patches only the draft state of an entity and returns the resulting entity ID.
 async fn patch_draft(
-    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &mut PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
     actor_id: ActorId,
     entity_id: EntityId,
     draft: bool,
@@ -360,7 +360,7 @@ async fn patch_draft(
 
 #[expect(clippy::too_many_lines)]
 async fn seed_data(
-    store: &mut PostgresStore<Client, NoTransaction, Unrequested>,
+    store: &mut PostgresStore<Client, NoTransaction, StoreContext<(), Internal>>,
 ) -> Result<SeededEntities, Report<SetupError>> {
     let system_account_id: MachineId = store
         .get_or_create_system_machine("h")

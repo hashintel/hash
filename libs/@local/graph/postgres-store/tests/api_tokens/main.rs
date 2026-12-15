@@ -19,7 +19,7 @@ use core::{assert_matches, error::Error, ops::ControlFlow, pin::pin, time::Durat
 use error_stack::Report;
 use futures::lock::Mutex;
 use hash_crypto::Secret;
-use hash_graph_audit::{ClientRequest, RequestId, Unrequested};
+use hash_graph_audit::{ClientRequest, Internal, RequestId, StoreContext};
 use hash_graph_authentication::api_token::{
     ApiTokenEncryptionKey, ApiTokenIssuer, ApiTokenProvider, AuthenticateApiToken, Environment,
     HashedApiToken,
@@ -56,7 +56,7 @@ use uuid::Uuid;
 
 use crate::common::DatabaseTestWrapper;
 
-type Store<'t> = PostgresStore<Transaction<'t>, InTransaction, Unrequested>;
+type Store<'t> = PostgresStore<Transaction<'t>, InTransaction, StoreContext<(), Internal>>;
 
 const LIFETIME: Duration = Duration::from_hours(30 * 24);
 

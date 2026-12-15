@@ -159,7 +159,11 @@ where
     S: StorePool + Send + Sync,
     for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let Json(CreatePropertyTypeRequest { schema, provenance }) = body;
 
@@ -255,7 +259,11 @@ where
     S: StorePool + Send + Sync,
     for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     match request {
         LoadExternalPropertyTypeRequest::Fetch { property_type_id } => {
@@ -346,7 +354,11 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .query_property_types(params)
@@ -421,7 +433,11 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let response = store
         .query_property_type_subgraph(params)
@@ -486,7 +502,11 @@ where
 
     let property_type = patch_id_and_parse(&type_to_update, schema).map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .update_property_type(UpdatePropertyTypesParams {
@@ -522,7 +542,11 @@ async fn update_property_types<S>(
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let params = bodies
         .0
@@ -583,7 +607,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .update_property_type_embeddings(params)
@@ -622,7 +650,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .archive_property_type(params)
@@ -670,7 +702,11 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = stores.acquire(actor_id).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     store
         .unarchive_property_type(params)
@@ -710,7 +746,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(actor)
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
         .has_permission_for_property_types(params)

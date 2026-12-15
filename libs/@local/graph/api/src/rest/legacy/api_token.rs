@@ -243,7 +243,8 @@ where
         .issue(user_id, name, lifetime)
         .map_err(report_to_response)?;
     let metadata = stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .create_api_token(params)
@@ -294,7 +295,8 @@ where
     let now = OffsetDateTime::now_utc();
     Ok(Json(
         stores
-            .acquire(actor_id)
+            .acquire()
+            .actor(actor_id)
             .await
             .map_err(report_to_response)?
             .list_api_tokens(WebId::from(user_id))
@@ -341,7 +343,8 @@ where
     let web_id = WebId::from(user_id);
     let token_id = ApiTokenId::new(token_id);
     stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .revoke_api_token(web_id, token_id)

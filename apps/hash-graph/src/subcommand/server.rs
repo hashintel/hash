@@ -787,7 +787,7 @@ pub async fn server(mut args: ServerArgs, telemetry: &Telemetry) -> Result<(), R
 
     // Just test the connection; we don't need to use the store
     _ = pool
-        .acquire(None, ())
+        .acquire()
         .await
         .change_context(GraphError)
         .attach("Connection to database failed")?;

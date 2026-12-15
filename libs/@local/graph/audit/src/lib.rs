@@ -27,8 +27,8 @@ pub use self::{
     action::{ApiTokenVerb, AuditAction, AuditActionName, UserVerb, Verb},
     actor::AuditActor,
     attribution::{
-        ActorAttribution, CallerAttribution, Contextual, Origin, OriginAttribution, StoreContext,
-        Unrequested,
+        ActorAttribution, CallerAttribution, Contextual, Internal, Origin, OriginAttribution,
+        StoreContext,
     },
     context::{AuditContext, TraceId},
     event::{AuditEvent, AuditEventId, Outcome},

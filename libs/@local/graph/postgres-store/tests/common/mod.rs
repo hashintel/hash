@@ -1,5 +1,5 @@
 use hash_crypto::Secret;
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_postgres_store::{
     Environment, load_env,
     store::{
@@ -39,7 +39,7 @@ pub(crate) fn connection_info() -> DatabaseConnectionInfo {
 
 pub struct DatabaseTestWrapper {
     _pool: PostgresStorePool,
-    pub connection: <PostgresStorePool as StorePool>::Store<'static, Unrequested>,
+    pub connection: <PostgresStorePool as StorePool>::Store<'static, StoreContext<(), Internal>>,
 }
 
 impl DatabaseTestWrapper {
@@ -54,7 +54,9 @@ impl DatabaseTestWrapper {
         .expect("should build the connection pool");
 
         let connection = pool
-            .acquire_owned(None, Unrequested)
+            .acquire()
+            .origin(Internal)
+            .owned()
             .await
             .expect("could not acquire a database connection");
 

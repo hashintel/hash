@@ -8,7 +8,7 @@ use axum::{Router, http::request::Parts};
 use error_stack::Report;
 use futures::FutureExt as _;
 use hash_crypto::Secret;
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::{
     Effect,
     action::ActionName,
@@ -100,7 +100,8 @@ async fn pool(database: &str) -> Arc<PostgresStorePool> {
         .expect("should create the test database pool"),
     );
 
-    pool.acquire(None, Unrequested)
+    pool.acquire()
+        .origin(Internal)
         .await
         .expect("should acquire the migration connection")
         .run_migrations()
@@ -117,7 +118,8 @@ async fn pool(database: &str) -> Arc<PostgresStorePool> {
 /// Panics if seeding the test-owned database fails.
 async fn seed(pool: &PostgresStorePool, world: &World, rows: [NodeRowId; 3]) -> (Uuid, Uuid) {
     let mut connection = pool
-        .acquire(None, Unrequested)
+        .acquire()
+        .origin(Internal)
         .await
         .expect("should acquire the seeding connection");
 

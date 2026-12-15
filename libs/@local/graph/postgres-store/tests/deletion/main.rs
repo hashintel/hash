@@ -14,7 +14,7 @@ mod validation;
 use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::{Internal, StoreContext};
 use hash_graph_authorization::policies::store::{PolicyStore as _, PrincipalStore as _};
 use hash_graph_postgres_store::store::{AsClient as _, InTransaction, PostgresStore};
 use hash_graph_store::{
@@ -59,7 +59,7 @@ use type_system::{
 pub use crate::common::DatabaseTestWrapper;
 
 pub struct DatabaseApi<'pool> {
-    pub store: PostgresStore<Transaction<'pool>, InTransaction, Unrequested>,
+    pub store: PostgresStore<Transaction<'pool>, InTransaction, StoreContext<(), Internal>>,
     pub account_id: ActorId,
 }
 

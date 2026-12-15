@@ -16,7 +16,7 @@ use core::{
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::{OriginAttribution, Unrequested};
+use hash_graph_audit::{Internal, OriginAttribution};
 use hash_graph_authorization::policies::store::PrincipalStore;
 use hash_graph_postgres_store::store::{AsClient, PostgresStorePool};
 use hash_graph_store::pool::StorePool as _;
@@ -338,7 +338,8 @@ impl DeltaPlacementTask {
 
         let pool = Arc::clone(&self.pool);
         let mut store = pool
-            .acquire(None, Unrequested)
+            .acquire()
+            .origin(Internal)
             .await
             .change_context(DeltaPlacementError::Connect)?;
 

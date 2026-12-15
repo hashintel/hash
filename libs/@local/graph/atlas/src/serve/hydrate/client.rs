@@ -200,7 +200,7 @@ impl GraphDatabaseClient {
     /// Returns [`HydrateError::Connect`] where the pool cannot supply a connection.
     async fn connection(&self) -> Result<impl AsClient, Report<HydrateError>> {
         self.pool
-            .acquire(None, ())
+            .acquire()
             .await
             .change_context(HydrateError::Connect)
     }

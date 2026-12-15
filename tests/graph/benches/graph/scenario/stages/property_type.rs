@@ -2,7 +2,7 @@ use core::error::Error;
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::{StoreContext, Unrequested};
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::store::PrincipalStore as _;
 use hash_graph_store::{pool::StorePool as _, property_type::PropertyTypeStore as _};
 use hash_graph_test_data::seeding::{
@@ -193,7 +193,8 @@ impl PersistPropertyTypesStage {
             .change_context(PropertyTypeError::Persist)?;
 
         let mut store = pool
-            .acquire(None, Unrequested)
+            .acquire()
+            .origin(Internal)
             .await
             .change_context(PropertyTypeError::Persist)?;
 
@@ -233,13 +234,9 @@ impl PersistPropertyTypesStage {
                 .get(&web_id)
                 .ok_or_else(|| Report::new(PropertyTypeError::MissingOwner { web_id }))?;
             total_created += pool
-                .acquire(
-                    None,
-                    StoreContext {
-                        actor: actor_id,
-                        origin: Unrequested,
-                    },
-                )
+                .acquire()
+                .actor(actor_id)
+                .origin(Internal)
                 .await
                 .change_context(PropertyTypeError::Persist)?
                 .create_property_types(group)
@@ -251,13 +248,9 @@ impl PersistPropertyTypesStage {
         // Persist remotes as system machine
         if !remote_params.is_empty() {
             total_created += pool
-                .acquire(
-                    None,
-                    StoreContext {
-                        actor: ActorId::from(machine_id),
-                        origin: Unrequested,
-                    },
-                )
+                .acquire()
+                .actor(ActorId::from(machine_id))
+                .origin(Internal)
                 .await
                 .change_context(PropertyTypeError::Persist)?
                 .create_property_types(remote_params)

@@ -93,7 +93,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(authenticated_actor_id)
+        .acquire()
+        .actor(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .create_policy(policy)
@@ -125,7 +126,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(authenticated_actor_id)
+        .acquire()
+        .actor(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .get_policy_by_id(policy_id)
@@ -157,7 +159,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(authenticated_actor_id)
+        .acquire()
+        .actor(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .query_policies(&filter)
@@ -189,7 +192,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(authenticated_actor_id)
+        .acquire()
+        .actor(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .resolve_policies_for_actor(authenticated_actor_id.into(), params)
@@ -223,7 +227,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(authenticated_actor_id)
+        .acquire()
+        .actor(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .update_policy_by_id(policy_id, &operations)
@@ -255,7 +260,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(authenticated_actor_id)
+        .acquire()
+        .actor(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .archive_policy_by_id(policy_id)
@@ -287,7 +293,8 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(authenticated_actor_id)
+        .acquire()
+        .actor(authenticated_actor_id)
         .await
         .map_err(report_to_response)?
         .delete_policy_by_id(policy_id)
@@ -311,7 +318,7 @@ where
     S: StorePool + Send + Sync,
 {
     stores
-        .acquire(())
+        .acquire()
         .await
         .map_err(report_to_response)?
         .seed_system_policies()

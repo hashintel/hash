@@ -430,7 +430,8 @@ where
         .collect::<Vec<_>>();
 
     let mut store = stores
-        .acquire(actor_id)
+        .acquire()
+        .actor(actor_id)
         .await
         .change_context(CreateEntitiesError::Unavailable)?;
     let created = store.create_entities(params).await?;

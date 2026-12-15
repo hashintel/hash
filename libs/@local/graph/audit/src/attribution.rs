@@ -30,7 +30,7 @@ pub impl(crate) trait ActorAttribution {
     fn actor(&self) -> Self::Actor;
 }
 
-/// Where work comes from: a client's request, or [`Unrequested`] for work no client asked for.
+/// Where work comes from: a client's request, or [`Internal`] work no client asked for.
 ///
 /// No other crate names an origin of its own:
 ///
@@ -45,14 +45,14 @@ pub impl(crate) trait ActorAttribution {
 /// }
 /// ```
 pub impl(crate) trait Origin {
-    /// The request the work serves, [`None`] for [`Unrequested`] work.
+    /// The request the work serves, [`None`] for [`Internal`] work.
     fn request(&self) -> Option<&ClientRequest>;
 }
 
-/// The origin of work no client requested, such as a migration, a command-line task or a test,
-/// and of an RPC call, whose client is not captured.
+/// The origin of work from within the system that no client requested, such as a migration, a
+/// command-line task, a test, or an RPC call whose client is not captured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unrequested;
+pub struct Internal;
 
 impl Origin for ClientRequest {
     fn request(&self) -> Option<&ClientRequest> {
@@ -60,7 +60,7 @@ impl Origin for ClientRequest {
     }
 }
 
-impl Origin for Unrequested {
+impl Origin for Internal {
     fn request(&self) -> Option<&ClientRequest> {
         None
     }
@@ -87,7 +87,8 @@ impl<C> CallerAttribution for C where C: ActorAttribution<Actor = ActorId> + Ori
 ///
 /// `A` is [`ActorId`] for a context acting as an actor, [`Option<ActorId>`] for one that may act
 /// as the public actor, and `()` for one without an actor, which can neither read nor write for a
-/// caller. `O` is the [`Origin`] of the work.
+/// caller. `O` is the [`Origin`] of the work, or `()` for a context without one, which cannot
+/// write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreContext<A, O> {
     /// The actor the context acts as.
@@ -117,22 +118,5 @@ impl<A, O: Origin + Clone + Send + Sync> OriginAttribution for StoreContext<A, O
 
     fn origin(&self) -> &O {
         &self.origin
-    }
-}
-
-/// A bare origin is a context without an actor.
-impl OriginAttribution for Unrequested {
-    type Origin = Self;
-
-    fn origin(&self) -> &Self {
-        self
-    }
-}
-
-impl OriginAttribution for ClientRequest {
-    type Origin = Self;
-
-    fn origin(&self) -> &Self {
-        self
     }
 }

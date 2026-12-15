@@ -122,15 +122,12 @@ pub async fn snapshot(args: SnapshotArgs) -> Result<(), Report<GraphError>> {
         SnapshotCommand::Restore(args) => {
             let read =
                 FramedRead::new(io::BufReader::new(io::stdin()), JsonLinesDecoder::default());
-            SnapshotStore::new(
-                pool.acquire(None, ())
-                    .await
-                    .change_context(GraphError)
-                    .map_err(|report| {
-                        tracing::error!(error = ?report, "Failed to acquire database connection");
-                        report
-                    })?,
-            )
+            SnapshotStore::new(pool.acquire().await.change_context(GraphError).map_err(
+                |report| {
+                    tracing::error!(error = ?report, "Failed to acquire database connection");
+                    report
+                },
+            )?)
             .restore_snapshot(read, 10_000, args.ignore_validation_errors)
             .await
             .change_context(GraphError)

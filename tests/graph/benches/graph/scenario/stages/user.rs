@@ -1,7 +1,7 @@
 use core::error::Error;
 
 use error_stack::{Report, ResultExt as _};
-use hash_graph_audit::{StoreContext, Unrequested};
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::store::PrincipalStore as _;
 use hash_graph_store::{account::AccountStore as _, pool::StorePool as _};
 use hash_graph_test_data::seeding::context::StageId;
@@ -110,7 +110,8 @@ impl PersistUsersStage {
             .await
             .change_context(PersistUsersError::EnsureDb)?;
         let mut store = pool
-            .acquire(None, Unrequested)
+            .acquire()
+            .origin(Internal)
             .await
             .change_context(PersistUsersError::Acquire)?;
         let system_machine = store
@@ -120,13 +121,9 @@ impl PersistUsersStage {
 
         for user in &users {
             let _resp = pool
-                .acquire(
-                    None,
-                    StoreContext {
-                        actor: ActorId::from(system_machine),
-                        origin: Unrequested,
-                    },
-                )
+                .acquire()
+                .actor(ActorId::from(system_machine))
+                .origin(Internal)
                 .await
                 .change_context(PersistUsersError::CreateUserActor)?
                 .create_user_actor(user.clone().into())

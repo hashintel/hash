@@ -10,7 +10,7 @@ use hash_graph_api::rest::legacy::{
     ApiConfig,
     entity::query::{QueryEntitiesRequest, QueryEntitySubgraphRequest},
 };
-use hash_graph_audit::Unrequested;
+use hash_graph_audit::Internal;
 use hash_graph_postgres_store::{
     Environment, load_env,
     store::{
@@ -397,7 +397,7 @@ fn bench_json_queries(crit: &mut Criterion) {
     // `RefCell` provides the mutable borrow from within the benchmark closures.
     let store = RefCell::new(
         runtime
-            .block_on(pool.acquire(None, Unrequested))
+            .block_on(pool.acquire().origin(Internal).into_future())
             .expect("pool should be able to acquire store"),
     );
 

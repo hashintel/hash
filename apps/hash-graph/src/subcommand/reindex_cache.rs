@@ -50,7 +50,7 @@ pub async fn reindex_cache(args: ReindexCacheArgs) -> Result<(), Report<GraphErr
     })?;
 
     let mut store = pool
-        .acquire(None, ())
+        .acquire()
         .await
         .change_context(GraphError)
         .map_err(|report| {
