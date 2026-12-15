@@ -295,9 +295,18 @@ export const runScenario = async (
     A: createInstance("A", schema, opens),
     B: createInstance("B", schema, opens),
   };
-  const dropAll = async () => {
+  /**
+   * Drop the schema and end the admin pool. After a failure, a failed drop is
+   * only shown, so the failure is the error reported.
+   */
+  const dropAll = async ({ afterFailure }: { afterFailure: boolean }) => {
     try {
       await drop(admin, schema);
+    } catch (dropError) {
+      if (!afterFailure) throw dropError;
+      print(
+        `Dropping the probe's schema ${schema} failed: ${String(dropError)}`,
+      );
     } finally {
       await admin.end();
     }
@@ -320,12 +329,7 @@ export const runScenario = async (
         readOnly: true,
       });
     } catch (error) {
-      // The setup's failure is the one to report; a failed drop is only shown.
-      await dropAll().catch((dropError: unknown) => {
-        print(
-          `Dropping the probe's schema ${schema} failed: ${String(dropError)}`,
-        );
-      });
+      await dropAll({ afterFailure: true });
       throw error;
     }
   };
@@ -503,6 +507,7 @@ export const runScenario = async (
     }
   };
 
+  let failed = false;
   try {
     for (let turn = 1; turn <= turns; turn++) {
       // eslint-disable-next-line no-await-in-loop -- A turn follows the one before.
@@ -650,13 +655,16 @@ export const runScenario = async (
         instances.B.stats.firstSeq === undefined ||
         instances.A.stats.lastSeq < instances.B.stats.firstSeq,
     };
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     await Promise.allSettled([
       instances.A.close(),
       instances.B.close(),
       observer.close(context),
     ]);
-    await dropAll();
+    await dropAll({ afterFailure: failed });
   }
 };
 
