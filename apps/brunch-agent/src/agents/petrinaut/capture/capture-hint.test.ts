@@ -990,6 +990,75 @@ describe("buildCaptureHint past its limits on history", () => {
     }
   });
 
+  const newThingPointer = "something not yet in the Ledger may be named here";
+
+  test.each([
+    [
+      "entities times spans pass its questions",
+      historyOf({
+        entries: Array.from(
+          { length: captureHintMaxEntities },
+          (_entry, index) => entityEntry(`Tank ${index}`, "resource"),
+        ),
+      }),
+      Array.from(
+        { length: 11 },
+        (_sentence, index) => `Tank ${index} fills.`,
+      ).join(" "),
+    ],
+    [
+      "names are past their limit",
+      historyOf({
+        entries: Array.from(
+          { length: captureHintMaxEntities },
+          (_entry, index) => entityEntry(`Tank ${index}`, "resource"),
+        ),
+        net: {
+          ...emptyNet,
+          places: Array.from(
+            { length: captureHintMaxNames - captureHintMaxEntities + 1 },
+            (_place, index) => place(index),
+          ),
+        },
+      }),
+      "Tank 3 fills at 5 m per hour.",
+    ],
+  ])(
+    "when %s, Jev is not asked whether a span names something new, and no pointer says so",
+    async (_case, history, message) => {
+      const requests: JevRequest[] = [];
+      const { hint } = await timedHint(
+        history,
+        scriptedJev(() => 1, requests),
+        message,
+      );
+      expect(hint?.attributes).toMatchObject({ mode: "jev" });
+      expect(requests.length).toBeGreaterThan(0);
+      for (const { questions } of requests)
+        expect(
+          Object.keys(questions).filter((name) => name.startsWith("newThing.")),
+        ).toEqual([]);
+      expect(hint?.body).not.toContain(newThingPointer);
+    },
+  );
+
+  test("with an empty Ledger, Jev is still asked whether a span names something new", async () => {
+    const requests: JevRequest[] = [];
+    const { hint } = await timedHint(
+      historyOf({}),
+      scriptedJev(() => 1, requests),
+    );
+    expect(
+      requests.flatMap(({ state }) => [state.known_entities]),
+    ).toContainEqual({});
+    expect(
+      requests.flatMap(({ questions }) =>
+        Object.keys(questions).filter((name) => name.startsWith("newThing.")),
+      ),
+    ).toEqual(["newThing.s1.new", "newThing.s2.new"]);
+    expect(hint?.body).toContain(newThingPointer);
+  });
+
   test.each([
     [
       "an outline of the net",

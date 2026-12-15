@@ -25,8 +25,11 @@ export interface JevInput {
   /** The spans, each with the known things code linked by exact name. */
   readonly spans: readonly HintSpan[];
   readonly precedingTurn: PrecedingTurn;
-  /** The Ledger's entities before this message. */
-  readonly entities: readonly KnownThing[];
+  /**
+   * The Ledger's entities before this message, or `undefined` when they are
+   * left out of the request; then no question is asked that reads them.
+   */
+  readonly entities: readonly KnownThing[] | undefined;
   readonly openClaims: readonly OpenClaim[];
 }
 
@@ -104,9 +107,10 @@ const kept = <Item>(
 
 /** The entities a span does not already link by exact name. */
 const unlinkedEntities = (
-  entities: readonly KnownThing[],
+  entities: readonly KnownThing[] | undefined,
   span: HintSpan,
 ): readonly KnownThing[] => {
+  if (entities === undefined) return [];
   const linked = new Set(span.names.map(({ id }) => id));
   return entities.filter(({ id }) => !linked.has(id));
 };
@@ -203,16 +207,20 @@ export const questionSets: Readonly<Record<string, QuestionSet>> = {
   },
   newThing: {
     scope: "span",
-    ask: (_input, span) => [
-      [
-        `newThing.s${span.n}.new`,
-        {
-          type: "noul",
-          instructions: `Does ${spanRef(span)} name or clearly imply something worth recording in a model of the operation (${worthRecording}) that is not among \`known_entities\`?`,
-        },
-      ],
-    ],
-    read: (_input, span, answer) =>
+    ask: ({ entities }, span) =>
+      entities === undefined
+        ? []
+        : [
+            [
+              `newThing.s${span.n}.new`,
+              {
+                type: "noul",
+                instructions: `Does ${spanRef(span)} name or clearly imply something worth recording in a model of the operation (${worthRecording}) that is not among \`known_entities\`?`,
+              },
+            ],
+          ],
+    read: ({ entities }, span, answer) =>
+      entities !== undefined &&
       answer(`newThing.s${span.n}.new`) >= jevCutoffs.newThing
         ? ["something not yet in the Ledger may be named here"]
         : [],
@@ -305,7 +313,7 @@ export const jevState = (
     processCues.map(({ id, question }) => [id, question.instructions]),
   ),
   known_entities: Object.fromEntries(
-    input.entities.map(({ id, name, kind }) => [
+    (input.entities ?? []).map(({ id, name, kind }) => [
       id,
       `${leadingPart(name, captureHintMaxChars)} (${kind})`,
     ]),

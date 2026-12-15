@@ -396,7 +396,7 @@ export const buildCaptureHint = async ({
             userText: coveredText,
             spans: hintSpans,
             precedingTurn,
-            entities: namesCut || jevEntitiesCut ? [] : ledgerEntities,
+            entities: namesCut || jevEntitiesCut ? undefined : ledgerEntities,
             openClaims,
           },
           signal: jevSignal,
