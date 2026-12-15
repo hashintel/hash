@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import {
   ledgerAppendSchema,
   prepareAppend,
+  turnEndUnexplainedChanges,
   unexplainedChangesMessage,
 } from "@hashintel/brunch-agent";
 
@@ -307,6 +308,53 @@ test("a description-only edit counts as a change without a revision, and as neit
     ...zero,
     elementsChanged: 1,
     withoutRevision: 1,
+    neither: 1,
+  });
+});
+
+test("an arc added after an end-of-turn signal counted another arc under its transition counts as neither named nor listed", () => {
+  const arcFrom = (placeId: string) => ({
+    endpoint: { kind: "place", placeId },
+    weight: 1,
+    type: "standard",
+  });
+  const withArcs = (placeIds: string[]) =>
+    net(
+      [place("queue"), place("desk")],
+      [{ ...serve, inputArcs: placeIds.map(arcFrom) }],
+    );
+  const opened = user("user-1", "sub-1");
+  const firstArc = [
+    read("r0", withArcs([])),
+    change("arc-queue", "addArc", "r0", "r1", withArcs(["queue"])),
+  ];
+  const listed = turnEndUnexplainedChanges({
+    messages: [opened, assistant("assistant-1", "sub-1", firstArc)],
+  });
+  if (listed === undefined) throw new Error("Nothing to report.");
+  const signal = unexplainedChangesMessage(listed);
+  const arcHistory = {
+    messages: [
+      opened,
+      assistant("assistant-1", "sub-1", [
+        ...firstArc,
+        change("arc-desk", "addArc", "r1", "r2", withArcs(["queue", "desk"])),
+      ]),
+      {
+        id: "signal-1",
+        role: "system",
+        purpose: "dispatch",
+        submissionId: "sub-1",
+        signal: { tagName: signal.tagName },
+        parts: [{ type: "text", text: signal.body }],
+      } satisfies RunHistoryMessage,
+    ],
+  };
+  expect(netChangeAccountsOf(arcHistory).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    listedAtTurnEnd: 1,
+    turnEndSignals: 1,
     neither: 1,
   });
 });

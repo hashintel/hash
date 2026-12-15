@@ -12,6 +12,7 @@ import {
   type LedgerHistoryMessage,
   type RecordedNetChange,
   type UnexplainedChanges,
+  type UnexplainedChangesForm,
 } from "@hashintel/brunch-agent";
 
 /** A history message as a run's snapshot stores it, with the submission it belongs to. */
@@ -45,7 +46,7 @@ export interface NetChangeAccount {
   readonly namedLater: number;
   /** Not named in the exchange, listed as unexplained in a commit receipt that followed the change. */
   readonly listedInReceipt: number;
-  /** Not named in the exchange, listed by an end-of-turn signal. */
+  /** Not named in the exchange, listed by an end-of-turn signal: an arc or type element only when the signal gave its ID. */
   readonly listedAtTurnEnd: number;
   /** How many end-of-turn signals fired in the exchange; each needs a newly unexplained element. */
   readonly turnEndSignals: number;
@@ -82,7 +83,7 @@ const toolCallPartSchema = v.object({ toolCallId: v.string() });
 interface PlacedList {
   readonly submissionId: string;
   readonly position: number;
-  readonly from: "receipt" | "signal";
+  readonly from: UnexplainedChangesForm;
   readonly list: UnexplainedChanges;
 }
 
@@ -190,7 +191,7 @@ export const netChangeAccountsOf = (
         (list) =>
           list.from === from &&
           list.position > (positionOfCall.get(change.toolCallId) ?? Infinity) &&
-          listsChange(list.list, change),
+          listsChange(list.list, change, { form: from }),
       );
 
     const byElement = new Map<string, RecordedNetChange[]>();
