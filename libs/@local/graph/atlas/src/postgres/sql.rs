@@ -21,7 +21,7 @@ use alloc::borrow::Cow;
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, ColumnName, Correlation, Expression, FromItem, Function, NonEmptyVec,
-    Placeholder, PostgresType, SelectExpression, SelectStatement, SimpleSelect, SortBy,
+    ParameterIndex, PostgresType, SelectExpression, SelectStatement, SimpleSelect, SortBy,
     table::{
         DatabaseColumn, EntityEditionCache, EntityEditions, EntityTemporalMetadata, EntityTypes,
     },
@@ -31,7 +31,7 @@ use hash_graph_store::{
     subgraph::edges::{EdgeDirection, EntityTraversalEdgeKind},
 };
 
-use crate::dataset::TemporalAxes;
+use crate::{dataset::TemporalAxes, math::nz};
 
 /// The temporal-axes placeholders every currency condition consumes.
 ///
@@ -40,9 +40,9 @@ use crate::dataset::TemporalAxes;
 #[derive(Debug, Copy, Clone)]
 pub(crate) struct Axes {
     /// The transaction-time point.
-    pub transaction_time: Placeholder,
+    pub transaction_time: ParameterIndex,
     /// The decision-time point.
-    pub decision_time: Placeholder,
+    pub decision_time: ParameterIndex,
 }
 
 impl Axes {
@@ -63,11 +63,11 @@ impl Axes {
 #[derive(Debug, Copy, Clone)]
 pub(crate) struct AttachmentVocabulary {
     /// The `has-left-entity` edge kind.
-    pub has_left: Placeholder,
+    pub has_left: ParameterIndex,
     /// The `has-right-entity` edge kind.
-    pub has_right: Placeholder,
+    pub has_right: ParameterIndex,
     /// The `outgoing` edge direction.
-    pub outgoing: Placeholder,
+    pub outgoing: ParameterIndex,
 }
 
 impl AttachmentVocabulary {
@@ -159,7 +159,9 @@ pub(crate) fn edition_conjunction(
 /// (cache.labels)[1]
 /// ```
 pub(crate) fn first_label(cache: Aliased<EntityEditionCache>) -> Expression {
-    cache.column(&EntityEditionCache::Labels).array_element(1)
+    cache
+        .column(&EntityEditionCache::Labels)
+        .array_element(nz!(1))
 }
 
 /// Returns the `uuid[]` cast type where a bound identity array needs an explicit annotation.
@@ -240,7 +242,7 @@ impl DatabaseColumn<'_> for Mapping {
 /// ```sql
 /// unnest(<types>::uuid[]) WITH ORDINALITY AS mapping(ontology_id, ordinality)
 /// ```
-pub(crate) fn type_mapping(types: Placeholder) -> FromItem<'static> {
+pub(crate) fn type_mapping(types: ParameterIndex) -> FromItem<'static> {
     FromItem::function(Function::Unnest(vec![
         Expression::from(types).cast(uuid_array()),
     ]))

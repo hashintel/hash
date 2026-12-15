@@ -1,6 +1,6 @@
 use core::{
     error::Error,
-    num::NonZeroUsize,
+    num::NonZero,
     ops::{Deref, DerefMut},
 };
 
@@ -54,8 +54,8 @@ impl<T> NonEmptyVec<T> {
     }
 
     #[must_use]
-    pub fn len(&self) -> NonZeroUsize {
-        NonZeroUsize::new(self.0.len()).unwrap_or_else(|| unreachable!("the vector is never empty"))
+    pub fn len(&self) -> NonZero<usize> {
+        NonZero::new(self.0.len()).unwrap_or_else(|| unreachable!("the vector is never empty"))
     }
 
     pub fn iter(&self) -> core::slice::Iter<'_, T> {
