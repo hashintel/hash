@@ -20,3 +20,15 @@ export const selectBrunchServer = (): {
     : brunchAgentOrigin !== null
       ? { kind: "flue", origin: brunchAgentOrigin }
       : null;
+
+/**
+ * Names the service holding the conversation and its agent, as
+ * `<service>/<agent>`, on the `Agent Conversation` entities the page keeps.
+ * It is stored on those entities, so a value must not change: a new one would
+ * orphan every conversation recorded under the old. Each is fixed here rather
+ * than built from a server's routes for that reason.
+ */
+export const brunchAgentIds = {
+  flue: "brunch/hash",
+  successor: "durable-agents/hash",
+} as const satisfies Record<BrunchBackend["kind"], string>;

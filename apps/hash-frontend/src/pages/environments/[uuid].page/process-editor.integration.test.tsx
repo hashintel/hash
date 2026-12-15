@@ -69,6 +69,7 @@ const agentConversationTypeId =
   "https://hash.ai/@h/types/entity-type/agent-conversation/v/1";
 const conversationIdUrl =
   "https://hash.ai/@h/types/property-type/conversation-id/";
+const agentIdUrl = "https://hash.ai/@h/types/property-type/agent-id/";
 const focusTypeId =
   "https://hash.ai/@h/types/entity-type/has-agent-conversation-focus/v/1";
 
@@ -2094,6 +2095,49 @@ test("with only the durable agents server named, the open net's conversation is 
   // Read, with none recorded: Brunch's session starts the first one.
   expect(conversationPointer().conversationId).toBeNull();
 });
+
+test.each([
+  {
+    deployed: "only the durable agents server",
+    brunchOrigin: null,
+    otherAgentId: "brunch/hash",
+  },
+  {
+    deployed: "both servers",
+    brunchOrigin: "https://brunch.test",
+    otherAgentId: "brunch/hash",
+  },
+])(
+  "with $deployed named, the open net's conversation is read and recorded under the durable agents server's agent, never another's",
+  async ({ brunchOrigin, otherAgentId }) => {
+    deployment.brunchAgentOrigin = brunchOrigin;
+    deployment.durableAgentsOrigin = "https://durable.test";
+    graph.realConversations = true;
+    // A conversation another server keeps on the same net.
+    graph.conversations.push({
+      entityId: `${webId}~flue-conversation` as EntityId,
+      properties: {
+        [conversationIdUrl]: "flue-conversation",
+        [agentIdUrl]: otherAgentId,
+      },
+      createdById: "alice-account",
+      createdAt: "2026-10-24T00:00:00.000Z",
+    });
+    graph.conversationLinks.push({
+      leftEntityId: `${webId}~flue-conversation` as EntityId,
+      rightEntityId: netAId,
+    });
+    await renderRoute(`/environments/${uuidA}`);
+
+    expect(conversationPointer().conversationId).toBeNull();
+    act(() => conversationPointer().start("durable-conversation"));
+    await settle();
+
+    expect(
+      graph.conversations.map(({ properties }) => properties[agentIdUrl]),
+    ).toEqual([otherAgentId, "durable-agents/hash"]);
+  },
+);
 
 test("a draft saved after the user switches workspace is created in the draft's web", async () => {
   await renderRoute(draftUrl);

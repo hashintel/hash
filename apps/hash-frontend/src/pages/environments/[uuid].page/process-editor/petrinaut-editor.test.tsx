@@ -389,6 +389,43 @@ test("with only the durable agents server named, the editor reads the open net's
   });
 });
 
+test.each([
+  {
+    deployed: "only Brunch's server",
+    brunchOrigin: "https://brunch.test",
+    durableOrigin: null,
+    agentId: "brunch/hash",
+  },
+  {
+    deployed: "only the durable agents server",
+    brunchOrigin: null,
+    durableOrigin: "https://durable.test",
+    agentId: "durable-agents/hash",
+  },
+  {
+    deployed: "both servers",
+    brunchOrigin: "https://brunch.test",
+    durableOrigin: "https://durable.test",
+    agentId: "durable-agents/hash",
+  },
+])(
+  "with $deployed named, the conversation is kept under $agentId, the agent of the server Brunch runs on",
+  async ({ brunchOrigin, durableOrigin, agentId }) => {
+    deployment.brunchAgentOrigin = brunchOrigin;
+    deployment.durableAgentsOrigin = durableOrigin;
+    renderEditor({ load: savedLoad() });
+
+    await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
+    expect(observed.conversationInputs.at(-1)).toEqual({
+      agentId,
+      enabled: true,
+    });
+    expect(lastBrunchInput()?.backend.kind).toBe(
+      durableOrigin === null ? "flue" : "successor",
+    );
+  },
+);
+
 test("losing edit permission makes the open net readonly without reloading it", async () => {
   const load = savedLoad();
   const { rerender } = renderEditor({ load });
