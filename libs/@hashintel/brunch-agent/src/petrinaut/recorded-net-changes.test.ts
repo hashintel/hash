@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { generatedArcId } from "./net-element-ids";
+import { projectNetDefinition } from "./net-readers";
 import {
   recordedNetChanges,
   recordedNetChangesInputKey,
@@ -67,12 +68,13 @@ const read = (
   revision: string,
   definition: object,
   toolName = "getLatestNetDefinition",
+  input: object = {},
 ) => ({
   type: "dynamic-tool",
   toolName,
   toolCallId,
   state: "output-available",
-  input: {},
+  input,
   output: {
     brunchBrowserResult: true,
     output: { title: "Net", definition },
@@ -936,6 +938,100 @@ test("a HASH Petrinaut tool's change gives its elements like a canonical one, a 
     ["petrinaut_update_arc", arcId("serve", "input", "buffer"), "added"],
     ["petrinaut_update_arc", arcId("serve", "input", "queue"), "removed"],
   ]);
+});
+
+const codedServe = net({
+  places: [place("queue", "Queue")],
+  transitions: [
+    transition(
+      "serve",
+      "Serve",
+      { inputs: ["queue"] },
+      { lambdaCode: "return 2;", transitionKernelCode: "return {};" },
+    ),
+  ],
+});
+
+test.for(["outline", "structure", "full"] as const)(
+  "a HASH net read at %s detail as the net before gives only what the next change did",
+  (detail) => {
+    const definition =
+      detail === "full" ? codedServe : projectNetDefinition(codedServe, detail);
+    const changes = recordedNetChanges({
+      messages: [
+        user("user-1", "Add a desk."),
+        assistant("assistant-1", [
+          read("read", "r1", definition as object, "petrinaut_get_net", {
+            editor_id: "process-editor",
+            detail,
+          }),
+          change(
+            "desk",
+            "petrinaut_create_place",
+            { editor_id: "process-editor", name: "Desk" },
+            { before: "r1", after: "r2" },
+            {
+              ...codedServe,
+              places: [...codedServe.places, place("desk", "Desk")],
+            },
+          ),
+        ]),
+      ],
+    });
+    expect(
+      changes.map(({ element, change: kind }) => [
+        element?.kind,
+        element?.id,
+        kind,
+      ]),
+    ).toEqual([["place", "desk", "added"]]);
+  },
+);
+
+test("a HASH outline read as the net before is compared at the outline's level", () => {
+  const serve = toPetrinautId("serve");
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Serve faster."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          projectNetDefinition(
+            net({ transitions: [transition(serve, "Serve")] }),
+            "outline",
+          ) as object,
+          "petrinaut_get_net",
+          { editor_id: "process-editor", detail: "outline" },
+        ),
+        change(
+          "code",
+          "petrinaut_update_transition",
+          {
+            editor_id: "process-editor",
+            transitionId: serve,
+            update: { lambdaCode: "return 2;" },
+          },
+          { before: "r1", after: "r2" },
+          net({
+            transitions: [
+              transition(serve, "Serve", {}, { lambdaCode: "return 2;" }),
+            ],
+          }),
+        ),
+      ]),
+    ],
+  });
+  // The outline shows nothing of the code change, so it is an update of the
+  // transition its call names.
+  expect(
+    changes.map(({ toolCallId, element, change: kind, revision }) => [
+      toolCallId,
+      element?.id,
+      kind,
+      revision,
+    ]),
+  ).toEqual([["code", serve, "updated", "r2"]]);
 });
 
 test("what the derivation reads changes when a result settles or a turn opens, not when a reply streams text", () => {

@@ -8,6 +8,7 @@
  */
 
 import * as v from "valibot";
+import { z } from "zod";
 
 import {
   canonicalizeArcId,
@@ -21,6 +22,7 @@ import {
 
 import { browserToolEnvelopeOf } from "../client-tools/browser-tool-result";
 import { brunchSignals } from "../constants";
+import { netDetailSchema } from "../hash/petrinaut-tools";
 import { turnOpening } from "../ledger/turns";
 import { browserToolFacts } from "./browser-executed-tools";
 import {
@@ -399,6 +401,17 @@ const toolPartSchema = v.object({
 
 const definitionOutputSchema = v.object({ definition: v.unknown() });
 
+const hashNetReadInputSchema = z.object({ detail: netDetailSchema });
+
+/** The level a read's definition shows: HASH's one reader says it in its input. */
+const readLevel = (toolName: string, input: unknown): NetReaderLevel => {
+  if (toolName === "petrinaut_get_net")
+    return hashNetReadInputSchema.safeParse(input).data?.detail === "outline"
+      ? "outline"
+      : "structure";
+  return toolName === netReaderToolNames.outline ? "outline" : "structure";
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -530,7 +543,7 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
       const parsed = v.safeParse(toolPartSchema, candidate);
       if (!parsed.success) continue;
       const part = parsed.output;
-      const { toolName } = readRecordedCall(part.toolName, part.input);
+      const { toolName, input } = readRecordedCall(part.toolName, part.input);
       const facts = browserToolFacts(toolName);
       if (!facts.runsOnNet) continue;
       const envelope = browserToolEnvelopeOf(part.output);
@@ -546,8 +559,7 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
         )
           views.set(before, {
             net: structureOf(read.output.definition),
-            level:
-              toolName === netReaderToolNames.outline ? "outline" : "structure",
+            level: readLevel(toolName, input),
           });
         continue;
       }
