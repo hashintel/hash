@@ -207,12 +207,13 @@ test("a request whose Host is not loopback at the listener's port is answered 42
     });
   try {
     expect(await postAs(`rebound.example:${port}`)).toBe(421);
-    expect(await schemaExists(chatId)).toBe(false);
+    expect(await storageExists(admin, chatId)).toBe(false);
     expect(server.modelRequests()).toBe(0);
     expect(await postAs(`localhost:${port}`)).toBe(200);
-    expect(await schemaExists(chatId)).toBe(true);
+    expect(await storageExists(admin, chatId)).toBe(true);
   } finally {
     await server.close();
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -234,7 +235,7 @@ test("a binding whose document ID is not 1 to 256 identifier characters is refus
         // eslint-disable-next-line no-await-in-loop -- One request at a time.
         (await server.chat(chatId, "user-1", withDocument(documentId))).status,
       ).toBe(400);
-    expect(await schemaExists(chatId)).toBe(false);
+    expect(await storageExists(admin, chatId)).toBe(false);
 
     const entityId = `${randomUUID()}~${randomUUID()}`;
     expect(
@@ -246,6 +247,7 @@ test("a binding whose document ID is not 1 to 256 identifier characters is refus
     ).toBe(400);
   } finally {
     await server.close();
+    await deleteStorage(admin, chatId);
   }
 });
 
