@@ -126,6 +126,31 @@ const createConversationTrackerFor = (
   _conversationId: string | null,
 ): BrunchPanelConversationTracker => new BrunchPanelConversationTracker();
 
+type BrunchSessionScope = Pick<
+  Parameters<typeof useBrunchAssistant>[0],
+  "actorKey" | "legacyActorHeader" | "chatEndpoint"
+>;
+
+/** Who the session acts as and where it connects, in key order. */
+const brunchSessionScopeOf = (session: BrunchSessionScope) =>
+  [
+    session.actorKey,
+    session.legacyActorHeader ?? false,
+    session.chatEndpoint,
+  ] as const;
+
+/**
+ * Which actor, actor header and endpoint a set of `useBrunchAssistant` props
+ * names. A change of any of them starts the hook afresh, so `BrunchProvider`
+ * remounts the session on this key: the hook's own state (the conversation
+ * Clear picked, the approval coordinator's standing consent) belongs to one
+ * actor at one endpoint. The open document and the host's pointer stay out:
+ * the pointer gains a conversation id when the conversation is first stored,
+ * mid-turn, and remounting then would lose the turn in progress.
+ */
+export const brunchSessionScopeKeyOf = (session: BrunchSessionScope): string =>
+  JSON.stringify(brunchSessionScopeOf(session));
+
 /**
  * Which session a set of `useBrunchAssistant` props describes. The session's
  * client is rebuilt on its binding (the open document and the conversation
@@ -138,14 +163,11 @@ const createConversationTrackerFor = (
  * is not in the key.
  */
 export const brunchSessionKeyOf = (
-  session: Pick<
-    Parameters<typeof useBrunchAssistant>[0],
-    | "openDocument"
-    | "conversationPointer"
-    | "actorKey"
-    | "legacyActorHeader"
-    | "chatEndpoint"
-  >,
+  session: BrunchSessionScope &
+    Pick<
+      Parameters<typeof useBrunchAssistant>[0],
+      "openDocument" | "conversationPointer"
+    >,
 ): string => {
   const pointer = session.conversationPointer;
   return JSON.stringify([
@@ -157,9 +179,7 @@ export const brunchSessionKeyOf = (
         : pointer.conversationId === null
           ? ["first"]
           : ["stored", pointer.conversationId],
-    session.actorKey,
-    session.legacyActorHeader ?? false,
-    session.chatEndpoint,
+    ...brunchSessionScopeOf(session),
   ]);
 };
 

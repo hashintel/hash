@@ -9,6 +9,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
+import { ordinaryConstructionConversationIdFrom } from "../client/conversation/brunch-conversation-id";
 import {
   BrunchProvider,
   type BrunchProviderSession,
@@ -566,4 +567,161 @@ test("no session leaves the children mounted with no assistant and no Voice", ()
   const view = render(element(sessionFor("net-1", handle), handle));
   view.rerender(element(null, handle));
   expect(lastState()).toEqual({ shown: false, openAIVoiceConfig: null });
+});
+
+/**
+ * The session's own state, read through what it publishes: `toolApprovals`
+ * is the binding's approval coordinator, which holds standing consent, and
+ * `conversationId` after Clear is the fresh conversation the session picked
+ * itself. A remounted session has a new coordinator and has forgotten Clear.
+ */
+describe("the session's own state", () => {
+  const sessionStateProbe = (handle: PetrinautDocHandle) => {
+    const assistants: (PetrinautAiAssistant | null | undefined)[] = [];
+    const AssistantProbe = () => {
+      assistants.push(use(BrunchAssistantContext)?.assistant);
+      return null;
+    };
+    const withProbe = (session: BrunchProviderSession) => (
+      <ErrorTracker>
+        <BrunchProvider session={session}>
+          <BrunchContent handle={handle} />
+          <AssistantProbe />
+        </BrunchProvider>
+      </ErrorTracker>
+    );
+    const latest = () => assistants.at(-1);
+    return { withProbe, latest };
+  };
+
+  /** Renders `before`, clears its chat and returns what the session then holds. */
+  const clearedSession = async (before: BrunchProviderSession) => {
+    const probe = sessionStateProbe(sessionHandleOf(before));
+    const view = render(probe.withProbe(before));
+    await waitFor(() => expect(probe.latest()?.toolApprovals).toBeTruthy());
+    const first = probe.latest();
+    act(() => {
+      first?.onClearMessages?.();
+    });
+    await waitFor(() => {
+      expect(probe.latest()?.conversationId).not.toBe(first?.conversationId);
+      expect(probe.latest()?.toolApprovals).toBeTruthy();
+    });
+    return {
+      ...probe,
+      view,
+      firstConversationId: first?.conversationId,
+      cleared: probe.latest(),
+    };
+  };
+
+  test.each<{
+    input: string;
+    change: (before: BrunchProviderSession) => BrunchProviderSession;
+  }>([
+    {
+      input: "actor",
+      change: (before) => ({ ...before, actorKey: "other-owner" }),
+    },
+    {
+      input: "actor header",
+      change: (before) => ({ ...before, legacyActorHeader: true }),
+    },
+    {
+      input: "endpoint",
+      change: (before) => ({
+        ...before,
+        chatEndpoint: "/agents/petrinaut-next",
+      }),
+    },
+  ])(
+    "a different $input starts the session afresh, with no standing approvals and no conversation Clear picked",
+    async ({ change }) => {
+      const before = sessionFor("net-1", handleFor("net-1"));
+      const after = change(before);
+      const { view, withProbe, latest, firstConversationId, cleared } =
+        await clearedSession(before);
+
+      view.rerender(withProbe(after));
+      await waitFor(() => {
+        expect(latest()?.toolApprovals).toBeTruthy();
+        expect(latest()?.toolApprovals).not.toBe(cleared?.toolApprovals);
+      });
+      expect(latest()?.conversationId).toBe(firstConversationId);
+    },
+  );
+
+  test("a version load keeps the session: its approvals and the conversation Clear picked", async () => {
+    const before = sessionFor("net-1", handleFor("net-1"));
+    const { view, withProbe, latest, cleared } = await clearedSession(before);
+    const second = handleFor("net-1-loaded");
+    const loaded: BrunchProviderSession = {
+      ...before,
+      openDocument: {
+        documentId: "net-1",
+        editor: { handle: second, readTitle: () => "Net" },
+      },
+    };
+
+    view.rerender(withProbe(loaded));
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+    expect(latest()?.toolApprovals).toBe(cleared?.toolApprovals);
+    expect(latest()?.conversationId).toBe(cleared?.conversationId);
+  });
+
+  test("another open document keeps the session: back on the first, its conversation is the one Clear picked", async () => {
+    const before = sessionFor("net-1", handleFor("net-1"));
+    const { view, withProbe, latest, cleared } = await clearedSession(before);
+    const elsewhere: BrunchProviderSession = {
+      ...before,
+      openDocument: {
+        documentId: "net-2",
+        editor: before.openDocument?.editor ?? null,
+      },
+    };
+
+    view.rerender(withProbe(elsewhere));
+    await waitFor(() =>
+      expect(latest()?.conversationId).not.toBe(cleared?.conversationId),
+    );
+    view.rerender(withProbe(before));
+    await waitFor(() =>
+      expect(latest()?.conversationId).toBe(cleared?.conversationId),
+    );
+  });
+
+  test("the host's pointer storing the conversation keeps the session, its client and its approvals", async () => {
+    const handle = handleFor("net-1");
+    const before = sessionFor("net-1", handle);
+    const probe = sessionStateProbe(handle);
+    const view = render(probe.withProbe(before));
+    await waitFor(() => {
+      expect(probe.latest()?.toolApprovals).toBeTruthy();
+      expect(flueClients).toHaveLength(1);
+    });
+    const first = probe.latest();
+
+    view.rerender(
+      probe.withProbe({
+        ...before,
+        conversationPointer: {
+          conversationId: ordinaryConstructionConversationIdFrom("net-1"),
+          start: () => {},
+          replace: () => {},
+        },
+      }),
+    );
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+    expect(probe.latest()?.toolApprovals).toBe(first?.toolApprovals);
+    expect(probe.latest()?.conversationId).toBe(first?.conversationId);
+    expect(flueClients).toHaveLength(1);
+  });
 });

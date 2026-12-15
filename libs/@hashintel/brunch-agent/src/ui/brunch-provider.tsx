@@ -12,6 +12,7 @@ import {
 import { BrunchAssistantContext } from "./editor-api-plugin";
 import {
   brunchSessionKeyOf,
+  brunchSessionScopeKeyOf,
   useBrunchAssistant,
   type BrunchAssistant,
 } from "./use-brunch-assistant";
@@ -147,8 +148,16 @@ export const BrunchProvider = ({
 
   return (
     <BrunchAssistantContext value={host}>
+      {/* Remounted for another actor or endpoint, whose session shares none
+          of the hook's state; kept across the rest of the key, so a version
+          load or the pointer storing the conversation keeps the turn. */}
       {session === null ? null : (
-        <BrunchSession {...session} selected={shown} onChange={setPublished} />
+        <BrunchSession
+          key={brunchSessionScopeKeyOf(session)}
+          {...session}
+          selected={shown}
+          onChange={setPublished}
+        />
       )}
       {typeof children === "function"
         ? children({
