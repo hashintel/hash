@@ -76,12 +76,14 @@ const allowanceInstruction = "Interview length:";
 const messageWith = ({
   remaining,
   selected,
+  userText = personText,
 }: {
   readonly remaining: number;
   readonly selected?: string;
+  readonly userText?: string;
 }) =>
   petrinautContextualUserMessageBody({
-    userText: personText,
+    userText,
     diagnosticsContext: "",
     submissionContext: petrinautSubmissionContext({
       interviewBudget: {
@@ -149,6 +151,54 @@ const turn = async (
   const history = await client.history();
   return {
     requests,
+    history,
+    signals: history.messages.filter(
+      (each) => each.signal?.tagName === commitCheckSignalType,
+    ),
+  };
+};
+
+const joinedText = "Quarantine lasts a week.";
+
+/**
+ * Sends the person's message and, while the model's first request is still
+ * running, a second one, which joins the running response at its next turn
+ * boundary. Returns each request's transcript and the history.
+ */
+const joinedTurn = async (
+  client: Client,
+  [first, ...rest]: [AssistantMessage, ...AssistantMessage[]],
+) => {
+  const transcripts: string[] = [];
+  const { promise: running, resolve: markRunning } =
+    Promise.withResolvers<void>();
+  const { promise: joined, resolve: release } = Promise.withResolvers<void>();
+  faux.setResponses([
+    async (context) => {
+      transcripts.push(JSON.stringify(context.messages));
+      markRunning();
+      await joined;
+      return first;
+    },
+    ...rest.map((response): FauxResponseStep => (context) => {
+      transcripts.push(JSON.stringify(context.messages));
+      return response;
+    }),
+    fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+  ]);
+  const host = await client.send({ message: { kind: "user", body: message } });
+  await running;
+  const guest = await client.send({
+    message: {
+      kind: "user",
+      body: messageWith({ remaining: 3, userText: joinedText }),
+    },
+  });
+  release();
+  await Promise.all([client.wait(host), client.wait(guest)]);
+  const history = await client.history();
+  return {
+    transcripts,
     history,
     signals: history.messages.filter(
       (each) => each.signal?.tagName === commitCheckSignalType,
@@ -351,6 +401,69 @@ try {
     assert.ok(commentRequest);
     assert.ok(!commentRequest.allowance, "No allowance for Ledger comments.");
     assert.ok(!commentRequest.system.includes(selected));
+
+    // A message sent while a response runs joins it. History holds the
+    // response's one assistant message before the joined message, so the
+    // check judges the whole response.
+    const joinedCommitted = await joinedTurn(clientFor("joined-committed"), [
+      fauxAssistantMessage([reply, commit("commit-host")], {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage([fauxText("A week."), commit("commit-joined")], {
+        stopReason: "toolUse",
+      }),
+    ]);
+    assert.ok(
+      joinedCommitted.transcripts[1]?.includes(joinedText),
+      "The request after the first commit reads the joined message.",
+    );
+    assert.deepEqual(
+      joinedCommitted.history.messages.flatMap(({ role }) =>
+        role === "system" ? [] : [role],
+      ),
+      ["user", "assistant", "user"],
+      "History places the joined message after the response's reply.",
+    );
+    assert.equal(
+      joinedCommitted.signals.length,
+      0,
+      "A response that committed after the joined message has no signal.",
+    );
+    assert.equal(joinedCommitted.transcripts.length, 2);
+
+    // Known limit: a commit made before the message joined also counts for
+    // it, so the joined message's own content is not checked.
+    const joinedAfterCommit = await joinedTurn(
+      clientFor("joined-after-commit"),
+      [
+        fauxAssistantMessage([reply, commit("commit-before-join")], {
+          stopReason: "toolUse",
+        }),
+        fauxAssistantMessage([fauxText("A week.")]),
+      ],
+    );
+    assert.equal(joinedAfterCommit.signals.length, 0);
+    assert.equal(joinedAfterCommit.transcripts.length, 2);
+
+    const joinedUncommitted = await joinedTurn(
+      clientFor("joined-uncommitted"),
+      [
+        fauxAssistantMessage([reply]),
+        fauxAssistantMessage([fauxText("A week.")]),
+        fauxAssistantMessage([commit("commit-after-joined-check")], {
+          stopReason: "toolUse",
+        }),
+      ],
+    );
+    assert.equal(
+      joinedUncommitted.signals.length,
+      1,
+      "A response that recorded nothing is checked once.",
+    );
+    assert.ok(
+      joinedUncommitted.transcripts[1]?.includes(joinedText) &&
+        joinedUncommitted.transcripts[2]?.includes(`<${commitCheckSignalType}`),
+    );
   } else {
     assert.equal(
       uncommitted.signals.length,

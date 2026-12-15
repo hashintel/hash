@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import {
   brunchSignals,
   brunchTools,
-  type LedgerHistory,
   type LedgerHistoryMessage,
   petrinautContextualUserMessageBody,
   petrinautSubmissionContext,
@@ -51,7 +50,11 @@ const earlierTurn = [
   reply("a0", commitPart("recorded")),
 ];
 
-const history = (...messages: LedgerHistoryMessage[]): LedgerHistory => ({
+type CheckedHistory = Parameters<typeof turnNeedsCommitCheck>[0];
+
+const history = (
+  ...messages: CheckedHistory["messages"][number][]
+): CheckedHistory => ({
   messages: [...earlierTurn, ...messages],
 });
 
@@ -149,6 +152,69 @@ describe("turnNeedsCommitCheck", () => {
     };
     expect(turnNeedsCommitCheck(history(comments, reply("a1")))).toBe(false);
     expect(turnNeedsCommitCheck({ messages: [reply("a1")] })).toBe(false);
+  });
+
+  describe("with a message that joined the running response", () => {
+    // History holds the response as one assistant message, the joined
+    // message after it, and only messages recorded during a turn carry a
+    // `turnId`.
+    const respond = (...parts: unknown[]) => ({
+      ...reply("a1", ...parts),
+      turnId: "turn-1",
+    });
+    const joined = {
+      ...userMessage("u2", "Quarantine lasts a week."),
+      turnId: "turn-2",
+    };
+    const opening = userMessage("u1", "Quality releases it in four days.");
+
+    test("does not fire when the response recorded a commit after the joined message", () => {
+      expect(
+        turnNeedsCommitCheck(
+          history(
+            opening,
+            respond(commitPart("recorded"), commitPart("recorded")),
+            joined,
+          ),
+        ),
+      ).toBe(false);
+    });
+
+    test("does not fire when the response's only commit came before the joined message", () => {
+      expect(
+        turnNeedsCommitCheck(
+          history(opening, respond(commitPart("recorded")), joined),
+        ),
+      ).toBe(false);
+    });
+
+    test("fires when the response recorded nothing", () => {
+      expect(turnNeedsCommitCheck(history(opening, respond(), joined))).toBe(
+        true,
+      );
+    });
+
+    test("does not count a commit from an earlier response", () => {
+      expect(
+        turnNeedsCommitCheck(
+          history(
+            opening,
+            respond(commitPart("recorded")),
+            userMessage("u2", "Quarantine lasts a week."),
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        turnNeedsCommitCheck(
+          history(
+            opening,
+            respond(commitPart("recorded")),
+            userMessage("u2", "Quarantine lasts a week."),
+            { ...reply("a2"), turnId: "turn-3" },
+          ),
+        ),
+      ).toBe(true);
+    });
   });
 });
 

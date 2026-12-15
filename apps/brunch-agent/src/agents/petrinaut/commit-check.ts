@@ -22,15 +22,29 @@ const recordedCommitPartSchema = v.object({
   output: v.object({ status: v.literal("recorded") }),
 });
 
+/** History as the check reads it: `turnId` marks a message recorded during a model turn. */
+type CheckedHistory = {
+  readonly messages: readonly (LedgerHistory["messages"][number] & {
+    readonly turnId?: string;
+  })[];
+};
+
 /**
  * Whether the turn is about to end without recording anything from the
  * person's message: the latest turn opened with the person's own words, no
- * `ledger_commit` has been recorded since, and this check has not already
- * spoken in it. A turn of Ledger comments, or one whose message holds no
- * words of the person's, is not checked. A refused commit recorded nothing,
- * so it does not count.
+ * `ledger_commit` has been recorded in the response it belongs to, and this
+ * check has not already spoken in that response. A turn of Ledger comments,
+ * or one whose message holds no words of the person's, is not checked. A
+ * refused commit recorded nothing, so it does not count.
+ *
+ * A message that joins a running response is recorded during one of its
+ * turns, so it carries a `turnId`, and history places it after the
+ * response's single assistant message, which holds every step of the
+ * response, including steps that answered the joined message. The response
+ * therefore starts at the latest message before the opening that was
+ * recorded outside a turn: the delivery that started it.
  */
-export const turnNeedsCommitCheck = (history: LedgerHistory): boolean => {
+export const turnNeedsCommitCheck = (history: CheckedHistory): boolean => {
   const openingId = latestLedgerTurnId(history);
   const openingIndex = history.messages.findIndex(
     (message) => message.id === openingId,
@@ -43,8 +57,11 @@ export const turnNeedsCommitCheck = (history: LedgerHistory): boolean => {
       .join(""),
   );
   if (words.trim() === "") return false;
+  const responseStart = history.messages.findLastIndex(
+    (message, index) => index <= openingIndex && message.turnId === undefined,
+  );
   return history.messages
-    .slice(openingIndex + 1)
+    .slice(responseStart + 1)
     .every(
       (message) =>
         message.signal?.tagName !== commitCheckSignalType &&
@@ -69,7 +86,7 @@ export const commitCheckSignal = {
  * every request after it reads the host context sent with the person's
  * message (the interview allowance, the selection).
  */
-export const useCommitCheck = (readHistory: () => Promise<LedgerHistory>) =>
+export const useCommitCheck = (readHistory: () => Promise<CheckedHistory>) =>
   useAgentFinish(async ({ append }) => {
     if (turnNeedsCommitCheck(await readHistory())) append(commitCheckSignal);
   });
