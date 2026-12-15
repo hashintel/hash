@@ -67,6 +67,7 @@ export const AddTab = ({
         icon={action.icon}
         tone={getActionTone(action)}
         label={action.label}
+        secondaryLabel={action.provider}
         disabledTooltip={addId === undefined ? upcomingNote : undefined}
         onClick={
           addId === undefined

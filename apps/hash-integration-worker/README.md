@@ -18,3 +18,5 @@ The service uses the following environment variables:
 - `HASH_VAULT_MOUNT_PATH`: The mount path for the KV secrets engine, e.g. `secret`.
 
 The **Enrich company** and **Enrich person** steps use the [Clay](https://www.clay.com) API key that the user a flow runs as connected under Settings > Integrations, with the workspace routine ID (`function:t_...`) they saved for that step. The worker reads them from Vault, so it needs the `HASH_VAULT_*` variables.
+
+The **Find people** and **Get person** steps read people from [Customer.io](https://customer.io) with the private key that the user a flow runs as connected under Settings > Integrations, which the worker also reads from Vault. They retry a rate-limited request up to five times, waiting as long as Customer.io's `Retry-After` asks, up to 30 seconds.

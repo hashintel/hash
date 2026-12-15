@@ -2541,6 +2541,64 @@ describe("validateFlowDefinition", () => {
     });
   });
 
+  describe("limits of findPeople steps", () => {
+    const findPeopleDefinition = (limit?: number) => ({
+      ...baseDefinition,
+      inputs: [],
+      steps: [
+        {
+          kind: "action",
+          stepId: "find",
+          actionDefinitionId: "findPeople",
+          description: "",
+          inputs: {
+            filter: {
+              kind: "constant",
+              payload: {
+                kind: "PersonFilter",
+                value: {
+                  match: "all",
+                  conditions: [
+                    {
+                      kind: "segment",
+                      segmentId: 4,
+                      operator: "inSegment",
+                    },
+                  ],
+                },
+              },
+            },
+            ...(limit === undefined
+              ? {}
+              : {
+                  limit: {
+                    kind: "constant",
+                    payload: { kind: "Number", value: limit },
+                  },
+                }),
+          },
+        },
+      ],
+    });
+
+    it.each([undefined, 1, 1000])("accepts a limit of %s", (limit) => {
+      expect(diagnosticsOf(findPeopleDefinition(limit))).toEqual([]);
+    });
+
+    it.each([0, 1001, 2.5])("rejects a limit of %s", (limit) => {
+      expect(
+        validateFlowDefinition(findPeopleDefinition(limit)).diagnostics,
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          message: "The limit must be a whole number from 1 to 1,000.",
+          path: ["steps", 0, "inputs", "limit"],
+        },
+      ]);
+    });
+  });
+
   describe("queries of queryEntities steps", () => {
     const queryEntitiesDefinition = (query?: EntityQuery) => ({
       ...baseDefinition,
