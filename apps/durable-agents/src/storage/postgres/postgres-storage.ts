@@ -358,18 +358,51 @@ const prepareDocumentActions = (writes: readonly StorageWrite[]) => {
 };
 
 /**
+ * How long a migration waits for any one lock, its advisory lock or a table's, before it fails: long enough for another
+ * process's migration to finish, so processes starting together migrate in turn, and short enough that a lock held
+ * for another reason fails a start visibly instead of holding it before it listens.
+ */
+export const migrationLockTimeoutMs = 30_000;
+
+/** Postgres's SQLSTATE for a lock wait that ran past `lock_timeout`. */
+const lockNotAvailable = "55P03";
+
+/**
  * Create the Pi Durable and host tables in the Postgres schema `tables.schema` if needed, and apply both tracks' pending
  * migrations, under an advisory lock so concurrent processes migrate one at a time. DDL is transactional in Postgres.
- * Each track is versioned in its own table, as Pi Durable's `applySqliteMigrations` versions SQLite. The SQL text is
- * built only from the fixed migrations and the table names `createPostgresTables` qualifies with a validated schema
- * name; values go in as parameters.
+ * Each lock wait in the transaction is bounded by `lockTimeoutMs`. Each track is versioned in its own table, as Pi
+ * Durable's `applySqliteMigrations` versions SQLite. The SQL text is built only from the fixed migrations and the
+ * table names `createPostgresTables` qualifies with a validated schema name; values go in as parameters.
  */
-const migrate = async (pool: Pool, tables: PostgresTables) => {
+const migrate = async (
+  pool: Pool,
+  tables: PostgresTables,
+  lockTimeoutMs: number,
+) => {
   await inTransaction(pool, "BEGIN", async (client) => {
     await client.query(
-      "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext($1::text)::bigint)",
-      [`pi-durable-migrations:${tables.schema}`],
+      `SELECT pg_catalog.set_config('lock_timeout'::text, $1::text, true)`,
+      [String(lockTimeoutMs)],
     );
+    try {
+      await client.query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext($1::text)::bigint)",
+        [`pi-durable-migrations:${tables.schema}`],
+      );
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === lockNotAvailable
+      ) {
+        throw new Error(
+          `Another session held the migration lock of schema "${tables.schema}" for more than ${lockTimeoutMs} ms`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
     await client.query(`CREATE SCHEMA IF NOT EXISTS "${tables.schema}"`);
     for (const track of [
       {
@@ -438,6 +471,8 @@ const migratedSchemas = new WeakMap<Pool, Map<string, Promise<void>>>();
 export const migratePostgresSchema = (options: {
   readonly pool: Pool;
   readonly schema: string;
+  /** `migrationLockTimeoutMs` when absent. */
+  readonly lockTimeoutMs?: number;
 }): Promise<void> => {
   const tables = createPostgresTables(options.schema);
   let schemas = migratedSchemas.get(options.pool);
@@ -449,7 +484,11 @@ export const migratePostgresSchema = (options: {
   if (known !== undefined) {
     return known;
   }
-  const migrating = migrate(options.pool, tables);
+  const migrating = migrate(
+    options.pool,
+    tables,
+    options.lockTimeoutMs ?? migrationLockTimeoutMs,
+  );
   schemas.set(options.schema, migrating);
   migrating.catch(() => {
     schemas.delete(options.schema);

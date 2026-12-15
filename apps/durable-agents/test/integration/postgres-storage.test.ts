@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
@@ -18,6 +19,7 @@ import { postgresConversationExists } from "../../src/server/conversation-storag
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import {
   migratePostgresSchema,
+  migrationLockTimeoutMs,
   openPostgresStorage,
 } from "../../src/storage/postgres/postgres-storage";
 
@@ -252,6 +254,32 @@ describe("migratePostgresSchema", () => {
       );
     } finally {
       await admin.query(`DROP SCHEMA IF EXISTS "${versionless}" CASCADE`);
+    }
+  });
+
+  it("fails, naming the lock, once another session has held its migration lock past the deadline", async () => {
+    const contended = `${schema}_contended`;
+    const pool = new Pool({ ...poolConfig, max: 1 });
+    const holder = await admin.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query(
+        "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext($1::text)::bigint)",
+        [`pi-durable-migrations:${contended}`],
+      );
+      const started = performance.now();
+      await expect(
+        migratePostgresSchema({ pool, schema: contended, lockTimeoutMs: 200 }),
+      ).rejects.toThrow(
+        `Another session held the migration lock of schema "${contended}" for more than 200 ms`,
+      );
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(migrationLockTimeoutMs).toBe(30_000);
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+      await pool.end();
+      await admin.query(`DROP SCHEMA IF EXISTS "${contended}" CASCADE`);
     }
   });
 });
