@@ -102,7 +102,8 @@ const drawLoaded = (code: string): DiagramOutcome | undefined => {
  * was `superseded` while either loaded: a streamed diagram changes faster
  * than they load, and only its latest source is worth drawing. A
  * `PeleError` is the diagram's own fault; any other failure is Pele's, and
- * turns it off, reported to `errors`.
+ * turns it off, reported to `errors`. Another diagram can turn Pele off
+ * while this one waits, and the source then draws as code.
  */
 const drawDiagram = async (
   code: string,
@@ -110,7 +111,7 @@ const drawDiagram = async (
   errors: RendererErrorTracker,
 ): Promise<DiagramOutcome | undefined> => {
   const loaded = await pele.load(errors);
-  if (loaded === null) {
+  if (loaded === null || pele.current() === null) {
     return { code, off: true };
   }
   if (superseded()) {
@@ -120,6 +121,9 @@ const drawDiagram = async (
     await loaded.load(diagramTypeOf(loaded, code));
   } catch (error) {
     pele.turnOff(error, errors);
+    return { code, off: true };
+  }
+  if (pele.current() === null) {
     return { code, off: true };
   }
   if (superseded()) {
