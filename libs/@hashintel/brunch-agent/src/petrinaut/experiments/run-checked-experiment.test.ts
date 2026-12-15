@@ -463,9 +463,8 @@ test("checks the net as it was when called, and starts nothing when it changes w
   net.get.mockReturnValue({ ...asked });
   await vi.waitFor(() => expect(worker.onmessage).not.toBeNull());
   worker.ready();
-  expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ net: asked }),
-  );
+  expect(worker.postMessage).toHaveBeenCalledOnce();
+  expect(worker.postMessage.mock.calls[0]?.[0].net).toBe(asked);
   worker.onmessage?.({ data: { kind: "checked", check: { ok: true } } });
 
   const result = await pending;
@@ -493,9 +492,8 @@ test("starts nothing when the net's imports change while the worker loads", asyn
   imports.get.mockReturnValue(new Map());
   await vi.waitFor(() => expect(worker.onmessage).not.toBeNull());
   worker.ready();
-  expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ imports: asked }),
-  );
+  expect(worker.postMessage).toHaveBeenCalledOnce();
+  expect(worker.postMessage.mock.calls[0]?.[0].imports).toBe(asked);
   worker.onmessage?.({ data: { kind: "checked", check: { ok: true } } });
 
   const result = await pending;
