@@ -83,7 +83,13 @@ const givenRuns = (
   );
 };
 
-const resolve = (args: { cursor?: string | null; limit?: number } = {}) =>
+const resolve = (
+  args: {
+    cursor?: string | null;
+    limit?: number;
+    answered?: { flowRunEntityId: EntityId; requestId: string }[];
+  } = {},
+) =>
   getMyOpenInputRequestsResolver(
     {},
     args,
@@ -197,6 +203,28 @@ describe("getMyOpenInputRequestsResolver", () => {
     expect(requestIds(second)).toEqual(["4"]);
     expect(second.nextCursor).toBeNull();
     expect(second.totalCount).toBe(4);
+  });
+
+  it("leaves out the requests the viewer has answered, from the list and the count, by run and request", async () => {
+    /* Ask a person's request ids are its step's, so two runs of a flow raise the same ones. */
+    givenRuns([
+      flowRun("a", [decision("approve~1"), decision("approve~2")]),
+      flowRun("b", [decision("approve~1")]),
+    ]);
+
+    const result = await resolve({
+      answered: [
+        { flowRunEntityId: "web~a" as EntityId, requestId: "approve~1" },
+      ],
+    });
+
+    expect(
+      result.requests.map(
+        ({ flowRunEntityId, request }) =>
+          `${flowRunEntityId}/${request.requestId}`,
+      ),
+    ).toEqual(["web~a/approve~2", "web~b/approve~1"]);
+    expect(result.totalCount).toBe(2);
   });
 
   it("counts without listing when the limit is 0", async () => {

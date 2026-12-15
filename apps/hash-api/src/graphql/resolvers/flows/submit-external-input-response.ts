@@ -84,6 +84,11 @@ export const submitExternalInputResponse: ResolverFn<
     );
   }
 
+  /* The workflow drops an answer that comes after the deadline without a word, so it's refused here. */
+  if (request.expiresAt && new Date(request.expiresAt) <= new Date()) {
+    throw Error.badRequest(`Request ${request.requestId} has expired`);
+  }
+
   if (
     !hasValidResponseData(response) ||
     (request.type === "decision" && !getAcceptedDecision(request, response))

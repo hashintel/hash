@@ -1,36 +1,37 @@
 import { useQuery } from "@apollo/client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { getMyOpenInputRequestsQuery } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
 import { useAuthInfo } from "../pages/shared/auth-info-context";
-import { OpenInputRequestsCountContext } from "./open-input-requests-count-context";
+import {
+  OpenInputRequestsCountContext,
+  openInputRequestsPollIntervalMultiplier,
+} from "./open-input-requests-count-context";
 import { usePollInterval } from "./use-poll-interval";
 
 import type {
   GetMyOpenInputRequestsQuery,
   GetMyOpenInputRequestsQueryVariables,
+  InputRequestOfFlowRunInput,
 } from "../graphql/api-types.gen";
 import type { OpenInputRequestsCountContextValue } from "./open-input-requests-count-context";
 import type { FunctionComponent, PropsWithChildren } from "react";
 
-/**
- * Counting the requests reads every running run the viewer can see, so it's polled less often than drafts are, and
- * refetched when the viewer answers one.
- */
-const pollIntervalMultiplier = 3;
-
+/** Counts the requests waiting on the viewer, and counts again, without it, when they answer one. */
 export const OpenInputRequestsCountContextProvider: FunctionComponent<
   PropsWithChildren
 > = ({ children }) => {
   const { authenticatedUser } = useAuthInfo();
-  const pollInterval = usePollInterval() * pollIntervalMultiplier;
+  const pollInterval =
+    usePollInterval() * openInputRequestsPollIntervalMultiplier;
+  const [answered, setAnswered] = useState<InputRequestOfFlowRunInput[]>([]);
 
-  const { data, refetch } = useQuery<
+  const { data, previousData } = useQuery<
     GetMyOpenInputRequestsQuery,
     GetMyOpenInputRequestsQueryVariables
   >(getMyOpenInputRequestsQuery, {
-    variables: { limit: 0 },
+    variables: { limit: 0, answered },
     pollInterval,
     fetchPolicy: "network-only",
     skip: !authenticatedUser?.accountSignupComplete,
@@ -38,12 +39,13 @@ export const OpenInputRequestsCountContextProvider: FunctionComponent<
 
   const value = useMemo<OpenInputRequestsCountContextValue>(
     () => ({
-      count: data?.getMyOpenInputRequests.totalCount,
-      refetch: async () => {
-        await refetch();
-      },
+      /* The count before the last answer until the count without it arrives, rather than none. */
+      count: (data ?? previousData)?.getMyOpenInputRequests.totalCount,
+      answered,
+      markAnswered: (request) =>
+        setAnswered((current) => [...current, request]),
     }),
-    [data, refetch],
+    [data, previousData, answered],
   );
 
   return (

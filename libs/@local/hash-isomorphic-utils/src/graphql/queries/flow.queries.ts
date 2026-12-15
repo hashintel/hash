@@ -21,8 +21,16 @@ export const getFlowRunsQuery = gql`
 `;
 
 export const getMyOpenInputRequestsQuery = gql`
-  query getMyOpenInputRequests($cursor: String, $limit: Int) {
-    getMyOpenInputRequests(cursor: $cursor, limit: $limit) {
+  query getMyOpenInputRequests(
+    $cursor: String
+    $limit: Int
+    $answered: [InputRequestOfFlowRunInput!]
+  ) {
+    getMyOpenInputRequests(
+      cursor: $cursor
+      limit: $limit
+      answered: $answered
+    ) {
       totalCount
       nextCursor
       requests {

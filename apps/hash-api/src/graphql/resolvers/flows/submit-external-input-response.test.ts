@@ -171,6 +171,30 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
+  it("refuses an answer once the request has expired, and takes one until then", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T12:00:00.000Z") });
+    const expiringAt = (expiresAt: string) =>
+      mocks.getFlowRunEntityById.mockResolvedValue(
+        flowRunEntity({
+          openInputRequests: [{ ...decisionRequest, expiresAt }],
+        }),
+      );
+
+    try {
+      expiringAt("2026-12-14T12:00:00.000Z");
+      await expect(submit("reviewer", decision("send"))).rejects.toThrow(
+        "has expired",
+      );
+      expect(mocks.signal).not.toHaveBeenCalled();
+
+      expiringAt("2026-12-14T12:00:01.000Z");
+      await submit("reviewer", decision("send"));
+      expect(mocks.signal).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("signals an answer to a request without assignees as its sender's", async () => {
     const answer: ExternalInputResponseWithoutUser = {
       requestId: "question",

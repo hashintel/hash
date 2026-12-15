@@ -13,7 +13,12 @@ import {
   shortRunIdFont,
 } from "../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-id";
 import { DsComponentsScope } from "../shared/ds-components-scope";
-import { getApprovalPreview, getExpiry } from "./approvals/approval-text";
+import {
+  getApprovalPreview,
+  getExpiry,
+  getNextExpiryDelay,
+} from "./approvals/approval-text";
+import { getApprovalKey } from "./approvals/merge-approvals";
 import { useMyOpenInputRequests } from "./approvals/use-my-open-input-requests";
 
 import type { PersonRequestType } from "../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-state";
@@ -189,12 +194,14 @@ const ApprovalRow = ({
   approval: { request, flowRunEntityId, flowRunName },
   runHref,
   now,
+  onReviewing,
   onAnswered,
 }: {
   approval: Approval;
   /** Not known until the flow's web is. */
   runHref: string | undefined;
   now: Date;
+  onReviewing: (isOpen: boolean) => void;
   onAnswered: () => void;
 }) => {
   const [isReviewing, setIsReviewing] = useState(false);
@@ -231,7 +238,10 @@ const ApprovalRow = ({
             <Button
               size="sm"
               variant="subtle"
-              onClick={() => setIsReviewing(true)}
+              onClick={() => {
+                setIsReviewing(true);
+                onReviewing(true);
+              }}
             >
               Review
             </Button>
@@ -270,7 +280,10 @@ const ApprovalRow = ({
             <AnswerForm
               request={request}
               flowRunEntityId={flowRunEntityId}
-              onCancel={() => setIsReviewing(false)}
+              onCancel={() => {
+                setIsReviewing(false);
+                onReviewing(false);
+              }}
               onSent={(response) => {
                 setSent(response);
                 onAnswered();
@@ -300,8 +313,15 @@ const ApprovalRow = ({
  * in place. Hidden when nothing waits on them.
  */
 export const Approvals = () => {
-  const { approvals, totalCount, hasMore, loadMore, loadingMore, onAnswered } =
-    useMyOpenInputRequests();
+  const {
+    approvals,
+    totalCount,
+    hasMore,
+    loadMore,
+    loadingMore,
+    onReviewing,
+    onAnswered,
+  } = useMyOpenInputRequests();
   const getOwner = useGetOwnerForEntity();
   const [now, setNow] = useState(() => new Date());
 
@@ -311,6 +331,22 @@ export const Approvals = () => {
 
     return () => clearInterval(interval);
   }, []);
+
+  /* And for a request to close the moment it expires, not at the next tick. Each tick looks again. */
+  useEffect(() => {
+    const delay = getNextExpiryDelay(
+      approvals.map(({ request }) => request.expiresAt),
+      new Date(),
+    );
+
+    if (delay === null || delay > expiryTickMs) {
+      return;
+    }
+
+    const timeout = setTimeout(() => setNow(new Date()), delay);
+
+    return () => clearTimeout(timeout);
+  }, [approvals, now]);
 
   if (approvals.length === 0) {
     return null;
@@ -332,7 +368,7 @@ export const Approvals = () => {
 
             return (
               <ApprovalRow
-                key={`${approval.flowRunEntityId}/${approval.request.requestId}`}
+                key={getApprovalKey(approval)}
                 approval={approval}
                 now={now}
                 runHref={
@@ -345,7 +381,8 @@ export const Approvals = () => {
                       })
                     : undefined
                 }
-                onAnswered={onAnswered}
+                onReviewing={(isOpen) => onReviewing(approval, isOpen)}
+                onAnswered={() => onAnswered(approval)}
               />
             );
           })}
