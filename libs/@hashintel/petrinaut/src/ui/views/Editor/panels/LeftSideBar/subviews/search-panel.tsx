@@ -127,7 +127,7 @@ const emptyResultsStyle = css({
 });
 
 const ICON_SIZE = 12;
-const DEFAULT_ICON_COLOR = "#9ca3af";
+const DEFAULT_ICON_COLOR = "#b4bac5";
 
 /** What the search calls an entity of each type, at the right of its row. */
 const categories: Record<EntityItem["type"], string> = {

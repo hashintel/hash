@@ -59,7 +59,7 @@ import { ValueEditor } from "./value-editor";
 // A background image, not a solid color, so it composites over row tints.
 const sharedWashStyle = css({
   backgroundImage:
-    "[linear-gradient(rgba(120, 120, 130, 0.07), rgba(120, 120, 130, 0.07))]",
+    "[linear-gradient(rgba(121, 129, 145, 0.07), rgba(121, 129, 145, 0.07))]",
 });
 
 const headerButtonStyle = css({

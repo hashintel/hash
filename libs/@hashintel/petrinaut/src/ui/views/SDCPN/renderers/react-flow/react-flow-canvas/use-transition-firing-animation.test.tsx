@@ -116,9 +116,9 @@ describe("a transition that fired", () => {
 
     expect(flashes.mock.calls[0]?.[0]).toEqual([
       {
-        background: "rgba(255, 224, 132, 0.7)",
+        background: "rgba(255, 224, 133, 0.7)",
         boxShadow:
-          "var(--node-outline-ring, 0 0 #0000), 0 0 6px 1px rgba(255, 132, 0, 0.59)",
+          "var(--node-outline-ring, 0 0 #0000), 0 0 6px 1px rgba(255, 144, 85, 0.59)",
         offset: 0,
       },
     ]);
@@ -133,9 +133,9 @@ describe("a transition that fired", () => {
     expect(flashes.mock.calls[0]?.[0]).toEqual([
       {
         background:
-          "color-mix(in srgb, rgba(255, 224, 132, 0.7) 25%, transparent)",
+          "color-mix(in srgb, rgba(255, 224, 133, 0.7) 25%, transparent)",
         boxShadow:
-          "inset 0 0 #0000, var(--node-faded-outline-ring, 0 0 #0000), 0 0 6px 1px color-mix(in srgb, rgba(255, 132, 0, 0.59) 25%, transparent)",
+          "inset 0 0 #0000, var(--node-faded-outline-ring, 0 0 #0000), 0 0 6px 1px color-mix(in srgb, rgba(255, 144, 85, 0.59) 25%, transparent)",
         offset: 0,
       },
     ]);

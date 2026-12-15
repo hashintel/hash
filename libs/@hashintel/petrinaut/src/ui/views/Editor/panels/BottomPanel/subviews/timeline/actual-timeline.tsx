@@ -73,7 +73,7 @@ export const ActualTimeline: React.FC<{
   return (
     <div className={containerStyle} ref={containerRef}>
       {store.length === 0 || totalFrames === 0 ? (
-        <span style={{ fontSize: 12, color: "#999" }}>
+        <span style={{ fontSize: 12, color: "#838b9a" }}>
           No actual execution data available
         </span>
       ) : (

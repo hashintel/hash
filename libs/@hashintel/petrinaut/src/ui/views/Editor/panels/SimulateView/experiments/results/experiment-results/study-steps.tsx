@@ -92,7 +92,7 @@ const stepStateStyle = css({
   },
   // Optuna's grey for a step whose parameters broke a constraint.
   "&[data-state='infeasible']": {
-    backgroundColor: "[#cccccc]",
+    backgroundColor: "[#cbcfd7]",
   },
   "& svg": {
     width: "[9px]",

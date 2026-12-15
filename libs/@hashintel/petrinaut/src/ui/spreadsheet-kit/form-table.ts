@@ -62,7 +62,7 @@ export const gutterCellStyle = css({
   textAlign: "center",
   // Near-white fallback: a plain row's gutter blends with the table (the
   // border still marks the column); only a tinted row colours it.
-  backgroundColor: "[rgb(var(--adhoc-row-rgb, 252 252 252) / 0.14)]",
+  backgroundColor: "[rgb(var(--adhoc-row-rgb, 253 253 254) / 0.14)]",
   height: "[28px]",
 });
 
@@ -91,12 +91,12 @@ export const gutterButtonStyle = css({
   cursor: "pointer",
   _hover: {
     color: "neutral.s120",
-    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 100 116 139) / 0.10)]",
+    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 121 129 145) / 0.10)]",
   },
   _focus: {
-    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 37 99 235))]",
+    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 22 108 255))]",
     outlineOffset: "[-2px]",
-    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.10)]",
+    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 22 108 255) / 0.10)]",
   },
 });
 
@@ -151,12 +151,12 @@ export const cellButtonStyle = css({
   whiteSpace: "nowrap",
   textOverflow: "ellipsis",
   _hover: {
-    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 100 116 139) / 0.06)]",
+    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 121 129 145) / 0.06)]",
   },
   _focus: {
-    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 37 99 235))]",
+    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 22 108 255))]",
     outlineOffset: "[-2px]",
-    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.08)]",
+    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 22 108 255) / 0.08)]",
   },
 });
 
@@ -182,9 +182,9 @@ export const cellInputStyle = css({
   backgroundColor: "[transparent]",
   boxSizing: "border-box",
   _focus: {
-    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 37 99 235))]",
+    outline: "[2px solid rgb(var(--adhoc-accent-rgb, 22 108 255))]",
     outlineOffset: "[-2px]",
-    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.10)]",
+    backgroundColor: "[rgb(var(--adhoc-accent-rgb, 22 108 255) / 0.10)]",
   },
 });
 
@@ -197,7 +197,7 @@ export const cellInputStyle = css({
  */
 export const selectedRowCellStyle = css({
   backgroundImage:
-    "[linear-gradient(rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.14), rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.14))!]",
+    "[linear-gradient(rgb(var(--adhoc-accent-rgb, 22 108 255) / 0.14), rgb(var(--adhoc-accent-rgb, 22 108 255) / 0.14))!]",
 });
 
 /** The add-line's cells are a little shorter than content rows. */
@@ -286,12 +286,12 @@ export const cellSelectStyle = css({
     "--base-input-border-radius": "0px",
     "--base-input-background-color": "transparent",
     _hover: {
-      backgroundColor: "[rgb(var(--adhoc-accent-rgb, 100 116 139) / 0.10)]",
+      backgroundColor: "[rgb(var(--adhoc-accent-rgb, 121 129 145) / 0.10)]",
     },
     _focusWithin: {
-      outline: "[2px solid rgb(var(--adhoc-accent-rgb, 37 99 235))]",
+      outline: "[2px solid rgb(var(--adhoc-accent-rgb, 22 108 255))]",
       outlineOffset: "[-2px]",
-      backgroundColor: "[rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.10)]",
+      backgroundColor: "[rgb(var(--adhoc-accent-rgb, 22 108 255) / 0.10)]",
     },
   },
   "& [data-part='root'] div": {

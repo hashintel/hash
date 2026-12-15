@@ -28,7 +28,7 @@ const pageStyle = css({
   minWidth: "0",
   minHeight: "0",
   overflow: "hidden",
-  backgroundColor: "[#f6f7f8]",
+  backgroundColor: "[#f3f4f6]",
 });
 
 const loadingStyle = css({
@@ -37,7 +37,7 @@ const loadingStyle = css({
   height: "[100%]",
   alignItems: "center",
   justifyContent: "center",
-  color: "[#4b5563]",
+  color: "[#4a5565]",
   fontSize: "[14px]",
 });
 

@@ -17,19 +17,19 @@ import type { FusionEdgeType } from "./react-flow-types";
 
 /** Long dashes with wide gaps: a join, not an arc that carries tokens. */
 const dashPattern = "7 5";
-const fusionColor = "#7c3aed";
+const fusionColor = "#b116ff";
 const knotRadius = 5;
 
 const labelStyle = css({
   textStyle: "xxs",
   fontWeight: "medium",
-  fill: "[#4c1d95]",
+  fill: "[#6d00a3]",
   pointerEvents: "none",
 });
 
 const labelBackgroundStyle = css({
   fill: "[white]",
-  stroke: "[#ddd6fe]",
+  stroke: "[#efcfff]",
   strokeWidth: "[1px]",
 });
 

@@ -95,7 +95,7 @@ const nameStyle = css({
 });
 
 const ENTITY_ICON_SIZE = 12;
-const ENTITY_ICON_COLOR = "#9ca3af";
+const ENTITY_ICON_COLOR = "#b4bac5";
 
 const iconStyle = css({
   flexShrink: 0,

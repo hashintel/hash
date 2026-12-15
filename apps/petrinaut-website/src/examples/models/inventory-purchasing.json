@@ -1837,7 +1837,7 @@
       "id": "type__market",
       "name": "Market",
       "iconSlug": "circle",
-      "displayColor": "#8b5cf6",
+      "displayColor": "#b116ff",
       "elements": [
         {
           "elementId": "type__market__rate",
@@ -1855,7 +1855,7 @@
       "id": "type__customer_order",
       "name": "CustomerOrder",
       "iconSlug": "circle",
-      "displayColor": "#f59e0b",
+      "displayColor": "#f5b600",
       "elements": [
         {
           "elementId": "type__customer_order__kind",
@@ -1883,7 +1883,7 @@
       "id": "type__crate",
       "name": "Stock",
       "iconSlug": "circle",
-      "displayColor": "#0ea5e9",
+      "displayColor": "#5594ff",
       "elements": [
         {
           "elementId": "type__crate__material",
@@ -1931,7 +1931,7 @@
       "id": "type__job",
       "name": "Job",
       "iconSlug": "circle",
-      "displayColor": "#22c55e",
+      "displayColor": "#28b721",
       "elements": [
         {
           "elementId": "type__job__remaining",
@@ -1949,7 +1949,7 @@
       "id": "type__record",
       "name": "Record",
       "iconSlug": "circle",
-      "displayColor": "#a3a3a3",
+      "displayColor": "#b4bac5",
       "elements": [
         {
           "elementId": "type__record__kind",
@@ -1967,7 +1967,7 @@
       "id": "type__sale",
       "name": "Sale",
       "iconSlug": "circle",
-      "displayColor": "#16a34a",
+      "displayColor": "#20931b",
       "elements": [
         {
           "elementId": "type__sale__kind",
@@ -1995,7 +1995,7 @@
       "id": "type__price",
       "name": "PriceIndex",
       "iconSlug": "circle",
-      "displayColor": "#dc2626",
+      "displayColor": "#ff1621",
       "elements": [
         {
           "elementId": "type__price__level",
@@ -2013,7 +2013,7 @@
       "id": "type__prod_order",
       "name": "ProductionOrder",
       "iconSlug": "circle",
-      "displayColor": "#dc2626",
+      "displayColor": "#ff1621",
       "elements": [
         {
           "elementId": "type__prod_order__produce_qty",
@@ -2041,7 +2041,7 @@
       "id": "type__position",
       "name": "InventoryPosition",
       "iconSlug": "circle",
-      "displayColor": "#0ea5e9",
+      "displayColor": "#5594ff",
       "elements": [
         {
           "elementId": "type__position__position",

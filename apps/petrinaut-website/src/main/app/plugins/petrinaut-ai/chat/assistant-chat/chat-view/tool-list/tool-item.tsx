@@ -78,9 +78,9 @@ const toolItemStyle = cva({
         borderColor: "red.a40",
       },
       info: {
-        backgroundColor: "[#eff9ff]",
-        borderColor: "[#bee6ff]",
-        color: "[#0666c6]",
+        backgroundColor: "[#cfe1ff]",
+        borderColor: "[#cfe1ff]",
+        color: "[#166cff]",
       },
       neutral: {
         backgroundColor: "neutral.s10",
@@ -122,7 +122,7 @@ const toolStatusStyle = cva({
         backgroundColor: "red.s90",
       },
       info: {
-        backgroundColor: "[#2a80c8]",
+        backgroundColor: "[#166cff]",
       },
       neutral: {
         backgroundColor: "neutral.s90",

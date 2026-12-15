@@ -400,7 +400,7 @@ return {
           description:
             "A machine idle, broken, or under repair, tracked by its accumulated damage ratio (0 = pristine, 1 = certain failure).",
           iconSlug: "circle",
-          displayColor: "#3b82f6",
+          displayColor: "#5594ff",
           elements: [
             {
               elementId: "element__1762560152725_3",
@@ -415,7 +415,7 @@ return {
           description:
             "A machine mid-batch: its damage ratio plus the batch's transformation progress (complete at 1).",
           iconSlug: "circle",
-          displayColor: "#733bf6ff",
+          displayColor: "#b116ffff",
           elements: [
             {
               elementId: "element__1762560154179_2",
@@ -435,7 +435,7 @@ return {
           description:
             "A repair technician, tracked by their remaining travel distance to the site.",
           iconSlug: "circle",
-          displayColor: "#3bf689ff",
+          displayColor: "#b1ecaeff",
           elements: [
             {
               elementId: "element__1762560159263_2",

@@ -1102,7 +1102,7 @@
       "name": "Truck",
       "description": "A truck and its driver: brake, engine, and tyre wear (0 new, 1 fully worn), remaining and total route distance, service countdown, the current load's class, due time, and revenue, age, loads done, an unplanned-repair flag, the road severity and speed factor it is driving under, clocks for conditions resampling and rest, fuel burned, hours driven, and fuel rate.",
       "iconSlug": "circle",
-      "displayColor": "#3b82f6",
+      "displayColor": "#5594ff",
       "elements": [
         {
           "elementId": "type__truck__brake_wear",
@@ -1206,7 +1206,7 @@
       "name": "Load",
       "description": "A load on offer: route class (0 motorway, 1 urban, 2 mountain), distance, due time, revenue, and how long it has sat on the board.",
       "iconSlug": "circle",
-      "displayColor": "#f97316",
+      "displayColor": "#ff9055",
       "elements": [
         {
           "elementId": "type__load__route_class",
@@ -1240,7 +1240,7 @@
       "name": "Conditions",
       "description": "Regional weather: the mean road severity and speed factor newly dispatched trucks inherit, plus the clock to the next resample.",
       "iconSlug": "circle",
-      "displayColor": "#10b981",
+      "displayColor": "#28b721",
       "elements": [
         {
           "elementId": "type__conditions__severity_mean",

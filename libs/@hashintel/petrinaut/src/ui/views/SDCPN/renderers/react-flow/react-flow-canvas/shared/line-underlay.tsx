@@ -9,7 +9,7 @@ const whiteOverhang = 2;
 const haloOverhang = whiteOverhang + 2;
 
 const selectionBand = {
-  stroke: "rgba(249, 115, 22, 0.4)",
+  stroke: "rgba(255, 144, 85, 0.4)",
   strokeWidth: 8,
 } as const;
 

@@ -42,7 +42,7 @@ const popoverStyle = css({
   borderRadius: "md",
   backgroundColor: "neutral.s00",
   boxShadow:
-    "[0 10px 24px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.04)]",
+    "[0 10px 24px rgba(16, 24, 40, 0.14), 0 0 0 1px rgba(16, 24, 40, 0.04)]",
   pointerEvents: "auto",
   userSelect: "none",
 });

@@ -65,15 +65,15 @@ return (
   <Visualizer.Svg
     viewBox="-800 -600 1600 1200"
     navigation="pan-zoom"
-    backgroundColor="#000014"
+    backgroundColor="#101828"
   >
     {tokens.map(({ x, y, vx, vy, mass, radius }, index) => {
       const fill =
         mass >= star_mass_threshold
-          ? "#ffb300"
+          ? "#f5b600"
           : mass >= planet_mass_threshold
-            ? "#4fc3f7"
-            : "#eceff1";
+            ? "#94bcff"
+            : "#eef0f2";
       const speed = Math.hypot(vx, vy);
 
       return (
@@ -85,7 +85,7 @@ return (
               y1={y}
               x2={x + (vx / speed) * (radius + 6)}
               y2={y + (vy / speed) * (radius + 6)}
-              stroke="#ffc107"
+              stroke="#f5b600"
               strokeWidth="1"
             />
           )}
@@ -198,7 +198,7 @@ return {
         description:
           "A body in space: its position and velocity relative to the system's centre, its mass and its radius. The sun, planets, moons and satellites are all bodies.",
         iconSlug: "circle",
-        displayColor: "#4FC3F7",
+        displayColor: "#94bcff",
         elements: [
           { elementId: "x", name: "x", type: "real" },
           { elementId: "y", name: "y", type: "real" },

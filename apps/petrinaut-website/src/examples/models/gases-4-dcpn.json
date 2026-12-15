@@ -1218,7 +1218,7 @@
       "name": "Tanker",
       "description": "A road tanker: its journey clock (remaining), the product it carries, its payload in units, and whether it is a spot hire.",
       "iconSlug": "circle",
-      "displayColor": "#0ea5e9",
+      "displayColor": "#5594ff",
       "elements": [
         {
           "elementId": "type__tanker__remaining",
@@ -1247,7 +1247,7 @@
       "name": "Tank",
       "description": "A customer's cryogenic tank: liquid level, gas pressure, capacity, the customer's draw rate, cumulative units drawn, boiled off, and spilled, its criticality, and the product it holds.",
       "iconSlug": "circle",
-      "displayColor": "#f97316",
+      "displayColor": "#ff9055",
       "elements": [
         {
           "elementId": "type__tank__level",
@@ -1301,7 +1301,7 @@
       "name": "Plant",
       "description": "The air separation plant supplying the depot: up is 1 when producing and 0 during an outage.",
       "iconSlug": "circle",
-      "displayColor": "#ef4444",
+      "displayColor": "#ff1621",
       "elements": [
         {
           "elementId": "type__plant__up",

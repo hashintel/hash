@@ -46,15 +46,15 @@ return (
   <Visualizer.Svg
     viewBox="-400 -300 800 600"
     navigation="pan-zoom"
-    backgroundColor="#000014"
+    backgroundColor="#101828"
   >
     {/* Planet at center */}
     <circle
       cx={0}
       cy={0}
       r={planet_radius}
-      fill="#2196f3"
-      stroke="#1976d2"
+      fill="#5594ff"
+      stroke="#166cff"
       strokeWidth="2"
     />
 
@@ -67,8 +67,8 @@ return (
             cx={x}
             cy={y}
             r={satellite_radius}
-            fill="#ff5722"
-            stroke="#d84315"
+            fill="#ff6716"
+            stroke="#a33900"
             strokeWidth="1"
           />
 
@@ -79,7 +79,7 @@ return (
               y1={y}
               x2={x + Math.cos(direction) * Math.log(velocity) * 10}
               y2={y + Math.sin(direction) * Math.log(velocity) * 10}
-              stroke="#ffc107"
+              stroke="#f5b600"
               strokeWidth="2"
               markerEnd="url(#arrowhead)"
             />
@@ -101,8 +101,8 @@ return (
       >
         <polygon
           points="0 0, 8 4, 0 8"
-          fill="#ffc107"
-          stroke="#f57f17"
+          fill="#f5b600"
+          stroke="#ff9055"
           strokeWidth="0.5"
         />
       </marker>
@@ -261,7 +261,7 @@ return {
         description:
           "An orbiting object described by its position relative to the planet centre (x, y), heading, and speed.",
         iconSlug: "9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d",
-        displayColor: "#1E90FF",
+        displayColor: "#5594ff",
         elements: [
           {
             elementId: "2b3c4d5e-6f7a-8b9c-0d1e-2f3a4b5c6d7e",

@@ -307,6 +307,109 @@ function generateBaseTokens(
 }
 
 /**
+ * TEST (design sync, 11 Dec 2026): light-mode values come from the reduced
+ * ramps (six shades per hue, Tailwind gray for neutral) instead of radix.
+ * Each existing step is pointed at the shade that takes over its job, so
+ * component code keeps working unchanged. Dark mode still uses radix.
+ * Rough on purpose: the token names and step list get cleaned up afterwards.
+ */
+const REDUCED_RAMPS: Record<string, string[]> = {
+  gray: [
+    "#ffffff",
+    "#fdfdfe",
+    "#fafbfc",
+    "#f9fafb",
+    "#f3f4f6",
+    "#eef0f2",
+    "#cbcfd7",
+    "#b4bac5",
+    "#838b9a",
+    "#798191",
+    "#4a5565",
+    "#101828",
+  ],
+  blue: ["#cfe1ff", "#94bcff", "#5594ff", "#166cff", "#003ca3", "#00225c"],
+  green: ["#b1ecae", "#66d561", "#28b721", "#20931b", "#104b0e", "#082707"],
+  // yellow is ordered by job (soft, soft, border, solid, text, dark text)
+  yellow: ["#ffe085", "#ffe085", "#cc9800", "#f5b600", "#a37a00", "#332600"],
+  orange: ["#ffe0cf", "#ffba94", "#ff9055", "#ff6716", "#a33900", "#5c2000"],
+  red: ["#ffcfd2", "#ff949a", "#ff555e", "#ff1621", "#a30008", "#5c0005"],
+  pink: ["#ffcfec", "#ff94d4", "#ff55bb", "#ff16a2", "#a30062", "#5c0037"],
+  purple: ["#efcfff", "#db94ff", "#c655ff", "#b116ff", "#6d00a3", "#3d005c"],
+};
+
+/** Highest old step number that each of the six hue shades takes over. */
+const HUE_BANDS: [number, number][] = [
+  [35, 0],
+  [55, 1],
+  [80, 2],
+  [100, 3],
+  [110, 4],
+  [125, 5],
+];
+
+function compositeOnWhite(value: string): Color {
+  const color = new Color(value).to("srgb");
+  const alpha = clamp(color.alpha, 0, 1);
+  const mix = (channel: "r" | "g" | "b") =>
+    getSrgbChannel(color, channel) * alpha + (1 - alpha);
+  return new Color("srgb", [mix("r"), mix("g"), mix("b")]);
+}
+
+/** The most transparent colour that looks like `hex` on a white background. */
+function toAlphaOnWhite(hex: string): string {
+  const color = new Color(hex).to("srgb");
+  const channels = (["r", "g", "b"] as const).map((channel) =>
+    getSrgbChannel(color, channel),
+  );
+  const alpha = Math.max(...channels.map((channel) => 1 - channel));
+  if (alpha <= 0.001) {
+    return "transparent";
+  }
+  const [r, g, b] = channels.map((channel) =>
+    clamp((channel - (1 - alpha)) / alpha, 0, 1),
+  );
+  return toHex(new Color("srgb", [r!, g!, b!], alpha));
+}
+
+function reducedLightValue(
+  color: string,
+  key: string,
+  current: string,
+): string {
+  const ramp = REDUCED_RAMPS[color];
+  if (!ramp || current === "transparent") {
+    return current;
+  }
+  const step = Number(key.slice(1));
+  let shade: string;
+  if (color === "gray") {
+    const lightness = compositeOnWhite(current).to("oklab").coords[0] ?? 0;
+    shade = ramp.reduce((best, candidate) => {
+      const distance = (hex: string) =>
+        Math.abs((new Color(hex).to("oklab").coords[0] ?? 0) - lightness);
+      return distance(candidate) < distance(best) ? candidate : best;
+    });
+  } else if (step <= 15) {
+    shade = "#ffffff";
+  } else {
+    shade = ramp[HUE_BANDS.find(([top]) => step <= top)![1]]!;
+  }
+  return key.startsWith("a") ? toAlphaOnWhite(shade) : shade;
+}
+
+function applyReducedRamp(
+  color: string,
+  tokens: Record<string, unknown>,
+): Record<string, unknown> {
+  for (const [key, token] of Object.entries(tokens)) {
+    const { value } = token as { value: { _light: string; _dark: string } };
+    value._light = reducedLightValue(color, key, value._light);
+  }
+  return tokens;
+}
+
+/**
  * Generate tokens for a color (just the base scale).
  */
 function generateColorTokens(
@@ -315,7 +418,7 @@ function generateColorTokens(
   kind: PaletteKind,
 ): ColorTokens {
   const { light, dark } = getColorTokens(color);
-  const baseTokens = generateBaseTokens(light, dark);
+  const baseTokens = applyReducedRamp(color, generateBaseTokens(light, dark));
   return withSemantics(outputName, baseTokens, kind);
 }
 

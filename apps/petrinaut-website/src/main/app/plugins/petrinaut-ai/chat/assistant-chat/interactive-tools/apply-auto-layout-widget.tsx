@@ -22,9 +22,9 @@ const widgetStyle = css({
   borderRadius: "lg",
   borderWidth: "thin",
   borderStyle: "solid",
-  borderColor: "[#bee6ff]",
-  backgroundColor: "[#eff9ff]",
-  color: "[#0666c6]",
+  borderColor: "[#cfe1ff]",
+  backgroundColor: "[#cfe1ff]",
+  color: "[#166cff]",
   fontSize: "sm",
   fontWeight: "medium",
 });

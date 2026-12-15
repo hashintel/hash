@@ -3,7 +3,7 @@ import { DEFAULT_COLORS } from "./default-colors";
 import type { TimelineSeriesConfig, TimelineSeriesMeta } from "../types";
 import type { Color, Place } from "@hashintel/petrinaut-core";
 
-const UNTYPED_COLOR = "#94a3b8"; // slate-400
+const UNTYPED_COLOR = "#838b9a"; // slate-400
 
 /**
  * Builds the per-type timeline view.

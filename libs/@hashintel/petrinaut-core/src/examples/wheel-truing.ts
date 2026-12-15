@@ -95,7 +95,7 @@ const nextMark = `
                 height={2 * radius + 52}
                 rx="8"
                 fill="#ffffff"
-                stroke="#e67e22"
+                stroke="#ff9055"
                 strokeWidth="1.2"
               />
               <text
@@ -104,7 +104,7 @@ const nextMark = `
                 fontSize="8"
                 fontWeight="700"
                 letterSpacing="0.6"
-                fill="#e67e22"
+                fill="#ff9055"
               >
                 NEXT
               </text>
@@ -160,16 +160,16 @@ const top = 137 - ((rows - 1) * pitch) / 2;
 
 return (
   <Visualizer.Svg viewBox="0 0 360 240" backgroundColor="${background}">
-    <text x="16" y="22" fontSize="13" fontWeight="600" fill="#0f172a">
+    <text x="16" y="22" fontSize="13" fontWeight="600" fill="#101828">
       ${title}
     </text>
-    <text x="16" y="36" fontSize="10.5" fill="#64748b">
+    <text x="16" y="36" fontSize="10.5" fill="#798191">
       {${summary}}
     </text>
-    <line x1="16" y1="44" x2="344" y2="44" stroke="#e2e8f0" />
+    <line x1="16" y1="44" x2="344" y2="44" stroke="#cfe1ff" />
 
     {count === 0 && (
-      <text x="180" y="146" fontSize="12" fill="#94a3b8" textAnchor="middle">
+      <text x="180" y="146" fontSize="12" fill="#838b9a" textAnchor="middle">
         ${empty}
       </text>
     )}
@@ -191,7 +191,7 @@ return (
             cy={cy}
             r={radius}
             fill="none"
-            stroke="#86efac"
+            stroke="#b1ecae"
             strokeWidth={Math.max(1.5, 2 * tolerance * scale)}
           />
           <path
@@ -220,7 +220,7 @@ return (
             x={cx}
             y={cy + radius + 20}
             fontSize="10"
-            fill="#334155"
+            fill="#4a5565"
             textAnchor="middle"
           >
             {wheel.runout.toFixed(2)}
@@ -231,7 +231,7 @@ return (
             y1={cy + radius + 28}
             x2={dots + (max_passes - 1) * 6 + 0.01}
             y2={cy + radius + 28}
-            stroke="#cbd5e1"
+            stroke="#cbcfd7"
             strokeWidth="3.5"
             strokeLinecap="round"
             strokeDasharray="0 6"
@@ -242,7 +242,7 @@ return (
               y1={cy + radius + 28}
               x2={dots + (Math.min(wheel.passes, max_passes) - 1) * 6 + 0.01}
               y2={cy + radius + 28}
-              stroke="#e67e22"
+              stroke="#ff9055"
               strokeWidth="3.5"
               strokeLinecap="round"
               strokeDasharray="0 6"
@@ -266,7 +266,7 @@ const runout = wheel ? wheel.runout : 0;
 const passes = wheel ? wheel.passes : 0;
 const within = runout <= tolerance;
 const last = passes >= max_passes;
-const ink = within ? "#15803d" : last ? "#b91c1c" : "#b45309";
+const ink = within ? "#20931b" : last ? "#a30008" : "#a33900";
 const verdict = within ? "Accept" : last ? "Reject" : "Retrue";
 const reason = within
   ? "within tolerance"
@@ -282,19 +282,19 @@ const needle = 196 + (Math.min(runout, 4) / 4) * 148;
 const zone = (Math.min(tolerance, 4) / 4) * 148;
 
 return (
-  <Visualizer.Svg viewBox="0 0 360 240" backgroundColor="#f8fafc">
-    <text x="16" y="22" fontSize="13" fontWeight="600" fill="#0f172a">
+  <Visualizer.Svg viewBox="0 0 360 240" backgroundColor="#f9fafb">
+    <text x="16" y="22" fontSize="13" fontWeight="600" fill="#101828">
       On the gauge
     </text>
-    <text x="16" y="36" fontSize="10.5" fill="#64748b">
+    <text x="16" y="36" fontSize="10.5" fill="#798191">
       tolerance {tolerance} mm
     </text>
-    <line x1="16" y1="44" x2="344" y2="44" stroke="#e2e8f0" />
+    <line x1="16" y1="44" x2="344" y2="44" stroke="#cfe1ff" />
 
     <path
       d="M96 140V231M64 231H128"
       fill="none"
-      stroke="#cbd5e1"
+      stroke="#cbcfd7"
       strokeWidth="5"
       strokeLinecap="round"
     />
@@ -303,17 +303,17 @@ return (
       cy="140"
       r="58"
       fill="none"
-      stroke="#86efac"
+      stroke="#b1ecae"
       strokeWidth={Math.max(2, 16 * tolerance)}
     />
 
     {!wheel && (
       <g>
-        <circle cx="96" cy="140" r="5" fill="#cbd5e1" />
-        <text x="196" y="136" fontSize="13" fontWeight="600" fill="#94a3b8">
+        <circle cx="96" cy="140" r="5" fill="#cbcfd7" />
+        <text x="196" y="136" fontSize="13" fontWeight="600" fill="#838b9a">
           Stand free
         </text>
-        <text x="196" y="154" fontSize="10" fill="#94a3b8">
+        <text x="196" y="154" fontSize="10" fill="#838b9a">
           The next pass puts a wheel here
         </text>
       </g>
@@ -345,36 +345,36 @@ return (
           strokeWidth="1"
         />
         <circle cx="96" cy="140" r="6" fill={ink} />
-        <circle cx="96" cy="140" r="2" fill="#f8fafc" />
+        <circle cx="96" cy="140" r="2" fill="#f9fafb" />
 
         <text x="196" y="94">
           <tspan fontSize="32" fontWeight="700" fill={ink}>
             {runout.toFixed(2)}
           </tspan>
-          <tspan fontSize="12" fill="#64748b" dx="5">
+          <tspan fontSize="12" fill="#798191" dx="5">
             mm
           </tspan>
         </text>
 
-        <rect x="196" y="114" width="148" height="8" rx="4" fill="#e2e8f0" />
-        <rect x="196" y="114" width={zone} height="8" rx="4" fill="#86efac" />
+        <rect x="196" y="114" width="148" height="8" rx="4" fill="#cfe1ff" />
+        <rect x="196" y="114" width={zone} height="8" rx="4" fill="#b1ecae" />
         <polygon
           points={\`\${needle - 5},103 \${needle + 5},103 \${needle},112\`}
           fill={ink}
         />
-        <text x="196" y="136" fontSize="9" fill="#64748b">
+        <text x="196" y="136" fontSize="9" fill="#798191">
           0
         </text>
         <text
           x={196 + zone}
           y="136"
           fontSize="9"
-          fill="#15803d"
+          fill="#20931b"
           textAnchor="middle"
         >
           {tolerance}
         </text>
-        <text x="344" y="136" fontSize="9" fill="#64748b" textAnchor="end">
+        <text x="344" y="136" fontSize="9" fill="#798191" textAnchor="end">
           4 mm
         </text>
 
@@ -390,11 +390,11 @@ return (
         <text x="208" y="169" fontSize="14" fontWeight="700" fill={ink}>
           {verdict}
         </text>
-        <text x="208" y="183" fontSize="10" fill="#475569">
+        <text x="208" y="183" fontSize="10" fill="#4a5565">
           {reason}
         </text>
 
-        <text x="196" y="215" fontSize="10" fill="#64748b">
+        <text x="196" y="215" fontSize="10" fill="#798191">
           Pass {passes} of {max_passes}
         </text>
         <line
@@ -402,7 +402,7 @@ return (
           y1="211.5"
           x2={262 + (max_passes - 1) * 9 + 0.01}
           y2="211.5"
-          stroke="#cbd5e1"
+          stroke="#cbcfd7"
           strokeWidth="5"
           strokeLinecap="round"
           strokeDasharray="0 9"
@@ -413,7 +413,7 @@ return (
             y1="211.5"
             x2={262 + (Math.min(passes, max_passes) - 1) * 9 + 0.01}
             y2="211.5"
-            stroke="#e67e22"
+            stroke="#ff9055"
             strokeWidth="5"
             strokeLinecap="round"
             strokeDasharray="0 9"
@@ -473,8 +473,8 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
 // centred on the hub, and the rim sits off the hub by the wheel's runout. The
 // dots count the passes the wheel has had, out of the passes it may have.`,
           title: "Queue for the stand",
-          background: "#f8fafc",
-          ink: "#334155",
+          background: "#f9fafb",
+          ink: "#4a5565",
           summary: 'count + " waiting"',
           empty: "No wheel is waiting",
           next: nextMark,
@@ -507,8 +507,8 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
 // as wide as the tolerance and centred on the hub, and the rim sits off the
 // hub by the wheel's runout. The dots count the passes the wheel took.`,
           title: "Accepted",
-          background: "#f0fdf4",
-          ink: "#15803d",
+          background: "#b1ecae",
+          ink: "#20931b",
           summary:
             'count === 0 ? "none yet" : count + " accepted · " + (tokens.reduce((sum, wheel) => sum + wheel.passes, 0) / count).toFixed(1) + " passes each"',
           empty: "No wheel accepted yet",
@@ -529,8 +529,8 @@ export const wheelTruing: { title: string; petriNetDefinition: SDCPN } = {
 // its green ring: the ring is as wide as the tolerance and centred on the
 // hub, and the rim sits off the hub by the wheel's runout.`,
           title: "Rejected",
-          background: "#fef2f2",
-          ink: "#b91c1c",
+          background: "#ffcfd2",
+          ink: "#a30008",
           summary:
             'count === 0 ? "none" : count + " rejected · worst " + tokens.reduce((worst, wheel) => Math.max(worst, wheel.runout), 0).toFixed(2) + " mm"',
           empty: "No wheel rejected",
@@ -655,7 +655,7 @@ return {
         description:
           "A bicycle wheel, tracked by its runout (the wobble of the rim, in millimetres) and the truing passes it has had.",
         iconSlug: "circle",
-        displayColor: "#E67E22",
+        displayColor: "#ff9055",
         elements: [
           {
             elementId: "element__runout",

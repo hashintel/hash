@@ -58,9 +58,9 @@ const computedStatePreviewStyle = css({
 const noticeStyle = css({
   textStyle: "xs",
   color: "neutral.s90",
-  backgroundColor: "[rgb(217 119 6 / 0.08)]",
+  backgroundColor: "[rgb(255 144 85 / 0.08)]",
   border: "1px solid",
-  borderColor: "[rgb(217 119 6 / 0.35)]",
+  borderColor: "[rgb(255 144 85 / 0.35)]",
   borderRadius: "sm",
   paddingX: "2",
   paddingY: "1.5",

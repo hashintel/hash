@@ -14,16 +14,16 @@ import { UI_MESSAGES } from "../../../../shared/ui-messages";
 
 // Pool of 10 well-differentiated colors for types
 const TYPE_COLOR_POOL = [
-  "#3b82f6", // Blue
-  "#ef4444", // Red
-  "#10b981", // Green
-  "#f59e0b", // Amber
-  "#8b5cf6", // Violet
-  "#ec4899", // Pink
-  "#14b8a6", // Teal
-  "#f97316", // Orange
-  "#6366f1", // Indigo
-  "#84cc16", // Lime
+  "#5594ff", // Blue
+  "#ff1621", // Red
+  "#28b721", // Green
+  "#f5b600", // Amber
+  "#b116ff", // Violet
+  "#ff16a2", // Pink
+  "#28b721", // Teal
+  "#ff9055", // Orange
+  "#166cff", // Indigo
+  "#66d561", // Lime
 ];
 
 /**

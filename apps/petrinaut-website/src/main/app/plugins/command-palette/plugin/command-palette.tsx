@@ -15,7 +15,7 @@ const overlayStyle: CSSProperties = {
   alignItems: "flex-start",
   justifyContent: "center",
   paddingTop: "12vh",
-  backgroundColor: "rgba(15, 18, 24, 0.08)",
+  backgroundColor: "rgba(16, 24, 40, 0.08)",
   zIndex: "var(--z-index-modal, 1400)",
 };
 
@@ -26,9 +26,9 @@ const paletteStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   backgroundColor: "#fff",
-  color: "#1d2129",
+  color: "#101828",
   borderRadius: 10,
-  border: "1px solid #d8dade",
+  border: "1px solid #cbcfd7",
   boxShadow: "0 16px 48px rgba(0, 0, 0, 0.25)",
   overflow: "hidden",
   fontSize: 14,
@@ -42,7 +42,7 @@ const inputStyle: CSSProperties = {
   border: "none",
   outline: "none",
   padding: "14px 16px",
-  borderBottom: "1px solid #e4e6ea",
+  borderBottom: "1px solid #eef0f2",
 };
 
 const listStyle: CSSProperties = {
@@ -59,14 +59,14 @@ const rowStyle = (isActive: boolean): CSSProperties => ({
   padding: "8px 10px",
   borderRadius: 6,
   textAlign: "left",
-  backgroundColor: isActive ? "#dbe4ff" : "transparent",
+  backgroundColor: isActive ? "#cfe1ff" : "transparent",
   border: "none",
   cursor: "pointer",
   font: "inherit",
 });
 
 const categoryStyle: CSSProperties = {
-  color: "#5a6270",
+  color: "#4a5565",
   fontSize: 12.05,
   lineHeight: "16px",
   minWidth: 64,
@@ -153,7 +153,7 @@ export const CommandPalette = ({ onClose }: { onClose: () => void }) => {
         />
         <div style={listStyle}>
           {results.length === 0 ? (
-            <div style={{ padding: 16, color: "#5a6270" }}>
+            <div style={{ padding: 16, color: "#4a5565" }}>
               No matching commands
             </div>
           ) : (

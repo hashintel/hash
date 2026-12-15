@@ -60,8 +60,8 @@ export const useTransitionFiringAnimation = (
     // neighbourhood flashes as faded as it is drawn, with its shadows listed
     // as the pane lists them, so that the glow fades into them.
     const faded = box.matches(insideFadedNode);
-    const flash = "rgba(255, 224, 132, 0.7)";
-    const glow = "rgba(255, 132, 0, 0.59)";
+    const flash = "rgba(255, 224, 133, 0.7)";
+    const glow = "rgba(255, 144, 85, 0.59)";
     box.animate(
       [
         {

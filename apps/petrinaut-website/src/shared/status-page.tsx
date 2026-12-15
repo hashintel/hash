@@ -4,8 +4,8 @@ import type { CSSProperties, ReactNode } from "react";
 
 const pageStyle: CSSProperties = {
   alignItems: "center",
-  background: "#f6f7f8",
-  color: "#1f2933",
+  background: "#f3f4f6",
+  color: "#101828",
   display: "flex",
   fontFamily: hostFontFamily,
   height: "100vh",
@@ -16,9 +16,9 @@ const pageStyle: CSSProperties = {
 
 const panelStyle: CSSProperties = {
   background: "#ffffff",
-  border: "1px solid #d7dce1",
+  border: "1px solid #cbcfd7",
   borderRadius: 8,
-  boxShadow: "0 8px 24px rgba(31, 41, 51, 0.08)",
+  boxShadow: "0 8px 24px rgba(16, 24, 40, 0.08)",
   maxWidth: 560,
   padding: 24,
 };
@@ -30,14 +30,14 @@ const headingStyle: CSSProperties = {
 };
 
 const bodyStyle: CSSProperties = {
-  color: "#4b5563",
+  color: "#4a5565",
   fontSize: 14,
   lineHeight: "20px",
   margin: "0 0 16px",
 };
 
 const linkStyle: CSSProperties = {
-  color: "#2563eb",
+  color: "#166cff",
   fontSize: 14,
   fontWeight: 700,
 };

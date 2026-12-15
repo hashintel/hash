@@ -21,11 +21,11 @@ const SWEEP_OBJECTIVE_PLOT_HEIGHT = 120;
 
 /** The strip's palette: the purple ramp's light hexes, since a canvas cannot read the tokens. */
 const sweepObjectiveStyle: ObjectiveHistoryStyle = {
-  step: { fill: "#be93e4", stroke: "#a671d5", size: 5 },
-  best: "#8347b9",
-  axisText: { x: "#5f3289", y: "#5f3289" },
-  grid: "#f2e2fc",
-  ticks: { x: "#e0c4f4", y: "#e0c4f4" },
+  step: { fill: "#c655ff", stroke: "#b116ff", size: 5 },
+  best: "#b116ff",
+  axisText: { x: "#6d00a3", y: "#6d00a3" },
+  grid: "#efcfff",
+  ticks: { x: "#efcfff", y: "#efcfff" },
   axisSize: { x: 22, y: 44 },
   paddingTop: 6,
 };

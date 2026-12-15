@@ -30,9 +30,9 @@ const buttonStyle = cva({
   variants: {
     isSelected: {
       true: {
-        color: "[#3b82f6]",
+        color: "[#5594ff]",
         _hover: {
-          color: "[#2563eb]",
+          color: "[#166cff]",
         },
       },
     },

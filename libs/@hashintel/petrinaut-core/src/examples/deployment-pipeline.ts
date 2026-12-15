@@ -46,11 +46,11 @@ const height = 170;
 const visible = tokens.slice(0, 20);
 
 return (
-  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#eff6ff">
-    <text x="18" y="28" fill="#1e3a8a" fontSize="18" fontWeight="700">
+  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#cfe1ff">
+    <text x="18" y="28" fill="#003ca3" fontSize="18" fontWeight="700">
       Release queue
     </text>
-    <text x="18" y="50" fill="#2563eb" fontSize="13">
+    <text x="18" y="50" fill="#166cff" fontSize="13">
       {tokens.length} waiting; hotter cards are riskier
     </text>
 
@@ -60,7 +60,7 @@ return (
       const x = 18 + (index % 10) * 34;
       const y = 68 + Math.floor(index / 10) * 42;
       const fill =
-        risk < 0.25 ? "#22c55e" : risk < 0.55 ? "#f59e0b" : "#ef4444";
+        risk < 0.25 ? "#28b721" : risk < 0.55 ? "#f5b600" : "#ff1621";
 
       return (
         <g key={index}>
@@ -71,7 +71,7 @@ return (
             height="28"
             rx="4"
             fill={fill}
-            stroke="#1e3a8a"
+            stroke="#003ca3"
             strokeWidth="1"
             opacity="0.9"
           />
@@ -111,16 +111,16 @@ const height = 170;
 const visible = tokens.slice(0, 10);
 
 return (
-  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#fff1f2">
-    <text x="18" y="30" fill="#991b1b" fontSize="18" fontWeight="700">
+  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#ffcfd2">
+    <text x="18" y="30" fill="#a30008" fontSize="18" fontWeight="700">
       Incident bridge
     </text>
-    <text x="18" y="52" fill="#dc2626" fontSize="13">
+    <text x="18" y="52" fill="#ff1621" fontSize="13">
       Inhibits new deployments while any card is present
     </text>
 
     {visible.length === 0 && (
-      <text x="18" y="98" fill="#16a34a" fontSize="18">
+      <text x="18" y="98" fill="#20931b" fontSize="18">
         No active incident — deploy gate open
       </text>
     )}
@@ -139,12 +139,12 @@ return (
             width="24"
             height={h}
             rx="5"
-            fill={sev < 0.35 ? "#fb923c" : sev < 0.7 ? "#ef4444" : "#7f1d1d"}
+            fill={sev < 0.35 ? "#ff9055" : sev < 0.7 ? "#ff1621" : "#a30008"}
           />
           <text
             x={x + 6}
             y={y - 5}
-            fill="#991b1b"
+            fill="#a30008"
             fontSize="11"
             fontWeight="700"
           >
@@ -183,13 +183,13 @@ const progress = deployment
   : 0;
 
 return (
-  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#ecfeff">
-    <text x="18" y="30" fill="#155e75" fontSize="18" fontWeight="700">
+  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#b1ecae">
+    <text x="18" y="30" fill="#003ca3" fontSize="18" fontWeight="700">
       Deployment lane
     </text>
 
     {!deployment && (
-      <text x="18" y="88" fill="#0891b2" fontSize="18">
+      <text x="18" y="88" fill="#166cff" fontSize="18">
         Idle — ready for next safe release
       </text>
     )}
@@ -202,8 +202,8 @@ return (
           width="318"
           height="30"
           rx="15"
-          fill="#cffafe"
-          stroke="#0891b2"
+          fill="#cfe1ff"
+          stroke="#166cff"
         />
         <rect
           x="24"
@@ -211,26 +211,26 @@ return (
           width={318 * progress}
           height="30"
           rx="15"
-          fill={risk < 0.35 ? "#06b6d4" : risk < 0.65 ? "#f59e0b" : "#ef4444"}
+          fill={risk < 0.35 ? "#5594ff" : risk < 0.65 ? "#f5b600" : "#ff1621"}
         />
         <circle
           cx={24 + 318 * progress}
           cy="85"
           r="19"
           fill="#ffffff"
-          stroke="#155e75"
+          stroke="#003ca3"
           strokeWidth="3"
         />
         <text
           x={24 + 318 * progress - 8}
           y="91"
-          fill="#155e75"
+          fill="#003ca3"
           fontSize="18"
           fontWeight="700"
         >
           ▶
         </text>
-        <text x="24" y="130" fill="#155e75" fontSize="14">
+        <text x="24" y="130" fill="#003ca3" fontSize="14">
           size {size.toFixed(2)} · risk {Math.round(risk * 100)}% · age{" "}
           {age.toFixed(1)}s
         </text>
@@ -258,11 +258,11 @@ const height = 160;
 const visible = tokens.slice(-24);
 
 return (
-  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#f0fdf4">
-    <text x="18" y="30" fill="#166534" fontSize="18" fontWeight="700">
+  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#b1ecae">
+    <text x="18" y="30" fill="#104b0e" fontSize="18" fontWeight="700">
       Successful releases
     </text>
-    <text x="18" y="54" fill="#16a34a" fontSize="13">
+    <text x="18" y="54" fill="#20931b" fontSize="13">
       {tokens.length} completed deployments
     </text>
 
@@ -278,8 +278,8 @@ return (
             width="21"
             height="23"
             rx="4"
-            fill="#22c55e"
-            stroke="#166534"
+            fill="#28b721"
+            stroke="#104b0e"
           />
           <path
             d={\`M \${x + 5} \${y + 12} L \${x + 9} \${y + 17} L \${x + 17} \${y + 7}\`}
@@ -313,11 +313,11 @@ const height = 150;
 const visible = tokens.slice(-18);
 
 return (
-  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#f8fafc">
-    <text x="18" y="30" fill="#334155" fontSize="18" fontWeight="700">
+  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#f9fafb">
+    <text x="18" y="30" fill="#4a5565" fontSize="18" fontWeight="700">
       Closed incidents
     </text>
-    <text x="18" y="52" fill="#64748b" fontSize="13">
+    <text x="18" y="52" fill="#798191" fontSize="13">
       {tokens.length} resolved tickets
     </text>
 
@@ -333,15 +333,15 @@ return (
             width="25"
             height="20"
             rx="3"
-            fill="#e2e8f0"
-            stroke="#64748b"
+            fill="#cfe1ff"
+            stroke="#798191"
           />
           <line
             x1={x + 5}
             y1={y + 10}
             x2={x + 20}
             y2={y + 10}
-            stroke="#64748b"
+            stroke="#798191"
             strokeWidth="2"
           />
         </g>
@@ -368,11 +368,11 @@ const height = 160;
 const visible = tokens.slice(-18);
 
 return (
-  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#1f2937">
-    <text x="18" y="30" fill="#fecaca" fontSize="18" fontWeight="700">
+  <Visualizer.Svg viewBox={\`0 0 \${width} \${height}\`} backgroundColor="#101828">
+    <text x="18" y="30" fill="#ffcfd2" fontSize="18" fontWeight="700">
       Failed releases
     </text>
-    <text x="18" y="54" fill="#fca5a5" fontSize="13">
+    <text x="18" y="54" fill="#ff949a" fontSize="13">
       {tokens.length} rollback / incident-generating deploys
     </text>
 
@@ -389,8 +389,8 @@ return (
             width="26"
             height="22"
             rx="4"
-            fill="#991b1b"
-            stroke="#fecaca"
+            fill="#a30008"
+            stroke="#ffcfd2"
             strokeWidth={1 + risk * 2}
           />
           <line
@@ -398,7 +398,7 @@ return (
             y1={y + 6}
             x2={x + 19}
             y2={y + 16}
-            stroke="#fee2e2"
+            stroke="#ffcfd2"
             strokeWidth="2"
           />
           <line
@@ -406,7 +406,7 @@ return (
             y1={y + 6}
             x2={x + 7}
             y2={y + 16}
-            stroke="#fee2e2"
+            stroke="#ffcfd2"
             strokeWidth="2"
           />
         </g>
@@ -740,7 +740,7 @@ return {
         description:
           "A software release, described by its size (lognormal), risk in [0.02, 0.95], and age since creation or start.",
         iconSlug: "rocket",
-        displayColor: "#2563eb",
+        displayColor: "#166cff",
         elements: [
           {
             elementId: "deployment__size",
@@ -765,7 +765,7 @@ return {
         description:
           "An operational incident, described by its severity in [0.05, 1] (slower to resolve when higher) and age since it opened.",
         iconSlug: "alert-triangle",
-        displayColor: "#dc2626",
+        displayColor: "#ff1621",
         elements: [
           {
             elementId: "incident__severity",
