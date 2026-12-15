@@ -42,6 +42,46 @@ export const dimensionTypeChoiceOf = (
 ): DimensionTypeChoice =>
   element.enumId === undefined ? element.type : `enum:${element.enumId}`;
 
+/**
+ * Whether a dimension lists its own enum values. The table shows them on a
+ * second line of the dimension's entry.
+ */
+export const ownsEnumValues = (
+  element: Pick<Dimension, "type" | "enumId">,
+): boolean => element.type === "enum" && element.enumId === undefined;
+
+/**
+ * The row each dimension takes in the table's focus grid, and the row that
+ * follows the last. A dimension that lists its own values takes two rows:
+ * its cells, then its values.
+ */
+export const dimensionGridRows = (
+  elements: readonly Pick<Dimension, "type" | "enumId">[],
+): { rows: number[]; count: number } => {
+  let count = 0;
+  const rows = elements.map((element) => {
+    const row = count;
+    count += ownsEnumValues(element) ? 2 : 1;
+    return row;
+  });
+  return { rows, count };
+};
+
+/** The grid row of the dimension at `from` once it has moved to `to`. */
+export const dimensionGridRowAfterMove = (
+  elements: readonly Pick<Dimension, "type" | "enumId">[],
+  from: number,
+  to: number,
+): number => {
+  const moved = elements[from];
+  if (moved === undefined) {
+    return 0;
+  }
+  const rest = elements.filter((_, index) => index !== from);
+  const order = [...rest.slice(0, to), moved, ...rest.slice(to)];
+  return dimensionGridRows(order).rows[to] ?? 0;
+};
+
 /** Every choice of the select: the element types, then the net's enums by name. */
 export const dimensionTypeChoices = (
   enums: readonly Pick<EnumDefinition, "id" | "name">[],

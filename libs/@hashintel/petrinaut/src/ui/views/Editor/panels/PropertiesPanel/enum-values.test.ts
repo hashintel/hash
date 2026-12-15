@@ -3,12 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   enumValueNameError,
   enumValueNameOf,
-  enumValuesFromText,
-  enumValuesText,
-  enumValuesTextError,
   nextEnumValueName,
   moveEnumValue,
+  withAddedEnumValues,
   withEnumValue,
+  withoutEnumValue,
 } from "./enum-values";
 
 const values = [
@@ -37,40 +36,30 @@ describe("enum value names", () => {
   });
 });
 
-describe("the values of an attribute as one text", () => {
-  it("lists the values in order", () => {
-    expect(enumValuesText(values)).toBe("idle, busy, down");
-  });
-
-  it("refuses a text that lists no value, or one twice", () => {
-    expect(enumValuesTextError(" , ")).toBe("An enum needs at least one value");
-    expect(enumValuesTextError("idle, Idle")).toBe("idle is listed twice");
-    expect(enumValuesTextError("idle, busy")).toBeNull();
-  });
-
-  it("keeps a value the text still names, wherever it moved", () => {
-    expect(enumValuesFromText(values, "down, idle, busy")).toEqual([
-      values[2],
-      values[0],
-      values[1],
+describe("adding and removing values", () => {
+  it("adds one value for each new name of a comma-separated text", () => {
+    const next = withAddedEnumValues(values, "Out of order, busy, , paused");
+    expect(next.map(({ name }) => name)).toEqual([
+      "idle",
+      "busy",
+      "down",
+      "out_of_order",
+      "paused",
     ]);
-  });
-
-  it("reads one new name in the place of the one that is gone as a rename", () => {
-    expect(enumValuesFromText(values, "idle, working, down")).toEqual([
-      values[0],
-      { id: "b", name: "working", title: "At work" },
-      values[2],
-    ]);
-  });
-
-  it("gives any other new name a new value", () => {
-    const next = enumValuesFromText(values, "idle, busy, down, Out of order");
-
     expect(next.slice(0, 3)).toEqual(values);
-    expect(next[3]!.name).toBe("out_of_order");
-    expect(next[3]!.id).not.toBe("");
-    expect(enumValuesFromText(values, "idle")).toEqual([values[0]]);
+  });
+
+  it("adds a repeated new name once and nothing for a taken one", () => {
+    expect(withAddedEnumValues(values, "paused, Paused")).toHaveLength(4);
+    expect(withAddedEnumValues(values, "idle")).toEqual(values);
+  });
+
+  it("removes a value, never the last one", () => {
+    expect(withoutEnumValue(values, "b").map(({ id }) => id)).toEqual([
+      "a",
+      "c",
+    ]);
+    expect(withoutEnumValue([values[0]!], "a")).toEqual([values[0]]);
   });
 });
 

@@ -13,7 +13,6 @@ import { fieldsSectionStyle } from "../../styles";
 import { TitleField } from "../../title-field";
 import { useTypePropertiesContext } from "../context";
 import { DimensionsTable } from "./dimensions-table";
-import { EnumValuesFields } from "./enum-values-fields";
 
 export const TypeMainContent: React.FC = () => {
   const { type } = useTypePropertiesContext();
@@ -86,15 +85,12 @@ export const TypeMainContent: React.FC = () => {
           label="Dimensions"
           size="md"
           disabled={isDisabled}
-          labelTooltip="A type is an ordered tuple of token attributes. Real attributes can be updated by dynamics; the other kinds are discrete. An enum attribute holds one of a fixed list of values. Drag a row's gutter, or press Alt with an arrow key, to reorder."
+          labelTooltip="A type is an ordered tuple of token attributes. Real attributes can be updated by dynamics; the other kinds are discrete. An enum attribute holds one of a fixed list of values, shown under it; the first is the default. Drag a row's gutter, or press Alt with an arrow key, to reorder."
         >
           <DimensionsTable
             readOnly={!presentation.showMutationActions || isDisabled}
           />
         </Form.Field>
-        <EnumValuesFields
-          readOnly={!presentation.showMutationActions || isDisabled}
-        />
       </Form.Section>
     </SectionList>
   );

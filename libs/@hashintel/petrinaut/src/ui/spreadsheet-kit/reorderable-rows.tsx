@@ -9,6 +9,10 @@
  * `onMove(from, to)`, and `rowMoveKeyDown` builds the cells' key handler,
  * which calls the same move for the shortcut. Rows keep their keys across a
  * move, so the focused element travels with its row.
+ *
+ * A table whose entries take more than one line uses `ReorderableRowGroups`
+ * and `ReorderableRowGroup` instead: each entry is a `<tbody>` of its own,
+ * which moves as one, and the table adds any other body itself.
  */
 
 import {
@@ -24,36 +28,15 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS as dndCss } from "@dnd-kit/utilities";
-import { useId, useSyncExternalStore } from "react";
+import { useId } from "react";
 
-import { usePortalContainerRef } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { RowDragContext } from "./row-drag-handle";
+import { useAnnouncementContainer } from "./use-announcement-container";
 
 import type { DragEndEvent, Modifier } from "@dnd-kit/core";
 import type { ReactNode } from "react";
-
-const neverChanges = () => () => {};
-
-/**
- * Where a table's drag announcements go: the editor's overlay host, or the
- * page for a table outside an editor. A table that unmounts takes its two
- * announcement elements with it, and an element that leaves from before a
- * sibling makes the browser recalculate the style of everything in its
- * parent: in the overlay host that is the overlays, in `<body>` the page.
- *
- * The host is read once it is in the page, which is after the first render
- * of an editor that opens with a table.
- */
-const useAnnouncementContainer = (): HTMLElement | undefined => {
-  const overlayHost = usePortalContainerRef();
-  return useSyncExternalStore(
-    neverChanges,
-    () => overlayHost?.current ?? document.body,
-    () => undefined,
-  );
-};
 
 // Keeps the dragged row on the body's vertical axis and inside its bounds.
 const restrictToRows: Modifier = ({
@@ -79,7 +62,11 @@ interface ReorderableRowsProps {
   children: ReactNode;
 }
 
-export const ReorderableRows: React.FC<ReorderableRowsProps> = ({
+/**
+ * The bodies of a table whose entries are `ReorderableRowGroup`s. Renders
+ * no element of its own: the groups are its children.
+ */
+export const ReorderableRowGroups: React.FC<ReorderableRowsProps> = ({
   ids,
   onMove,
   readOnly = false,
@@ -120,11 +107,20 @@ export const ReorderableRows: React.FC<ReorderableRowsProps> = ({
         strategy={verticalListSortingStrategy}
         disabled={readOnly}
       >
-        <tbody>{children}</tbody>
+        {children}
       </SortableContext>
     </DndContext>
   );
 };
+
+export const ReorderableRows: React.FC<ReorderableRowsProps> = ({
+  children,
+  ...reordering
+}) => (
+  <ReorderableRowGroups {...reordering}>
+    <tbody>{children}</tbody>
+  </ReorderableRowGroups>
+);
 
 // A lifted row: hairlines above and below its cells, painted over the rows
 // it passes. A transformed row is its own stacking context, so the z-index
@@ -173,6 +169,60 @@ export const ReorderableRow: React.FC<ReorderableRowProps> = ({
       >
         {children}
       </tr>
+    </RowDragContext>
+  );
+};
+
+// A lifted group: one hairline above its first line and one below its last.
+const groupStyle = css({
+  "&[data-dragging]": {
+    position: "relative",
+    zIndex: "[1]",
+  },
+  "&[data-dragging] > tr:only-child > td": {
+    boxShadow:
+      "[inset 0 1px 0 {colors.blue.s50}, inset 0 -1px 0 {colors.blue.s50}]",
+  },
+  "&[data-dragging] > tr:first-child:not(:only-child) > td": {
+    boxShadow: "[inset 0 1px 0 {colors.blue.s50}]",
+  },
+  "&[data-dragging] > tr:last-child:not(:only-child) > td": {
+    boxShadow: "[inset 0 -1px 0 {colors.blue.s50}]",
+  },
+});
+
+/**
+ * One entry of a `ReorderableRowGroups` table: a `<tbody>` holding the
+ * entry's rows, which a drag on the gutter of any of them moves together.
+ */
+export const ReorderableRowGroup: React.FC<ReorderableRowProps> = ({
+  id,
+  children,
+}) => {
+  const {
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+
+  return (
+    <RowDragContext
+      value={{ ref: setActivatorNodeRef, listeners, dragging: isDragging }}
+    >
+      <tbody
+        ref={setNodeRef}
+        className={groupStyle}
+        data-dragging={isDragging || undefined}
+        style={{
+          transform: dndCss.Translate.toString(transform),
+          transition,
+        }}
+      >
+        {children}
+      </tbody>
     </RowDragContext>
   );
 };
