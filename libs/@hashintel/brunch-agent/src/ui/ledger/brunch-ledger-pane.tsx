@@ -186,14 +186,21 @@ const keptRecordedNetChanges = () => {
   let kept:
     | { key: string; changes: RecordedNetChange[]; turns: string[] }
     | undefined;
+  const derive = (history: LedgerHistory) => {
+    try {
+      return recordedNetChanges(history);
+    } catch (error) {
+      // The recorded changes only add to the basis of a selection, so the
+      // Ledger still shows without them.
+      // oxlint-disable-next-line no-console -- the pane has no other place to report the failure.
+      console.error(error);
+      return [];
+    }
+  };
   return (history: LedgerHistory) => {
     const key = recordedNetChangesInputKey(history);
     if (kept?.key !== key)
-      kept = {
-        key,
-        changes: recordedNetChanges(history),
-        turns: turnIdsOf(history),
-      };
+      kept = { key, changes: derive(history), turns: turnIdsOf(history) };
     return kept;
   };
 };

@@ -1334,3 +1334,59 @@ test("says nothing of later changes when none followed the reflections it shows"
   );
   expect(selectionBasis().querySelectorAll("p")).toHaveLength(0);
 });
+
+/** A turn that read a net with no definition and then changed it: its recorded net changes cannot be derived. */
+const queueBuiltFromUnreadNet = [
+  user("user-queue", "Customers wait in a queue."),
+  assistant(
+    netRead("read-0", "n0", {}),
+    netChange(
+      "add-queue",
+      "addPlace",
+      { before: "n0", after: "n1" },
+      emptyNet({ places: [queuePlace] }),
+    ),
+  ),
+];
+
+test("shows the Ledger's records and reflections without recorded changes when they cannot be derived, and logs the failure", () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    render(
+      <BrunchLedgerPane
+        messages={[...queueBuiltFromUnreadNet, ...reflected]}
+        selection={[reservoirPlace, queueItem]}
+      />,
+    );
+    expect(screen.getByTestId("brunch-ledger-document").textContent).toContain(
+      "Hillcrest service reservoir",
+    );
+    const basis = selectionBasis();
+    expect(within(basis).getAllByRole("listitem")[0]?.textContent).toBe(
+      "The Reservoir place stands in for the stored volume.",
+    );
+    expect(basis.querySelectorAll("p")).toHaveLength(0);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0]).toContainEqual(expect.any(Error));
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
+test("shows the recorded change of a selected element and logs nothing when the changes can be derived", () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    render(
+      <BrunchLedgerPane
+        messages={[...queueBuilt, ...reflected]}
+        selection={[queueItem]}
+      />,
+    );
+    expect(selectionBasis().textContent).toBe(
+      changedWithoutReasoning("Customers wait in a queue."),
+    );
+    expect(consoleError).not.toHaveBeenCalled();
+  } finally {
+    consoleError.mockRestore();
+  }
+});

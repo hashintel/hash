@@ -91,3 +91,55 @@ test("a reply streaming text into history derives the recorded changes once, and
   );
   expect(derivations.count).toBe(2);
 });
+
+/** A read of a net with no definition: a change after it makes the derivation throw. */
+const unreadNet = {
+  type: "dynamic-tool",
+  toolName: "getLatestNetDefinition",
+  toolCallId: "read-net",
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { title: "Net", definition: {} },
+    metadata: { documentRevision: { before: "r1" } },
+  },
+};
+
+test("a history whose recorded changes cannot be derived logs the failure once, and tries again when a result settles", () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const before = derivations.count;
+    const { rerender } = render(
+      <BrunchLedgerPane messages={history([unreadNet, settledChange])} />,
+    );
+    rerender(
+      <BrunchLedgerPane messages={history([unreadNet, settledChange])} />,
+    );
+    rerender(
+      <BrunchLedgerPane
+        messages={history([
+          unreadNet,
+          settledChange,
+          { type: "text", text: "I added", state: "streaming" },
+        ])}
+      />,
+    );
+    expect(derivations.count - before).toBe(1);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    rerender(
+      <BrunchLedgerPane
+        messages={history([
+          unreadNet,
+          settledChange,
+          { type: "text", text: "I added a queue.", state: "done" },
+          { ...settledChange, toolCallId: "add-desk" },
+        ])}
+      />,
+    );
+    expect(derivations.count - before).toBe(2);
+    expect(consoleError).toHaveBeenCalledTimes(2);
+  } finally {
+    consoleError.mockRestore();
+  }
+});
