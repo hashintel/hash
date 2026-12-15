@@ -648,8 +648,8 @@ export const renderUnreadNet = ({ size, counts }: NetSize): string =>
   ).join(", ")}); no value or entity was compared with it.`;
 
 /**
- * The block's one line when only an outline shows the net as it is now: the
+ * The block's one line when only an outline shows the current net: the
  * outline leaves out code, so nothing was compared with it.
  */
 export const outlineOnlyNetLine =
-  "The net so far: only its outline has been read since it last changed, without its code, so no value or entity was compared with it.";
+  "The net so far: only an outline of the current net has been read, without its code, so no value or entity was compared with it.";

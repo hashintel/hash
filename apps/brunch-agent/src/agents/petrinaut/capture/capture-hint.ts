@@ -274,13 +274,17 @@ export const buildCaptureHint = async ({
   });
   const earlierCut =
     introductions.cutMessages > 0 || introductions.unreadMessages > 0;
+  /** Whether the block lists entities; the one line for a net it did not compare lists none. */
+  const listsEntities =
+    unreadNet === undefined && latestNet?.complete !== false;
   const netBlock = [
     unreadNet !== undefined
       ? renderUnreadNet(unreadNet)
-      : latestNet?.complete === false
-        ? outlineOnlyNetLine
-        : renderNetBlock(netBlockParts),
+      : listsEntities
+        ? renderNetBlock(netBlockParts)
+        : outlineOnlyNetLine,
     ...(earlierCut &&
+    listsEntities &&
     netBlockParts.entities.some(({ kind }) => kind === "actor")
       ? [
           "Earlier messages from the person were read only in part, so an actor waiting here may be the person.",

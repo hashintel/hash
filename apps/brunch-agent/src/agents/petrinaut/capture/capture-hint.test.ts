@@ -990,6 +990,49 @@ describe("buildCaptureHint past its limits on history", () => {
     }
   });
 
+  test.each([
+    [
+      "an outline of the net",
+      (history: FlueConversationSnapshot) => {
+        for (const message of history.messages)
+          for (const part of message.parts)
+            if (
+              part.type === "dynamic-tool" &&
+              part.toolName === "getLatestNetDefinition"
+            )
+              part.toolName = "readNetOutline";
+        return history;
+      },
+      emptyNet,
+    ],
+    [
+      "a net past its limits",
+      (history: FlueConversationSnapshot) => history,
+      {
+        ...emptyNet,
+        places: Array.from(
+          { length: captureHintMaxNetElements + 1 },
+          (_place, index) => place(index),
+        ),
+      },
+    ],
+  ])(
+    "after %s, which shows no entity, an earlier message read in part adds no line about actors",
+    async (_label, adapt, net) => {
+      const { hint } = await timedHint(
+        adapt(
+          historyOf({
+            entries: [entityEntry("Dana", "actor")],
+            earlier: [`I am ${"very ".repeat(20_000)}glad. I am Dana.`],
+            net,
+          }),
+        ),
+      );
+      expect(hint?.attributes?.cut?.split(" ")).toContain("earlier");
+      expect(hint?.body).not.toContain("an actor waiting here");
+    },
+  );
+
   test("an earlier message longer than the character limit is read only to it, and the hint says so", async () => {
     const earlier = `I am ${"very ".repeat(20_000)}glad. I am Dana.`;
     const { hint, ms } = await timedHint(
@@ -1809,7 +1852,7 @@ describe("buildCaptureHint after an outline read of the net", () => {
     });
 
   const outlineLine =
-    "The net so far: only its outline has been read since it last changed, without its code, so no value or entity was compared with it.";
+    "The net so far: only an outline of the current net has been read, without its code, so no value or entity was compared with it.";
 
   test("keeps the parsed hint and its names, and says the net's code was not read", async () => {
     const hint = await hintAfter(
