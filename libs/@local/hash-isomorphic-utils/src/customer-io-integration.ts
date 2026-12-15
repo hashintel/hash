@@ -36,7 +36,7 @@ export type CustomerIoWorkspace = {
 };
 
 export type ConnectCustomerIoRequest = {
-  privateKey?: string;
+  privateKey: string;
 };
 
 export type CustomerIoConnectionResponse =
@@ -44,8 +44,6 @@ export type CustomerIoConnectionResponse =
   | { connected: true; workspace: CustomerIoWorkspace }
   | ErrorResponse;
 
-export type ConnectCustomerIoResponse =
-  | { connected: true; workspace: CustomerIoWorkspace }
-  | ErrorResponse;
+export type ConnectCustomerIoResponse = { connected: true } | ErrorResponse;
 
 export type DisconnectCustomerIoResponse = { connected: false } | ErrorResponse;

@@ -48,20 +48,13 @@ const featureNotEnabled = {
 
 type KeyCheckFailure = { status: number; error: string };
 
-const unreachable: KeyCheckFailure = {
-  status: 502,
-  error: "Couldn't reach Customer.io to check the key. Please try again.",
-};
-
 /**
  * Why Customer.io refused a request made with the key, in words for the user.
  *
- * @param purpose what the request was for, as in "Customer.io couldn't …"
- * @param forbidden what to tell the user if Customer.io said the key may not do it
+ * @param forbidden what to tell the user if Customer.io said the key may not make the request
  */
 const describeRefusal = (
   status: number,
-  purpose: string,
   forbidden: string,
 ): KeyCheckFailure => {
   if (status === 401) {
@@ -76,24 +69,16 @@ const describeRefusal = (
     return { status: 400, error: forbidden };
   }
 
-  if (status === 429) {
-    return {
-      status: 503,
-      error:
-        "Customer.io is limiting requests right now. Please try again in a minute.",
-    };
-  }
-
   return {
     status: 502,
-    error: `Customer.io couldn't ${purpose} (HTTP ${status}). Please try again.`,
+    error: `Customer.io returned an error (HTTP ${status}). Please try again.`,
   };
 };
 
 const getJson = async (
   url: string,
   privateKey: string,
-): Promise<{ status: number; body: unknown } | null> => {
+): Promise<{ ok: boolean; status: number; body: unknown } | null> => {
   const response = await fetch(url, {
     headers: {
       Accept: "application/json",
@@ -107,6 +92,7 @@ const getJson = async (
   }
 
   return {
+    ok: response.ok,
     status: response.status,
     body: await response.json().catch(() => null),
   };
@@ -135,23 +121,25 @@ const checkCustomerIoKey = async (
   ]);
 
   if (!segments || !workspaces || !account) {
-    return unreachable;
+    return {
+      status: 502,
+      error: "Couldn't reach Customer.io to check the key. Please try again.",
+    };
   }
 
   const appApiForbidden =
     "This private key can't read segments in Customer.io. Use a private key that isn't limited to audit logs.";
 
-  for (const [response, purpose, forbidden] of [
-    [segments, "read segments", appApiForbidden],
-    [workspaces, "read the key's workspace", appApiForbidden],
+  for (const [response, forbidden] of [
+    [segments, appApiForbidden],
+    [workspaces, appApiForbidden],
     [
       account,
-      "identify the key's workspace",
       "Customer.io's Track API refused this private key. If your workspace sends Track data to other destinations, give the key an integration source in Customer.io.",
     ],
   ] as const) {
-    if (response.status < 200 || response.status >= 300) {
-      return describeRefusal(response.status, purpose, forbidden);
+    if (!response.ok) {
+      return describeRefusal(response.status, forbidden);
     }
   }
 
@@ -225,9 +213,6 @@ export const getCustomerIoConnectionSettings: RequestHandler<
  * Connects the user to Customer.io with their private key, replacing the connection they have. The key is checked
  * against Customer.io before anything is stored, so a key that fails the check leaves the previous connection as it
  * was. The key and its workspace are stored together in the user's Vault secret; only the workspace can be read back.
- *
- * This is a REST route rather than a GraphQL mutation because GraphQL request variables are attached to error reports
- * and traces, and REST request bodies are not.
  */
 export const connectCustomerIo: RequestHandler<
   Record<string, never>,
@@ -333,7 +318,7 @@ export const connectCustomerIo: RequestHandler<
     vaultClient,
   });
 
-  res.json({ connected: true, workspace: checked.workspace });
+  res.json({ connected: true });
 };
 
 /**

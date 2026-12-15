@@ -27,6 +27,7 @@ import { SettingsPageContainer } from "../shared/settings-page-container";
 
 import type { NextPageWithLayout } from "../../../shared/layout";
 import type {
+  ConnectCustomerIoRequest,
   ConnectCustomerIoResponse,
   CustomerIoConnectionResponse,
   CustomerIoRegion,
@@ -55,7 +56,9 @@ const changeCustomerIoConnection = async (
     method: privateKey ? "POST" : "DELETE",
     credentials: "include",
     headers: privateKey ? { "Content-Type": "application/json" } : undefined,
-    body: privateKey ? JSON.stringify({ privateKey }) : undefined,
+    body: privateKey
+      ? JSON.stringify({ privateKey } satisfies ConnectCustomerIoRequest)
+      : undefined,
   }).catch(() => null);
 
   if (response?.ok) {
@@ -303,7 +306,7 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
                 ? "Flows use this workspace when you run them or schedule them. Your saved private key isn't shown. To use another workspace, enter its private key."
                 : "Flows use your workspace when you run them or schedule them. HASH checks that the key can read your segments, and never changes a person while connecting."}
             </Typography>
-            <Stack gap={2.5} mb={2.5} maxWidth={480}>
+            <Box mb={2.5} maxWidth={480}>
               <TextField
                 fullWidth
                 type="password"
@@ -314,7 +317,7 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
                 value={privateKey}
                 onChange={({ target }) => setPrivateKey(target.value)}
               />
-            </Stack>
+            </Box>
             <Stack direction="row" spacing={2}>
               <Button
                 type="submit"

@@ -135,22 +135,22 @@ export const getCustomerIoConnection = async ({
 
   const { privateKey, workspace } = data;
 
+  const region = customerIoRegions.find(
+    (candidate) => candidate === workspace?.region,
+  );
+
   if (
     typeof privateKey !== "string" ||
     !privateKey ||
     typeof workspace?.id !== "number" ||
     typeof workspace.name !== "string" ||
-    !customerIoRegions.some((region) => region === workspace.region)
+    !region
   ) {
     throw new Error("The user's Customer.io secret is incomplete");
   }
 
   return {
     privateKey,
-    workspace: {
-      id: workspace.id,
-      name: workspace.name,
-      region: workspace.region as CustomerIoRegion,
-    },
+    workspace: { id: workspace.id, name: workspace.name, region },
   };
 };

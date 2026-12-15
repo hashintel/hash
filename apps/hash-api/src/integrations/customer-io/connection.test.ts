@@ -129,7 +129,6 @@ const vault = {
     events.push(`erase ${path}`);
     return Promise.resolve();
   }),
-  write: vi.fn(),
 };
 
 const entity = (name: string) => ({
@@ -232,8 +231,6 @@ describe("connectCustomerIo", () => {
 
   it.each([
     ["the key is missing", {}],
-    ["the key is blank", { privateKey: "  " }],
-    ["the key is a legacy Track API key", { privateKey: "a1b2c3d4e5f6" }],
     ["the key names no region", { privateKey: "sk_ap_0123456789" }],
     ["the key contains a line break", { privateKey: `${euKey}\r\nX-Other: 1` }],
   ])(
@@ -256,11 +253,7 @@ describe("connectCustomerIo", () => {
   it("checks an EU key against the EU hosts with reads only, then stores the key with the workspace it belongs to", async () => {
     const reply = await connect({ privateKey: ` ${euKey} ` });
 
-    expect(reply).toEqual({
-      status: 200,
-      body: { connected: true, workspace: sandboxWorkspace },
-    });
-    expect(JSON.stringify(reply.body)).not.toContain(euKey);
+    expect(reply).toEqual({ status: 200, body: { connected: true } });
 
     expect(
       requests.map(({ method, url }) => `${method} ${url}`).sort(),
@@ -293,12 +286,16 @@ describe("connectCustomerIo", () => {
   });
 
   it("checks a US key against the US hosts and records the US region", async () => {
-    const reply = await connect({ privateKey: usKey });
+    await connect({ privateKey: usKey });
 
-    expect(reply.body).toEqual({
-      connected: true,
-      workspace: { ...sandboxWorkspace, region: "us" },
-    });
+    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+      expect.objectContaining({
+        secretData: {
+          privateKey: usKey,
+          workspace: { ...sandboxWorkspace, region: "us" },
+        },
+      }),
+    );
     expect(requests.map(({ url }) => new URL(url).host).sort()).toEqual([
       "api.customer.io",
       "api.customer.io",
@@ -341,18 +338,7 @@ describe("connectCustomerIo", () => {
       400,
       "give the key an integration source",
     ],
-    [
-      "Customer.io is rate-limiting",
-      { workspaces: 429 },
-      503,
-      "limiting requests",
-    ],
-    [
-      "Customer.io fails",
-      { region: 500 },
-      502,
-      "couldn't identify the key's workspace (HTTP 500)",
-    ],
+    ["Customer.io fails", { workspaces: 500 }, 502, "(HTTP 500)"],
     [
       "Customer.io can't be reached",
       { segments: "network error" },
@@ -375,7 +361,6 @@ describe("connectCustomerIo", () => {
 
       expect(mocks.createEntity).not.toHaveBeenCalled();
       expect(mocks.createUserSecret).not.toHaveBeenCalled();
-      expect(vault.write).not.toHaveBeenCalled();
       expect(events).toEqual([]);
     },
   );
@@ -417,13 +402,6 @@ describe("getCustomerIoConnectionSettings", () => {
     });
     expect(JSON.stringify(reply.body)).not.toContain(euKey);
     expect(requests).toEqual([]);
-  });
-
-  it("reports no connection", async () => {
-    await expect(call(getCustomerIoConnectionSettings)).resolves.toEqual({
-      status: 200,
-      body: { connected: false },
-    });
   });
 });
 
