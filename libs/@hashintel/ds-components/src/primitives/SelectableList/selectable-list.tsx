@@ -49,7 +49,6 @@ type RenderCtx = {
   as: SelectableListAs;
   size: FormInputSize;
   selectedSet: Set<string>;
-  contentClassName: string | undefined;
   expansion: CollapsibleExpansion;
   /** Whether this list has collapsible rows, so every row keeps a chevron column */
   hasCollapsibleRows: boolean;
@@ -74,25 +73,35 @@ const NestedMenu = ({
 }) => {
   const portalContainerRef = usePortalContainerRef();
   const parentDepth = use(NestedMenuDepthContext);
-  const contentRef = useAnchorSizeVars();
   const depth = parentDepth + 1;
-  const normalizedSubItems = useItemsWithCustomIds(subItems);
-  // The submenu is its own list, with its own collapsible expansion state.
-  const expansion = useCollapsibleExpansion(
-    normalizedSubItems,
-    ctx.selectedSet,
-  );
-  const handleCustomRowKeyDown = useCustomRowNavigation(normalizedSubItems, {
-    expandedIds: expansion.expandedIds,
-  });
-  const handleCollapsibleKeyDown = useCollapsibleToggleKeyDown(
-    normalizedSubItems,
-    expansion,
-  );
-  const subCtx: RenderCtx = {
-    ...ctx,
-    expansion,
-    hasCollapsibleRows: collectCollapsibleIds(normalizedSubItems).size > 0,
+  const positioner = useRef<HTMLDivElement>(null);
+  const bridge = useRef<HTMLSpanElement>(null);
+
+  // Ark closes 100ms after leaving the trigger, even inside its intent polygon.
+  // Extend the trigger only between the mouse and the submenu's near edge, so
+  // moving vertically to another trigger still goes straight to Ark.
+  const followPointer = (event: React.PointerEvent<HTMLElement>) => {
+    if (
+      !bridge.current ||
+      !positioner.current ||
+      event.pointerType !== "mouse"
+    ) {
+      return;
+    }
+    const trigger = event.currentTarget.getBoundingClientRect();
+    // Keep the last point on the row as the apex while crossing the bridge.
+    if (event.clientY < trigger.top || event.clientY >= trigger.bottom) {
+      return;
+    }
+    const panel = positioner.current.getBoundingClientRect();
+    const { left, top } = bridge.current.getBoundingClientRect();
+    const opensLeft = event.currentTarget.getAttribute("data-side") === "left";
+    const edge = (opensLeft ? panel.right : panel.left) - left;
+    bridge.current.style.clipPath = `polygon(
+      ${event.clientX - left}px ${event.clientY - top}px,
+      ${edge}px ${panel.top - top}px,
+      ${edge}px ${panel.bottom - top}px
+    )`;
   };
 
   return (
@@ -102,6 +111,7 @@ const NestedMenu = ({
       positioning={{
         placement: "right-start",
         offset: { mainAxis: 0 },
+        overlap: true,
         shift: -contentPaddingPx[ctx.size],
         overflowPadding: viewportGapPx,
       }}
@@ -112,30 +122,44 @@ const NestedMenu = ({
             <Menu.TriggerItem
               className={className}
               data-selected={isSelected || undefined}
+              onPointerMove={followPointer}
+              onPointerLeave={() => {
+                if (bridge.current) {
+                  bridge.current.style.clipPath = "inset(100%)";
+                }
+              }}
             >
               {body}
+              {menu.open && (
+                <span
+                  ref={bridge}
+                  aria-hidden
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    zIndex: 1,
+                    clipPath: "inset(100%)",
+                  }}
+                />
+              )}
             </Menu.TriggerItem>
             <Portal container={portalContainerRef}>
               <Menu.Positioner
+                ref={positioner}
                 style={{
                   zIndex: `calc(var(--z-index-popover) + ${depth})`,
                 }}
                 onKeyDownCapture={(event) => loopSelectionKeyDown(event, menu)}
               >
-                <Menu.Content
-                  ref={contentRef}
-                  className={cx(ctx.contentClassName, item.subMenuClassName)}
-                  onKeyDownCapture={(event) => {
-                    handleCollapsibleKeyDown(event, menu);
-                    handleCustomRowKeyDown(event, menu);
-                  }}
-                >
-                  <NestedMenuDepthContext value={depth}>
-                    {normalizedSubItems.map((entry) =>
-                      renderEntry(entry, subCtx),
-                    )}
-                  </NestedMenuDepthContext>
-                </Menu.Content>
+                <NestedMenuDepthContext value={depth}>
+                  <SelectableList
+                    items={subItems}
+                    size={ctx.size}
+                    selected={ctx.selectedSet}
+                    className={item.subMenuClassName}
+                    footer={item.subMenuFooter}
+                  />
+                </NestedMenuDepthContext>
               </Menu.Positioner>
             </Portal>
           </>
@@ -555,7 +579,6 @@ export const SelectableList = ({
     as,
     size,
     selectedSet,
-    contentClassName: classes.content,
     expansion,
     hasCollapsibleRows,
   };

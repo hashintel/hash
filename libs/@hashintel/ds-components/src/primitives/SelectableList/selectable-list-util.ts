@@ -69,6 +69,8 @@ type StandardItem = ItemBase &
          * `--dropdown-max-width` set here size it.
          */
         subMenuClassName?: string;
+        /** Pinned below the submenu's scrollable items. */
+        subMenuFooter?: React.ReactNode;
       }
     | {
         /** Whether the item is an expandable row that reveals `subItems` inline, indented beneath it like a folder tree. Its chevron button (and ArrowRight/ArrowLeft while highlighted) toggles it; activating the row fires `onClick`, or toggles when there is no `onClick`. */
