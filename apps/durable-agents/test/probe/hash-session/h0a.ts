@@ -14,6 +14,10 @@
  * 4. as a newly registered account, before and after verifying its email,
  *    stopping before HASH's account setup: expects 401 both times.
  *
+ * The stub listens on IPv4 loopback only, and Chromium resolves
+ * `localhost:4323` to that address, so the session cookie never goes to
+ * another process on `[::1]:4323` while the page still sends it to `localhost`.
+ *
  * The stub logs cookie names, never values, and asks hash-api's
  * `sessionAccount` itself for each session it sees, so the evidence shows
  * what hash-api answered.
@@ -43,9 +47,10 @@ const frontendOrigin = "http://localhost:3000";
 const apiOrigin = "http://localhost:5001";
 const mailslurperApiOrigin = "http://localhost:4437";
 const stubPort = 4323;
+const stubAddress = "127.0.0.1";
 const stubOrigins = {
   localhost: `http://localhost:${stubPort}`,
-  loopbackAddress: `http://127.0.0.1:${stubPort}`,
+  loopbackAddress: `http://${stubAddress}:${stubPort}`,
 };
 const alice = { email: "alice@example.com", password: "password" };
 
@@ -227,8 +232,15 @@ const statusOf = (observation: Observation) =>
   "status" in observation.browser ? observation.browser.status : undefined;
 
 const main = async () => {
-  const stub = await serveNode(app.fetch, { port: stubPort });
-  const browser = await chromium.launch();
+  const stub = await serveNode(app.fetch, {
+    port: stubPort,
+    hostname: stubAddress,
+  });
+  const browser = await chromium.launch({
+    args: [
+      `--host-resolver-rules=MAP localhost:${stubPort} ${stubAddress}:${stubPort}`,
+    ],
+  });
   const results: Record<string, unknown> = {};
   const verdicts: Record<string, boolean> = {};
   try {
