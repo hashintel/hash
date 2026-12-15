@@ -195,6 +195,39 @@ describe("values the net may not hold", () => {
     ).toEqual([]);
   });
 
+  test("a value of one is still listed when the net's arcs have weight 1", () => {
+    const pass = {
+      ...transition("t1", "Pass"),
+      inputArcs: [{ placeId: "p1", weight: 1, type: "standard" as const }],
+      outputArcs: [{ placeId: "p2", weight: 1 }],
+    };
+    const message = "Each pass takes 1 item, one a minute.";
+    const listed = ["1 item", "one a minute"];
+    expect(
+      quotes(
+        block({
+          state: ledger({}),
+          net: { ...emptyNet, transitions: [pass] },
+          message,
+        }),
+      ),
+    ).toEqual(listed);
+    expect(
+      quotes(
+        block({
+          state: ledger({}),
+          net: {
+            ...emptyNet,
+            components: [
+              { id: "k1", name: "Passing", ...emptyNet, transitions: [pass] },
+            ],
+          },
+          message,
+        }),
+      ),
+    ).toEqual(listed);
+  });
+
   test("a value in a parameter nothing reads is listed, naming the parameter", () => {
     const result = block({
       state: stopsAt,
