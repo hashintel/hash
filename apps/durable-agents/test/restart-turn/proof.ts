@@ -31,6 +31,12 @@
  *
  * then checks the pass criteria and exits non-zero when one fails.
  *
+ * It then kills server 1 after the browser's outcome commits, before the tool
+ * wakes, once with a result and once with a failure. Server 2 runs nothing on
+ * its own: the client's reconnect opens the conversation and resumes it, and
+ * the browser never resends its outcome. Recovery with no request at all is
+ * not exercised here.
+ *
  * Baseline, for the report only (not run): Brunch on Flue loses the call on
  * the same kill; its rendezvous is an in-memory map with a 25 s lease.
  */
@@ -396,7 +402,9 @@ const drive = async (
       await Promise.race([
         recovered.drain(),
         sleep(5_000, undefined, { ref: false }).then(() => {
-          throw new Error("Committed outcome did not wake without a retry.");
+          throw new Error(
+            "Committed outcome did not settle after the client reconnected.",
+          );
         }),
       ]);
       second.server.kill("SIGTERM");
@@ -442,7 +450,7 @@ const drive = async (
         );
       }
       print(
-        `PASS  Committed ${outcome} wakes promptly after restart without another browser request`,
+        `PASS  Committed ${outcome} settles once the client reconnects to server 2, without the browser resending it`,
       );
       return;
     }
