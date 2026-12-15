@@ -64,10 +64,10 @@ export const commitCheckSignal = {
  * Before the turn ends, tells Brunch once when it recorded nothing from the
  * person's message, so it can still commit in the same turn.
  *
- * Flue renders the continuation from the signal as the delivery, so host
- * context sent with the person's message (the interview allowance, the
- * selection) is absent from any request after the first continuation
- * request, and Flue records an instructions-changed signal for the model.
+ * Flue renders the continuation from the signal as the delivery, so the agent
+ * lists this signal's type among those that continue the person's turn, and
+ * every request after it reads the host context sent with the person's
+ * message (the interview allowance, the selection).
  */
 export const useCommitCheck = (readHistory: () => Promise<LedgerHistory>) =>
   useAgentFinish(async ({ append }) => {

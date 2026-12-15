@@ -27,6 +27,7 @@ import {
   brunchSignals,
   brunchTools,
   foldCommits,
+  ledgerCommentsMessage,
   offerIn,
   petrinautContextualUserMessageBody,
   petrinautSubmissionContext,
@@ -72,21 +73,40 @@ type Client = ReturnType<typeof clientFor>;
 
 const personText = "We quarantine Flowbind on arrival.";
 const allowanceInstruction = "Interview length:";
-const message = petrinautContextualUserMessageBody({
-  userText: personText,
-  diagnosticsContext: "",
-  submissionContext: petrinautSubmissionContext({
-    interviewBudget: {
-      level: "standard",
-      questionCap: 6,
-      asked: 2,
-      remaining: 4,
-    },
-  }),
-});
+const messageWith = ({
+  remaining,
+  selected,
+}: {
+  readonly remaining: number;
+  readonly selected?: string;
+}) =>
+  petrinautContextualUserMessageBody({
+    userText: personText,
+    diagnosticsContext: "",
+    submissionContext: petrinautSubmissionContext({
+      interviewBudget: {
+        level: "standard",
+        questionCap: 6,
+        asked: 6 - remaining,
+        remaining,
+      },
+      ...(selected === undefined
+        ? {}
+        : { selection: [{ type: "place", id: selected }] }),
+    }),
+  });
+const message = messageWith({ remaining: 4 });
 
 /** What one model request of the turn was sent. */
-type ModelRequest = { readonly lastText: string; readonly allowance: boolean };
+type ModelRequest = {
+  readonly lastText: string;
+  readonly allowance: boolean;
+  readonly system: string;
+  readonly instructionsChanged: boolean;
+};
+
+/** Flue's marker in the model's context when the system prompt changed. */
+const instructionsChangedText = "System instructions updated.";
 
 const lastUserText = (context: TranscriptContext): string => {
   const last = context.messages.at(-1);
@@ -98,24 +118,34 @@ const lastUserText = (context: TranscriptContext): string => {
         .join("");
 };
 
-/** Sends the person's message and answers the turn's model requests in order. */
-const turn = async (client: Client, responses: AssistantMessage[]) => {
+type Delivered = Parameters<Client["send"]>[0]["message"];
+
+/**
+ * Sends a message, the person's by default, and answers the turn's model
+ * requests in order.
+ */
+const turn = async (
+  client: Client,
+  responses: AssistantMessage[],
+  delivered: Delivered = { kind: "user", body: message },
+) => {
   const requests: ModelRequest[] = [];
   faux.setResponses([
     ...responses.map((response): FauxResponseStep => (context) => {
+      const system = getCurrentSystemPrompt(context.messages);
       requests.push({
         lastText: lastUserText(context),
-        allowance: getCurrentSystemPrompt(context.messages).includes(
-          allowanceInstruction,
+        allowance: system.includes(allowanceInstruction),
+        system,
+        instructionsChanged: JSON.stringify(context.messages).includes(
+          instructionsChangedText,
         ),
       });
       return response;
     }),
     fauxAssistantMessage([fauxText("An unscripted extra step.")]),
   ]);
-  await client.wait(
-    await client.send({ message: { kind: "user", body: message } }),
-  );
+  await client.wait(await client.send({ message: delivered }));
   const history = await client.history();
   return {
     requests,
@@ -241,6 +271,86 @@ try {
       2,
       "The turn ends at the next stop point without another request.",
     );
+
+    // A continuation that takes a tool step before it commits: every request
+    // after the signal is rendered with the opening message's allowance and
+    // selection, so the instructions do not change within the turn.
+    const selected = "place-flowbind";
+    const stepped = clientFor("stepped");
+    const steppedTurn = await turn(
+      stepped,
+      [
+        fauxAssistantMessage([reply]),
+        fauxAssistantMessage(
+          [fauxToolCall(brunchTools.ping, {}, { id: "ping-after-check" })],
+          { stopReason: "toolUse" },
+        ),
+        fauxAssistantMessage([commit("commit-after-step")], {
+          stopReason: "toolUse",
+        }),
+      ],
+      { kind: "user", body: messageWith({ remaining: 4, selected }) },
+    );
+    assert.equal(steppedTurn.signals.length, 1, "One signal in the turn.");
+    assert.equal(steppedTurn.requests.length, 3);
+    const [openingRequest, ...afterSignal] = steppedTurn.requests;
+    assert.ok(openingRequest);
+    assert.ok(
+      openingRequest.system.includes(selected),
+      "The opening has the selection.",
+    );
+    assert.ok(
+      openingRequest.system.includes("remaining: 4"),
+      "The opening has the remaining-question cap.",
+    );
+    afterSignal.forEach((request, index) =>
+      assert.equal(
+        request.system,
+        openingRequest.system,
+        `Request ${index + 1} after the signal keeps the opening's instructions.`,
+      ),
+    );
+    assert.deepEqual(
+      steppedTurn.requests.map((request) => request.instructionsChanged),
+      [false, false, false],
+      "No request of the turn reads an instructions-changed marker.",
+    );
+
+    // The person's next message brings its own context.
+    const next = await turn(
+      stepped,
+      [
+        fauxAssistantMessage([reply, commit("commit-next")], {
+          stopReason: "toolUse",
+        }),
+      ],
+      { kind: "user", body: messageWith({ remaining: 3 }) },
+    );
+    const [nextRequest] = next.requests;
+    assert.ok(nextRequest);
+    assert.ok(nextRequest.system.includes("remaining: 3"));
+    assert.ok(
+      !nextRequest.system.includes(selected),
+      "The next message selects nothing.",
+    );
+
+    // A turn of Ledger comments carries no allowance or selection.
+    const commented = await turn(
+      stepped,
+      [fauxAssistantMessage([fauxText("Noted.")])],
+      ledgerCommentsMessage([
+        {
+          id: "comment-1",
+          records: [],
+          quote: "Flowbind",
+          text: "Check this.",
+        },
+      ]),
+    );
+    const [commentRequest] = commented.requests;
+    assert.ok(commentRequest);
+    assert.ok(!commentRequest.allowance, "No allowance for Ledger comments.");
+    assert.ok(!commentRequest.system.includes(selected));
   } else {
     assert.equal(
       uncommitted.signals.length,
