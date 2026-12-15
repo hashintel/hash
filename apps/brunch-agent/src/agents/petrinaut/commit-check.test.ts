@@ -265,6 +265,14 @@ describe("turnNeedsCommitCheck", () => {
           ),
         ).toBe(false);
       });
+
+      test("does not fire again when another signal follows it outside a turn", () => {
+        expect(
+          turnNeedsCommitCheck(
+            history(opening, respond(), checkSignal, otherSignal, joined),
+          ),
+        ).toBe(false);
+      });
     });
 
     describe("with signals and notices recorded outside a turn", () => {
