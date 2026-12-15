@@ -44,7 +44,7 @@ vi.mock("pele/lazy", async (importOriginal) => {
 // jsdom has no canvas; Pele measures text with its own metrics instead.
 vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;

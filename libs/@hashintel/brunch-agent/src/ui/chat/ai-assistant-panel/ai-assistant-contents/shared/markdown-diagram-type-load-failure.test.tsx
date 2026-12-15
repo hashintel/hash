@@ -2,6 +2,10 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import {
+  createTestEditorApi,
+  TestEditorApi,
+} from "../../../testing/create-test-editor-api";
 import { Markdown, preloadMarkdown } from "./markdown";
 
 import type * as PeleLazy from "pele/lazy";
@@ -21,16 +25,23 @@ vi.mock("pele/lazy", async (importOriginal) => {
 });
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;
 
-test("a diagram type that fails to load turns diagrams off for the page", async () => {
+test("a diagram type that fails to load turns diagrams off for the page, reported once", async () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const capture = vi.fn();
+  const api = createTestEditorApi(undefined, { capture });
 
   const { container, rerender } = render(
     <Markdown>{fence("flowchart TD\n  A --> B")}</Markdown>,
+    {
+      wrapper: ({ children }) => (
+        <TestEditorApi api={api}>{children}</TestEditorApi>
+      ),
+    },
   );
   await waitFor(() =>
     expect(container.querySelector("[data-diagram='off']")).not.toBeNull(),
@@ -46,7 +57,12 @@ test("a diagram type that fails to load turns diagrams off for the page", async 
   expect(container.querySelector("[data-diagram='off']")).not.toBeNull();
 
   expect(drawAttempts.count).toBe(1);
-  expect(consoleError).toHaveBeenCalledTimes(1);
+  expect(capture).toHaveBeenCalledOnce();
+  expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+    source: "ai-assistant.markdown-renderer",
+    tags: { renderer: "diagrams" },
+  });
+  expect(consoleError).not.toHaveBeenCalled();
 
   consoleError.mockRestore();
 });

@@ -2,6 +2,10 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import {
+  createTestEditorApi,
+  TestEditorApi,
+} from "../../../testing/create-test-editor-api";
 import { Markdown, preloadMarkdown } from "./markdown";
 
 const loadAttempts = vi.hoisted(() => ({ count: 0 }));
@@ -12,7 +16,7 @@ vi.mock("pele/lazy", () => {
 });
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;
@@ -22,13 +26,19 @@ const settle = () =>
     setTimeout(resolve, 50);
   });
 
-test("a renderer that fails to load is tried once and leaves diagrams as plain code for the page", async () => {
+test("a renderer that fails to load is tried once, reported once, and leaves diagrams as plain code for the page", async () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const capture = vi.fn();
+  const api = createTestEditorApi(undefined, { capture });
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <TestEditorApi api={api}>{children}</TestEditorApi>
+  );
   const first = "flowchart TD\n  A --> B";
   const second = "sequenceDiagram\n  Alice->>Bob: Hi";
 
   const { container, unmount } = render(
     <Markdown>{`${fence(first)}\n\n${fence(second)}`}</Markdown>,
+    { wrapper },
   );
   await waitFor(() =>
     expect(container.querySelectorAll("[data-diagram='off']")).toHaveLength(2),
@@ -46,6 +56,7 @@ test("a renderer that fails to load is tried once and leaves diagrams as plain c
   // A later reply, streaming a diagram that changes twice, tries no further load.
   const streamed = render(
     <Markdown isStreaming>{fence("flowchart TD")}</Markdown>,
+    { wrapper },
   );
   streamed.rerender(
     <Markdown isStreaming>{fence("flowchart TD\n  A --> B")}</Markdown>,
@@ -58,10 +69,12 @@ test("a renderer that fails to load is tried once and leaves diagrams as plain c
   expect(streamed.container.textContent).not.toMatch(/error|failed/i);
 
   expect(loadAttempts.count).toBe(1);
-  expect(consoleError).toHaveBeenCalledTimes(1);
-  expect(consoleError.mock.calls[0]?.[0]).toBe(
-    "The diagram renderer failed to load",
-  );
+  expect(capture).toHaveBeenCalledOnce();
+  expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+    source: "ai-assistant.markdown-renderer",
+    tags: { renderer: "diagrams" },
+  });
+  expect(consoleError).not.toHaveBeenCalled();
 
   consoleError.mockRestore();
 });

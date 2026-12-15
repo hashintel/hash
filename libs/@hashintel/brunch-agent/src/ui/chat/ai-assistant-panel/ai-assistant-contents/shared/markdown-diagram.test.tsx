@@ -2,6 +2,10 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import {
+  createTestEditorApi,
+  TestEditorApi,
+} from "../../../testing/create-test-editor-api";
 import { Markdown, preloadMarkdown } from "./markdown";
 
 import type * as PeleLazy from "pele/lazy";
@@ -28,7 +32,7 @@ vi.mock("pele/lazy", async (importOriginal) => {
 vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const fence = (source: string) => `\`\`\`mermaid\n${source}\n\`\`\``;
@@ -199,6 +203,25 @@ describe("mermaid diagrams", () => {
     });
     expect(drawCalls.count).toBe(callsBefore + 1);
     expect(diagramState(container)).toBe("failed");
+  });
+
+  test("a bad diagram, streamed then settled, is not reported to the host's error tracker", async () => {
+    const capture = vi.fn();
+    const api = createTestEditorApi(undefined, { capture });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <TestEditorApi api={api}>{children}</TestEditorApi>
+    );
+    const { container, rerender } = render(
+      <Markdown isStreaming>
+        {fence("flowchart TD\n  A[Order placed] --> ((")}
+      </Markdown>,
+      { wrapper },
+    );
+    rerender(<Markdown isStreaming>{fence(malformedSource)}</Markdown>);
+    rerender(<Markdown>{fence(malformedSource)}</Markdown>);
+    await waitFor(() => expect(diagramState(container)).toBe("failed"));
+
+    expect(capture).not.toHaveBeenCalled();
   });
 
   describe("model-written diagram source", () => {

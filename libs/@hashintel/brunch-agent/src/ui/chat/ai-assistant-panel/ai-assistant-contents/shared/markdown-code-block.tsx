@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 
+import { AiAssistantEditorApiContext } from "../../editor-api";
 import { loadOnce } from "./load-once";
 import { MarkdownDiagram } from "./markdown-diagram";
 import { markdownCodeTokenStyle } from "./markdown-style";
@@ -24,6 +25,7 @@ const highlighter = loadOnce({
     import("./code-highlighter").then(({ createCodeHighlighter }) =>
       createCodeHighlighter(),
     ),
+  renderer: "highlighter",
   failureMessage: "Code highlighting failed to load",
 });
 
@@ -34,6 +36,7 @@ const highlighter = loadOnce({
  */
 const useCodeHighlighter = (): HighlightCode | undefined => {
   const highlightingOn = use(MarkdownCodeHighlightingContext);
+  const errors = use(AiAssistantEditorApiContext)?.errors;
   const [loaded, setLoaded] = useState(() =>
     highlightingOn ? (highlighter.current() ?? undefined) : undefined,
   );
@@ -42,7 +45,7 @@ const useCodeHighlighter = (): HighlightCode | undefined => {
       return;
     }
     let mounted = true;
-    void highlighter.load().then((highlightCode) => {
+    void highlighter.load(errors).then((highlightCode) => {
       if (mounted && highlightCode) {
         // A function in state is wrapped, or React would call it.
         setLoaded(() => highlightCode);
@@ -51,7 +54,7 @@ const useCodeHighlighter = (): HighlightCode | undefined => {
     return () => {
       mounted = false;
     };
-  }, [highlightingOn, loaded]);
+  }, [highlightingOn, loaded, errors]);
   return highlightingOn ? loaded : undefined;
 };
 

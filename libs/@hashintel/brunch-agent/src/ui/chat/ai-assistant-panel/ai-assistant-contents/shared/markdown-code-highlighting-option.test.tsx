@@ -15,7 +15,7 @@ vi.mock("./code-highlighter", async (importOriginal) => {
 });
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const markdown = "```ts\nconst a = 1;\n```";

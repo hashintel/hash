@@ -2,6 +2,10 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import {
+  createTestEditorApi,
+  TestEditorApi,
+} from "../../../testing/create-test-editor-api";
 import { Markdown } from "./markdown";
 import { markdownPlainTextStyle } from "./markdown-style";
 
@@ -19,8 +23,10 @@ const settle = () =>
     setTimeout(resolve, 50);
   });
 
-test("a Markdown renderer that fails to load is tried once and leaves every reply plain for the page", async () => {
+test("a Markdown renderer that fails to load is tried once, reported once, and leaves every reply plain for the page", async () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const capture = vi.fn();
+  const api = createTestEditorApi(undefined, { capture });
   const reply = "A **bold** step.\n\n- one\n- two";
   const reasoning = "**Planning**\n\nThinking it through.";
 
@@ -29,8 +35,13 @@ test("a Markdown renderer that fails to load is tried once and leaves every repl
       <Markdown isStreaming>{reply}</Markdown>
       <Markdown isStreaming>{reasoning}</Markdown>
     </>,
+    {
+      wrapper: ({ children }) => (
+        <TestEditorApi api={api}>{children}</TestEditorApi>
+      ),
+    },
   );
-  await waitFor(() => expect(consoleError).toHaveBeenCalled());
+  await waitFor(() => expect(capture).toHaveBeenCalled());
   await settle();
 
   const blocks = [...container.children];
@@ -42,17 +53,25 @@ test("a Markdown renderer that fails to load is tried once and leaves every repl
   expect(container.querySelector("strong, li")).toBeNull();
   unmount();
 
-  // A later reply tries no further load and stays plain.
-  const later = render(<Markdown>{"Another **reply**"}</Markdown>);
+  // A later reply, streaming text that changes, tries no further load.
+  const later = render(<Markdown isStreaming>{"Another"}</Markdown>, {
+    wrapper: ({ children }) => (
+      <TestEditorApi api={api}>{children}</TestEditorApi>
+    ),
+  });
+  later.rerender(<Markdown isStreaming>{"Another **re"}</Markdown>);
+  later.rerender(<Markdown>{"Another **reply**"}</Markdown>);
   await settle();
   expect(later.container.textContent).toBe("Another **reply**");
   expect(later.container.querySelector("strong")).toBeNull();
 
   expect(loadAttempts.count).toBe(1);
-  expect(consoleError).toHaveBeenCalledTimes(1);
-  expect(consoleError.mock.calls[0]?.[0]).toBe(
-    "The Markdown renderer failed to load",
-  );
+  expect(capture).toHaveBeenCalledOnce();
+  expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+    source: "ai-assistant.markdown-renderer",
+    tags: { renderer: "streamdown" },
+  });
+  expect(consoleError).not.toHaveBeenCalled();
 
   consoleError.mockRestore();
 });

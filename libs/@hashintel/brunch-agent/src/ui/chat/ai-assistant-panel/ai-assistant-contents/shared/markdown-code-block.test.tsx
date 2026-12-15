@@ -29,7 +29,7 @@ vi.mock("./code-highlighter", async (importOriginal) => {
 });
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const HighlightingOn = ({ children }: { children: ReactNode }) => (

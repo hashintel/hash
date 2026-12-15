@@ -92,7 +92,7 @@ const initialClipboardDescriptor = Object.getOwnPropertyDescriptor(
 );
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 
 // The voice ribbon asks for a 2D context on mount. jsdom has no canvas, and
 // answering with `null` takes the same branch a browser without one would,

@@ -639,12 +639,13 @@ const ConversationAiAssistantPanel = ({
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
 
   // Replies need Streamdown, which loads on demand: start it when the panel
-  // first opens, not while the editor keeps it closed. It loads once a page.
+  // first opens, not while the editor keeps it closed. It loads once a page;
+  // a failure reaches the host's tracker.
   useEffect(() => {
     if (isAiAssistantOpen) {
-      void preloadMarkdown();
+      void preloadMarkdown(api.errors);
     }
-  }, [isAiAssistantOpen]);
+  }, [isAiAssistantOpen, api.errors]);
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
   // TEMPORARY (FE-2048): the built-in panel's early read-only guard, read

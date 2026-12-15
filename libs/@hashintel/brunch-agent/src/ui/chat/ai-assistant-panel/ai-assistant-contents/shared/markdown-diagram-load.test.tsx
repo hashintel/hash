@@ -19,7 +19,7 @@ vi.mock("pele/lazy", async (importOriginal) => {
 vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const HighlightingOn = ({ children }: { children: ReactNode }) => (

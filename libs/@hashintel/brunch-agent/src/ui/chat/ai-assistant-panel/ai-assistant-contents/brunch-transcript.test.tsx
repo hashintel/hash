@@ -10,7 +10,7 @@ import type { PetrinautAiMessage } from "../types";
 import type { ComponentProps } from "react";
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const transcriptProps = {

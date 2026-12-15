@@ -9,7 +9,7 @@ import { markdownVisuallyHiddenStyle } from "./markdown-style";
 import { markdownUrlTransform } from "./streamdown-markdown";
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 describe("Markdown", () => {

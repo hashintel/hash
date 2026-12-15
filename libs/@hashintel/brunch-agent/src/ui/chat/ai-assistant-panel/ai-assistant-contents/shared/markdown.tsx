@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 
-import { loadOnce } from "./load-once";
+import { AiAssistantEditorApiContext } from "../../editor-api";
+import { loadOnce, type RendererErrorTracker } from "./load-once";
 import { markdownPlainTextStyle } from "./markdown-style";
 
 /**
@@ -11,16 +12,19 @@ import { markdownPlainTextStyle } from "./markdown-style";
  */
 const markdownRenderer = loadOnce({
   load: () => import("./streamdown-markdown"),
+  renderer: "streamdown",
   failureMessage: "The Markdown renderer failed to load",
 });
 
 /**
  * Starts loading the Markdown renderer, so a first reply rarely waits.
  * Settles once it has loaded or turned off; replies drawn after that draw
- * at once.
+ * at once. A failure is reported to `errors`, the host's error tracker.
  */
-export const preloadMarkdown = async (): Promise<void> => {
-  await markdownRenderer.load();
+export const preloadMarkdown = async (
+  errors: RendererErrorTracker,
+): Promise<void> => {
+  await markdownRenderer.load(errors);
 };
 
 /**
@@ -43,6 +47,7 @@ export const Markdown = ({
   children: string;
   isStreaming?: boolean;
 }) => {
+  const errors = use(AiAssistantEditorApiContext)?.errors;
   const [renderer, setRenderer] = useState(() => markdownRenderer.current());
 
   useEffect(() => {
@@ -50,7 +55,7 @@ export const Markdown = ({
       return;
     }
     let mounted = true;
-    void markdownRenderer.load().then((loaded) => {
+    void markdownRenderer.load(errors).then((loaded) => {
       if (mounted) {
         setRenderer(loaded);
       }
@@ -58,7 +63,7 @@ export const Markdown = ({
     return () => {
       mounted = false;
     };
-  }, [renderer]);
+  }, [renderer, errors]);
 
   if (!renderer) {
     return <div className={markdownPlainTextStyle}>{children}</div>;

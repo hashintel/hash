@@ -2,6 +2,10 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import {
+  createTestEditorApi,
+  TestEditorApi,
+} from "../../../testing/create-test-editor-api";
 import { Markdown, preloadMarkdown } from "./markdown";
 import { MarkdownCodeHighlightingContext } from "./markdown-code-block";
 
@@ -13,7 +17,7 @@ vi.mock("./code-highlighter", () => {
 });
 
 // Replies draw at once once the Markdown renderer has loaded.
-beforeAll(preloadMarkdown);
+beforeAll(() => preloadMarkdown(undefined));
 afterEach(cleanup);
 
 const settle = () =>
@@ -21,18 +25,22 @@ const settle = () =>
     setTimeout(resolve, 50);
   });
 
-test("a highlighter that fails to load is tried once and leaves code plain for the page", async () => {
+test("a highlighter that fails to load is tried once, reported once, and leaves code plain for the page", async () => {
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const capture = vi.fn();
+  const api = createTestEditorApi(undefined, { capture });
   const highlighted = (markdown: string, isStreaming = false) => (
-    <MarkdownCodeHighlightingContext value>
-      <Markdown isStreaming={isStreaming}>{markdown}</Markdown>
-    </MarkdownCodeHighlightingContext>
+    <TestEditorApi api={api}>
+      <MarkdownCodeHighlightingContext value>
+        <Markdown isStreaming={isStreaming}>{markdown}</Markdown>
+      </MarkdownCodeHighlightingContext>
+    </TestEditorApi>
   );
 
   const { container, unmount } = render(
     highlighted("```ts\nconst a = 1;\n```\n\n```py\nx = 1\n```"),
   );
-  await waitFor(() => expect(consoleError).toHaveBeenCalled());
+  await waitFor(() => expect(capture).toHaveBeenCalled());
   await settle();
 
   const [ts, py] = container.querySelectorAll("pre > code");
@@ -53,10 +61,12 @@ test("a highlighter that fails to load is tried once and leaves code plain for t
   expect(streamed.container.querySelector("pre > code span")).toBeNull();
 
   expect(loadAttempts.count).toBe(1);
-  expect(consoleError).toHaveBeenCalledTimes(1);
-  expect(consoleError.mock.calls[0]?.[0]).toBe(
-    "Code highlighting failed to load",
-  );
+  expect(capture).toHaveBeenCalledOnce();
+  expect(capture).toHaveBeenCalledWith(expect.any(Error), {
+    source: "ai-assistant.markdown-renderer",
+    tags: { renderer: "highlighter" },
+  });
+  expect(consoleError).not.toHaveBeenCalled();
 
   consoleError.mockRestore();
 });

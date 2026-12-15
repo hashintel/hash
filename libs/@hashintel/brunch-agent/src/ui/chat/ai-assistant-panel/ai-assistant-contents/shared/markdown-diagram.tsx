@@ -1,6 +1,8 @@
 import { createContext, use, useEffect, useRef, useState } from "react";
 
-import { loadOnce } from "./load-once";
+import { AiAssistantEditorApiContext } from "../../editor-api";
+import { useLatest } from "../../use-latest";
+import { loadOnce, type RendererErrorTracker } from "./load-once";
 import {
   markdownDiagramErrorStyle,
   markdownDiagramPlaceholderStyle,
@@ -21,6 +23,7 @@ type Pele = typeof import("pele/lazy");
 /** Pele loads with the first diagram; each diagram type loads on first use. */
 const pele = loadOnce<Pele>({
   load: () => import("pele/lazy"),
+  renderer: "diagrams",
   failureMessage: "The diagram renderer failed to load",
 });
 
@@ -99,13 +102,14 @@ const drawLoaded = (code: string): DiagramOutcome | undefined => {
  * was `superseded` while either loaded: a streamed diagram changes faster
  * than they load, and only its latest source is worth drawing. A
  * `PeleError` is the diagram's own fault; any other failure is Pele's, and
- * turns it off.
+ * turns it off, reported to `errors`.
  */
 const drawDiagram = async (
   code: string,
   superseded: () => boolean,
+  errors: RendererErrorTracker,
 ): Promise<DiagramOutcome | undefined> => {
-  const loaded = await pele.load();
+  const loaded = await pele.load(errors);
   if (loaded === null) {
     return { code, off: true };
   }
@@ -115,7 +119,7 @@ const drawDiagram = async (
   try {
     await loaded.load(diagramTypeOf(loaded, code));
   } catch (error) {
-    pele.turnOff(error);
+    pele.turnOff(error, errors);
     return { code, off: true };
   }
   if (superseded()) {
@@ -127,7 +131,7 @@ const drawDiagram = async (
     if (error instanceof loaded.PeleError) {
       return { code, error: error.message };
     }
-    pele.turnOff(error);
+    pele.turnOff(error, errors);
     return { code, off: true };
   }
 };
@@ -155,6 +159,8 @@ const withOutcome = (
  */
 export const MarkdownDiagram = ({ code }: { code: string }) => {
   const isStreaming = use(MarkdownStreamingContext);
+  // Read when a draw fails, so a new tracker doesn't draw the diagram again.
+  const errorsRef = useLatest(use(AiAssistantEditorApiContext)?.errors);
   const [{ outcome, lastSvg }, setDrawing] = useState(() =>
     withOutcome({}, drawLoaded(code)),
   );
@@ -167,7 +173,7 @@ export const MarkdownDiagram = ({ code }: { code: string }) => {
     }
     let current = true;
     const draw = async () => {
-      const next = await drawDiagram(code, () => !current);
+      const next = await drawDiagram(code, () => !current, errorsRef.current);
       if (next && current) {
         setDrawing((previous) => withOutcome(previous, next));
       }
@@ -176,7 +182,7 @@ export const MarkdownDiagram = ({ code }: { code: string }) => {
     return () => {
       current = false;
     };
-  }, [code]);
+  }, [code, errorsRef]);
 
   const drawn = outcome?.code === code ? outcome : undefined;
 
