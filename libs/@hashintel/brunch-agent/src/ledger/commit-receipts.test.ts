@@ -2,7 +2,7 @@ import * as v from "valibot";
 import { expect, test } from "vitest";
 
 import { ledgerAppendSchema } from "./append";
-import { foldCommits, prepareAppend } from "./commits";
+import { foldCommits, prepareAppend, uncheckedChangesNote } from "./commits";
 
 const netWith = (
   places: string[],
@@ -345,4 +345,109 @@ test("a receipt lists an edit that moved no revision, such as to a description, 
     ],
   ];
   expect(receipt(named)).not.toHaveProperty("unexplainedChanges");
+});
+
+/**
+ * A turn that read a net with no definition and then changed it: deriving the
+ * turn's net changes from this history throws.
+ */
+const underivableHistory = {
+  messages: [
+    userTurn("user-1", "Customers queue."),
+    assistantTurn("assistant-1", [
+      netRead("read", "r1", {}),
+      netChange("queue", "addPlace", "r1", "r2", netWith(["queue"])),
+      pendingCommit("ledger-1", [queueEntity]),
+    ]),
+  ],
+};
+
+test("a commit is recorded with a note, and the failure reported, when its turn's net changes cannot be derived", () => {
+  const failures: unknown[] = [];
+  const output = prepareAppend({
+    history: underivableHistory,
+    toolCallId: "ledger-1",
+    entries: entriesOf([queueEntity]),
+    reportUnexplainedChangesFailure: (error) => {
+      failures.push(error);
+    },
+  });
+  expect(output).toMatchObject({
+    status: "recorded",
+    ids: ["e1"],
+    notes: [uncheckedChangesNote],
+  });
+  expect(output).not.toHaveProperty("unexplainedChanges");
+  expect(failures).toEqual([expect.any(TypeError)]);
+});
+
+test("a commit is recorded with the same receipt when nothing is given to report the failure to", () => {
+  const output = prepareAppend({
+    history: underivableHistory,
+    toolCallId: "ledger-1",
+    entries: entriesOf([queueEntity]),
+  });
+  expect(output).toMatchObject({
+    status: "recorded",
+    ids: ["e1"],
+    notes: [uncheckedChangesNote],
+  });
+  expect(output).not.toHaveProperty("unexplainedChanges");
+});
+
+test("a commit whose turn's net changes can be derived carries no such note and reports nothing", () => {
+  const failures: unknown[] = [];
+  const output = prepareAppend({
+    history: {
+      messages: [
+        userTurn("user-1", "Customers queue."),
+        assistantTurn("assistant-1", [
+          netRead("read", "r1", netWith([])),
+          netChange("queue", "addPlace", "r1", "r2", netWith(["queue"])),
+          pendingCommit("ledger-1", [queueEntity]),
+        ]),
+      ],
+    },
+    toolCallId: "ledger-1",
+    entries: entriesOf([queueEntity]),
+    reportUnexplainedChangesFailure: (error) => {
+      failures.push(error);
+    },
+  });
+  expect(output.status).toBe("recorded");
+  expect(output).not.toHaveProperty("notes");
+  expect(failures).toEqual([]);
+});
+
+test("the fold holds the records of a commit recorded when its turn's net changes could not be derived", () => {
+  const output = prepareAppend({
+    history: underivableHistory,
+    toolCallId: "ledger-1",
+    entries: entriesOf([queueEntity]),
+  });
+  const [userMessage, assistantMessage] = underivableHistory.messages;
+  const { state, commits, rejected } = foldCommits({
+    messages: [
+      userMessage!,
+      {
+        ...assistantMessage!,
+        parts: [
+          ...assistantMessage!.parts.slice(0, -1),
+          {
+            type: "dynamic-tool",
+            toolName: "ledger_commit",
+            toolCallId: "ledger-1",
+            state: "output-available",
+            input: { entries: [queueEntity] },
+            output,
+          },
+        ],
+      },
+    ],
+  });
+  expect(rejected).toEqual([]);
+  expect(commits.map(({ commitId }) => commitId)).toEqual(["ledger-1"]);
+  expect(
+    state.entities.map(({ address, name }) => ({ address, name })),
+  ).toEqual([{ address: "e1", name: "Queue" }]);
 });

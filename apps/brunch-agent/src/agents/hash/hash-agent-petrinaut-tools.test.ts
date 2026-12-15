@@ -415,3 +415,106 @@ test("a turn-end check that throws is logged with its stage and instance, append
     },
   ]);
 });
+
+test("a commit whose turn's net changes cannot be derived is recorded, and the failure is logged with its stage and call", async () => {
+  reported.length = 0;
+  const instanceId = crypto.randomUUID();
+  const binding = { conversationId: instanceId, documentId: "web~net" };
+  const issuedBinding = canonicalContent(binding);
+  const router = createAgentRouter(hashAgent);
+  const client = createFlueClient({
+    url: `http://flue.test/${instanceId}`,
+    fetch: async (input, init) =>
+      router.fetch(input instanceof Request ? input : new Request(input, init)),
+  });
+  let commitResult: string | undefined;
+  steps.push(
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "petrinaut_get_net",
+            { editor_id: hashProcessEditorId, detail: "structure" },
+            { id: "n1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            toolName,
+            { editor_id: hashProcessEditorId, ...place },
+            { id: "p1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "ledger_commit",
+            {
+              entries: [
+                [
+                  "entity/create",
+                  {
+                    name: "Queue",
+                    kind: "location",
+                    origin: "stated",
+                    status: "confirmed",
+                  },
+                ],
+              ],
+            },
+            { id: "c1" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    (context) => {
+      commitResult = JSON.stringify(toolResult(context, "c1")?.content);
+      return fauxAssistantMessage([fauxText("Done.")]);
+    },
+  );
+  const receipt = await client.send({
+    initialData: { binding },
+    message: { kind: "user", body: "Add a queue." },
+  });
+  // A read whose definition is no net makes the derivation throw when the
+  // change after it is compared with it.
+  const read = await claimed(instanceId, "n1", issuedBinding);
+  settleBrowserCall({
+    agentName: hashAgent.agentName,
+    instanceId,
+    toolCallId: "n1",
+    capability: read.capability,
+    binding: read.binding,
+    toolName: "petrinaut_get_net",
+    canonicalInput: read.input,
+    output: { title: "Replenishment", definition: {}, extensions: {} },
+    metadata: { documentRevision: { before: "r1" } },
+  });
+  const issued = await claimed(instanceId, "p1", issuedBinding);
+  settleBrowserCall({
+    agentName: hashAgent.agentName,
+    instanceId,
+    toolCallId: "p1",
+    capability: issued.capability,
+    binding: issued.binding,
+    toolName,
+    canonicalInput: issued.input,
+    output: { applied: true, title: "Added place Queue" },
+    metadata: { documentRevision: { before: "r1", after: "r2" }, readBack },
+  });
+  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
+  expect(steps).toEqual([]);
+  expect(commitResult).toContain('\\"status\\":\\"recorded\\"');
+  expect(reported).toContainEqual({
+    stage: "ledger.commit-receipt",
+    error: expect.any(TypeError) as unknown,
+    fields: { toolCallId: "c1" },
+  });
+});

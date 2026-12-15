@@ -571,11 +571,17 @@ export const foldCommits = (
   return { state, commits, revision, rejected };
 };
 
+/** The receipt's note when its list of unexplained changes could not be derived. */
+export const uncheckedChangesNote =
+  "This turn's net changes could not be checked for ones no reflection names.";
+
 /** Record one batch, or refuse it; deterministic over the same history. */
 export const prepareAppend = (call: {
   readonly history: LedgerHistory;
   readonly toolCallId: string;
   readonly entries: LedgerAppend["entries"];
+  /** Told why a recorded commit's list of unexplained changes is missing. */
+  readonly reportUnexplainedChangesFailure?: (error: unknown) => void;
 }): LedgerAppendOutput => {
   const own = ledgerCalls(call.history).find(
     (candidate) => candidate.part.toolCallId === call.toolCallId,
@@ -634,17 +640,26 @@ export const prepareAppend = (call: {
     id: address,
     text,
   }));
-  const unexplainedChanges = receiptUnexplainedChanges({
-    history: call.history,
-    toolCallId: call.toolCallId,
-    reflections: derived.state.reflections,
-    turnId: own.turn?.id,
-  });
+  const notes = accountDisplacements(derived.state, derived.ids);
+  let unexplainedChanges: ReturnType<typeof receiptUnexplainedChanges> = [];
+  try {
+    unexplainedChanges = receiptUnexplainedChanges({
+      history: call.history,
+      toolCallId: call.toolCallId,
+      reflections: derived.state.reflections,
+      turnId: own.turn?.id,
+    });
+  } catch (error) {
+    // The list is a report that requires nothing: a history it cannot be
+    // derived from never changes, so failing the commit would fail every
+    // later one and leave the Ledger unwritable.
+    call.reportUnexplainedChangesFailure?.(error);
+    notes.push(uncheckedChangesNote);
+  }
   const stillOpen = openComments(derived.state).map(({ id, text }) => ({
     id,
     text,
   }));
-  const notes = accountDisplacements(derived.state, derived.ids);
   return {
     status: "recorded",
     commitId: call.toolCallId,
