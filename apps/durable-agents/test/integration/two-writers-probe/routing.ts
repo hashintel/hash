@@ -285,7 +285,7 @@ export type ScenarioReport = Awaited<ReturnType<typeof runScenario>>;
 
 export const runScenario = async (
   scenario: Scenario,
-  { openStorage = openPostgresStorage } = {},
+  { openStorage = openPostgresStorage, drop = dropSchema } = {},
 ) => {
   const schema = `pi_durable_probe_${randomUUID().replaceAll("-", "")}`;
   const admin = new Pool({ ...poolConfig, max: 1 });
@@ -296,8 +296,11 @@ export const runScenario = async (
     B: createInstance("B", schema, opens),
   };
   const dropAll = async () => {
-    await dropSchema(admin, schema);
-    await admin.end();
+    try {
+      await drop(admin, schema);
+    } finally {
+      await admin.end();
+    }
   };
   const openObserver = async () => {
     try {
@@ -317,7 +320,12 @@ export const runScenario = async (
         readOnly: true,
       });
     } catch (error) {
-      await dropAll();
+      // The setup's failure is the one to report; a failed drop is only shown.
+      await dropAll().catch((dropError: unknown) => {
+        print(
+          `Dropping the probe's schema ${schema} failed: ${String(dropError)}`,
+        );
+      });
       throw error;
     }
   };
