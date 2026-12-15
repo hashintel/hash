@@ -33,15 +33,15 @@ const waitMs = 200;
 const freshSchema = () => `pi_durable_test_${randomUUID().replaceAll("-", "")}`;
 
 /**
- * A one-connection pool that records the statements its clients run. Each
- * `afterStatement` runs once the statement succeeded, so throwing from it
- * fails a statement the database did run. The pool waits `poolWaitMs` for a
- * connection, `waitMs` when absent.
+ * A one-connection pool that records the statements its clients run, and the
+ * backend PID of each client it hands out. Each `afterStatement` runs once the
+ * statement succeeded, so throwing from it fails a statement the database did
+ * run. The pool waits `poolWaitMs` for a connection, `waitMs` when absent.
  */
 const observedPool = (
   afterStatement: (text: string) => void = () => {},
   { poolWaitMs = waitMs }: { poolWaitMs?: number } = {},
-): { pool: Pool; statements: string[] } => {
+): { pool: Pool; statements: string[]; backendPids: Set<number> } => {
   const pool = new Pool({
     ...poolConfig,
     max: 1,
@@ -50,6 +50,7 @@ const observedPool = (
   // A terminated idle client's error removes it from the pool.
   pool.on("error", () => {});
   const statements: string[] = [];
+  const backendPids = new Set<number>();
   const patched = new WeakSet<PoolClient>();
   const connect = pool.connect.bind(pool);
   pool.connect = (async (...args: unknown[]) => {
@@ -61,6 +62,10 @@ const observedPool = (
       const query = client.query.bind(client) as (
         ...a: unknown[]
       ) => Promise<unknown>;
+      const { rows } = await client.query<{ pid: number }>(
+        "SELECT pg_backend_pid() AS pid",
+      );
+      if (rows[0]) backendPids.add(rows[0].pid);
       client.query = (async (...queryArgs: unknown[]) => {
         const [first] = queryArgs;
         const text =
@@ -73,7 +78,7 @@ const observedPool = (
     }
     return client;
   }) as Pool["connect"];
-  return { pool, statements };
+  return { pool, statements, backendPids };
 };
 
 const commitConversation = async (storage: PostgresStorage) => {
@@ -171,7 +176,7 @@ test("a commit whose first pool wait outlasts the retry window is still retried 
 });
 
 test("a commit whose connection is lost before COMMIT is retried and stored once", async () => {
-  const { pool, statements } = observedPool();
+  const { pool, statements, backendPids } = observedPool();
   await withStorage(pool, async (storage, schema) => {
     // Hold the metadata row lock, so the commit waits inside its transaction.
     const locker = new Client(poolConfig);
@@ -187,8 +192,8 @@ test("a commit whose connection is lost before COMMIT is retried and stored once
         // eslint-disable-next-line no-await-in-loop -- Polls until the commit waits on the lock.
         const { rows } = await admin.query<{ terminated: boolean }>(
           `SELECT pg_terminate_backend(pid) AS terminated FROM pg_stat_activity
-            WHERE wait_event_type = 'Lock' AND query LIKE $1 AND pid <> pg_backend_pid()`,
-          [`%"${schema}".durable_metadata%FOR UPDATE%`],
+            WHERE wait_event_type = 'Lock' AND pid = ANY($1::int[])`,
+          [[...backendPids]],
         );
         terminated = rows[0]?.terminated === true;
         // eslint-disable-next-line no-await-in-loop
