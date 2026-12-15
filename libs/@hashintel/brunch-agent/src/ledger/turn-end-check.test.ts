@@ -5,6 +5,7 @@ import { brunchSignals } from "../constants";
 import { generatedArcId } from "../petrinaut/net-element-ids";
 import { ledgerAppendSchema } from "./append";
 import { prepareAppend, type LedgerHistoryMessage } from "./commits";
+import { receiptUnexplainedChanges } from "./net-change-coverage";
 import {
   turnEndUnexplainedChanges,
   unexplainedChangesMessage,
@@ -312,7 +313,13 @@ test("a type element a receipt counted under its type is not given again; one ad
   const commit = recordedCommit(before, "ledger-1");
   expect(commit.output).toMatchObject({
     unexplainedChanges: [
-      { kind: "type", id: "order", change: "added", typeElements: 1 },
+      {
+        kind: "type",
+        id: "order",
+        change: "added",
+        typeElements: 1,
+        typeElementIds: ["size"],
+      },
     ],
   });
   const committed = [...opening, assistant("assistant-1", [...typed, commit])];
@@ -557,7 +564,14 @@ test("an arc a receipt saw and counted is not reported again; one added after th
     "ledger-1",
   );
   expect(commit.output).toMatchObject({
-    unexplainedChanges: [{ kind: "transition", id: "serve", arcs: 1 }],
+    unexplainedChanges: [
+      {
+        kind: "transition",
+        id: "serve",
+        arcs: 1,
+        arcIds: [arcIdFrom("queue")],
+      },
+    ],
   });
   expect(
     turnEndUnexplainedChanges({
@@ -752,4 +766,204 @@ test("a turn that changed two elements, one named by a reflection, gives only th
       messages: [...opening, assistant("assistant-1", [commit, ...changes])],
     }),
   ).toEqual([{ kind: "place", id: "desk", name: "desk", change: "added" }]);
+});
+
+/** A call of the same step as the commit, still running when the commit ran. */
+const pending = (part: ReturnType<typeof netChange>) => ({
+  type: part.type,
+  toolName: part.toolName,
+  toolCallId: part.toolCallId,
+  state: "input-available",
+  input: part.input,
+});
+
+/**
+ * A commit run beside a change still pending, as history records it once that
+ * change has settled into the part before it, with the list its receipt held.
+ */
+const commitBesidePending = (
+  before: readonly unknown[],
+  running: ReturnType<typeof netChange>,
+  unexplainedChanges: readonly object[],
+) => {
+  const commit = recordedCommit(
+    [...opening, assistant("assistant-1", before)],
+    "ledger-1",
+  );
+  return [
+    ...before,
+    running,
+    { ...commit, output: { ...commit.output, unexplainedChanges } },
+  ];
+};
+
+test("a commit's receipt lists the arcs settled before it by ID, and none still pending beside it", () => {
+  expect(
+    receiptUnexplainedChanges({
+      history: {
+        messages: [
+          ...opening,
+          assistant("assistant-1", [
+            ...arcFromQueue,
+            pending(arcFromDesk),
+            {
+              type: "dynamic-tool",
+              toolName: "ledger_commit",
+              toolCallId: "ledger-1",
+              state: "input-available",
+              input: { entries: [entity] },
+            },
+          ]),
+        ],
+      },
+      toolCallId: "ledger-1",
+      reflections: [],
+      turnId: "user-1",
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("queue")],
+    },
+  ]);
+});
+
+test("an arc added by a call that ran beside a commit is reported, though the receipt counted another arc under its transition", () => {
+  const parts = commitBesidePending(arcFromQueue, arcFromDesk, [
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("queue")],
+    },
+  ]);
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", parts)],
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("desk")],
+    },
+  ]);
+});
+
+test("an element a receipt holds, changed again by a call that ran beside the commit, is not reported again", () => {
+  const renamed = netChange(
+    "rename",
+    "updatePlace",
+    "r3",
+    "r4",
+    netWith([{ id: "queue", name: "Waiting" }, { id: "desk" }]),
+  );
+  const placeParts = commitBesidePending(changes, renamed, [
+    { kind: "place", id: "queue", name: "queue", change: "added" },
+    { kind: "place", id: "desk", name: "desk", change: "added" },
+  ]);
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", placeParts)],
+    }),
+  ).toBeUndefined();
+  const arcParts = commitBesidePending(
+    arcFromQueue,
+    netChange("arc-queue-removed", "removeArc", "r2", "r3", withServeArcs([])),
+    [
+      {
+        kind: "transition",
+        id: "serve",
+        name: "Serve",
+        arcs: 1,
+        arcIds: [arcIdFrom("queue")],
+      },
+    ],
+  );
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", arcParts)],
+    }),
+  ).toBeUndefined();
+});
+
+test("a receipt that counts an arc under a transition without its ID covers no arc", () => {
+  const commit = recordedCommit(
+    [...opening, assistant("assistant-1", arcFromQueue)],
+    "ledger-1",
+  );
+  const counted = {
+    ...commit,
+    output: {
+      ...commit.output,
+      unexplainedChanges: [{ kind: "transition", id: "serve", arcs: 1 }],
+    },
+  };
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [...arcFromQueue, counted]),
+      ],
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("queue")],
+    },
+  ]);
+});
+
+test("a type element added by a call that ran beside a commit is reported, though the receipt counted another element under its type", () => {
+  const sized = [
+    netRead("r1", withOrderElements([])),
+    netChange(
+      "add-size",
+      "addTypeElement",
+      "r1",
+      "r2",
+      withOrderElements(["size"]),
+    ),
+  ];
+  const parts = commitBesidePending(
+    sized,
+    netChange(
+      "add-weight",
+      "addTypeElement",
+      "r2",
+      "r3",
+      withOrderElements(["size", "weight"]),
+    ),
+    [
+      {
+        kind: "type",
+        id: "order",
+        name: "Order",
+        typeElements: 1,
+        typeElementIds: ["size"],
+      },
+    ],
+  );
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", parts)],
+    }),
+  ).toEqual([
+    {
+      kind: "type",
+      id: "order",
+      name: "Order",
+      typeElements: 1,
+      typeElementIds: ["weight"],
+    },
+  ]);
 });

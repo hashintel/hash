@@ -9,6 +9,7 @@ import {
   turnUnexplainedChanges,
   unexplainedChangesOf,
   unexplainedChangesTo,
+  type UnexplainedChanges,
 } from "./net-change-coverage";
 
 import type {
@@ -112,7 +113,7 @@ test("a reflection naming a component names a place inside it, which the list gi
   });
   expect(namedIds([tray], [reflection("user-1", [desk])])).toEqual(["tray"]);
   expect(namedIds([tray], [reflection("user-1", [queue])])).toEqual([]);
-  expect(unexplainedChangesOf([tray], { form: "receipt" })).toEqual([
+  expect(unexplainedChangesOf([tray])).toEqual([
     { kind: "place", id: "tray", name: "Tray", change: "added" },
   ]);
 });
@@ -137,8 +138,14 @@ test("an arc inside a component is named through its transition or the component
       namedIds([arc], [reflection("user-1", [named as NetElementAddress])]),
     ).toEqual([arc.element?.id]);
   expect(namedIds([arc], [reflection("user-1", [queue])])).toEqual([]);
-  expect(unexplainedChangesOf([arc], { form: "receipt" })).toEqual([
-    { kind: "transition", id: "file", name: "File", arcs: 1 },
+  expect(unexplainedChangesOf([arc])).toEqual([
+    {
+      kind: "transition",
+      id: "file",
+      name: "File",
+      arcs: 1,
+      arcIds: [arc.element?.id],
+    },
   ]);
 });
 
@@ -172,20 +179,25 @@ test("the list counts type elements under their type, which carries no change wh
   const element = (id: string, change: "added" | "removed") =>
     changed({ kind: "typeElement", id }, "user-1", { parent: order, change });
   expect(
-    unexplainedChangesOf(
-      [
-        element("size", "added"),
-        element("weight", "added"),
-        element("size", "removed"),
-      ],
-      { form: "receipt" },
-    ),
-  ).toEqual([{ kind: "type", id: "order", name: "Order", typeElements: 2 }]);
+    unexplainedChangesOf([
+      element("size", "added"),
+      element("weight", "added"),
+      element("size", "removed"),
+    ]),
+  ).toEqual([
+    {
+      kind: "type",
+      id: "order",
+      name: "Order",
+      typeElements: 2,
+      typeElementIds: ["size", "weight"],
+    },
+  ]);
   expect(
-    unexplainedChangesOf(
-      [changed(order, "user-1", { name: "Order" }), element("size", "added")],
-      { form: "receipt" },
-    ),
+    unexplainedChangesOf([
+      changed(order, "user-1", { name: "Order" }),
+      element("size", "added"),
+    ]),
   ).toEqual([
     {
       kind: "type",
@@ -193,6 +205,7 @@ test("the list counts type elements under their type, which carries no change wh
       name: "Order",
       change: "added",
       typeElements: 1,
+      typeElementIds: ["size"],
     },
   ]);
 });
@@ -209,29 +222,32 @@ test("the list counts arcs under their transition and gives a call with no eleme
       }),
     }) as const;
   expect(
-    unexplainedChangesOf(
-      [
-        changed(queue, "user-1", { name: "Queue" }),
-        changed(queue, "user-1", { name: "Queue", change: "updated" }),
-        changed(arc("queue"), "user-1", { parent: serve, change: "removed" }),
-        changed(arc("desk"), "user-1", { parent: serve, change: "removed" }),
-        {
-          toolCallId: "unknown",
-          operation: "addPlace",
-          revision: "r3",
-          turn: turn("user-1"),
-        },
-      ],
-      { form: "receipt" },
-    ),
+    unexplainedChangesOf([
+      changed(queue, "user-1", { name: "Queue" }),
+      changed(queue, "user-1", { name: "Queue", change: "updated" }),
+      changed(arc("queue"), "user-1", { parent: serve, change: "removed" }),
+      changed(arc("desk"), "user-1", { parent: serve, change: "removed" }),
+      {
+        toolCallId: "unknown",
+        operation: "addPlace",
+        revision: "r3",
+        turn: turn("user-1"),
+      },
+    ]),
   ).toEqual([
     { kind: "place", id: "queue", name: "Queue", change: "added" },
-    { kind: "transition", id: "serve", name: "Serve", arcs: 2 },
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 2,
+      arcIds: [arc("queue").id, arc("desk").id],
+    },
     { operation: "addPlace", toolCallId: "unknown" },
   ]);
 });
 
-test("the end-of-turn list gives the IDs of the arcs and type elements it counts; a receipt's gives the counts alone", () => {
+test("the list gives the IDs of the arcs and type elements it counts, one for each counted", () => {
   const serve = { kind: "transition", id: "serve", name: "Serve" } as const;
   const order = { kind: "type", id: "order", name: "Order" } as const;
   const arcIds = ["queue", "desk"].map((placeId) =>
@@ -247,8 +263,8 @@ test("the end-of-turn list gives the IDs of the arcs and type elements it counts
       change: "updated",
     }),
   ];
-  const signalList = unexplainedChangesOf(changes, { form: "signal" });
-  expect(signalList).toEqual([
+  const list = unexplainedChangesOf(changes);
+  expect(list).toEqual([
     { kind: "transition", id: "serve", name: "Serve", arcs: 2, arcIds },
     {
       kind: "type",
@@ -259,7 +275,7 @@ test("the end-of-turn list gives the IDs of the arcs and type elements it counts
     },
   ]);
   expect(
-    signalList.map((entry) =>
+    list.map((entry) =>
       "kind" in entry
         ? [
             entry.arcs,
@@ -272,10 +288,6 @@ test("the end-of-turn list gives the IDs of the arcs and type elements it counts
   ).toEqual([
     [2, 2, undefined, undefined],
     [undefined, undefined, 1, 1],
-  ]);
-  expect(unexplainedChangesOf(changes, { form: "receipt" })).toEqual([
-    { kind: "transition", id: "serve", name: "Serve", arcs: 2 },
-    { kind: "type", id: "order", name: "Order", typeElements: 1 },
   ]);
 });
 
@@ -349,7 +361,6 @@ test("a change the comparison can't show is listed by the element its call names
   expect(
     unexplainedChangesOf(
       turnUnexplainedChanges({ history, reflections: [], turnId: "user-1" }),
-      { form: "receipt" },
     ),
   ).toEqual([
     { kind: "transition", id: "serve", name: "Serve", change: "updated" },
@@ -367,7 +378,6 @@ test("an element changed several times in a turn is listed by where it ended", (
   const listedAs = (...kinds: ("added" | "updated" | "removed")[]) =>
     unexplainedChangesOf(
       kinds.map((change) => changed(queue, "user-1", { change })),
-      { form: "receipt" },
     ).map((entry) => ("change" in entry ? entry.change : undefined));
   // Removed, then added again under the same ID: in the net before and after.
   expect(listedAs("removed", "added")).toEqual(["updated"]);
@@ -439,20 +449,45 @@ test("a list that gives a parent only for the elements it counts covers those el
   const size = changed({ kind: "typeElement", id: "size" }, "user-1", {
     parent: order,
   });
-  for (const form of ["receipt", "signal"] as const) {
-    const list = unexplainedChangesOf([arc, size], { form });
-    expect(list.every((entry) => !("change" in entry))).toBe(true);
-    expect(listsChange(list, arc, { form })).toBe(true);
-    expect(listsChange(list, size, { form })).toBe(true);
-    expect(
-      listsChange(list, changed(serve, "user-1", { change: "updated" }), {
-        form,
-      }),
-    ).toBe(false);
-    expect(
-      listsChange(list, changed(order, "user-1", { change: "updated" }), {
-        form,
-      }),
-    ).toBe(false);
-  }
+  const list = unexplainedChangesOf([arc, size]);
+  expect(list.every((entry) => !("change" in entry))).toBe(true);
+  expect(listsChange(list, arc)).toBe(true);
+  expect(listsChange(list, size)).toBe(true);
+  expect(
+    listsChange(list, changed(serve, "user-1", { change: "updated" })),
+  ).toBe(false);
+  expect(
+    listsChange(list, changed(order, "user-1", { change: "updated" })),
+  ).toBe(false);
+});
+
+test("a list covers an arc or type element only by its ID in its parent's entry", () => {
+  const serve = { kind: "transition", id: "serve", name: "Serve" } as const;
+  const order = { kind: "type", id: "order", name: "Order" } as const;
+  const arc = (placeId: string) =>
+    changed(
+      {
+        kind: "arc",
+        id: generatedArcId({
+          transitionId: "serve",
+          arcDirection: "input",
+          placeId,
+        }),
+      },
+      "user-1",
+      { parent: serve },
+    );
+  const element = (id: string) =>
+    changed({ kind: "typeElement", id }, "user-1", { parent: order });
+  const list = unexplainedChangesOf([arc("queue"), element("size")]);
+  expect(listsChange(list, arc("queue"))).toBe(true);
+  expect(listsChange(list, arc("desk"))).toBe(false);
+  expect(listsChange(list, element("size"))).toBe(true);
+  expect(listsChange(list, element("weight"))).toBe(false);
+  const countsAlone: UnexplainedChanges = [
+    { kind: "transition", id: "serve", arcs: 1 },
+    { kind: "type", id: "order", typeElements: 1 },
+  ];
+  expect(listsChange(countsAlone, arc("queue"))).toBe(false);
+  expect(listsChange(countsAlone, element("size"))).toBe(false);
 });

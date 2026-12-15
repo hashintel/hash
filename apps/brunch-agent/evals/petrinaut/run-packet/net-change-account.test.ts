@@ -424,6 +424,48 @@ test("a transition changed itself after a signal listed it only for its arcs cou
   });
 });
 
+test("an arc added by a call that ran beside a commit counts as neither, though the receipt counted another arc under its transition", () => {
+  const commit = committed(
+    [opened, assistant("assistant-1", "sub-1", firstArc)],
+    "commit-1",
+    [entityEntry],
+  );
+  // The receipt as the commit computed it with the second arc still pending.
+  const receipt = {
+    ...commit,
+    output: {
+      ...commit.output,
+      unexplainedChanges: [
+        {
+          kind: "transition",
+          id: "serve",
+          name: "serve",
+          arcs: 1,
+          arcIds: [
+            generatedArcId({
+              transitionId: "serve",
+              arcDirection: "input",
+              placeId: "queue",
+            }),
+          ],
+        },
+      ],
+    },
+  };
+  const arcHistory = {
+    messages: [
+      opened,
+      assistant("assistant-1", "sub-1", [...firstArc, secondArc, receipt]),
+    ],
+  };
+  expect(netChangeAccountsOf(arcHistory).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    listedInReceipt: 1,
+    neither: 1,
+  });
+});
+
 const packetInput = {
   label: "run-test",
   metadata: null,

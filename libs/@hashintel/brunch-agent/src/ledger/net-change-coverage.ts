@@ -106,11 +106,11 @@ const unexplainedElementSchema = v.object({
   change: v.optional(v.picklist(recordedChangeKinds)),
   /** For a transition: how many of its arcs were changed and are unexplained. */
   arcs: v.optional(v.number()),
-  /** In an end-of-turn signal, beside `arcs`: the IDs of the arcs counted. */
+  /** The IDs of the arcs `arcs` counts. */
   arcIds: v.optional(v.array(v.string())),
   /** For a type: how many of its elements were changed and are unexplained. */
   typeElements: v.optional(v.number()),
-  /** In an end-of-turn signal, beside `typeElements`: the IDs of the elements counted. */
+  /** The IDs of the elements `typeElements` counts. */
   typeElementIds: v.optional(v.array(v.string())),
 });
 
@@ -121,11 +121,10 @@ const unexplainedCallSchema = v.object({
 });
 
 /**
- * Net elements a turn changed that no reflection names. An element stored on
- * a parent is counted under it rather than listed: an arc under its
- * transition, a type element under its type. An end-of-turn signal's list
- * also gives the IDs of the elements each count counts; a receipt's gives
- * the counts alone.
+ * Net elements a turn changed that no reflection names, as a commit's receipt
+ * and the end-of-turn signal both give them. An element stored on a parent is
+ * counted under it rather than listed, with its ID beside the count: an arc
+ * under its transition, a type element under its type.
  */
 export const unexplainedChangesSchema = v.array(
   v.union([unexplainedElementSchema, unexplainedCallSchema]),
@@ -155,12 +154,6 @@ const countFieldsOf = (
       : undefined;
 
 /**
- * Which list: a commit's receipt, which counts the elements stored on a
- * parent, or the end-of-turn signal, which also gives their IDs.
- */
-export type UnexplainedChangesForm = "receipt" | "signal";
-
-/**
  * One element changed several times in a turn is listed once, by where it
  * ended: removed if it is gone, added if it is in the net and new to the
  * turn, else updated. One added and removed again is listed as removed, so
@@ -175,7 +168,6 @@ const endedAs = (
 /** The list a receipt or the end-of-turn signal gives for unexplained changes. */
 export const unexplainedChangesOf = (
   changes: readonly RecordedNetChange[],
-  options: { readonly form: UnexplainedChangesForm },
 ): UnexplainedChanges => {
   const elements = new Map<string, UnexplainedElement>();
   /** By parent key, then its count fields: the IDs of the elements counted there. */
@@ -234,7 +226,7 @@ export const unexplainedChangesOf = (
       const withCounts: UnexplainedElement = { ...entry };
       for (const [fields, ids] of counted.get(key) ?? []) {
         withCounts[fields.count] = ids.size;
-        if (options.form === "signal") withCounts[fields.ids] = [...ids];
+        withCounts[fields.ids] = [...ids];
       }
       return withCounts;
     }),
@@ -244,16 +236,14 @@ export const unexplainedChangesOf = (
 
 /**
  * Whether an entry of a list stands for a change: by its element, its call,
- * or, for an element stored on a parent, the parent's entry. In a receipt's
- * list the parent's entry stands for it when it counts that kind of element;
- * in a signal's, only when it gives the element's ID. An entry stands for its
+ * or, for an element stored on a parent, the parent's entry when it gives the
+ * element's ID; a count alone stands for no element. An entry stands for its
  * own element only when it gives that element's change: a parent listed only
  * for what is stored on it covers those elements, not a change to itself.
  */
 export const listsChange = (
   list: UnexplainedChanges,
   change: RecordedNetChange,
-  options: { readonly form: UnexplainedChangesForm },
 ): boolean =>
   list.some((entry) => {
     if (!("kind" in entry))
@@ -264,12 +254,12 @@ export const listsChange = (
     if (element === undefined) return false;
     const fields = countFieldsOf(element.kind);
     if (fields !== undefined && change.parent !== undefined) {
-      if (!isSameElement(entry, change.parent)) return false;
-      return options.form === "signal"
-        ? (entry[fields.ids] ?? []).some((id) =>
-            isSameElement({ kind: element.kind, id }, element),
-          )
-        : entry[fields.count] !== undefined;
+      return (
+        isSameElement(entry, change.parent) &&
+        (entry[fields.ids] ?? []).some((id) =>
+          isSameElement({ kind: element.kind, id }, element),
+        )
+      );
     }
     return entry.change !== undefined && isSameElement(entry, element);
   });
@@ -317,7 +307,6 @@ export const receiptUnexplainedChanges = (input: {
       reflections: input.reflections,
       turnId: input.turnId,
     }),
-    { form: "receipt" },
   );
 
 /** The unexplained changes of one turn among those history records, given the Ledger's reflections. */

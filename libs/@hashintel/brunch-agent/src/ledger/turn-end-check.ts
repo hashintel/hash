@@ -77,12 +77,15 @@ const changeIdentity = (change: RecordedNetChange) =>
  * names, less those a receipt or an earlier report of the turn already
  * listed. Absent when none remain or when no turn has opened.
  *
- * A receipt covers only the changes it could have seen, by call, because it
- * sits among the turn's parts; an arc or type element it saw is covered when
- * its parent's entry counts it. A report covers a change when its list holds
- * the change's element (for an arc or type element, its ID in the parent's
- * entry) or its call, because the runtime stores the report after the whole
- * response, so its position can't tell which changes it saw; an element it
+ * A list covers a change when it holds the change's element with its change
+ * (for an arc or type element, its ID in the parent's entry) or its call. A
+ * receipt also covers only changes whose parts sit before its own, so an
+ * element it listed and that changed again after it is reported again; a
+ * call that ran beside the commit settles before it too, and its element is
+ * covered only if the list holds it. A receipt covers an element it holds for
+ * every change placed before it, including one still running when the
+ * receipt was computed. A report's position can't tell which changes it saw,
+ * because the runtime stores it after the whole response, so an element it
  * listed stays listed for the turn. Each report therefore needs an element no
  * earlier list of the turn holds, and the turn ends once the model stops
  * adding them.
@@ -137,16 +140,13 @@ export const turnEndUnexplainedChanges = (
   });
   const unlisted = unexplained.filter(
     (change) =>
-      !reported.some((list) => listsChange(list, change, { form: "signal" })) &&
+      !reported.some((list) => listsChange(list, change)) &&
       !receipts.some(
         ({ list, saw }) =>
-          saw.has(changeIdentity(change)) &&
-          listsChange(list, change, { form: "receipt" }),
+          saw.has(changeIdentity(change)) && listsChange(list, change),
       ),
   );
-  return unlisted.length === 0
-    ? undefined
-    : unexplainedChangesOf(unlisted, { form: "signal" });
+  return unlisted.length === 0 ? undefined : unexplainedChangesOf(unlisted);
 };
 
 /**
