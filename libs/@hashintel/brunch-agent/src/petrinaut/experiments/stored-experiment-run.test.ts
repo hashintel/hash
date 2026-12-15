@@ -412,6 +412,8 @@ describe("packRunWithin", () => {
     expect(packed.reduction.packedBytes).toBe(jsonBytes(packed));
     const { maxPoints } = packed.reduction;
     expect(packedBytesAt(run, maxPoints)).toBeLessThanOrEqual(65_536);
+    expect(maxPoints).toBeLessThan(99);
+    expect(packedBytesAt(run, 99)).toBeLessThanOrEqual(65_536);
   });
 
   test("an optimisation whose visited points alone exceed the limit doesn't fit, and says so", () => {
