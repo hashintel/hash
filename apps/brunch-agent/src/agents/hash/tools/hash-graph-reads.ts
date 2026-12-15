@@ -356,7 +356,7 @@ const pathContainerOutlineMaxTokens = 8_000;
  * floods (e.g. U+00A0 or ASCII spaces) and dense multi-byte scripts cannot
  * bypass `maxTokens` or container outlining.
  */
-const estimateTokens = (text: string) =>
+export const estimateTokens = (text: string) =>
   Math.max(bpeRuns(text), Math.ceil(byteLength(text) / 4));
 
 /** At most this many keys are listed where a path stopped. */
@@ -1740,6 +1740,51 @@ export type HashEntityCountFormatOptions = Pick<
   "propertyEquals" | "includeDrafts" | "includeArchived" | "maxTokens"
 >;
 
+/**
+ * A count's rendered text when its estimate fits `maxTokens`; otherwise the
+ * lines `refusal` builds from that estimate. Every count result passes
+ * through it, so no branch returns text the budget never checked. A refusal
+ * is built from fixed text and numbers only, never from the type names, link
+ * types, property values, labels or reasons that made the text long, so it
+ * fits the smallest maxTokens however long they are.
+ */
+const countWithinBudget = (
+  text: string,
+  maxTokens: number,
+  refusal: (tokens: number) => readonly string[],
+) => {
+  const tokens = estimateTokens(text);
+  return tokens <= maxTokens ? text : refusal(tokens).join("\n");
+};
+
+/** The first line of a count whose output, not its execution, is refused. */
+const countOutputRefusedLine = (
+  tokens: number,
+  maxTokens: number,
+  what = "output",
+) =>
+  `Refused: this count's ${what} would be about ${formatInt(tokens)} tokens, over the ${formatInt(maxTokens)} token limit (default ${formattedDefaultMaxTokens}, max ${formattedMaxMaxTokens}), so it is not shown.`;
+
+/**
+ * How to see the `details` a count's refusal leaves out: by raising maxTokens
+ * when the full text fits the largest allowed budget, else that they can't be
+ * shown at any allowed budget.
+ */
+const countDetailsBullet = (tokens: number, details: string) =>
+  tokens <= hashReadMaxMaxTokens
+    ? `- raise maxTokens (up to ${formattedMaxMaxTokens}; this result needs about ${formatInt(tokens)}) to see ${details}`
+    : `- ${details} can't be shown at any allowed maxTokens: this result needs about ${formatInt(tokens)} tokens, over the ${formattedMaxMaxTokens} maximum`;
+
+/** A count's `propertyEquals` as a refusal names it: how many, no values. */
+const propertyConditionsCount = (
+  propertyEquals: HashEntityCountInput["propertyEquals"],
+) =>
+  propertyEquals === undefined
+    ? []
+    : [
+        `counted where: ${formatInt(propertyEquals.length)} propertyEquals ${propertyEquals.length === 1 ? "condition" : "conditions"} (not shown)`,
+      ];
+
 /** What the model is shown of a settled plain entity count: compact text. */
 export const hashEntityCountForModel = (
   output: unknown,
@@ -1771,15 +1816,28 @@ export const hashEntityCountForModel = (
   const total = includeDrafts
     ? `editions: ${formatInt(count)} (live and draft editions counted separately, so an entity with a live and a draft edition is counted twice: not a count of entities)`
     : `entities: ${formatInt(count)}`;
-  if (count === 0)
-    return [
-      "entities: 0",
-      scope,
-      filtersLine,
-      ...conditions,
+  if (count === 0) {
+    const zeroNotes = [
       entityCountEmptyNote({ includeDrafts, includeArchived }),
       ...(propertyEquals === undefined ? [] : [propertyValueTypeNote]),
-    ].join("\n");
+    ];
+    return countWithinBudget(
+      ["entities: 0", scope, filtersLine, ...conditions, ...zeroNotes].join(
+        "\n",
+      ),
+      maxTokens,
+      // Only the property values echoed can make it long; the rest is fixed.
+      (tokens) => [
+        countOutputRefusedLine(tokens, maxTokens),
+        "entities: 0",
+        scope,
+        filtersLine,
+        ...propertyConditionsCount(propertyEquals),
+        ...zeroNotes,
+        countDetailsBullet(tokens, "the property values it counted where"),
+      ],
+    );
+  }
   const byType = entityTypes.reduce((sum, type) => sum + type.count, 0);
   const text = [
     total,
@@ -1807,15 +1865,13 @@ export const hashEntityCountForModel = (
       ].join(" "),
     ),
   ].join("\n");
-  const tokens = estimateTokens(text);
-  if (tokens <= maxTokens) return text;
-  return [
-    `Refused: this count's breakdown would be about ${formatInt(tokens)} tokens, over the ${formatInt(maxTokens)} token limit (default ${formattedDefaultMaxTokens}, max ${formattedMaxMaxTokens}), so it is not shown.`,
+  return countWithinBudget(text, maxTokens, (tokens) => [
+    countOutputRefusedLine(tokens, maxTokens, "breakdown"),
     `Total matched: ${includeDrafts ? `${formatInt(count)} editions (an entity with a live and a draft edition is counted twice)` : `${formatInt(count)} entities`} across ${formatInt(entityTypes.length)} entity ${entityTypes.length === 1 ? "type" : "types"} and ${formatInt(webs.length)} ${webs.length === 1 ? "web" : "webs"}.`,
-    "Narrow it (or raise maxTokens) and count again:",
+    `Narrow it${tokens <= hashReadMaxMaxTokens ? " (or raise maxTokens)" : ""} and count again:`,
     ...raiseMaxTokensBullet(tokens, maxTokens),
     "- filter by entityTypes, webIds or propertyEquals",
-  ].join("\n");
+  ]);
 };
 
 /** One link step as a count by links shows it. */
@@ -1919,20 +1975,43 @@ export const hashEntityCountJoinForModel = (
         : ["- narrow by webIds, or by propertyEquals on the counted entities"]),
       "- a plain count without where or groupBy has no join limit",
     ];
-    return [
-      `Refused: this count would read ${formatInt(total)} entities, over the ${formatInt(maxJoinEntities)} limit (default ${formattedDefaultJoinEntities}, max ${formattedMaxJoinEntities}), so nothing was read or counted.`,
-      `It would read: ${renderJoinReads(result.reads)}; sized in ${requestCount(result.requests)}.`,
-      "How to proceed:",
-      ...guidance,
-    ].join("\n");
+    const refusedLine = `Refused: this count would read ${formatInt(total)} entities, over the ${formatInt(maxJoinEntities)} limit (default ${formattedDefaultJoinEntities}, max ${formattedMaxJoinEntities}), so nothing was read or counted.`;
+    return countWithinBudget(
+      [
+        refusedLine,
+        `It would read: ${renderJoinReads(result.reads)}; sized in ${requestCount(result.requests)}.`,
+        "How to proceed:",
+        ...guidance,
+      ].join("\n"),
+      maxTokens,
+      // The guidance is fixed text and numbers; only the reads name types.
+      (tokens) => [
+        refusedLine,
+        `What it would read, by type, is not shown: with it this refusal would be about ${formatInt(tokens)} tokens, over the ${formatInt(maxTokens)} token limit (default ${formattedDefaultMaxTokens}, max ${formattedMaxMaxTokens}).`,
+        "How to proceed:",
+        ...guidance,
+      ],
+    );
   }
   if (result.outcome === "incomplete")
-    return [
-      `Incomplete: no count. ${result.reason}`,
-      "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
-      `Read before it stopped: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}.`,
-      "If the reason gives a way to proceed, do that; if it gives none, or that fails, tell the user the count couldn't be completed and why.",
-    ].join("\n");
+    return countWithinBudget(
+      [
+        `Incomplete: no count. ${result.reason}`,
+        "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
+        `Read before it stopped: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}.`,
+        "If the reason gives a way to proceed, do that; if it gives none, or that fails, tell the user the count couldn't be completed and why.",
+      ].join("\n"),
+      maxTokens,
+      (tokens) => [
+        "Incomplete: no count.",
+        "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
+        `What stopped it, and what it read, are not shown: about ${formatInt(tokens)} tokens, over the ${formatInt(maxTokens)} token limit (default ${formattedDefaultMaxTokens}, max ${formattedMaxMaxTokens}).`,
+        "How to proceed:",
+        countDetailsBullet(tokens, "what stopped it"),
+        `- narrow it by entityTypes, webIds or propertyEquals${maxJoinEntities < hashEntityCountMaxJoinEntities ? `, or raise maxJoinEntities (up to ${formattedMaxJoinEntities})` : ""}, and count again`,
+        "- if that fails, tell the user the count couldn't be completed",
+      ],
+    );
 
   const scope =
     result.webScope === "default"
@@ -1979,17 +2058,31 @@ export const hashEntityCountJoinForModel = (
   // without reading: the counted entities were sized, and none was read.
   if (result.outcome === "sized") {
     const step = result.stepWithoutLinks;
-    const why = limitedLinkTypes.has(step.linkType)
+    const limited = limitedLinkTypes.has(step.linkType);
+    const why = limited
       ? `${noLinks(step)}, so no counted entity can qualify; before trusting this 0, ${directionCheck(step)}`
       : `${noLinks(step)}, so no entity can qualify by following ${renderStep(step)}`;
-    return [
-      `entities: 0 of ${formatInt(result.sized[0].entities)} ${typeNames} (known without reading them: ${why})`,
-      scope,
-      filtersLine,
-      ...propertyLines,
-      ...whereLinesWith(() => undefined),
-      `read: no entities, only sizes (${renderJoinReads(result.sized)}), in ${requestCount(result.requests)}`,
-    ].join("\n");
+    return countWithinBudget(
+      [
+        `entities: 0 of ${formatInt(result.sized[0].entities)} ${typeNames} (known without reading them: ${why})`,
+        scope,
+        filtersLine,
+        ...propertyLines,
+        ...whereLinesWith(() => undefined),
+        `read: no entities, only sizes (${renderJoinReads(result.sized)}), in ${requestCount(result.requests)}`,
+      ].join("\n"),
+      maxTokens,
+      (tokens) => [
+        countOutputRefusedLine(tokens, maxTokens),
+        `Qualifying entities: 0 of ${formatInt(result.sized[0].entities)} counted entities (known without reading them: a link type a where condition must reach through has no links ${limited ? "at the counted types in that step's direction" : "in the webs counted"}).`,
+        ...(limited
+          ? [
+              "Before trusting this 0, check that each where step's direction is the one you meant and which types its link type joins.",
+            ]
+          : []),
+        countDetailsBullet(tokens, "which step it was"),
+      ],
+    );
   }
 
   const groups = result.groups ?? [];
@@ -2094,16 +2187,43 @@ export const hashEntityCountJoinForModel = (
     `read: ${renderJoinReads(result.reads)}, in ${requestCount(result.requests)}`,
   ].join("\n");
 
-  const tokens = estimateTokens(text);
-  if (tokens <= maxTokens) return text;
-  return [
-    `Refused: this count's output would be about ${formatInt(tokens)} tokens, over the ${formatInt(maxTokens)} token limit (default ${formattedDefaultMaxTokens}, max ${formattedMaxMaxTokens}), so it is not shown.`,
-    `Qualifying entities: ${formatInt(result.count)} (of ${formatInt(result.ofType)} ${typeNames} read).`,
-    "Narrow the output (or raise maxTokens) and count again:",
-    ...raiseMaxTokensBullet(tokens, maxTokens),
-    "- lower maxGroups or maxExamples (0 for no examples)",
-    "- filter by entityTypes, webIds or propertyEquals",
-  ].join("\n");
+  return countWithinBudget(text, maxTokens, (tokens) => [
+    countOutputRefusedLine(tokens, maxTokens),
+    `Qualifying entities: ${formatInt(result.count)} (of ${formatInt(result.ofType)} counted entities read).`,
+    ...(result.ofType === 0
+      ? [
+          scope,
+          filtersLine,
+          ...propertyConditionsCount(propertyEquals),
+          entityCountEmptyNote({ includeDrafts, includeArchived }),
+          ...(propertyEquals === undefined ? [] : [propertyValueTypeNote]),
+        ]
+      : []),
+    // Whether a where note said an exists: false condition holds for every
+    // counted entity: the refusal keeps that caveat, without the step it names.
+    ...(hashEntityCountWhereConditions(where).some(
+      (condition) => holdsForEveryNote(condition) !== undefined,
+    )
+      ? [
+          `note: a where exists: false condition holds for every counted entity, since a link type on its path had no links read; before using this count, check that each exists: false step follows the direction you meant (${tokens <= hashReadMaxMaxTokens ? "raise maxTokens to see which step it was" : `which step it was can't be shown at any allowed maxTokens`}).`,
+        ]
+      : []),
+    // With nothing counted, no group or example made it long: only what the
+    // count names did, which narrowing would change.
+    ...(result.ofType === 0
+      ? [
+          countDetailsBullet(
+            tokens,
+            "the types, conditions and values it counted under",
+          ),
+        ]
+      : [
+          `Narrow the output${tokens <= hashReadMaxMaxTokens ? " (or raise maxTokens)" : ""} and count again:`,
+          ...raiseMaxTokensBullet(tokens, maxTokens),
+          "- lower maxGroups or maxExamples (0 for no examples)",
+          "- filter by entityTypes, webIds or propertyEquals",
+        ]),
+  ]);
 };
 
 /**
