@@ -14,7 +14,7 @@ import { getSettingsLayout } from "../shared/settings-layout";
 import { useEnabledFeatureFlags } from "../shared/use-enabled-feature-flags";
 import { WorkspaceContext } from "../shared/workspace-context";
 import { IntegrationIconTile } from "./integrations.page/integration-icon-tile";
-import { useClayIntegration } from "./integrations/shared/use-clay-integration";
+import { useUserSecretIntegration } from "./integrations/shared/use-user-secret-integration";
 import { UserConnectedIntegrations } from "./integrations/user-connected-integrations";
 import { SettingsPageContainer } from "./shared/settings-page-container";
 
@@ -87,13 +87,19 @@ type DisplayedIntegration = Pick<
 /**
  * Integrations that the published catalog doesn't list yet, each shown only to the users who can connect it.
  *
- * @todo add Clay to `@hashintel/integrations-catalog`, with its icon, and remove it from here
+ * @todo add Clay and Customer.io to `@hashintel/integrations-catalog`, with their icons, and remove them from here
  */
 const uncataloguedIntegrations: DisplayedIntegration[] = [
   {
     name: "Clay",
     summaryHtml:
       "Company and person data for the enrichment steps of your flows, from your own Clay account",
+    availability: "Available",
+  },
+  {
+    name: "Customer.io",
+    summaryHtml:
+      "Find, read and update people in your Customer.io workspace from your flows",
     availability: "Available",
   },
 ];
@@ -116,6 +122,10 @@ const connectableIntegrationsByName: Partial<
   Clay: {
     enabledBy: { featureFlag: "clayIntegration" },
     getConnectHref: () => "/settings/integrations/clay",
+  },
+  "Customer.io": {
+    enabledBy: { featureFlag: "customerIoIntegration" },
+    getConnectHref: () => "/settings/integrations/customer-io",
   },
 };
 
@@ -239,11 +249,14 @@ const AddNewIntegrations: FunctionComponent<{
 };
 
 const IntegrationsPage: NextPageWithLayout = () => {
-  const { integrationEntityId: clayIntegrationEntityId } = useClayIntegration();
+  const { integrationEntityId: clayIntegrationEntityId } =
+    useUserSecretIntegration("clayIntegration");
+  const { integrationEntityId: customerIoIntegrationEntityId } =
+    useUserSecretIntegration("customerIoIntegration");
 
   const connectedIntegrations = useMemo<UserConnectedIntegration[]>(
-    () =>
-      clayIntegrationEntityId
+    () => [
+      ...(clayIntegrationEntityId
         ? [
             {
               entityId: clayIntegrationEntityId,
@@ -253,8 +266,20 @@ const IntegrationsPage: NextPageWithLayout = () => {
               syncedWebNames: [],
             },
           ]
-        : [],
-    [clayIntegrationEntityId],
+        : []),
+      ...(customerIoIntegrationEntityId
+        ? [
+            {
+              entityId: customerIoIntegrationEntityId,
+              integrationName: "Customer.io",
+              integrationSlug: "customer-io",
+              sourceResource: { name: "Private key" },
+              syncedWebNames: [],
+            },
+          ]
+        : []),
+    ],
+    [clayIntegrationEntityId, customerIoIntegrationEntityId],
   );
 
   const connectedIntegrationNames = useMemo(
