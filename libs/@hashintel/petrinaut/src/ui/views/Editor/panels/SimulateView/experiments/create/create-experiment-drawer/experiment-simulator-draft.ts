@@ -8,6 +8,7 @@ import {
   type RunClock,
   type SimulatorRegistration,
   type StoredSimulatorParameters,
+  WEBGPU_ADAPTIVE_SIMULATOR_ID,
   WEBGPU_FIXED_STEP_SIMULATOR_ID,
 } from "@hashintel/petrinaut-core";
 
@@ -57,13 +58,16 @@ type SimulatorRefusal = {
 export type SimulatorRefusals = ReadonlyMap<string, SimulatorRefusal | null>;
 
 /**
- * Why each simulator cannot run an experiment on this net. The GPU
+ * Why each simulator cannot run an experiment on this net. A GPU
  * simulator's verdict comes from the analysis of the net; the others are
- * known from their registrations.
+ * known from their registrations. `gpuAdaptiveRefusal` is why the net is
+ * outside what WebGPU adaptive takes, which is narrower than what the
+ * analysis accepts.
  */
 export const simulatorRefusalsFor = (
   registrations: readonly SimulatorRegistration[],
   gpu: GpuAvailability,
+  gpuAdaptiveRefusal: string | null,
 ): SimulatorRefusals =>
   new Map(
     registrations.map((registration) => {
@@ -71,9 +75,21 @@ export const simulatorRefusalsFor = (
       if (known !== null) {
         return [registration.id, { reason: known, pending: false }];
       }
+      if (
+        registration.id === WEBGPU_ADAPTIVE_SIMULATOR_ID &&
+        gpuAdaptiveRefusal !== null
+      ) {
+        return [
+          registration.id,
+          { reason: gpuAdaptiveRefusal, pending: false },
+        ];
+      }
+      const onGpu =
+        registration.id === WEBGPU_FIXED_STEP_SIMULATOR_ID ||
+        registration.id === WEBGPU_ADAPTIVE_SIMULATOR_ID;
       return [
         registration.id,
-        registration.id === WEBGPU_FIXED_STEP_SIMULATOR_ID && !gpu.available
+        onGpu && !gpu.available
           ? {
               reason:
                 gpu.reason ?? "Checking whether the net can run on the GPU",
