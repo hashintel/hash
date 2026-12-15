@@ -25,15 +25,15 @@ const place = (id: string, name: string): SDCPN["places"][number] => ({
  * Machines wait in `Pool`. `Start` takes one that is idle and puts it in
  * `Working` as busy, keeping its mode; a machine that is down stays.
  */
-const machines = (kernelStatus = `"busy"`, lambdaStatus = `"idle"`): SDCPN => ({
+const machines = (kernelStatus = `"Busy"`, lambdaStatus = `"Idle"`): SDCPN => ({
   enums: [
     {
       id: "status",
       name: "Status",
       values: [
-        { id: "v-idle", name: "idle" },
-        { id: "v-busy", name: "busy" },
-        { id: "v-down", name: "down", title: "Out of service" },
+        { id: "v-idle", name: "Idle" },
+        { id: "v-busy", name: "Busy" },
+        { id: "v-down", name: "Down", title: "Out of service" },
       ],
     },
   ],
@@ -51,8 +51,8 @@ const machines = (kernelStatus = `"busy"`, lambdaStatus = `"idle"`): SDCPN => ({
           name: "mode",
           type: "enum",
           values: [
-            { id: "v-auto", name: "auto" },
-            { id: "v-manual", name: "manual" },
+            { id: "v-auto", name: "Auto" },
+            { id: "v-manual", name: "Manual" },
           ],
         },
       ],
@@ -83,7 +83,7 @@ return {
       name: "BusyManual",
       code: `return state.places.Working.tokens.reduce(
   (count, machine) =>
-    count + (machine.status === "busy" && machine.mode === "manual" ? 1 : 0),
+    count + (machine.status === "Busy" && machine.mode === "Manual" ? 1 : 0),
   0,
 );`,
     },
@@ -91,7 +91,7 @@ return {
       id: "down-waiting",
       name: "DownWaiting",
       code: `return state.places.Pool.tokens.reduce(
-  (count, machine) => count + (machine.status === "down" ? 1 : 0),
+  (count, machine) => count + (machine.status === "Down" ? 1 : 0),
   0,
 );`,
     },
@@ -100,9 +100,9 @@ return {
 
 const initialMarking = {
   pool: [
-    { load: 0, status: "idle", mode: "auto" },
-    { load: 0, status: "down", mode: "auto" },
-    { load: 0, status: "idle", mode: "manual" },
+    { load: 0, status: "Idle", mode: "Auto" },
+    { load: 0, status: "Down", mode: "Auto" },
+    { load: 0, status: "Idle", mode: "Manual" },
   ],
   working: [],
 };
@@ -148,30 +148,30 @@ describe("enum attributes", () => {
     expect(() =>
       model.run({
         initialMarking: {
-          pool: [{ load: 0, status: "broken", mode: "auto" }],
+          pool: [{ load: 0, status: "Broken", mode: "Auto" }],
         },
         seed: 1,
         dt: 1,
         maxSteps: 1,
       }),
-    ).toThrow(/status must be one of "idle", "busy", "down"/);
+    ).toThrow(/status must be one of "Idle", "Busy", "Down"/);
   });
 
   it("reports a kernel that writes a value the enum does not have", () => {
-    const { failures } = compileHirArtifacts(machines(`"bussy"`));
+    const { failures } = compileHirArtifacts(machines(`"Bussy"`));
 
     expect(failures).toHaveLength(1);
     expect(failures[0]!.diagnostics[0]!.message).toBe(
-      '`status` is one of "idle" | "busy" | "down" but received "bussy".',
+      '`status` is one of "Idle" | "Busy" | "Down" but received "Bussy".',
     );
   });
 
   it("reports a comparison with a value the enum does not have", () => {
-    const { failures } = compileHirArtifacts(machines(`"busy"`, `"idel"`));
+    const { failures } = compileHirArtifacts(machines(`"Busy"`, `"Idel"`));
 
     expect(failures).toHaveLength(1);
     expect(failures[0]!.diagnostics[0]!.message).toBe(
-      '`==` compares "idle" | "busy" | "down" with "idel", which it is never equal to — the result is always false.',
+      '`==` compares "Idle" | "Busy" | "Down" with "Idel", which it is never equal to — the result is always false.',
     );
   });
 });

@@ -128,12 +128,12 @@ New nodes are named automatically (Place1, Place2, Transition1, etc.). Rename th
 
 Every object of a net has a **name**: a place, a transition, a token type, a differential equation, a parameter, a component, a component instance, a metric and a scenario. Code, expressions and exported files refer to an object by its name, so each kind writes its name in one form:
 
-| Kind                                                                                                  | Form                                                                        | Example                 |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------- |
-| Place, transition, token type, differential equation, component, component instance, metric, scenario | PascalCase: a capital letter, then letters and digits                       | `WaitingLine`, `Stage1` |
-| Parameter, token attribute, scenario parameter                                                        | lower_snake_case: a lower-case letter, then lower-case letters, digits, `_` | `arrival_rate`          |
+| Kind                                                                                                                    | Form                                                                        | Example                 |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------- |
+| Place, transition, token type, enum, enum value, differential equation, component, component instance, metric, scenario | PascalCase: a capital letter, then letters and digits                       | `WaitingLine`, `Stage1` |
+| Parameter, token attribute, scenario parameter                                                                          | lower_snake_case: a lower-case letter, then lower-case letters, digits, `_` | `arrival_rate`          |
 
-A name is 32 characters at most, and it cannot be a word code reads as something else, such as `constructor`. A name is unique in its net, whatever the kind: a place cannot share its name with a transition or a parameter of the same net, and in the root net neither can a metric or a scenario. The attributes of a token type are unique within that type, the parameters of a scenario within that scenario, and the components within the document.
+A name is 32 characters at most, and it cannot be a word code reads as something else, such as `constructor`. A name is unique in its net, whatever the kind: a place cannot share its name with a transition or a parameter of the same net, and in the root net neither can a metric or a scenario. The attributes of a token type are unique within that type, the values of an enum within that enum, the parameters of a scenario within that scenario, and the components within the document.
 
 A **Name** field refuses a text that breaks the rule and says why, and the object keeps the name it had. The **Dimensions** table of a token type turns what you type into a name instead, so `Position X` becomes `position_x`.
 

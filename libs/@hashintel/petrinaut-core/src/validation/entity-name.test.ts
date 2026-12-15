@@ -81,6 +81,8 @@ describe("validateEntityName", () => {
     expect(entityNameCases.place).toBe("pascal");
     expect(entityNameCases.componentInstance).toBe("pascal");
     expect(entityNameCases.typeElement).toBe("snake");
+    // What code writes as the string `"<name>"` is PascalCase.
+    expect(entityNameCases.enumValue).toBe("pascal");
     expect(entityNameCases.metric).toBe("pascal");
     expect(entityNameCases.scenario).toBe("pascal");
     expect(entityNameCases.scenarioParameter).toBe("snake");
@@ -304,5 +306,6 @@ describe("newEntityName", () => {
     expect(newEntityName("metric", new Set(["Metric1"]))).toBe("Metric2");
     expect(newEntityName("scenario", new Set())).toBe("Scenario1");
     expect(newEntityName("typeElement", new Set())).toBe("dimension_1");
+    expect(newEntityName("enumValue", new Set(["Value1"]))).toBe("Value2");
   });
 });

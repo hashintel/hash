@@ -12,6 +12,8 @@ import {
   validateEntityName,
 } from "@hashintel/petrinaut-core";
 
+import { nextEnumValueName } from "../../enum-values";
+
 import type {
   Color,
   ColorElementType,
@@ -116,7 +118,7 @@ export const dimensionTypeUpdate = (
     values:
       shared.length > 0
         ? shared.map((value) => ({ ...value, id: generatePetrinautId() }))
-        : [{ id: generatePetrinautId(), name: "value_1" }],
+        : [{ id: generatePetrinautId(), name: nextEnumValueName([]) }],
   };
 };
 

@@ -222,7 +222,7 @@ const AddEditor: React.FC<{
       aria-label={label}
       aria-invalid={taken}
       title={taken ? "The enum already has this value" : undefined}
-      placeholder="new value"
+      placeholder="NewValue"
       value={text}
       onChange={(event) => {
         const typed = event.target.value;

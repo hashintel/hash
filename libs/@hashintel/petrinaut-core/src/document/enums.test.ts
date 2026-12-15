@@ -20,9 +20,9 @@ title: Machines
 enums:
   - name: Status
     values:
-      - idle
-      - busy
-      - name: down
+      - Idle
+      - Busy
+      - name: Down
         title: Out of service
 types:
   - name: Machine
@@ -35,8 +35,8 @@ types:
       - name: mode
         type: enum
         values:
-          - auto
-          - manual
+          - Auto
+          - Manual
 places:
   - name: Pool
     type: Machine
@@ -49,8 +49,8 @@ scenarios:
       type: per_place
       content:
         Pool:
-          - [0, idle, auto]
-          - [1, down, manual]
+          - [0, Idle, Auto]
+          - [1, Down, Manual]
 `;
 
 const read = (text: string = file): SDCPN => {
@@ -90,9 +90,9 @@ describe("enums in a file", () => {
 
     expect(sdcpn.types.map((type) => type.name)).toEqual(["Machine"]);
     expect(status.values.map((value) => value.name)).toEqual([
-      "idle",
-      "busy",
-      "down",
+      "Idle",
+      "Busy",
+      "Down",
     ]);
     expect(status.values[2]?.title).toBe("Out of service");
     expect(elementNamed(sdcpn, "status")).toMatchObject({
@@ -101,7 +101,7 @@ describe("enums in a file", () => {
     });
     expect(
       elementNamed(sdcpn, "mode").values?.map((value) => value.name),
-    ).toEqual(["auto", "manual"]);
+    ).toEqual(["Auto", "Manual"]);
     expect(checkEnums(sdcpn)).toEqual([]);
   });
 
@@ -117,9 +117,9 @@ describe("enums in a file", () => {
         "enums:",
         "  - name: Status",
         "    values:",
-        "      - idle",
-        "      - busy",
-        "      - name: down",
+        "      - Idle",
+        "      - Busy",
+        "      - name: Down",
       ].join("\n"),
     );
     expect(text).not.toContain("enumId");
@@ -211,13 +211,13 @@ describe("checkEnums", () => {
   it("reports a value listed twice and an enum without values", () => {
     expect(
       problemsOf((sdcpn) => {
-        const [auto] = elementNamed(sdcpn, "mode").values!;
-        elementNamed(sdcpn, "mode").values = [auto!, { ...auto!, id: "x" }];
+        const [first] = elementNamed(sdcpn, "mode").values!;
+        elementNamed(sdcpn, "mode").values = [first!, { ...first!, id: "x" }];
         enumNamed(sdcpn, "Status").values = [];
       }),
     ).toEqual([
       "The enum `Status` lists no value.",
-      "`Machine.mode` lists the value `auto` more than once.",
+      "`Machine.mode` lists the value `Auto` more than once.",
     ]);
   });
 });
@@ -232,16 +232,30 @@ describe("editing enums", () => {
     instance.mutations.addEnum({
       id: idOf("priority"),
       name: "Priority",
-      values: [{ id: idOf("low"), name: "low" }],
+      values: [{ id: idOf("low"), name: "Low" }],
     });
 
     expect(instance.definition.get().enums).toEqual([
       {
         id: idOf("priority"),
         name: "Priority",
-        values: [{ id: idOf("low"), name: "low" }],
+        values: [{ id: idOf("low"), name: "Low" }],
       },
     ]);
+  });
+
+  it("refuses a value that is not named in PascalCase", () => {
+    const instance = createInstance();
+
+    expect(() =>
+      instance.mutations.addEnum({
+        id: idOf("priority"),
+        name: "Priority",
+        values: [{ id: idOf("low"), name: "in_transit" }],
+      }),
+    ).toThrow(
+      "The name of an enum value is written in PascalCase: a capital letter, then letters and digits, as in ServeCustomer or Stage1.",
+    );
   });
 
   it("refuses an enum named as a token type of the net is", () => {
@@ -264,14 +278,14 @@ describe("editing enums", () => {
       enumId: status.id,
       update: {
         values: status.values.map((value) =>
-          value.name === "down" ? { ...value, name: "broken" } : value,
+          value.name === "Down" ? { ...value, name: "Broken" } : value,
         ),
       },
     });
 
     expect(rowsOf(instance.definition.get())).toEqual([
-      [0, "idle", "auto"],
-      [1, "broken", "manual"],
+      [0, "Idle", "Auto"],
+      [1, "Broken", "Manual"],
     ]);
   });
 
@@ -286,8 +300,8 @@ describe("editing enums", () => {
     });
 
     expect(rowsOf(instance.definition.get())).toEqual([
-      [0, "idle", "auto"],
-      [1, "down", "auto"],
+      [0, "Idle", "Auto"],
+      [1, "Down", "Auto"],
     ]);
   });
 
@@ -303,7 +317,7 @@ describe("editing enums", () => {
     expect(status.enumId).toBeUndefined();
     expect(
       enumValuesOf(status, after.enums).map((value) => value.name),
-    ).toEqual(["idle", "busy", "down"]);
+    ).toEqual(["Idle", "Busy", "Down"]);
     expect(checkEnums(after)).toEqual([]);
     expect(rowsOf(after)).toEqual(rowsOf(before));
   });
@@ -321,10 +335,10 @@ describe("editing enums", () => {
     expect(elementNamed(instance.definition.get(), "mode").values).toBe(
       undefined,
     );
-    // `auto` and `manual` are not values of Status: both fall back to `idle`.
+    // `Auto` and `Manual` are not values of Status: both fall back to `Idle`.
     expect(rowsOf(instance.definition.get())).toEqual([
-      [0, "idle", "idle"],
-      [1, "down", "idle"],
+      [0, "Idle", "Idle"],
+      [1, "Down", "Idle"],
     ]);
 
     instance.mutations.updateTypeElement({
@@ -375,9 +389,9 @@ describe("copying a type that names an enum", () => {
     const pasted = target.types[0]!.elements[1]!;
     expect(pasted.enumId).toBeUndefined();
     expect(pasted.values?.map((value) => value.name)).toEqual([
-      "idle",
-      "busy",
-      "down",
+      "Idle",
+      "Busy",
+      "Down",
     ]);
     expect(checkEnums(target)).toEqual([]);
   });

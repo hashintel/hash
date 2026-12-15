@@ -7,27 +7,22 @@
 import {
   formatEntityName,
   generatePetrinautId,
+  newEntityName,
   type EnumValue,
 } from "@hashintel/petrinaut-core";
 
 /**
- * The name a typed text becomes: its words in lower case, joined by
- * underscores, as code writes the value. Empty text stays empty.
+ * The name a typed text becomes: its words joined in PascalCase, as code
+ * writes the value. Empty text stays empty.
  */
 export const enumValueNameOf = (text: string): string =>
-  text.trim() === "" ? "" : formatEntityName("typeElement", text);
+  text.trim() === "" ? "" : formatEntityName("enumValue", text);
 
-/** `value_1`, or the first such name the enum does not have yet. */
+/** `Value1`, or the first such name the enum does not have yet. */
 export const nextEnumValueName = (
   values: readonly Pick<EnumValue, "name">[],
-): string => {
-  const taken = new Set(values.map(({ name }) => name));
-  let index = 1;
-  while (taken.has(`value_${index}`)) {
-    index += 1;
-  }
-  return `value_${index}`;
-};
+): string =>
+  newEntityName("enumValue", new Set(values.map(({ name }) => name)));
 
 /**
  * `values` followed by one value for each name `text` lists, separated by

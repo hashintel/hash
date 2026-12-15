@@ -227,7 +227,7 @@ export const EnumValuesTable: React.FC<EnumValuesTableProps> = ({
                   value={draftOf(value, "name") ?? value.name}
                   ariaLabel={`Name of value ${index + 1}`}
                   error={error}
-                  placeholder="value_name"
+                  placeholder="ValueName"
                   autoEdit={addedId === value.id ? 1 : 0}
                   onChange={(text) =>
                     setDraft({ valueId: value.id, column: "name", text })

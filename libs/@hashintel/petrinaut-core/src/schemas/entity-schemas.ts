@@ -11,10 +11,7 @@ import { MAX_DIFFERENTIAL_EQUATION_ARITY } from "../document/equation-arity";
 import { getParameterValueError } from "../document/parameter-values";
 import { canonicalizeArcId, petrinautIdSchema } from "../document/petrinaut-id";
 import { COLOR_ELEMENT_TYPES, MAX_ENUM_VALUES } from "../tokens/type-policies";
-import {
-  ENTITY_NAME_MAX_LENGTH,
-  entityNameSchema,
-} from "../validation/entity-name";
+import { entityNameSchema } from "../validation/entity-name";
 import { titleSchema } from "../validation/title";
 
 import type {
@@ -181,17 +178,10 @@ export const enumValueSchema = z
     id: idSchema.meta({
       description: "Stable identifier for this enum value.",
     }),
-    name: z
-      .string()
-      .max(ENTITY_NAME_MAX_LENGTH)
-      .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/, {
-        error:
-          "An enum value is named in snake_case: a lowercase letter, then lowercase letters and digits with single underscores between words, as in in_transit",
-      })
-      .meta({
-        description:
-          'snake_case name of the value, unique in its enum. Code and stored token values write it as a string: `token.status === "idle"`, `{ status: "busy" }`. At most 32 characters.',
-      }),
+    name: entityNameSchema("enumValue").meta({
+      description:
+        'PascalCase name of the value, unique in its enum. Code and stored token values write it as a string: `token.status === "Idle"`, `{ status: "InTransit" }`. At most 32 characters.',
+    }),
     title: titleSchema,
   })
   .meta({

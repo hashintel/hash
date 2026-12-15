@@ -92,7 +92,7 @@ describe("entityGroups", () => {
       id: "s1",
       name: "Status",
       title: "Machine status",
-      values: [{ id: "v1", name: "idle" }],
+      values: [{ id: "v1", name: "Idle" }],
     };
     const groups = entityGroups(
       { ...net, enums: [status] },

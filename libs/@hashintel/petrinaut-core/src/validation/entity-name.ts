@@ -6,7 +6,8 @@
  * A parameter, a token attribute and a scenario parameter are snake_case, as
  * the variables code reads them as: `parameters.<name>`, `token.<name>` and
  * `scenario.<name>`. Every other kind is PascalCase, so the case of a name
- * says which of the two it is. Code reads a place as `input.<name>`.
+ * says which of the two it is. Code reads a place as `input.<name>`, and
+ * writes the value of an enum as the string `"<name>"`.
  */
 import { z } from "zod";
 
@@ -27,6 +28,7 @@ export const entityNameKinds = [
   "metric",
   "scenario",
   "typeElement",
+  "enumValue",
   "scenarioParameter",
 ] as const;
 
@@ -47,6 +49,7 @@ export const entityNameCases: Record<EntityNameKind, EntityNameCase> = {
   metric: "pascal",
   scenario: "pascal",
   typeElement: "snake",
+  enumValue: "pascal",
   scenarioParameter: "snake",
 };
 
@@ -63,6 +66,7 @@ const kindWords: Record<EntityNameKind, { label: string; stem: string }> = {
   metric: { label: "metric", stem: "Metric" },
   scenario: { label: "scenario", stem: "Scenario" },
   typeElement: { label: "dimension", stem: "dimension" },
+  enumValue: { label: "enum value", stem: "Value" },
   scenarioParameter: { label: "scenario parameter", stem: "parameter" },
 };
 
@@ -122,20 +126,21 @@ export const validateEntityName = (
 ): EntityNameValidation => {
   const name = input.trim();
   const { label } = kindWords[kind];
+  const aLabel = `${/^[aeiou]/u.test(label) ? "an" : "a"} ${label}`;
   if (name.length === 0) {
-    return { valid: false, error: `The name of a ${label} cannot be empty.` };
+    return { valid: false, error: `The name of ${aLabel} cannot be empty.` };
   }
   if (name.length > ENTITY_NAME_MAX_LENGTH) {
     return {
       valid: false,
-      error: `The name of a ${label} is ${ENTITY_NAME_MAX_LENGTH} characters at most, and this one has ${name.length}.`,
+      error: `The name of ${aLabel} is ${ENTITY_NAME_MAX_LENGTH} characters at most, and this one has ${name.length}.`,
     };
   }
   const nameCase = entityNameCases[kind];
   if (!patterns[nameCase].test(name)) {
     return {
       valid: false,
-      error: `The name of a ${label} is written in ${caseHints[nameCase]}.`,
+      error: `The name of ${aLabel} is written in ${caseHints[nameCase]}.`,
     };
   }
   if (isReservedEntityName(name)) {
