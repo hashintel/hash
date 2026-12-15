@@ -178,6 +178,19 @@ const darkLightnessStops: readonly Stop[] = [
 /** From this step up, an accent step's `fg` token is always `white`. */
 const firstWhiteFgStep = 50;
 
+/**
+ * Degrees added to the OKLCH hue of every neutral step, in either direction,
+ * before its dark-mode and alpha steps are derived. Neutral has little chroma
+ * and each solid is rounded to 8-bit sRGB, so a small shift moves nothing.
+ */
+const neutralHueShift = 15;
+
+/**
+ * Multiplies the OKLCH chroma of every neutral step, at the same point: 0 gives
+ * pure greys and 1 leaves the palette as listed.
+ */
+const neutralChromaMultiplier = 1;
+
 /** The surface each mode's alpha scale is matched against. */
 const modes = [
   { condition: "_light", backdrop: 255 },
@@ -205,6 +218,27 @@ const fromLevels = (channels: number[]): Color => {
 /** The WCAG 2 contrast ratio between two colors, from 1 to 21. */
 const contrast = (a: number[], b: number[]): number =>
   fromLevels(a).contrast(fromLevels(b), "WCAG21");
+
+/**
+ * Rotates the OKLCH hue of `color` by `hueShift` degrees and multiplies its
+ * chroma by `chromaMultiplier`, keeping its lightness. A result outside sRGB
+ * loses chroma until it fits.
+ */
+const retint = (
+  color: Color,
+  hueShift: number,
+  chromaMultiplier: number,
+): Color => {
+  if (hueShift === 0 && chromaMultiplier === 1) {
+    return color;
+  }
+  const [lightness, chroma, hue] = color.to("oklch").coords;
+  return new Color("oklch", [
+    lightness ?? 0,
+    (chroma ?? 0) * Math.max(chromaMultiplier, 0),
+    (hue ?? 0) + hueShift,
+  ]).toGamut({ space: "srgb" });
+};
 
 const formatNumber = (value: number, decimals: number): string =>
   String(Number(value.toFixed(decimals)));
@@ -348,9 +382,16 @@ const generateBaseTokens = ({
   kind,
   solids,
 }: PaletteSource): ColorTokens => {
-  const lightSolids = Object.values(solids).map((hex) =>
-    toLevels(new Color(hex)),
-  );
+  const isNeutral = kind === "neutral";
+  const toLightSolid = (hex: string): number[] =>
+    toLevels(
+      retint(
+        new Color(hex),
+        isNeutral ? neutralHueShift : 0,
+        isNeutral ? neutralChromaMultiplier : 1,
+      ),
+    );
+  const lightSolids = Object.values(solids).map(toLightSolid);
   const toDark = darkMapper(lightSolids);
   const inkKey = Object.keys(solids).at(-1);
   const lightInk = lightSolids.at(-1) ?? [];
@@ -360,7 +401,7 @@ const generateBaseTokens = ({
 
   for (const [solidKey, hex] of Object.entries(solids)) {
     const alphaKey = `a${solidKey.slice(1)}`;
-    const lightSolid = toLevels(new Color(hex));
+    const lightSolid = toLightSolid(hex);
     const solidValues: Record<string, string> = {};
     const alphaValues: Record<string, string> = {};
     const fgValues: Record<string, string> = {};
