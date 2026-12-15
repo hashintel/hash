@@ -485,6 +485,49 @@ describe("values the net may not hold", () => {
     },
   );
 
+  test.each([
+    ["We leave at 9.15 tomorrow.", "9.25"],
+    ["We leave at 9.15 tonight.", "9.25"],
+    ["We leave at 16.30 today.", "16.5"],
+    ["It opens at 9.30 tomorrow.", "9.5"],
+    ["Shift ends 16.30 tomorrow.", "16.5"],
+  ])(
+    "a dot-form clock time before a day word, held in hours where a guard reads it, is not listed: %s",
+    (message, held) => {
+      const result = block({
+        state: ledger({}),
+        net: {
+          ...emptyNet,
+          parameters: [parameter("time", held)],
+          transitions: [
+            transition("t1", "Go", {
+              lambdaCode: "return input.Clock[0].time > parameters.time;",
+            }),
+          ],
+        },
+        message,
+      });
+      expect(quotes(result)).toEqual([]);
+    },
+  );
+
+  test("a dot-form number whose minutes no clock shows is not held as minutes", () => {
+    const result = block({
+      state: ledger({}),
+      net: {
+        ...emptyNet,
+        parameters: [parameter("rate", "75")],
+        transitions: [
+          transition("t1", "Fill", {
+            lambdaCode: "return input.Tank[0].level > parameters.rate;",
+          }),
+        ],
+      },
+      message: "The rate is about 0.75.",
+    });
+    expect(quotes(result)).toEqual(["about 0.75"]);
+  });
+
   test("a duration given in minutes and held in seconds is not listed", () => {
     const result = block({
       state: reservoir([

@@ -82,14 +82,15 @@ const clockPattern = /\b(\d{1,2})(?:[:.](\d{2}))?\s?(am|pm)?\b/i;
 const clockPart = String.raw`\d{1,2}(?:[:.]\d{2})?(?:\s?(?:am|pm))?`;
 const weekday =
   "monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekdays?|weekends?";
+const dayWord = "today|tonight|yesterday|tomorrow";
 /**
  * A quote that is a clock time and nothing more, in the forms the parser
  * marks one: "at 4:10", "16.30", "4 pm", "8 to 10 am", "by 16:30 Monday",
- * "Tuesday 05:28". A number with a unit or a currency ("5.25 m",
+ * "Tuesday 05:28", "9.15 tomorrow". A number with a unit or a currency ("5.25 m",
  * "1.25 hours", "£3.75") is no clock time.
  */
 const clockQuote = new RegExp(
-  `^(?:(?:(?:on|this|last|next|every|each|the)\\s)?(?:${weekday})\\s)?(?:(?:at|from|until|by|before|after|around|about)\\s?)?${clockPart}(?:\\s?(?:-|–|to)\\s?${clockPart})?(?:\\s(?:${weekday}))?$`,
+  `^(?:(?:(?:on|this|last|next|every|each|the)\\s)?(?:${weekday})\\s)?(?:(?:at|from|until|by|before|after|around|about)\\s?)?${clockPart}(?:\\s?(?:-|–|to)\\s?${clockPart})?(?:\\s(?:${weekday}|${dayWord}))?$`,
   "i",
 );
 
@@ -119,7 +120,8 @@ const withReciprocals = (values: readonly number[]): number[] => [
  * Clock times ("4:10", "4 am", "16.30") as hours, minutes and seconds past
  * midnight, reading a range by its first end. A time written with a dot and
  * no am or pm ("about 5.25") may as well be a decimal, so it is read as that
- * number too.
+ * number too. A quote with 24 hours or more, or 60 minutes or more ("about
+ * 0.75", "24.00"), is no clock time.
  */
 const clockReadings = (quote: string): number[][] | undefined => {
   if (
@@ -128,7 +130,8 @@ const clockReadings = (quote: string): number[][] | undefined => {
   )
     return undefined;
   const match = clockPattern.exec(quote.slice(quote.search(/\d/)));
-  if (!match) return undefined;
+  if (!match || Number(match[1]) >= 24 || Number(match[2] ?? 0) >= 60)
+    return undefined;
   const hours =
     (Number(match[1]) % 12) + (match[3]?.toLowerCase() === "pm" ? 12 : 0);
   const fullHours = match[3] === undefined ? Number(match[1]) : hours;

@@ -39,6 +39,10 @@ describe("readGivenValue", () => {
     ["16.30 Monday", 990, 16.3],
     ["about 5.25", 325, 5.25],
     ["About 2.50", 170, 2.5],
+    ["9.15 tomorrow", 555, 9.15],
+    ["9.15 tonight", 555, 9.15],
+    ["16.30 today", 990, 16.3],
+    ["at 9.30 tomorrow", 570, 9.3],
   ])(
     "reads %s, written with a dot and no am or pm, as a clock time and as its decimal",
     (quote, minutes, decimal) => {
@@ -50,5 +54,14 @@ describe("readGivenValue", () => {
 
   test("reads a range written with dots by its first end, both ways", () => {
     expect(readings("8.30 to 9.30")).toEqual([[8.5, 510, 30_600, 8.3]]);
+  });
+
+  test.each([
+    ["about 0.75", 0.75],
+    ["about 1.75", 1.75],
+    ["at 9.60", 9.6],
+    ["at 24.00", 24],
+  ])("reads %s, which no clock shows, as its decimal only", (quote, value) => {
+    expect(readings(quote)).toEqual([[value]]);
   });
 });
