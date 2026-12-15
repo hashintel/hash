@@ -1,4 +1,9 @@
-import { WorkflowNotFoundError } from "@temporalio/client";
+import { status as grpcStatus } from "@grpc/grpc-js";
+import {
+  isGrpcServiceError,
+  ServiceError,
+  WorkflowNotFoundError,
+} from "@temporalio/client";
 
 import { readStoredFlowRunRecordHeader } from "../run-record.js";
 import {
@@ -51,6 +56,11 @@ export const getFlowRunEntityWithWorkflowId = async ({
       "https://hash.ai/@h/types/property-type/workflow-id/"
     ];
 
+  // Temporal's default workflow ID limit is 1,000 UTF-8 bytes.
+  if (!workflowId.trim() || Buffer.byteLength(workflowId) > 1_000) {
+    return null;
+  }
+
   let origin: FlowRunOrigin | null;
   let executionId: string | null = null;
 
@@ -62,6 +72,14 @@ export const getFlowRunEntityWithWorkflowId = async ({
     executionId = runId;
     origin = getFlowRunOrigin(memo ?? {});
   } catch (error) {
+    const grpcError = error instanceof ServiceError ? error.cause : error;
+    if (
+      isGrpcServiceError(grpcError) &&
+      grpcError.code === grpcStatus.INVALID_ARGUMENT
+    ) {
+      return null;
+    }
+
     if (!(error instanceof WorkflowNotFoundError)) {
       throw error;
     }
