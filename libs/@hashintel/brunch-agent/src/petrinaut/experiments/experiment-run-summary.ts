@@ -395,10 +395,13 @@ export const summariseRun = (
   const ranked = optimisation ? rankedPoints(source, optimisation) : [];
   const [best] = ranked;
   const byMetric = framesByMetric(source.metricFrames);
+  const seriesPoint = best && isSelected(source, best) ? "best" : "selected";
   const lines = [
-    optimisation
-      ? `**${source.name}**, ${source.runCount} runs per point; the series below are the ${best && isSelected(source, best) ? "best" : "selected"} point's.`
-      : `**${source.name}**, ${source.runCount} runs.`,
+    !optimisation
+      ? `**${source.name}**, ${source.runCount} runs.`
+      : optimisation.runsPerStep === source.runCount
+        ? `**${source.name}**, ${source.runCount} runs per point; the series below are the ${seriesPoint} point's.`
+        : `**${source.name}**, ${optimisation.runsPerStep} runs per point searched; the series below are the ${seriesPoint} point's, over ${source.runCount} runs.`,
   ];
   source.metricSpecs.forEach(({ id, label }, index) => {
     const frames = byMetric.get(id) ?? [];

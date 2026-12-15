@@ -518,14 +518,17 @@ const estimateSlack = { share: 1.1, points: 5 };
 
 /**
  * The packed copy of a settled run within `byteLimit` bytes of JSON, at the
- * most time points, the same for every metric, that fit. The copies at 100
- * and at two points give a line through size and count; the scan goes down
- * one count at a time from a slack above where that line meets the limit.
- * Size doesn't always grow with the points (rebinning can shrink a copy), so
- * every count below the start is tried; above it no copy is expected to fit.
- * A run that fits at no count, such as an optimisation whose visited points
- * alone exceed the limit, is packed at two points a metric, and `fits` is
- * false.
+ * most time points, the same for every metric, that fit at or below an
+ * estimated start. The copies at 100 and at two points give a line through
+ * size and count; the scan goes down one count at a time from a slack above
+ * where that line meets the limit. Size doesn't always grow with the points
+ * (rebinning can shrink a copy), so every count below the start is tried.
+ * The start is an estimate, not a bound: a frame kept only at some counts
+ * changes the binning, so a copy above the start can be smaller than the line
+ * predicts, and a run may keep fewer points than would fit. Every returned
+ * copy is measured, so one that `fits` is never over the limit. A run that
+ * fits at no count tried, such as an optimisation whose visited points alone
+ * exceed the limit, is packed at two points a metric, and `fits` is false.
  */
 export const packRunWithin = (
   source: RunSource,

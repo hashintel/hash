@@ -164,7 +164,7 @@ describe("summariseRun", () => {
       ]),
       simulate,
     );
-    expect(summary.split("\n")[2]).toMatch(new RegExp(`; ${ending}\\.$`, "u"));
+    expect(summary.split("\n")[2]?.split("; ").at(-1)).toBe(`${ending}.`);
   });
 
   /** Times 0 to 200 in steps of 1. */
@@ -219,7 +219,7 @@ describe("summariseRun", () => {
       ]),
       simulate,
     );
-    expect(summary.split("\n")[2]).toMatch(new RegExp(`; ${ending}\\.$`, "u"));
+    expect(summary.split("\n")[2]?.split("; ").at(-1)).toBe(`${ending}.`);
   });
 
   /** Seeded uniform noise in [−half, half), its own sequence per series. */
@@ -284,7 +284,7 @@ describe("summariseRun", () => {
       ]),
       simulate,
     );
-    expect(summary.split("\n")[2]).toMatch(new RegExp(`; ${ending}\\.$`, "u"));
+    expect(summary.split("\n")[2]?.split("; ").at(-1)).toBe(`${ending}.`);
   });
 
   test("a step up at t = 175 under noise doesn't end settled", () => {
@@ -327,7 +327,10 @@ describe("summariseRun", () => {
       },
     ];
     /** Points visited in this order, each with its objective mean. */
-    const studyOf = (objectives: readonly number[]): RunSource => ({
+    const studyOf = (
+      objectives: readonly number[],
+      runsAt: (index: number) => number = () => 50,
+    ): RunSource => ({
       ...runOf([
         {
           id: infected,
@@ -350,7 +353,7 @@ describe("summariseRun", () => {
         computing: false,
         visited: objectives.map((objective, index) => ({
           position: { population: index, ratio: 2 * index },
-          runsCompleted: 50,
+          runsCompleted: runsAt(index),
           means: { [infected]: objective, other: 1 },
           sampleCounts: { [infected]: 50 },
         })),
@@ -409,6 +412,32 @@ describe("summariseRun", () => {
           "**Study**, 50 runs per point; the series below are the selected point's.",
         ),
       ).toBe(true);
+    });
+
+    test("an optimisation searched at fewer runs than the selected point's says both, and each point's runs", () => {
+      // The fourth visited point is the best and the selection.
+      const study = studyOf(objectives, (index) => (index === 3 ? 100 : 8));
+      const summary = summariseRun(
+        {
+          ...study,
+          runCount: 100,
+          sweep: study.sweep && {
+            ...study.sweep,
+            runsCompleted: 100,
+            runsSampled: 100,
+          },
+        },
+        { ...minimise, runsPerStep: 8 },
+      );
+      expect(summary.split("\n")[0]).toBe(
+        "**Study**, 8 runs per point searched; the series below are the best point's, over 100 runs.",
+      );
+      expect(summary).toContain(
+        "Best: population 800, Infected ratio 0.0104, Infected 0.1 over 100 runs.",
+      );
+      expect(summary).toContain("| 1 | 800 | 0.0104 | 0.1 | 100 |");
+      expect(summary).toContain("| 2 | 1200 | 0.014 | 0.2 | 8 |");
+      expect(summary).toContain("| 12 | 2400 | 0.0248 | 0.95 | 8 |");
     });
 
     test("ten points or fewer are listed once each, best first; maximising ranks the highest first", () => {

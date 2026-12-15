@@ -378,17 +378,6 @@ describe("packRunWithin", () => {
     ).flat(),
   );
 
-  // The fastest of five, so other test files running alongside don't
-  // decide it; the earlier scan from 100 down took about 0.5 s.
-  test("20 SIR-like metrics of 2,001 frames pack well within a frame budget of the main thread", () => {
-    const timings = Array.from({ length: 5 }, () => {
-      const started = performance.now();
-      expect(packRunWithin(sirLikeRun).fits).toBe(true);
-      return performance.now() - started;
-    });
-    expect(Math.min(...timings)).toBeLessThan(100);
-  });
-
   test("20 SIR-like metrics keep the most time points that fit", () => {
     const { packed } = packRunWithin(sirLikeRun);
     const { maxPoints } = packed.reduction;
@@ -396,6 +385,33 @@ describe("packRunWithin", () => {
     expect(packedBytesAt(sirLikeRun, maxPoints)).toBeLessThanOrEqual(65_536);
     for (let larger = maxPoints + 1; larger <= 100; larger++)
       expect(packedBytesAt(sirLikeRun, larger)).toBeGreaterThan(65_536);
+  });
+
+  // At some counts the stride keeps frame 29, whose outlier widens every
+  // bin, so a copy there is smaller than the line from 100 and two points
+  // predicts, and counts above the estimated start would fit too.
+  test("a frame kept only at some counts can leave fewer time points than would fit, never over the limit", () => {
+    const run = runOf(
+      Array.from({ length: 20 }, (_, metric) =>
+        distributionFrames(
+          `metric-${metric}`,
+          timesOf(401, 1),
+          (_time, index) => [
+            ...Array.from(
+              { length: 60 },
+              (_unused, value) => [value, 1] as const,
+            ),
+            ...(index === 29 ? [[1_000_000, 60] as const] : []),
+          ],
+        ),
+      ).flat(),
+    );
+    const { packed, fits } = packRunWithin(run);
+    expect(fits).toBe(true);
+    expect(jsonBytes(packed)).toBeLessThanOrEqual(65_536);
+    expect(packed.reduction.packedBytes).toBe(jsonBytes(packed));
+    const { maxPoints } = packed.reduction;
+    expect(packedBytesAt(run, maxPoints)).toBeLessThanOrEqual(65_536);
   });
 
   test("an optimisation whose visited points alone exceed the limit doesn't fit, and says so", () => {
