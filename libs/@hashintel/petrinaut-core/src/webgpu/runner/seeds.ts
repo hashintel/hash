@@ -45,7 +45,7 @@ export function seedRunsPerChunk(
 /**
  * Writes one chunk of initial run state into a reused staging array: counts
  * from the initial marking, the typed places' token words, a per-run RNG
- * seed, everything else zero.
+ * seed or generator key, everything else zero.
  */
 /* eslint-disable no-param-reassign -- filling the caller's reusable staging
    array is this function's purpose; returning a fresh one per chunk would
@@ -59,6 +59,7 @@ export function fillSeedChunk(
     placeCountOffsets,
     placeTokenOffsets,
     rngOffset,
+    rngKeyOffset,
     placeCounts,
     placeTokenWords,
     seed,
@@ -69,6 +70,12 @@ export function fillSeedChunk(
     placeCountOffsets: readonly number[];
     placeTokenOffsets?: readonly number[];
     rngOffset: number;
+    /**
+     * Where a run keeps its experiment-wide index, when its generator is
+     * keyed by it. The RNG word is then the run's draw counter and starts at
+     * zero.
+     */
+    rngKeyOffset?: number;
     placeCounts: readonly number[];
     placeTokenWords?: readonly Uint32Array[];
     seed: number;
@@ -91,7 +98,11 @@ export function fillSeedChunk(
         }
       }
     }
-    staging[base + rngOffset] = deriveGpuRunSeed(seed, firstRun + run);
+    if (rngKeyOffset === undefined) {
+      staging[base + rngOffset] = deriveGpuRunSeed(seed, firstRun + run);
+    } else {
+      staging[base + rngKeyOffset] = firstRun + run;
+    }
   }
 }
 /* eslint-enable no-param-reassign */

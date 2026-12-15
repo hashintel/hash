@@ -223,7 +223,7 @@ export const planTransitionFiring = (options: {
  * one reader per token the arc consumes, so a lambda that reads attributes
  * of an uncoloured place bails.
  */
-const emitLambda = (
+export const emitLambda = (
   fn: HirFunction,
   parameterValues: Readonly<Record<string, WgslParameterValue>>,
   tokenSlots: ReadonlyMap<string, readonly TokenReader[]>,
