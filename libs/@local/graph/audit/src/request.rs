@@ -38,8 +38,9 @@ impl fmt::Display for RequestId {
 pub struct ClientRequest {
     /// The ID the Graph answers the request with.
     pub id: RequestId,
-    /// The address of the client, read from the source the deployment configures, [`None`] if the
-    /// source does not name it.
+    /// The address of the client, read from the source the server reads it from, [`None`] if the
+    /// source does not name it. The API server reads the source the deployment configures, the
+    /// admin server the address of the connection.
     pub client_ip: Option<IpAddr>,
     /// The `User-Agent` the client sent, cut to [`UserAgent::MAX_LENGTH`], [`None`] if it sent
     /// none, an empty one, or one that is not visible ASCII.

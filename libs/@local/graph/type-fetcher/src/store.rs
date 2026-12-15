@@ -1332,7 +1332,10 @@ where
         self.store.find_data_type_conversion_targets(params).await
     }
 
-    async fn reindex_data_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
+    async fn reindex_data_type_cache(&mut self) -> Result<(), Report<UpdateError>>
+    where
+        Self::Context: OriginAttribution,
+    {
         self.store.reindex_data_type_cache().await
     }
 
@@ -1648,7 +1651,10 @@ where
         self.store.update_entity_type_embeddings(params).await
     }
 
-    async fn reindex_entity_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
+    async fn reindex_entity_type_cache(&mut self) -> Result<(), Report<UpdateError>>
+    where
+        Self::Context: OriginAttribution,
+    {
         self.store.reindex_entity_type_cache().await
     }
 
@@ -1823,7 +1829,10 @@ where
         self.store.cluster_entities(params).await
     }
 
-    async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>> {
+    async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>>
+    where
+        Self::Context: OriginAttribution,
+    {
         self.store.reindex_entity_cache().await
     }
 

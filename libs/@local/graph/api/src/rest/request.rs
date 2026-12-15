@@ -66,7 +66,8 @@ impl RequestMetrics {
 /// The state of [`capture`].
 #[derive(Clone)]
 pub(super) struct Capture {
-    /// The source the client's address is read from, the one the rate limits read.
+    /// The source the client's address is read from: on the API server the one the rate limits
+    /// read, on the admin server the address of the connection.
     pub client_ip_source: ClientIpSource,
     /// The secret whose presenters bring the ID of the request they serve.
     pub service_secret: Pin<Arc<Secret<str>>>,

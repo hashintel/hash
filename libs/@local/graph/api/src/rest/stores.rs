@@ -68,8 +68,8 @@ impl<S: StorePool + Send + Sync> RequestStores<S> {
     ///
     /// The store serves the request and acts as the actor [`Acquire::actor`] sets. Without one it
     /// reaches only operations without an actor, such as seeding the system policies. It starts
-    /// the workflows that follow a write, such as computing embeddings, through the Temporal
-    /// client.
+    /// the workflows that follow a write, such as computing embeddings, through the router's
+    /// Temporal client, if it has one.
     pub(crate) fn acquire(&self) -> Acquire<'_, S, (), ClientRequest> {
         self.access
             .pool

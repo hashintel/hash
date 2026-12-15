@@ -105,6 +105,24 @@ pub trait StorePool {
 /// # }
 /// ```
 ///
+/// Neither is set twice:
+///
+/// ```compile_fail,E0599
+/// # use hash_graph_audit::Internal;
+/// # use hash_graph_store::pool::StorePool;
+/// # async fn acquire(pool: &(impl StorePool + Sync)) {
+/// let store = pool.acquire().origin(Internal).origin(Internal).await;
+/// # }
+/// ```
+///
+/// ```compile_fail,E0599
+/// # use hash_graph_store::pool::StorePool;
+/// # use type_system::principal::actor::ActorId;
+/// # async fn acquire(pool: &(impl StorePool + Sync), actor: ActorId) {
+/// let store = pool.acquire().actor(actor).actor(actor).await;
+/// # }
+/// ```
+///
 /// [`Store`]: StorePool::Store
 /// [`actor`]: Self::actor
 /// [`origin`]: Self::origin

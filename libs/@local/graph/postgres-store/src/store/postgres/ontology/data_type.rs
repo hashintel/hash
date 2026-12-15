@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{Report, ResultExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
-use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _, OriginAttribution};
 use hash_graph_authorization::policies::{
     Authorized, MergePolicies, PolicyComponents, Request, RequestContext, ResourceId,
     action::ActionName,
@@ -71,6 +71,95 @@ where
     C: AsClient,
     S: TransactionState,
 {
+    /// Rebuilds the data type cache.
+    ///
+    /// Snapshot restore rebuilds it inside its own transaction, without an origin; callers use
+    /// [`DataTypeStore::reindex_data_type_cache`].
+    ///
+    /// # Errors
+    ///
+    /// - if the database rejects one of the rebuild statements
+    #[tracing::instrument(level = "info", skip(self))]
+    pub(crate) async fn reindex_data_type_cache_impl(&mut self) -> Result<(), Report<UpdateError>> {
+        tracing::info!("Reindexing data type cache");
+        let transaction = self.begin_transaction().await.change_context(UpdateError)?;
+
+        // We remove the data from the reference tables first
+        transaction
+            .as_client()
+            .simple_query(
+                "
+                    DELETE FROM data_type_inherits_from;
+                ",
+            )
+            .instrument(tracing::info_span!(
+                "DELETE",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(UpdateError)?;
+
+        let mut ontology_type_resolver = OntologyTypeResolver::default();
+
+        let data_types = Read::<DataTypeWithMetadata>::read_vec(&transaction, &[], None, true)
+            .await
+            .change_context(UpdateError)?
+            .into_iter()
+            .map(|data_type| {
+                let schema = Arc::new(data_type.schema);
+                let data_type_id = DataTypeUuid::from_url(&schema.id);
+                ontology_type_resolver.add_unresolved_data_type(data_type_id, Arc::clone(&schema));
+                (data_type_id, schema)
+            })
+            .collect::<Vec<_>>();
+
+        let data_type_validator = DataTypeValidator;
+        let num_data_types = data_types.len();
+        for (idx, (data_type_id, schema)) in data_types.into_iter().enumerate() {
+            tracing::debug!(data_type_id=%schema.id, "Reindexing schema {}/{}", idx + 1, num_data_types);
+            let schema_metadata = ontology_type_resolver
+                .resolve_data_type_metadata(data_type_id)
+                .change_context(UpdateError)?;
+
+            transaction
+                .insert_data_type_references(data_type_id, &schema_metadata)
+                .await
+                .change_context(UpdateError)?;
+
+            let closed_schema = data_type_validator
+                .validate(
+                    ClosedDataType::from_resolve_data((*schema).clone(), &schema_metadata)
+                        .change_context(UpdateError)?,
+                )
+                .change_context(UpdateError)?;
+
+            transaction
+                .as_client()
+                .query(
+                    "
+                        UPDATE data_types
+                        SET closed_schema = $2
+                        WHERE ontology_id = $1;
+                    ",
+                    &[&data_type_id, &closed_schema],
+                )
+                .instrument(tracing::info_span!(
+                    "UPDATE",
+                    otel.kind = "client",
+                    db.system = "postgresql",
+                    peer.service = "Postgres"
+                ))
+                .await
+                .change_context(UpdateError)?;
+        }
+
+        transaction.commit().await.change_context(UpdateError)?;
+
+        Ok(())
+    }
+
     #[tracing::instrument(level = "info", skip(data_types, provider))]
     pub(crate) async fn filter_data_types_by_permission<I, T>(
         data_types: impl IntoIterator<Item = (I, T)> + Send,
@@ -1534,85 +1623,11 @@ where
         Ok(response)
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
-    async fn reindex_data_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
-        tracing::info!("Reindexing data type cache");
-        let transaction = self.begin_transaction().await.change_context(UpdateError)?;
-
-        // We remove the data from the reference tables first
-        transaction
-            .as_client()
-            .simple_query(
-                "
-                    DELETE FROM data_type_inherits_from;
-                ",
-            )
-            .instrument(tracing::info_span!(
-                "DELETE",
-                otel.kind = "client",
-                db.system = "postgresql",
-                peer.service = "Postgres",
-            ))
-            .await
-            .change_context(UpdateError)?;
-
-        let mut ontology_type_resolver = OntologyTypeResolver::default();
-
-        let data_types = Read::<DataTypeWithMetadata>::read_vec(&transaction, &[], None, true)
-            .await
-            .change_context(UpdateError)?
-            .into_iter()
-            .map(|data_type| {
-                let schema = Arc::new(data_type.schema);
-                let data_type_id = DataTypeUuid::from_url(&schema.id);
-                ontology_type_resolver.add_unresolved_data_type(data_type_id, Arc::clone(&schema));
-                (data_type_id, schema)
-            })
-            .collect::<Vec<_>>();
-
-        let data_type_validator = DataTypeValidator;
-        let num_data_types = data_types.len();
-        for (idx, (data_type_id, schema)) in data_types.into_iter().enumerate() {
-            tracing::debug!(data_type_id=%schema.id, "Reindexing schema {}/{}", idx + 1, num_data_types);
-            let schema_metadata = ontology_type_resolver
-                .resolve_data_type_metadata(data_type_id)
-                .change_context(UpdateError)?;
-
-            transaction
-                .insert_data_type_references(data_type_id, &schema_metadata)
-                .await
-                .change_context(UpdateError)?;
-
-            let closed_schema = data_type_validator
-                .validate(
-                    ClosedDataType::from_resolve_data((*schema).clone(), &schema_metadata)
-                        .change_context(UpdateError)?,
-                )
-                .change_context(UpdateError)?;
-
-            transaction
-                .as_client()
-                .query(
-                    "
-                        UPDATE data_types
-                        SET closed_schema = $2
-                        WHERE ontology_id = $1;
-                    ",
-                    &[&data_type_id, &closed_schema],
-                )
-                .instrument(tracing::info_span!(
-                    "UPDATE",
-                    otel.kind = "client",
-                    db.system = "postgresql",
-                    peer.service = "Postgres"
-                ))
-                .await
-                .change_context(UpdateError)?;
-        }
-
-        transaction.commit().await.change_context(UpdateError)?;
-
-        Ok(())
+    async fn reindex_data_type_cache(&mut self) -> Result<(), Report<UpdateError>>
+    where
+        Self::Context: OriginAttribution,
+    {
+        self.reindex_data_type_cache_impl().await
     }
 
     #[tracing::instrument(skip(self, params), fields(authenticated_actor = ?self.context().actor()))]

@@ -3,7 +3,7 @@ use core::iter;
 use std::collections::{HashMap, HashSet};
 
 use error_stack::Report;
-use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 use hash_graph_authorization::policies::action::ActionName;
 use hash_graph_temporal_versioning::{Timestamp, TransactionTime};
 use hash_graph_types::Embedding;
@@ -627,7 +627,9 @@ pub trait EntityTypeStore: Contextual {
     /// - if re-indexing the cache fails.
     fn reindex_entity_type_cache(
         &mut self,
-    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send
+    where
+        Self::Context: OriginAttribution;
 
     /// Checks if the actor has permission for the given entity types.
     ///

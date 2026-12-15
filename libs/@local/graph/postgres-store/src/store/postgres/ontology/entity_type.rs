@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use error_stack::{Report, ResultExt as _, TryReportIteratorExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
-use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _, OriginAttribution};
 use hash_graph_authorization::policies::{
     Authorized, MergePolicies, PolicyComponents, PolicyComponentsBuilder, PolicySet, Request,
     RequestContext, ResourceId, action::ActionName,
@@ -88,6 +88,106 @@ where
     C: AsClient,
     S: TransactionState,
 {
+    /// Rebuilds the entity type cache.
+    ///
+    /// Snapshot restore rebuilds it inside its own transaction, without an origin; callers use
+    /// [`EntityTypeStore::reindex_entity_type_cache`].
+    ///
+    /// # Errors
+    ///
+    /// - if the database rejects one of the rebuild statements
+    #[tracing::instrument(level = "info", skip(self))]
+    pub(crate) async fn reindex_entity_type_cache_impl(
+        &mut self,
+    ) -> Result<(), Report<UpdateError>> {
+        tracing::info!("Reindexing entity type cache");
+        let mut transaction = self.begin_transaction().await.change_context(UpdateError)?;
+
+        // We remove the data from the reference tables first
+        transaction
+            .as_client()
+            .simple_query(
+                "
+                    DELETE FROM entity_type_inherits_from;
+                    DELETE FROM entity_type_constrains_links_on;
+                    DELETE FROM entity_type_constrains_link_destinations_on;
+                    DELETE FROM entity_type_constrains_properties_on;
+                ",
+            )
+            .instrument(tracing::info_span!(
+                "DELETE",
+                otel.kind = "client",
+                db.system = "postgresql",
+                peer.service = "Postgres",
+            ))
+            .await
+            .change_context(UpdateError)?;
+
+        let mut ontology_type_resolver = OntologyTypeResolver::default();
+
+        let entity_types = Read::<EntityTypeWithMetadata>::read_vec(&transaction, &[], None, true)
+            .await
+            .change_context(UpdateError)?
+            .into_iter()
+            .map(|entity_type| {
+                let schema = Arc::new(entity_type.schema);
+                let entity_type_id = EntityTypeUuid::from_url(&schema.id);
+                ontology_type_resolver
+                    .add_unresolved_entity_type(entity_type_id, Arc::clone(&schema));
+                (entity_type_id, schema)
+            })
+            .collect::<Vec<_>>();
+
+        let entity_type_validator = EntityTypeValidator;
+        let num_entity_types = entity_types.len();
+        for (idx, (entity_type_id, schema)) in entity_types.into_iter().enumerate() {
+            tracing::debug!(entity_type_id=%schema.id, "Reindexing schema {}/{}", idx + 1, num_entity_types);
+            let schema_metadata = ontology_type_resolver
+                .resolve_entity_type_metadata(entity_type_id)
+                .change_context(UpdateError)?;
+
+            transaction
+                .insert_entity_type_references(entity_type_id, &schema_metadata)
+                .await
+                .change_context(UpdateError)?;
+
+            let closed_schema = entity_type_validator
+                .validate(
+                    ClosedEntityType::from_resolve_data((*schema).clone(), &schema_metadata)
+                        .change_context(UpdateError)?,
+                )
+                .change_context(UpdateError)?;
+
+            transaction
+                .as_client()
+                .query(
+                    "
+                        UPDATE entity_types
+                        SET closed_schema = $2
+                        WHERE ontology_id = $1;
+                    ",
+                    &[&entity_type_id, &closed_schema],
+                )
+                .instrument(tracing::info_span!(
+                    "UPDATE",
+                    otel.kind = "client",
+                    db.system = "postgresql",
+                    peer.service = "Postgres"
+                ))
+                .await
+                .change_context(UpdateError)?;
+        }
+
+        // The entity edition cache derives type titles, labels (via `closed_schema`), and
+        // the inherited type entries from the data rebuilt above, so it has to be rebuilt
+        // as well — otherwise it silently keeps serving the pre-reindex schemas.
+        transaction.reindex_entity_cache_impl().await?;
+
+        transaction.commit().await.change_context(UpdateError)?;
+
+        Ok(())
+    }
+
     #[tracing::instrument(level = "info", skip(entity_types, provider))]
     pub(crate) async fn filter_entity_types_by_permission<I, T>(
         entity_types: impl IntoIterator<Item = (I, T)> + Send,
@@ -2252,94 +2352,11 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
-    async fn reindex_entity_type_cache(&mut self) -> Result<(), Report<UpdateError>> {
-        tracing::info!("Reindexing entity type cache");
-        let mut transaction = self.begin_transaction().await.change_context(UpdateError)?;
-
-        // We remove the data from the reference tables first
-        transaction
-            .as_client()
-            .simple_query(
-                "
-                    DELETE FROM entity_type_inherits_from;
-                    DELETE FROM entity_type_constrains_links_on;
-                    DELETE FROM entity_type_constrains_link_destinations_on;
-                    DELETE FROM entity_type_constrains_properties_on;
-                ",
-            )
-            .instrument(tracing::info_span!(
-                "DELETE",
-                otel.kind = "client",
-                db.system = "postgresql",
-                peer.service = "Postgres",
-            ))
-            .await
-            .change_context(UpdateError)?;
-
-        let mut ontology_type_resolver = OntologyTypeResolver::default();
-
-        let entity_types = Read::<EntityTypeWithMetadata>::read_vec(&transaction, &[], None, true)
-            .await
-            .change_context(UpdateError)?
-            .into_iter()
-            .map(|entity_type| {
-                let schema = Arc::new(entity_type.schema);
-                let entity_type_id = EntityTypeUuid::from_url(&schema.id);
-                ontology_type_resolver
-                    .add_unresolved_entity_type(entity_type_id, Arc::clone(&schema));
-                (entity_type_id, schema)
-            })
-            .collect::<Vec<_>>();
-
-        let entity_type_validator = EntityTypeValidator;
-        let num_entity_types = entity_types.len();
-        for (idx, (entity_type_id, schema)) in entity_types.into_iter().enumerate() {
-            tracing::debug!(entity_type_id=%schema.id, "Reindexing schema {}/{}", idx + 1, num_entity_types);
-            let schema_metadata = ontology_type_resolver
-                .resolve_entity_type_metadata(entity_type_id)
-                .change_context(UpdateError)?;
-
-            transaction
-                .insert_entity_type_references(entity_type_id, &schema_metadata)
-                .await
-                .change_context(UpdateError)?;
-
-            let closed_schema = entity_type_validator
-                .validate(
-                    ClosedEntityType::from_resolve_data((*schema).clone(), &schema_metadata)
-                        .change_context(UpdateError)?,
-                )
-                .change_context(UpdateError)?;
-
-            transaction
-                .as_client()
-                .query(
-                    "
-                        UPDATE entity_types
-                        SET closed_schema = $2
-                        WHERE ontology_id = $1;
-                    ",
-                    &[&entity_type_id, &closed_schema],
-                )
-                .instrument(tracing::info_span!(
-                    "UPDATE",
-                    otel.kind = "client",
-                    db.system = "postgresql",
-                    peer.service = "Postgres"
-                ))
-                .await
-                .change_context(UpdateError)?;
-        }
-
-        // The entity edition cache derives type titles, labels (via `closed_schema`), and
-        // the inherited type entries from the data rebuilt above, so it has to be rebuilt
-        // as well — otherwise it silently keeps serving the pre-reindex schemas.
-        transaction.reindex_entity_cache_impl().await?;
-
-        transaction.commit().await.change_context(UpdateError)?;
-
-        Ok(())
+    async fn reindex_entity_type_cache(&mut self) -> Result<(), Report<UpdateError>>
+    where
+        Self::Context: OriginAttribution,
+    {
+        self.reindex_entity_type_cache_impl().await
     }
 
     #[tracing::instrument(skip(self, params), fields(authenticated_actor = ?self.context().actor()))]

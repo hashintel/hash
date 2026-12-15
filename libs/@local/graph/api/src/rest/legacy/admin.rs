@@ -109,14 +109,6 @@ pub struct ExternalServicesConfig {
 pub fn routes<P>(
     store_pool: Arc<PostgresStorePool>,
     authentication_provider: Arc<P>,
-    #[cfg_attr(
-        not(feature = "unsafe-dev-endpoints"),
-        expect(
-            unused_variables,
-            clippy::needless_pass_by_value,
-            reason = "only the unsafe dev endpoints check the secret"
-        )
-    )]
     service_secret: Pin<Arc<Secret<str>>>,
     meter: &Meter,
     external_services: ExternalServicesConfig,
@@ -125,11 +117,6 @@ where
     P: AuthenticationProvider<ActorId> + 'static,
 {
     let authentication_metrics = Arc::new(authentication::AuthenticationMetrics::new(meter));
-    let capture_state = Capture {
-        client_ip_source: ClientIpSource::ConnectInfo,
-        service_secret: Pin::clone(&service_secret),
-        metrics: RequestMetrics::new(meter),
-    };
 
     #[cfg(feature = "unsafe-dev-endpoints")]
     let dev_pool = Arc::clone(&store_pool);
@@ -145,8 +132,13 @@ where
 
     #[cfg(feature = "unsafe-dev-endpoints")]
     let secret_layer = ServiceSecretLayer {
-        service_secret,
+        service_secret: Pin::clone(&service_secret),
         metrics: Arc::clone(&authentication_metrics),
+    };
+    let capture_state = Capture {
+        client_ip_source: ClientIpSource::ConnectInfo,
+        service_secret,
+        metrics: RequestMetrics::new(meter),
     };
 
     let router = protected

@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{FutureExt as _, Report, ResultExt as _, TryReportStreamExt as _};
 use futures::{StreamExt as _, TryStreamExt as _, stream};
-use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _, OriginAttribution};
 use hash_graph_authorization::policies::{
     Authorized, MergePolicies, PolicyComponents, PolicySet, Request, RequestContext, ResourceId,
     action::ActionName,
@@ -2445,7 +2445,10 @@ where
         Ok(())
     }
 
-    async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>> {
+    async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>>
+    where
+        Self::Context: OriginAttribution,
+    {
         // Delegates to the inherent method on `PostgresStore`, so the rebuild is also
         // reachable where the `EntityStore` impl — bounded on `BeginReadOnlyTransaction` — is
         // unavailable.

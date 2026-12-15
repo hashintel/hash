@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::Report;
 use futures::TryFutureExt as _;
-use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 use hash_graph_authorization::policies::{
     Effect, action::ActionName, principal::PrincipalConstraint,
 };
@@ -1129,7 +1129,9 @@ pub trait EntityStore: Contextual {
     /// - if re-indexing the cache fails.
     fn reindex_entity_cache(
         &mut self,
-    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send
+    where
+        Self::Context: OriginAttribution;
 
     /// Checks if the actor has permission for the given entities.
     ///

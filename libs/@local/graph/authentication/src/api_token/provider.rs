@@ -135,10 +135,11 @@ const fn authentication_error(error: &ApiTokenAuthenticationError) -> Authentica
 
 /// Authenticates requests with the API token in the `Authorization` header.
 ///
-/// Recognizes a credential that starts with `hsh_`. A token sent without the `Bearer` scheme, one
-/// that does not parse, one of an environment other than the issuer's, and every token without an
-/// issuer are rejected without a store lookup. A token on a request without a captured
-/// [`ClientRequest`] fails as [`ClientNotCaptured`], also without a lookup. Otherwise the store
+/// Recognizes a credential that starts with `hsh_`. A token sent without the `Bearer` scheme is
+/// rejected first. A `Bearer` token on a request without a captured [`ClientRequest`] then fails as
+/// [`ClientNotCaptured`] before it is parsed. A token that does not parse, one of an environment
+/// other than the issuer's, and every token without an issuer are rejected. None of these reaches
+/// the store. Otherwise the store
 /// reads the token, the issuer verifies it, and the token acts as the user it belongs to. A
 /// rejection of a token that parses carries its token ID.
 ///

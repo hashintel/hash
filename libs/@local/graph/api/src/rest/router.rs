@@ -114,8 +114,8 @@ where
         .collect::<Vec<_>>();
     let documentation = documentation::routes(&apis);
 
-    // Only the legacy routes read dependencies as extensions, the public and internal APIs read
-    // them through `ApiState`.
+    // The legacy routes reach the store through `StoreAccess` and read every other dependency as
+    // an extension, the public and internal APIs read them through `ApiState`.
     let mut legacy_routes = legacy::routes::<S>()
         .with_state(stores)
         .layer(Extension(dependencies.embedding_client))

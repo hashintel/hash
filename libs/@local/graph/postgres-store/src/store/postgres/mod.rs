@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use error_stack::{Report, ResultExt as _, TryReportStreamExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
 use hash_graph_audit::{
-    ActorAttribution, CallerAttribution, Contextual, OriginAttribution, StoreContext,
+    ActorAttribution, CallerAttribution, Contextual, Internal, OriginAttribution, StoreContext,
 };
 use hash_graph_authorization::policies::{
     Authorized, ContextBuilder, Effect, MergePolicies, Policy, PolicyComponents, PolicyId, Request,
@@ -201,7 +201,7 @@ impl Default for PostgresStoreSettings {
 /// # let _ = write;
 /// ```
 ///
-/// A store without an origin cannot write, even with an actor:
+/// A store without an origin cannot write for a caller, even with an actor:
 ///
 /// ```compile_fail,E0277
 /// # use hash_graph_postgres_store::store::PostgresStorePool;
@@ -508,9 +508,8 @@ where
                 Box::pin(self.get_or_create_system_machine_impl("h")).await?
             };
 
-            let system_machine = ActorId::from(system_machine_id);
             let created_web = self
-                .acting_as(system_machine)
+                .acting_as_machine(system_machine_id)
                 .create_web(CreateWebParameter {
                     id: None,
                     administrator: Some(machine_id.into()),
@@ -528,7 +527,7 @@ where
             match identifier {
                 "h" => {
                     let instance_admin_team_id = self
-                        .acting_as(system_machine)
+                        .acting_as_machine(system_machine_id)
                         .create_team(CreateTeamParams {
                             parent: created_web.web_id.into(),
                             name: "instance-admins".to_owned(),
@@ -2186,26 +2185,25 @@ where
             .await
             .change_context(EnsureSystemPoliciesError::AddRequiredPoliciesFailed)?;
 
-        let system_machine = ActorId::from(system_machine_actor);
         let hash_admins_team = transaction
-            .acting_as(system_machine)
+            .acting_as_machine(system_machine_actor)
             .get_team_by_name("instance-admins")
             .await
             .change_context(EnsureSystemPoliciesError::ReadInstanceAdminRoles)?
             .ok_or(EnsureSystemPoliciesError::ReadInstanceAdminRoles)?;
         let hash_admins_team_roles = transaction
-            .acting_as(system_machine)
+            .acting_as_machine(system_machine_actor)
             .get_team_roles(hash_admins_team.id)
             .await
             .change_context(EnsureSystemPoliciesError::ReadInstanceAdminRoles)?;
 
         let google_account_machine = transaction
-            .acting_as(system_machine)
+            .acting_as_machine(system_machine_actor)
             .get_machine_by_identifier("google")
             .await
             .change_context(EnsureSystemPoliciesError::CreatingSystemMachineFailed)?;
         let linear_account_machine = transaction
-            .acting_as(system_machine)
+            .acting_as_machine(system_machine_actor)
             .get_machine_by_identifier("linear")
             .await
             .change_context(EnsureSystemPoliciesError::CreatingSystemMachineFailed)?;
@@ -2715,10 +2713,31 @@ where
     }
 
     /// Borrows the store's connection, and its transaction if it is in one, as a store acting as
-    /// `actor` with the origin of this store's context.
+    /// `actor` for [`Internal`] work.
     ///
-    /// `actor` replaces the actor of the context.
-    pub fn acting_as<B>(
+    /// `actor` replaces the actor of the context. A store serving a client's request keeps the
+    /// actor it was acquired with.
+    pub fn acting_as<B>(&mut self, actor: B) -> PostgresStore<&mut C, S, StoreContext<B, Internal>>
+    where
+        A: OriginAttribution<Origin = Internal>,
+        StoreContext<B, Internal>: ActorAttribution,
+    {
+        self.with_actor(actor)
+    }
+
+    /// Borrows the store's connection, and its transaction if it is in one, as a store acting as
+    /// `machine` with the origin of this store's context.
+    pub(crate) fn acting_as_machine(
+        &mut self,
+        machine: MachineId,
+    ) -> PostgresStore<&mut C, S, StoreContext<ActorId, <A as OriginAttribution>::Origin>>
+    where
+        A: OriginAttribution,
+    {
+        self.with_actor(ActorId::Machine(machine))
+    }
+
+    fn with_actor<B>(
         &mut self,
         actor: B,
     ) -> PostgresStore<&mut C, S, StoreContext<B, <A as OriginAttribution>::Origin>>
@@ -3463,7 +3482,7 @@ where
 /// issued to the database. Configurable transactions are only available on stores in the
 /// [`NoTransaction`] state, so the options always apply to a top-level transaction and are never
 /// silently discarded.
-pub struct PostgresStoreTransactionBuilder<'t, C, A = ()> {
+pub struct PostgresStoreTransactionBuilder<'t, C, A = StoreContext<(), ()>> {
     store: &'t mut PostgresStore<C, NoTransaction, A>,
     options: TransactionOptions,
 }

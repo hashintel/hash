@@ -1,5 +1,6 @@
 use clap::Parser;
 use error_stack::{Report, ResultExt as _, ensure};
+use hash_graph_audit::Internal;
 use hash_graph_postgres_store::store::{
     DatabaseConnectionInfo, DatabasePoolConfig, PostgresStorePool, PostgresStoreSettings,
 };
@@ -51,6 +52,7 @@ pub async fn reindex_cache(args: ReindexCacheArgs) -> Result<(), Report<GraphErr
 
     let mut store = pool
         .acquire()
+        .origin(Internal)
         .await
         .change_context(GraphError)
         .map_err(|report| {

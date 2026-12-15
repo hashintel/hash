@@ -10,8 +10,8 @@ use crate::request::ClientRequest;
 ///
 /// Each operation bounds the context on what it uses: [`ActorAttribution`] to act as an actor or
 /// as the public actor, `ActorAttribution<Actor = ActorId>` to act as an actor, and
-/// [`OriginAttribution`] to name where its work comes from. A write made for a caller needs both,
-/// which [`CallerAttribution`] names.
+/// [`OriginAttribution`] to name where its work comes from. A write made for a caller needs an
+/// actor, not the public actor, and an origin, which [`CallerAttribution`] names.
 pub trait Contextual {
     /// The context the operations run in.
     type Context;
@@ -88,7 +88,7 @@ impl<C> CallerAttribution for C where C: ActorAttribution<Actor = ActorId> + Ori
 /// `A` is [`ActorId`] for a context acting as an actor, [`Option<ActorId>`] for one that may act
 /// as the public actor, and `()` for one without an actor, which can neither read nor write for a
 /// caller. `O` is the [`Origin`] of the work, or `()` for a context without one, which cannot
-/// write.
+/// write for a caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreContext<A, O> {
     /// The actor the context acts as.
