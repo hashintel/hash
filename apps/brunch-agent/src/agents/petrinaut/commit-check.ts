@@ -41,8 +41,10 @@ type CheckedHistory = {
  * turns, so it carries a `turnId`, and history places it after the
  * response's single assistant message, which holds every step of the
  * response, including steps that answered the joined message. The response
- * therefore starts at the latest message before the opening that was
- * recorded outside a turn: the delivery that started it.
+ * therefore starts at the latest turn opening up to this one that was
+ * recorded outside a turn: the delivery that started it. Only the person's
+ * message or Ledger comments open a turn, so no other signal or notice
+ * recorded outside a turn, this check's own included, is taken for that start.
  */
 export const turnNeedsCommitCheck = (history: CheckedHistory): boolean => {
   const openingId = latestLedgerTurnId(history);
@@ -57,8 +59,13 @@ export const turnNeedsCommitCheck = (history: CheckedHistory): boolean => {
       .join(""),
   );
   if (words.trim() === "") return false;
-  const responseStart = history.messages.findLastIndex(
-    (message, index) => index <= openingIndex && message.turnId === undefined,
+  const responseStartId = latestLedgerTurnId({
+    messages: history.messages
+      .slice(0, openingIndex + 1)
+      .filter((message) => message.turnId === undefined),
+  });
+  const responseStart = history.messages.findIndex(
+    (message) => message.id === responseStartId,
   );
   return history.messages
     .slice(responseStart + 1)

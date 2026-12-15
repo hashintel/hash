@@ -163,28 +163,35 @@ const turn = async (
 
 const joinedText = "Quarantine lasts a week.";
 
+/** A message's role, and whether it was recorded during a model turn. */
+const placement = ({
+  role,
+  turnId,
+}: Awaited<ReturnType<Client["history"]>>["messages"][number]) =>
+  turnId === undefined ? role : `${role} in a turn`;
+
 /**
- * Sends the person's message and, while the model's first request is still
- * running, a second one, which joins the running response at its next turn
- * boundary. Returns each request's transcript and the history.
+ * Sends the person's message and, while the model's request at `heldRequest`
+ * (the first by default) is still running, a second one, which joins the
+ * running response at that request's turn boundary. Returns each request's
+ * transcript and the history.
  */
 const joinedTurn = async (
   client: Client,
-  [first, ...rest]: [AssistantMessage, ...AssistantMessage[]],
+  responses: AssistantMessage[],
+  { heldRequest = 0 }: { readonly heldRequest?: number } = {},
 ) => {
   const transcripts: string[] = [];
   const { promise: running, resolve: markRunning } =
     Promise.withResolvers<void>();
   const { promise: joined, resolve: release } = Promise.withResolvers<void>();
   faux.setResponses([
-    async (context) => {
+    ...responses.map((response, index): FauxResponseStep => async (context) => {
       transcripts.push(JSON.stringify(context.messages));
-      markRunning();
-      await joined;
-      return first;
-    },
-    ...rest.map((response): FauxResponseStep => (context) => {
-      transcripts.push(JSON.stringify(context.messages));
+      if (index === heldRequest) {
+        markRunning();
+        await joined;
+      }
       return response;
     }),
     fauxAssistantMessage([fauxText("An unscripted extra step.")]),
@@ -466,6 +473,63 @@ try {
     assert.ok(
       joinedUncommitted.transcripts[1]?.includes(joinedText) &&
         joinedUncommitted.transcripts[2]?.includes(`<${commitCheckSignalType}`),
+    );
+
+    // A message that joins the continuation the signal started is recorded
+    // after the signal, which was recorded outside a turn like the delivery
+    // that started the response. The check still speaks once in the response,
+    // and not after a commit recorded in it.
+    const joinedAfterSignal = async (
+      conversation: string,
+      continuation: AssistantMessage,
+      answer: AssistantMessage,
+    ) => {
+      const result = await joinedTurn(
+        clientFor(conversation),
+        [fauxAssistantMessage([reply]), continuation, answer],
+        { heldRequest: 1 },
+      );
+      assert.equal(result.signals.length, 1, `${conversation}: one signal.`);
+      assert.deepEqual(
+        result.history.messages.map(placement),
+        [
+          "user",
+          "assistant in a turn",
+          "system",
+          "user in a turn",
+          "system in a turn",
+        ],
+        `${conversation}: the signal comes before the joined message, recorded outside a turn, and nothing follows the instructions notice.`,
+      );
+      assert.equal(
+        result.history.messages[2]?.signal?.tagName,
+        commitCheckSignalType,
+      );
+      assert.equal(result.transcripts.length, 3);
+      assert.ok(
+        result.transcripts[1]?.includes(`<${commitCheckSignalType}`) &&
+          result.transcripts[2]?.includes(joinedText),
+        `${conversation}: the continuation reads the signal, and the next request the joined message.`,
+      );
+    };
+    await joinedAfterSignal(
+      "signal-then-joined-answer-commits",
+      fauxAssistantMessage([fauxText("Noted.")]),
+      fauxAssistantMessage([fauxText("A week."), commit("commit-answer")], {
+        stopReason: "toolUse",
+      }),
+    );
+    await joinedAfterSignal(
+      "signal-then-joined-nothing-commits",
+      fauxAssistantMessage([fauxText("Noted.")]),
+      fauxAssistantMessage([fauxText("A week.")]),
+    );
+    await joinedAfterSignal(
+      "signal-then-joined-continuation-commits",
+      fauxAssistantMessage([commit("commit-continuation")], {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage([fauxText("A week.")]),
     );
   } else {
     assert.equal(

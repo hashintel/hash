@@ -167,6 +167,22 @@ describe("turnNeedsCommitCheck", () => {
       turnId: "turn-2",
     };
     const opening = userMessage("u1", "Quality releases it in four days.");
+    // When a response's instructions differ from the last ones, the runtime
+    // records this notice: outside a turn after the delivery that starts the
+    // response, within a turn after a joined message.
+    const instructionsNotice: LedgerHistoryMessage = {
+      id: "instructions",
+      role: "system",
+      purpose: "advisory",
+      parts: [{ type: "text", text: "System instructions updated." }],
+    };
+    const otherSignal: LedgerHistoryMessage = {
+      id: "other-signal",
+      role: "system",
+      purpose: "dispatch",
+      signal: { tagName: "brunch.other" },
+      parts: [{ type: "text", text: "Another signal." }],
+    };
 
     test("does not fire when the response recorded a commit after the joined message", () => {
       expect(
@@ -214,6 +230,81 @@ describe("turnNeedsCommitCheck", () => {
           ),
         ),
       ).toBe(true);
+    });
+
+    test("does not count this check's signal from an earlier response", () => {
+      expect(
+        turnNeedsCommitCheck(
+          history(
+            opening,
+            respond(),
+            checkSignal,
+            userMessage("u2", "Quarantine lasts a week."),
+            { ...reply("a2"), turnId: "turn-3" },
+          ),
+        ),
+      ).toBe(true);
+    });
+
+    describe("after this check's signal", () => {
+      // The signal is recorded outside a turn, and a message that joins the
+      // continuation it started comes after it. The response's one assistant
+      // message holds the commits of every step, the continuation's and the
+      // joined message's answer alike.
+      test.each([
+        ["a step after the signal recorded a commit", [commitPart("recorded")]],
+        ["nothing was recorded", []],
+        ["the only commit was refused", [commitPart("refused")]],
+      ])("does not fire again when %s", (_case, parts) => {
+        expect(
+          turnNeedsCommitCheck(
+            history(opening, respond(...parts), checkSignal, joined, {
+              ...instructionsNotice,
+              turnId: "turn-2",
+            }),
+          ),
+        ).toBe(false);
+      });
+    });
+
+    describe("with signals and notices recorded outside a turn", () => {
+      test.each([
+        ["an instructions notice", instructionsNotice],
+        ["another signal", otherSignal],
+      ])(
+        "judges the response from its delivery when %s follows it",
+        (_case, notice) => {
+          expect(
+            turnNeedsCommitCheck(history(opening, notice, respond(), joined)),
+          ).toBe(true);
+          expect(
+            turnNeedsCommitCheck(
+              history(opening, notice, respond(commitPart("recorded")), joined),
+            ),
+          ).toBe(false);
+        },
+      );
+
+      test("judges the response from its delivery when a signal of a turn follows the joined message", () => {
+        const joinedSignal = { ...otherSignal, turnId: "turn-2" };
+        expect(
+          turnNeedsCommitCheck(
+            history(opening, otherSignal, respond(), joined, joinedSignal),
+          ),
+        ).toBe(true);
+        expect(
+          turnNeedsCommitCheck(
+            history(
+              opening,
+              otherSignal,
+              respond(),
+              checkSignal,
+              joined,
+              joinedSignal,
+            ),
+          ),
+        ).toBe(false);
+      });
     });
   });
 });
