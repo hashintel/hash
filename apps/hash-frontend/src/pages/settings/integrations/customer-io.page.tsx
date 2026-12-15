@@ -254,45 +254,6 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
               void saveConnection();
             }}
           >
-            {connection ? (
-              <Box
-                sx={({ palette }) => ({
-                  border: `1px solid ${palette.gray[20]}`,
-                  borderRadius: 1.5,
-                  px: 2.5,
-                  py: 2,
-                  mb: 3,
-                  maxWidth: 480,
-                })}
-              >
-                <Typography
-                  variant="microText"
-                  sx={({ palette }) => ({
-                    color: palette.gray[70],
-                    display: "block",
-                    fontWeight: 500,
-                    mb: 0.5,
-                  })}
-                >
-                  Workspace
-                </Typography>
-                <Typography
-                  sx={({ palette }) => ({
-                    color: palette.gray[90],
-                    fontSize: 16,
-                    fontWeight: 600,
-                  })}
-                >
-                  {connection.workspace.name}
-                </Typography>
-                <Typography
-                  variant="smallTextParagraphs"
-                  sx={({ palette }) => ({ color: palette.gray[70] })}
-                >
-                  {regionLabels[connection.workspace.region]}
-                </Typography>
-              </Box>
-            ) : null}
             <Typography
               variant="smallTextParagraphs"
               sx={({ palette }) => ({
@@ -301,16 +262,23 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
                 mb: 3,
               })}
             >
-              {connection
-                ? "Flows you run or schedule use this workspace. To switch to another one, paste its private key."
-                : "Paste a private key from the workspace your flows should use. Connecting doesn't change anything in Customer.io."}
+              {connection ? (
+                <>
+                  Connected to <strong>{connection.workspace.name}</strong> (
+                  {regionLabels[connection.workspace.region]}). Flows you run or
+                  schedule use this workspace. To switch to another one, paste
+                  its private key.
+                </>
+              ) : (
+                "Paste a private key from the workspace your flows should use. Connecting doesn't change anything in Customer.io."
+              )}
             </Typography>
             <Box mb={2.5} maxWidth={480}>
               <TextField
                 fullWidth
                 type="password"
                 autoComplete="off"
-                label={connection ? "New private key" : "Private key"}
+                label="Private key"
                 placeholder="sk_..."
                 helperText={
                   connection
@@ -327,7 +295,7 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
                 loading={connecting}
                 disabled={!privateKey.trim() || connecting}
               >
-                {connection ? "Replace key" : "Connect"}
+                {connection ? "Update" : "Connect"}
               </Button>
               {connection ? (
                 <Button
