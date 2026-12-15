@@ -1789,6 +1789,24 @@ describe("buildCaptureHint at and past each budget", () => {
         captureHintMaxClaims,
       );
     });
+
+    test("claims that differ only past the characters parsed are parsed once", async () => {
+      fresh++;
+      const start = `Run ${fresh}: the tank fills at 5 m per hour. `.padEnd(
+        captureHintMaxChars,
+        "x",
+      );
+      const { claimParses } = await timedHint({
+        history: historyOf({
+          entries: [
+            entity("Tank"),
+            claim(`${start} One ending.`),
+            claim(`${start} Another ending.`),
+          ],
+        }),
+      });
+      expect(claimParses).toBe(1);
+    });
   });
 });
 

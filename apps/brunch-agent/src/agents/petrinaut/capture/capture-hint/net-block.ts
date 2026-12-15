@@ -140,17 +140,18 @@ const claimQuotesKept = 1000;
 
 /**
  * Claims never change once recorded, so each text is parsed once while it
- * is among the {@link claimQuotesKept} most recently read.
+ * is among the {@link claimQuotesKept} most recently read. Each is keyed by
+ * the part that is parsed.
  */
 const claimQuotes = new Map<string, string[]>();
 
 /** The quotes in a claim, read from its first {@link captureHintMaxChars}. */
 const quotesInClaim = (text: string): string[] => {
-  let quotes = claimQuotes.get(text);
-  if (quotes === undefined)
-    quotes = quotesIn(parseSpans(leadingPart(text, captureHintMaxChars)));
-  else claimQuotes.delete(text);
-  claimQuotes.set(text, quotes);
+  const parsed = leadingPart(text, captureHintMaxChars);
+  let quotes = claimQuotes.get(parsed);
+  if (quotes === undefined) quotes = quotesIn(parseSpans(parsed));
+  else claimQuotes.delete(parsed);
+  claimQuotes.set(parsed, quotes);
   for (const oldest of claimQuotes.keys()) {
     if (claimQuotes.size <= claimQuotesKept) break;
     claimQuotes.delete(oldest);
