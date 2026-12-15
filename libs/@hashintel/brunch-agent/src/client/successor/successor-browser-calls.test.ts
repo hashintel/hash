@@ -347,3 +347,165 @@ describe("a claim whose answer is lost or deferred", () => {
     },
   );
 });
+
+describe("a start whose answer is lost", () => {
+  /**
+   * A server that claims, answers starts with `starts` in turn and then
+   * acknowledges them, and accepts every outcome.
+   */
+  const serverStarting = (
+    starts: readonly (() => Response | Promise<Response>)[],
+  ) => {
+    const sent: { route: string; body: unknown }[] = [];
+    let startAnswers = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+      const href = url instanceof Request ? url.url : url.toString();
+      const route = href.split("/browser-calls/call")[1] ?? "";
+      sent.push({
+        route,
+        body:
+          typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+      if (route === "")
+        return Response.json({
+          capability: "capability",
+          binding: canonicalContent(binding),
+          toolName: "addPlace",
+          input,
+          expectedRevision: "r-seen",
+        });
+      if (route === "/start") {
+        const answer =
+          starts[startAnswers] ?? (() => Response.json({ started: true }));
+        startAnswers += 1;
+        return answer();
+      }
+      return Response.json({ settled: true });
+    });
+    return { fetch, sent };
+  };
+
+  const tabOf = (
+    fetch: typeof globalThis.fetch,
+    acceptsRevision: () => boolean = () => true,
+  ) =>
+    createSuccessorBrowserCalls({
+      conversation: {
+        endpoint: "http://durable.test",
+        actorKey: "actor",
+        conversationId: binding.conversationId,
+        web: "web",
+        fetch,
+      },
+      binding,
+      claimant: "tab",
+      metadataFor: () => undefined,
+      prepareInput: () => {},
+      admit: async () => ({ admitted: true }),
+      acceptsRevision,
+    });
+
+  const proof = {
+    capability: "capability",
+    binding: canonicalContent(binding),
+  };
+
+  test.each([
+    {
+      lost: "a start that never reached an answer",
+      answer: () => Promise.reject(new TypeError("Failed to fetch")),
+    },
+    {
+      lost: "a start answered 503",
+      answer: () => Response.json({ error: "unavailable" }, { status: 503 }),
+    },
+  ])(
+    "after $lost, the same start is asked again, and the call runs once, once acknowledged",
+    async ({ answer }) => {
+      const server = serverStarting([answer]);
+      const execute = vi.fn(async () => ({ applied: true }));
+
+      await tabOf(server.fetch).run(
+        {
+          toolCallId: "call",
+          toolName: "addPlace",
+          input,
+          signal: new AbortController().signal,
+        },
+        execute,
+      );
+
+      expect(server.sent.map(({ route }) => route)).toEqual([
+        "",
+        "/start",
+        "/start",
+        "/result",
+      ]);
+      expect(server.sent[1]?.body).toEqual(proof);
+      expect(server.sent[2]?.body).toEqual(proof);
+      expect(execute).toHaveBeenCalledOnce();
+    },
+  );
+
+  test("a document that moved while the start was asked again fails the call as stale once acknowledged, and never runs it", async () => {
+    let documentMoved = false;
+    const server = serverStarting([
+      () => {
+        documentMoved = true;
+        return Promise.reject(new TypeError("Failed to fetch"));
+      },
+    ]);
+    const execute = vi.fn(async () => ({ applied: true }));
+
+    await expect(
+      tabOf(server.fetch, () => !documentMoved).run(
+        {
+          toolCallId: "call",
+          toolName: "addPlace",
+          input,
+          signal: new AbortController().signal,
+        },
+        execute,
+      ),
+    ).rejects.toThrow(BROWSER_CALL_STALE_MESSAGE);
+
+    expect(server.sent.map(({ route }) => route)).toEqual([
+      "",
+      "/start",
+      "/start",
+      "/fail",
+    ]);
+    expect(server.sent[3]?.body).toMatchObject({ disposition: "stale" });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  test("a call stopped while its start is asked again ends quietly, unrun and unreported", async () => {
+    const stop = new AbortController();
+    const server = serverStarting(
+      Array.from({ length: 100 }, (_, index) => () => {
+        if (index === 1) stop.abort();
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }),
+    );
+    const execute = vi.fn(async () => ({ applied: true }));
+
+    await expect(
+      tabOf(server.fetch).run(
+        {
+          toolCallId: "call",
+          toolName: "addPlace",
+          input,
+          signal: stop.signal,
+        },
+        execute,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(server.sent.map(({ route }) => route)).toEqual([
+      "",
+      "/start",
+      "/start",
+    ]);
+    expect(execute).not.toHaveBeenCalled();
+  });
+});

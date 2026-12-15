@@ -33,6 +33,12 @@ const claimWaitMs = 6_000;
 /** How often a held call asks whether its claim still holds; the lease extends nothing. */
 const leaseCheckMs = 5_000;
 
+/**
+ * How long a start is asked again while its answer is lost: the server's
+ * lease on a claim, past which it refuses the start of an unrenewed claim.
+ */
+const startWaitMs = 25_000;
+
 const browserCallStatuses = [
   "pending",
   "claimed",
@@ -292,6 +298,41 @@ export const createSuccessorBrowserCalls = (input: {
     }
   };
 
+  /**
+   * Say this tab starts the call, asking again while the answer is lost or
+   * the server is briefly unavailable, within the claim's lease: the server
+   * starts a call once for its proof and acknowledges every start after.
+   * `"lost"` when another tab holds the call, `"stopped"` once `signal`
+   * aborts; it throws when no start was acknowledged within the lease.
+   */
+  const start = async (
+    url: string,
+    proof: BrowserCallLeaseBody,
+    signal: AbortSignal,
+  ): Promise<"started" | "lost" | "stopped"> => {
+    const deadline = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(startWaitMs),
+    ]);
+    for (let attempt = 0; !deadline.aborted; attempt += 1) {
+      let response: Response | undefined;
+      try {
+        // eslint-disable-next-line no-await-in-loop -- Each start follows the last one's loss.
+        response = await post(`${url}/start`, proof, deadline);
+      } catch {
+        // Lost on the way: the start may have committed, which asking again acknowledges.
+      }
+      if (response?.ok) return "started";
+      if (response?.status === 409) return "lost";
+      if (response !== undefined && response.status < 500)
+        throw new Error(`Browser call start refused (${response.status}).`);
+      // eslint-disable-next-line no-await-in-loop -- Each start follows the last one's loss.
+      await pause(retryDelayMs(attempt, response), deadline);
+    }
+    if (signal.aborted) return "stopped";
+    throw new Error("Browser call start was not acknowledged.");
+  };
+
   return {
     // A tool an interactive card runs, such as the draft, is claimed there.
     has: (toolName: string) => browserToolFacts(toolName).automatic,
@@ -365,10 +406,12 @@ export const createSuccessorBrowserCalls = (input: {
           input: issuedInput,
         });
         if (signal.aborted) return;
-        const started = await post(`${url}/start`, proof, signal);
-        if (started.status === 409) return await noteLost(call.toolCallId);
-        if (!started.ok)
-          throw new Error(`Browser call start refused (${started.status}).`);
+        const started = await start(url, proof, signal);
+        if (started === "lost") return await noteLost(call.toolCallId);
+        if (started === "stopped")
+          return lost.signal.aborted
+            ? await noteLost(call.toolCallId)
+            : undefined;
         // The document may have moved while the start was on its way.
         refuseIfStale();
         disposition = "failed";
