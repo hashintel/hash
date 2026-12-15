@@ -2465,6 +2465,85 @@ describe("validateFlowDefinition", () => {
     );
   });
 
+  describe("transforms of transformText steps", () => {
+    /* Enrich company looks up the domain the step gets from the email. */
+    const transformTextDefinition = (transform: unknown) => ({
+      ...baseDefinition,
+      inputs: [
+        { name: "email", payloadKind: "Text", array: false, required: true },
+      ],
+      steps: [
+        {
+          kind: "action",
+          stepId: "domain",
+          actionDefinitionId: "transformText",
+          description: "",
+          inputs: {
+            text: { kind: "flow-input", inputName: "email" },
+            transform: {
+              kind: "constant",
+              payload: { kind: "TextTransform", value: transform },
+            },
+          },
+        },
+        {
+          kind: "action",
+          stepId: "company",
+          actionDefinitionId: "enrichCompany",
+          description: "",
+          inputs: {
+            company: {
+              kind: "step-output",
+              stepId: "domain",
+              outputName: "result",
+              whenMissing: "skip",
+            },
+          },
+        },
+      ],
+    });
+
+    it.each([
+      { operation: "extractEmailDomain" },
+      { operation: "split", separator: " ", part: "first" },
+    ])("accepts %j, and its result as a company's domain", (transform) => {
+      expect(diagnosticsOf(transformTextDefinition(transform))).toEqual([]);
+    });
+
+    it("reports a split without a separator as missing it", () => {
+      expect(
+        validateFlowDefinition(
+          transformTextDefinition({
+            operation: "split",
+            separator: "",
+            part: "last",
+          }),
+        ).diagnostics,
+      ).toEqual([
+        {
+          severity: "error",
+          code: "missingInput",
+          message: "A split needs a separator.",
+          path: [
+            "steps",
+            0,
+            "inputs",
+            "transform",
+            "payload",
+            "value",
+            "separator",
+          ],
+        },
+      ]);
+    });
+
+    it("reports a transform that isn't an object as an invalid constant", () => {
+      expect(
+        diagnosticsOf(transformTextDefinition(null)).map(({ code }) => code),
+      ).toContain("invalidConstant");
+    });
+  });
+
   describe("identifiers of enrichPerson steps", () => {
     const text = (value: string) => ({
       kind: "constant",

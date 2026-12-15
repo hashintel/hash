@@ -10,6 +10,7 @@ import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
 import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
+import type { TextTransform } from "./text-transform.js";
 import type {
   ActorEntityUuid,
   EntityId,
@@ -145,6 +146,7 @@ export type PayloadKindValues = {
   ProposedEntityWithResolvedLinks: ProposedEntityWithResolvedLinks;
   SortKey: SortKey;
   Text: string;
+  TextTransform: TextTransform;
   VersionedUrl: VersionedUrl;
   WebPage: WebPage;
   WebSearchResult: WebSearchResult;
@@ -206,6 +208,7 @@ export const payloadKindTraits = {
   },
   SortKey: { primitive: null },
   Text: { primitive: "text" },
+  TextTransform: { primitive: null },
   VersionedUrl: { primitive: "text" },
   WebPage: { primitive: null, fields: true },
   WebSearchResult: { primitive: null, fields: true },

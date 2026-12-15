@@ -26,6 +26,7 @@ describe("getListedActionGroups", () => {
         "Entities",
         ["Find entities", "Read entity", "Create entity", "Update entity"],
       ],
+      ["Text", ["Transform text"]],
       ["Lists", ["Filter list", "Find", "Order by", "Take first", "Aggregate"]],
       ["Flow control", ["If", "Classify", "For each"]],
     ]);
@@ -70,6 +71,7 @@ describe("searchListedActions", () => {
       "Draft email",
       "Fetch file",
       "Find entities",
+      "Transform text",
       "Filter list",
       "Find",
       "Take first",

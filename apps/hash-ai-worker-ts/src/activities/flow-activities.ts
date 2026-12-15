@@ -28,6 +28,7 @@ import { readEntityAction } from "./flow-activities/read-entity-action.js";
 import { researchEntitiesAction } from "./flow-activities/research-entities-action.js";
 import { sendEmailAction } from "./flow-activities/send-email-action.js";
 import { takeFirstAction } from "./flow-activities/take-first-action.js";
+import { transformTextAction } from "./flow-activities/transform-text-action.js";
 import { updateEntityAction } from "./flow-activities/update-entity-action.js";
 import { webSearchAction } from "./flow-activities/web-search-action.js";
 import { writeGoogleSheetAction } from "./flow-activities/write-google-sheet-action.js";
@@ -67,6 +68,7 @@ export const createFlowActionActivities: CreateFlowActivities<
     researchEntitiesAction,
     sendEmailAction,
     takeFirstAction,
+    transformTextAction,
     updateEntityAction,
     webSearchAction,
     writeGoogleSheetAction(

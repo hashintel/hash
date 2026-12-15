@@ -41,6 +41,7 @@ const actionGroups = {
   research: { label: "Research", icon: "microscope", tone: "orange" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
+  text: { label: "Text", icon: "text", tone: "purple" },
   lists: { label: "Lists", icon: "list", tone: "purple" },
   flowControl: { label: "Flow control", icon: "rotate", tone: "purple" },
 } as const satisfies Record<
@@ -175,6 +176,14 @@ const listedActions: ListedAction[] = [
     description: "Change properties on an existing entity",
     groupId: "entities",
     icon: "pencil",
+  },
+  {
+    actionDefinitionId: "transformText",
+    label: "Transform text",
+    description:
+      "Split, trim or change the case of text, or get an email's domain",
+    groupId: "text",
+    icon: "text",
   },
   {
     actionDefinitionId: "filterList",
