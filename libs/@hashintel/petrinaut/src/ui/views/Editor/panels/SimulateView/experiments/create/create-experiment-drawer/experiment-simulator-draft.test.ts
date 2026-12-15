@@ -190,6 +190,59 @@ describe("resolveExperimentSimulator", () => {
     ).toBe(webGpu);
   });
 
+  it("keeps the picked simulator while its verdict is worked out, and says the experiment waits on it", () => {
+    const draft = {
+      ...EMPTY_EXPERIMENT_SIMULATOR,
+      simulatorId: "webgpu-fixed-step",
+    };
+    const checking = resolveExperimentSimulator(
+      draft,
+      simulators,
+      new Map([
+        [
+          "webgpu-fixed-step",
+          {
+            reason: "Checking whether the net can run on the GPU",
+            pending: true,
+          },
+        ],
+      ]),
+    );
+    expect(checking.registration).toBe(webGpu);
+    expect(checking.selection?.simulatorId).toBe("webgpu-fixed-step");
+    expect(checking.waitingOn).toBe(
+      "Checking whether the net can run on the GPU",
+    );
+    // Waiting is not an error: the form has nothing to correct.
+    expect(experimentSimulatorError(checking)).toBeNull();
+
+    expect(
+      resolveExperimentSimulator(draft, simulators, none).waitingOn,
+    ).toBeNull();
+  });
+
+  it("waits on nothing once the picked simulator is refused", () => {
+    const refused = resolveExperimentSimulator(
+      { ...EMPTY_EXPERIMENT_SIMULATOR, simulatorId: "webgpu-fixed-step" },
+      simulators,
+      new Map([
+        ["webgpu-fixed-step", { reason: "Coloured places", pending: false }],
+      ]),
+    );
+    expect(refused.registration).toBe(fixedStep);
+    expect(refused.waitingOn).toBeNull();
+  });
+
+  it("does not wait on a pending simulator that was not picked", () => {
+    const resolved = resolveExperimentSimulator(
+      EMPTY_EXPERIMENT_SIMULATOR,
+      simulators,
+      new Map([["webgpu-fixed-step", { reason: "Checking", pending: true }]]),
+    );
+    expect(resolved.registration).toBe(fixedStep);
+    expect(resolved.waitingOn).toBeNull();
+  });
+
   it("takes the first simulator that can run when the default cannot", () => {
     const resolved = resolveExperimentSimulator(
       EMPTY_EXPERIMENT_SIMULATOR,

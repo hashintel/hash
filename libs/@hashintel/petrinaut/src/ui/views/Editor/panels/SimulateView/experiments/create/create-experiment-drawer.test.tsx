@@ -549,6 +549,38 @@ describe("CreateExperimentDrawer simulator", () => {
     expect(chosenSimulator()).toBe("js-fixed-step");
   });
 
+  it("keeps the picked GPU simulator while a changed metric is checked, and holds Run until then", async () => {
+    const createExperiment = vi.fn((_input: CreateExperimentInput) =>
+      createdExperiment("experiment-test"),
+    );
+    render(<TestProviders createExperiment={createExperiment} />);
+
+    await waitFor(() => {
+      expect(gpuSimulatorState()).toBe("available");
+    });
+    pickSimulator(WEBGPU);
+
+    // A new metric sends the verdict back to pending.
+    fireEvent.click(screen.getByRole("button", { name: /Add metric/ }));
+    expect(gpuSimulatorState()).toBe("pending");
+    expect(chosenSimulator()).toBe(WEBGPU);
+    // Read again each time: the button is wrapped while it carries a tooltip.
+    const run = () => screen.getByRole("button", { name: /Run/ });
+    expect(run()).toHaveProperty("disabled", true);
+    fireEvent.click(run());
+    expect(createExperiment).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(gpuSimulatorState()).toBe("available");
+    });
+    expect(run()).toHaveProperty("disabled", false);
+    fireEvent.click(run());
+    await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce());
+    expect(createExperiment.mock.calls[0]![0]).toMatchObject({
+      simulator: { simulatorId: WEBGPU },
+    });
+  });
+
   it("returns to the default simulator if the net stops being eligible", async () => {
     // The submitted simulator and the picker's own value read the same
     // derived result, so a net edited into ineligibility after the GPU was

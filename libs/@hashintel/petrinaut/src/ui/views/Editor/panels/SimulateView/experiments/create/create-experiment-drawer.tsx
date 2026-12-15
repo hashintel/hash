@@ -205,7 +205,9 @@ export const CreateExperimentDrawer = ({
     constraintLspError ??
     (sweepSummary?.error ? sweepSummary.text : null);
   const footerError = error ?? formError;
-  const canRun = !isSubmitting && formError === null;
+  // Not an error, so the footer stays quiet while a verdict is worked out.
+  const waitingOn = experimentSimulator.waitingOn;
+  const canRun = !isSubmitting && formError === null && waitingOn === null;
   const submitLabel = objectiveEnabled
     ? isSubmitting
       ? "Starting"
@@ -448,7 +450,7 @@ export const CreateExperimentDrawer = ({
                   tone="neutral"
                   size="sm"
                   disabled={!canRun}
-                  tooltip={formError ?? undefined}
+                  tooltip={formError ?? waitingOn ?? undefined}
                   prefix={
                     isSubmitting ? (
                       <LoadingSpinner size="sm" variant="bars" />
