@@ -11,6 +11,7 @@ import {
 import type { BrowserContext } from "@hashintel/brunch-agent";
 
 export { SuccessorChatRefusal } from "./successor-chat-transport/successor-chat-refusal";
+export { SuccessorReconnectBusy } from "./successor-chat-transport/successor-reconnect-busy";
 
 /**
  * AI SDK's stock transport, speaking to one conversation on the durable
@@ -21,7 +22,8 @@ export { SuccessorChatRefusal } from "./successor-chat-transport/successor-chat-
  * A refusal rejects with `SuccessorChatRefusal`, and a message whose
  * admission could not be confirmed with an `ambiguous`
  * `FlueChatAdmissionError`; a 503 is retried after its `Retry-After`.
- * Reconnecting answers `null` when nothing is running.
+ * Reconnecting answers `null` when nothing is running, and rejects with
+ * `SuccessorReconnectBusy` when the server stays too busy (429) to follow.
  */
 export const createSuccessorChatTransport = <Message extends UIMessage>({
   conversation,

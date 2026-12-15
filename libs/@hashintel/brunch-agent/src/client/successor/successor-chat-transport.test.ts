@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { createUIMessageStreamResponse, type UIMessage } from "ai";
 import { describe, expect, test, vi } from "vitest";
 
-import { createSuccessorChatTransport } from "./successor-chat-transport";
+import {
+  createSuccessorChatTransport,
+  SuccessorReconnectBusy,
+} from "./successor-chat-transport";
 
 const endpoint = "http://durable.test/";
 const conversation = {
@@ -298,6 +301,20 @@ describe("reconnecting", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test("a reconnect the server stays too busy for (429) on every attempt rejects as busy", async () => {
+    const busy = () =>
+      Response.json(
+        { error: "too many streams" },
+        { status: 429, headers: { "Retry-After": "0" } },
+      );
+    const wire = fakeFetch(busy, busy, busy, busy);
+
+    await expect(reconnect(wire.fetch)).rejects.toBeInstanceOf(
+      SuccessorReconnectBusy,
+    );
+    expect(wire.requests).toHaveLength(4);
   });
 
   test.each([

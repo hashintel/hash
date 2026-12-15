@@ -40,6 +40,7 @@ import {
   createSuccessorBrowserCalls,
   readSuccessorBrowserCalls,
 } from "../client/successor/successor-browser-calls";
+import { SuccessorReconnectBusy } from "../client/successor/successor-chat-transport";
 import {
   brunchPetrinautClientToolNames,
   canonicalPetrinautClientToolNames,
@@ -802,10 +803,15 @@ export const useBrunchAssistant = ({
       );
       return {
         reconnectToStream: async (options) => {
-          const stream = await transport.reconnectToStream(options);
+          const stream = await transport
+            .reconnectToStream(options)
+            .catch((error: unknown) => {
+              if (error instanceof SuccessorReconnectBusy) return null;
+              throw error;
+            });
           if (stream !== null) return followStream(stream);
-          // No turn left to follow: one may have ended since the history was
-          // read, so read what it left.
+          // No turn left to follow, or no room yet to follow it: one may have
+          // moved on since the history was read, so read what it left.
           refreshHistory();
           return null;
         },

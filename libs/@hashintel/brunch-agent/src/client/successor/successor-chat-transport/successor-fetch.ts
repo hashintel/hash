@@ -1,6 +1,7 @@
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { SuccessorChatRefusal } from "./successor-chat-refusal";
+import { SuccessorReconnectBusy } from "./successor-reconnect-busy";
 
 /** Attempts at a request the server answers 503, the first included. */
 const maxAttempts = 4;
@@ -38,7 +39,8 @@ const isAbortError = (error: unknown): boolean =>
  * submission it first made, so a retry never admits it twice. Then, for a chat `POST`, a 4xx is a
  * `SuccessorChatRefusal`, and a lost connection, another failure or a server
  * that stays busy leaves the admission unconfirmed. A reconnect's `GET` to an
- * unknown conversation finds nothing to follow, as an idle one does.
+ * unknown conversation finds nothing to follow, as an idle one does, and one
+ * the server stays too busy to follow is a `SuccessorReconnectBusy`.
  */
 export const successorFetch =
   (fetch: typeof globalThis.fetch | undefined): typeof globalThis.fetch =>
@@ -68,6 +70,11 @@ export const successorFetch =
         continue;
       }
       if (!sendsMessage) {
+        if (response.status === 429) {
+          // eslint-disable-next-line no-await-in-loop
+          await response.body?.cancel();
+          throw new SuccessorReconnectBusy();
+        }
         return response.status === 404
           ? new Response(null, { status: 204 })
           : response;

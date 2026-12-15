@@ -1838,10 +1838,13 @@ describe("on the durable agents server", () => {
   const durableServer = ({
     history = () => [],
     turnRunning = true,
+    streamAnswer,
   }: {
     history?: () => unknown[] | null;
     /** Whether a reconnect finds a running turn to follow; else it is answered 204. */
     turnRunning?: boolean;
+    /** What every reconnect is answered instead, when given. */
+    streamAnswer?: () => Response;
   } = {}) => {
     const historyReads: { url: string; init: RequestInit }[] = [];
     const requests: { url: string; init: RequestInit }[] = [];
@@ -1861,6 +1864,8 @@ describe("on the durable agents server", () => {
       }
       requests.push({ url, init: init ?? {} });
       if (url.endsWith("/abort")) return new Response(null, { status: 204 });
+      if (url.endsWith("/stream") && streamAnswer !== undefined)
+        return streamAnswer();
       if (url.endsWith("/stream") && !turnRunning)
         return new Response(null, { status: 204 });
       return createUIMessageStreamResponse({
@@ -2022,6 +2027,53 @@ describe("on the durable agents server", () => {
       ]),
     );
     expect(server.historyReads).toHaveLength(reads + 1);
+  });
+
+  test("a reconnect the server stays too busy to follow ends quietly and reads the history once more", async () => {
+    const server = durableServer({
+      history: () => [
+        { id: "m1", role: "user", parts: [{ type: "text", text: "A queue." }] },
+      ],
+      streamAnswer: () =>
+        Response.json(
+          { error: "too many streams" },
+          { status: 429, headers: { "Retry-After": "0" } },
+        ),
+    });
+    const rendered = renderOnDurableServer(server.fetch);
+    await waitFor(() =>
+      expect(rendered.assistant().messages?.map(({ id }) => id)).toEqual([
+        "m1",
+      ]),
+    );
+    const reads = server.historyReads.length;
+
+    await expect(
+      rendered.assistant().transport.reconnectToStream({ chatId: "chat" }),
+    ).resolves.toBeNull();
+
+    expect(
+      server.requests.filter(({ url }) => url.endsWith("/stream")),
+    ).toHaveLength(4);
+    await waitFor(() => expect(server.historyReads).toHaveLength(reads + 1));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(server.historyReads).toHaveLength(reads + 1);
+  });
+
+  test("a reconnect that fails for another reason still fails, with no extra history read", async () => {
+    const server = durableServer({
+      streamAnswer: () => new Response("Broken.", { status: 500 }),
+    });
+    const rendered = renderOnDurableServer(server.fetch);
+    await waitFor(() => expect(rendered.assistant().messages).toEqual([]));
+    const reads = server.historyReads.length;
+
+    await expect(
+      rendered.assistant().transport.reconnectToStream({ chatId: "chat" }),
+    ).rejects.toThrow("Broken.");
+    expect(server.historyReads).toHaveLength(reads);
   });
 
   test("a sent turn's end reads the history again, which then settles it", async () => {
