@@ -86,7 +86,7 @@ type LedgerLine = {
   readonly event: string;
   readonly n?: number;
   readonly status?: number;
-  readonly error?: string;
+  readonly errorCode?: string;
   readonly tools?: number;
   readonly additionalTools?: readonly number[];
 };
@@ -607,11 +607,7 @@ process.stdout.write(
         path: ledgerPath,
         budget: process.env.SMOKE_REQUEST_BUDGET,
         sentBefore,
-        lines: lines.map(({ error, ...line }) =>
-          error === undefined
-            ? line
-            : Object.assign(line, { error: error.slice(0, 2000) }),
-        ),
+        lines,
       },
     },
     null,

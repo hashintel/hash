@@ -11,8 +11,9 @@
  *
  * Records the path, the number of tools the request declares and whether it
  * names a prompt cache key (both read from its JSON body), its status and,
- * for a refusal by the provider, its error body. Never records headers: they
- * carry the API key.
+ * for a refusal by the provider, its error code when that is one of
+ * `safeErrorCodes`. Never records headers, which carry the API key, nor an
+ * error body, which may echo the request or the account.
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
@@ -23,6 +24,42 @@ const providerHosts = new Set([
   "api.openai.com",
   "openrouter.ai",
 ]);
+
+/** Provider error types and codes that name a kind of failure and carry nothing of the request or account. */
+const safeErrorCodes: ReadonlySet<string> = new Set([
+  // Anthropic `error.type`
+  "invalid_request_error",
+  "authentication_error",
+  "permission_error",
+  "not_found_error",
+  "request_too_large",
+  "rate_limit_error",
+  "api_error",
+  "overloaded_error",
+  "billing_error",
+  // OpenAI `error.code`
+  "rate_limit_exceeded",
+  "insufficient_quota",
+  "invalid_api_key",
+  "model_not_found",
+  "context_length_exceeded",
+  "server_error",
+]);
+
+/** The first of the error body's `error.code` and `error.type` that `safeErrorCodes` lists, if any. */
+const safeErrorCode = (body: string): string | undefined => {
+  try {
+    const { error } = JSON.parse(body) as {
+      error?: { code?: unknown; type?: unknown };
+    };
+    return [error?.code, error?.type].find(
+      (value): value is string =>
+        typeof value === "string" && safeErrorCodes.has(value),
+    );
+  } catch {
+    return undefined;
+  }
+};
 
 const record = (path: string, entry: Record<string, unknown>) =>
   appendFileSync(
@@ -102,10 +139,15 @@ if (ledger !== undefined) {
       ...bodyFacts(init?.body),
     });
     const response = await original(input, init);
-    const error = response.ok
+    const errorCode = response.ok
       ? undefined
-      : (await response.clone().text()).slice(0, 4000);
-    record(ledger, { event: "response", n, status: response.status, error });
+      : safeErrorCode(await response.clone().text());
+    record(ledger, {
+      event: "response",
+      n,
+      status: response.status,
+      errorCode,
+    });
     return response;
   };
 }

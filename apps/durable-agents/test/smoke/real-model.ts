@@ -137,7 +137,8 @@ type LedgerLine = {
   event: "request" | "response" | "refused";
   n?: number;
   status?: number;
-  error?: string;
+  /** A refusal's provider error code, when the meter lists it as safe. */
+  errorCode?: string;
   tools?: number;
   additionalTools?: number[];
   promptCacheKey?: boolean;
@@ -953,12 +954,7 @@ const drive = async () => {
   );
   await admin.end();
   print(`\nDropped schema ${conversationSchema(chatId)}.`);
-  show(
-    "Provider requests (ledger)",
-    ledgerLines().map(({ error, ...line }) =>
-      error === undefined ? line : { ...line, error },
-    ),
-  );
+  show("Provider requests (ledger)", ledgerLines());
   print(
     `\nRequests this run: ${requestsUsed() - startingUsed}; total against the budget: ${requestsUsed()} of ${budget}.`,
   );
@@ -1224,8 +1220,10 @@ const observe = (
         additionalTools,
       })),
       responseStatuses: [...new Set(responses.map(({ status }) => status))],
-      providerErrors: responses.flatMap(({ error }) =>
-        error === undefined ? [] : [error.slice(0, 300)],
+      providerErrors: responses.flatMap(({ status, errorCode }) =>
+        status === undefined || (status >= 200 && status < 300)
+          ? []
+          : [{ status, errorCode }],
       ),
       readsWithNetRevision: toolResults.filter(
         ({ toolName, netRevision }) =>
