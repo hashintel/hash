@@ -3,7 +3,8 @@
  * one connection with a short wait, whose connection the test holds.
  *
  * - An HTTP request that cannot get a connection in time is answered 503
- *   with `Retry-After`, on every route.
+ *   with `Retry-After`, on every route, and so is one whose conversation's
+ *   row is locked elsewhere for as long, which holds up no sweep behind it.
  * - A durable commit inside a running turn (a model step, a tool result)
  *   that gets a connection within the storage's retry window is stored on a
  *   retry: the turn finishes and its Harness stays open.
@@ -47,6 +48,7 @@ import {
   conversationsSchema,
   migrateConversationsSchema,
   postgresConversationExists,
+  postgresConversationHeartbeat,
 } from "../../src/server/conversation-storage";
 import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
 import {
@@ -618,5 +620,85 @@ test("a request right after a commit fails the Harness, while its close still wa
   } finally {
     await instance.close();
     await dropStorage(chatId);
+  }
+});
+
+test("a request whose conversation's row is locked elsewhere is answered 503 after the pool's bound, and a sweep pass queued behind it goes on to the next conversation", async () => {
+  const keyPrefix = `open-bound-${randomUUID()}-`;
+  const [locked, free] = [`${keyPrefix}a`, `${keyPrefix}b`];
+  const owner = `open-bound-owner-${randomUUID()}`;
+  const pool = new Pool({ ...poolConfig, connectionTimeoutMillis: waitMs });
+  const { models, model } = scriptedModel([]);
+  // Both conversations need a process, but their owner is alive until the request is in flight.
+  await postgresConversationHeartbeat(admin, owner).heartbeat();
+  for (const key of [locked, free]) {
+    // eslint-disable-next-line no-await-in-loop -- Each storage is set up in turn.
+    const storage = await openPostgresStorage({
+      pool: admin,
+      schema: conversationsSchema,
+      key,
+      ownerProcess: owner,
+    });
+    // eslint-disable-next-line no-await-in-loop
+    await storage.recordWake({ active: true }, storage.committedSeq());
+    // eslint-disable-next-line no-await-in-loop
+    await storage.close(context);
+  }
+  const server = await startDurableAgentsServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    hashEntry: null,
+    sweep: { keyPrefix, intervals: { sweepMs: 60_000, staleMs: 60_000 } },
+    onSweepError: () => {},
+    pool,
+    models,
+    model,
+  });
+  // The admin pool's one connection stays free for the test's own queries.
+  const holderPool = new Pool({ ...poolConfig, max: 1 });
+  const holder = await holderPool.connect();
+  try {
+    await holder.query("BEGIN");
+    await holder.query(
+      `SELECT 1 FROM "${conversationsSchema}".durable_storages WHERE storage_key = $1 FOR UPDATE`,
+      [locked],
+    );
+    const started = performance.now();
+    const request = fetch(
+      `http://127.0.0.1:${server.port}/chat/${locked}/stream`,
+    );
+    // The request's open waits on the row before the sweep's claim queues behind it.
+    await sleep(300);
+    await admin.query(
+      `UPDATE "${conversationsSchema}".durable_processes SET heartbeat_at = now() - interval '2 minutes' WHERE process_id = $1`,
+      [owner],
+    );
+    const bound = sleep(5_000).then(() => "held" as const);
+    const [response, pass] = await Promise.all([
+      Promise.race([request, bound]),
+      Promise.race([server.sweep().then(() => "passed" as const), bound]),
+    ]);
+    expect(pass).toBe("passed");
+    expect(response).not.toBe("held");
+    if (response === "held") return;
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("1");
+    expect(performance.now() - started).toBeLessThan(5_000);
+    const { rows } = await admin.query<{ owner_process: string | null }>(
+      `SELECT owner_process FROM "${conversationsSchema}".durable_storages WHERE storage_key = $1`,
+      [free],
+    );
+    expect(rows[0]?.owner_process).toBe(server.processId);
+  } finally {
+    await holder.query("ROLLBACK");
+    holder.release();
+    await holderPool.end();
+    await server.close();
+    await pool.end();
+    await admin.query(
+      `DELETE FROM "${conversationsSchema}".durable_processes WHERE process_id = $1`,
+      [owner],
+    );
+    await Promise.all([dropStorage(locked), dropStorage(free)]);
   }
 });

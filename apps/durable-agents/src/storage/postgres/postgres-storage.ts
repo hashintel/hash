@@ -525,7 +525,8 @@ export type OpenPostgresStorageOptions = {
  * so `schema` must already be migrated (`migratePostgresSchema`), and needs only `SELECT` on the tables. Its commits
  * are refused before they open a transaction or take a lock, and a storage that does not exist is refused rather than
  * created. A storage opened to own migrates `schema` first, once per pool. `claimPostgresStorage` takes
- * ownership only from an owner that is gone.
+ * ownership only from an owner that is gone. An owning open's lock waits fail after the pool's connection timeout
+ * (`boundedWriteTimeout`), which throws and writes nothing.
  *
  * Pi Durable fails the Session on any error a Storage method throws, so the storage retries its own transient failures
  * for up to `transientRetryMs` after the first one: every read, and a commit that failed before `COMMIT` was sent.
@@ -567,8 +568,8 @@ export const processLockKey = (tables: PostgresTables, processId: string) =>
   `${tables.durableProcesses} ${processId}`;
 
 /**
- * The bound on a write a closing process waits for, a wake record or a heartbeat, and on a claim, while it waits on a
- * lock: the pool's `connectionTimeoutMillis`, which bounds the wait for a connection, as a `statement_timeout` for its
+ * The bound on a write a closing process waits for, a wake record or a heartbeat, and on an owning open or a claim,
+ * while it waits on a lock: the pool's `connectionTimeoutMillis`, which bounds the wait for a connection, as a `statement_timeout` for its
  * transaction. None when the pool sets none.
  */
 export const boundedWriteTimeout = (pool: Pool) =>
@@ -595,6 +596,14 @@ const openStorage = async (
       await migratePostgresSchema({ pool, schema: options.schema });
     }
     const opened = await inTransaction(pool, "BEGIN", async (client) => {
+      if (ownerToken !== undefined) {
+        // Its lock waits fail after the pool's bound, as a heartbeat's do, so a lock held elsewhere fails one open
+        // rather than holding up a sweep queued behind it.
+        await client.query(
+          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
+          [boundedWriteTimeout(pool)],
+        );
+      }
       let storage: { storage_id: string } | undefined;
       if (ownerToken === undefined) {
         // A reader writes nothing: no storage row, metadata, owner or wake.
@@ -604,12 +613,7 @@ const openStorage = async (
           [options.key],
         );
       } else if (claim !== undefined) {
-        // Its lock waits fail after the pool's bound, as a heartbeat's do, so a lock held elsewhere costs a sweep
-        // one conversation, which its next pass tries again, rather than the pass.
-        await client.query(
-          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
-          [boundedWriteTimeout(pool)],
-        );
+        // A lock held elsewhere costs a sweep one conversation, which its next pass tries again, rather than the pass.
         // The row lock waits out an opener taking it now; each later statement reads what that opener committed.
         const locked = await get<{
           storage_id: string;

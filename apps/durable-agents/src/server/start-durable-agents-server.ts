@@ -49,7 +49,8 @@
  *
  * Limits come from the environment (`limitsFromEnvironment`) unless given.
  * A request that cannot get a pool connection within the pool's
- * `connectionTimeoutMillis` is answered 503 with `Retry-After`. A request
+ * `connectionTimeoutMillis`, or whose opening of its conversation waits that
+ * long on a lock held elsewhere, is answered 503 with `Retry-After`. A request
  * body over `serveNode`'s `defaultMaxBodyBytes` is answered 413 before it is
  * read, and a POST that is not JSON 415 before any of its body is read
  * (`refuseNonJsonPost`), both before the entry's session check and with the
@@ -81,7 +82,10 @@ import {
 } from "../browser-call/browser-call";
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
 import { refuseNonJsonPost } from "../shared/json-post-only";
-import { isPoolConnectTimeout } from "../storage/postgres/postgres-config";
+import {
+  isPoolConnectTimeout,
+  isStatementTimeout,
+} from "../storage/postgres/postgres-config";
 import {
   migrateConversationsSchema,
   postgresConversationClaim,
@@ -303,7 +307,8 @@ export const startDurableAgentsServer = async (
     onReport: options.onReport,
     onRequestError: options.onServeError,
     onStopError: options.onStopError,
-    isUnavailable: isPoolConnectTimeout,
+    isUnavailable: (error) =>
+      isPoolConnectTimeout(error) || isStatementTimeout(error),
   });
   server.app.route(
     browserCallsPrefix,

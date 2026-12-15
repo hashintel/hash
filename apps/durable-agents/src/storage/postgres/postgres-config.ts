@@ -24,14 +24,34 @@ const connectTimeoutMessages = new Set([
  * connection within its `connectionTimeoutMillis`: a saturated pool or an
  * unreachable server, which a caller may answer as unavailable for now.
  */
-export const isPoolConnectTimeout = (error: unknown): boolean => {
+export const isPoolConnectTimeout = (error: unknown): boolean =>
+  isOrCausedBy(error, ({ message }) => connectTimeoutMessages.has(message));
+
+/** Postgres's `query_canceled`: a statement that ran past its `statement_timeout`, or was cancelled. */
+const queryCanceled = "57014";
+
+/**
+ * Whether `error`, or an error it was caused by, is Postgres cancelling a
+ * statement: one waiting on a lock past the bound a bounded write sets
+ * (`boundedWriteTimeout`), which a caller may answer as unavailable for now.
+ */
+export const isStatementTimeout = (error: unknown): boolean =>
+  isOrCausedBy(
+    error,
+    (current) => "code" in current && current.code === queryCanceled,
+  );
+
+const isOrCausedBy = (
+  error: unknown,
+  matches: (error: Error) => boolean,
+): boolean => {
   const seen = new Set<unknown>();
   let current = error;
   while (current instanceof Error && !seen.has(current)) {
-    if (connectTimeoutMessages.has(current.message)) return true;
+    if (matches(current)) return true;
     if (
       current instanceof AggregateError &&
-      current.errors.some((inner) => isPoolConnectTimeout(inner))
+      current.errors.some((inner) => isOrCausedBy(inner, matches))
     )
       return true;
     seen.add(current);
