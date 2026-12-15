@@ -241,8 +241,8 @@ export const createSuccessorBrowserCalls = (input: {
         if (response.ok)
           // eslint-disable-next-line no-await-in-loop -- The loop ends here once it arrives.
           issued = (await response.json()) as BrowserCallClaim;
-      } catch (error) {
-        if (signal.aborted) throw error;
+      } catch {
+        signal.throwIfAborted();
         // Lost on the way, request or answer: the server may hold the claim, which asking again returns.
       }
       if (issued !== undefined) {
@@ -304,13 +304,15 @@ export const createSuccessorBrowserCalls = (input: {
    * Say this tab starts the call, asking again while the answer is lost or
    * the server is briefly unavailable, within the claim's lease: the server
    * starts a call once for its proof and acknowledges every start after.
-   * `"lost"` when another tab holds the call, `"stopped"` once `signal`
-   * aborts; it throws when no start was acknowledged within the lease.
+   * `"lost"` when another tab holds the call or `lostSignal` aborts,
+   * `"stopped"` once `signal` aborts otherwise; it throws when no start was
+   * acknowledged within the lease.
    */
   const start = async (
     url: string,
     proof: BrowserCallLeaseBody,
     signal: AbortSignal,
+    lostSignal: AbortSignal,
   ): Promise<"started" | "lost" | "stopped"> => {
     const deadline = AbortSignal.any([
       signal,
@@ -331,6 +333,7 @@ export const createSuccessorBrowserCalls = (input: {
       // eslint-disable-next-line no-await-in-loop -- Each start follows the last one's loss.
       await pause(retryDelayMs(attempt, response), deadline);
     }
+    if (lostSignal.aborted) return "lost";
     if (signal.aborted) return "stopped";
     throw new Error("Browser call start was not acknowledged.");
   };
@@ -408,12 +411,9 @@ export const createSuccessorBrowserCalls = (input: {
           input: issuedInput,
         });
         if (signal.aborted) return;
-        const started = await start(url, proof, signal);
+        const started = await start(url, proof, signal, lost.signal);
         if (started === "lost") return await noteLost(call.toolCallId);
-        if (started === "stopped")
-          return lost.signal.aborted
-            ? await noteLost(call.toolCallId)
-            : undefined;
+        if (started === "stopped") return;
         // The document may have moved while the start was on its way.
         refuseIfStale();
         disposition = "failed";
