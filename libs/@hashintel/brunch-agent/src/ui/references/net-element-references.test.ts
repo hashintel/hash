@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   canonicalizePetrinautIds,
+  checkEntityNames,
   createJsonDocHandle,
   createPetrinaut,
   entityLabel,
@@ -405,6 +406,161 @@ describe("netElementReferences", () => {
         description: "Service station · BackQueue",
       },
     ]);
+  });
+
+  test("names what holds an element by its code names where rows would read alike under the titles of their holders", () => {
+    const place = (placeId: string, name: string) => ({
+      id: id(placeId),
+      name,
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    const type = (
+      typeId: string,
+      name: string,
+      title: string | undefined,
+      elementName: string,
+    ) => ({
+      id: id(typeId),
+      name,
+      ...(title === undefined ? {} : { title }),
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [
+        {
+          id: id(`${typeId}-${elementName}`),
+          name: elementName,
+          type: "real" as const,
+        },
+      ],
+    });
+    const component = (componentId: string, name: string, title: string) => ({
+      id: id(componentId),
+      name,
+      title,
+      places: [place(`${componentId}-inlet`, "Inlet")],
+      transitions: [],
+      types: [type(`${componentId}-fluid`, "Fluid", undefined, "rate")],
+      differentialEquations: [],
+      parameters: [],
+    });
+    const net: SDCPN = {
+      places: [],
+      transitions: [],
+      types: [
+        type("customer-a", "CustomerA", "Customer", "cost"),
+        type("customer-b", "CustomerB", "Customer", "cost"),
+        type("order", "Order", undefined, "cost"),
+      ],
+      differentialEquations: [],
+      parameters: [],
+      components: [
+        component("pump-a", "PumpA", "Pump"),
+        component("pump-b", "PumpB", "Pump"),
+        component("tank", "Tank", "Tank"),
+      ],
+    };
+    // Every name is valid and unique where it is held.
+    expect(checkEntityNames(net)).toEqual([]);
+    const adapter = netElementReferences(net);
+
+    expect(adapter.search?.("inlet")).toEqual([
+      {
+        id: id("pump-a-inlet"),
+        type: "place",
+        label: "Inlet",
+        description: "PumpA · Inlet",
+      },
+      {
+        id: id("pump-b-inlet"),
+        type: "place",
+        label: "Inlet",
+        description: "PumpB · Inlet",
+      },
+      // Its holder's title already tells it apart.
+      {
+        id: id("tank-inlet"),
+        type: "place",
+        label: "Inlet",
+        description: "Tank",
+      },
+    ]);
+    expect(adapter.search?.("cost")).toEqual([
+      {
+        id: id("customer-a-cost"),
+        type: "typeElement",
+        label: "cost",
+        description: "CustomerA · cost",
+      },
+      {
+        id: id("customer-b-cost"),
+        type: "typeElement",
+        label: "cost",
+        description: "CustomerB · cost",
+      },
+      {
+        id: id("order-cost"),
+        type: "typeElement",
+        label: "cost",
+        description: "Order",
+      },
+    ]);
+    expect(adapter.search?.("rate")).toEqual([
+      {
+        id: id("pump-a-fluid-rate"),
+        type: "typeElement",
+        label: "rate",
+        description: "PumpA › Fluid · rate",
+      },
+      {
+        id: id("pump-b-fluid-rate"),
+        type: "typeElement",
+        label: "rate",
+        description: "PumpB › Fluid · rate",
+      },
+      {
+        id: id("tank-fluid-rate"),
+        type: "typeElement",
+        label: "rate",
+        description: "Tank › Fluid",
+      },
+    ]);
+    // The holders themselves read apart by their names, as before.
+    expect(adapter.search?.("customer")).toEqual([
+      {
+        id: id("customer-a"),
+        type: "type",
+        label: "Customer",
+        description: "CustomerA",
+      },
+      {
+        id: id("customer-b"),
+        type: "type",
+        label: "Customer",
+        description: "CustomerB",
+      },
+    ]);
+    expect(adapter.search?.("pump")).toEqual([
+      {
+        id: id("pump-a"),
+        type: "component",
+        label: "Pump",
+        description: "PumpA",
+      },
+      {
+        id: id("pump-b"),
+        type: "component",
+        label: "Pump",
+        description: "PumpB",
+      },
+    ]);
+    // No two rows read alike.
+    const rows = allItems(adapter).map(({ type: kind, label, description }) =>
+      JSON.stringify([kind, label, description]),
+    );
+    expect(new Set(rows).size).toBe(rows.length);
   });
 
   test("each element's directive reads back as its kind, ID and name", () => {
