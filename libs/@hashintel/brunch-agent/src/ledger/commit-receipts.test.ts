@@ -238,6 +238,65 @@ test("the fold reads a recorded receipt with and without the unexplained changes
   ]);
 });
 
+const receiptHistory = (output: object) => ({
+  messages: [
+    userTurn("user-1", "Customers queue."),
+    assistantTurn("assistant-1", [
+      {
+        type: "dynamic-tool",
+        toolName: "ledger_commit",
+        toolCallId: "ledger-1",
+        state: "output-available",
+        input: { entries: [queueEntity] },
+        output,
+      },
+    ]),
+  ],
+});
+
+test("the fold keeps a recorded commit whose receipt carries an unexplained-changes list of another shape", () => {
+  const { state, commits, rejected } = foldCommits(
+    receiptHistory({
+      status: "recorded",
+      commitId: "ledger-1",
+      revision: 1,
+      ids: ["e1"],
+      unexplainedChanges: [
+        { kind: "inhibitor-arc", id: "block", change: "added" },
+        { kind: "transition", id: "serve", arcs: "two" },
+      ],
+    }),
+  );
+  expect(rejected).toEqual([]);
+  expect(commits.map(({ commitId }) => commitId)).toEqual(["ledger-1"]);
+  expect(
+    state.entities.map(({ address, name }) => ({ address, name })),
+  ).toEqual([{ address: "e1", name: "Queue" }]);
+});
+
+test("the fold keeps a recorded commit whose receipt carries a field it does not know", () => {
+  const { state, rejected } = foldCommits(
+    receiptHistory({
+      status: "recorded",
+      commitId: "ledger-1",
+      revision: 1,
+      ids: ["e1"],
+      laterReport: { anything: true },
+    }),
+  );
+  expect(rejected).toEqual([]);
+  expect(state.entities.map(({ address }) => address)).toEqual(["e1"]);
+});
+
+test("the fold skips a recorded commit whose receipt has no IDs", () => {
+  const { state, commits, rejected } = foldCommits(
+    receiptHistory({ status: "recorded", commitId: "ledger-1", revision: 1 }),
+  );
+  expect(commits).toEqual([]);
+  expect(rejected).toEqual([]);
+  expect(state.entities).toEqual([]);
+});
+
 test("a receipt lists an edit that moved no revision, such as to a description, when no reflection names its element", () => {
   const describe = {
     type: "dynamic-tool",

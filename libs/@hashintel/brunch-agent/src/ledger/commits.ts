@@ -131,28 +131,37 @@ export const ledgerAppendRefusalCodes = [
   "ambiguous-comment",
 ] as const;
 
+const ledgerAppendRecordedOutputSchema = v.object({
+  status: v.literal("recorded"),
+  commitId: v.string(),
+  revision: v.number(),
+  /** System-assigned record IDs, aligned with the submitted entries queue. */
+  ids: v.array(v.string()),
+  /** USER turns of their own words so far, through the turn this commit follows; comment turns are not counted. */
+  exchanges: v.optional(v.number()),
+  /** Current open and conflicted claims after this commit. */
+  openQuestions: v.optional(v.number()),
+  /** Obligations no reflection has discharged yet; absent when none are owed. */
+  owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
+  /** Net elements this turn changed that no reflection names; absent when there are none. */
+  unexplainedChanges: v.optional(unexplainedChangesSchema),
+  /** The USER's comments no entry has resolved yet; absent when none are open. */
+  openComments: v.optional(
+    v.array(v.object({ id: v.string(), text: v.string() })),
+  ),
+  /** Consequences of this commit the model should weigh; absent when there are none. */
+  notes: v.optional(v.array(v.string())),
+});
+
+/** What the fold reads from a recorded receipt, whatever else it holds. */
+const foldedReceiptSchema = v.pick(ledgerAppendRecordedOutputSchema, [
+  "status",
+  "commitId",
+  "ids",
+]);
+
 export const ledgerAppendOutputSchema = v.variant("status", [
-  v.object({
-    status: v.literal("recorded"),
-    commitId: v.string(),
-    revision: v.number(),
-    /** System-assigned record IDs, aligned with the submitted entries queue. */
-    ids: v.array(v.string()),
-    /** USER turns of their own words so far, through the turn this commit follows; comment turns are not counted. */
-    exchanges: v.optional(v.number()),
-    /** Current open and conflicted claims after this commit. */
-    openQuestions: v.optional(v.number()),
-    /** Obligations no reflection has discharged yet; absent when none are owed. */
-    owed: v.optional(v.array(v.object({ id: v.string(), text: v.string() }))),
-    /** Net elements this turn changed that no reflection names; absent when there are none. */
-    unexplainedChanges: v.optional(unexplainedChangesSchema),
-    /** The USER's comments no entry has resolved yet; absent when none are open. */
-    openComments: v.optional(
-      v.array(v.object({ id: v.string(), text: v.string() })),
-    ),
-    /** Consequences of this commit the model should weigh; absent when there are none. */
-    notes: v.optional(v.array(v.string())),
-  }),
+  ledgerAppendRecordedOutputSchema,
   v.object({
     status: v.literal("refused"),
     /** Hosts mark a result with `applied: false` as having written nothing. */
@@ -506,14 +515,10 @@ const foldWithReservations = (
     const call = event;
     if (call.part.toolCallId === before) break;
     if (call.part.state !== "output-available") continue;
-    const output = v.safeParse(ledgerAppendOutputSchema, call.part.output);
+    const output = v.safeParse(foldedReceiptSchema, call.part.output);
     if (!output.success) continue;
     const recorded = output.output;
-    if (
-      recorded.status !== "recorded" ||
-      recorded.commitId !== call.part.toolCallId
-    )
-      continue;
+    if (recorded.commitId !== call.part.toolCallId) continue;
     const input = v.safeParse(
       ledgerAppendSchema,
       readRecordedLedgerAppend(call.part.input),
