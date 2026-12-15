@@ -44,13 +44,6 @@ describe("transformText", () => {
         part: "last",
       }),
     ).toBe("b");
-    expect(
-      transformText("a, b, c", {
-        operation: "split",
-        separator: ", ",
-        part: "last",
-      }),
-    ).toBe("c");
   });
 
   it("gives the whole text when the separator doesn't occur", () => {

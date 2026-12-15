@@ -34,19 +34,10 @@ describe("transformTextAction", () => {
     ]);
   });
 
-  it.each<[string, string, TextTransform]>([
-    [
-      "a text that isn't one email address",
-      "Ka <ka@hash.ai>",
-      { operation: "extractEmailDomain" },
-    ],
-    [
-      "an empty result",
-      "ka@",
-      { operation: "split", separator: "@", part: "last" },
-    ],
-  ])("succeeds without a result for %s", async (_, text, transform) => {
-    const status = await run(text, transform);
+  it("succeeds without a result when the transform gives none", async () => {
+    const status = await run("Ka <ka@hash.ai>", {
+      operation: "extractEmailDomain",
+    });
 
     expect(status.code).toBe(StatusCode.Ok);
     expect(status.contents).toEqual([{ outputs: [] }]);

@@ -6,7 +6,6 @@ import { getPathInSource } from "./field-problems";
 import { InputField } from "./input-field";
 import { UnreadableCondition } from "./shared/condition-rows";
 
-import type { TextTransformOperation } from "../shared/text-transform-operations";
 import type { TextTransform } from "@local/hash-isomorphic-utils/flows/text-transform";
 import type { ComponentProps } from "react";
 
@@ -74,7 +73,7 @@ export const TextTransformField = (
         label="Operation"
         errors={operationErrors.length > 0 ? operationErrors : undefined}
       >
-        <Select<TextTransformOperation>
+        <Select<TextTransform["operation"]>
           items={textTransformOperations}
           value={transform?.operation ?? null}
           placeholder="Choose…"

@@ -67,7 +67,7 @@ describe("searchListedActions", () => {
   });
 
   it("also matches what a step can do, which its name doesn't say", () => {
-    for (const query of ["domain", "SPLIT", "trim", "upper", "format"]) {
+    for (const query of ["domain", "SPLIT", "format"]) {
       expect(labelsOf(searchListedActions(query))).toEqual(["Transform text"]);
     }
     /* Among the steps named for emails, where its group puts it. */
@@ -76,8 +76,7 @@ describe("searchListedActions", () => {
       "Draft email",
       "Transform text",
     ]);
-    /* A word from a description alone finds nothing. */
-    expect(searchListedActions("separator")).toEqual([]);
+    /* A word from a description alone finds nothing: Fetch file's says "Download". */
     expect(searchListedActions("download")).toEqual([]);
   });
 

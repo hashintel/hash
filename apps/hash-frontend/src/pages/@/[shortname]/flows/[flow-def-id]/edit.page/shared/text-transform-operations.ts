@@ -1,10 +1,8 @@
 import type { TextTransform } from "@local/hash-isomorphic-utils/flows/text-transform";
 
-export type TextTransformOperation = TextTransform["operation"];
-
 /** In the order Transform text's Operation lists them. A search for a step also matches these names. */
 export const textTransformOperations: {
-  value: TextTransformOperation;
+  value: TextTransform["operation"];
   text: string;
 }[] = [
   { value: "extractEmailDomain", text: "Extract email domain" },
