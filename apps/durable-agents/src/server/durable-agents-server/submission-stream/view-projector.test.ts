@@ -453,6 +453,73 @@ test("a settled record read ahead of the view ends the stream only once the view
   ]);
 });
 
+test.each([
+  [
+    "model_error",
+    "401 Invalid API key sk-live-1234 for organization acme-internal",
+    "The model request failed. Send your message again to retry.",
+  ],
+  [
+    "faulted",
+    "Error: connect ECONNREFUSED 10.0.3.7:5432",
+    "The answer failed on the server. Send your message again to retry.",
+  ],
+  [
+    "turn_limit",
+    "100 turns",
+    "The answer stopped after 100 turns, the most tool rounds one answer may take.",
+  ],
+  [
+    "turn_limit",
+    "100 turns; provider said: quota for acme-internal exceeded",
+    "The answer stopped after the most tool rounds one answer may take.",
+  ],
+  [
+    "a_reason_pi_adds_later",
+    "internal detail",
+    "This message was not answered. Send it again to retry.",
+  ],
+] as const)(
+  "an input unanswered with %s streams a fixed error, never its detail",
+  (reason, detail, errorText) => {
+    const submission = {
+      id: 7 as SubmissionId,
+      conversationId,
+      type: "input",
+      status: "unanswered",
+      reason,
+      detail,
+      entry: entryId(1),
+    } satisfies SubmissionRecord;
+    const chunks: UIMessageChunk[] = [];
+    const projector = createViewProjector(
+      { clientToolNames: new Set() },
+      (chunk) => chunks.push(chunk),
+    );
+    projector.accept({
+      submission,
+      view: {
+        conversation: { id: conversationId },
+        entries: [input(1)],
+        docs: {
+          "pi.live": {
+            runFailure: {
+              taskId: 9,
+              inputs: [submission.id],
+              reason,
+              detail,
+            },
+          },
+        },
+      },
+    });
+    expect(projector.isFinished()).toBe(true);
+    expect(chunks.filter(({ type }) => type === "error")).toEqual([
+      { type: "error", errorText },
+    ]);
+  },
+);
+
 test("a browser envelope's output is shown exactly, null and JSON-looking strings included, whatever the model read; a result without the envelope shows its text, as JSON when it is JSON", () => {
   const result = (
     id: number,

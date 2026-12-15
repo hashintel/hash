@@ -154,15 +154,45 @@ const toolErrorText = (entry: EntryRecord, text: string): string =>
     .filter((line) => line.trim().length > 0)
     .join("\n");
 
-/** An unanswered submission's error text: the run's own detail when it has one, as for a model error. */
+/**
+ * What the user is told when an input ends unanswered, by its reason. The
+ * submission's `detail` (a provider's error text, a task's error message)
+ * stays in the stored record and is never streamed.
+ */
+const unansweredErrorTexts: Readonly<Record<string, string>> = {
+  model_error: "The model request failed. Send your message again to retry.",
+  no_model: "No model is available to answer this conversation.",
+  faulted: "The answer failed on the server. Send your message again to retry.",
+  orphaned: "The answer could not continue on the server.",
+  interrupted: "The answer was interrupted on the server.",
+  restart_limit:
+    "The answer was stopped after the server restarted it too often.",
+  reset: "The conversation was reset before this message was answered.",
+  nothing_to_answer: "There was nothing to answer.",
+  run_failed:
+    "The answer before this message failed, so it was not answered. Send it again to retry.",
+  turn_limit:
+    "The answer stopped after the most tool rounds one answer may take.",
+};
+
+/** Pi's `turn_limit` detail: the tool rounds the run took. */
+const turnCountPattern = /^\d+ turns?$/;
+
+/** An unanswered submission's error text, fixed by its reason; a turn limit also says how many rounds it took. */
 const runErrorText = (
   submission: Extract<SubmissionRecord, { status: "unanswered" }>,
 ): string => {
   const { reason, detail } = submission;
-  if (detail === undefined) return reason;
-  return typeof detail === "string"
-    ? detail
-    : `${reason}: ${JSON.stringify(detail)}`;
+  if (
+    reason === "turn_limit" &&
+    typeof detail === "string" &&
+    turnCountPattern.test(detail)
+  )
+    return `The answer stopped after ${detail}, the most tool rounds one answer may take.`;
+  return (
+    unansweredErrorTexts[reason] ??
+    "This message was not answered. Send it again to retry."
+  );
 };
 
 const assistantOf = (entry: EntryRecord): AssistantMessage | undefined => {

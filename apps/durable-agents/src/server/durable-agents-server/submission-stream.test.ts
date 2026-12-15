@@ -510,7 +510,13 @@ test("a follow-up queued behind a run that fails ends its stream with an error",
   expect(failed?.type === "error" ? failed.errorText : failed).toContain(
     "1 turn",
   );
-  expect(await queued).toEqual([{ type: "error", errorText: "run_failed" }]);
+  expect(await queued).toEqual([
+    {
+      type: "error",
+      errorText:
+        "The answer before this message failed, so it was not answered. Send it again to retry.",
+    },
+  ]);
   expect(faux.state.callCount).toBe(1);
 });
 
