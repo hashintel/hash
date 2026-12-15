@@ -159,6 +159,42 @@ describe("values the net may not hold", () => {
     expect(quotes(result)).toEqual([]);
   });
 
+  test("a value held as an arc's weight is not listed, in the net or a component's", () => {
+    const pack = {
+      ...transition("t1", "Pack"),
+      inputArcs: [
+        { placeId: "p1", weight: 12, type: "standard" as const },
+        { placeId: "p2", weight: 3, type: "inhibitor" as const },
+      ],
+      outputArcs: [{ placeId: "p3", weight: 1 }],
+    };
+    const message =
+      "Items go out in batches of 12 items, never past 3 batches.";
+    expect(
+      quotes(
+        block({
+          state: ledger({}),
+          net: { ...emptyNet, transitions: [pack] },
+          message,
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      quotes(
+        block({
+          state: ledger({}),
+          net: {
+            ...emptyNet,
+            components: [
+              { id: "k1", name: "Packing", ...emptyNet, transitions: [pack] },
+            ],
+          },
+          message,
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   test("a value in a parameter nothing reads is listed, naming the parameter", () => {
     const result = block({
       state: stopsAt,

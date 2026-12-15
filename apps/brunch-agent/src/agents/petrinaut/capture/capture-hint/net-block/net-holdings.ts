@@ -45,9 +45,9 @@ export interface NetHoldings {
   readonly layers: NetLayers;
   /**
    * Every number behaviour reads: written in a guard, rate, kernel,
-   * equation, capacity, initial state, component instance or a metric that
-   * reads state, or the value of a parameter one of those reads. Each once,
-   * in ascending order.
+   * equation, capacity, arc weight, initial state, component instance or a
+   * metric that reads state, or the value of a parameter one of those reads.
+   * Each once, in ascending order.
    */
   readonly numbers: readonly number[];
   /**
@@ -248,8 +248,8 @@ export const countNet = (net: NetStructure): NetCounts => {
 
 /**
  * What the net holds, its components included. Behaviour is transition,
- * equation and component-instance code, capacities, initial states and the
- * code of metrics that read state; a parameter counts as read when that
+ * equation and component-instance code, capacities, arc weights, initial
+ * states and the code of metrics that read state; a parameter counts as read when that
  * code names it, or uses the parameters whole. A parameter override sets a value but reads nothing.
  */
 export const readNetHoldings = (net: NetStructure): NetHoldings => {
@@ -335,6 +335,9 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
     ].flatMap(numbersInCode),
     ...places.flatMap(({ capacity }) =>
       typeof capacity === "number" ? [capacity] : [],
+    ),
+    ...transitions.flatMap(({ inputArcs, outputArcs }) =>
+      [...inputArcs, ...outputArcs].map(({ weight }) => weight),
     ),
     ...scenarios.flatMap((scenario) =>
       numbersInValue(initialContent(scenario)),
