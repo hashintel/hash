@@ -37,6 +37,10 @@ import {
   failBrowserCall,
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
+import {
+  hashCountLabelNote,
+  hashCountTypeMetadataNote,
+} from "./tools/hash-graph-reads.ts";
 
 /** Synthetic web ids and entity uuids: ids are `webId~entityUuid[~draftId]`, each part a UUID. */
 const aliceWebId = "00000000-0000-4000-8000-000000000001";
@@ -557,6 +561,7 @@ test("the entity count is offered, issued as a read in a fresh conversation with
       "webs counted: the webIds named",
       "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
       "by entity type:",
+      hashCountTypeMetadataNote,
       `- 1,234 Sales Order: ${salesOrder}`,
       "by web:",
       `- 1,200 user "Alice" @alice webId: ${aliceWebId}`,
@@ -772,6 +777,7 @@ test("an entity count by a property value is issued as asked, and the model sees
       "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
       `counted where: ${nameUrl} = "Acme Parts"`,
       "by entity type:",
+      hashCountTypeMetadataNote,
       `- 1 Supplier: ${supplierTypeId}`,
       "by web:",
       `- 1 user webId: ${aliceWebId}`,
@@ -842,6 +848,7 @@ test("an entity count across links is issued to the page as asked, and the model
     "webs counted: the user's own web and their organizations' webs (the default; links are read in these webs only, so links in other webs are not seen — name webIds to include others)",
     "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
     'where: following "Has Line Item" (outgoing), then Fulfills (incoming) reaches no entity',
+    hashCountLabelNote,
     'groups, by the entity one "Has Customer" (outgoing) link away (an entity linked to several is counted under each, so these may sum to more than the total):',
     `- 1 "Acme" entityId: ${acmeWebId}~c1`,
     "examples (1 of 1; pass maxExamples up to 100, or 0 for none):",
