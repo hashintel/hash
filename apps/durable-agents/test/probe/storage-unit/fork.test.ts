@@ -7,6 +7,7 @@
  * `PostgresStorage` in a throwaway schema on the compose Postgres, which it
  * drops. Faux model only.
  */
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import {
@@ -124,14 +125,20 @@ const memoryCase: StorageCase = {
   cleanup: () => Promise.resolve(),
 };
 
+/** A schema this case creates, failing if it exists, and drops only once it has created it. */
 const postgresCase = (): StorageCase => {
-  const schema = `durable_unitprobe_fork_${Date.now().toString(36)}`;
+  const schema = `durable_unitprobe_fork_${randomUUID().replaceAll("-", "")}`;
   const pool = new Pool({ ...postgresConfigFromEnvironment(), max: 4 });
+  let created = false;
   return {
     name: "PostgresStorage",
-    open: () => openPostgresStorage({ pool, schema }),
+    open: async () => {
+      await pool.query(`CREATE SCHEMA "${schema}"`);
+      created = true;
+      return openPostgresStorage({ pool, schema });
+    },
     cleanup: async () => {
-      await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      if (created) await pool.query(`DROP SCHEMA "${schema}" CASCADE`);
       await pool.end();
     },
   };
