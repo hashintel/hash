@@ -1295,7 +1295,7 @@ describe("browser-call router: hand-edit reports", () => {
       // eslint-disable-next-line no-await-in-loop -- Reports arrive in order.
       const response = await postHandEdit(
         app,
-        report(episode, seq, `revision-${seq}`),
+        report(episode, seq, revisionOf(`revision-${seq}`)),
       );
       // eslint-disable-next-line no-await-in-loop
       admitted.push(await admittedOf(response));
@@ -1319,14 +1319,21 @@ describe("browser-call router: hand-edit reports", () => {
       );
       const refused = await postHandEdit(
         app,
-        report("episode-1", maxUnreadHandEditReports, "revision-next"),
+        report(
+          "episode-1",
+          maxUnreadHandEditReports,
+          revisionOf("revision-next"),
+        ),
       );
       expect(refused.status).toBe(429);
       expect(await refused.json()).toEqual({ error: "too-many-unread" });
       // A retry of an admitted report still answers with its first submission.
       expect(
         await admittedOf(
-          await postHandEdit(app, report("episode-1", 0, "revision-0")),
+          await postHandEdit(
+            app,
+            report("episode-1", 0, revisionOf("revision-0")),
+          ),
         ),
       ).toEqual(admitted[0]);
       expect(await notesOf(root)).toHaveLength(maxUnreadHandEditReports);
@@ -1336,13 +1343,19 @@ describe("browser-call router: hand-edit reports", () => {
       const read = shapeOf(requests[1]!);
       expect(
         admitted.map((_admitted, seq) =>
-          read.includes(`user:${renderHandEditNote(`revision-${seq}`)}`),
+          read.includes(
+            `user:${renderHandEditNote(revisionOf(`revision-${seq}`))}`,
+          ),
         ),
       ).toEqual(admitted.map(() => true));
       await admittedOf(
         await postHandEdit(
           app,
-          report("episode-1", maxUnreadHandEditReports, "revision-next"),
+          report(
+            "episode-1",
+            maxUnreadHandEditReports,
+            revisionOf("revision-next"),
+          ),
         ),
       );
     } finally {
@@ -1374,7 +1387,11 @@ describe("browser-call router: hand-edit reports", () => {
         (
           await postHandEdit(
             app,
-            report("episode-1", maxUnreadHandEditReports, "revision-next"),
+            report(
+              "episode-1",
+              maxUnreadHandEditReports,
+              revisionOf("revision-next"),
+            ),
           )
         ).status,
       ).toBe(429);
@@ -1385,7 +1402,11 @@ describe("browser-call router: hand-edit reports", () => {
       await admittedOf(
         await postHandEdit(
           app,
-          report("episode-1", maxUnreadHandEditReports, "revision-next"),
+          report(
+            "episode-1",
+            maxUnreadHandEditReports,
+            revisionOf("revision-next"),
+          ),
         ),
       );
     } finally {
