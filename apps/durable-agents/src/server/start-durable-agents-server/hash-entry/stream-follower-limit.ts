@@ -107,8 +107,11 @@ export const streamFollowerLimit = ({
         ?.startsWith("text/event-stream") !== true
     ) {
       release();
-      return;
+      return undefined;
     }
+    // Hono's middleware replaces a response by assigning it.
+    // eslint-disable-next-line no-param-reassign
     context.res = new Response(releasedAtEnd(body, release), context.res);
+    return undefined;
   };
 };
