@@ -6,7 +6,6 @@
     "@hashintel/ds-icons",
     "@hashintel/petrinaut-core",
     "@hashintel/refractive",
-    "@local/petrinaut-optimizer-core",
     "@local/tsconfig"
   ],
   "tasks": {
@@ -16,8 +15,7 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build",
-        "@local/petrinaut-optimizer-core#build"
+        "@hashintel/refractive#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -32,15 +30,6 @@
         "petrinaut-optimizer-core"
       ]
     },
-    "build:pyodide": {
-      "dependsOn": [
-        "@local/petrinaut-optimizer-core#build",
-        "@local/petrinaut-optimizer-core#build:pyodide"
-      ],
-      "affectedBy": [
-        "petrinaut-optimizer-core"
-      ]
-    },
     "build:storybook": {
       "dependsOn": [
         "@hashintel/ds-components#build",
@@ -48,8 +37,7 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
-        "@local/petrinaut-optimizer-core#build",
-        "build:pyodide"
+        "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -62,8 +50,7 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
-        "@local/petrinaut-optimizer-core#build",
-        "build:pyodide"
+        "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "cache": false,
       "persistent": true,
@@ -78,8 +65,7 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
-        "@local/eslint#build",
-        "@local/petrinaut-optimizer-core#build"
+        "@local/eslint#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -92,8 +78,7 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
-        "@local/eslint#build",
-        "@local/petrinaut-optimizer-core#build"
+        "@local/eslint#build"
       ],
       "env": [
         "CHECK_TEMPORARILY_DISABLED_RULES"
@@ -108,8 +93,7 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build",
-        "@local/petrinaut-optimizer-core#build"
+        "@hashintel/refractive#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -121,8 +105,7 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build",
-        "@local/petrinaut-optimizer-core#build"
+        "@hashintel/refractive#build"
       ],
       "env": [
         "TEST_COVERAGE"

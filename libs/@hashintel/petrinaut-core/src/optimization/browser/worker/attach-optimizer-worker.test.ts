@@ -141,10 +141,7 @@ const setUp = (options?: { ready?: Promise<void> }) => {
 const init = (context: ReturnType<typeof setUp>): void => {
   context.runtime.receive({
     type: "init",
-    pyodide: {
-      indexURL: "https://example.test/pyodide/",
-      packages: ["numpy", "optuna"],
-    },
+    pyodide: { indexURL: "https://example.test/pyodide/" },
     pythonSources: { "petrinaut_optimizer_core/__init__.py": "" },
   });
 };
@@ -168,10 +165,7 @@ describe("attachOptimizerWorker", () => {
     await flush();
 
     expect(context.createRunner).toHaveBeenCalledWith({
-      pyodide: {
-        indexURL: "https://example.test/pyodide/",
-        packages: ["numpy", "optuna"],
-      },
+      pyodide: { indexURL: "https://example.test/pyodide/" },
       pythonSources: { "petrinaut_optimizer_core/__init__.py": "" },
     });
     expect(context.runtime.posted).toEqual([{ type: "ready" }]);

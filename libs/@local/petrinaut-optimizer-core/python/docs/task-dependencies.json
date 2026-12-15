@@ -47,6 +47,9 @@
         "UV_PROJECT_ENVIRONMENT",
         "UV_WORKING_DIR",
         "VIRTUAL_ENV"
+      ],
+      "affectedBy": [
+        "@local/petrinaut-optimizer-core"
       ]
     }
   }

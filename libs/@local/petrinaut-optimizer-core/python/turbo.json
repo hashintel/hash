@@ -27,6 +27,7 @@
     },
     "test:unit": {
       "dependsOn": ["^manifest"],
+      "inputs": ["$TURBO_DEFAULT$", "../typescript/pyodide-requirements.txt"],
       "env": [
         "$TURBO_EXTENDS$",
         "PYTHONHOME",

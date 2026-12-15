@@ -9,10 +9,7 @@
       ]
     },
     "build:pyodide": {
-      "dependsOn": [],
-      "affectedBy": [
-        "petrinaut-optimizer-core"
-      ]
+      "dependsOn": []
     }
   }
 }

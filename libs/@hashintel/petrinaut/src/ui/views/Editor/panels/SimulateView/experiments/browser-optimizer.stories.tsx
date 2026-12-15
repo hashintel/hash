@@ -4,7 +4,6 @@ import {
   supplyChainProfit,
   vaccinationCampaign,
 } from "@hashintel/petrinaut-core/examples";
-import pyodideBundle from "@local/petrinaut-optimizer-core/pyodide-bundle.json";
 
 import {
   AutoSweepStudy,
@@ -19,17 +18,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 /**
  * One optimizer for the whole Storybook session, as the website keeps one per
  * page. Pyodide and the optimizer's packages load from Storybook's static
- * files, where `build:pyodide` copies the optimizer's Pyodide bundle; the URL
- * is resolved against the story's page because the worker would resolve a
+ * files, which serve the optimizer's Pyodide bundle at `pyodide/`; the URL is
+ * resolved against the story's page because the worker would resolve a
  * relative one against its own script.
  */
 const browserOptimization = createBrowserOptimization({
-  pyodide: {
-    indexURL: new URL(
-      `pyodide/${pyodideBundle.directory}/`,
-      window.location.href,
-    ).href,
-  },
+  pyodide: { indexURL: new URL("pyodide/", window.location.href).href },
 });
 
 /** A sweep's fixed part; the args supply steps, run count and max time. */

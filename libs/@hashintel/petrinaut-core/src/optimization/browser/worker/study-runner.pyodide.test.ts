@@ -8,7 +8,6 @@
 import { loadPyodide } from "pyodide";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { optimizerPyodidePackages } from "../pyodide-config";
 import { optimizerPythonSources } from "../python-sources";
 import {
   createOptimizerStudyRunner,
@@ -123,7 +122,7 @@ const startStudy = (
 beforeAll(async () => {
   runner = createOptimizerStudyRunner({
     loadPyodide: (options) => loadPyodide(options),
-    config: { indexURL: bundleDirectory, packages: optimizerPyodidePackages },
+    indexURL: bundleDirectory,
     pythonSources: optimizerPythonSources,
   });
   await runner.ready;

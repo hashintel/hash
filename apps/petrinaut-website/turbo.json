@@ -19,10 +19,7 @@
     // Copies the optimizer's Pyodide bundle into `public/pyodide/`, replacing
     // what is there; Vite serves it in dev and copies it into `dist/`.
     "build:pyodide": {
-      "dependsOn": [
-        "@local/petrinaut-optimizer-core#build",
-        "@local/petrinaut-optimizer-core#build:pyodide"
-      ],
+      "dependsOn": ["@local/petrinaut-optimizer-core#build:pyodide"],
       "inputs": ["package.json"],
       "outputs": ["public/pyodide/**"]
     },

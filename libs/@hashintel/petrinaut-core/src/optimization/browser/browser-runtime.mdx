@@ -62,12 +62,12 @@ runs.
    `pyodide.indexURL`, which the host serves from its own origin: a copy of
    the optimizer's Pyodide bundle, built by
    [optimizer-core](layer:optimizer-core) with Pyodide's runtime, the wheels
-   the optimizer needs and a `pyodide-lock.json` that lists them. It loads the
-   packages `runtime-lock.json` names with `pyodide.loadPackage`, which takes
-   each wheel from that lock and, in a browser, checks it against the lock's
-   sha256. `loadPackage` does not throw when a package fails to load, so the
-   worker compares what loaded with what it asked for and fails to start,
-   naming the missing packages. It then writes
+   the optimizer needs and a `pyodide-lock.json` that lists them. It loads
+   `optuna` with `pyodide.loadPackage`, which takes Optuna and the packages
+   the lock says it depends on and, in a browser, checks each wheel against
+   the lock's sha256. `loadPackage` does not throw when a package fails to
+   load, so the worker fails to start when `loadPackage` reported an error or
+   `optuna` did not load, with the error naming the package. It then writes
    the [optimizer-core](layer:optimizer-core) sources into Pyodide's
    filesystem and imports `pyodide_entry`.
    `create_browser_study(description, parallelism)` builds the study once per
@@ -199,8 +199,8 @@ state constraint, as the sweep's requests carry their indicators, so a sweep
 with state constraints is refused at the switch with the sentence the
 run-time gate would give rather than falling back after the switch was
 flipped.
-`test_runtime_lock.py` in optimizer-core fails when the Optuna pin in
-`runtime-lock.json` differs from the version the package's own lockfile
-installs. The study lives in the tab: closing the page ends it, and
+`test_pyodide_requirements.py` in optimizer-core fails when the Optuna pin in
+the bundle's `pyodide-requirements.txt` differs from the version the package's
+own lockfile installs. The study lives in the tab: closing the page ends it, and
 because a connected run is kept in memory only, the next load shows no record
 for it.

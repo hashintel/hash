@@ -2,7 +2,7 @@
 
 The Optuna study logic behind Petrinaut's in-browser optimizer, as one pure-Python package (`petrinaut_optimizer_core`) with a single runtime dependency, Optuna. The browser runtime in `@hashintel/petrinaut-core` loads it under Pyodide in a web worker: it writes these sources into Pyodide's filesystem, calls `pyodide_entry.py`, and evaluates each trial through the editor's parameter sweep. The pytest suite runs the same modules under CPython.
 
-Because it loads under Pyodide, the package stays pure Python over Optuna: threads, the event loop, files and the network belong to the host. `pyodide_entry.py` holds the functions the browser runtime calls. `runtime-lock.json` pins the Pyodide distribution and the wheel versions it installs. A test asserts the Optuna pin equals the version the workspace's `uv.lock` installs.
+Because it loads under Pyodide, the package stays pure Python over Optuna: threads, the event loop, files and the network belong to the host. `pyodide_entry.py` holds the functions the browser runtime calls. `../typescript/pyodide-requirements.txt` pins the wheels the browser loads. A test asserts its Optuna pin equals the version the tests run against.
 
 `parse_description` validates the study description that `describeOptimization` in `@hashintel/petrinaut-core` produces, `create_study` builds the seeded study, and `suggest` maps parameters onto Optuna suggestions, so a study proposes the same values wherever the package runs. A TPE study draws a third of its requested trials at random before modelling the objective, at least 2 and at most Optuna's default of 10 (`tpe_startup_trials`). `run_study` is the ask/tell driver: it keeps up to `parallelism` trials in flight and continues a study it already ran, so a stopped or finished study can be asked for more trials on the same sampler history. `create_browser_study` keeps a study in a `StudyHandle`, `run_browser_study` runs segments of trials on it, and `release_browser_study` frees it.
 
@@ -74,7 +74,7 @@ print(summary)
 
 ### Browser bundle
 
-`@local/petrinaut-optimizer-core` (`../typescript`) creates a copy of `src/` and `runtime-lock.json`. Rebuild it after changing either:
+`@local/petrinaut-optimizer-core` (`../typescript`) creates a copy of `src/`. Rebuild it after changing it:
 
 ```bash
 turbo run build --filter @local/petrinaut-optimizer-core
@@ -84,4 +84,4 @@ The tests run `pyodide_entry.py` on CPython only, so code that breaks only under
 
 ### Bumping Optuna
 
-After `uv lock`, update the versions in `runtime-lock.json` to match. Until you do, `tests/test_runtime_lock.py` fails.
+After `uv lock`, regenerate the browser bundle's pins with `yarn workspace @local/petrinaut-optimizer-core lock:pyodide`, which takes Optuna's version from `uv.lock`. Until you do, `tests/test_pyodide_requirements.py` fails.

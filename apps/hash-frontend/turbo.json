@@ -18,10 +18,7 @@
     // misses this cache too, and a cached `build`, whose outputs don't include
     // the copy, still finds it in place.
     "build:pyodide": {
-      "dependsOn": [
-        "@local/petrinaut-optimizer-core#build",
-        "@local/petrinaut-optimizer-core#build:pyodide"
-      ],
+      "dependsOn": ["@local/petrinaut-optimizer-core#build:pyodide"],
       "inputs": ["package.json"],
       "outputs": ["public/pyodide/**"]
     },

@@ -11,10 +11,6 @@ import {
   parseOptimizationManifest,
   resolveTrialScenarioParameterValues,
 } from "../index";
-import {
-  type OptimizerPyodideConfig,
-  optimizerPyodidePackages,
-} from "./pyodide-config";
 import { optimizerPythonSources } from "./python-sources";
 import {
   createOptimizationRunLog,
@@ -194,7 +190,7 @@ async function* attachToLog(
 
 const connectBrowserOptimization = (options: {
   channel: PetrinautOptimizationChannel;
-  pyodide: OptimizerPyodideConfig;
+  pyodide: CreateBrowserOptimizationOptions["pyodide"];
   createWorker: () => OptimizerWorkerLike;
 }): PetrinautConnectedOptimizationCapability => {
   const { channel } = options;
@@ -574,10 +570,7 @@ export const createBrowserOptimization = (
   connect: (channel) =>
     connectBrowserOptimization({
       channel,
-      pyodide: {
-        indexURL: options.pyodide.indexURL,
-        packages: optimizerPyodidePackages,
-      },
+      pyodide: { indexURL: options.pyodide.indexURL },
       createWorker: options.createWorker ?? createOptimizerWorker,
     }),
 });

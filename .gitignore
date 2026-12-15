@@ -108,7 +108,6 @@ libs/@local/graph/store/typescript/src/generated
 apps/hash-frontend/public/pyodide
 apps/petrinaut-website/public/pyodide
 libs/@local/petrinaut-optimizer-core/typescript/pyodide-bundle
-libs/@local/petrinaut-optimizer-core/typescript/pyodide-bundle-files.json
 
 # vscode config
 **/.vscode/*

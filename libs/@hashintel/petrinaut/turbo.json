@@ -5,26 +5,17 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
-    // Copies the optimizer's Pyodide bundle into `.build/pyodide/`, replacing
-    // what is there, for the optimizer story. Not `public/`, which the library
-    // build copies into `dist/`.
-    "build:pyodide": {
-      "dependsOn": [
-        "@local/petrinaut-optimizer-core#build",
-        "@local/petrinaut-optimizer-core#build:pyodide"
-      ],
-      "inputs": ["package.json"],
-      "outputs": [".build/pyodide/**"]
-    },
+    // Storybook serves the optimizer's Pyodide bundle at `/pyodide/` for the
+    // optimizer story, straight from its build directory.
     "build:storybook": {
-      "dependsOn": ["^build", "build:pyodide"],
+      "dependsOn": ["^build", "@local/petrinaut-optimizer-core#build:pyodide"],
       "outputs": [".build/storybook/**"]
     },
     "test:unit": {
       "dependsOn": ["^build"]
     },
     "dev": {
-      "dependsOn": ["^build", "build:pyodide"],
+      "dependsOn": ["^build", "@local/petrinaut-optimizer-core#build:pyodide"],
       "passThroughEnv": ["PORT"]
     }
   }

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ErrorTrackerContext } from "@hashintel/petrinaut";
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
-import pyodideBundle from "@local/petrinaut-optimizer-core/pyodide-bundle.json";
 
 import { ProcessPetrinaut } from "./process-petrinaut";
 
@@ -387,13 +386,8 @@ test("the editor gets the in-browser optimizer, the same one on every render", a
 });
 
 test("the optimizer loads Pyodide from the directory the copy step fills, on this origin", () => {
-  // The copy step reads the directory's name from the same file.
   expect(optimizationOptions).toEqual([
-    {
-      pyodide: {
-        indexURL: `${window.location.origin}/pyodide/${pyodideBundle.directory}/`,
-      },
-    },
+    { pyodide: { indexURL: `${window.location.origin}/pyodide/` } },
   ]);
   // The worker resolves a relative URL against its own script, so the URL
   // must already be absolute.

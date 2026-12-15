@@ -4,54 +4,67 @@ import { createOptimizerStudyRunner } from "./study-runner";
 
 import type { PyodideLike } from "./pyodide-like";
 
-/** A Pyodide whose `loadPackage` loads only `loads`, quietly, as Pyodide's does. */
-const stubPyodide = (loads: readonly string[]) => {
+/**
+ * A Pyodide whose `loadPackage("optuna")` loads Optuna and its dependencies as
+ * Pyodide's does: a dependency in `fails` reports to the error stream, and
+ * Optuna is installed regardless.
+ */
+const stubPyodide = (fails: readonly string[]) => {
   const loadedPackages: Record<string, string> = {};
-  const requested: string[][] = [];
+  const requested: (string | string[])[] = [];
   const pyodide: PyodideLike = {
     loadedPackages,
     loadPackage: async (names, options) => {
-      const asked = typeof names === "string" ? [names] : names;
-      requested.push(asked);
-      for (const name of asked) {
-        if (loads.includes(name)) {
-          loadedPackages[name] = "default channel";
+      requested.push(names);
+      for (const name of ["numpy", "colorlog", "optuna"]) {
+        if (fails.includes(name)) {
+          options?.errorCallback?.(
+            `The following error occurred while loading ${name}:`,
+          );
+          options?.errorCallback?.("integrity check failed");
         } else {
-          options?.errorCallback?.(`Failed to load ${name}`);
+          loadedPackages[name] = "default channel";
         }
       }
       return [];
     },
-    pyimport: () => {
-      throw new Error("nothing is imported once a package fails to load");
-    },
+    pyimport: () => ({}),
     runPythonAsync: async () => undefined,
     FS: { mkdirTree: () => {}, writeFile: () => {} },
   };
   return { pyodide, requested };
 };
 
-describe("createOptimizerStudyRunner", () => {
-  it("loads its packages from the lock at indexURL, and fails naming the packages that did not load", async () => {
-    const { pyodide, requested } = stubPyodide(["numpy", "optuna"]);
-    const indexURLs: string[] = [];
+const createRunner = (pyodide: PyodideLike) => {
+  const indexURLs: string[] = [];
+  const runner = createOptimizerStudyRunner({
+    loadPyodide: async ({ indexURL }) => {
+      indexURLs.push(indexURL);
+      return pyodide;
+    },
+    indexURL: "https://example.test/pyodide/",
+    pythonSources: {},
+  });
+  return { runner, indexURLs };
+};
 
-    const runner = createOptimizerStudyRunner({
-      loadPyodide: async ({ indexURL }) => {
-        indexURLs.push(indexURL);
-        return pyodide;
-      },
-      config: {
-        indexURL: "https://example.test/pyodide/",
-        packages: ["numpy", "colorlog", "optuna", "tqdm"],
-      },
-      pythonSources: {},
-    });
+describe("createOptimizerStudyRunner", () => {
+  it("loads optuna from the lock at indexURL", async () => {
+    const { pyodide, requested } = stubPyodide([]);
+    const { runner, indexURLs } = createRunner(pyodide);
+
+    await expect(runner.ready).resolves.toBeUndefined();
+    expect(indexURLs).toEqual(["https://example.test/pyodide/"]);
+    expect(requested).toEqual(["optuna"]);
+  });
+
+  it("fails naming a dependency of optuna that did not load, though optuna did", async () => {
+    const { pyodide } = stubPyodide(["numpy"]);
+    const { runner } = createRunner(pyodide);
 
     await expect(runner.ready).rejects.toThrow(
-      "Pyodide did not load colorlog, tqdm from https://example.test/pyodide/: Failed to load colorlog; Failed to load tqdm",
+      "Pyodide did not load optuna and its dependencies from https://example.test/pyodide/: The following error occurred while loading numpy: integrity check failed",
     );
-    expect(indexURLs).toEqual(["https://example.test/pyodide/"]);
-    expect(requested).toEqual([["numpy", "colorlog", "optuna", "tqdm"]]);
+    expect(pyodide.loadedPackages).toHaveProperty("optuna");
   });
 });

@@ -28,7 +28,6 @@ import {
 } from "@hashintel/petrinaut";
 import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
 import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
-import pyodideBundle from "@local/petrinaut-optimizer-core/pyodide-bundle.json";
 
 import { brunchAgentOrigin } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
@@ -43,16 +42,15 @@ import type { EntityId, UserId } from "@blockprotocol/type-system";
  * editor stays mounted: a new value starts a new worker and loads Pyodide
  * again.
  *
- * Pyodide, its packages, Optuna and colorlog load from this origin, where
- * this package's `build:pyodide` copies the optimizer's Pyodide bundle, in
- * the directory `@local/petrinaut-optimizer-core/pyodide-bundle.json` names.
+ * Pyodide, Optuna and its dependencies load from `/pyodide/` on this origin,
+ * where this package's `build:pyodide` copies the optimizer's Pyodide bundle.
  * The URL is absolute because the worker would resolve a relative one
  * against its own script under `/_next/static/`. The editor never renders on
  * the server, so `window` is there.
  */
 const browserOptimization = createBrowserOptimization({
   pyodide: {
-    indexURL: `${window.location.origin}/pyodide/${pyodideBundle.directory}/`,
+    indexURL: `${window.location.origin}/pyodide/`,
   },
 });
 
