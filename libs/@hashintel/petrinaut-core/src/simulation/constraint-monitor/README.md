@@ -1,0 +1,100 @@
+---
+layer: core.simulation.constraint-monitor
+role: Judges the constraints of a net on one run while the run is computed, from the margins of their comparisons at each state the run reaches
+---
+
+# Constraint monitor
+
+A constraint of a net is a condition a run is meant to keep: `ALWAYS(Stock >= 0)`, `EVENTUALLY[0, 30](Queue = 0)`. This folder says whether one run keeps it and by how much, while the run is computed.
+
+## From a constraint to a verdict
+
+```text
+"ALWAYS(Stock >= 0)"                      text, in SDCPN.constraints
+  -> analyzeExpression                     ../../expression/
+ConstraintProgram { atoms, formula }
+  -> compileHirArtifacts                   ../../hir/compile.ts
+HirConstraintArtifact                      one program per comparison
+  -> planConstraint                        plan.ts
+ConstraintPlan                             nodes, each with its delay
+  -> createConstraintMonitor               monitor.ts
+ConstraintVerdict { holds, margin, at }
+```
+
+| File               | What it holds                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `margin.ts`        | The number a monitor computes with, and how a margin of zero says whether it holds.                                        |
+| `plan.ts`          | `planConstraint`: the formula as nodes in the order a monitor computes them, or the reason no monitor judges it.           |
+| `monitor.ts`       | `createConstraintMonitor`: one constraint on one run, from the margins of its comparisons.                                 |
+| `run-monitors.ts`  | `createRunConstraintMonitors`: the monitors of a net, fed from the state of a run. It is what a worker calls.              |
+| `judge-signals.ts` | `judgeSignals`: the definition, computed on whole signals with no regard for cost. The tests check the monitor against it. |
+
+## What is judged
+
+**A margin, and a verdict from it.** A comparison has a margin: how far it is from changing sides. `Stock >= 20` has the margin `Stock - 20`, above zero where it holds and below where it does not. The rest of a constraint computes on margins:
+
+| Written                   | Margin                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `a and b`                 | The lesser of the two.                                                          |
+| `a or b`                  | The greater of the two.                                                         |
+| `not a`                   | The margin of `a`, negated.                                                     |
+| `ALWAYS(a)`               | The least margin of `a` from the instant judged on.                             |
+| `EVENTUALLY(a)`           | The greatest.                                                                   |
+| `ALWAYS[from, to](a)`     | The least between `from` and `to` after the instant judged, both ends included. |
+| `EVENTUALLY[from, to](a)` | The greatest there.                                                             |
+
+A constraint holds on a run where its margin at time 0 is above zero.
+
+**A margin of zero.** `a <= b` holds where the two are equal and `a < b` does not, and both have the margin `b - a` there. The sign of the zero says which: `0` holds and `-0` does not. Negation turns one into the other, and of the two zeros `Math.min` gives `-0` and `Math.max` gives `0`, which is what `and`, `or`, `ALWAYS` and `EVENTUALLY` need. `marginOf` gives a comparison its zero, and `holdsAt`, `failsAt` and `atMost` read one. `0 === -0`, so nothing else compares two margins.
+
+**Every instant of the run.** Time is continuous. A state holds from the instant the run reaches it until the next one, and each instant in between is judged, also one no observation falls on. `ALWAYS(EVENTUALLY[0, 5](Queue = 0))` fails just after the queue fills where it stays full for longer than 5, whatever the times of the states.
+
+**A condition with no `ALWAYS` and no `EVENTUALLY`** is a condition on one instant, and a constraint written that way is meant at every instant: `Stock >= 0` is judged as `ALWAYS(Stock >= 0)`. A constraint that has one is judged as it is written, so a condition outside every `ALWAYS` and `EVENTUALLY` is read at time 0: `ALWAYS(Stock >= 0) and Backlog = 0` asks for an empty backlog at the start.
+
+**A state that lasts no time is not judged.** Of two states at one time, the later one stands.
+
+**The end of the run.** A run that ends in a deadlock keeps its last state for all time, so every instant of it is judged. A run stopped at its end time is cut there. An instant of a cut run is judged only where the run covers all the constraint reads from it: `EVENTUALLY[0, 30](Queue = 0)` on a run cut at 20 reads to 30 and has no verdict, and `ALWAYS(EVENTUALLY[0, 5](Queue = 0))` on that run judges the instants up to 15.
+
+**An `ALWAYS` or an `EVENTUALLY` with no window is the outermost one.** It has one value for the run, known when the run has ended, so nothing that reads a run can contain it. `planConstraint` refuses `ALWAYS(EVENTUALLY(Queue = 0))` with the reason. `and`, `or` and `not` can join several, as in `ALWAYS(a) and EVENTUALLY(b)`.
+
+**A value that moves between two events** is held from one observation to the next like any other, so the verdict is that of the run as it was observed. A result says so with `approximate`. It is true where a comparison reads a real attribute of a place with dynamics, which follows its differential equation between two firings.
+
+## The verdict
+
+```ts
+const planned = planConstraint(formula); // ALWAYS(atom 0)
+if (planned.ok) {
+  const monitor = createConstraintMonitor(planned.plan);
+  monitor.observe(0, [3]); // the margins of the comparisons from time 0 on
+  monitor.observe(2, [-1]);
+  monitor.observe(4, [2]);
+  monitor.read(); // { holds: false, margin: { lo: -Infinity, hi: -1 }, at: 2 }
+  monitor.finish(5, false); // cut at 5
+  monitor.read(); // { holds: false, margin: { lo: -1, hi: -1 }, at: 2 }
+}
+```
+
+`margin` is a pair of bounds that only narrow as the run goes on, and the two are equal once the run has settled the constraint. `holds` is null while zero lies between them. An `ALWAYS` over the run fails at the first instant its condition fails and holds only when the run has ended, and an `EVENTUALLY` over the run is the other way round. `at` is that first instant, where one instant settles the constraint.
+
+An observation counts once time has moved past it or the run has ended, since a later state at the same time replaces it. A verdict therefore follows the state that decides it by one observation.
+
+## What a monitor keeps
+
+A node of a plan has a delay: how long after an instant its value there is known. A comparison has none, and a window adds its `to` to the delay of what it reads. A node computes its value from the points its inputs have settled and drops a point once it has read it.
+
+A window keeps only the points that can still be its least or greatest value, each better than the one behind it. A point enters once and leaves once, so the cost of an observation does not grow with the length of the window. What a monitor holds stays within what its windows cover, however long the run: `pointCount` reports it.
+
+## Where it runs
+
+`compileHirArtifacts` compiles each comparison of a constraint as the metric that gives its margin and puts them, with the formula, in `HirArtifacts.constraints`. A constraint that does not compile is no failure of the net. It carries the reason, the run reports it as `unjudged`, and everything else runs.
+
+The event simulation worker builds the monitors of the net when a run starts, lets them read the run after each advance of its stepper, and ends them with the reason the run ended for. What they say goes to the host in `constraints` messages and is read from `EventSimulation.constraints`, by constraint id. A single run of either JavaScript simulator is judged this way, since both run in that worker.
+
+A comparison with no value at some instant, as `Shipped / Ordered < 1` has where nothing is ordered, ends the judging of that constraint: the result is `unjudged`, with the comparison's error and the time.
+
+## What is not built
+
+- The runs of an experiment are not judged. `createStepperRunDriverFactory` in `../steppers/` is where their monitors would read a run.
+- No simulator on the GPU judges a constraint.
+- `UNTIL` and the functions over the past have no node.
+- Nothing in the editor shows a verdict.
