@@ -26,7 +26,14 @@ export const KeyConnectionPage = ({
   name,
   subHeading,
   enabled,
-  keyConnection: { settings, connection, errorMessage, pending, ...actions },
+  keyConnection: {
+    settings,
+    connection,
+    errorMessage,
+    pending,
+    remove,
+    discard,
+  },
   intro,
   dirty,
   onSubmit,
@@ -149,7 +156,7 @@ export const KeyConnectionPage = ({
                   type="button"
                   variant="tertiary"
                   disabled={!dirty || saving}
-                  onClick={actions.discard}
+                  onClick={discard}
                 >
                   Discard
                 </Button>
@@ -194,7 +201,7 @@ export const KeyConnectionPage = ({
             loading={removing}
             disabled={removing}
             onClick={() => {
-              void actions.remove().finally(() => setConfirmingRemoval(false));
+              void remove().finally(() => setConfirmingRemoval(false));
             }}
           >
             Remove

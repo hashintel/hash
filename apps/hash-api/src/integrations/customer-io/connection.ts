@@ -1,6 +1,6 @@
 import { extractWebIdFromEntityId } from "@blockprotocol/type-system";
 import {
-  customerIoHosts,
+  customerIoAppApiHosts,
   customerIoVaultRestOfPath,
   getCustomerIoConnection,
   getCustomerIoIntegrations,
@@ -103,14 +103,14 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * Checks that the key can read segments, as the Find people step does, and finds the workspace it belongs to. Both
  * requests are reads: setting up a connection never writes to a person, so it can't check that the key may write.
  *
- * A key lists only the workspace it was created in. One that lists none or several is refused, because the list alone
- * then doesn't say which workspace flows would act on.
+ * The list is expected to hold only the workspace the key was created in. A key that lists none or several is refused,
+ * because the list alone then doesn't say which workspace flows would act on.
  */
 const checkCustomerIoKey = async (
   privateKey: string,
   region: CustomerIoRegion,
 ): Promise<{ workspace: CustomerIoWorkspace } | KeyCheckFailure> => {
-  const host = customerIoHosts[region].app;
+  const host = customerIoAppApiHosts[region];
 
   const responses = await Promise.all([
     getJson(`${host}/v1/segments`, privateKey),

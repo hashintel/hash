@@ -25,14 +25,11 @@ export type CustomerIoConnection = {
   workspace: CustomerIoWorkspace;
 };
 
-/** The hosts of the App API, which reads people and segments, and the Track API, which writes people, by region. */
-export const customerIoHosts = {
-  eu: {
-    app: "https://api-eu.customer.io",
-    track: "https://track-eu.customer.io",
-  },
-  us: { app: "https://api.customer.io", track: "https://track.customer.io" },
-} as const satisfies Record<CustomerIoRegion, { app: string; track: string }>;
+/** The host of the App API, which reads people and segments, in each region. */
+export const customerIoAppApiHosts = {
+  eu: "https://api-eu.customer.io",
+  us: "https://api.customer.io",
+} as const satisfies Record<CustomerIoRegion, string>;
 
 /** Where a user's Customer.io secret is in Vault, after the segments for the user and the service. */
 export const customerIoVaultRestOfPath = "private-key";
