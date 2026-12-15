@@ -444,6 +444,67 @@ describe("createHandEditReporter", () => {
     stop();
   });
 
+  test.each([
+    {
+      busy: "unread reports",
+      error: "too-many-unread",
+      retryAfter: undefined,
+      waitMs: 5000,
+    },
+    {
+      busy: "the actor's reports",
+      error: "too many hand-edits",
+      retryAfter: "12",
+      waitMs: 12_000,
+    },
+  ])(
+    "a report refused 429 for $busy is sent again under the same identity once the server has room, and reporting goes on",
+    async ({ error, retryAfter, waitMs }) => {
+      const net = openDocument();
+      let busy = true;
+      const server = serverAnswering((body) =>
+        busy
+          ? Response.json(
+              { error },
+              {
+                status: 429,
+                ...(retryAfter === undefined
+                  ? {}
+                  : { headers: { "retry-after": retryAfter } }),
+              },
+            )
+          : admitted(body),
+      );
+      const refusals: unknown[] = [];
+      const reporter = createHandEditReporter({
+        conversation: { ...conversation, fetch: server.fetch },
+        binding: panelBinding,
+        document: net.document,
+        idleMs,
+        onRefused: (refusal) => refusals.push(refusal),
+      });
+      const stop = reporter.start();
+
+      net.addPlace();
+      await vi.advanceTimersByTimeAsync(idleMs);
+      await vi.waitFor(() => expect(server.sent).toHaveLength(1));
+      busy = false;
+      await vi.advanceTimersByTimeAsync(waitMs - 100);
+      expect(server.sent).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(100);
+      await vi.waitFor(() => expect(server.sent).toHaveLength(2));
+
+      const [deferred, resent] = server.sent.map(({ body }) => body);
+      expect(resent).toEqual(deferred);
+      expect(refusals).toEqual([]);
+
+      net.addPlace();
+      await vi.advanceTimersByTimeAsync(idleMs);
+      await vi.waitFor(() => expect(server.sent).toHaveLength(3));
+      stop();
+    },
+  );
+
   test("a report whose answer was lost is sent again under the same identity", async () => {
     const net = openDocument();
     let failing = true;

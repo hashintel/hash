@@ -47,6 +47,16 @@ export interface ReportedBrowserCalls {
 const defaultIdleMs = 1000;
 /** How long a report waits for its answer before it counts as lost. */
 const reportTimeoutMs = 5000;
+/** How long a report the server was too busy for waits, when it names no `Retry-After`. */
+const busyRetryMs = 5000;
+
+/** A busy answer's `Retry-After`, or `busyRetryMs`. */
+const busyDelayMs = (response: Response) => {
+  const retryAfter = Number(response.headers.get("retry-after"));
+  return Number.isFinite(retryAfter) && retryAfter > 0
+    ? retryAfter * 1000
+    : busyRetryMs;
+};
 
 /**
  * Whether a call's successful result shows the model the net: a read, or a
@@ -78,6 +88,8 @@ const showsNet = (
  *
  * A report keeps its `<episode>:<seq>` identity until it is answered: a
  * lost answer is sent again unchanged, and the server admits it once. A
+ * report the server is too busy for (429) is sent again after its
+ * `Retry-After`, or `busyRetryMs`, unless an edit or a call sends it first. A
  * conversation that does not exist yet (404) has no view to make stale, so
  * the report is dropped; any other refusal, such as a binding to another
  * document (409) or another actor or web (403), stops reporting.
@@ -158,6 +170,15 @@ export const createHandEditReporter = ({
       await response.body?.cancel();
       if (unanswered === body) unanswered = undefined;
       known = revision;
+      return;
+    }
+    if (response.status === 429) {
+      // Left unanswered, and sent again once the server has room for it.
+      await response.body?.cancel();
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        void flush();
+      }, busyDelayMs(response));
       return;
     }
     if (response.status >= 400 && response.status < 500) {

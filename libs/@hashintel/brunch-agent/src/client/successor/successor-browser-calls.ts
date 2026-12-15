@@ -209,8 +209,9 @@ export const createSuccessorBrowserCalls = (input: {
 
   /**
    * Claim `call` for this tab, asking again while the server has not issued
-   * it or its answer is lost, and while it is briefly unavailable. The server gives the same claimant
-   * the same claim until it starts, so a claim asked again is the one lost.
+   * it, is busy (after its `Retry-After`) or briefly unavailable, or the
+   * answer is lost. The server gives the same claimant the same claim until
+   * it starts, so a claim asked again is the one lost.
    */
   const claim = async (
     call: IssuedCall,
@@ -262,6 +263,7 @@ export const createSuccessorBrowserCalls = (input: {
         response !== undefined &&
         !response.ok &&
         response.status !== 404 &&
+        response.status !== 429 &&
         response.status < 500
       )
         throw new Error(`Browser call claim refused (${response.status}).`);

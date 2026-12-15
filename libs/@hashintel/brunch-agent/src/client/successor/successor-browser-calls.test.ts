@@ -330,6 +330,33 @@ describe("a claim whose answer is lost or deferred", () => {
     },
   );
 
+  test("a claim refused 429 is asked again once its Retry-After has passed, not before", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const server = serverAnswering([
+      () =>
+        Response.json(
+          { error: "too-many-waits" },
+          { status: 429, headers: { "retry-after": "2" } },
+        ),
+    ]);
+    const execute = vi.fn(async () => ({ applied: true }));
+
+    const ran = tabOf(server.fetch).run(issuedCall(), execute);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(1_900);
+    expect(server.sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(100);
+
+    await expect(ran).resolves.toBeUndefined();
+    expect(server.sent.map(({ route }) => route)).toEqual([
+      "",
+      "",
+      "/start",
+      "/result",
+    ]);
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   test.each([400, 403, 413])(
     "a claim refused %s is not asked again, and nothing runs",
     async (status) => {
