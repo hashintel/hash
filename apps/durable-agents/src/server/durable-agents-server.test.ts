@@ -384,6 +384,7 @@ test("the server speaks AI SDK's UI message stream protocol", async () => {
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toBe("text/event-stream");
   expect(response.headers.get("x-vercel-ai-ui-message-stream")).toBe("v1");
+  expect(response.headers.get("cache-control")).toBe("no-store");
   const reader: ReadableStreamDefaultReader<Uint8Array> =
     response.body!.getReader();
   const { value } = await reader.read();
@@ -391,6 +392,12 @@ test("the server speaks AI SDK's UI message stream protocol", async () => {
     /^data: \{"type":"start","messageId":"durable:\d+"\}\n\n/,
   );
   await reader.cancel();
+
+  // The turn waits on its browser call, so a reconnect follows it.
+  const reconnect = await server.app.request(`${origin}/chat/${chatId}/stream`);
+  expect(reconnect.status).toBe(200);
+  expect(reconnect.headers.get("cache-control")).toBe("no-store");
+  await reconnect.body?.cancel();
 
   const regenerate = await server.app.request(`${origin}/chat`, {
     method: "POST",

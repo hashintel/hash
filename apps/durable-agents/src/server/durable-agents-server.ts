@@ -42,6 +42,7 @@ import {
   createUIMessageStreamResponse,
   type TextUIPart,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -264,6 +265,13 @@ export const createDurableAgentsServer = (
     return ctx.text("Internal Server Error", 500);
   });
 
+  /** A UI message stream as SSE, which no cache may store: it carries the conversation. */
+  const streamResponse = (stream: ReadableStream<UIMessageChunk>) =>
+    createUIMessageStreamResponse({
+      stream,
+      headers: { "Cache-Control": "no-store" },
+    });
+
   /** A client stream of `submission`, counted as watching the conversation until it ends. */
   const follow = async (
     { root }: OpenConversation,
@@ -271,8 +279,8 @@ export const createDurableAgentsServer = (
     signal: AbortSignal,
     detach: () => void,
   ) =>
-    createUIMessageStreamResponse({
-      stream: await followSubmission(
+    streamResponse(
+      await followSubmission(
         root,
         submission,
         projection,
@@ -280,7 +288,7 @@ export const createDurableAgentsServer = (
         detach,
         signal,
       ),
-    });
+    );
 
   /** Admit the last user message, once per message id, and stream its answer. */
   app.post("/chat", async (ctx) => {
@@ -396,7 +404,7 @@ export const createDurableAgentsServer = (
           await stream.cancel();
           return ctx.body(null, 204);
         }
-        return createUIMessageStreamResponse({ stream });
+        return streamResponse(stream);
       }
       const response = await follow(
         conversation,
