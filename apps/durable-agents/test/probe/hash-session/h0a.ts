@@ -15,8 +15,8 @@
  *    stopping before HASH's account setup: expects 401 both times.
  *
  * The stub listens on IPv4 loopback only, and Chromium resolves
- * `localhost:4323` to that address, so the session cookie never goes to
- * another process on `[::1]:4323` while the page still sends it to `localhost`.
+ * `localhost:4324` to that address, so the session cookie never goes to
+ * another process on `[::1]:4324` while the page still sends it to `localhost`.
  *
  * The stub logs cookie names, never values, and asks hash-api's
  * `sessionAccount` itself for each session it sees, so the evidence shows
