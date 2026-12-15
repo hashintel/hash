@@ -36,7 +36,10 @@ import {
 import { createFlueAiSdkAdapter } from "@local/flue-aisdk-transport";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
-import { commitCheckSignalType } from "../../src/agents/petrinaut/commit-check.ts";
+import {
+  commitCheckSignal,
+  commitCheckSignalType,
+} from "../../src/agents/petrinaut/commit-check.ts";
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
 
@@ -498,6 +501,41 @@ try {
   );
   assert.equal(docked.signals.length, checkOn ? 1 : 0);
   assert.equal(docked.requests.length, checkOn ? 3 : 2);
+
+  if (checkOn) {
+    // A reply that asks the one follow-up the instructions allow before
+    // committing: the signal lets the continuation end without a commit.
+    const followedUp = await turn(clientFor("followed-up"), [
+      fauxAssistantMessage([reply, offer], { stopReason: "toolUse" }),
+      fauxAssistantMessage([]),
+      fauxAssistantMessage([]),
+    ]);
+    assert.deepEqual(
+      followedUp.history.settlements.map(({ outcome }) => outcome),
+      ["completed"],
+      "The response settles.",
+    );
+    assert.equal(followedUp.signals.length, 1, "The check speaks once.");
+    assert.equal(
+      followedUp.requests.length,
+      3,
+      "The continuation ends the turn without another request.",
+    );
+    assert.ok(
+      followedUp.requests[2]?.lastText.includes(commitCheckSignal.body),
+      "The continuation is sent the signal's body verbatim.",
+    );
+    assert.deepEqual(foldCommits(followedUp.history).state.entities, []);
+    assert.deepEqual(
+      followedUp.history.messages
+        .filter((each) => each.role === "assistant")
+        .map(({ parts }) =>
+          parts.flatMap((part) => (part.type === "text" ? [part.text] : [])),
+        ),
+      [[reply.text]],
+      "The reply is not repeated.",
+    );
+  }
 
   process.stdout.write(`COMMIT_CHECK_${checkOn ? "ON" : "OFF"}_PASS\n`);
 } finally {

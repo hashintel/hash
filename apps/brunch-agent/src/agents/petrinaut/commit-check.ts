@@ -74,7 +74,7 @@ export const commitCheckSignal = {
   kind: "signal",
   type: commitCheckSignalType,
   tagName: commitCheckSignalType,
-  body: `This turn recorded nothing from the USER's message: no ${brunchTools.ledgerCommit} was recorded. Commit what the message stated, with endTurn, or end without committing if it stated nothing to record. Do not repeat your reply.`,
+  body: `This turn recorded nothing from the USER's message: no ${brunchTools.ledgerCommit} was recorded. Commit what the message stated, with endTurn, or end without committing only if it stated nothing to record or your reply asked the one follow-up your instructions allow before committing. Do not repeat your reply.`,
 } as const;
 
 /**
