@@ -166,15 +166,24 @@ export const readGivenValue = (quote: string): GivenValue | undefined => {
     const value = readNumber(match[0]);
     return value === undefined
       ? []
-      : [{ value, end: match.index + match[0].length }];
+      : [
+          {
+            value,
+            end: match.index + match[0].length,
+            word: !/\d/.test(match[0]),
+          },
+        ];
   });
   if (numbers.length === 0) return undefined;
   const rate = perUnit.exec(quote);
-  // A lone "one", or how many times something happened ("three times"), is
-  // no value a net would hold; "six times an hour" is a rate.
+  // How many times something happened ("three times") is no value a net
+  // would hold; "six times an hour" is a rate. A one written as a word is not
+  // read, with or without a unit ("one agent", "one hour"): the word is far
+  // more often a determiner or pronoun than a number.
   if (
     rate === null &&
-    (numbers.every(({ value }) => value === 1) || /\btimes\b/i.test(quote))
+    (/\btimes\b/i.test(quote) ||
+      numbers.every(({ value, word }) => value === 1 && word))
   )
     return undefined;
 

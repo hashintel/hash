@@ -73,4 +73,33 @@ describe("readGivenValue", () => {
   ])("reads %s, which no clock shows, as its decimal only", (quote, value) => {
     expect(readings(quote)).toEqual([[value]]);
   });
+
+  test.each([
+    ["1 hour", [1, 60, 3600]],
+    ["every 1 minute", [1, 60, 1 / 60]],
+  ])("reads %s as a duration in every time unit", (quote, values) => {
+    const [reading] = readings(quote) ?? [];
+    expect(reading).toEqual(expect.arrayContaining(values));
+  });
+
+  test.each([
+    ["1%", [1, 0.01]],
+    ["1 m", [1]],
+    ["1 pallet", [1]],
+  ])("reads the quantity %s, a one written as a digit", (quote, reading) => {
+    expect(readings(quote)).toEqual([reading]);
+  });
+
+  test.each([
+    "one hour",
+    "one week",
+    "one agent",
+    "one of the docks",
+    "one at a time",
+    "which one",
+    "one",
+    "three times",
+  ])("does not read %s as a value", (quote) => {
+    expect(readGivenValue(quote)).toBeUndefined();
+  });
 });
