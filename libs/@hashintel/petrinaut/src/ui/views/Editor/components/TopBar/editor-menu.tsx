@@ -219,7 +219,7 @@ export const EditorMenu = ({
         trigger={
           <Button
             aria-label="Menu"
-            size="md"
+            size="sm"
             variant="ghost"
             tooltip="Menu"
             prefix={<MenuIcon size={16} duration={200} />}

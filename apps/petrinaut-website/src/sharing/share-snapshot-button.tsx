@@ -236,7 +236,7 @@ export const ShareSnapshotButton = ({
         pressed={captured !== null}
         aria-label="Share"
         prefix={<ShareIcon />}
-        size="md"
+        size="sm"
         tooltip="Share"
         variant="ghost"
         onClick={() =>

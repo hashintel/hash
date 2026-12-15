@@ -47,12 +47,12 @@ export const TopBarBreadcrumbs = () => {
         }}
       >
         <Button
-          size="md"
+          size="sm"
           variant="ghost"
           onClick={topBar.onNavigateBack}
           prefix={
             <ChartNetworkRegularIcon
-              style={{ color: BREADCRUMB_TEXT_COLOR, fontSize: 16 }}
+              style={{ color: BREADCRUMB_TEXT_COLOR, fontSize: 14 }}
             />
           }
         >
@@ -69,7 +69,7 @@ export const TopBarBreadcrumbs = () => {
       </Box>
       <TitleInput
         variant="subtle"
-        size="md"
+        size="sm"
         value={topBar.title}
         onChange={topBar.onTitleChange}
         placeholder="Environment"
@@ -105,7 +105,7 @@ export const TopBarActions = () => {
         onLoadRevision={onLoadRevision}
       />
       <Button
-        size="md"
+        size="sm"
         onClick={onSave}
         disabled={saveRefusal !== null}
         loading={persistPending}
