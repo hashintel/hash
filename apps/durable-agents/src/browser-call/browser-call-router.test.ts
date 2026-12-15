@@ -59,7 +59,10 @@ import {
   createBrowserCallRouter,
   outcomeJsonBounds,
 } from "./browser-call-router";
-import { maxHandEditRevisionLength } from "./hand-edit";
+import {
+  maxHandEditRevisionLength,
+  maxUnreadHandEditReports,
+} from "./hand-edit";
 import { createHashBrowserToolsExtension } from "./hash-browser-tools";
 
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
@@ -1014,6 +1017,111 @@ describe("browser-call router: hand-edit reports", () => {
           revision: "revision-2",
         },
       ]);
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  /** Post `count` new reports of `episode` in order, each admitted. */
+  const admitReports = async (app: Hono, episode: string, count: number) => {
+    const admitted: Admitted[] = [];
+    for (let seq = 0; seq < count; seq++) {
+      // eslint-disable-next-line no-await-in-loop -- Reports arrive in order.
+      const response = await postHandEdit(
+        app,
+        report(episode, seq, `revision-${seq}`),
+      );
+      // eslint-disable-next-line no-await-in-loop
+      admitted.push(await admittedOf(response));
+    }
+    return admitted;
+  };
+
+  test("a new report while the bound of placed reports is unread is refused 429; a retry is not; a turn's read lets reports in again", async () => {
+    const { harness, root, app, requests } = await openNoteConversation({
+      responses: [fauxAssistantMessage("first"), fauxAssistantMessage("read")],
+    });
+    try {
+      expect(await converse(root, "hello")).toBe("done");
+      const admitted = await admitReports(
+        app,
+        "episode-1",
+        maxUnreadHandEditReports,
+      );
+      expect(admitted.every(({ placement }) => placement === "done")).toBe(
+        true,
+      );
+      const refused = await postHandEdit(
+        app,
+        report("episode-1", maxUnreadHandEditReports, "revision-next"),
+      );
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toEqual({ error: "too-many-unread" });
+      // A retry of an admitted report still answers with its first submission.
+      expect(
+        await admittedOf(
+          await postHandEdit(app, report("episode-1", 0, "revision-0")),
+        ),
+      ).toEqual(admitted[0]);
+      expect(await notesOf(root)).toHaveLength(maxUnreadHandEditReports);
+
+      // A turn reads every note admitted, none merged or dropped, and the next report is let in.
+      expect(await converse(root, "what changed?")).toBe("done");
+      const read = shapeOf(requests[1]!);
+      expect(
+        admitted.map((_admitted, seq) =>
+          read.includes(`user:${renderHandEditNote(`revision-${seq}`)}`),
+        ),
+      ).toEqual(admitted.map(() => true));
+      await admittedOf(
+        await postHandEdit(
+          app,
+          report("episode-1", maxUnreadHandEditReports, "revision-next"),
+        ),
+      );
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test("reports queued behind a busy turn count against the bound until a model request reads them", async () => {
+    const hold = holdTool();
+    const { harness, root, app } = await openNoteConversation({
+      responses: [call("hold", "h1"), fauxAssistantMessage("answer")],
+      extensions: [defineExtension({ name: "hold", tools: [hold.tool] })],
+    });
+    try {
+      const input = await root.submit(
+        { type: "input", content: "go" },
+        context,
+      );
+      await hold.started;
+      const admitted = await admitReports(
+        app,
+        "episode-1",
+        maxUnreadHandEditReports,
+      );
+      expect(admitted.every(({ placement }) => placement === "queued")).toBe(
+        true,
+      );
+      expect(
+        (
+          await postHandEdit(
+            app,
+            report("episode-1", maxUnreadHandEditReports, "revision-next"),
+          )
+        ).status,
+      ).toBe(429);
+      hold.release();
+      expect((await input.wait(context)).status).toBe("done");
+      await root.waitForIdle(context);
+      expect(await notesOf(root)).toHaveLength(maxUnreadHandEditReports);
+      await admittedOf(
+        await postHandEdit(
+          app,
+          report("episode-1", maxUnreadHandEditReports, "revision-next"),
+        ),
+      );
     } finally {
       await harness.close(context);
     }

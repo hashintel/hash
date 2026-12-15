@@ -20,8 +20,9 @@
  * - `POST <id>/browser-calls/hand-edits` admits a panel's hand-edit report,
  *   with `handEditReportBodySchema`, as a stored note the model reads
  *   (`reportHandEdit`); a revision longer than `maxHandEditRevisionLength`
- *   is refused with 413, and a wrong binding with 409. It answers with
- *   the note's submission and is never streamed.
+ *   is refused with 413, a wrong binding with 409, and a new report while
+ *   `maxUnreadHandEditReports` are unread with 429. It answers with the
+ *   note's submission and is never streamed.
  *
  * The caller's ownership middleware runs before these routes; the capability
  * proves the claim, not the user.
@@ -351,6 +352,8 @@ export const createBrowserCallRouter = ({
         return request.json({ error: outcome.status }, 404);
       if (outcome.status === "wrong-binding")
         return request.json({ error: outcome.status }, 409);
+      if (outcome.status === "too-many-unread")
+        return request.json({ error: outcome.status }, 429);
       const { reportId, submission, placement } = outcome;
       return request.json({ reportId, submission, placement });
     },
