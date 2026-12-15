@@ -292,7 +292,15 @@ const runScenario = async (scenario: Scenario) => {
     A: createInstance("A", schema, opens),
     B: createInstance("B", schema, opens),
   };
-  // Read-only: takes no ownership. Created first, so it also creates the schema and the storage.
+  // A read-only open creates nothing, so a writer provisions the schema and the storage first, and closes before
+  // either instance opens.
+  const provisioner = await openPostgresStorage({
+    pool: poolConfig,
+    schema,
+    key: "storage",
+  });
+  await provisioner.close(context);
+  // Read-only: takes no ownership.
   const observer = await openPostgresStorage({
     pool: poolConfig,
     schema,
