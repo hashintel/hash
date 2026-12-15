@@ -1,6 +1,9 @@
 import { createContext } from "react";
 
-import { WEBGPU_FIXED_STEP_SIMULATOR_ID } from "@hashintel/petrinaut-core";
+import {
+  WEBGPU_ADAPTIVE_SIMULATOR_ID,
+  WEBGPU_FIXED_STEP_SIMULATOR_ID,
+} from "@hashintel/petrinaut-core";
 
 import type { SimulatorSelection } from "../simulators/context";
 import type {
@@ -63,7 +66,10 @@ export type ExperimentComputeBackend = "cpu" | "webgpu";
  * card, or worker threads.
  */
 export const computeBackendOf = (backendId: string): ExperimentComputeBackend =>
-  backendId === WEBGPU_FIXED_STEP_SIMULATOR_ID ? "webgpu" : "cpu";
+  backendId === WEBGPU_FIXED_STEP_SIMULATOR_ID ||
+  backendId === WEBGPU_ADAPTIVE_SIMULATOR_ID
+    ? "webgpu"
+    : "cpu";
 
 export type CreateExperimentInput = {
   name: string;

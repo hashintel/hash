@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
+  createWebGpuAdaptiveSimulator,
   createWebGpuFixedStepSimulator,
   FIXED_STEP_SIMULATOR_ID,
   type SimulatorRegistration,
@@ -47,12 +48,19 @@ const none: SimulatorRefusals = new Map();
 describe("simulatorRefusalsFor", () => {
   const supportedGpu = { ...webGpu, isAvailable: () => true };
 
+  const gpuAdaptive = {
+    ...(createWebGpuAdaptiveSimulator({
+      loadBackend: neverStarted,
+    }) as SimulatorRegistration),
+    isAvailable: () => true,
+  };
+
   it("refuses the GPU simulator on the verdict of the net's analysis", () => {
-    const refusals = simulatorRefusalsFor([fixedStep, supportedGpu], {
-      available: false,
-      reason: "Coloured places",
-      pending: false,
-    });
+    const refusals = simulatorRefusalsFor(
+      [fixedStep, supportedGpu],
+      { available: false, reason: "Coloured places", pending: false },
+      null,
+    );
     expect(refusals.get(fixedStep.id)).toBeNull();
     expect(refusals.get(webGpu.id)).toEqual({
       reason: "Coloured places",
@@ -61,11 +69,11 @@ describe("simulatorRefusalsFor", () => {
   });
 
   it("says so while the analysis has no verdict yet", () => {
-    const refusals = simulatorRefusalsFor([supportedGpu], {
-      available: false,
-      reason: null,
-      pending: true,
-    });
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu],
+      { available: false, reason: null, pending: true },
+      null,
+    );
     expect(refusals.get(webGpu.id)).toEqual({
       reason: "Checking whether the net can run on the GPU",
       pending: true,
@@ -76,9 +84,39 @@ describe("simulatorRefusalsFor", () => {
     const refusals = simulatorRefusalsFor(
       [{ ...webGpu, isAvailable: () => false }],
       { available: true, reason: null, pending: false },
+      null,
     );
     expect(refusals.get(webGpu.id)).toEqual({
       reason: "Not supported by this browser",
+      pending: false,
+    });
+  });
+
+  it("refuses WebGPU adaptive on a net it does not take, and only it", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      { available: true, reason: null, pending: false },
+      "Typed tokens are not supported yet",
+    );
+    expect(refusals.get(webGpu.id)).toBeNull();
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: "Typed tokens are not supported yet",
+      pending: false,
+    });
+  });
+
+  it("holds WebGPU adaptive to the analysis of the net as well", () => {
+    const refusals = simulatorRefusalsFor(
+      [gpuAdaptive],
+      {
+        available: false,
+        reason: 'Metric "m" did not compile.',
+        pending: false,
+      },
+      null,
+    );
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: 'Metric "m" did not compile.',
       pending: false,
     });
   });
