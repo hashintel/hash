@@ -48,15 +48,8 @@ const featureNotEnabled = {
 
 type KeyCheckFailure = { status: number; error: string };
 
-/**
- * Why Customer.io refused a request made with the key, in words for the user.
- *
- * @param forbidden what to tell the user if Customer.io said the key may not make the request
- */
-const describeRefusal = (
-  status: number,
-  forbidden: string,
-): KeyCheckFailure => {
+/** Why Customer.io refused a request made with the key, in words for the user. */
+const describeRefusal = (status: number): KeyCheckFailure => {
   if (status === 401) {
     return {
       status: 400,
@@ -66,7 +59,11 @@ const describeRefusal = (
   }
 
   if (status === 403) {
-    return { status: 400, error: forbidden };
+    return {
+      status: 400,
+      error:
+        "This key can't read your workspace. Create a private key that isn't limited to audit logs.",
+    };
   }
 
   return {
@@ -102,67 +99,64 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * Checks that the key can read segments, as the Find people step does, and finds the workspace it belongs to. Every
- * request is a read: setting up a connection never writes to a person.
+ * Checks that the key can read segments, as the Find people step does, and finds the workspace it belongs to. Both
+ * requests are reads: setting up a connection never writes to a person, so it can't check that the key may write.
  *
- * The App API lists the workspaces the key can see, and the Track API's region endpoint names the one it belongs to.
- * Track write access can't be checked without writing.
+ * A key lists only the workspace it was created in. One that lists none or several is refused, because the list alone
+ * then doesn't say which workspace flows would act on.
  */
 const checkCustomerIoKey = async (
   privateKey: string,
   region: CustomerIoRegion,
 ): Promise<{ workspace: CustomerIoWorkspace } | KeyCheckFailure> => {
-  const hosts = customerIoHosts[region];
+  const host = customerIoHosts[region].app;
 
-  const [segments, workspaces, account] = await Promise.all([
-    getJson(`${hosts.app}/v1/segments`, privateKey),
-    getJson(`${hosts.app}/v1/workspaces`, privateKey),
-    getJson(`${hosts.track}/api/v1/accounts/region`, privateKey),
+  const responses = await Promise.all([
+    getJson(`${host}/v1/segments`, privateKey),
+    getJson(`${host}/v1/workspaces`, privateKey),
   ]);
 
-  if (!segments || !workspaces || !account) {
-    return {
-      status: 502,
-      error: "Couldn't reach Customer.io. Please try again.",
-    };
-  }
+  for (const response of responses) {
+    if (!response) {
+      return {
+        status: 502,
+        error: "Couldn't reach Customer.io. Please try again.",
+      };
+    }
 
-  const appApiForbidden =
-    "This key can't read your workspace. Create a private key that isn't limited to audit logs.";
-
-  for (const [response, forbidden] of [
-    [segments, appApiForbidden],
-    [workspaces, appApiForbidden],
-    [
-      account,
-      "Customer.io won't accept updates from this key. If your workspace forwards data to other tools, link the key to an integration source in Customer.io.",
-    ],
-  ] as const) {
     if (!response.ok) {
-      return describeRefusal(response.status, forbidden);
+      return describeRefusal(response.status);
     }
   }
 
-  const environmentId = isObject(account.body)
-    ? account.body.environment_id
-    : undefined;
+  const listed = responses[1]?.body;
 
-  const workspace = (
-    isObject(workspaces.body) && Array.isArray(workspaces.body.workspaces)
-      ? workspaces.body.workspaces
+  const workspaces = (
+    isObject(listed) && Array.isArray(listed.workspaces)
+      ? listed.workspaces
       : []
-  ).find(
+  ).filter(
     (candidate): candidate is { id: number; name: string } =>
       isObject(candidate) &&
-      candidate.id === environmentId &&
+      typeof candidate.id === "number" &&
       typeof candidate.name === "string",
   );
+
+  const [workspace, ...others] = workspaces;
 
   if (!workspace) {
     return {
       status: 502,
       error:
         "Couldn't find the workspace this key belongs to. Please try again.",
+    };
+  }
+
+  if (others.length > 0) {
+    return {
+      status: 400,
+      error:
+        "This key can see more than one workspace, so we can't tell which one to use. Create a private key in the workspace you want to connect.",
     };
   }
 

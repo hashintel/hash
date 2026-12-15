@@ -47,8 +47,8 @@ const euKey = "sk_eu_0123456789abcdef0123456789abcdef0123";
 const usKey = "sk_us_0123456789abcdef0123456789abcdef0123";
 
 /**
- * Customer.io's replies, shaped as the live checks against a sandbox workspace saw them: the App API lists segments and
- * the workspaces the key can see, and the Track API's region endpoint names the key's workspace as `environment_id`.
+ * Customer.io's replies, shaped as the live checks saw them: the App API lists segments and the one workspace the key
+ * was created in.
  */
 const fixtures = {
   segments: {
@@ -58,19 +58,11 @@ const fixtures = {
     ],
   },
   workspaces: {
-    workspaces: [
-      { id: 100001, name: "Production", messages_sent: 0 },
-      { id: 100002, name: "Sandbox", messages_sent: 0 },
-    ],
-  },
-  region: {
-    region: "eu",
-    environment_id: 100002,
-    url: "https://track-eu.customer.io",
+    workspaces: [{ id: 100002, name: "Sandbox", messages_sent: 0 }],
   },
 };
 
-type Route = "segments" | "workspaces" | "region";
+type Route = keyof typeof fixtures;
 
 const routeOf = (url: string): Route => {
   const { pathname } = new URL(url);
@@ -80,9 +72,6 @@ const routeOf = (url: string): Route => {
   }
   if (pathname === "/v1/workspaces") {
     return "workspaces";
-  }
-  if (pathname === "/api/v1/accounts/region") {
-    return "region";
   }
   throw new Error(`Unexpected Customer.io request: ${url}`);
 };
@@ -260,7 +249,6 @@ describe("connectCustomerIo", () => {
     ).toEqual([
       "GET https://api-eu.customer.io/v1/segments",
       "GET https://api-eu.customer.io/v1/workspaces",
-      "GET https://track-eu.customer.io/api/v1/accounts/region",
     ]);
     expect(
       requests.every(
@@ -299,7 +287,6 @@ describe("connectCustomerIo", () => {
     expect(requests.map(({ url }) => new URL(url).host).sort()).toEqual([
       "api.customer.io",
       "api.customer.io",
-      "track.customer.io",
     ]);
   });
 
@@ -322,7 +309,7 @@ describe("connectCustomerIo", () => {
   it.each([
     [
       "Customer.io rejects the key",
-      { segments: 401, workspaces: 401, region: 401 },
+      { segments: 401, workspaces: 401 },
       400,
       "didn't accept this key",
     ],
@@ -331,12 +318,6 @@ describe("connectCustomerIo", () => {
       { segments: 403 },
       400,
       "can't read your workspace",
-    ],
-    [
-      "the Track API refuses the key",
-      { region: 403 },
-      400,
-      "link the key to an integration source",
     ],
     ["Customer.io fails", { workspaces: 500 }, 502, "(error 500)"],
     [
@@ -365,18 +346,37 @@ describe("connectCustomerIo", () => {
     },
   );
 
-  it("refuses a key whose workspace Customer.io doesn't list", async () => {
-    fixtures.region.environment_id = 1;
+  it.each([
+    ["no workspace", [], 502, "Couldn't find the workspace"],
+    [
+      "more than one workspace",
+      [
+        { id: 100001, name: "Production" },
+        { id: 100002, name: "Sandbox" },
+      ],
+      400,
+      "more than one workspace",
+    ],
+  ])(
+    "refuses a key that lists %s",
+    async (_, workspaces, status, errorSnippet) => {
+      const listed = fixtures.workspaces.workspaces;
+      fixtures.workspaces.workspaces = workspaces.map((workspace) => ({
+        ...workspace,
+        messages_sent: 0,
+      }));
 
-    try {
-      const reply = await connect({ privateKey: euKey });
+      try {
+        const reply = await connect({ privateKey: euKey });
 
-      expect(reply.status).toBe(502);
-      expect(mocks.createUserSecret).not.toHaveBeenCalled();
-    } finally {
-      fixtures.region.environment_id = 100002;
-    }
-  });
+        expect(reply.status).toBe(status);
+        expect((reply.body as { error: string }).error).toContain(errorSnippet);
+        expect(mocks.createUserSecret).not.toHaveBeenCalled();
+      } finally {
+        fixtures.workspaces.workspaces = listed;
+      }
+    },
+  );
 });
 
 describe("getCustomerIoConnectionSettings", () => {
