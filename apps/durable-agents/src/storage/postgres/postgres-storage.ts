@@ -548,7 +548,8 @@ export const openPostgresStorage = async (
  * it: when it has no owning process, this one owns it, or its owner's heartbeat in `durable_processes` is missing or
  * older than `staleMs`. Decided under the storage row's lock, in the transaction that takes ownership, so an opener that
  * took the storage after a caller found it unowned keeps it. `undefined` when a live process owns it, or it does not
- * exist; then nothing is written.
+ * exist; then nothing is written. Each lock wait fails after the pool's connection timeout (`boundedWriteTimeout`),
+ * which throws and writes nothing.
  */
 export const claimPostgresStorage = (
   options: Omit<OpenPostgresStorageOptions, "readOnly" | "ownerProcess"> & {
@@ -566,9 +567,9 @@ export const processLockKey = (tables: PostgresTables, processId: string) =>
   `${tables.durableProcesses} ${processId}`;
 
 /**
- * The bound on a write a closing process waits for, a wake record or a heartbeat, while it waits on a lock: the pool's
- * `connectionTimeoutMillis`, which bounds the wait for a connection, as a `statement_timeout` for its transaction.
- * None when the pool sets none.
+ * The bound on a write a closing process waits for, a wake record or a heartbeat, and on a claim, while it waits on a
+ * lock: the pool's `connectionTimeoutMillis`, which bounds the wait for a connection, as a `statement_timeout` for its
+ * transaction. None when the pool sets none.
  */
 export const boundedWriteTimeout = (pool: Pool) =>
   String(pool.options.connectionTimeoutMillis ?? 0);
@@ -603,6 +604,12 @@ const openStorage = async (
           [options.key],
         );
       } else if (claim !== undefined) {
+        // Its lock waits fail after the pool's bound, as a heartbeat's do, so a lock held elsewhere costs a sweep
+        // one conversation, which its next pass tries again, rather than the pass.
+        await client.query(
+          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
+          [boundedWriteTimeout(pool)],
+        );
         // The row lock waits out an opener taking it now; each later statement reads what that opener committed.
         const locked = await get<{
           storage_id: string;

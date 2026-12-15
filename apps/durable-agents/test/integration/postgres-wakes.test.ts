@@ -18,12 +18,18 @@ import { commitWrites } from "@earendil-works/pi-durable/testing";
 import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
-import { startProcessHeartbeat } from "../../src/server/conversation-sweep";
+import {
+  type ConversationSweep,
+  startConversationSweep,
+  startProcessHeartbeat,
+} from "../../src/server/conversation-sweep";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { createPostgresTables } from "../../src/storage/postgres/postgres-migrations";
 import {
   claimPostgresStorage,
   openPostgresStorage,
   type PostgresStorage,
+  processLockKey,
 } from "../../src/storage/postgres/postgres-storage";
 import {
   postgresProcessHeartbeat,
@@ -464,5 +470,103 @@ test("a stale-heartbeat check never runs a division operator a role defined on t
   } finally {
     await shadowedPool.end();
     await dropSchema(pool, shadow);
+  }
+});
+
+test("a claim waiting on a stale owner's lock fails after the pool's bound, and the sweep goes on to the next conversation and retries it on its next pass", async () => {
+  // A claim's lock waits fail after the pool's connection timeout, as a heartbeat's do.
+  const boundedPool = new Pool({
+    ...postgresConfigFromEnvironment(),
+    connectionTimeoutMillis: 500,
+  });
+  // Two stale owners: a session holds the first's lock.
+  const [owner, otherOwner] = [
+    `contested-${randomUUID()}`,
+    `uncontested-${randomUUID()}`,
+  ];
+  const keyPrefix = `contested-${randomUUID()}-`;
+  const [contested, free] = [`${keyPrefix}a`, `${keyPrefix}b`];
+  const claimer = `claimer-${randomUUID()}`;
+  const claimed: string[] = [];
+  const onError = vi.fn<(error: unknown, conversationId?: string) => void>();
+  let sweep: ConversationSweep | undefined;
+  try {
+    for (const [key, ownerProcess] of [
+      [contested, owner],
+      [free, otherOwner],
+    ] as const) {
+      // eslint-disable-next-line no-await-in-loop -- Each storage is set up in turn.
+      await postgresProcessHeartbeat({
+        pool,
+        schema,
+        processId: ownerProcess,
+      }).heartbeat();
+      // eslint-disable-next-line no-await-in-loop
+      const storage = await open(key, ownerProcess);
+      // eslint-disable-next-line no-await-in-loop
+      await storage.recordWake({ active: true }, storage.committedSeq());
+    }
+    await pool.query(
+      `UPDATE "${schema}".durable_processes SET heartbeat_at = now() - interval '2 minutes' WHERE process_id = ANY($1::text[])`,
+      [[owner, otherOwner]],
+    );
+    const claim = async (
+      key: string,
+      options: { readonly staleMs: number },
+    ) => {
+      const storage = await claimPostgresStorage({
+        pool: boundedPool,
+        schema,
+        key,
+        ownerProcess: claimer,
+        staleMs: options.staleMs,
+      });
+      if (storage !== undefined) {
+        opened.push(storage);
+        claimed.push(key);
+      }
+    };
+
+    await holding(async (holder) => {
+      // A session that holds the owner's lock, as the owner's heartbeat would, but never lets go.
+      await holder.query(
+        `SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text, 0::bigint))`,
+        [processLockKey(createPostgresTables(schema), owner)],
+      );
+      const started = performance.now();
+      // The contested conversation, opened first, is due first, and holds up nothing behind it.
+      sweep = await startConversationSweep({
+        wakes: postgresWakes({
+          pool: boundedPool,
+          schema,
+          processId: claimer,
+          keyPrefix,
+        }),
+        conversations: { claim, openConversationIds: () => claimed },
+        now: Date.now,
+        intervals: { staleMs: 60_000, sweepMs: 60_000 },
+        onError,
+      });
+      // The pass the sweep starts with, and one after it.
+      await sweep.sweep();
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(claimed).toEqual([free]);
+      expect(onError).toHaveBeenCalledTimes(2);
+      for (const [error, conversationId] of onError.mock.calls) {
+        expect(conversationId).toBe(contested);
+        expect(String(error)).toMatch(/statement timeout/);
+      }
+      // The failed claim let go of the conversation's row.
+      await holder.query(
+        `SELECT 1 FROM "${schema}".durable_storages WHERE storage_key = $1 FOR UPDATE NOWAIT`,
+        [contested],
+      );
+    });
+
+    await sweep?.sweep();
+    expect(claimed).toEqual([free, contested]);
+  } finally {
+    await sweep?.close();
+    await boundedPool.end();
   }
 });
