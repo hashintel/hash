@@ -9,6 +9,7 @@
  * conversation, and the history route answers through the same app.
  */
 import { randomUUID } from "node:crypto";
+import { request as httpRequest } from "node:http";
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
@@ -179,6 +180,48 @@ test("an unknown conversation is created only by a chat request with a valid bin
     await admin.query(
       `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
     );
+  }
+});
+
+test("a request whose Host is not loopback at the listener's port is answered 421 and creates nothing", async () => {
+  const chatId = `admission-${randomUUID()}`;
+  const server = await startServer(["Hello back."]);
+  const { port } = new URL(server.origin);
+  const body = JSON.stringify({
+    id: chatId,
+    trigger: "submit-message",
+    messages: [
+      { id: "user-1", role: "user", parts: [{ type: "text", text: "Hi." }] },
+    ],
+    binding: bindingFor(chatId),
+  });
+  /** `POST /chat` with `host` as the request's `Host`. */
+  const postAs = (host: string) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      httpRequest(
+        {
+          host: "127.0.0.1",
+          port,
+          path: "/chat",
+          method: "POST",
+          headers: { host, "content-type": "application/json" },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      )
+        .on("error", reject)
+        .end(body);
+    });
+  try {
+    expect(await postAs(`rebound.example:${port}`)).toBe(421);
+    expect(await schemaExists(chatId)).toBe(false);
+    expect(server.modelRequests()).toBe(0);
+    expect(await postAs(`localhost:${port}`)).toBe(200);
+    expect(await schemaExists(chatId)).toBe(true);
+  } finally {
+    await server.close();
   }
 });
 

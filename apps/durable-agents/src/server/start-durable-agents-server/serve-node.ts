@@ -4,6 +4,12 @@
  * so a request body is read whole; a response body streams, chunk by chunk,
  * no faster than the client reads it, and a client that disconnects cancels
  * it.
+ *
+ * With `loopbackHostOnly`, a request whose `Host` is not the listener's own
+ * loopback authority (`localhost`, `127.0.0.1` or `[::1]` at its port) is
+ * answered 421 before its body is read, and the handler never sees it: a page
+ * whose name a DNS rebind points at loopback cannot use the listener as its
+ * own origin.
  */
 import { once } from "node:events";
 import {
@@ -90,15 +96,52 @@ const writeResponse = async (
   }
 };
 
+/** The `Host` values naming loopback at `port`; without a port only at HTTP's default. */
+const loopbackAuthorities = (port: number): ReadonlySet<string> =>
+  new Set(
+    ["localhost", "127.0.0.1", "[::1]"].flatMap((host) =>
+      port === 80 ? [host, `${host}:${port}`] : [`${host}:${port}`],
+    ),
+  );
+
+/** Answer 421 and close the connection, so the request's body is never read. */
+const refuseMisdirected = (
+  incoming: IncomingMessage,
+  outgoing: ServerResponse,
+) => {
+  outgoing.writeHead(421, {
+    "content-type": "text/plain",
+    connection: "close",
+  });
+  outgoing.end("Misdirected Request", () => {
+    incoming.destroy();
+  });
+};
+
 /** Listen on `port` (0 for any free one) and serve `handler`, on loopback unless `hostname` says otherwise; resolves once listening. */
 export const serveNode = async (
   handler: FetchHandler,
   {
     port,
     hostname = "127.0.0.1",
-  }: { readonly port: number; readonly hostname?: string },
+    loopbackHostOnly = false,
+  }: {
+    readonly port: number;
+    readonly hostname?: string;
+    /** Refuse a request whose `Host` is not loopback at the bound port; off when absent. */
+    readonly loopbackHostOnly?: boolean;
+  },
 ) => {
+  /** Set once listening, before any request arrives. */
+  let allowedHosts: ReadonlySet<string> = new Set();
   const server = createServer((incoming, outgoing) => {
+    if (
+      loopbackHostOnly &&
+      !allowedHosts.has(incoming.headers.host?.toLowerCase() ?? "")
+    ) {
+      refuseMisdirected(incoming, outgoing);
+      return;
+    }
     const aborted = new AbortController();
     outgoing.on("close", () => {
       if (!outgoing.writableFinished) aborted.abort();
@@ -127,6 +170,7 @@ export const serveNode = async (
     });
   });
   const { address, port: boundPort } = server.address() as AddressInfo;
+  allowedHosts = loopbackAuthorities(boundPort);
   return {
     address,
     port: boundPort,

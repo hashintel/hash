@@ -1,4 +1,5 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
+import { connect } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { afterEach, expect, test } from "vitest";
@@ -129,4 +130,82 @@ test("a slow reader holds the response stream back instead of the server bufferi
   });
   expect(received).toBe(chunkSize * chunkCount);
   expect(counter.pulled).toBe(chunkCount);
+});
+
+/**
+ * Send a request with `host`: a POST whose body never ends, or a GET; resolve
+ * with the status code the server answers.
+ */
+const statusFor = (
+  port: number,
+  host: string,
+  method: "POST" | "GET" = "POST",
+) =>
+  new Promise<number>((resolve, reject) => {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.write(
+        [
+          `${method} /chat HTTP/1.1`,
+          `Host: ${host}`,
+          ...(method === "POST"
+            ? ["Content-Type: application/json", "Transfer-Encoding: chunked"]
+            : []),
+          "",
+          ...(method === "POST" ? ["1", "{", ""] : [""]),
+        ].join("\r\n"),
+      );
+    });
+    let received = "";
+    socket.on("data", (chunk: Buffer) => {
+      received += chunk.toString();
+      const end = received.indexOf("\r\n");
+      if (end !== -1) {
+        // `HTTP/1.1 <status> <reason>`
+        resolve(Number(received.slice(0, end).split(" ")[1]));
+        socket.destroy();
+      }
+    });
+    socket.on("error", reject);
+  });
+
+test("with loopbackHostOnly, a Host other than loopback at the bound port is answered 421 before the body is read or the handler runs", async () => {
+  let handled = 0;
+  const listener = await serveNode(
+    () => {
+      handled += 1;
+      return new Response("ok");
+    },
+    { port: 0, hostname: "127.0.0.1", loopbackHostOnly: true },
+  );
+  listeners.push(listener);
+  const { port } = listener;
+
+  for (const host of [
+    `rebound.example:${port}`,
+    "localhost",
+    `localhost:${port + 1}`,
+    `127.0.0.1.rebound.example:${port}`,
+  ])
+    // eslint-disable-next-line no-await-in-loop -- One connection at a time.
+    expect(await statusFor(port, host)).toBe(421);
+  expect(handled).toBe(0);
+
+  for (const host of [
+    `localhost:${port}`,
+    `LOCALHOST:${port}`,
+    `127.0.0.1:${port}`,
+    `[::1]:${port}`,
+  ])
+    // eslint-disable-next-line no-await-in-loop -- One connection at a time.
+    expect(await statusFor(port, host, "GET")).toBe(200);
+  expect(handled).toBe(4);
+});
+
+test("without loopbackHostOnly, any Host is served", async () => {
+  const listener = await serveNode(() => new Response("ok"), {
+    port: 0,
+    hostname: "127.0.0.1",
+  });
+  listeners.push(listener);
+  expect(await statusFor(listener.port, "rebound.example", "GET")).toBe(200);
 });

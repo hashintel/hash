@@ -24,6 +24,9 @@
  * agent's bound Save is installed on every open, before scheduling resumes,
  * and right after a binding's own commit, before the submission.
  *
+ * The listener serves only a request whose `Host` is its own loopback
+ * authority (`serveNode`'s `loopbackHostOnly`), and answers any other 421.
+ *
  * Limits come from the environment (`limitsFromEnvironment`) unless given.
  * A request that cannot get a pool connection within the pool's
  * `connectionTimeoutMillis` is answered 503 with `Retry-After`.
@@ -220,6 +223,8 @@ export const startDurableAgentsServer = async (
   const listener = await serveNode(app.fetch, {
     port: options.port,
     hostname: options.hostname,
+    // Nothing in front checks who calls, so only a request addressed to loopback is served.
+    loopbackHostOnly: true,
   });
   return {
     port: listener.port,
