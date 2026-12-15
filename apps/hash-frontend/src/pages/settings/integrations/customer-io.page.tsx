@@ -1,366 +1,85 @@
-import {
-  Box,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
-  Stack,
-  Typography,
-} from "@mui/material";
-import { NextSeo } from "next-seo";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { TextField } from "@hashintel/design-system";
 import {
   customerIoConnectionPath,
+  customerIoRegionLabels,
   getCustomerIoRegionFromKey,
   invalidCustomerIoKeyMessage,
 } from "@local/hash-isomorphic-utils/customer-io-integration";
-import { apiOrigin } from "@local/hash-isomorphic-utils/environment";
 
-import { Button } from "../../../shared/ui";
 import { getSettingsLayout } from "../../shared/settings-layout";
 import { useEnabledFeatureFlags } from "../../shared/use-enabled-feature-flags";
-import { IntegrationIconTile } from "../integrations.page/integration-icon-tile";
-import { SettingsPageContainer } from "../shared/settings-page-container";
+import { KeyConnectionPage } from "./shared/key-connection-page";
+import { useKeyConnection } from "./shared/use-key-connection";
 
 import type { NextPageWithLayout } from "../../../shared/layout";
 import type {
   ConnectCustomerIoRequest,
-  ConnectCustomerIoResponse,
-  CustomerIoConnectionResponse,
-  CustomerIoRegion,
-  DisconnectCustomerIoResponse,
+  CustomerIoConnectionSettings,
 } from "@local/hash-isomorphic-utils/customer-io-integration";
-
-type CustomerIoConnectionSettings = Exclude<
-  CustomerIoConnectionResponse,
-  { error: string }
->;
-
-const regionLabels: Record<CustomerIoRegion, string> = {
-  eu: "EU data center",
-  us: "US data center",
-};
-
-/**
- * Connects Customer.io with `privateKey`, or removes the connection if it is `null`.
- *
- * @returns `null` if it worked, or else the failure, with the API's account of it if the API gave one
- */
-const changeCustomerIoConnection = async (
-  privateKey: string | null,
-): Promise<{ reason?: string } | null> => {
-  const response = await fetch(`${apiOrigin}${customerIoConnectionPath}`, {
-    method: privateKey ? "POST" : "DELETE",
-    credentials: "include",
-    headers: privateKey ? { "Content-Type": "application/json" } : undefined,
-    body: privateKey
-      ? JSON.stringify({ privateKey } satisfies ConnectCustomerIoRequest)
-      : undefined,
-  }).catch(() => null);
-
-  if (response?.ok) {
-    return null;
-  }
-
-  const reply = (await response?.json().catch(() => null)) as
-    | ConnectCustomerIoResponse
-    | DisconnectCustomerIoResponse
-    | null
-    | undefined;
-
-  return { reason: reply && "error" in reply ? reply.error : undefined };
-};
-
-/** The user's saved Customer.io connection, without its private key, or `null` if it couldn't be read. */
-const fetchCustomerIoConnection =
-  async (): Promise<CustomerIoConnectionSettings | null> => {
-    const response = await fetch(`${apiOrigin}${customerIoConnectionPath}`, {
-      credentials: "include",
-    }).catch(() => null);
-
-    if (!response?.ok) {
-      return null;
-    }
-
-    return (await response
-      .json()
-      .catch(() => null)) as CustomerIoConnectionSettings | null;
-  };
 
 const CustomerIoIntegrationPage: NextPageWithLayout = () => {
   const { customerIoIntegration: enabled } = useEnabledFeatureFlags();
 
-  const [settings, setSettings] = useState<
-    CustomerIoConnectionSettings | "loading" | "failed"
-  >("loading");
-
   const [privateKey, setPrivateKey] = useState("");
+  const trimmedKey = privateKey.trim();
 
-  const loadSettings = useCallback(async () => {
-    setSettings((await fetchCustomerIoConnection()) ?? "failed");
-  }, []);
+  const keyConnection = useKeyConnection<
+    CustomerIoConnectionSettings,
+    ConnectCustomerIoRequest
+  >({
+    path: customerIoConnectionPath,
+    enabled,
+    resetForm: () => setPrivateKey(""),
+  });
 
-  useEffect(() => {
-    if (enabled) {
-      void loadSettings();
-    }
-  }, [enabled, loadSettings]);
-
-  const loading = settings === "loading";
-  const connection =
-    typeof settings === "object" && settings.connected ? settings : null;
-
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-
-  const [connecting, setConnecting] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
-
-  // React state lags a same-tick second submit
-  const submittingRef = useRef(false);
-
-  const saveConnection = async () => {
-    const trimmedKey = privateKey.trim();
-
-    if (submittingRef.current || !trimmedKey) {
-      return;
-    }
-
-    if (!getCustomerIoRegionFromKey(trimmedKey)) {
-      setErrorMessage(invalidCustomerIoKeyMessage);
-      return;
-    }
-
-    setErrorMessage(null);
-    submittingRef.current = true;
-    setConnecting(true);
-
-    try {
-      const failure = await changeCustomerIoConnection(trimmedKey);
-
-      /* A key that fails leaves the saved connection as it was, so the page keeps showing it. */
-      if (failure) {
-        setErrorMessage(
-          failure.reason ??
-            "Something went wrong saving the connection. Please try again.",
-        );
-        return;
-      }
-
-      setPrivateKey("");
-
-      await loadSettings();
-    } finally {
-      submittingRef.current = false;
-      setConnecting(false);
-    }
-  };
-
-  const removeConnection = async () => {
-    if (submittingRef.current) {
-      return;
-    }
-
-    setErrorMessage(null);
-    submittingRef.current = true;
-    setDisconnecting(true);
-
-    try {
-      const failure = await changeCustomerIoConnection(null);
-
-      if (failure) {
-        setErrorMessage(
-          failure.reason ??
-            "Something went wrong removing the connection. Please try again.",
-        );
-        return;
-      }
-
-      setPrivateKey("");
-
-      await loadSettings();
-    } finally {
-      submittingRef.current = false;
-      setDisconnecting(false);
-      setConfirmingRemoval(false);
-    }
-  };
+  const { connection } = keyConnection;
 
   return (
-    <>
-      <NextSeo title="Customer.io" />
-
-      <SettingsPageContainer
-        heading={
+    <KeyConnectionPage
+      name="Customer.io"
+      subHeading="Find and update people in Customer.io from your flows"
+      enabled={enabled}
+      keyConnection={keyConnection}
+      intro={
+        connection ? (
           <>
-            <Box component="span" sx={{ lineHeight: 0, mr: 2 }}>
-              <IntegrationIconTile name="Customer.io" tileSize={42} />
-            </Box>
-            Customer.io
+            Connected to <strong>{connection.workspace.name}</strong> (
+            {customerIoRegionLabels[connection.workspace.region]}). Flows you
+            run or schedule use this workspace. To switch to another one, paste
+            its private key.
           </>
-        }
-        subHeading="Find and update people in Customer.io from your flows"
-        sectionLabel={
-          !enabled || typeof settings !== "object"
-            ? undefined
-            : connection
-              ? "Connected"
-              : "Set up connection"
-        }
-        topRightElement={
-          enabled && connection ? (
-            <Button
-              variant="secondary"
-              size="xs"
-              disabled={connecting}
-              onClick={() => setConfirmingRemoval(true)}
-              // match the heading's mt={-1} so flex centering aligns both
-              sx={{ mt: -1 }}
-            >
-              Remove
-            </Button>
-          ) : undefined
-        }
-      >
-        {!enabled ? (
-          <Box px={5} py={4}>
-            <Typography
-              variant="smallTextParagraphs"
-              sx={({ palette }) => ({ color: palette.gray[70] })}
-            >
-              The Customer.io integration isn't enabled for your account.
-            </Typography>
-          </Box>
-        ) : loading ? null : settings === "failed" ? (
-          <Box px={5} py={4}>
-            <Typography
-              variant="smallTextParagraphs"
-              sx={({ palette }) => ({ color: palette.red[70] })}
-            >
-              Couldn't load your Customer.io connection. Refresh the page to try
-              again.
-            </Typography>
-          </Box>
         ) : (
-          <Box
-            component="form"
-            px={5}
-            py={4}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveConnection();
-            }}
-          >
-            <Typography
-              variant="smallTextParagraphs"
-              sx={({ palette }) => ({
-                color: palette.gray[70],
-                display: "block",
-                mb: 3,
-              })}
-            >
-              {connection ? (
-                <>
-                  Connected to <strong>{connection.workspace.name}</strong> (
-                  {regionLabels[connection.workspace.region]}). Flows you run or
-                  schedule use this workspace. To switch to another one, paste
-                  its private key.
-                </>
-              ) : (
-                "Paste a private key from the workspace your flows should use. Connecting doesn't change anything in Customer.io."
-              )}
-            </Typography>
-            <Box mb={2.5} maxWidth={480}>
-              <TextField
-                fullWidth
-                type="password"
-                autoComplete="off"
-                label="Private key"
-                placeholder="sk_..."
-                helperText={
-                  connection
-                    ? undefined
-                    : "Create one in Customer.io under Account Settings → API Credentials."
-                }
-                value={privateKey}
-                onChange={({ target }) => setPrivateKey(target.value)}
-              />
-            </Box>
-            <Stack direction="row" spacing={2}>
-              <Button
-                type="submit"
-                loading={connecting}
-                disabled={!privateKey.trim() || connecting}
-              >
-                {connection ? "Update" : "Connect"}
-              </Button>
-              {connection ? (
-                <Button
-                  type="button"
-                  variant="tertiary"
-                  disabled={!privateKey || connecting}
-                  onClick={() => {
-                    setPrivateKey("");
-                    setErrorMessage(null);
-                  }}
-                >
-                  Discard
-                </Button>
-              ) : null}
-            </Stack>
-            {errorMessage ? (
-              <Typography sx={{ color: "red.60", mt: 1 }}>
-                {errorMessage}
-              </Typography>
-            ) : null}
-          </Box>
-        )}
-      </SettingsPageContainer>
+          "Paste a private key from the workspace your flows should use. Connecting doesn't change anything in Customer.io."
+        )
+      }
+      dirty={trimmedKey !== ""}
+      onSubmit={() => {
+        if (!getCustomerIoRegionFromKey(trimmedKey)) {
+          keyConnection.setErrorMessage(invalidCustomerIoKeyMessage);
+          return;
+        }
 
-      <Dialog
-        open={confirmingRemoval}
-        onClose={() => {
-          if (!disconnecting) {
-            setConfirmingRemoval(false);
-          }
-        }}
-      >
-        <DialogTitle variant="h5" sx={{ fontSize: 22 }}>
-          Remove Customer.io connection?
-        </DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Your private key will be deleted from HASH. Flows that use
-            Customer.io will stop working until you connect again.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ justifyContent: "space-between", px: 3, pb: 3 }}>
-          <Button
-            variant="secondary"
-            size="small"
-            disabled={disconnecting}
-            onClick={() => setConfirmingRemoval(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            autoFocus
-            variant="danger"
-            size="small"
-            loading={disconnecting}
-            disabled={disconnecting}
-            onClick={() => {
-              void removeConnection();
-            }}
-          >
-            Remove
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </>
+        void keyConnection.save({ privateKey: trimmedKey });
+      }}
+      removalWarning="Your private key will be deleted from HASH. Flows that use Customer.io will stop working until you connect again."
+    >
+      <TextField
+        fullWidth
+        type="password"
+        autoComplete="off"
+        label="Private key"
+        placeholder="sk_..."
+        helperText={
+          connection
+            ? undefined
+            : "Create one in Customer.io under Account Settings → API Credentials."
+        }
+        value={privateKey}
+        onChange={({ target }) => setPrivateKey(target.value)}
+      />
+    </KeyConnectionPage>
   );
 };
 

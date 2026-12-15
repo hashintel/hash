@@ -13,6 +13,12 @@ export const customerIoRegions = ["eu", "us"] as const;
 
 export type CustomerIoRegion = (typeof customerIoRegions)[number];
 
+/** What a user reads each region as. */
+export const customerIoRegionLabels: Record<CustomerIoRegion, string> = {
+  eu: "EU data center",
+  us: "US data center",
+};
+
 /**
  * The region of the workspace a Customer.io private key belongs to, from its prefix (`sk_eu_` or `sk_us_`), or `null`
  * if the value isn't a private key.
@@ -39,9 +45,13 @@ export type ConnectCustomerIoRequest = {
   privateKey: string;
 };
 
-export type CustomerIoConnectionResponse =
+/** A user's connection as the API returns it, which is never with its private key. */
+export type CustomerIoConnectionSettings =
   | { connected: false }
-  | { connected: true; workspace: CustomerIoWorkspace }
+  | { connected: true; workspace: CustomerIoWorkspace };
+
+export type CustomerIoConnectionResponse =
+  | CustomerIoConnectionSettings
   | ErrorResponse;
 
 export type ConnectCustomerIoResponse = { connected: true } | ErrorResponse;
