@@ -18,11 +18,14 @@ import {
   hashEntityReadPageFields,
   hashEntityTypeReadPageFields,
   hashReadFieldList,
+  hashReadMaxMaxTokens,
+  hashReadMinMaxTokens,
 } from "@hashintel/brunch-agent";
 
 import {
   createHashEntityReadTool,
   createHashGraphReadTools,
+  estimateTokens,
   hashEntityCountDescription,
   hashEntityCountForModel,
   hashEntityCountJoinForModel,
@@ -3482,4 +3485,296 @@ test("the hash-graph skill names the same page fields as each read's cursor", as
   expect(skill).toContain(
     `between pages, change nothing except ${asCode(hashEntityTypeReadPageFields)}.`,
   );
+});
+
+test("every count result, early or late, keeps to maxTokens; over it, a bounded refusal repeats no type name, link type, value or reason", () => {
+  // Benign but long: a pasted delivery note, and a web's many order types.
+  const note =
+    "Customer asked for delivery to the loading dock on the north side of the warehouse. ".repeat(
+      60,
+    );
+  const orderTypes = Array.from(
+    { length: 80 },
+    (_, index) =>
+      `https://hash.ai/@acme/types/entity-type/customer-order-line-${index}/v/3`,
+  );
+  const [firstOrderType = ""] = orderTypes;
+  const byNote = [{ property: property("delivery-note"), value: note }];
+  const shipsTo = { linkType: "Ships To", direction: "outgoing" as const };
+  const outputRefused =
+    /^Refused: this count's (output|breakdown) would be about /u;
+  const longReason = `Reading the links of ${orderTypes.join(", ")} failed on page 3: HASH didn't respond in time.`;
+
+  const branches: {
+    name: string;
+    format: (maxTokens?: number) => string;
+    /** The first line of its refusal. */
+    firstLine: RegExp;
+    /** The lines after it, in order. */
+    refusalStart: readonly string[];
+    /** Text its refusal must hold, given what the full text would cost. */
+    refusalHolds: (fits: number) => readonly string[];
+  }[] = [
+    {
+      name: "plain zero",
+      format: (maxTokens) =>
+        hashEntityCountForModel(
+          { count: 0, webScope: "default", entityTypes: [], webs: [] },
+          { propertyEquals: byNote, maxTokens },
+        ),
+      firstLine: outputRefused,
+      refusalStart: ["Total matched: 0 entities."],
+      refusalHolds: (fits) => [
+        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")})`,
+        "- shorten what the count names",
+      ],
+    },
+    {
+      name: "plain nonzero",
+      format: (maxTokens) =>
+        hashEntityCountForModel(
+          {
+            count: 240,
+            webScope: "default",
+            entityTypes: orderTypes.map((entityTypeId) => ({
+              entityTypeId,
+              count: 3,
+            })),
+            webs: [{ webId: personWebId, kind: "user", count: 240 }],
+          },
+          { propertyEquals: byNote, maxTokens },
+        ),
+      firstLine: outputRefused,
+      refusalStart: [
+        "Total matched: 240 entities across 80 entity types and 1 web.",
+      ],
+      refusalHolds: (fits) => [
+        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")})`,
+        "- filter by entityTypes, webIds or propertyEquals",
+      ],
+    },
+    {
+      name: "join counted",
+      format: (maxTokens) =>
+        hashEntityCountJoinForModel(
+          {
+            outcome: "counted",
+            webScope: "default",
+            ofType: 900,
+            count: 12,
+            examples: [],
+            reads: [
+              { role: "counted", entityTypes: orderTypes, entities: 900 },
+              {
+                role: "link",
+                entityTypes: ["Ships To"],
+                entities: 880,
+                limitedToCountedTypes: true,
+              },
+            ],
+            requests: 4,
+          },
+          {
+            entityTypes: orderTypes,
+            where: { path: [shipsTo], exists: false },
+            maxExamples: 0,
+            maxTokens,
+          },
+        ),
+      firstLine: outputRefused,
+      refusalStart: ["Qualifying entities: 12 (of 900 counted entities read)."],
+      refusalHolds: (fits) => [
+        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")})`,
+        "- lower maxGroups or maxExamples",
+      ],
+    },
+    {
+      name: "join refused before reading",
+      format: (maxTokens) =>
+        hashEntityCountJoinForModel(
+          {
+            outcome: "refused",
+            reads: [
+              { role: "counted", entityTypes: orderTypes, entities: 19_000 },
+              {
+                role: "link",
+                entityTypes: ["Ships To"],
+                entities: 19_000,
+                limitedToCountedTypes: true,
+              },
+            ],
+            requests: 2,
+          },
+          {
+            entityTypes: orderTypes,
+            where: { path: [shipsTo], exists: true },
+            maxTokens,
+          },
+        ),
+      firstLine: /^Refused: this count would read 38,000 entities, /u,
+      refusalStart: [],
+      refusalHolds: () => [
+        "Refused: this count would read 38,000 entities, over the 20,000 limit (default 20,000, max 100,000), so nothing was read or counted.",
+        "What it would read, by type, is not shown",
+        "How to proceed:",
+        "- raise maxJoinEntities to at least 38,000 (up to 100,000)",
+        "- a plain count without where or groupBy has no join limit",
+      ],
+    },
+    {
+      name: "join incomplete",
+      format: (maxTokens) =>
+        hashEntityCountJoinForModel(
+          {
+            outcome: "incomplete",
+            reason: longReason,
+            reads: [
+              { role: "counted", entityTypes: orderTypes, entities: 520 },
+            ],
+            requests: 3,
+          },
+          {
+            entityTypes: orderTypes,
+            where: { path: [shipsTo], exists: true },
+            maxTokens,
+          },
+        ),
+      firstLine: /^Incomplete: no count\.$/u,
+      refusalStart: [],
+      refusalHolds: () => [
+        "Incomplete: no count.",
+        "report no count, group or example from it.",
+        "What stopped it, and what it read, are not shown",
+        "or raise maxJoinEntities (up to 100,000)",
+        "tell the user the count couldn't be completed",
+      ],
+    },
+    {
+      name: "join sized",
+      format: (maxTokens) =>
+        hashEntityCountJoinForModel(
+          {
+            outcome: "sized",
+            webScope: "default",
+            count: 0,
+            sized: [
+              { role: "counted", entityTypes: orderTypes, entities: 500 },
+              {
+                role: "link",
+                entityTypes: ["Ships To"],
+                entities: 0,
+                limitedToCountedTypes: true,
+              },
+            ],
+            requests: 2,
+            stepWithoutLinks: shipsTo,
+          },
+          {
+            entityTypes: orderTypes,
+            where: { path: [shipsTo], exists: true },
+            maxTokens,
+          },
+        ),
+      firstLine: outputRefused,
+      refusalStart: [
+        "Qualifying entities: 0 of 500 counted entities (known without reading them: a link type a where condition must reach through has no links at the counted types in that step's direction).",
+        "Before trusting this 0, check that each where step's direction is the one you meant and which types its link type joins.",
+      ],
+      refusalHolds: (fits) => [
+        `- raise maxTokens (up to 60,000; this result needs about ${fits.toLocaleString("en-US")})`,
+        "- shorten what the count names",
+      ],
+    },
+  ];
+
+  for (const {
+    name,
+    format,
+    firstLine,
+    refusalStart,
+    refusalHolds,
+  } of branches) {
+    // In budget, the text is what the default budget shows, up to the exact fit.
+    const full = format();
+    const fits = estimateTokens(full);
+    expect(fits, name).toBeGreaterThan(hashReadMinMaxTokens);
+    expect(fits, name).toBeLessThan(hashReadMaxMaxTokens);
+    expect(format(fits), name).toBe(full);
+
+    // One token over, and at the smallest budget, it is refused, within budget.
+    for (const maxTokens of [fits - 1, hashReadMinMaxTokens]) {
+      const refused = format(maxTokens);
+      expect(estimateTokens(refused), name).toBeLessThanOrEqual(maxTokens);
+      const [first, ...rest] = refused.split("\n");
+      expect(first, name).toMatch(firstLine);
+      expect(rest.slice(0, refusalStart.length), name).toEqual(refusalStart);
+      for (const held of refusalHolds(fits))
+        expect(refused, name).toContain(held);
+      for (const repeated of [
+        firstOrderType,
+        "Ships To",
+        note.slice(0, 40),
+        "page 3",
+      ])
+        expect(refused, name).not.toContain(repeated);
+    }
+  }
+
+  // An incomplete count's refusal holds no count, not even what was read.
+  const incomplete = branches.find(({ name }) => name === "join incomplete");
+  expect(incomplete?.format(hashReadMinMaxTokens)).not.toMatch(
+    /\d+ (entities|graph)|^entities:/mu,
+  );
+
+  // Past the largest budget, the refusal no longer offers raising maxTokens.
+  const huge = hashEntityCountForModel(
+    { count: 0, webScope: "default", entityTypes: [], webs: [] },
+    {
+      propertyEquals: [
+        { property: property("delivery-note"), value: note.repeat(60) },
+      ],
+      maxTokens: hashReadMaxMaxTokens,
+    },
+  );
+  expect(huge).not.toContain("raise maxTokens");
+  expect(huge).toContain("- shorten what the count names");
+  expect(estimateTokens(huge)).toBeLessThanOrEqual(hashReadMinMaxTokens);
+});
+
+test("a count by links refused for its output keeps the caveat that an exists: false condition held for every counted entity", () => {
+  const refused = hashEntityCountJoinForModel(
+    {
+      outcome: "counted",
+      webScope: "default",
+      ofType: 40,
+      count: 40,
+      examples: [],
+      reads: [
+        { role: "counted", entityTypes: ["Crate"], entities: 40 },
+        {
+          role: "link",
+          entityTypes: ["Holds"],
+          entities: 0,
+          limitedToCountedTypes: true,
+        },
+      ],
+      requests: 2,
+    },
+    {
+      entityTypes: ["Crate"],
+      where: {
+        path: [{ linkType: "Holds", direction: "incoming" }],
+        exists: false,
+      },
+      maxExamples: 0,
+      maxTokens: 1,
+    },
+  );
+  expect(refused).toContain(
+    "Qualifying entities: 40 (of 40 counted entities read).",
+  );
+  expect(refused).toContain(
+    "note: a where exists: false condition holds for every counted entity",
+  );
+  expect(refused).not.toContain("Holds");
 });
