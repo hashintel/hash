@@ -458,7 +458,7 @@ X-Authenticated-User-Actor-Id: {{other_user_id}}
 %}
 
 ### HashQL masks the other user's email
-# Collect non-link entities: a bare collect can return empty objects without hydrating their fields.
+# Collects the entities that are no links.
 POST http://127.0.0.1:4000/_api/hashql
 Content-Type: application/json
 Authorization: <omit>

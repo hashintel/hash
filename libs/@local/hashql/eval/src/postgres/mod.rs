@@ -48,7 +48,7 @@ use hashql_mir::{
     },
     def::{DefId, DefIdSlice},
     pass::{
-        analysis::dataflow::lattice::HasBottom as _,
+        analysis::dataflow::lattice::{HasBottom as _, HasTop as _},
         execution::{
             IslandKind, IslandNode, TargetId, VertexType,
             traversal::{EntityPath, TraversalMapLattice, TraversalPath, TraversalPathBitMap},
@@ -149,12 +149,28 @@ impl<A: Allocator> DatabaseContext<'_, A> {
     }
 }
 
+/// The entity fields that a compiled read selects.
+// TODO(BE-532): replace with selective returns through the `map` operator
+pub enum EntityFields {
+    /// Only the fields read by the interpreter after Postgres runs its filters.
+    ///
+    /// Falls back to every Postgres-stored field when the query reads a place with no stored
+    /// field, such as `link_data`.
+    Accessed,
+    /// Every field stored in Postgres.
+    ///
+    /// Entities returned by the query include all fields except `encodings`, which Postgres does
+    /// not store.
+    Stored,
+}
+
 /// Compiles Postgres-targeted MIR islands into PostgreSQL `SELECT` queries.
 ///
 /// Compilation appends diagnostics to the shared [`CodeGenerationContext`] so one pass can report
 /// multiple issues.
 pub struct PostgresCompiler<'eval, 'ctx, 'heap, A: Allocator, S> {
     context: &'eval mut CodeGenerationContext<'ctx, 'heap, A>,
+    entity_fields: EntityFields,
 
     alloc: A,
     scratch: S,
@@ -173,9 +189,19 @@ where
 
         Self {
             context,
+            entity_fields: EntityFields::Accessed,
             alloc,
             scratch,
         }
+    }
+
+    /// Sets the entity fields that a compiled read selects.
+    ///
+    /// A read selects [`EntityFields::Accessed`] by default.
+    #[must_use]
+    pub const fn with_entity_fields(mut self, entity_fields: EntityFields) -> Self {
+        self.entity_fields = entity_fields;
+        self
     }
 
     fn resolve_property_type(&self, read: &GraphRead<'heap>) -> TypeId {
@@ -310,6 +336,18 @@ where
             match body {
                 &GraphReadBody::Filter(def_id, env) => {
                     self.compile_graph_read_filter(&mut db, def_id, env, &mut provides);
+                }
+            }
+        }
+
+        match self.entity_fields {
+            EntityFields::Accessed => {}
+            EntityFields::Stored => {
+                // the top set also holds the paths that another backend stores.
+                for path in TraversalMapLattice.top()[VertexType::Entity].iter() {
+                    if path.origin().contains(TargetId::Postgres) {
+                        provides[VertexType::Entity].insert(path);
+                    }
                 }
             }
         }
