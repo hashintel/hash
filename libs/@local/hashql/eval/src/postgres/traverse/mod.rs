@@ -96,7 +96,7 @@ fn eval_composite<A: Allocator, const N: usize>(
 
 /// Reads the `provenance` JSONB of an edition: the edition's keys and the provided ones.
 fn edition_provenance<A: Allocator>(db: &mut DatabaseContext<'_, A>) -> Expression {
-    Expression::column(
+    Expression::untyped_column(
         db.projections.entity_editions(),
         Column::EntityEditions(table::EntityEditions::Provenance),
     )
@@ -113,7 +113,7 @@ pub(crate) fn eval_entity_path<A: Allocator>(
     path: EntityPath,
 ) -> Expression {
     match path {
-        EntityPath::Properties => Expression::column(
+        EntityPath::Properties => Expression::untyped_column(
             db.projections.entity_editions(),
             Column::EntityEditions(table::EntityEditions::Properties),
         ),
@@ -136,19 +136,19 @@ pub(crate) fn eval_entity_path<A: Allocator>(
                 (sym::draft_id, EntityPath::DraftId),
             ],
         ),
-        EntityPath::WebId => Expression::column(
+        EntityPath::WebId => Expression::untyped_column(
             db.projections.temporal_metadata(),
             Column::EntityTemporalMetadata(table::EntityTemporalMetadata::WebId),
         ),
-        EntityPath::EntityUuid => Expression::column(
+        EntityPath::EntityUuid => Expression::untyped_column(
             db.projections.temporal_metadata(),
             Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid),
         ),
-        EntityPath::DraftId => Expression::column(
+        EntityPath::DraftId => Expression::untyped_column(
             db.projections.temporal_metadata(),
             Column::EntityTemporalMetadata(table::EntityTemporalMetadata::DraftId),
         ),
-        EntityPath::EditionId => Expression::column(
+        EntityPath::EditionId => Expression::untyped_column(
             db.projections.temporal_metadata(),
             Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EditionId),
         ),
@@ -160,7 +160,7 @@ pub(crate) fn eval_entity_path<A: Allocator>(
             ],
         ),
         EntityPath::DecisionTime => {
-            let range = Expression::column(
+            let range = Expression::untyped_column(
                 db.projections.temporal_metadata(),
                 Column::EntityTemporalMetadata(table::EntityTemporalMetadata::DecisionTime),
             );
@@ -168,7 +168,7 @@ pub(crate) fn eval_entity_path<A: Allocator>(
             eval_tstzrange_as_left_closed_interval(db, range)
         }
         EntityPath::TransactionTime => {
-            let range = Expression::column(
+            let range = Expression::untyped_column(
                 db.projections.temporal_metadata(),
                 Column::EntityTemporalMetadata(table::EntityTemporalMetadata::TransactionTime),
             );
@@ -176,41 +176,41 @@ pub(crate) fn eval_entity_path<A: Allocator>(
             eval_tstzrange_as_left_closed_interval(db, range)
         }
         EntityPath::EntityTypeIds => db.projections.entity_type_ids(),
-        EntityPath::Archived => Expression::column(
+        EntityPath::Archived => Expression::untyped_column(
             db.projections.entity_editions(),
             Column::EntityEditions(table::EntityEditions::Archived),
         ),
-        EntityPath::Confidence => Expression::column(
+        EntityPath::Confidence => Expression::untyped_column(
             db.projections.entity_editions(),
             Column::EntityEditions(table::EntityEditions::Confidence),
         ),
-        EntityPath::ReadOnly => Expression::column(
+        EntityPath::ReadOnly => Expression::untyped_column(
             db.projections.entity_ids(),
             Column::EntityIds(table::EntityIds::ReadOnly),
         ),
-        EntityPath::CreatedById => Expression::column(
+        EntityPath::CreatedById => Expression::untyped_column(
             db.projections.entity_ids(),
             Column::EntityIds(table::EntityIds::CreatedById),
         ),
-        EntityPath::CreatedAtTransactionTime => Expression::column(
+        EntityPath::CreatedAtTransactionTime => Expression::untyped_column(
             db.projections.entity_ids(),
             Column::EntityIds(table::EntityIds::CreatedAtTransactionTime),
         )
         .extract_epoch_ms(),
-        EntityPath::CreatedAtDecisionTime => Expression::column(
+        EntityPath::CreatedAtDecisionTime => Expression::untyped_column(
             db.projections.entity_ids(),
             Column::EntityIds(table::EntityIds::CreatedAtDecisionTime),
         )
         .extract_epoch_ms(),
         EntityPath::FirstNonDraftCreatedAtTransactionTime => eval_jsonb_timestamp_as_epoch_ms(
-            &Expression::column(
+            &Expression::untyped_column(
                 db.projections.entity_ids(),
                 Column::EntityIds(table::EntityIds::Provenance),
             ),
             "firstNonDraftCreatedAtTransactionTime",
         ),
         EntityPath::FirstNonDraftCreatedAtDecisionTime => eval_jsonb_timestamp_as_epoch_ms(
-            &Expression::column(
+            &Expression::untyped_column(
                 db.projections.entity_ids(),
                 Column::EntityIds(table::EntityIds::Provenance),
             ),
@@ -218,7 +218,8 @@ pub(crate) fn eval_entity_path<A: Allocator>(
         ),
         EntityPath::ProvenanceDeletion => {
             let entity_ids = db.projections.entity_ids();
-            let column = |column| Expression::column(entity_ids.clone(), Column::EntityIds(column));
+            let column =
+                |column| Expression::untyped_column(entity_ids.clone(), Column::EntityIds(column));
 
             // `entity_ids_deletion_tombstone_total` keeps the three columns all set or all `NULL`.
             // `deleted_by_id` alone decides between `None` and the assembled value.
@@ -251,7 +252,7 @@ pub(crate) fn eval_entity_path<A: Allocator>(
                 (sym::provided, EntityPath::EditionProvided),
             ],
         ),
-        EntityPath::EditionCreatedById => Expression::column(
+        EntityPath::EditionCreatedById => Expression::untyped_column(
             db.projections.entity_editions(),
             Column::EntityEditions(table::EntityEditions::CreatedById),
         ),
@@ -305,37 +306,37 @@ pub(crate) fn eval_entity_path<A: Allocator>(
             eval_origin_field(&edition_provenance(db), "apiKeyPublicId")
         }
         EntityPath::OriginUserAgent => eval_origin_field(&edition_provenance(db), "userAgent"),
-        EntityPath::PropertyMetadata => Expression::column(
+        EntityPath::PropertyMetadata => Expression::untyped_column(
             db.projections.entity_editions(),
             Column::EntityEditions(table::EntityEditions::PropertyMetadata),
         ),
-        EntityPath::LeftEntityWebId => Expression::column(
+        EntityPath::LeftEntityWebId => Expression::untyped_column(
             db.projections.left_entity(),
             Column::EntityHasLeftEntity(table::EntityHasLeftEntity::LeftEntityWebId),
         ),
-        EntityPath::LeftEntityUuid => Expression::column(
+        EntityPath::LeftEntityUuid => Expression::untyped_column(
             db.projections.left_entity(),
             Column::EntityHasLeftEntity(table::EntityHasLeftEntity::LeftEntityUuid),
         ),
-        EntityPath::RightEntityWebId => Expression::column(
+        EntityPath::RightEntityWebId => Expression::untyped_column(
             db.projections.right_entity(),
             Column::EntityHasRightEntity(table::EntityHasRightEntity::RightEntityWebId),
         ),
-        EntityPath::RightEntityUuid => Expression::column(
+        EntityPath::RightEntityUuid => Expression::untyped_column(
             db.projections.right_entity(),
             Column::EntityHasRightEntity(table::EntityHasRightEntity::RightEntityUuid),
         ),
-        EntityPath::LeftEntityConfidence => Expression::column(
+        EntityPath::LeftEntityConfidence => Expression::untyped_column(
             db.projections.left_entity(),
             Column::EntityHasLeftEntity(table::EntityHasLeftEntity::Confidence),
         ),
-        EntityPath::RightEntityConfidence => Expression::column(
+        EntityPath::RightEntityConfidence => Expression::untyped_column(
             db.projections.right_entity(),
             Column::EntityHasRightEntity(table::EntityHasRightEntity::Confidence),
         ),
         EntityPath::LeftEntityProvenance => {
             let edge = eval_entity_path(db, EntityPath::LeftEntityUuid);
-            let provenance = Expression::column(
+            let provenance = Expression::untyped_column(
                 db.projections.left_entity(),
                 Column::EntityHasLeftEntity(table::EntityHasLeftEntity::Provenance),
             );
@@ -343,7 +344,7 @@ pub(crate) fn eval_entity_path<A: Allocator>(
         }
         EntityPath::RightEntityProvenance => {
             let edge = eval_entity_path(db, EntityPath::RightEntityUuid);
-            let provenance = Expression::column(
+            let provenance = Expression::untyped_column(
                 db.projections.right_entity(),
                 Column::EntityHasRightEntity(table::EntityHasRightEntity::Provenance),
             );

@@ -16,13 +16,6 @@ pub enum VariadicOperator {
     ///
     /// Empty list transpiles to `FALSE`.
     Or,
-    /// `(e1 || e2 || ...)`
-    ///
-    /// # Panics
-    ///
-    /// Panics in debug builds if `exprs` is empty, as there is no identity element for `||`
-    /// that works across all PostgreSQL types. Callers must ensure at least one expression.
-    Concatenate,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,7 +39,6 @@ impl Transpile for VariadicExpression {
                     expr.transpile(fmt)?;
                     fmt.write_char(')')?;
                 }
-                Ok(())
             }
             VariadicOperator::Or => {
                 if self.exprs.is_empty() {
@@ -66,22 +58,9 @@ impl Transpile for VariadicExpression {
                 if self.exprs.len() > 1 {
                     fmt.write_char(')')?;
                 }
-                Ok(())
-            }
-            VariadicOperator::Concatenate => {
-                debug_assert!(
-                    !self.exprs.is_empty(),
-                    "Concatenate requires at least one expression"
-                );
-                fmt.write_char('(')?;
-                for (idx, expr) in self.exprs.iter().enumerate() {
-                    if idx > 0 {
-                        fmt.write_str(" || ")?;
-                    }
-                    expr.transpile(fmt)?;
-                }
-                fmt.write_char(')')
             }
         }
+
+        Ok(())
     }
 }

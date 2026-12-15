@@ -26,29 +26,36 @@ mod data_type;
 mod entity;
 mod entity_type;
 mod nullability;
+mod operator;
 pub mod postgres_type;
 mod property_type;
 pub(crate) mod rows;
+pub mod simplify;
 pub mod table;
 
 pub use self::{
     ast::{
         Aliased, AliasedCorrelation, BinaryExpression, BinaryOperator, Binder, BoundStatement,
         Collation, ColumnName, ColumnReference, CommonTableExpression, Constant, Correlation,
-        EmptyVecError, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
-        ExpressionNullability, ExpressionType, Fold, FromItem, FromItemFunctionBuilder,
-        FromItemJoinBuilder, FromItemSubqueryBuilder, FromItemTableBuilder, Function,
-        GroupByClause, GroupingElement, Identifier, JoinType, Materialization, NonEmptyVec,
-        NonFinitePercentage, NullsOrder, OnConflict, OrderByClause, ParameterIndex,
-        SamplePercentage, SamplingMethod, SelectClause, SelectExpression, SelectList,
-        SelectQuantifier, SelectStatement, SetOperator, SetQuantifier, SimpleSelect, SortBy,
-        SortDirection, Statement, TableName, TableReference, TableSample, TextFormat, TextLiteral,
-        UnaryExpression, UnaryOperator, VariadicExpression, VariadicOperator, Visitor, VisitorMut,
-        WindowDefinition, WithClause, ZeroParameterIndexError, bulk_insert, fold, visit,
+        EmptyVecError, EqualityOperator, Expression, ExpressionCardinality, ExpressionCollation,
+        ExpressionFallibility, ExpressionInfo, ExpressionKind, ExpressionNullability,
+        ExpressionReferences, ExpressionType, ExpressionVolatility, Fold, FromItem,
+        FromItemFunctionBuilder, FromItemJoinBuilder, FromItemSubqueryBuilder,
+        FromItemTableBuilder, Function, FunctionKind, GroupByClause, GroupingElement, Identifier,
+        JoinType, Materialization, NonEmptyVec, NullPadded, NullsOrder, OnConflict, OrderByClause,
+        Parameter, ParameterIndex, PercentageOutOfRange, QuantifiedExpression, QuantifiedOperand,
+        QuantifiedOperator, Quantifier, SamplePercentage, SamplingMethod, SelectClause,
+        SelectExpression, SelectList, SelectQuantifier, SelectStatement, SetOperator,
+        SetQuantifier, SimpleSelect, SortBy, SortDirection, Statement, TableName, TableReference,
+        TableSample, TextFormat, TextLiteral, UnaryExpression, UnaryOperator, VariadicExpression,
+        VariadicOperator, Visitor, VisitorMut, WindowDefinition, WithClause,
+        ZeroParameterIndexError, bulk_insert, fold, visit,
     },
     compile::{Distinctness, SelectCompiler, SelectCompilerError, StatementShape},
     nullability::Nullability,
-    postgres_type::PostgresType,
+    operator::{CatalogType, Operator, OperatorName, ScalarType},
+    postgres_type::{BitWidth, PostgresType},
+    simplify::{ParameterCompactor, Parenthesizer, RetainedParameters, Simplifier, SimplifierMode},
     table::{
         Alias, Column, DatabaseColumn, ForeignKeyReference, JsonField, ReferenceTable, Relation,
         Table,
@@ -71,7 +78,7 @@ pub trait PostgresRecord: QueryRecord + QueryRecordDecode<Output = Self> {
 
 /// An absolute path inside of a query pointing to an attribute.
 pub trait PostgresQueryPath: Sized {
-    /// Returns a list of [`Relation`]s required to traverse this path.
+    /// Lists the [`Relation`]s required to traverse this path.
     fn relations(&self) -> Vec<Relation>;
 
     /// The [`Column`] where this path ends.
@@ -159,6 +166,19 @@ impl<'s> QueryRecordDecode for EntityQuerySorting<'s> {
     }
 }
 
+const fn cursor_type(field: &CursorField<'_>) -> PostgresType {
+    match field {
+        CursorField::Bool(_) => PostgresType::Bool,
+        CursorField::I32(_) => PostgresType::Int4,
+        CursorField::F64(_) => PostgresType::Float8,
+        CursorField::String(_) => PostgresType::Text,
+        CursorField::Timestamp(_) => PostgresType::TimestampTz,
+        CursorField::TimeInterval(_) => PostgresType::TstzRange,
+        CursorField::Json(_) => PostgresType::JsonB,
+        CursorField::Uuid(_) => PostgresType::Uuid,
+    }
+}
+
 impl<'s, 'e> PostgresSorting<'s, Entity> for EntityQuerySorting<'e>
 where
     'e: 's,
@@ -185,12 +205,12 @@ where
                 .zip(&cursor.values)
                 .map(|(sorting_record, parameter)| {
                     let expression = (*parameter != CursorField::Json(PropertyValue::Null))
-                        .then(|| compiler.add_parameter(parameter));
+                        .then(|| compiler.add_parameter(parameter, cursor_type(parameter)));
 
                     compiler.add_cursor_selection(
                         &sorting_record.path,
                         identity,
-                        expression.map(Into::into),
+                        expression,
                         sorting_record.ordering,
                         sorting_record.nulls,
                     )
