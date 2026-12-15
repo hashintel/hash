@@ -1,5 +1,3 @@
-import { isPetrinautDocumentHash } from "@hashintel/petrinaut-core";
-
 /**
  * A panel's report that the user edited the net by hand, admitted as a
  * stored `brunch.hand-edit` note the model reads.
@@ -22,6 +20,8 @@ import { isPetrinautDocumentHash } from "@hashintel/petrinaut-core";
  * refused.
  */
 import { InboxDoc } from "@earendil-works/pi-durable";
+
+import { isPetrinautDocumentHash } from "@hashintel/petrinaut-core";
 
 import {
   handEditEntryKind,
@@ -46,7 +46,7 @@ import type { HandEditReportBody } from "@hashintel/brunch-agent";
 /**
  * Why `report` is refused before it is admitted, if it is: a report ID
  * (`handEditReportId`) the storage would not keep as it is, or one that
- * starts with the prefix of the IDs the server makes (`parseClientId`), or a
+ * starts with a prefix reserved for IDs the server makes (`parseClientId`), or a
  * revision that is not a Petrinaut document hash.
  */
 export const handEditRefusal = (

@@ -41,6 +41,7 @@ describe("parseClientId", () => {
     ["a plain ID", "chat-1"],
     ["one that names the prefix inside it", "chat-brunch.1"],
     ["one that starts with the prefix in another case", "Brunch.chat:1"],
+    ["one that starts with a message prefix's word alone", "durable-1"],
   ])("accepts %s as it is", (_, id) => {
     expect(parseClientId(id)).toBe(id);
   });
@@ -50,6 +51,9 @@ describe("parseClientId", () => {
     ["a chat message's request ID", `${serverIdPrefix}chat:chat-1`],
     ["a hand-edit note's request ID", `${serverIdPrefix}hand-edit:episode-1:1`],
     ["a pruning write's request ID", `${serverIdPrefix}prune:entry-1`],
+    ["a reply's message ID", "durable:42"],
+    ["a stored user message's ID", "durable:user:42"],
+    ["a hand-edit part's ID", "durable:note:42"],
     ["an ID that is no stored ID", "chat\u00001"],
     ["a number", 1],
   ])("refuses %s", (_, id) => {

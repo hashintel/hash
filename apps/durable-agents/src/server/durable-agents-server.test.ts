@@ -2276,4 +2276,39 @@ describe("chat messages and hand-edit reports have their own request IDs", () =>
       "brunch.hand-edit:episode-1:1",
     ]);
   });
+
+  test("a chat message whose id is a reply's ID is refused with 400, so the replay names each message once", async () => {
+    const { responses } = recordedAnswers(1);
+    const { server, transport } = openChat({ responses });
+    const first = recorder(await send(transport));
+    await first.drain();
+    const replyId = startMessageId(first.chunks);
+    expect(replyId).toMatch(/^durable:/);
+
+    const refusals = await Promise.all(
+      [replyId, `durable:user:${replyId.slice("durable:".length)}`].map(
+        async (id) => {
+          const refused = await server.app.request(`${origin}/chat`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              id: chatId,
+              trigger: "submit-message",
+              messages: [
+                { id, role: "user", parts: [{ type: "text", text: id }] },
+              ],
+            }),
+          });
+          return { status: refused.status, text: await refused.text() };
+        },
+      ),
+    );
+    for (const refused of refusals) {
+      expect(refused.status).toBe(400);
+      expect(refused.text).toMatch(/must not start with .*"durable:"/);
+    }
+
+    const ids = (await history(server)).map(({ id }) => id);
+    expect(ids).toEqual([userMessage.id, replyId]);
+  });
 });

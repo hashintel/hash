@@ -250,8 +250,8 @@ const partText = (part: unknown): TextUIPart["text"] | undefined =>
  * text parts joined, as an input. Only what this reads of the last message is
  * checked: it is refused when it is not a user message, or is one without a
  * string `id` and a list of `parts`, with 400; when its id is not one the
- * storage keeps as it is, or starts with the prefix of the IDs the server
- * makes (`parseClientId`), with 400; and when its text is
+ * storage keeps as it is, or starts with a prefix reserved for IDs the
+ * server makes (`parseClientId`), with 400; and when its text is
  * longer than `maxUserTextLength`, with 413.
  */
 const userInput = (

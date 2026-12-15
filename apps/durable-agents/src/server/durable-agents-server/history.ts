@@ -57,6 +57,7 @@ import {
 import { handEditRequestId } from "../../browser-call/hand-edit";
 import { handEditEntryKind } from "../../net-state/visible-net-view";
 import { userWords } from "../../shared/brunch-user-entry";
+import { serverMessageIdPrefix } from "../../shared/stored-id";
 import { VersionLoadsDoc } from "../../shared/version-loads-doc";
 import {
   chatRequestId,
@@ -75,7 +76,8 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Handler, Context as HonoContext } from "hono";
 
 /** The ID of the user message an entry is shown as when it keeps no request ID. */
-export const userMessageId = (entry: EntryId) => `durable:user:${entry}`;
+export const userMessageId = (entry: EntryId) =>
+  `${serverMessageIdPrefix}user:${entry}`;
 
 /** Entries read per page. */
 const pageSize = 500;
