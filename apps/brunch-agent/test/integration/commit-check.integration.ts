@@ -169,12 +169,26 @@ const turn = async (
 
 const joinedText = "Quarantine lasts a week.";
 
-/** A message's role, and whether it was recorded during a model turn. */
+/**
+ * A message's role, or the commit check's or capture hint's signal by name,
+ * and whether it was recorded during a model turn.
+ */
 const placement = ({
   role,
   turnId,
-}: Awaited<ReturnType<Client["history"]>>["messages"][number]) =>
-  turnId === undefined ? role : `${role} in a turn`;
+  signal,
+}: Awaited<ReturnType<Client["history"]>>["messages"][number]) => {
+  const kind =
+    signal?.tagName === commitCheckSignalType
+      ? "commit check"
+      : signal?.tagName === captureHintSignalType
+        ? "capture hint"
+        : role;
+  return turnId === undefined ? kind : `${kind} in a turn`;
+};
+
+/** A placement that history holds only with the capture hint on. */
+const hinted = (entry: string) => (hintOn ? [entry] : []);
 
 /**
  * Sends the person's message and, while the model's request at `heldRequest`
@@ -507,16 +521,14 @@ try {
         result.history.messages.map(placement),
         [
           "user",
+          ...hinted("capture hint"),
           "assistant in a turn",
-          "system",
+          "commit check",
           "user in a turn",
           "system in a turn",
+          ...hinted("capture hint in a turn"),
         ],
-        `${conversation}: the signal comes before the joined message, recorded outside a turn, and nothing follows the instructions notice.`,
-      );
-      assert.equal(
-        result.history.messages[2]?.signal?.tagName,
-        commitCheckSignalType,
+        `${conversation}: the signal comes before the joined message, recorded outside a turn, and only the instructions notice and the capture hint follow it.`,
       );
       assert.equal(result.transcripts.length, 3);
       assert.ok(
@@ -576,17 +588,15 @@ try {
       secondResponse.history.messages.map(placement),
       [
         "user",
+        ...hinted("capture hint"),
         "assistant in a turn",
         "user",
         "system",
+        ...hinted("capture hint"),
         "assistant in a turn",
-        "system",
+        "commit check",
       ],
       "Each response's delivery is recorded outside a turn; the instructions notice follows the second, and the signal ends it.",
-    );
-    assert.equal(
-      secondResponse.history.messages.at(-1)?.signal?.tagName,
-      commitCheckSignalType,
     );
     assert.equal(secondResponse.requests.length, 2);
   } else {
