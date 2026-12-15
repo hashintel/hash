@@ -43,6 +43,12 @@ const quantityEntityTypes = new Set([
 /** Unit tokens the tagger splits off a number: `m`, `³`, `l`, `/`, `s`, `°`, `C`, `%`. */
 const unitTokenPattern = /^(?:m|³|l|\/|s|°|c|%|mm|kg|h)$/i;
 const durationNounPattern = /^(?:hours?|minutes?|days?)$/;
+/**
+ * How far past the whitespace after the previous token a token's text may
+ * start; one found further on is another occurrence of a token the tagger
+ * normalised. The whitespace itself may be any length.
+ */
+const falseMatchDistance = 20;
 
 /**
  * Word classes and the tagger's number and time entities for one message.
@@ -62,8 +68,12 @@ export const tagText = (text: string): TaggedText => {
   const tokens: TaggedToken[] = [];
   let cursor = 0;
   for (const [index, value] of values.entries()) {
-    let at = text.indexOf(value, cursor);
-    if (at < 0 || at - cursor > 20) at = cursor;
+    let wordAt = cursor;
+    while (wordAt < text.length && /\s/.test(text[wordAt] ?? "")) wordAt++;
+    const found = text
+      .slice(cursor, wordAt + falseMatchDistance + value.length)
+      .indexOf(value);
+    const at = found < 0 ? cursor : cursor + found;
     tokens.push({
       start: at,
       end: at + value.length,

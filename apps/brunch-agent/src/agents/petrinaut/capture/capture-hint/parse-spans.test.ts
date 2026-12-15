@@ -121,6 +121,39 @@ describe("parseSpans", () => {
   });
 });
 
+describe("parseSpans across wide whitespace", () => {
+  test("a long run of spaces between words leaves the marks on the words", () => {
+    const [span] = parseSpans(`Stock${" ".repeat(24)}12 pallets.`);
+    expect(span?.marks.quantities).toEqual(["12 pallets"]);
+  });
+
+  test("a table with aligned columns marks each row's number", () => {
+    const table = `Item${" ".repeat(22)}Qty\nPallets${" ".repeat(19)}12\nCrates${" ".repeat(20)}30\n`;
+    expect(
+      parseSpans(table).map(({ text, marks }) => [text, marks.quantities]),
+    ).toEqual([
+      [`Item${" ".repeat(22)}Qty`, []],
+      [`Pallets${" ".repeat(19)}12`, ["12"]],
+      [`Crates${" ".repeat(20)}30`, ["30"]],
+    ]);
+  });
+
+  test("an indented list after blank lines marks each line's quantity and time", () => {
+    const list = `Notes:${"\n".repeat(22)}${" ".repeat(30)}- the truck holds 26 pallets\n${" ".repeat(30)}- unloading takes 40 minutes`;
+    expect(
+      parseSpans(list).map(({ text, marks }) => [
+        text,
+        marks.quantities,
+        marks.times,
+      ]),
+    ).toEqual([
+      ["Notes:", [], []],
+      ["- the truck holds 26 pallets", ["26 pallets"], []],
+      ["- unloading takes 40 minutes", [], ["40 minutes"]],
+    ]);
+  });
+});
+
 describe("parseSpans on a long message", () => {
   /** Short lines and questions, with a quantity on every other line. */
   const shortLines = (chars: number) => "1 m?\na\n".repeat(chars / 7);
