@@ -52,9 +52,10 @@ export const commentIdGrammar = String.raw`n(?:0|[1-9]\d*|-[0-9a-f]{8}(?:-[0-9a-
 const commentIdPattern = new RegExp(`^${commentIdGrammar}$`);
 
 /**
- * The comments an entry addresses; every payload route accepts it. The model
- * sees each comment ID in a shortened form, so its shape is checked here but
- * not shown as a JSON Schema pattern.
+ * The comments an entry addresses; every payload route accepts it. A host may
+ * show the model each comment ID in another form, such as a shortened alias it
+ * expands before validation, so the shape of the ID is checked here and not
+ * shown as a JSON Schema pattern.
  */
 export const resolvesField = {
   resolves: v.optional(
