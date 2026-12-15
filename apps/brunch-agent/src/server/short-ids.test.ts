@@ -13,6 +13,13 @@ import {
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import { expect, test } from "vitest";
 
+import {
+  brunchTools,
+  ledgerAppendSchema,
+  ledgerCommentsMessage,
+} from "@hashintel/brunch-agent";
+
+import { ledgerCommitInputSchemaWith } from "../agents/shared/ledger-tools.ts";
 import { withBufferedToolAdmission } from "./provider-admission";
 import {
   aliasTableOf,
@@ -678,4 +685,76 @@ test("expanding each text of a shortened context gives the original texts", () =
   expect(
     textsOf(shortened.messages).map((text) => expandText(text, table)),
   ).toEqual(original);
+});
+
+const commentId = "n-ae85d0fe-30ac-4ed0-9c99-8b0ecce7b488";
+const shownCommentId = `n-@${commentId.slice(-6)}`;
+
+test("a comment ID copied as shown reaches ledger_commit's validation as the full ID, which accepts it", async () => {
+  const comments = ledgerCommentsMessage([
+    { id: commentId, records: ["e1"], text: "People, not a place." },
+  ]);
+  const context = transcript([
+    {
+      role: "user",
+      content: `<${comments.tagName}>${comments.body}</${comments.tagName}>`,
+      timestamp: 1,
+    },
+  ]);
+  const { context: shortened } = shortenContext(context);
+  const shown = JSON.stringify(shortened.messages);
+  expect(shown).toContain(shownCommentId);
+  expect(shown).not.toContain(commentId);
+
+  const entry = (resolves: string) => [
+    "entity/create",
+    { name: "Crews", kind: "resource", resolves: [resolves] },
+  ];
+  const faux = fauxProvider({ provider: "anthropic" });
+  faux.setResponses([
+    fauxAssistantMessage(
+      [
+        fauxToolCall(
+          brunchTools.ledgerCommit,
+          { entries: [entry(shownCommentId)] },
+          { id: "call-1" },
+        ),
+      ],
+      { stopReason: "toolUse" },
+    ),
+  ]);
+  const model = faux.provider.getModels()[0]!;
+  const stream = withShortIds(faux.provider).streamSimple(model, context);
+  const events: AssistantMessageEvent[] = [];
+  for await (const event of stream) events.push(event);
+  const result = await stream.result();
+  const expanded = { entries: [entry(commentId)] };
+  const end = events.find((event) => event.type === "toolcall_end");
+  expect(end?.type === "toolcall_end" && end.toolCall.arguments).toEqual(
+    expanded,
+  );
+  const call = result.content.find((part) => part.type === "toolCall");
+  expect(call?.type === "toolCall" && call.arguments).toEqual(expanded);
+
+  const { validate } = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  })["~standard"];
+  const accepted = await validate(
+    call?.type === "toolCall" ? call.arguments : undefined,
+  );
+  expect(accepted.issues).toBeUndefined();
+  expect(
+    "value" in accepted && accepted.value.entries[0]?.[1].resolves,
+  ).toEqual([commentId]);
+
+  const refused = [
+    shownCommentId,
+    "n-ae85d0fe-30ac-4ed0-9c99-8b0ecce7b48",
+    "n-AE85D0FE-30AC-4ED0-9C99-8B0ECCE7B488",
+  ];
+  const validations = await Promise.all(
+    refused.map((id) => Promise.resolve(validate({ entries: [entry(id)] }))),
+  );
+  for (const [index, id] of refused.entries())
+    expect(validations[index]?.issues, id).toBeDefined();
 });
