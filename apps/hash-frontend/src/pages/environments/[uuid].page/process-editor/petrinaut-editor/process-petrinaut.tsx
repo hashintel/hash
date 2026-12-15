@@ -105,7 +105,8 @@ const noNetSwitchingError = () => {
  * The assistant's server and the signed-in account's actor key, from that
  * server, or `null` while it loads, when nobody with a completed signup is
  * signed in, when this deployment has no server for it, when the server
- * declines the session, or when the request failed; only a failure is
+ * declines the session, when the request failed, or when the server names an
+ * actor other than the signed-in account; only a failure or a mismatch is
  * reported. Requested again whenever the signed-in account changes.
  */
 const useBrunchConnection = (): {
@@ -155,6 +156,13 @@ const useBrunchConnection = (): {
           throw new Error("The Brunch identity response has no actor key");
         }
         const { actorKey } = body;
+        // The graph tools act as the signed-in account, so the conversation
+        // must be that account's too.
+        if (actorKey !== `hash:${accountId}`) {
+          throw new Error(
+            "The Brunch identity does not match the signed-in HASH account",
+          );
+        }
         setIdentity({ kind, origin, accountId, actorKey });
       } catch (error) {
         if (!controller.signal.aborted) {

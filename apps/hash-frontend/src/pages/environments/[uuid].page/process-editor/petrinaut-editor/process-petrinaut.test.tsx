@@ -370,6 +370,23 @@ test.each([403, 503])(
   },
 );
 
+test("an identity naming an account other than the signed-in one is reported, and offers no Brunch", async () => {
+  identityResponse = () =>
+    Promise.resolve(Response.json({ actorKey: "hash:mallory-account" }));
+  renderEditor({ savedEntityId, readonly: false });
+
+  await settleIdentity();
+
+  expect(captureException).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      message: "The Brunch identity does not match the signed-in HASH account",
+    }),
+    { source: "brunch.identity" },
+  );
+  expect(observed.brunchInputs).toHaveLength(0);
+  expect(lastPlugins()).toEqual([topBarPluginMarker]);
+});
+
 test("a net the user may not edit gets no Brunch, and gaining or losing permission keeps the editor mounted", async () => {
   const { rerender } = renderEditor({ savedEntityId, readonly: true });
   await settleIdentity();
