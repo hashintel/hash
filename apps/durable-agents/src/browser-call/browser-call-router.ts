@@ -7,7 +7,13 @@
  *   `browserCallClaimBodySchema`; a claim for a call not yet issued waits up
  *   to `issueWaitMs` for its issue commit before answering 404;
  * - `POST …/start` says the holder is executing it, with the lease body;
- * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies;
+ * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies. An
+ *   outcome's proof (capability, binding and tool) is checked against the
+ *   call's committed record before any of its JSON is walked, and a 409
+ *   answers one that does not hold it; its JSON (`canonicalInput`, `output`,
+ *   `metadata`) is then walked within `outcomeJsonBounds`, and refused with
+ *   413 beyond them, before the library's schema checks it. The commit
+ *   checks the whole claim again;
  * - `GET <id>/browser-calls` reads every call's committed record, without its
  *   capability, with its expiry and whether a browser may still act on it:
  *   what a panel replays after a reload;
@@ -51,6 +57,7 @@ import {
   failBrowserCall,
   finishBrowserCall,
   isAdmittable,
+  netToolOutputLimits,
   renewBrowserCall,
   startBrowserCall,
 } from "./browser-call";
@@ -81,6 +88,53 @@ const readBody = async <Schema extends v.GenericSchema>(
   const parsed = v.safeParse(schema, body);
   return parsed.success ? parsed.output : undefined;
 };
+
+/**
+ * How much JSON an outcome may carry, across its `canonicalInput`, `output`
+ * and `metadata`, before it is walked recursively.
+ *
+ * - `maxNodes`: one per byte of the model's tool-output budget
+ *   (`netToolOutputLimits`). A JSON value takes at least two bytes per node,
+ *   so a result with more is over twice what the model may be shown of it.
+ * - `maxDepth`: no budget implies one. A net definition, the deepest result
+ *   a tool returns, nests under 10 levels; the recursive check overflows the
+ *   stack at a few thousand.
+ */
+export const outcomeJsonBounds = {
+  maxNodes: netToolOutputLimits.maxBytes,
+  maxDepth: 64,
+} as const;
+
+/** Whether `values` hold at most `maxNodes` nodes nested at most `maxDepth` deep, walked without recursion. */
+const withinJsonBounds = (
+  values: readonly unknown[],
+  { maxNodes, maxDepth }: typeof outcomeJsonBounds,
+): boolean => {
+  const pending = values.map((value) => ({ value, depth: 1 }));
+  let nodes = pending.length;
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const { value, depth } = next;
+    if (nodes > maxNodes || depth > maxDepth) return false;
+    if (typeof value !== "object" || value === null) continue;
+    const children = Array.isArray(value)
+      ? (value as readonly unknown[])
+      : Object.values(value);
+    nodes += children.length;
+    if (nodes > maxNodes) return false;
+    for (const child of children)
+      pending.push({ value: child, depth: depth + 1 });
+  }
+  return true;
+};
+
+/** A result's body as far as is checked before its claim: its JSON is not walked yet. */
+const browserCallResultWireSchema = v.object({
+  ...browserCallLeaseBodySchema.entries,
+  toolName: v.string(),
+  canonicalInput: v.unknown(),
+  output: v.unknown(),
+  metadata: v.optional(v.unknown()),
+});
 
 const claimStatusCodes = {
   "not-issued": 404,
@@ -197,6 +251,65 @@ export const createBrowserCallRouter = ({
     return { harness, body, toolCallId: params.callId ?? "" };
   };
 
+  /**
+   * Whether an outcome's proof names its call's committed record: the claim's
+   * capability and binding, and its tool. Read before any of the outcome's
+   * JSON is walked; the outcome's commit checks the whole claim again.
+   */
+  const provesClaim = async (
+    harness: Harness,
+    toolCallId: string,
+    {
+      capability,
+      binding,
+      toolName,
+    }: Pick<BrowserCallRecord, "capability" | "binding" | "toolName">,
+  ) => {
+    const record = (
+      await harness.snapshot(BrowserCallsDoc, conversationId, context)
+    )?.calls[toolCallId];
+    return (
+      record !== undefined &&
+      record.capability === capability &&
+      record.binding === binding &&
+      record.toolName === toolName
+    );
+  };
+
+  /**
+   * The outcome a request addresses, once its proof holds its call's claim
+   * and its JSON is within `outcomeJsonBounds`, parsed with `schema`; else
+   * the response that refuses it.
+   */
+  const claimedOutcome = async <Schema extends v.GenericSchema>(
+    request: Context,
+    wireSchema:
+      | typeof browserCallResultWireSchema
+      | typeof browserCallFailureBodySchema,
+    schema: Schema,
+  ) => {
+    const target = await addressed(request, wireSchema);
+    if ("response" in target) return { response: target.response };
+    const { body } = target;
+    if (!(await provesClaim(target.harness, target.toolCallId, body)))
+      return { response: request.json({ error: "not-issued" }, 409) };
+    const json =
+      "output" in body
+        ? [body.canonicalInput, body.output, body.metadata]
+        : [body.canonicalInput];
+    if (!withinJsonBounds(json, outcomeJsonBounds))
+      return { response: request.json({ error: "too-large" }, 413) };
+    const parsed = v.safeParse(schema, body);
+    if (!parsed.success)
+      return { response: request.json({ error: "invalid-body" }, 400) };
+    const outcome: v.InferOutput<Schema> = parsed.output;
+    return {
+      harness: target.harness,
+      toolCallId: target.toolCallId,
+      body: outcome,
+    };
+  };
+
   router.get(
     `/:conversationId/${brunchRoutes.browserCalls}`,
     async (request) => {
@@ -309,7 +422,11 @@ export const createBrowserCallRouter = ({
   });
 
   router.post(`${callRoute}/result`, async (request) => {
-    const target = await addressed(request, browserCallResultBodySchema);
+    const target = await claimedOutcome(
+      request,
+      browserCallResultWireSchema,
+      browserCallResultBodySchema,
+    );
     if ("response" in target) return target.response;
     const { canonicalInput, ...body } = target.body;
     return (await finishBrowserCall(
@@ -328,7 +445,11 @@ export const createBrowserCallRouter = ({
   });
 
   router.post(`${callRoute}/fail`, async (request) => {
-    const target = await addressed(request, browserCallFailureBodySchema);
+    const target = await claimedOutcome(
+      request,
+      browserCallFailureBodySchema,
+      browserCallFailureBodySchema,
+    );
     if ("response" in target) return target.response;
     const { canonicalInput, ...body } = target.body;
     return (await failBrowserCall(

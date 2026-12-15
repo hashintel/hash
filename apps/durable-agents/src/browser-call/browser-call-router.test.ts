@@ -57,6 +57,7 @@ import {
 import {
   type BrowserCallView,
   createBrowserCallRouter,
+  outcomeJsonBounds,
 } from "./browser-call-router";
 import { maxHandEditRevisionLength } from "./hand-edit";
 import { createHashBrowserToolsExtension } from "./hash-browser-tools";
@@ -476,6 +477,122 @@ describe("browser-call router", () => {
     expect(elsewhere.status).toBe(404);
     await abandon(harness, submission);
   });
+});
+
+describe("browser-call router: an outcome's proof before its JSON", () => {
+  const callUrl = `${brunchRoutes.agents}/${brunchRoutes.petrinautAgent}/${routeConversationId}/${brunchRoutes.browserCalls}/${toolCallId}`;
+  /** POST an outcome with `raw.json` spliced in under `raw.key`, so its JSON reaches the parser as written. */
+  const postRaw = (
+    app: Hono,
+    route: "result" | "fail",
+    fields: Record<string, unknown>,
+    raw: { readonly key: string; readonly json: string },
+  ) =>
+    app.request(`${callUrl}/${route}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: `${JSON.stringify(fields).slice(0, -1)},${JSON.stringify(raw.key)}:${raw.json}}`,
+    });
+  /** JSON nested `depth` arrays deep. */
+  const nested = (depth: number) => `${"[".repeat(depth)}${"]".repeat(depth)}`;
+  /** A JSON array of `count` zeros. */
+  const wide = (count: number) => `[${Array(count).fill("0").join(",")}]`;
+  const outcomeFields = (capability: string) => ({
+    capability,
+    binding,
+    toolName,
+    canonicalInput: input,
+  });
+
+  test("an outcome without the claim's proof is refused 409 before its JSON is walked, however deep or wide", async () => {
+    const { harness, submission, app } = await openConversation();
+    try {
+      const browser = browserOf(app);
+      const claim = await claimOf(await browser.claim("tab-a"));
+      const wrong = outcomeFields(`${claim.capability}-not`);
+      for (const json of [
+        nested(100_000),
+        wide(outcomeJsonBounds.maxNodes + 1),
+      ])
+        for (const [route, fields, key] of [
+          ["result", wrong, "output"],
+          ["fail", { ...wrong, disposition: "failed" }, "canonicalInput"],
+        ] as const) {
+          const { canonicalInput: _ignored, ...rest } = fields;
+          // eslint-disable-next-line no-await-in-loop -- One request at a time.
+          const response = await postRaw(
+            app,
+            route,
+            key === "canonicalInput" ? rest : fields,
+            { key, json },
+          );
+          expect(response.status).toBe(409);
+          // eslint-disable-next-line no-await-in-loop
+          expect(await response.json()).toEqual({ error: "not-issued" });
+        }
+      // The claim still holds, and settles normally.
+      expect(
+        (await browser.result(claim.capability, { applied: true })).status,
+      ).toBe(200);
+      expect((await submission.wait(context)).status).toBe("done");
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test.each([
+    ["deeper", nested(outcomeJsonBounds.maxDepth + 1)],
+    ["wider", wide(outcomeJsonBounds.maxNodes)],
+  ] as const)(
+    "a claim holder's outcome %s than its bounds is refused 413 and settles nothing",
+    async (_shape, json) => {
+      const { harness, root, submission, app } = await openConversation();
+      try {
+        const browser = browserOf(app);
+        const claim = await claimOf(await browser.claim("tab-a"));
+        const fields = outcomeFields(claim.capability);
+        const { canonicalInput: _ignored, ...withoutInput } = fields;
+        for (const response of [
+          await postRaw(app, "result", fields, { key: "output", json }),
+          await postRaw(
+            app,
+            "result",
+            { ...fields, output: {} },
+            {
+              key: "metadata",
+              json,
+            },
+          ),
+          await postRaw(
+            app,
+            "fail",
+            { ...withoutInput, disposition: "failed" },
+            { key: "canonicalInput", json },
+          ),
+        ]) {
+          expect(response.status).toBe(413);
+          // eslint-disable-next-line no-await-in-loop -- One body at a time.
+          expect(await response.json()).toEqual({ error: "too-large" });
+        }
+        const record = (
+          await harness.snapshot(BrowserCallsDoc, root.id, context)
+        )?.calls[toolCallId];
+        expect(record?.status).toBe("claimed");
+        // Within the bounds, the same claim settles.
+        expect(
+          (
+            await postRaw(app, "result", fields, {
+              key: "output",
+              json: nested(outcomeJsonBounds.maxDepth - 1),
+            })
+          ).status,
+        ).toBe(200);
+        expect((await submission.wait(context)).status).toBe("done");
+      } finally {
+        await harness.close(context);
+      }
+    },
+  );
 });
 
 describe("browser-call router: early claims and committed records", () => {
