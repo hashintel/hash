@@ -17,10 +17,9 @@ export const useTurnEndCheck = ({
   readonly history: () => Promise<LedgerHistory>;
 }) =>
   useAgentFinish(async ({ append }) => {
-    const recorded = await history();
     let message: ReturnType<typeof turnEndMessage>;
     try {
-      message = turnEndMessage(recorded);
+      message = turnEndMessage(await history());
     } catch (error) {
       // The check is a report that requires nothing, so its failure must not
       // fail a turn that has already replied.
