@@ -6,7 +6,7 @@ import {
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
-import { latestNetDefinition } from "../../../../shared/conversation/net-changes.ts";
+import { latestNetIn } from "./latest-net.ts";
 import {
   captureHintMaxChars,
   captureHintMaxEarlierChars,
@@ -407,10 +407,10 @@ export const readNetBlock = ({
   readonly spans: readonly MessageSpan[];
 }): NetBlock => {
   const { state } = foldCommits(history);
-  const net = latestNetDefinition(history);
+  const net = latestNetIn(history);
   return readNetBlockFrom({
     state,
-    net: net?.definition,
+    net: net?.complete === true ? net.net : undefined,
     spans,
     introductions: readIntroductions(history).sentences,
   });
@@ -646,3 +646,10 @@ export const renderUnreadNet = ({ size, counts }: NetSize): string =>
         `${plural(counts.scenarios, "scenario")}${counts.scenarios > captureHintMaxNetScenarios ? ` of at most ${captureHintMaxNetScenarios}` : ""}`,
       ]
   ).join(", ")}); no value or entity was compared with it.`;
+
+/**
+ * The block's one line when only an outline shows the net as it is now: the
+ * outline leaves out code, so nothing was compared with it.
+ */
+export const outlineOnlyNetLine =
+  "The net so far: only its outline has been read since it last changed, without its code, so no value or entity was compared with it.";

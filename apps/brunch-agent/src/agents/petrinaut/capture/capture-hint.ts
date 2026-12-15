@@ -27,6 +27,7 @@ import {
 } from "./capture-hint/limits.ts";
 import {
   measureNet,
+  outlineOnlyNetLine,
   pastNetLimits,
   readIntroductions,
   readNetBlockFrom,
@@ -232,14 +233,18 @@ export const buildCaptureHint = async ({
   const ledger = readLedgerWithin(foldLedger(history));
   const { state } = ledger;
   const latestNet = latestNetIn(history);
-  const netSize = latestNet === undefined ? undefined : measureNet(latestNet);
+  const netSize =
+    latestNet === undefined ? undefined : measureNet(latestNet.net);
   /** The net's size when it is past a limit, so not read. */
   const unreadNet =
     netSize !== undefined && pastNetLimits(netSize) ? netSize : undefined;
-  const net = unreadNet === undefined ? latestNet : undefined;
+  /** The net whose names are matched: an outline shows them too. */
+  const namedNet = unreadNet === undefined ? latestNet?.net : undefined;
+  /** The net whose code is compared with the Ledger and the message. */
+  const net = latestNet?.complete === true ? namedNet : undefined;
   const { things: known, openClaims: allOpenClaims } = readKnownFrom({
     state,
-    net,
+    net: namedNet,
   });
   const ledgerCuts: LedgerCut[] = (
     ["entities", "claims", "reflections"] as const
@@ -270,9 +275,11 @@ export const buildCaptureHint = async ({
   const earlierCut =
     introductions.cutMessages > 0 || introductions.unreadMessages > 0;
   const netBlock = [
-    unreadNet === undefined
-      ? renderNetBlock(netBlockParts)
-      : renderUnreadNet(unreadNet),
+    unreadNet !== undefined
+      ? renderUnreadNet(unreadNet)
+      : latestNet?.complete === false
+        ? outlineOnlyNetLine
+        : renderNetBlock(netBlockParts),
     ...(earlierCut &&
     netBlockParts.entities.some(({ kind }) => kind === "actor")
       ? [

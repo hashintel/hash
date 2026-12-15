@@ -1733,3 +1733,95 @@ describe("buildCaptureHint at and past each budget", () => {
     );
   });
 });
+
+describe("buildCaptureHint after an outline read of the net", () => {
+  const outline = {
+    places: [
+      { id: "p1", name: "Tank3", colorId: null, dynamicsEnabled: false },
+    ],
+    transitions: [
+      {
+        id: "t1",
+        name: "Fill",
+        inputArcs: [],
+        outputArcs: [{ placeId: "p1", weight: 1 }],
+        lambdaType: "stochastic",
+      },
+    ],
+    types: [],
+    differentialEquations: [],
+    parameters: [
+      { id: "q1", name: "fill_rate", type: "real", defaultValue: "5" },
+    ],
+  };
+  const complete = {
+    ...outline,
+    transitions: outline.transitions.map((transition) => ({
+      ...transition,
+      lambdaCode: "return parameters.fill_rate;",
+      transitionKernelCode: "return {};",
+    })),
+  };
+
+  const readOf = (
+    toolName: string,
+    toolCallId: string,
+    definition: unknown,
+    revision: string,
+  ) => ({
+    type: "dynamic-tool",
+    toolName,
+    toolCallId,
+    state: "output-available",
+    input: {},
+    output: {
+      brunchBrowserResult: true,
+      output: { title: "Net", definition },
+      metadata: { documentRevision: { before: revision } },
+    },
+  });
+
+  const hintAfter = (...parts: unknown[]) =>
+    buildCaptureHint({
+      userText: "Tank 3 fills at 5 m per hour.",
+      readHistory: async () =>
+        ({
+          messages: [
+            { id: "a1", role: "assistant", purpose: "assistant", parts },
+          ],
+        }) as unknown as FlueConversationSnapshot,
+      signal: new AbortController().signal,
+    });
+
+  const outlineLine =
+    "The net so far: only its outline has been read since it last changed, without its code, so no value or entity was compared with it.";
+
+  test("keeps the parsed hint and its names, and says the net's code was not read", async () => {
+    const hint = await hintAfter(
+      readOf("readNetOutline", "outline-1", outline, "revision-1"),
+    );
+    expect(hint?.body).toContain('1  "Tank 3 fills at 5 m per hour."');
+    expect(hint?.body).toContain("Tank3");
+    expect(hint?.body.split("\n")).toContain(outlineLine);
+    expect(hint?.body).not.toContain("none yet");
+  });
+
+  test("reads the net from a complete read at the outline's revision", async () => {
+    const hint = await hintAfter(
+      readOf("readNetStructure", "structure-1", complete, "revision-1"),
+      readOf("readNetOutline", "outline-1", outline, "revision-1"),
+    );
+    expect(hint?.body).toContain(
+      "The net so far: 1 place · 1 transition · 0 types · 0 equations · 1 parameter (1 read)",
+    );
+    expect(hint?.body).not.toContain(outlineLine);
+  });
+
+  test("compares nothing with a complete read older than the outline's revision", async () => {
+    const hint = await hintAfter(
+      readOf("readNetStructure", "structure-1", complete, "revision-1"),
+      readOf("readNetOutline", "outline-1", outline, "revision-2"),
+    );
+    expect(hint?.body.split("\n")).toContain(outlineLine);
+  });
+});

@@ -86,7 +86,7 @@ describe("latestNetIn", () => {
       ),
     ],
   ])("finds the net latestNetDefinition finds: %s", (_label, history) => {
-    expect(latestNetIn(history)).toEqual(
+    expect(latestNetIn(history)?.net).toEqual(
       latestNetDefinition(history)?.definition,
     );
   });
@@ -100,6 +100,55 @@ describe("latestNetIn", () => {
     });
     expect(
       latestNetIn(historyOf([earlier], [read("r2", netOf("Pump"))])),
-    ).toEqual(netOf("Pump"));
+    ).toEqual({ net: netOf("Pump"), complete: true });
+  });
+
+  const outline = (
+    toolCallId: string,
+    definition: unknown,
+    revision: string,
+  ) => ({
+    ...read(toolCallId, definition),
+    toolName: "readNetOutline",
+    output: {
+      brunchBrowserResult: true,
+      output: { title: "Net", definition },
+      metadata: { documentRevision: { before: revision } },
+    },
+  });
+
+  test.each([
+    [
+      "a change's read-back, then an outline at the revision it made",
+      historyOf(
+        [change("c1", netOf("Pump"))],
+        [outline("o1", netOf("Pump"), "revision-2")],
+      ),
+      { net: netOf("Pump"), complete: true },
+    ],
+    [
+      "a change's read-back, then an outline at another revision",
+      historyOf(
+        [change("c1", netOf("Pump"))],
+        [outline("o1", netOf("Tank"), "revision-3")],
+      ),
+      { net: netOf("Tank"), complete: false },
+    ],
+    [
+      "outlines at two revisions after a read at one of them",
+      historyOf(
+        [read("r1", netOf("Pump"))],
+        [outline("o1", netOf("Tank"), "revision-2")],
+        [outline("o2", netOf("Pump"), "revision-1")],
+      ),
+      { net: netOf("Pump"), complete: false },
+    ],
+    [
+      "an outline alone",
+      historyOf([outline("o1", netOf("Tank"), "revision-1")]),
+      { net: netOf("Tank"), complete: false },
+    ],
+  ])("passes over outline reads: %s", (_label, history, expected) => {
+    expect(latestNetIn(history)).toEqual(expected);
   });
 });
