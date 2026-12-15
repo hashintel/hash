@@ -19,30 +19,42 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Integer {
 }
 ==================== Island (entry: bb0, target: postgres) =====================
 
-(
-    ROW(
-        COALESCE(
+CASE
+    WHEN
+        jsonb_typeof(($1::jsonb)) = 'boolean'::text
+        THEN (((($1::jsonb)::bool)::int4)::int8)
+    WHEN
+        jsonb_typeof(($1::jsonb)) = 'number'::text
+        THEN
             CASE
                 WHEN
-                    JSONB_TYPEOF(($1::jsonb)) = 'boolean'::text
-                    THEN (((($1::jsonb)::bool)::int4)::int8)
-            WHEN
-                JSONB_TYPEOF(($1::jsonb)) = 'number'::text
-                THEN CASE WHEN (FLOOR((($1::jsonb)::numeric)) = (($1::jsonb)::numeric)) AND ((($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric)) AND ((($1::jsonb)::numeric) <= (9223372036854775807::numeric)) THEN ((($1::jsonb)::numeric)::int8) END
+                    (floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric))
+                    AND (
+                        (($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric)
+                    )
+                    AND (
+                        (($1::jsonb)::numeric) <= (9223372036854775807::numeric)
+                    )
+                    THEN ((($1::jsonb)::numeric)::int8)
             END
-            & CASE
+END
+& CASE
+    WHEN
+        jsonb_typeof(($2::jsonb)) = 'boolean'::text
+        THEN (((($2::jsonb)::bool)::int4)::int8)
+    WHEN
+        jsonb_typeof(($2::jsonb)) = 'number'::text
+        THEN
+            CASE
                 WHEN
-                    JSONB_TYPEOF(($2::jsonb)) = 'boolean'::text
-                    THEN (((($2::jsonb)::bool)::int4)::int8)
-            WHEN
-                JSONB_TYPEOF(($2::jsonb)) = 'number'::text
-                THEN CASE WHEN (FLOOR((($2::jsonb)::numeric)) = (($2::jsonb)::numeric)) AND ((($2::jsonb)::numeric) >= ((-9223372036854775808)::numeric)) AND ((($2::jsonb)::numeric) <= (9223372036854775807::numeric)) THEN ((($2::jsonb)::numeric)::int8) END
+                    (floor((($2::jsonb)::numeric)) = (($2::jsonb)::numeric))
+                    AND (
+                        (($2::jsonb)::numeric) >= ((-9223372036854775808)::numeric)
+                    )
+                    AND (
+                        (($2::jsonb)::numeric) <= (9223372036854775807::numeric)
+                    )
+                    THEN ((($2::jsonb)::numeric)::int8)
             END
-            != 0,
-            FALSE
-        ),
-        NULL,
-        NULL,
-        NULL
-    )::continuation
-)
+END
+!= 0

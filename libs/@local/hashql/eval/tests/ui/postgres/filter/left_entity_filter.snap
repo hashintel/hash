@@ -19,10 +19,7 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 }
 ===================================== SQL ======================================
 
-SELECT
-    ("continuation_0_0"."row")."block" AS "continuation_0_0_block",
-    ("continuation_0_0"."row")."locals" AS "continuation_0_0_locals",
-    ("continuation_0_0"."row")."values" AS "continuation_0_0_values"
+SELECT 1 AS "placeholder"
 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
 LEFT OUTER JOIN "entity_has_left_entity" AS "entity_has_left_entity_0_0_1"
     ON
@@ -30,26 +27,50 @@ LEFT OUTER JOIN "entity_has_left_entity" AS "entity_has_left_entity_0_0_1"
         = "entity_temporal_metadata_0_0_0"."web_id"
         AND "entity_has_left_entity_0_0_1"."entity_uuid"
         = "entity_temporal_metadata_0_0_0"."entity_uuid"
-CROSS JOIN LATERAL
-    (
-        SELECT
-            (
-                ROW(
-                    COALESCE(
-                        ("entity_has_left_entity_0_0_1"."left_entity_uuid" = CASE WHEN ((($3::jsonb)) #>> '{}'::text []) = ((CASE WHEN (JSONB_TYPEOF(($3::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($3::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text []) END::uuid)::text) THEN (CASE WHEN (JSONB_TYPEOF(($3::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($3::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text []) END::uuid) END)
-                        AND (((CASE WHEN ((($3::jsonb)) #>> '{}'::text []) = ((CASE WHEN (JSONB_TYPEOF(($3::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($3::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text []) END::uuid)::text) THEN (CASE WHEN (JSONB_TYPEOF(($3::jsonb)) = 'string'::text) AND (PG_INPUT_IS_VALID(((($3::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text []) END::uuid) END IS NOT NULL) OR ("entity_has_left_entity_0_0_1"."left_entity_uuid" IS NULL) OR (($3::jsonb) IS NULL))),
-                        FALSE
-                    ),
-                    NULL,
-                    NULL,
-                    NULL
-                )::continuation
-            ) AS "row"
-    ) AS "continuation_0_0"
 WHERE
     ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange))
     AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange))
-    AND (("continuation_0_0"."row")."filter" IS NOT FALSE)
+    AND (
+        "entity_has_left_entity_0_0_1"."left_entity_uuid"
+        = CASE
+            WHEN
+                ((($3::jsonb)) #>> '{}'::text [])
+                = (
+                    (
+                        CASE
+                            WHEN (jsonb_typeof(($3::jsonb)) = 'string'::text) AND (pg_input_is_valid(((($3::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text [])
+                        END::uuid
+                    )::text
+                )
+                THEN
+                    (
+                        CASE
+                            WHEN
+                                (jsonb_typeof(($3::jsonb)) = 'string'::text) AND (pg_input_is_valid(((($3::jsonb)) #>> '{}'::text []), 'uuid'))
+                                THEN ((($3::jsonb)) #>> '{}'::text [])
+                        END::uuid
+                    )
+        END
+    )
+    AND (
+        (
+            (
+                CASE
+                    WHEN
+                        ((($3::jsonb)) #>> '{}'::text [])
+                        = (
+                            (CASE WHEN (jsonb_typeof(($3::jsonb)) = 'string'::text) AND (pg_input_is_valid(((($3::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text []) END::uuid)::text
+                        )
+                        THEN
+                            (
+                                CASE WHEN (jsonb_typeof(($3::jsonb)) = 'string'::text) AND (pg_input_is_valid(((($3::jsonb)) #>> '{}'::text []), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text []) END::uuid
+                            )
+                END IS NOT NULL
+            )
+            OR ("entity_has_left_entity_0_0_1"."left_entity_uuid" IS NULL)
+            OR (($3::jsonb) IS NULL)
+        )
+    )
 
 ================================== Parameters ==================================
 
