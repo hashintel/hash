@@ -50,7 +50,8 @@ export const actAsBrowser = async (
   );
   return {
     claimed: { toolName: claim.toolName, input: claim.input },
-    secondClaim: secondClaim ?? null,
+    /** Whether a second claim got a capability; the capability itself stays here. */
+    secondClaimed: secondClaim !== undefined,
     output,
     finished,
   };

@@ -42,6 +42,7 @@ import {
   scriptedModel,
 } from "../scripted-model";
 import { actAsBrowser } from "./proof/browser";
+import { callSummary } from "./proof/call-summary";
 import { fakeClock } from "./proof/fake-clock";
 import { type PanelView, panelView } from "./proof/panel-view";
 import {
@@ -124,7 +125,7 @@ const issue = async (file: string) => {
     submissionId: submission.id,
     clock: clock.now(),
     requests: state.callCount,
-    records: Object.values(calls ?? {}),
+    records: Object.values(calls ?? {}).map(callSummary),
     tasks: await tasks(harness),
     wake: harness.wake(),
     view: await panelView(harness, root, context),
@@ -179,7 +180,7 @@ const resume = async (
     parked,
     clock: clock.now(),
     requests: state.callCount,
-    records: Object.values(calls ?? {}),
+    records: Object.values(calls ?? {}).map(callSummary),
     tasks: await tasks(harness),
     reopened,
     view: await panelView(harness, root, context),
@@ -228,7 +229,7 @@ const resume = async (
     requests: state.callCount,
     records: Object.values(
       (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls ?? {},
-    ),
+    ).map(callSummary),
     tasks: await tasks(harness),
     transcript,
   });
@@ -353,7 +354,7 @@ const drive = async () => {
     );
     check(
       "(e) the browser claimed once and finished the call",
-      browser?.finished === "settled" && browser.secondClaim === null,
+      browser?.finished === "settled" && browser.secondClaimed === false,
     );
     check(
       "(f) the submission settles done after one more model request",
