@@ -140,6 +140,9 @@
     "build:pyodide": {
       "dependsOn": [
         "@local/petrinaut-optimizer-core#build:pyodide"
+      ],
+      "affectedBy": [
+        "petrinaut-optimizer-core"
       ]
     },
     "codegen": {

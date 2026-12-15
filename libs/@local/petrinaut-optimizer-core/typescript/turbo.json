@@ -13,10 +13,11 @@
     // committed wheel pins and the npm `pyodide` version (in `package.json` and the
     // lockfile, which Turbo always hashes).
     "build:pyodide": {
+      "dependsOn": ["petrinaut-optimizer-core#manifest"],
       "inputs": [
         "scripts/build-pyodide-bundle.py",
         "scripts/build-pyodide-bundle.py.lock",
-        "pyodide-requirements.txt"
+        "../python/pyodide-requirements.txt"
       ],
       "outputs": ["pyodide-bundle/**"],
       "passThroughEnv": [

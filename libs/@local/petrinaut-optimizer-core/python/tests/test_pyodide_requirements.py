@@ -2,9 +2,7 @@ import re
 from importlib.metadata import version
 from pathlib import Path
 
-PYODIDE_REQUIREMENTS = (
-    Path(__file__).resolve().parents[2] / "typescript" / "pyodide-requirements.txt"
-)
+PYODIDE_REQUIREMENTS = Path(__file__).resolve().parents[1] / "pyodide-requirements.txt"
 
 
 def test_browser_bundle_pins_the_tested_optuna() -> None:

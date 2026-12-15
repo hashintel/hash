@@ -7,9 +7,10 @@
 It holds Pyodide's runtime files from the npm `pyodide` package, the wheels the optimizer
 loads, and a `pyodide-lock.json` from which `pyodide.loadPackage("optuna")` loads them:
 
-1. pip downloads every wheel named in `pyodide-requirements.txt` and checks it against the
-   sha256 committed there. A wheel that npm `pyodide`'s lock also lists must match its file
-   name and sha256 there, since the browser checks it against that entry.
+1. pip downloads every wheel named in the Python package's `pyodide-requirements.txt` and
+   checks it against the sha256 committed there. A wheel that npm `pyodide`'s lock also
+   lists must match its file name and sha256 there, since the browser checks it against
+   that entry.
 2. pyodide-lock adds the other wheels to npm `pyodide`'s lock, which is then trimmed to the
    bundled packages.
 
@@ -32,7 +33,7 @@ from pyodide_lock.utils import add_wheels_to_spec
 
 package_root = Path(__file__).resolve().parent.parent
 repository_root = package_root.parents[3]
-requirements_path = package_root / "pyodide-requirements.txt"
+requirements_path = package_root.parent / "python" / "pyodide-requirements.txt"
 bundle_path = package_root / "pyodide-bundle"
 
 root_packages = ["optuna"]
