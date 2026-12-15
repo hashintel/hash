@@ -98,8 +98,7 @@ const uncataloguedIntegrations: DisplayedIntegration[] = [
   },
   {
     name: "Customer.io",
-    summaryHtml:
-      "Find, read and update people in your Customer.io workspace from your flows",
+    summaryHtml: "Find and update people in Customer.io from your flows",
     availability: "Available",
   },
 ];

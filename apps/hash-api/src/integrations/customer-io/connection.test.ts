@@ -242,7 +242,7 @@ describe("connectCustomerIo", () => {
         status: 400,
         body: {
           error:
-            "Enter a Customer.io private key. It starts with sk_eu_ or sk_us_.",
+            "That doesn't look like a private key. Private keys start with sk_eu_ or sk_us_.",
         },
       });
       expect(requests).toEqual([]);
@@ -324,21 +324,21 @@ describe("connectCustomerIo", () => {
       "Customer.io rejects the key",
       { segments: 401, workspaces: 401, region: 401 },
       400,
-      "didn't accept this private key",
+      "didn't accept this key",
     ],
     [
       "the key can't read segments",
       { segments: 403 },
       400,
-      "can't read segments",
+      "can't read your workspace",
     ],
     [
       "the Track API refuses the key",
       { region: 403 },
       400,
-      "give the key an integration source",
+      "link the key to an integration source",
     ],
-    ["Customer.io fails", { workspaces: 500 }, 502, "(HTTP 500)"],
+    ["Customer.io fails", { workspaces: 500 }, 502, "(error 500)"],
     [
       "Customer.io can't be reached",
       { segments: "network error" },

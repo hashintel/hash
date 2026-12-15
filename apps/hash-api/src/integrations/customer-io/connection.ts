@@ -61,7 +61,7 @@ const describeRefusal = (
     return {
       status: 400,
       error:
-        "Customer.io didn't accept this private key. Check that you copied all of it and that it hasn't been revoked.",
+        "Customer.io didn't accept this key. Check that you copied all of it and that it's still active.",
     };
   }
 
@@ -71,7 +71,7 @@ const describeRefusal = (
 
   return {
     status: 502,
-    error: `Customer.io returned an error (HTTP ${status}). Please try again.`,
+    error: `Something went wrong at Customer.io (error ${status}). Please try again.`,
   };
 };
 
@@ -123,19 +123,19 @@ const checkCustomerIoKey = async (
   if (!segments || !workspaces || !account) {
     return {
       status: 502,
-      error: "Couldn't reach Customer.io to check the key. Please try again.",
+      error: "Couldn't reach Customer.io. Please try again.",
     };
   }
 
   const appApiForbidden =
-    "This private key can't read segments in Customer.io. Use a private key that isn't limited to audit logs.";
+    "This key can't read your workspace. Create a private key that isn't limited to audit logs.";
 
   for (const [response, forbidden] of [
     [segments, appApiForbidden],
     [workspaces, appApiForbidden],
     [
       account,
-      "Customer.io's Track API refused this private key. If your workspace sends Track data to other destinations, give the key an integration source in Customer.io.",
+      "Customer.io won't accept updates from this key. If your workspace forwards data to other tools, link the key to an integration source in Customer.io.",
     ],
   ] as const) {
     if (!response.ok) {
@@ -162,7 +162,7 @@ const checkCustomerIoKey = async (
     return {
       status: 502,
       error:
-        "Customer.io didn't say which workspace this key belongs to. Please try again.",
+        "Couldn't find the workspace this key belongs to. Please try again.",
     };
   }
 

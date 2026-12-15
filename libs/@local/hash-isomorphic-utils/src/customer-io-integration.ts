@@ -24,7 +24,7 @@ export const getCustomerIoRegionFromKey = (
   null;
 
 export const invalidCustomerIoKeyMessage =
-  "Enter a Customer.io private key. It starts with sk_eu_ or sk_us_.";
+  "That doesn't look like a private key. Private keys start with sk_eu_ or sk_us_.";
 
 type ErrorResponse = { error: string };
 

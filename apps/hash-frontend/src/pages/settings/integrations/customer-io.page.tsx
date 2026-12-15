@@ -202,7 +202,7 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
             Customer.io
           </>
         }
-        subHeading="Find, read and update people in flows using your Customer.io workspace"
+        subHeading="Find and update people in Customer.io from your flows"
         sectionLabel={
           !enabled || typeof settings !== "object"
             ? undefined
@@ -289,8 +289,7 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
                   variant="smallTextParagraphs"
                   sx={({ palette }) => ({ color: palette.gray[70] })}
                 >
-                  {regionLabels[connection.workspace.region]} · Workspace ID{" "}
-                  {connection.workspace.id}
+                  {regionLabels[connection.workspace.region]}
                 </Typography>
               </Box>
             ) : null}
@@ -303,8 +302,8 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
               })}
             >
               {connection
-                ? "Flows use this workspace when you run them or schedule them. Your saved private key isn't shown. To use another workspace, enter its private key."
-                : "Flows use your workspace when you run them or schedule them. HASH checks that the key can read your segments, and never changes a person while connecting."}
+                ? "Flows you run or schedule use this workspace. To switch to another one, paste its private key."
+                : "Paste a private key from the workspace your flows should use. Connecting doesn't change anything in Customer.io."}
             </Typography>
             <Box mb={2.5} maxWidth={480}>
               <TextField
@@ -312,8 +311,12 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
                 type="password"
                 autoComplete="off"
                 label={connection ? "New private key" : "Private key"}
-                placeholder="sk_eu_... or sk_us_..."
-                helperText="Create one in Customer.io under Account Settings → API Credentials, as a private key."
+                placeholder="sk_..."
+                helperText={
+                  connection
+                    ? undefined
+                    : "Create one in Customer.io under Account Settings → API Credentials."
+                }
                 value={privateKey}
                 onChange={({ target }) => setPrivateKey(target.value)}
               />
@@ -362,8 +365,8 @@ const CustomerIoIntegrationPage: NextPageWithLayout = () => {
         </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            HASH will erase your saved Customer.io private key. Flows using
-            Customer.io steps will fail until you reconnect.
+            Your private key will be deleted from HASH. Flows that use
+            Customer.io will stop working until you connect again.
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ justifyContent: "space-between", px: 3, pb: 3 }}>
