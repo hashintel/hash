@@ -107,11 +107,11 @@ export const postgresWakes = (options: PostgresWakesOptions) => {
               OR NOT EXISTS (
                 SELECT 1 FROM ${tables.durableProcesses} AS processes
                 WHERE processes.process_id = storages.owner_process
-                  AND processes.heartbeat_at > pg_catalog.now() - pg_catalog.make_interval(secs => $4::double precision / 1000)
+                  AND processes.heartbeat_at > pg_catalog.now() - pg_catalog.make_interval(secs => $4::double precision)
               )
             )
           ORDER BY storages.storage_id`,
-        [keyPrefix, processId, query.openHere, query.staleMs, query.now],
+        [keyPrefix, processId, query.openHere, query.staleMs / 1000, query.now],
       );
       return rows.map((row) => row.storage_key);
     },

@@ -412,3 +412,57 @@ test("closing a storage or a heartbeat does not wait indefinitely for a write he
     await boundedPool.end();
   }
 });
+
+test("a stale-heartbeat check never runs a division operator a role defined on the search path", async () => {
+  // An exact `(double precision, integer)` overload outranks the built-in `/`, which needs a cast, wherever it is.
+  const shadow = `pi_durable_test_shadow_${randomUUID().replaceAll("-", "")}`;
+  await pool.query(`CREATE SCHEMA "${shadow}"`);
+  const shadowedPool = new Pool({
+    ...postgresConfigFromEnvironment(),
+    options: `-c search_path="${shadow}",public`,
+  });
+  try {
+    await pool.query(
+      `CREATE FUNCTION "${shadow}".divide(double precision, integer) RETURNS double precision
+        LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'shadowed division ran'; END $$`,
+    );
+    await pool.query(
+      `CREATE OPERATOR "${shadow}"./ (LEFTARG = double precision, RIGHTARG = integer, FUNCTION = "${shadow}".divide)`,
+    );
+    const owner = `shadowed-${randomUUID()}`;
+    const key = "due-shadowed";
+    await postgresProcessHeartbeat({
+      pool,
+      schema,
+      processId: owner,
+    }).heartbeat();
+    const storage = await open(key, owner);
+    await storage.recordWake({ active: true }, storage.committedSeq());
+    await pool.query(
+      `UPDATE "${schema}".durable_processes SET heartbeat_at = now() - interval '2 minutes' WHERE process_id = $1`,
+      [owner],
+    );
+
+    const wakes = postgresWakes({
+      pool: shadowedPool,
+      schema,
+      processId: `finder-${randomUUID()}`,
+      keyPrefix: key,
+    });
+    expect(
+      await wakes.due({ now: Date.now(), openHere: [], staleMs: 60_000 }),
+    ).toEqual([key]);
+    const claimed = await claimPostgresStorage({
+      pool: shadowedPool,
+      schema,
+      key,
+      ownerProcess: `claimer-${randomUUID()}`,
+      staleMs: 60_000,
+    });
+    if (claimed !== undefined) opened.push(claimed);
+    expect(claimed).toBeDefined();
+  } finally {
+    await shadowedPool.end();
+    await dropSchema(pool, shadow);
+  }
+});

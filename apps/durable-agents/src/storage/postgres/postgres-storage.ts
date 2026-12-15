@@ -13,6 +13,8 @@
  * Every built-in function the SQL here and in `postgres-wakes.ts` calls is named in `pg_catalog`, with its arguments
  * cast to the exact types of the built-in's signature, so a function of the same name in a schema on the search path
  * that a role can write to is never chosen instead: an advisory lock in particular must be the one every process takes.
+ * Arithmetic on parameters is done in TypeScript, never with an operator in SQL, which an exact overload on the search
+ * path would outrank.
  *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
@@ -586,8 +588,8 @@ const openStorage = async (
             client,
             `SELECT 1 AS live FROM ${tables.durableProcesses}
               WHERE process_id = $1
-                AND heartbeat_at > pg_catalog.clock_timestamp() - pg_catalog.make_interval(secs => $2::double precision / 1000)`,
-            [locked.owner_process, claim.staleMs],
+                AND heartbeat_at > pg_catalog.clock_timestamp() - pg_catalog.make_interval(secs => $2::double precision)`,
+            [locked.owner_process, claim.staleMs / 1000],
           );
           if (live !== undefined) return undefined;
         }
