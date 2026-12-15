@@ -76,14 +76,15 @@ const entity = [
 const recordedCommit = (
   messages: readonly LedgerHistoryMessage[],
   toolCallId: string,
+  written: readonly unknown[] = [entity],
 ) => {
-  const entries = v.parse(ledgerAppendSchema, { entries: [entity] }).entries;
+  const entries = v.parse(ledgerAppendSchema, { entries: written }).entries;
   const pending = {
     type: "dynamic-tool",
     toolName: "ledger_commit",
     toolCallId,
     state: "input-available",
-    input: { entries: [entity], endTurn: true },
+    input: { entries: written, endTurn: true },
   };
   const last = messages.at(-1);
   if (last === undefined) throw new Error("No message to commit in.");
@@ -437,6 +438,117 @@ test("an arc the report counted, changed again after it, is not reported again",
       ],
     }),
   ).toBeUndefined();
+});
+
+test("an arc added under a transition after the report's one arc there was named is reported, though the count is unchanged", () => {
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", arcFromQueue),
+  ]);
+  expect(signal.parts[0]?.text).toContain(arcIdFrom("queue"));
+  const commit = recordedCommit(
+    [...opening, assistant("assistant-1", arcFromQueue)],
+    "ledger-1",
+    [
+      entity,
+      [
+        "reflection/create",
+        {
+          text: "Customers are served from the queue.",
+          netElements: [{ kind: "arc", id: arcIdFrom("queue") }],
+          entities: ["$0"],
+        },
+      ],
+    ],
+  );
+  expect(commit.output).toMatchObject({ status: "recorded" });
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [...arcFromQueue, commit, arcFromDesk]),
+        signal,
+      ],
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("desk")],
+    },
+  ]);
+});
+
+const withDeskFileArcs = (placeIds: string[]) => ({
+  ...netWith([]),
+  components: [
+    {
+      id: "desk",
+      name: "Desk",
+      places: netWith([{ id: "tray" }, { id: "bin" }]).places,
+      transitions: [
+        {
+          id: "file",
+          name: "File",
+          inputArcs: placeIds.map((placeId) => ({
+            endpoint: { kind: "place", placeId },
+            weight: 1,
+            type: "standard",
+          })),
+          outputArcs: [],
+          lambdaType: "predicate",
+          lambdaCode: "return true;",
+          transitionKernelCode: "",
+        },
+      ],
+      types: [],
+      parameters: [],
+      differentialEquations: [],
+    },
+  ],
+});
+const fileArcIdFrom = (placeId: string) =>
+  generatedArcId({ transitionId: "file", arcDirection: "input", placeId });
+
+test("an arc added under a transition inside a component, after the report counted another there, is reported under the transition", () => {
+  const arcFromTray = [
+    netRead("r1", withDeskFileArcs([])),
+    netChange("arc-tray", "addArc", "r1", "r2", withDeskFileArcs(["tray"])),
+  ];
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", arcFromTray),
+  ]);
+  const settled = [...opening, assistant("assistant-1", arcFromTray), signal];
+  expect(turnEndUnexplainedChanges({ messages: settled })).toBeUndefined();
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [
+          ...arcFromTray,
+          netChange(
+            "arc-bin",
+            "addArc",
+            "r2",
+            "r3",
+            withDeskFileArcs(["tray", "bin"]),
+          ),
+        ]),
+        signal,
+      ],
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "file",
+      name: "File",
+      arcs: 1,
+      arcIds: [fileArcIdFrom("bin")],
+    },
+  ]);
 });
 
 test("an arc a receipt saw and counted is not reported again; one added after the receipt is", () => {

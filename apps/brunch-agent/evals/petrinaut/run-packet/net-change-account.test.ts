@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { expect, test } from "vitest";
 
 import {
+  generatedArcId,
   ledgerAppendSchema,
   prepareAppend,
   turnEndUnexplainedChanges,
@@ -312,48 +313,90 @@ test("a description-only edit counts as a change without a revision, and as neit
   });
 });
 
-test("an arc added after an end-of-turn signal counted another arc under its transition counts as neither named nor listed", () => {
-  const arcFrom = (placeId: string) => ({
-    endpoint: { kind: "place", placeId },
-    weight: 1,
-    type: "standard",
-  });
-  const withArcs = (placeIds: string[]) =>
-    net(
-      [place("queue"), place("desk")],
-      [{ ...serve, inputArcs: placeIds.map(arcFrom) }],
-    );
-  const opened = user("user-1", "sub-1");
-  const firstArc = [
-    read("r0", withArcs([])),
-    change("arc-queue", "addArc", "r0", "r1", withArcs(["queue"])),
-  ];
+const arcFrom = (placeId: string) => ({
+  endpoint: { kind: "place", placeId },
+  weight: 1,
+  type: "standard",
+});
+const withArcs = (placeIds: string[]) =>
+  net(
+    [place("queue"), place("desk")],
+    [{ ...serve, inputArcs: placeIds.map(arcFrom) }],
+  );
+const opened = user("user-1", "sub-1");
+const firstArc = [
+  read("r0", withArcs([])),
+  change("arc-queue", "addArc", "r0", "r1", withArcs(["queue"])),
+];
+const secondArc = change(
+  "arc-desk",
+  "addArc",
+  "r1",
+  "r2",
+  withArcs(["queue", "desk"]),
+);
+/** The end-of-turn signal for the first arc, as history stores it after the whole response. */
+const firstArcSignal = (): RunHistoryMessage => {
   const listed = turnEndUnexplainedChanges({
     messages: [opened, assistant("assistant-1", "sub-1", firstArc)],
   });
   if (listed === undefined) throw new Error("Nothing to report.");
   const signal = unexplainedChangesMessage(listed);
+  return {
+    id: "signal-1",
+    role: "system",
+    purpose: "dispatch",
+    submissionId: "sub-1",
+    signal: { tagName: signal.tagName },
+    parts: [{ type: "text", text: signal.body }],
+  };
+};
+
+test("an arc added after an end-of-turn signal counted another arc under its transition counts as neither named nor listed", () => {
   const arcHistory = {
     messages: [
       opened,
-      assistant("assistant-1", "sub-1", [
-        ...firstArc,
-        change("arc-desk", "addArc", "r1", "r2", withArcs(["queue", "desk"])),
-      ]),
-      {
-        id: "signal-1",
-        role: "system",
-        purpose: "dispatch",
-        submissionId: "sub-1",
-        signal: { tagName: signal.tagName },
-        parts: [{ type: "text", text: signal.body }],
-      } satisfies RunHistoryMessage,
+      assistant("assistant-1", "sub-1", [...firstArc, secondArc]),
+      firstArcSignal(),
     ],
   };
   expect(netChangeAccountsOf(arcHistory).get("sub-1")).toEqual({
     ...zero,
     elementsChanged: 2,
     listedAtTurnEnd: 1,
+    turnEndSignals: 1,
+    neither: 1,
+  });
+});
+
+test("an arc added under a transition after the signal's one arc there was named counts as neither, though the count is unchanged", () => {
+  const commit = committed(
+    [opened, assistant("assistant-1", "sub-1", firstArc)],
+    "commit-1",
+    [
+      reflectionOf([
+        {
+          kind: "arc",
+          id: generatedArcId({
+            transitionId: "serve",
+            arcDirection: "input",
+            placeId: "queue",
+          }),
+        },
+      ]),
+    ],
+  );
+  const arcHistory = {
+    messages: [
+      opened,
+      assistant("assistant-1", "sub-1", [...firstArc, commit, secondArc]),
+      firstArcSignal(),
+    ],
+  };
+  expect(netChangeAccountsOf(arcHistory).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    namedByOwnId: 1,
     turnEndSignals: 1,
     neither: 1,
   });
