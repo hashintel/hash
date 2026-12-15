@@ -10,12 +10,12 @@
  *   conversation's claims are waiting;
  * - `POST …/start` says the holder is executing it, with the lease body;
  * - `POST …/lease`, `…/result` and `…/fail` take the library's bodies. An
- *   outcome's proof (capability, binding and tool) is checked against the
- *   call's committed record before any of its JSON is walked, and a 409
- *   answers one that does not hold it; its JSON (`canonicalInput`, `output`,
- *   `metadata`) is then walked within `outcomeJsonBounds`, and refused with
- *   413 beyond them, before the library's schema checks it. The commit
- *   checks the whole claim again;
+ *   outcome's proof (capability, binding, tool and the issued input it
+ *   echoes) is checked against the call's committed record before its
+ *   result is walked, and a 409 answers one that does not hold it; a
+ *   result's `output` and `metadata` are then walked within
+ *   `outcomeJsonBounds`, and refused with 413 beyond them, before the
+ *   library's schema checks them. The commit checks the whole claim again;
  * - `GET <id>/browser-calls` reads every call's committed record, without its
  *   capability, with its expiry and whether a browser may still act on it:
  *   what a panel replays after a reload;
@@ -60,7 +60,6 @@ import {
   failBrowserCall,
   finishBrowserCall,
   isAdmittable,
-  netToolOutputLimits,
   renewBrowserCall,
   startBrowserCall,
 } from "./browser-call";
@@ -93,41 +92,41 @@ const readBody = async <Schema extends v.GenericSchema>(
 };
 
 /**
- * How much JSON an outcome may carry, across its `canonicalInput`, `output`
- * and `metadata`, before it is walked recursively.
- *
- * - `maxNodes`: one per byte of the model's tool-output budget
- *   (`netToolOutputLimits`). A JSON value takes at least two bytes per node,
- *   so a result with more is over twice what the model may be shown of it.
- * - `maxDepth`: no budget implies one. A net definition, the deepest result
- *   a tool returns, nests under 10 levels; the recursive check overflows the
- *   stack at a few thousand.
+ * How deep a result's `output` and `metadata` may nest before the library's
+ * schema walks them recursively: that walk overflows the stack at a few
+ * thousand levels, and the results the browser returns nest far less. A
+ * result's size is the request body limit's to bound, not this one's: a wide
+ * net's read-back after an edit is a result the call must still record.
  */
 export const outcomeJsonBounds = {
-  maxNodes: netToolOutputLimits.maxBytes,
   maxDepth: 64,
 } as const;
 
-/** Whether `values` hold at most `maxNodes` nodes nested at most `maxDepth` deep, walked without recursion. */
+/** Whether `values` nest at most `maxDepth` deep, walked without recursion. */
 const withinJsonBounds = (
   values: readonly unknown[],
-  { maxNodes, maxDepth }: typeof outcomeJsonBounds,
+  { maxDepth }: typeof outcomeJsonBounds,
 ): boolean => {
   const pending = values.map((value) => ({ value, depth: 1 }));
-  let nodes = pending.length;
   for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
     const { value, depth } = next;
-    if (nodes > maxNodes || depth > maxDepth) return false;
+    if (depth > maxDepth) return false;
     if (typeof value !== "object" || value === null) continue;
-    const children = Array.isArray(value)
+    for (const child of Array.isArray(value)
       ? (value as readonly unknown[])
-      : Object.values(value);
-    nodes += children.length;
-    if (nodes > maxNodes) return false;
-    for (const child of children)
+      : Object.values(value))
       pending.push({ value: child, depth: depth + 1 });
   }
   return true;
+};
+
+/** `value` as JSON text, or `undefined` for one too deep to serialize. */
+const jsonText = (value: unknown): string | undefined => {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
 };
 
 /** A result's body as far as is checked before its claim: its JSON is not walked yet. */
@@ -261,8 +260,10 @@ export const createBrowserCallRouter = ({
 
   /**
    * Whether an outcome's proof names its call's committed record: the claim's
-   * capability and binding, and its tool. Read before any of the outcome's
-   * JSON is walked; the outcome's commit checks the whole claim again.
+   * capability and binding, its tool, and the input the call was issued
+   * with. Read before a result is walked and before the outcome's commit, so
+   * the input the commit compares again is no larger than the one the server
+   * issued.
    */
   const provesClaim = async (
     harness: Harness,
@@ -271,7 +272,10 @@ export const createBrowserCallRouter = ({
       capability,
       binding,
       toolName,
-    }: Pick<BrowserCallRecord, "capability" | "binding" | "toolName">,
+      canonicalInput,
+    }: Pick<BrowserCallRecord, "capability" | "binding" | "toolName"> & {
+      readonly canonicalInput: unknown;
+    },
   ) => {
     const record = (
       await harness.snapshot(BrowserCallsDoc, conversationId, context)
@@ -280,13 +284,14 @@ export const createBrowserCallRouter = ({
       record !== undefined &&
       record.capability === capability &&
       record.binding === binding &&
-      record.toolName === toolName
+      record.toolName === toolName &&
+      jsonText(canonicalInput) === JSON.stringify(record.input)
     );
   };
 
   /**
    * The outcome a request addresses, once its proof holds its call's claim
-   * and its JSON is within `outcomeJsonBounds`, parsed with `schema`; else
+   * and a result's JSON is within `outcomeJsonBounds`, parsed with `schema`; else
    * the response that refuses it.
    */
   const claimedOutcome = async <Schema extends v.GenericSchema>(
@@ -301,11 +306,10 @@ export const createBrowserCallRouter = ({
     const { body } = target;
     if (!(await provesClaim(target.harness, target.toolCallId, body)))
       return { response: request.json({ error: "not-issued" }, 409) };
-    const json =
-      "output" in body
-        ? [body.canonicalInput, body.output, body.metadata]
-        : [body.canonicalInput];
-    if (!withinJsonBounds(json, outcomeJsonBounds))
+    if (
+      "output" in body &&
+      !withinJsonBounds([body.output, body.metadata], outcomeJsonBounds)
+    )
       return { response: request.json({ error: "too-large" }, 413) };
     const parsed = v.safeParse(schema, body);
     if (!parsed.success)

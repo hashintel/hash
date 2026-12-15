@@ -8,6 +8,7 @@ import {
   defineTool,
   type EntryRecord,
   type Extension,
+  type JsonObject,
   Harness,
   LiveDoc,
   MemoryStorage,
@@ -517,10 +518,7 @@ describe("browser-call router: an outcome's proof before its JSON", () => {
       const browser = browserOf(app);
       const claim = await claimOf(await browser.claim("tab-a"));
       const wrong = outcomeFields(`${claim.capability}-not`);
-      for (const json of [
-        nested(100_000),
-        wide(outcomeJsonBounds.maxNodes + 1),
-      ])
+      for (const json of [nested(100_000), wide(300_000)])
         for (const [route, fields, key] of [
           ["result", wrong, "output"],
           ["fail", { ...wrong, disposition: "failed" }, "canonicalInput"],
@@ -547,54 +545,140 @@ describe("browser-call router: an outcome's proof before its JSON", () => {
     }
   });
 
-  test.each([
-    ["deeper", nested(outcomeJsonBounds.maxDepth + 1)],
-    ["wider", wide(outcomeJsonBounds.maxNodes)],
-  ] as const)(
-    "a claim holder's outcome %s than its bounds is refused 413 and settles nothing",
-    async (_shape, json) => {
+  test("a claim holder's result nested deeper than its bound is refused 413 and settles nothing", async () => {
+    const { harness, root, submission, app } = await openConversation();
+    try {
+      const browser = browserOf(app);
+      const claim = await claimOf(await browser.claim("tab-a"));
+      const fields = outcomeFields(claim.capability);
+      const json = nested(outcomeJsonBounds.maxDepth + 1);
+      for (const response of [
+        await postRaw(app, "result", fields, { key: "output", json }),
+        await postRaw(
+          app,
+          "result",
+          { ...fields, output: {} },
+          { key: "metadata", json },
+        ),
+      ]) {
+        expect(response.status).toBe(413);
+        // eslint-disable-next-line no-await-in-loop -- One body at a time.
+        expect(await response.json()).toEqual({ error: "too-large" });
+      }
+      const record = (await harness.snapshot(BrowserCallsDoc, root.id, context))
+        ?.calls[toolCallId];
+      expect(record?.status).toBe("claimed");
+      // Within the bound, the same claim settles.
+      expect(
+        (
+          await postRaw(app, "result", fields, {
+            key: "output",
+            json: nested(outcomeJsonBounds.maxDepth - 1),
+          })
+        ).status,
+      ).toBe(200);
+      expect((await submission.wait(context)).status).toBe("done");
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test("a claim holder's wide, shallow result is accepted and recorded", async () => {
+    const { harness, root, submission, app } = await openConversation();
+    try {
+      const browser = browserOf(app);
+      const claim = await claimOf(await browser.claim("tab-a"));
+      const count = 300_000;
+      const response = await postRaw(
+        app,
+        "result",
+        { ...outcomeFields(claim.capability), output: {} },
+        { key: "metadata", json: `{"read":${wide(count)}}` },
+      );
+      expect(response.status).toBe(200);
+      const record = (await harness.snapshot(BrowserCallsDoc, root.id, context))
+        ?.calls[toolCallId];
+      expect(record?.status).toBe("finished");
+      expect(
+        (record?.metadata as { read?: readonly unknown[] } | null)?.read,
+      ).toHaveLength(count);
+      expect((await submission.wait(context)).status).toBe("done");
+    } finally {
+      await harness.close(context);
+    }
+  });
+
+  test.each(["result", "fail"] as const)(
+    "an issued input nested deeper than the result bound still settles the call by /%s, echoed as issued",
+    async (route) => {
       const { harness, root, submission, app } = await openConversation();
       try {
         const browser = browserOf(app);
         const claim = await claimOf(await browser.claim("tab-a"));
-        const fields = outcomeFields(claim.capability);
-        const { canonicalInput: _ignored, ...withoutInput } = fields;
-        for (const response of [
-          await postRaw(app, "result", fields, { key: "output", json }),
-          await postRaw(
-            app,
-            "result",
-            { ...fields, output: {} },
-            {
-              key: "metadata",
-              json,
-            },
+        const deepInput = JSON.parse(
+          `{"nested":${nested(outcomeJsonBounds.maxDepth * 2)}}`,
+        ) as JsonObject;
+        await harness.commit(async (tx) => {
+          const record = (await tx.doc(BrowserCallsDoc, root.id)).calls[
+            toolCallId
+          ];
+          if (record !== undefined) record.input = deepInput;
+        }, context);
+        const fields = {
+          ...outcomeFields(claim.capability),
+          canonicalInput: deepInput,
+        };
+        const response = await app.request(`${callUrl}/${route}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(
+            route === "result"
+              ? { ...fields, output: {} }
+              : { ...fields, disposition: "unstarted" },
           ),
-          await postRaw(
-            app,
-            "fail",
-            { ...withoutInput, disposition: "failed" },
-            { key: "canonicalInput", json },
-          ),
-        ]) {
-          expect(response.status).toBe(413);
-          // eslint-disable-next-line no-await-in-loop -- One body at a time.
-          expect(await response.json()).toEqual({ error: "too-large" });
-        }
-        const record = (
-          await harness.snapshot(BrowserCallsDoc, root.id, context)
-        )?.calls[toolCallId];
-        expect(record?.status).toBe("claimed");
-        // Within the bounds, the same claim settles.
+        });
+        expect(response.status).toBe(200);
         expect(
-          (
-            await postRaw(app, "result", fields, {
-              key: "output",
-              json: nested(outcomeJsonBounds.maxDepth - 1),
-            })
-          ).status,
+          (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls[
+            toolCallId
+          ]?.status,
+        ).toBe(route === "result" ? "finished" : "failed");
+        await submission.wait(context);
+      } finally {
+        await harness.close(context);
+      }
+    },
+  );
+
+  test.each(["result", "fail"] as const)(
+    "an outcome by /%s whose canonical input is not the issued one is refused 409 before any commit",
+    async (route) => {
+      const { harness, app } = await openConversation();
+      try {
+        const browser = browserOf(app);
+        const claim = await claimOf(await browser.claim("tab-a"));
+        const commit = vi.spyOn(harness, "commit");
+        const fields = {
+          ...outcomeFields(claim.capability),
+          canonicalInput: { ...input, name: "x".repeat(1_000_000) },
+        };
+        const response = await app.request(`${callUrl}/${route}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(
+            route === "result"
+              ? { ...fields, output: {} }
+              : { ...fields, disposition: "failed" },
+          ),
+        });
+        expect(response.status).toBe(409);
+        expect(await response.json()).toEqual({ error: "not-issued" });
+        expect(commit).not.toHaveBeenCalled();
+        commit.mockRestore();
+        // The claim still holds, and settles normally.
+        expect(
+          (await browser.result(claim.capability, { applied: true })).status,
         ).toBe(200);
-        expect((await submission.wait(context)).status).toBe("done");
       } finally {
         await harness.close(context);
       }
