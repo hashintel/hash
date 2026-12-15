@@ -10,8 +10,8 @@ import type { PluginButtonPlace } from "./define-petrinaut-plugin";
 import type { ComponentProps } from "react";
 
 const buttonPropsByPlace = {
-  "top-bar-start": { size: "md", variant: "ghost" },
-  "top-bar-end": { size: "md", variant: "ghost" },
+  "top-bar-start": { size: "sm", variant: "ghost" },
+  "top-bar-end": { size: "sm", variant: "ghost" },
   "viewport-controls": {
     size: "sm",
     variant: "subtle",

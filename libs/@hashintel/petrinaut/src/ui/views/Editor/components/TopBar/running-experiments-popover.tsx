@@ -138,7 +138,7 @@ export const RunningExperimentsPopover = () => {
     <>
       <Button
         ref={triggerRef}
-        size="md"
+        size="sm"
         variant="ghost"
         aria-label={`Show ${countLabel} Monte Carlo simulations`}
         tooltip="Active Experiments"

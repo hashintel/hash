@@ -58,7 +58,7 @@ const useLocalCopyPlugin: PluginHook<typeof LocalCopyPlugin> = (api) => {
               Couldn't save: browser storage is full or blocked
             </span>
           ) : null}
-          <Button size="md" variant="subtle" onClick={makeLocalCopy}>
+          <Button size="sm" variant="subtle" onClick={makeLocalCopy}>
             Make a local copy
           </Button>
         </>
