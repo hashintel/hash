@@ -1,4 +1,5 @@
-import { WorkflowNotFoundError } from "@temporalio/client";
+import { status as grpcStatus } from "@grpc/grpc-js";
+import { ServiceError, WorkflowNotFoundError } from "@temporalio/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -122,6 +123,44 @@ describe("getFlowRunEntityWithWorkflowId", () => {
     await expect(
       get({ temporalClient: createTemporalClient(runOrigin) }),
     ).resolves.toMatchObject({ workflowId, executionId: "run-2" });
+  });
+
+  it.each(["", " ", "é".repeat(501)])(
+    "skips a blank or oversized workflow id before contacting Temporal (case %#)",
+    async (invalidId) => {
+      const entity = flowRunEntity({ webId: "web", createdById: "user" });
+      entity.properties["https://hash.ai/@h/types/property-type/workflow-id/"] =
+        invalidId;
+      mocks.getFlowRunEntityById.mockResolvedValue(entity);
+      const temporalClient = createTemporalClient(runOrigin);
+      const getHandle = vi.spyOn(temporalClient.workflow, "getHandle");
+
+      await expect(get({ temporalClient })).resolves.toBeNull();
+      expect(getHandle).not.toHaveBeenCalled();
+    },
+  );
+
+  it("skips invalid arguments but propagates service outages", async () => {
+    const describeWorkflow = vi.fn();
+    const temporalClient = {
+      workflow: { getHandle: () => ({ describe: describeWorkflow }) },
+    } as unknown as TemporalClient;
+    const serviceError = (code: grpcStatus) =>
+      new ServiceError("Failed to describe workflow", {
+        cause: Object.assign(new Error(), { code, details: "", metadata: {} }),
+      });
+    const unavailable = serviceError(grpcStatus.UNAVAILABLE);
+    describeWorkflow
+      .mockRejectedValueOnce(serviceError(grpcStatus.INVALID_ARGUMENT))
+      .mockRejectedValueOnce(unavailable);
+
+    await expect(
+      get({
+        temporalClient,
+        storageProvider: createStorageProvider(runOrigin),
+      }),
+    ).resolves.toBeNull();
+    await expect(get({ temporalClient })).rejects.toBe(unavailable);
   });
 
   it("doesn't give another user's workflow named by an entity they didn't create", async () => {

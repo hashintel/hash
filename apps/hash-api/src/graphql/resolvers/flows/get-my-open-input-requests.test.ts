@@ -169,6 +169,7 @@ describe("getMyOpenInputRequestsResolver", () => {
 
     expect(requestIds(result)).toEqual(["real"]);
     expect(result.totalCount).toBe(1);
+    expect((await resolve({ limit: 0 })).totalCount).toBe(1);
   });
 
   it("skips requests that don't have the shape it reads, and still lists the others", async () => {
