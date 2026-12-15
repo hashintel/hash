@@ -80,7 +80,7 @@ test("round trips a version load on its own, and reads an invalid one as none", 
   ).toEqual({ words: [], selection: [] });
 });
 
-test("reads a version load's decision time only in ISO 8601, as HASH's graph writes it", () => {
+test("reads a version load's decision time only in ISO 8601 with at most nine fractional digits, as HASH's graph writes it", () => {
   const read = (decisionTime: string) =>
     readPetrinautSubmissionContext(
       submitted(
@@ -102,6 +102,8 @@ test("reads a version load's decision time only in ISO 8601, as HASH's graph wri
     "2026-10-24T01:00:00",
     "Oct 24, 2026 01:00:00 GMT",
     "2026-13-24T01:00:00Z",
+    "2026-10-24T01:00:00.1234567890Z",
+    `2026-10-24T01:00:00.${"1".repeat(240_000)}Z`,
   ])
     expect(read(decisionTime)).toBeUndefined();
 });
