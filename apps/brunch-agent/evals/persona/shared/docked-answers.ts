@@ -95,7 +95,7 @@ const resolveSay = (
     const typedAt = answers.findIndex((answer) => answer.kind === "skip");
     if (typedAt === -1)
       throw new Error(
-        `Every docked question took a pick, so there is no question left for the message (${docked.map(({ label }) => label).join(", ")})`,
+        `Every docked question took a pick, so there is no question left for the message (${docked.length} docked)`,
       );
     answers[typedAt] = { kind: "text", text: intent.message };
   }

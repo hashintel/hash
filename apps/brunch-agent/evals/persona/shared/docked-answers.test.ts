@@ -104,6 +104,24 @@ test("a say whose picks take every docked question has nowhere for its message",
   ).toThrow(/no question left for the message/);
 });
 
+test("a say with no question left keeps the docked labels out of its error", () => {
+  const escapedLabel = "\u001b[2KScope";
+  let message = "";
+  try {
+    resolvePersonaIntent([depth, { ...depth, label: escapedLabel }], {
+      kind: "say",
+      message: "Detail.",
+      pick: ["Quick"],
+    });
+  } catch (error) {
+    message = (error as Error).message;
+  }
+  expect(message).toMatch(/no question left for the message/);
+  expect(message).not.toContain(escapedLabel);
+  // eslint-disable-next-line no-control-regex
+  expect(message).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+});
+
 test("a say that answers no docked question is refused", () => {
   expect(() =>
     resolvePersonaIntent(opening, { kind: "say", pick: ["Deep"] }),
