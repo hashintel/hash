@@ -84,8 +84,6 @@ Turbo first builds this package's workspace dependencies, whose built output the
 portless run --name brunch-sandbox turbo run dev --filter @hashintel/brunch-agent
 ```
 
-Aesop is installed from a local checkout (a `portal:` dependency) until the package moves to its published npm version, so `yarn install` only succeeds on a machine that has that checkout. The sandbox has been run against the maintainer's current checkout, which carries fixes made since the published 0.1.1; a checkout of the 0.1.1 release itself hasn't been tried here.
-
 The sandbox's setup is in `.aesop/`:
 
 - `config.mjs` finds every `src/**/*.stories.tsx`;
