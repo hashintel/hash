@@ -283,7 +283,10 @@ type Scenario = {
 /** What the stored conversation and both instances end up with. */
 export type ScenarioReport = Awaited<ReturnType<typeof runScenario>>;
 
-const runScenario = async (scenario: Scenario) => {
+export const runScenario = async (
+  scenario: Scenario,
+  { openStorage = openPostgresStorage } = {},
+) => {
   const schema = `pi_durable_probe_${randomUUID().replaceAll("-", "")}`;
   const admin = new Pool({ ...poolConfig, max: 1 });
   let openCount = 0;
@@ -292,21 +295,33 @@ const runScenario = async (scenario: Scenario) => {
     A: createInstance("A", schema, opens),
     B: createInstance("B", schema, opens),
   };
-  // A read-only open creates nothing, so a writer provisions the schema and the storage first, and closes before
-  // either instance opens.
-  const provisioner = await openPostgresStorage({
-    pool: poolConfig,
-    schema,
-    key: "storage",
-  });
-  await provisioner.close(context);
-  // Read-only: takes no ownership.
-  const observer = await openPostgresStorage({
-    pool: poolConfig,
-    schema,
-    key: "storage",
-    readOnly: true,
-  });
+  const dropAll = async () => {
+    await dropSchema(admin, schema);
+    await admin.end();
+  };
+  const openObserver = async () => {
+    try {
+      // A read-only open creates nothing, so a writer provisions the schema and the storage first, and closes before
+      // either instance opens.
+      const provisioner = await openStorage({
+        pool: poolConfig,
+        schema,
+        key: "storage",
+      });
+      await provisioner.close(context);
+      // Read-only: takes no ownership.
+      return await openStorage({
+        pool: poolConfig,
+        schema,
+        key: "storage",
+        readOnly: true,
+      });
+    } catch (error) {
+      await dropAll();
+      throw error;
+    }
+  };
+  const observer = await openObserver();
   const log: string[] = [];
   const submitOutcomes: string[] = [];
   let conversationId: ConversationId | undefined;
@@ -633,8 +648,7 @@ const runScenario = async (scenario: Scenario) => {
       instances.B.close(),
       observer.close(context),
     ]);
-    await dropSchema(admin, schema);
-    await admin.end();
+    await dropAll();
   }
 };
 
