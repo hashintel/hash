@@ -301,7 +301,8 @@ export const createDurableAgentsServer = (
     }
     const input = userInput(body.messages);
     if ("error" in input) return ctx.text(input.error, input.status);
-    const detach = turns.attach(body.id);
+    // Attached once admitted: a refused request neither watches the turn nor restarts its abandonment clock.
+    let detach: (() => void) | undefined;
     let following = false;
     try {
       let conversation = await conversations.acquire(body.id);
@@ -313,6 +314,8 @@ export const createDurableAgentsServer = (
       }
       const refusal = await options.admitChat?.(conversation, body);
       if (refusal !== undefined) return ctx.text(refusal.error, refusal.status);
+      // Before the request's own reads, so it invalidates an abandonment check in flight.
+      detach = turns.attach(body.id);
       const { harness, root } = conversation;
       // A repeated message id finds its original submission and records no version load.
       // Admission deliberately does not use the response's cancellation signal.
@@ -352,7 +355,7 @@ export const createDurableAgentsServer = (
       following = true;
       return response;
     } finally {
-      if (!following) detach();
+      if (!following) detach?.();
     }
   });
 

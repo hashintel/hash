@@ -1154,13 +1154,13 @@ test("only a conversation that was opened gets an abandonment check", async () =
     await recorder(await send(transport)).drain();
     await vi.waitFor(() => expect(pendingChecks()).toBe(1));
 
-    // A refused chat on that conversation clears the check and schedules it again.
+    // A chat refused by its admission leaves that check as it was: neither cleared nor scheduled again.
     const scheduled = () =>
       set.mock.calls.filter(([, delay]) => delay === sweepMs).length;
     const before = scheduled();
     const refusedChat = await postChat({ id: chatId, refuse: true });
     expect(refusedChat.status).toBe(409);
-    expect(scheduled()).toBe(before + 1);
+    expect(scheduled()).toBe(before);
     expect(pendingChecks()).toBe(1);
   } finally {
     set.mockRestore();
