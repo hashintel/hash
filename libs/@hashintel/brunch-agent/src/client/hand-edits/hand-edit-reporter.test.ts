@@ -505,6 +505,106 @@ describe("createHandEditReporter", () => {
     },
   );
 
+  test("a report the server stays too busy for is retried less and less often, under the same identity, until it is admitted", async () => {
+    const net = openDocument();
+    let busy = true;
+    const server = serverAnswering((body) =>
+      busy
+        ? Response.json({ error: "too-many-unread" }, { status: 429 })
+        : admitted(body),
+    );
+    const reporter = createHandEditReporter({
+      conversation: { ...conversation, fetch: server.fetch },
+      binding: panelBinding,
+      document: net.document,
+      idleMs,
+    });
+    const stop = reporter.start();
+
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(1));
+    // Each pause doubles from the five seconds a 429 without `Retry-After`
+    // asks for, up to a minute: retries 5, 10, 20, 40, 60 and 60 s apart.
+    const pausesMs = [5000, 10_000, 20_000, 40_000, 60_000, 60_000];
+    for (const [index, pauseMs] of pausesMs.entries()) {
+      // Each pause starts as the retry before it is refused.
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(pauseMs - 500);
+      expect(server.sent).toHaveLength(index + 1);
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(500);
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(server.sent).toHaveLength(index + 2));
+    }
+
+    busy = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() =>
+      expect(server.sent).toHaveLength(pausesMs.length + 2),
+    );
+    const bodies = server.sent.map(({ body }) => body);
+    expect(new Set(bodies.map((body) => JSON.stringify(body))).size).toBe(1);
+
+    // An admitted report ends the backoff: the next 429 pauses five seconds again.
+    busy = true;
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await vi.waitFor(() =>
+      expect(server.sent).toHaveLength(pausesMs.length + 3),
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() =>
+      expect(server.sent).toHaveLength(pausesMs.length + 4),
+    );
+    stop();
+  });
+
+  test("an edit, a claim or a call's end inside a 429's pause waits for its `Retry-After`", async () => {
+    const net = openDocument();
+    let busy = true;
+    const server = serverAnswering((body) =>
+      busy
+        ? Response.json(
+            { error: "too many hand-edits" },
+            { status: 429, headers: { "retry-after": "30" } },
+          )
+        : admitted(body),
+    );
+    const reporter = createHandEditReporter({
+      conversation: { ...conversation, fetch: server.fetch },
+      binding: panelBinding,
+      document: net.document,
+      idleMs,
+    });
+    const stop = reporter.start();
+    const calls = browserCalls();
+    const reported = reporter.reportAround(calls);
+
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(1));
+    busy = false;
+
+    net.addPlace();
+    await vi.advanceTimersByTimeAsync(idleMs);
+    await reported.claim(issued("draft-1", "draftPetrinautExperiment"));
+    await reported.run(issued("draft-2", "draftPetrinautExperiment"), () =>
+      Promise.resolve({}),
+    );
+    await vi.advanceTimersByTimeAsync(30_000 - idleMs * 2 - 100);
+    expect(server.sent).toHaveLength(1);
+    expect(calls.claimed).toEqual(["draft-1", "draft-2"]);
+
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2));
+    // The newest revision is what is sent once the pause ends.
+    expect(server.sent[1]!.body!.revision).toBe(net.revision());
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.sent).toHaveLength(2);
+    stop();
+  });
+
   test("a report whose answer was lost is sent again under the same identity", async () => {
     const net = openDocument();
     let failing = true;

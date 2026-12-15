@@ -49,6 +49,8 @@ const defaultIdleMs = 1000;
 const reportTimeoutMs = 5000;
 /** How long a report the server was too busy for waits, when it names no `Retry-After`. */
 const busyRetryMs = 5000;
+/** The longest a retry the pause's own timer sends doubles its pause to. */
+const maxBusyBackoffMs = 60_000;
 
 /** A busy answer's `Retry-After`, or `busyRetryMs`. */
 const busyDelayMs = (response: Response) => {
@@ -88,8 +90,12 @@ const showsNet = (
  *
  * A report keeps its `<episode>:<seq>` identity until it is answered: a
  * lost answer is sent again unchanged, and the server admits it once. A
- * report the server is too busy for (429) is sent again after its
- * `Retry-After`, or `busyRetryMs`, unless an edit or a call sends it first. A
+ * report the server is too busy for (429) pauses reporting for its
+ * `Retry-After`, or `busyRetryMs`: an edit, a claim or a call's end inside
+ * the pause sends nothing, and the newest revision is sent as it ends. While
+ * only the pause's end retries it, each further 429 doubles the pause, up to
+ * `maxBusyBackoffMs`; an admitted report ends the backoff. The report stays
+ * pending however long the server stays busy. A
  * conversation that does not exist yet (404) has no view to make stale, so
  * the report is dropped; any other refusal, such as a binding to another
  * document (409) or another actor or web (403), stops reporting.
@@ -126,6 +132,12 @@ export const createHandEditReporter = ({
   let refused = false;
   let reports: Promise<void> = Promise.resolve();
   let idle: ReturnType<typeof setTimeout> | undefined;
+  /** Ends a 429's pause; set while reporting is paused. */
+  let busy: ReturnType<typeof setTimeout> | undefined;
+  /** The last pause, while the server has refused every report since. */
+  let lastPauseMs: number | undefined;
+  /** Whether an edit, a claim or a call's end asked for a report during the pause. */
+  let askedWhilePaused = false;
   /** Aborts when the reporter stops; absent before it starts. */
   let watching: AbortSignal | undefined;
 
@@ -141,9 +153,30 @@ export const createHandEditReporter = ({
     return body;
   };
 
-  const report = async () => {
+  /** Pause reporting after a 429; a retry only the pause's end sent doubles the last pause. */
+  const pause = (response: Response, retrying: boolean) => {
+    const asked = busyDelayMs(response);
+    const pauseMs =
+      retrying && lastPauseMs !== undefined
+        ? Math.max(asked, Math.min(lastPauseMs * 2, maxBusyBackoffMs))
+        : asked;
+    lastPauseMs = pauseMs;
+    askedWhilePaused = false;
+    busy = setTimeout(() => {
+      busy = undefined;
+      const unprompted = !askedWhilePaused;
+      clearTimeout(idle);
+      reports = reports.then(() => report(unprompted)).catch(() => {});
+    }, pauseMs);
+  };
+
+  const report = async (retrying = false) => {
     const signal = watching;
     if (refused || runningCalls > 0 || !signal || signal.aborted) return;
+    if (busy !== undefined) {
+      askedWhilePaused = true;
+      return;
+    }
     const revision = document.revision();
     if (revision === undefined || revision === known) return;
     const body =
@@ -170,20 +203,19 @@ export const createHandEditReporter = ({
       await response.body?.cancel();
       if (unanswered === body) unanswered = undefined;
       known = revision;
+      lastPauseMs = undefined;
       return;
     }
     if (response.status === 429) {
-      // Left unanswered, and sent again once the server has room for it.
+      // Left unanswered, and sent again once the pause ends.
       await response.body?.cancel();
-      clearTimeout(idle);
-      idle = setTimeout(() => {
-        void flush();
-      }, busyDelayMs(response));
+      pause(response, retrying);
       return;
     }
     if (response.status >= 400 && response.status < 500) {
       refused = true;
       clearTimeout(idle);
+      clearTimeout(busy);
       onRefused?.({ status: response.status, reason: await response.text() });
     }
   };
@@ -191,7 +223,7 @@ export const createHandEditReporter = ({
   /** Report now, after any report still waiting for its answer; never rejects. */
   const flush = () => {
     clearTimeout(idle);
-    reports = reports.then(report).catch(() => {});
+    reports = reports.then(() => report()).catch(() => {});
     return reports;
   };
 
@@ -210,7 +242,7 @@ export const createHandEditReporter = ({
         );
         reports = reports
           .then(() => seeded)
-          .then(report)
+          .then(() => report())
           .catch(() => {});
       }
       const unsubscribe = document.subscribe(() => {
@@ -222,6 +254,8 @@ export const createHandEditReporter = ({
       });
       return () => {
         clearTimeout(idle);
+        clearTimeout(busy);
+        busy = undefined;
         unsubscribe();
         stopping.abort();
       };

@@ -405,6 +405,35 @@ describe("HASH entry", () => {
     ).toBe(200);
   });
 
+  test("an actor's hand-edit reports share one budget across its conversations", async () => {
+    const { app, reached } = openEntry();
+    const otherConversation = `${conversationId}-other`;
+    const first = routesFor(await instanceOf(alice.actorKey)).find(
+      ({ name }) => name === "hand-edits",
+    )!;
+    const second = routesFor(
+      await instanceOf(alice.actorKey, otherConversation),
+    ).find(({ name }) => name === "hand-edits")!;
+    const statuses = [];
+    for (let i = 0; i < handEditReportsPerMinute; i++) {
+      const sent =
+        i % 2 === 0
+          ? send(app, first)
+          : send(app, second, { conversation: otherConversation });
+      // Each report waits for the one before, as the limit counts in order.
+      // eslint-disable-next-line no-await-in-loop
+      statuses.push((await sent).status);
+    }
+    expect(statuses.every((status) => status === 200)).toBe(true);
+    expect((await send(app, first)).status).toBe(429);
+    expect(
+      (await send(app, second, { conversation: otherConversation })).status,
+    ).toBe(429);
+    expect(reached.filter((route) => route === "hand-edits")).toHaveLength(
+      handEditReportsPerMinute,
+    );
+  });
+
   describe("streams following a turn", () => {
     /**
      * The entry in front of a reconnect route that streams until the test
