@@ -559,6 +559,9 @@ class BufferEmitter {
           );
           return { kind: "scalar", code: result };
         }
+        // Every other operator evaluates both operands: the statements of
+        // the right one stay where they were emitted.
+        this.lines.push(...rightLines);
         return {
           kind: "scalar",
           code: `(${left} ${op} ${right})`,

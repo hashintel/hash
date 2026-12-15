@@ -731,6 +731,26 @@ return state.places.Pool.count * weight;`,
     ).toBe(1.5 + 2.5 + 3);
   });
 
+  it("keeps the loop of a reduce on the right of an operator", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return state.places.Pool.tokens.reduce((sum, t) => sum + t.x, 0) - state.places.Buffer.tokens.reduce((sum, t) => sum + t.x, 0);`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool adds up to 7 and Buffer to 30.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(7 - 30);
+  });
+
   it("compiles reduce over a concat as sequential loops with a running index", () => {
     const pool = new StringPool();
     const frame = makeMetricFrame(pool);
