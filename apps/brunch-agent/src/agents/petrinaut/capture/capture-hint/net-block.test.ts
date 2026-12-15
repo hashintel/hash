@@ -511,6 +511,23 @@ describe("values the net may not hold", () => {
     },
   );
 
+  test("midnight written as 24:00, held in minutes where a guard reads it, is not listed", () => {
+    const result = block({
+      state: ledger({}),
+      net: {
+        ...emptyNet,
+        parameters: [parameter("closing", "1440")],
+        transitions: [
+          transition("t1", "Close", {
+            lambdaCode: "return input.Clock.length > parameters.closing;",
+          }),
+        ],
+      },
+      message: "The shop closes at 24:00.",
+    });
+    expect(quotes(result)).toEqual([]);
+  });
+
   test("a dot-form number whose minutes no clock shows is not held as minutes", () => {
     const result = block({
       state: ledger({}),

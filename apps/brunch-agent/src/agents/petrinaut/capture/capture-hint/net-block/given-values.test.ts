@@ -52,6 +52,14 @@ describe("readGivenValue", () => {
     },
   );
 
+  test("reads midnight written as 24:00 as a clock time", () => {
+    expect(readings("at 24:00")).toEqual([[24, 1440, 86_400]]);
+  });
+
+  test("reads midnight written as 24.00 as a clock time and as its decimal", () => {
+    expect(readings("at 24.00")).toEqual([[24, 1440, 86_400, 24]]);
+  });
+
   test("reads a range written with dots by its first end, both ways", () => {
     expect(readings("8.30 to 9.30")).toEqual([[8.5, 510, 30_600, 8.3]]);
   });
@@ -60,7 +68,8 @@ describe("readGivenValue", () => {
     ["about 0.75", 0.75],
     ["about 1.75", 1.75],
     ["at 9.60", 9.6],
-    ["at 24.00", 24],
+    ["at 24.30", 24.3],
+    ["about 25.50", 25.5],
   ])("reads %s, which no clock shows, as its decimal only", (quote, value) => {
     expect(readings(quote)).toEqual([[value]]);
   });

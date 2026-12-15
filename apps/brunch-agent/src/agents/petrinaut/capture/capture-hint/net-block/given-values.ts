@@ -120,8 +120,9 @@ const withReciprocals = (values: readonly number[]): number[] => [
  * Clock times ("4:10", "4 am", "16.30") as hours, minutes and seconds past
  * midnight, reading a range by its first end. A time written with a dot and
  * no am or pm ("about 5.25") may as well be a decimal, so it is read as that
- * number too. A quote with 24 hours or more, or 60 minutes or more ("about
- * 0.75", "24.00"), is no clock time.
+ * number too. Midnight written as "24:00" or "24.00" is a clock time; a
+ * quote past 24 hours, or with 60 minutes or more ("about 0.75", "24.30"),
+ * is not.
  */
 const clockReadings = (quote: string): number[][] | undefined => {
   if (
@@ -130,7 +131,10 @@ const clockReadings = (quote: string): number[][] | undefined => {
   )
     return undefined;
   const match = clockPattern.exec(quote.slice(quote.search(/\d/)));
-  if (!match || Number(match[1]) >= 24 || Number(match[2] ?? 0) >= 60)
+  if (!match) return undefined;
+  const givenHours = Number(match[1]);
+  const givenMinutes = Number(match[2] ?? 0);
+  if (givenMinutes >= 60 || givenHours * 60 + givenMinutes > 1440)
     return undefined;
   const hours =
     (Number(match[1]) % 12) + (match[3]?.toLowerCase() === "pm" ? 12 : 0);
