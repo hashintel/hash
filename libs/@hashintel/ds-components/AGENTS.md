@@ -143,7 +143,7 @@ neutral.{a05,a10,a15,a20–a90}
 
 The scales are mode-relative, like `white` and `black`: a low step sits near the surface and a high step near the ink. `blue.s20` is a light tint in light mode and a dark one in dark mode; `blue.s70` is the reverse.
 
-The light-mode solids are the hex values listed in the script. The script derives each dark-mode solid from them: it maps the light solid's OKLCH lightness through a light-to-dark tone curve, then takes the color the palette's own ramp (white, its solids, black) has at that lightness. A color near lightness 0.65 keeps about the same lightness in both modes.
+The light-mode solids are the hex values listed in the script; `neutralHueShift` and `neutralChromaMultiplier` there rotate the OKLCH hue of every neutral step by a number of degrees and scale its chroma first. The script derives each dark-mode solid from them: it maps the light solid's OKLCH lightness through a light-to-dark tone curve, then takes the color the palette's own ramp (white, its solids, black) has at that lightness. A color near lightness 0.65 keeps about the same lightness in both modes.
 
 Each alpha step renders as the solid step of the same number when laid over the mode's surface, white in light mode and black in dark mode. It is as transparent as that allows, so steps nearer the surface are more transparent. A solid with an sRGB channel at the far end from the surface (0 in light mode, 255 in dark mode) has no transparent equivalent, so its alpha step is opaque.
 
