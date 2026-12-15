@@ -201,7 +201,11 @@ export const createSuccessorBrowserCalls = (input: {
       noteOpenInOtherTab(toolCallId);
   };
 
-  /** Claim `call` for this tab, asking again while the server has not issued it. */
+  /**
+   * Claim `call` for this tab, asking again while the server has not issued
+   * it or its answer is lost, and while it is briefly unavailable. The server gives the same claimant
+   * the same claim until it starts, so a claim asked again is the one lost.
+   */
   const claim = async (
     call: IssuedCall,
   ): Promise<
@@ -214,23 +218,31 @@ export const createSuccessorBrowserCalls = (input: {
       call.signal,
       AbortSignal.timeout(claimWaitMs),
     ]);
-    while (!signal.aborted) {
-      // eslint-disable-next-line no-await-in-loop -- Each claim follows the last one's refusal.
-      const response = await post(
-        url,
-        {
-          claimant,
-          binding: canonicalContent(input.binding),
-        } satisfies BrowserCallClaimBody,
-        signal,
-      );
-      if (response.ok) {
-        // eslint-disable-next-line no-await-in-loop -- The loop ends here.
-        const issued = (await response.json()) as BrowserCallClaim;
+    for (let attempt = 0; !signal.aborted; attempt += 1) {
+      let response: Response | undefined;
+      let issued: BrowserCallClaim | undefined;
+      try {
+        // eslint-disable-next-line no-await-in-loop -- Each claim follows the last one's refusal.
+        response = await post(
+          url,
+          {
+            claimant,
+            binding: canonicalContent(input.binding),
+          } satisfies BrowserCallClaimBody,
+          signal,
+        );
+        if (response.ok)
+          // eslint-disable-next-line no-await-in-loop -- The loop ends here once it arrives.
+          issued = (await response.json()) as BrowserCallClaim;
+      } catch (error) {
+        if (signal.aborted) throw error;
+        // Lost on the way, request or answer: the server may hold the claim, which asking again returns.
+      }
+      if (issued !== undefined) {
         assertIssuedFor(call, issued, input.binding);
         return { url, claim: issued };
       }
-      if (response.status === 409) {
+      if (response?.status === 409) {
         // eslint-disable-next-line no-await-in-loop -- The loop ends here.
         const refusal: unknown = await response.json().catch(() => undefined);
         return typeof refusal === "object" &&
@@ -240,10 +252,18 @@ export const createSuccessorBrowserCalls = (input: {
           ? "started-elsewhere"
           : "ended";
       }
-      if (response.status !== 404)
+      if (
+        response !== undefined &&
+        !response.ok &&
+        response.status !== 404 &&
+        response.status < 500
+      )
         throw new Error(`Browser call claim refused (${response.status}).`);
       // eslint-disable-next-line no-await-in-loop -- Each claim follows the last one's refusal.
-      await pause(75, signal);
+      await pause(
+        response?.status === 404 ? 75 : retryDelayMs(attempt, response),
+        signal,
+      );
     }
     throw new Error("Browser call was not issued for this document.");
   };

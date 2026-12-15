@@ -225,3 +225,125 @@ describe("a claim lost to the lease check", () => {
     ]);
   });
 });
+
+describe("a claim whose answer is lost or deferred", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const claimed = () =>
+    Response.json({
+      capability: "capability",
+      binding: canonicalContent(binding),
+      toolName: "addPlace",
+      input,
+    });
+
+  /** An answer whose body is lost on the way, after its status arrived. */
+  const bodyLost = () =>
+    new Response(
+      new ReadableStream({
+        start: (controller) => controller.error(new TypeError("lost")),
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+
+  /**
+   * A server whose claim route answers with `claims` in turn, then claims;
+   * every other route accepts.
+   */
+  const serverAnswering = (
+    claims: readonly (() => Response | Promise<Response>)[],
+  ) => {
+    const sent: { route: string; body: unknown }[] = [];
+    let claimAnswers = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+      const href = url instanceof Request ? url.url : url.toString();
+      const route = href.split("/browser-calls/call")[1] ?? "";
+      sent.push({
+        route,
+        body:
+          typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      });
+      if (route !== "") return Response.json({ settled: true });
+      const answer = claims[claimAnswers] ?? claimed;
+      claimAnswers += 1;
+      return answer();
+    });
+    return { fetch, sent };
+  };
+
+  const tabOf = (fetch: typeof globalThis.fetch) =>
+    createSuccessorBrowserCalls({
+      conversation: {
+        endpoint: "http://durable.test",
+        actorKey: "actor",
+        conversationId: binding.conversationId,
+        web: "web",
+        fetch,
+      },
+      binding,
+      claimant: "tab",
+      metadataFor: () => undefined,
+      prepareInput: () => {},
+      admit: async () => ({ admitted: true }),
+      acceptsRevision: () => true,
+    });
+
+  const issuedCall = () => ({
+    toolCallId: "call",
+    toolName: "addPlace",
+    input,
+    signal: new AbortController().signal,
+  });
+
+  test.each([
+    {
+      lost: "a request that never reached an answer",
+      answer: () => Promise.reject(new TypeError("Failed to fetch")),
+    },
+    { lost: "an answer whose body was lost", answer: bodyLost },
+    {
+      lost: "a 503",
+      answer: () => Response.json({ error: "unavailable" }, { status: 503 }),
+    },
+  ])(
+    "after $lost, the claim is asked again as the same claimant and binding, and the call runs once",
+    async ({ answer }) => {
+      const server = serverAnswering([answer]);
+      const execute = vi.fn(async () => ({ applied: true }));
+
+      await tabOf(server.fetch).run(issuedCall(), execute);
+
+      expect(server.sent.map(({ route }) => route)).toEqual([
+        "",
+        "",
+        "/start",
+        "/result",
+      ]);
+      expect(server.sent[1]?.body).toEqual(server.sent[0]?.body);
+      expect(server.sent[0]?.body).toEqual({
+        claimant: "tab",
+        binding: canonicalContent(binding),
+      });
+      expect(execute).toHaveBeenCalledOnce();
+    },
+  );
+
+  test.each([400, 403, 413])(
+    "a claim refused %s is not asked again, and nothing runs",
+    async (status) => {
+      const server = serverAnswering([
+        () => Response.json({ error: "refused" }, { status }),
+      ]);
+      const execute = vi.fn(async () => ({ applied: true }));
+
+      await expect(
+        tabOf(server.fetch).run(issuedCall(), execute),
+      ).rejects.toThrow(`Browser call claim refused (${status}).`);
+
+      expect(server.sent.map(({ route }) => route)).toEqual([""]);
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+});
