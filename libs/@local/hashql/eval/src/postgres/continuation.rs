@@ -6,7 +6,7 @@
 //! names, and expression helpers used to construct and reference those subqueries.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, ColumnName, Expression, Identifier, TableName, TableReference,
+    self, ColumnName, Expression, ExpressionKind, Identifier, TableName, TableReference,
 };
 use hashql_mir::{def::DefId, pass::execution::IslandId};
 
@@ -120,13 +120,13 @@ pub(crate) fn field_access(
     alias: &TableReference<'static>,
     field: ContinuationColumn,
 ) -> Expression {
-    Expression::FieldAccess {
-        expr: Box::new(Expression::ColumnReference(query::ColumnReference {
+    Expression::new(ExpressionKind::FieldAccess {
+        expr: Box::new(Expression::from(query::ColumnReference {
             correlation: Some(alias.clone()),
             name: ContinuationColumn::Entry.column_name(),
         })),
         field: field.column_name(),
-    }
+    })
 }
 
 /// Builds the WHERE condition for a continuation: `(f0.c).filter IS NOT FALSE`.
@@ -134,10 +134,10 @@ pub(crate) fn field_access(
 /// This passes rows where filter is `TRUE` (keep) or `NULL` (no opinion),
 /// and rejects only `FALSE`.
 pub(crate) fn filter_condition(alias: &TableReference<'static>) -> Expression {
-    Expression::Unary(query::UnaryExpression {
+    Expression::new(ExpressionKind::Unary(query::UnaryExpression {
         op: query::UnaryOperator::IsNotFalse,
         expr: Box::new(field_access(alias, ContinuationColumn::Filter)),
-    })
+    }))
 }
 
 #[cfg(test)]

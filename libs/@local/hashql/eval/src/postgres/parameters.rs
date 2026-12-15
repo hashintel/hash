@@ -12,7 +12,9 @@ use core::{
     fmt::{self, Display},
 };
 
-use hash_graph_postgres_store::store::postgres::query::{Expression, ParameterIndex, PostgresType};
+use hash_graph_postgres_store::store::postgres::query::{
+    Expression, ExpressionKind, ParameterIndex, PostgresType,
+};
 use hashql_core::{
     collections::{FastHashMap, fast_hash_map_in},
     id::{self, Id as _, IdVec},
@@ -47,7 +49,7 @@ impl From<ParameterId> for ParameterIndex {
 impl From<ParameterId> for Expression {
     #[inline]
     fn from(value: ParameterId) -> Self {
-        Self::Parameter(value.into())
+        ParameterIndex::from(value).into_expr()
     }
 }
 
@@ -83,7 +85,10 @@ pub struct Parameter {
 impl Parameter {
     #[must_use]
     pub fn to_expr(self) -> Expression {
-        Expression::Cast(Box::new(self.index.into()), PostgresType::from(self.kind))
+        Expression::new(ExpressionKind::Cast(
+            Box::new(self.index.into()),
+            PostgresType::from(self.kind),
+        ))
     }
 }
 
