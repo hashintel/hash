@@ -447,3 +447,60 @@ test("starts nothing when the net's imports change while its code is checked", a
     /net changed while its code was being checked/,
   );
 });
+
+test("checks the net as it was when called, and starts nothing when it changes while the worker loads", async () => {
+  const worker = standInWorker();
+  vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
+  const document = documentOf(sir);
+  const asked = document.net.get();
+  const net = { ...document.net, get: vi.fn<() => SDCPN>(() => asked) };
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
+  const pending = runCheckedExperiment(
+    { document: { ...document, net }, experiments: { run } },
+    sirRequest,
+  );
+  // The edit lands while the worker loads, before it is ready.
+  net.get.mockReturnValue({ ...asked });
+  await vi.waitFor(() => expect(worker.onmessage).not.toBeNull());
+  worker.ready();
+  expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ net: asked }),
+  );
+  worker.onmessage?.({ data: { kind: "checked", check: { ok: true } } });
+
+  const result = await pending;
+  expect(run).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ status: "error", experimentId: null });
+  expect(result.message).toMatch(
+    /net changed while its code was being checked/,
+  );
+});
+
+test("starts nothing when the net's imports change while the worker loads", async () => {
+  const worker = standInWorker();
+  vi.mocked(createCheckWorker).mockResolvedValueOnce(worker);
+  const document = documentOf(sir);
+  const asked = document.imports.get();
+  const imports = {
+    ...document.imports,
+    get: vi.fn<() => ImportStates>(() => asked),
+  };
+  const run = vi.fn<PluginExperiments["run"]>(async () => completed);
+  const pending = runCheckedExperiment(
+    { document: { ...document, imports }, experiments: { run } },
+    sirRequest,
+  );
+  imports.get.mockReturnValue(new Map());
+  await vi.waitFor(() => expect(worker.onmessage).not.toBeNull());
+  worker.ready();
+  expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ imports: asked }),
+  );
+  worker.onmessage?.({ data: { kind: "checked", check: { ok: true } } });
+
+  const result = await pending;
+  expect(run).not.toHaveBeenCalled();
+  expect(result.message).toMatch(
+    /net changed while its code was being checked/,
+  );
+});

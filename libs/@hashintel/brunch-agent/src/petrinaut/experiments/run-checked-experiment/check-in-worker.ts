@@ -3,12 +3,7 @@ import type { CheckWorker, CheckWorkerRequest } from "./check-worker-protocol";
 import type { AbortSignalLike } from "@hashintel/petrinaut-core";
 
 export type CheckInWorkerOutcome =
-  | {
-      readonly kind: "checked";
-      readonly check: ExperimentCodeCheck;
-      /** The request the worker checked, as `readRequest` returned it. */
-      readonly request: CheckWorkerRequest;
-    }
+  | { readonly kind: "checked"; readonly check: ExperimentCodeCheck }
   /** The worker didn't load within `startTimeLimitMs`. */
   | { readonly kind: "startTimedOut" }
   /** The worker loaded, but the check took longer than `timeLimitMs`. */
@@ -20,27 +15,24 @@ const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 /**
- * Runs one check in a worker of its own and resolves with its outcome.
+ * Checks `request` in a worker of its own and resolves with the outcome.
  *
  * Two limits, one after the other: `startTimeLimitMs` covers loading the
  * worker, until it posts `ready`, and `timeLimitMs` covers the check, from
  * then until its answer. When either passes, or `signal` aborts, the worker
  * is terminated: a compile can't be interrupted any other way. One worker per
  * check means a termination stops only its own check, and the next check
- * starts clean.
- *
- * `readRequest` is called once the worker is ready, so the request reads the
- * document as late as it can.
+ * starts clean. The worker is sent `request` once it posts `ready`.
  */
 export const checkInWorker = ({
   createWorker,
-  readRequest,
+  request,
   startTimeLimitMs,
   timeLimitMs,
   signal,
 }: {
   createWorker: () => Promise<CheckWorker>;
-  readRequest: () => CheckWorkerRequest;
+  request: CheckWorkerRequest;
   startTimeLimitMs: number;
   timeLimitMs: number;
   signal?: AbortSignalLike;
@@ -48,7 +40,7 @@ export const checkInWorker = ({
   if (signal?.aborted) return Promise.resolve({ kind: "aborted" });
   const { promise, resolve } = Promise.withResolvers<CheckInWorkerOutcome>();
   let worker: CheckWorker | undefined;
-  let request: CheckWorkerRequest | undefined;
+  let asked = false;
   let settled = false;
 
   const settle = (outcome: CheckInWorkerOutcome) => {
@@ -69,8 +61,8 @@ export const checkInWorker = ({
   const check = (started: CheckWorker) => {
     clearTimeout(timer);
     timer = setTimeout(() => settle({ kind: "timedOut" }), timeLimitMs);
+    asked = true;
     try {
-      request = readRequest();
       started.postMessage(request);
     } catch (error) {
       settle({ kind: "failed", message: messageOf(error) });
@@ -87,10 +79,10 @@ export const checkInWorker = ({
       worker = started;
       started.onmessage = ({ data }) => {
         if (data.kind === "ready") {
-          if (request === undefined) check(started);
+          if (!asked) check(started);
           return;
         }
-        if (request === undefined) {
+        if (!asked) {
           settle({
             kind: "failed",
             message: "The check's worker answered before it was asked.",
@@ -99,7 +91,7 @@ export const checkInWorker = ({
         }
         settle(
           data.kind === "checked"
-            ? { kind: "checked", check: data.check, request }
+            ? { kind: "checked", check: data.check }
             : data,
         );
       };

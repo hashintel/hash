@@ -65,11 +65,17 @@ export const experimentCodeCheckerStartTimeLimitMs = 30_000;
  * of the main bundle and off the page's main thread. A worker that takes
  * longer than `experimentCodeCheckerStartTimeLimitMs` to load, or a check
  * that then takes longer than `experimentCodeCheckTimeLimitMs`, is stopped,
- * and nothing starts. Nor does anything start when the net or its imports
- * changed while the check ran: the run would compile code the check never
- * saw. A check that `options.signal` aborts is stopped and hands the call to
- * Petrinaut's run, which returns its cancelled result before creating
- * anything.
+ * and nothing starts; nor does anything start when the checker fails. Handing
+ * such a request to the run unchecked would bring back what the check
+ * prevents: a metric that doesn't compile leaves an `Error` row in Simulate's
+ * experiment list that a plugin can't remove.
+ *
+ * The check reads the net and its imports when called, so it checks the net
+ * as it was when the run was asked for. Nothing starts when either changes
+ * before the run would start, while the worker loads or the check runs: the
+ * run would compile code the check never saw. A check that `options.signal`
+ * aborts is stopped and hands the call to Petrinaut's run, which returns its
+ * cancelled result before creating anything.
  */
 export const runCheckedExperiment = async (
   {
@@ -82,15 +88,12 @@ export const runCheckedExperiment = async (
   request: PetrinautExperimentRequest,
   options?: Parameters<PluginExperiments["run"]>[1],
 ): Promise<PetrinautExperimentResult> => {
+  // Read before any await: callers reach here with the net they mean to run.
+  const net = document.net.get();
+  const imports = document.imports.get();
   const outcome = await checkInWorker({
     createWorker: createCheckWorker,
-    // Read once the worker has loaded, as late as the check can.
-    readRequest: () => ({
-      net: document.net.get(),
-      imports: document.imports.get(),
-      extensions: document.extensions,
-      request,
-    }),
+    request: { net, imports, extensions: document.extensions, request },
     startTimeLimitMs: experimentCodeCheckerStartTimeLimitMs,
     timeLimitMs: experimentCodeCheckTimeLimitMs,
     signal: options?.signal,
@@ -98,11 +101,8 @@ export const runCheckedExperiment = async (
   switch (outcome.kind) {
     case "checked":
       // The run reads the net when it starts, so it would compile an edit
-      // made during the check. Each edit gives a new net or imports object.
-      if (
-        document.net.get() !== outcome.request.net ||
-        document.imports.get() !== outcome.request.imports
-      )
+      // made since the call. Each edit gives a new net or imports object.
+      if (document.net.get() !== net || document.imports.get() !== imports)
         return didNotStart(
           request,
           "The experiment did not start because the net changed while its code was being checked. Ask for the experiment again to check and run it on the net as it is now.",
