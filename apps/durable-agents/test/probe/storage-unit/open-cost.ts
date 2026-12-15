@@ -14,7 +14,8 @@
  * process (`--expose-gc`): `openPostgresStorage` + `Harness.open`,
  * `resume()`, the scheduler's first pass (until every waiting call's tasks
  * are back to waiting), memory after a GC, and a first read and a first turn
- * on an idle conversation. Then it drops the schema.
+ * on an idle conversation. Then it drops the schema. Each schema is created
+ * new for the run, and only the schemas it created are dropped.
  */
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -245,21 +246,36 @@ const main = async () => {
   const actives = (argument("active") ?? "0,16").split(",").map(Number);
   const pool = new Pool({ ...postgresConfigFromEnvironment(), max: 8 });
   const runId = randomUUID().replaceAll("-", "").slice(0, 8);
+  /** The schemas this run created and has not dropped yet. */
+  const allocated = new Set<string>();
+  /** Create `schema`, failing if it exists, so the run owns every schema it drops. */
+  const allocate = async (schema: string) => {
+    await pool.query(`CREATE SCHEMA "${schema}"`);
+    allocated.add(schema);
+  };
+  const drop = async (schema: string) => {
+    if (!allocated.has(schema)) return;
+    await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    allocated.delete(schema);
+  };
   try {
     // Today's unit: one conversation's own schema, opened five times, each in a fresh process.
     const single = `durable_unitprobe_${runId}_single`;
+    await allocate(single);
     await seed(pool, single, 1, 0);
     const singles: Measured[] = [];
     for (let i = 0; i < 5; i++)
       // eslint-disable-next-line no-await-in-loop
       singles.push(await measureInChild(single));
-    await pool.query(`DROP SCHEMA IF EXISTS "${single}" CASCADE`);
+    await drop(single);
     print(`@@result ${JSON.stringify({ n: 1, active: 0, runs: singles })}`);
 
     for (const n of ns)
       for (const active of actives) {
         const schema = `durable_unitprobe_${runId}_n${n}_a${active}`;
         try {
+          // eslint-disable-next-line no-await-in-loop
+          await allocate(schema);
           // eslint-disable-next-line no-await-in-loop
           const seeded = await seed(pool, schema, n, active);
           // Two measurements: the first warms Postgres's caches.
@@ -278,19 +294,13 @@ const main = async () => {
           );
         } finally {
           // eslint-disable-next-line no-await-in-loop
-          await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+          await drop(schema);
         }
       }
   } finally {
-    const { rows } = await pool.query<{ nspname: string }>(
-      "SELECT nspname FROM pg_namespace WHERE nspname LIKE $1",
-      [`durable_unitprobe_${runId}%`],
-    );
-    for (const { nspname } of rows)
+    for (const schema of allocated)
       // eslint-disable-next-line no-await-in-loop
-      await pool.query(
-        `DROP SCHEMA IF EXISTS "${nspname.replaceAll('"', '""')}" CASCADE`,
-      );
+      await drop(schema);
     await pool.end();
   }
 };
