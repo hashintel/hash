@@ -431,6 +431,60 @@ describe("values the net may not hold", () => {
     expect(quotes(result)).toEqual([]);
   });
 
+  test.each([
+    ["It costs about 2.50 dollars.", "2.5"],
+    ["It costs around 3.75 euros.", "3.75"],
+    ["About 9.99 USD.", "9.99"],
+    ["The pipe is about 5.25 feet long.", "5.25"],
+    ["Around 2.50 miles away.", "2.5"],
+    ["About 3.75 gallons go in.", "3.75"],
+    ["It sells at 2.50 dollars.", "2.5"],
+    ["Prices start from 3.75 euros.", "3.75"],
+    ["It grows by 5.25 feet.", "5.25"],
+    ["About 2.50 per unit.", "2.5"],
+    ["About 2.50 (dollars).", "2.5"],
+    ["The level is about 5.25, then it spills.", "5.25"],
+    ["The level is about 5.25.", "5.25"],
+  ])(
+    "a dot-form number held as a decimal where a guard reads it is not listed: %s",
+    (message, held) => {
+      const result = block({
+        state: ledger({}),
+        net: {
+          ...emptyNet,
+          parameters: [parameter("amount", held)],
+          transitions: [
+            transition("t1", "Spend", {
+              lambdaCode: "return input.Stock[0].amount > parameters.amount;",
+            }),
+          ],
+        },
+        message,
+      });
+      expect(quotes(result)).toEqual([]);
+    },
+  );
+
+  test.each(["16.5", "990"])(
+    "a dot-form clock time held as %s where a guard reads it is not listed",
+    (held) => {
+      const result = block({
+        state: ledger({}),
+        net: {
+          ...emptyNet,
+          parameters: [parameter("closing", held)],
+          transitions: [
+            transition("t1", "Close", {
+              lambdaCode: "return input.Clock[0].time > parameters.closing;",
+            }),
+          ],
+        },
+        message: "The shop closes at 16.30.",
+      });
+      expect(quotes(result)).toEqual([]);
+    },
+  );
+
   test("a duration given in minutes and held in seconds is not listed", () => {
     const result = block({
       state: reservoir([

@@ -21,7 +21,6 @@ describe("readGivenValue", () => {
 
   test.each([
     ["at 4:10", 250],
-    ["at 16.30", 990],
     ["4 pm", 960],
     ["at 9.15 am", 555],
     ["by 16:30 Monday", 990],
@@ -33,4 +32,23 @@ describe("readGivenValue", () => {
       expect(readings(quote)).toEqual([[minutes / 60, minutes, minutes * 60]]);
     },
   );
+
+  test.each([
+    ["at 16.30", 990, 16.3],
+    ["about 16.30", 990, 16.3],
+    ["16.30 Monday", 990, 16.3],
+    ["about 5.25", 325, 5.25],
+    ["About 2.50", 170, 2.5],
+  ])(
+    "reads %s, written with a dot and no am or pm, as a clock time and as its decimal",
+    (quote, minutes, decimal) => {
+      expect(readings(quote)).toEqual([
+        [minutes / 60, minutes, minutes * 60, decimal],
+      ]);
+    },
+  );
+
+  test("reads a range written with dots by its first end, both ways", () => {
+    expect(readings("8.30 to 9.30")).toEqual([[8.5, 510, 30_600, 8.3]]);
+  });
 });

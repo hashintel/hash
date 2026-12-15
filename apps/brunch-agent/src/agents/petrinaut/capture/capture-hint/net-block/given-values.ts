@@ -115,7 +115,12 @@ const withReciprocals = (values: readonly number[]): number[] => [
   ...values.filter((value) => value !== 0).map((value) => 1 / value),
 ];
 
-/** Clock times ("4:10", "4 am", "16.30") as hours, minutes and seconds past midnight. */
+/**
+ * Clock times ("4:10", "4 am", "16.30") as hours, minutes and seconds past
+ * midnight, reading a range by its first end. A time written with a dot and
+ * no am or pm ("about 5.25") may as well be a decimal, so it is read as that
+ * number too.
+ */
 const clockReadings = (quote: string): number[][] | undefined => {
   if (
     !clockQuote.test(quote) ||
@@ -128,7 +133,12 @@ const clockReadings = (quote: string): number[][] | undefined => {
     (Number(match[1]) % 12) + (match[3]?.toLowerCase() === "pm" ? 12 : 0);
   const fullHours = match[3] === undefined ? Number(match[1]) : hours;
   const minutes = fullHours * 60 + Number(match[2] ?? 0);
-  return [[minutes / 60, minutes, minutes * 60]];
+  const clock = [minutes / 60, minutes, minutes * 60];
+  return match[2] !== undefined &&
+    match[3] === undefined &&
+    match[0].includes(".")
+    ? [[...clock, Number(`${match[1]}.${match[2]}`)]]
+    : [clock];
 };
 
 /**
