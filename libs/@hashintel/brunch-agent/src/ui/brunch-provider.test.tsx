@@ -21,7 +21,11 @@ import type { BrunchPanelConversationTracker } from "../client/brunch-panel-tran
 import type { PetrinautAiAssistant } from "./chat/petrinaut";
 
 const flueClients = vi.hoisted(
-  () => [] as { readonly fetch: typeof fetch | undefined }[],
+  () =>
+    [] as {
+      readonly fetch: typeof fetch | undefined;
+      readonly abort: () => Promise<{ aborted: boolean }>;
+    }[],
 );
 const panelSessions = vi.hoisted(
   () =>
@@ -34,8 +38,10 @@ const panelSessions = vi.hoisted(
 vi.mock("@flue/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@flue/sdk")>()),
   createFlueClient: (options: { fetch?: typeof fetch }) => {
-    flueClients.push({ fetch: options.fetch });
+    const abort = vi.fn(async () => ({ aborted: true }));
+    flueClients.push({ fetch: options.fetch, abort });
     return {
+      abort,
       observe: () => ({
         close: () => {},
         getSnapshot: () => ({ phase: "absent" }),
@@ -867,4 +873,24 @@ describe("a pointer that catches up with the session's conversation", () => {
     expect(flueClients).toHaveLength(2);
     expect(panelSessions.at(-1)?.tracker).toBe(tracker);
   });
+});
+
+test("a different actor stops the leaving session's running turn through its own client", async () => {
+  const handle = handleFor("net-1");
+  const before = sessionFor("net-1", handle);
+  const view = render(element(before, handle));
+  await waitFor(() => {
+    expect(flueClients).toHaveLength(1);
+    expect(panelSessions.length).toBeGreaterThan(0);
+  });
+  panelSessions.at(-1)?.tracker.recordAdmission({
+    kind: "user",
+    messageId: "message-running",
+    admission: { submissionId: "running" },
+  });
+
+  view.rerender(element({ ...before, actorKey: "other-owner" }, handle));
+  await waitFor(() => expect(flueClients).toHaveLength(2));
+  await waitFor(() => expect(flueClients[0]?.abort).toHaveBeenCalledOnce());
+  expect(flueClients[1]?.abort).not.toHaveBeenCalled();
 });
