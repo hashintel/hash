@@ -35,6 +35,7 @@ export const shaderAt = (
     histogramBins: 64,
     runParameterIds: [],
     compiledLambdas: [],
+    events: null,
   };
 };
 
@@ -88,5 +89,7 @@ export const outcome = (
   dispatchMs: 0,
   metricRanges: [],
   metricErrors: [],
+  stuckRuns: 0,
+  events: null,
   ...overrides,
 });

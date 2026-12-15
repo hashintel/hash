@@ -13,9 +13,9 @@ import type { Simulator } from "./simulator";
 export const DEFAULT_EXPERIMENT_SAMPLE_PERIOD = 0.1;
 
 /**
- * How the runs of a backend-made simulator are stepped. The two cannot be
- * mixed: either the backend's own engine does it, or a simulator hosted in
- * the backend's workers.
+ * How the runs of a backend-made simulator are stepped. The three cannot be
+ * mixed: the backend's own engine on a time step, its own engine from event
+ * to event, or a simulator hosted in the backend's workers.
  */
 export type ExperimentBackendStepping<Specs extends SimulatorParameterSpecs> =
   | {
@@ -26,6 +26,15 @@ export type ExperimentBackendStepping<Specs extends SimulatorParameterSpecs> =
        * rounds.
        */
       readonly timeStepParameter: keyof Specs & string;
+    }
+  | {
+      /**
+       * The backend's own engine moves each run from event to event and
+       * meets the experiment's grid only to sample. The sample period is
+       * then free, and {@link DEFAULT_EXPERIMENT_SAMPLE_PERIOD} when the
+       * experiment names none.
+       */
+      readonly eventStepped: true;
     }
   | {
       /**
@@ -152,4 +161,18 @@ export const simulatorFromExperimentBackend = <
       },
     }),
   ...(backend.dispose === undefined ? {} : { dispose: backend.dispose }),
+});
+
+/** The refusal of a simulator whose backend module did not load. */
+export const backendFailedToLoad = (error: unknown) => ({
+  eligible: false as const,
+  blockers: [
+    {
+      code: "backend-failed-to-load",
+      message: `The WebGPU backend could not be loaded: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+      origin: "environment" as const,
+    },
+  ] as const,
 });

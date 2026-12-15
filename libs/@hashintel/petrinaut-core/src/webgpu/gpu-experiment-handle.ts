@@ -52,7 +52,7 @@ import type {
 } from "../simulation/monte-carlo/runtime/experiment";
 import type { MonteCarloWorkerProgress } from "../simulation/monte-carlo/worker/messages";
 import type { SDCPN } from "../types/sdcpn";
-import type { GpuOdeMethod } from "./compile-net-shader";
+import type { GpuOdeMethod, ShaderStepping } from "./compile-net-shader";
 import type { GpuBackendCache } from "./gpu-backend-cache";
 import type {
   CalibrationSession,
@@ -86,6 +86,11 @@ export type CreateGpuMonteCarloExperimentConfig = {
   backendCache?: GpuBackendCache;
   /** Defaults to RK4 — see `backend.ts` for why that is not Euler. */
   odeMethod?: GpuOdeMethod;
+  /**
+   * How a run advances, in place of a step of `dt` per frame. With a
+   * stepping, `dt` is the sample period only.
+   */
+  stepping?: ShaderStepping;
   /** Caps runs per tile below the device's limit. For tests and benchmarks. */
   maxRunsPerTile?: number;
   /**
@@ -199,6 +204,7 @@ export async function createGpuMonteCarloExperiment(
       dt: config.dt,
       metrics: gpuMetrics.metrics,
       odeMethod: config.odeMethod ?? "rk4",
+      ...(config.stepping === undefined ? {} : { stepping: config.stepping }),
       initialMarking: config.initialMarking,
       runParameters: runParameters.ids,
     });
@@ -213,6 +219,7 @@ export async function createGpuMonteCarloExperiment(
           metricIds,
           dt: config.dt,
           odeMethod: config.odeMethod ?? "rk4",
+          stepping: config.stepping?.id ?? "fixed",
           initialMarking: config.initialMarking,
         }),
         buildBackend,
@@ -532,6 +539,13 @@ export async function createGpuMonteCarloExperiment(
       : metricFailureIn(result.metricErrors, config.runCount);
     if (runFailure !== null) {
       fail(runFailure);
+      return;
+    }
+    if (result.stuckRuns > 0 && !result.cancelled) {
+      // The CPU throws on the same run, naming the transition.
+      fail(
+        `${result.stuckRuns} of ${config.runCount} runs kept firing without time advancing: an immediate transition that never disables.`,
+      );
       return;
     }
     if (result.overflowRuns > 0 && !result.cancelled) {
