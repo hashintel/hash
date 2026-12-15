@@ -237,3 +237,125 @@ return [{ v: b.x - a.x }];`,
     expect(failures[0]?.diagnostics[0]?.code).toBe("hir:index-out-of-bounds");
   });
 });
+
+describe("compileHirArtifacts with constraints", () => {
+  const net = (expressions: Record<string, string>): SDCPN => ({
+    types: [
+      {
+        id: "customer",
+        name: "Customer",
+        iconSlug: "circle",
+        displayColor: "#000000",
+        elements: [{ id: "wait", name: "wait", type: "real" }],
+      },
+    ],
+    differentialEquations: [
+      {
+        id: "waiting",
+        name: "Waiting",
+        colorId: "customer",
+        code: "return { wait: 1 };",
+        arity: 1,
+      },
+    ],
+    parameters: [],
+    places: [
+      {
+        id: "queue",
+        name: "Queue",
+        colorId: "customer",
+        dynamicsEnabled: true,
+        dynamics: [{ differentialEquationId: "waiting" }],
+        x: 0,
+        y: 0,
+      },
+      {
+        id: "served",
+        name: "Served",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      },
+    ],
+    transitions: [],
+    constraints: Object.entries(expressions).map(([id, expression]) => ({
+      id,
+      name: id,
+      expression,
+    })),
+  });
+
+  it("compiles each comparison as a margin, with the formula over them", () => {
+    const { artifacts, failures } = compileHirArtifacts(
+      net({
+        bounded: "Served <= 10",
+        both: "ALWAYS[0, 5](Served < 10) and not EVENTUALLY(Served = 4)",
+      }),
+    );
+    expect(failures).toEqual([]);
+
+    const bounded = artifacts.constraints?.bounded;
+    expect(bounded).toMatchObject({
+      compiled: true,
+      atoms: [{ holdsAtZero: true, shape: "discrete", placeNames: ["Served"] }],
+      formula: { kind: "atom", atom: 0 },
+    });
+
+    expect(artifacts.constraints?.both).toMatchObject({
+      compiled: true,
+      atoms: [
+        { holdsAtZero: false, shape: "discrete" },
+        { holdsAtZero: true, shape: "discrete" },
+      ],
+      formula: {
+        kind: "and",
+        operands: [
+          {
+            kind: "always",
+            window: { from: 0, to: 5 },
+            operand: { kind: "atom", atom: 0 },
+          },
+          {
+            kind: "not",
+            operand: {
+              kind: "eventually",
+              window: null,
+              operand: { kind: "atom", atom: 1 },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("marks a comparison that reads a value moving between events", () => {
+    const { artifacts } = compileHirArtifacts(
+      net({ patient: "MAX(Queue, .wait) < 30" }),
+    );
+    expect(artifacts.constraints?.patient).toMatchObject({
+      compiled: true,
+      atoms: [{ holdsAtZero: false, shape: "continuous" }],
+    });
+  });
+
+  it("keeps a constraint that does not check out of the failures of the net", () => {
+    const { artifacts, failures } = compileHirArtifacts(
+      net({ unknown: "Backlog < 4", number: "Served + 1", draft: " " }),
+    );
+    expect(failures).toEqual([]);
+    expect(artifacts.constraints?.unknown).toEqual({
+      compiled: false,
+      reason: expect.stringContaining("Backlog") as string,
+    });
+    expect(artifacts.constraints?.number).toMatchObject({ compiled: false });
+    expect(artifacts.constraints).not.toHaveProperty("draft");
+  });
+
+  it("keeps a constraint id that names a member of Object as its own entry", () => {
+    const { artifacts } = compileHirArtifacts(
+      net({ ["__proto__"]: "Served <= 10" }),
+    );
+    expect(Object.keys(artifacts.constraints ?? {})).toEqual(["__proto__"]);
+  });
+});

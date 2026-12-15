@@ -26,6 +26,8 @@ export type ConstraintAtom = {
    * zero `<=`, `>=` and `=` hold, and `<`, `>` and `<>` do not.
    */
   margin: string;
+  /** Whether it holds where its two sides are equal, which `margin` alone does not say. */
+  holdsAtZero: boolean;
 };
 
 /** What a constraint does with its atoms. It reads no state itself. */
@@ -42,9 +44,10 @@ export type ConstraintNode =
     };
 
 /**
- * A constraint as a simulator would run it: the atoms it observes at each
+ * A constraint as a simulator runs it: the atoms it observes at each
  * instant, and the formula over them. It is the form between the expression
- * and a monitor; nothing compiles it yet.
+ * and a monitor. `compileHirArtifacts` compiles the atoms, and a monitor of
+ * `simulation/constraint-monitor/` computes the formula.
  */
 export type ConstraintProgram = {
   atoms: ConstraintAtom[];
@@ -142,6 +145,8 @@ export const lowerConstraint = (
           to: node.to,
           condition: write(node),
           margin: marginOf(operator, write(node.left), write(node.right)),
+          holdsAtZero:
+            operator === "<=" || operator === ">=" || operator === "=",
         });
         return { kind: "atom", atom: atoms.length - 1 };
       }
