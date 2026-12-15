@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dimensionGridRowAfterMove,
+  dimensionGridRows,
   dimensionNameError,
   dimensionNameOf,
   dimensionTypeChoiceOf,
   dimensionTypeChoices,
   dimensionTypeUpdate,
   nextDimensionName,
+  ownsEnumValues,
 } from "./dimensions";
 
 import type { EnumDefinition } from "@hashintel/petrinaut-core";
@@ -131,5 +134,27 @@ describe("the type choices of a dimension", () => {
 
     expect(values?.map(({ name }) => name)).toEqual(["idle", "busy"]);
     expect(values?.map(({ id }) => id)).not.toContain("a");
+  });
+});
+
+describe("the focus-grid rows of the dimensions", () => {
+  const elements = [
+    { type: "real" as const },
+    { type: "enum" as const },
+    { type: "enum" as const, enumId: "status" },
+  ];
+
+  it("says which dimension lists its own values", () => {
+    expect(elements.map(ownsEnumValues)).toEqual([false, true, false]);
+  });
+
+  it("gives a dimension with its own values a second row", () => {
+    expect(dimensionGridRows(elements)).toEqual({ rows: [0, 1, 3], count: 4 });
+  });
+
+  it("finds the row of a dimension after it moved", () => {
+    expect(dimensionGridRowAfterMove(elements, 0, 1)).toBe(2);
+    expect(dimensionGridRowAfterMove(elements, 2, 1)).toBe(1);
+    expect(dimensionGridRowAfterMove(elements, 1, 0)).toBe(0);
   });
 });
