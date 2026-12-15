@@ -12,6 +12,7 @@
     "@local/hash-graph-sdk",
     "@local/hash-graph-store",
     "@local/hash-isomorphic-utils",
+    "@local/hashql",
     "@local/internal-api-client",
     "@local/tsconfig"
   ],
@@ -74,6 +75,11 @@
         "@local/hash-isomorphic-utils#build"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -87,6 +93,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "type-system"
       ]
     },
@@ -103,12 +112,18 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/hashql#build",
         "@local/internal-api-client#build",
         "codegen"
       ],
       "cache": false,
       "persistent": true,
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -122,6 +137,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -139,10 +157,16 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/hashql#build",
         "@local/internal-api-client#build",
         "codegen"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -156,6 +180,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -173,6 +200,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/hashql#build",
         "@local/internal-api-client#build",
         "codegen"
       ],
@@ -180,6 +208,11 @@
         "CHECK_TEMPORARILY_DISABLED_RULES"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -193,6 +226,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -210,10 +246,16 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/hashql#build",
         "@local/internal-api-client#build",
         "codegen"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -227,6 +269,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -306,6 +351,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/hashql#build",
         "@local/internal-api-client#build",
         "codegen",
         "hash-graph#start:healthcheck"
@@ -438,6 +484,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/hashql#build",
         "@local/internal-api-client#build",
         "codegen",
         "hash-graph#start:test:healthcheck"
@@ -508,6 +555,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/hashql#build",
         "@local/internal-api-client#build",
         "codegen"
       ],
@@ -515,6 +563,11 @@
         "TEST_COVERAGE"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -528,6 +581,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]

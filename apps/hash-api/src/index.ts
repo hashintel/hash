@@ -73,6 +73,7 @@ import { setupBlockProtocolExternalServiceMethodProxy } from "./block-protocol-e
 import { createEmailTransporter } from "./email/create-email-transporter";
 import { setupFlowRunRecordHandler } from "./flows/setup-flow-run-record-handler";
 import { ensureSystemGraphIsInitialized } from "./graph/ensure-system-graph-is-initialized";
+import { extractKratosSessionCredentials } from "./graph/hashql-client";
 import { ensureHashSystemAccountExists } from "./graph/system-account";
 import { createApolloServer } from "./graphql/create-apollo-server";
 import { setupHashqlProxy } from "./hashql-proxy";
@@ -745,8 +746,12 @@ const main = async () => {
       },
     };
 
+    const kratosSession = extractKratosSessionCredentials(req);
+
     req.context = {
       graphApi,
+      ...(kratosSession !== undefined ? { kratosSession } : {}),
+      logger,
       provenance,
       temporalClient,
       uploadProvider,

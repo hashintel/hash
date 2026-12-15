@@ -15,6 +15,7 @@ import {
   mapGraphApiClosedMultiEntityTypeMapToClosedMultiEntityTypeMap,
   mapGraphApiEntityTypeResolveDefinitionsToEntityTypeResolveDefinitions,
 } from "./entity-type.js";
+import { convertHashqlEntity } from "./entity/from-hashql.js";
 import {
   organizationEntityTypeBaseUrl,
   organizationNamePropertyBaseUrl,
@@ -34,6 +35,7 @@ import {
 } from "./user-entity-restrictions.js";
 
 import type { AuthenticationContext } from "./authentication-context.js";
+import type { HashqlEntity } from "./entity/from-hashql.js";
 import type {
   ClosedMultiEntityTypesDefinitions,
   ClosedMultiEntityTypesRootMap,
@@ -119,6 +121,8 @@ import type {
   CreateEntityPolicyParams,
   EntityPermissions,
 } from "@local/hash-graph-store/types";
+
+export type { HashqlEntity } from "./entity/from-hashql.js";
 
 export type BrandedPropertyObject<T extends Record<string, PropertyValue>> =
   T & {
@@ -1249,6 +1253,13 @@ export class HashEntity<
             return new HashEntity<T[typeof index]>(entity);
           }) as { [I in keyof T]: HashEntity<T[I]> },
       );
+  }
+
+  public static fromHashql<
+    PropertyMap extends TypeIdsAndPropertiesForEntity =
+      TypeIdsAndPropertiesForEntity,
+  >(entity: HashqlEntity): HashEntity<PropertyMap> {
+    return new HashEntity<PropertyMap>(convertHashqlEntity(entity));
   }
 
   public static async validate(

@@ -51,6 +51,7 @@ export declare namespace Client {
   export interface Shape<E = never, R = never> {
     readonly [Send]: (
       request: internal.RequestText,
+      options: internal.RequestOptions,
     ) => Effect.Effect<Output.Any, ClientError.ClientError | E, R>;
   }
 }
@@ -75,8 +76,59 @@ export declare namespace Output {
     readonly advisories: readonly Diagnostic.Advisory[];
   }
 
+  /**
+   * What the endpoint answers for a program of type `T` to a run that asks for partial entities.
+   *
+   * It is an {@link Output} whose value has each entity with the fields the run fetched, as {@link Value.Value.PartialEntities} describes.
+   */
+  export interface PartialEntities<T extends Type.Any> {
+    /** The value the program evaluates to, in which a field of an entity is absent unless the evaluation fetched it. */
+    readonly value: Value.Value.PartialEntities<T>;
+    /** The diagnostics that did not fail the program. */
+    readonly advisories: readonly Diagnostic.Advisory[];
+  }
+
   /** The {@link Output} of a run of program `P`. */
   export type Of<P> = Output<Program.Program.Type<P>>;
+
+  /**
+   * Output type for running program `P` with options `O`.
+   *
+   * Resolves to {@link Of} when `O` omits {@link RunOptions.unsafePartialEntities | `unsafePartialEntities`} or sets it to `false`, and to {@link PartialEntities} otherwise. A non-literal `boolean` resolves to {@link PartialEntities} because every whole entity is assignable to the partial type. When `O` is a union of option types, distributes over each member.
+   */
+  export type With<P, O extends RunOptions> =
+    // `O extends O` distributes over a union of option types.
+    O extends O
+      ? "unsafePartialEntities" extends keyof O
+        ? [O["unsafePartialEntities"]] extends [false | undefined]
+          ? Of<P>
+          : PartialEntities<Program.Program.Type<P>>
+        : Of<P>
+      : never;
+}
+
+/**
+ * What a run asks of the endpoint besides the evaluation of its program.
+ *
+ * @category Models
+ * @since 0.1.0
+ */
+export interface RunOptions {
+  /**
+   * Whether the endpoint answers an entity with only the fields the evaluation of the program fetched. It is `false` by default, and the endpoint then answers an entity with every field.
+   *
+   * A program that returns entities to count them, or to test that one exists, reads none of their fields. With `unsafePartialEntities` the database then selects no field for it. The output of the run is an {@link Output.PartialEntities}, whose type has every field of an entity optional.
+   *
+   * The program also computes with the entities as it fetched them. A comparison of two entities compares the fields the evaluation fetched, and two different entities that a filter decided in the database compare equal, because neither has a field.
+   */
+  readonly unsafePartialEntities?: boolean | undefined;
+}
+
+export declare namespace RunOptions {
+  /** The options of a run that answers every entity whole, which are also those of a run without options. */
+  export interface Whole {
+    readonly unsafePartialEntities?: false | undefined;
+  }
 }
 
 /**
@@ -125,9 +177,9 @@ export const makeWith = <E, R>({
   const scoped = HttpClient.withScope(httpClient);
 
   return {
-    [Send]: (text) =>
+    [Send]: (text, options) =>
       pipe(
-        internal.request(text),
+        internal.request(text, options),
         HttpClientRequest.prependUrl(baseUrl),
         (request) => scoped.execute(request),
         Effect.updateService(Headers.CurrentRedactedNames, (names) => [
@@ -198,10 +250,12 @@ export const runWith =
   <
     P extends Program.Program.Any,
     const V extends Program.Value.Inputs<Program.Program.Inputs<P>>,
+    const O extends RunOptions = RunOptions.Whole,
   >(
     program: P,
     values: V & Program.Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
-  ): Effect.Effect<Output.Of<P>, ClientError.ClientError | E, R> =>
+    options?: O,
+  ): Effect.Effect<Output.With<P, O>, ClientError.ClientError | E, R> =>
     pipe(
       Result.all({
         query: Program.compile(program),
@@ -212,10 +266,14 @@ export const runWith =
       }),
       Result.mapError((cause) => ClientError.ClientError.construction(cause)),
       Effect.fromResult,
-      Effect.flatMap(client[Send]),
-      // SAFETY: the Graph API evaluates a program only after it has checked its type, so the value it answers has the type of `program`.
+      Effect.flatMap((text) =>
+        client[Send](text, {
+          partialEntities: options?.unsafePartialEntities === true,
+        }),
+      ),
+      // SAFETY: the Graph API evaluates a program only after it has checked its type, so the value it answers has the type of `program`. It leaves a field out of an entity only for a run that asks for partial entities, which is the run `Output.With` gives the type with optional fields.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the value arrives without its type, which only the program carries, and TypeScript cannot compare a value with the type of a program it does not know yet
-      Effect.map((output): Output.Of<P> => output as never),
+      Effect.map((output): Output.With<P, O> => output as never),
     );
 
 /**
@@ -256,11 +314,13 @@ export const runWith =
 export const run = <
   P extends Program.Program.Any,
   const V extends Program.Value.Inputs<Program.Program.Inputs<P>>,
+  const O extends RunOptions = RunOptions.Whole,
 >(
   program: P,
   values: V & Program.Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
-): Effect.Effect<Output.Of<P>, ClientError.ClientError, Client> =>
-  Client.use((client) => runWith(client)<P, V>(program, values));
+  options?: O,
+): Effect.Effect<Output.With<P, O>, ClientError.ClientError, Client> =>
+  Client.use((client) => runWith(client)<P, V, O>(program, values, options));
 
 /**
  * Where {@link runPromise} sends its request, and what stops it.
@@ -268,7 +328,7 @@ export const run = <
  * @category Models
  * @since 0.1.0
  */
-export interface RunPromiseOptions {
+export interface RunPromiseOptions extends RunOptions {
   /** The address of the Graph API. `runPromise` appends the path of the endpoint to it. Without it the request URL is that path alone, which resolves against the page in a browser and fails the run elsewhere. */
   readonly baseUrl?: string | undefined;
   /** Stops the run when it aborts. The promise then rejects with the reason of the signal. */
@@ -302,11 +362,18 @@ export interface RunPromiseOptions {
 export const runPromise = <
   P extends Program.Program.Any,
   const V extends Program.Value.Inputs<Program.Program.Inputs<P>>,
+  const O extends RunPromiseOptions = RunPromiseOptions & RunOptions.Whole,
 >(
   program: P,
   values: V & Program.Value.Inputs.Exact<Program.Program.Inputs<P>, V>,
-  { baseUrl, signal, requestInit = {} }: RunPromiseOptions = {},
-): Promise<Output.Of<P>> => {
+  options?: O,
+): Promise<Output.With<P, O>> => {
+  const {
+    baseUrl,
+    signal,
+    requestInit = {},
+  }: RunPromiseOptions = options ?? {};
+
   // `Effect.runPromise` starts the run before it reads the signal, so a signal that has aborted would still reach `fetch`.
   if (signal?.aborted === true) {
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- the reason of a signal is any value its caller chose
@@ -314,7 +381,7 @@ export const runPromise = <
   }
 
   return pipe(
-    run<P, V>(program, values),
+    run<P, V, O>(program, values, options),
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- a caller without Effect enters it here
     Effect.provide(
       Layer.merge(

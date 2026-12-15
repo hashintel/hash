@@ -11,6 +11,10 @@ import type * as Value from "./Value.js";
 type Uuid = Type.Opaque<"Uuid", Type.PrimitiveString>;
 type Tags = Type.List<Type.PrimitiveString>;
 
+/** The host type of a struct with the fields `F`, which no primitive is a value of. */
+// oxlint-disable-next-line typescript/no-restricted-types -- the type `Value` gives a struct excludes the primitives this way
+type Record<F> = F & object;
+
 describe("value", () => {
   test("primitives", () => {
     expectTypeOf<Value.Value<Type.PrimitiveInteger>>().toEqualTypeOf<bigint>();
@@ -109,6 +113,72 @@ describe("value", () => {
       readonly [pointer: Value.Pointer, environment: Value.Value.Any]
     >();
     expectTypeOf<Value.Pointer>().toExtend<Value.Value.Any>();
+  });
+
+  test("partial_entities", () => {
+    type Version = Type.Struct<{ readonly version: Type.PrimitiveString }>;
+    type Start = Type.Struct<{ readonly start: Type.PrimitiveInteger }>;
+    type Entity = Type.Opaque<
+      "::graph::types::knowledge::entity::Entity",
+      Type.Struct<{
+        readonly properties: Type.Unknown;
+        readonly metadata: Type.Opaque<
+          "Metadata",
+          Type.Struct<{
+            readonly record_id: Type.Struct<{ readonly edition_id: Uuid }>;
+            readonly entity_type_ids: Type.List<Version>;
+            readonly interval: Type.Tuple<[Start]>;
+          }>
+        >;
+      }>
+    >;
+    type Row = Type.Struct<{ readonly id: Uuid; readonly entity: Entity }>;
+    type Partial = Value.Value.PartialEntities<Type.List<Row>>;
+
+    // A field of the entity is optional, and so is a field of a struct inside it, behind a nominal type or not. A list and a tuple inside it keep their members whole. A struct outside the entity keeps its fields.
+    expectTypeOf<Partial>().toEqualTypeOf<
+      Value.List<
+        Record<{
+          readonly id: Value.Opaque<"Uuid", string>;
+          readonly entity: Value.Opaque<
+            "::graph::types::knowledge::entity::Entity",
+            Record<{
+              readonly properties?: Value.Value.Any;
+              readonly metadata?: Value.Opaque<
+                "Metadata",
+                Record<{
+                  readonly record_id?: Record<{
+                    readonly edition_id?: Value.Opaque<"Uuid", string>;
+                  }>;
+                  readonly entity_type_ids?: Value.List<Value.Value<Version>>;
+                  readonly interval?: readonly [Value.Value<Start>];
+                }>
+              >;
+            }>
+          >;
+        }>
+      >
+    >();
+    // An entity with every field is a partial entity, and one without a field is no whole entity.
+    expectTypeOf<Value.Value<Entity>>().toExtend<
+      Value.Value.PartialEntities<Entity>
+    >();
+    expectTypeOf<Value.Value.PartialEntities<Entity>>().not.toExtend<
+      Value.Value<Entity>
+    >();
+    // A type without an entity is unchanged, and so is the erased one.
+    expectTypeOf<Value.Value.PartialEntities<Tags>>().toEqualTypeOf<
+      Value.Value<Tags>
+    >();
+    expectTypeOf<
+      Value.Value.PartialEntities<Type.Tuple<[Version, Type.List<Start>]>>
+    >().toEqualTypeOf<Value.Value<Type.Tuple<[Version, Type.List<Start>]>>>();
+    expectTypeOf<
+      Value.Value.PartialEntities<Type.Any>
+    >().toEqualTypeOf<Value.Value.Any>();
+    expectTypeOf<
+      Value.Value.PartialEntities<Type.Union<[Entity, Type.PrimitiveNull]>>
+    >().toEqualTypeOf<Value.Value.PartialEntities<Entity> | null>();
   });
 
   test("recursive", () => {

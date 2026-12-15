@@ -1,5 +1,6 @@
 import type { EmailTransporter } from "../email/create-email-transporter";
 import type { GraphApi } from "../graph/context-types";
+import type { KratosSessionCredentials } from "../graph/hashql-client";
 import type { User } from "../graph/knowledge/system-types/user";
 import type { ProvidedEntityEditionProvenance } from "@blockprotocol/type-system";
 import type { FileStorageProvider } from "@local/hash-backend-utils/file-storage";
@@ -22,6 +23,7 @@ export interface GraphQLContext {
   emailTransporter: EmailTransporter;
   logger: Logger;
   authentication: AuthenticationContext;
+  kratosSession?: KratosSessionCredentials;
   user?: User;
   provenance: ProvidedEntityEditionProvenance;
   temporal: TemporalClient;

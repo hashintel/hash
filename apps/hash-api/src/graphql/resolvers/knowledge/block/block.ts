@@ -14,6 +14,7 @@ export const blocksResolver: ResolverFn<
   const { authentication } = graphQLContext;
   const context = graphQLContextToImpureGraphContext(graphQLContext);
 
+  // TODO(BE-659): read the blocks in one query
   const blocks = await Promise.all(
     params.blocks.map((entityId) =>
       getBlockById(context, authentication, { entityId }),

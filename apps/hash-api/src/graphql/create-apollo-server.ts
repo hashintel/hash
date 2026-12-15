@@ -22,6 +22,7 @@ import {
 } from "@local/hash-isomorphic-utils/http-requests";
 
 import { getActorIdFromRequest } from "../auth/get-actor-id";
+import { extractKratosSessionCredentials } from "../graph/hashql-client";
 import { isProdEnv } from "../lib/env-config";
 import { resolvers } from "./resolvers";
 
@@ -238,6 +239,7 @@ export const createApolloServer = async ({
     context: async ({ req, res }): Promise<GraphQLContext> => ({
       dataSources,
       authentication: { actorId: getActorIdFromRequest(req) },
+      kratosSession: extractKratosSessionCredentials(req),
       provenance: {
         actorType: "user",
         origin: {

@@ -8,12 +8,12 @@ import { describe, expectTypeOf, test } from "vitest";
 
 import * as Client from "./Client.js";
 import * as Expression from "./Program/Expression.js";
-import { Namespace, program } from "./Program/index.js";
+import { Namespace, Query, program } from "./Program/index.js";
 import * as Prelude from "./Program/Prelude.js";
 
 import type { ClientError } from "./ClientError.js";
 import type * as Diagnostic from "./Diagnostic.js";
-import type { Program } from "./Program/index.js";
+import type { Inputs, Program } from "./Program/index.js";
 import type * as Value from "./Value.js";
 import type { Effect } from "effect";
 import type { HttpClient, HttpClientError } from "effect/http";
@@ -37,6 +37,15 @@ class Offline extends Schema.TaggedError<Offline>()("Offline", {}) {}
 interface Proxy {
   readonly address: string;
 }
+
+declare const graph: Expression.Expression<
+  Query.Graph<Query.Entity>,
+  Inputs.Empty
+>;
+declare const flag: boolean;
+declare const either:
+  | { readonly baseUrl: string }
+  | { readonly baseUrl: string; readonly unsafePartialEntities: true };
 
 describe("run", () => {
   test("service", () => {
@@ -68,6 +77,74 @@ describe("run", () => {
     expectTypeOf<
       Client.Output.Of<Program.Any>["value"]
     >().toEqualTypeOf<Value.Value.Any>();
+  });
+
+  test("partial_entities", () => {
+    const rows = program(Query.collect(graph));
+
+    type Whole = Client.Output.Of<typeof rows>;
+    type Partial = Client.Output.PartialEntities<Program.Type<typeof rows>>;
+    type Fields = Partial["value"]["members"][number]["value"];
+
+    expectTypeOf<Whole>().not.toEqualTypeOf<Partial>();
+    expectTypeOf<Whole>().toExtend<Partial>();
+    expectTypeOf<Fields["metadata"]>().toEqualTypeOf<
+      | Value.Value.PartialEntities<
+          Program.Type<typeof rows>
+        >["members"][number]["value"]["metadata"]
+      | undefined
+    >();
+    expectTypeOf<
+      NonNullable<
+        NonNullable<Fields["metadata"]>["value"]["record_id"]
+      >["value"]["entity_id"]
+    >().toBeNullable();
+
+    expectTypeOf(Client.run(rows, {})).toEqualTypeOf<
+      Effect.Effect<Whole, ClientError, Client.Client>
+    >();
+    expectTypeOf(Client.run(rows, {}, {})).toEqualTypeOf<
+      Effect.Effect<Whole, ClientError, Client.Client>
+    >();
+    expectTypeOf(
+      Client.run(rows, {}, { unsafePartialEntities: false }),
+    ).toEqualTypeOf<Effect.Effect<Whole, ClientError, Client.Client>>();
+    expectTypeOf(
+      Client.run(rows, {}, { unsafePartialEntities: true }),
+    ).toEqualTypeOf<Effect.Effect<Partial, ClientError, Client.Client>>();
+    // A flag TypeScript does not know gives the partial type, which a whole entity also has.
+    expectTypeOf(
+      Client.run(rows, {}, { unsafePartialEntities: flag }),
+    ).toEqualTypeOf<Effect.Effect<Partial, ClientError, Client.Client>>();
+    expectTypeOf(
+      Client.runPromise(
+        rows,
+        {},
+        {
+          baseUrl: "http://localhost:4000",
+          unsafePartialEntities: true,
+        },
+      ),
+    ).toEqualTypeOf<Promise<Partial>>();
+    expectTypeOf(
+      Client.runPromise(rows, {}, { baseUrl: "http://localhost:4000" }),
+    ).toEqualTypeOf<Promise<Whole>>();
+    // Explicit type arguments without `O` still accept `baseUrl` and return whole entities.
+    expectTypeOf(
+      Client.runPromise<typeof query, { readonly count: bigint }>(
+        query,
+        { count: 1n },
+        { baseUrl: "http://localhost:4000" },
+      ),
+    ).toEqualTypeOf<Promise<Answer>>();
+    // A union of option types distributes to the union of their output types.
+    expectTypeOf(Client.runPromise(rows, {}, either)).toEqualTypeOf<
+      Promise<Whole | Partial>
+    >();
+    // A program without an entity answers the same value either way.
+    expectTypeOf(
+      Client.run(query, { count: 1n }, { unsafePartialEntities: true }),
+    ).toEqualTypeOf<Effect.Effect<Answer, ClientError, Client.Client>>();
   });
 
   test("inputs", () => {
