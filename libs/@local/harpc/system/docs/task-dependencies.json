@@ -2,7 +2,8 @@
   "package": "harpc-system",
   "dependencies": [
     "harpc-tower",
-    "harpc-types"
+    "harpc-types",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {

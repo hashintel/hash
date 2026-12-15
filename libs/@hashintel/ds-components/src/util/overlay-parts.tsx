@@ -268,12 +268,12 @@ export const OverlaySections = ({
   );
 
   return (
-    <OverlayContext.Provider value={ctx}>
+    <OverlayContext value={ctx}>
       {
         // if there's no header, we still display an empty one to display the close button + for layout
         !hasHeader && <OverlayHeader />
       }
       {children}
-    </OverlayContext.Provider>
+    </OverlayContext>
   );
 };

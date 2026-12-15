@@ -21,7 +21,10 @@ const SEED_STRIDE: u64 = 0x9E37_79B9_7F4A_7C15;
 const STATIC_MIX: u64 = 0xC0AC_29B7_C97C_50DD;
 const STATIC_MIX_ALT: u64 = 0x3F84_D5B5_B547_0917;
 const SCRAMBLE_MIX: u64 = 0x243F_6A88_85A3_08D3;
-const MAX_PACK_ATTEMPTS: u64 = 8192;
+
+// We keep the attempts deliberately small, so that compile times are low. We double a bit more
+// aggressively early, which is considered fine.
+const MAX_PACK_ATTEMPTS: u64 = 64;
 
 // see: https://github.com/orlp/foldhash/blob/77d8e3dae0d43abe65753e888b9e74efbe4ee3f7/src/lib.rs#L143
 // for the sake of simplicity we are not creating an architecture independent optimized
@@ -176,9 +179,6 @@ const fn try_pack_table(
         let hash = hash_bytes_with_seed(symbols[symbol_index].as_bytes(), seed);
         let bucket = (hash as usize) & bucket_mask;
         let lane = counts[bucket] as usize;
-        if lane >= 4 {
-            return false;
-        }
 
         let tag16 = ((hash >> 48) as u16) | 1;
         let existing_tags = tags[bucket];
@@ -186,9 +186,21 @@ const fn try_pack_table(
         let mut previous = 0;
         while previous < lane {
             if ((existing_tags >> (previous * 16)) as u16) == tag16 {
+                // we need to make sure that duplicates are tested on creation, otherwise we loop
+                // forever
+                let other = symbols[indices[bucket][previous] as usize];
+                assert!(
+                    !other.as_bytes().eq(symbols[symbol_index].as_bytes()),
+                    "duplicate symbol value in define_symbols!"
+                );
+
                 return false;
             }
             previous += 1;
+        }
+
+        if lane >= 4 {
+            return false;
         }
 
         tags[bucket] = existing_tags | ((tag16 as u64) << (lane * 16));
@@ -200,32 +212,15 @@ const fn try_pack_table(
     true
 }
 
-const fn assert_unique(symbols: &[&str]) {
-    let mut first = 0;
-
-    while first + 1 < symbols.len() {
-        let mut second = first + 1;
-        while second < symbols.len() {
-            assert!(
-                !symbols[first].as_bytes().eq(symbols[second].as_bytes()),
-                "duplicate symbol value in define_symbols!"
-            );
-
-            second += 1;
-        }
-
-        first += 1;
-    }
-}
-
 const fn build_static_table(symbols: &[&str]) -> StaticTable {
     assert!(
         symbols.len() <= u16::MAX as usize,
         "define_symbols! supports at most 65535 constant symbols"
     );
-    assert_unique(symbols);
 
-    let mut num_buckets = (symbols.len() >> 1).max(16).next_power_of_two();
+    // start with ~1 bucket per symbol, at two per bucket they become too rare to search for during
+    // comp time (although it would be more ideal re: space)
+    let mut num_buckets = symbols.len().max(16).next_power_of_two();
     let mut counts = Vec::new();
     let mut tags = Vec::new();
     let mut indices = Vec::new();
@@ -328,8 +323,8 @@ mod tests {
     use core::num::NonZero;
 
     use super::{
-        StaticTable, build_static_table, hash_bytes, hash_bytes_with_seed, lookup_hashed,
-        match_swar_lane,
+        SEED_STRIDE, StaticTable, build_static_table, hash_bytes, hash_bytes_with_seed,
+        lookup_hashed, match_swar_lane, try_pack_table,
     };
 
     #[test]
@@ -382,6 +377,22 @@ mod tests {
         for sample in ["", "not_a_predefined_symbol", &"a".repeat(128)] {
             assert_eq!(lookup_hashed(hash_bytes(sample.as_bytes()), sample), None);
         }
+    }
+
+    #[test]
+    #[should_panic(expected = "duplicate symbol value in define_symbols!")]
+    fn pack_duplicate_symbol() {
+        let mut counts = [0; 16];
+        let mut tags = [0; 16];
+        let mut indices = [[0; 4]; 16];
+
+        try_pack_table(
+            &["first", "second", "first"],
+            SEED_STRIDE,
+            &mut counts,
+            &mut tags,
+            &mut indices,
+        );
     }
 
     #[test]

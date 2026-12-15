@@ -3,12 +3,14 @@ import { canConnect } from "@local/hash-isomorphic-utils/flows/can-connect";
 import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 
 import { findStep, getStepName } from "../shared/find-step";
-import { getNameLabel, getOutputLabel } from "../shared/name-label";
+import { getNameLabel } from "../shared/name-label";
+import { getStepOutputLabel } from "../shared/picked-property";
 import { getActionDefinition } from "../shared/step-display";
 import { getStepsBefore } from "../shared/step-order";
 import { getFlowInputLabel } from "../shared/value-display";
 import { indexValueUses } from "../shared/value-uses";
 
+import type { BaseUrl } from "@blockprotocol/type-system";
 import type {
   ConnectionSource,
   ConnectionTarget,
@@ -21,6 +23,7 @@ import type {
   InputDefinition,
   PayloadKind,
   StepInputSource,
+  ValueSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 import type { FlowDefinitionDiagnosticCode } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
 
@@ -99,7 +102,7 @@ export const getSourceKey = (source: StepInputSource) => {
 };
 
 export type SourceOption = {
-  source: Exclude<StepInputSource, { kind: "constant" }>;
+  source: Exclude<ValueSource, { kind: "constant" }>;
   /** The value's own name, e.g. "Certificate link". */
   label: string;
   /** Where the value comes from: "Start · Flow inputs", or the step that gives it. */
@@ -131,31 +134,50 @@ const getEarlierSteps = (
   );
 };
 
+/** The note under a field whose connection skips its step when the value is missing. */
+export const getSkipNote = (source: StepInputSource | undefined) =>
+  source && "whenMissing" in source && source.whenMissing === "skip"
+    ? "Skip this step if the value is missing"
+    : undefined;
+
 /**
  * The values that can feed an input of a step: inside a for-each step, its item, wrapped into a list for an input
  * that takes one; the flow's inputs; and the outputs of every step it runs after, nearest first, which inside a
  * for-each step are the steps before it there, then those before the for-each step. Only those `canConnect` accepts
  * are offered.
+ *
+ * A value that may be missing is offered to a required input too, connected so that the step is skipped when it is
+ * (`whenMissing: "skip"`).
  */
 export const getSourceOptions = ({
   flowDefinition,
   stepId,
   target,
   getItemName,
+  propertyTitles,
 }: {
   flowDefinition: FlowDefinition<string>;
   stepId: string;
   target: ConnectionTarget;
   /** What one item of a for-each step's list is called. */
   getItemName: (forEachStepId: string) => string;
+  /** Titles of properties read by steps in the flow, used to name type-parameter outputs such as Read entity's. */
+  propertyTitles?: ReadonlyMap<BaseUrl, string>;
 }): {
   item: SourceOption | null;
   flowInputs: SourceOption[];
   earlierSteps: SourceOption[];
 } => {
   const shapes = createStepShapeResolver(flowDefinition);
+  const skips = (shape: ConnectionSource) => target.required && !shape.required;
   const fits = (shape: ConnectionSource | null): shape is ConnectionSource =>
-    shape !== null && canConnect({ source: shape, target }).ok;
+    shape !== null &&
+    canConnect({ source: shape, target, skipWhenMissing: skips(shape) }).ok;
+  const connectedTo = (
+    source: SourceOption["source"],
+    shape: ConnectionSource,
+  ): SourceOption["source"] =>
+    skips(shape) ? { ...source, whenMissing: "skip" } : source;
 
   const parent = findStep(flowDefinition.steps, stepId)?.parent ?? null;
   const itemShape =
@@ -182,7 +204,10 @@ export const getSourceOptions = ({
       return fits(shape)
         ? [
             {
-              source: { kind: "flow-input", inputName: name },
+              source: connectedTo(
+                { kind: "flow-input", inputName: name },
+                shape,
+              ),
               label: getFlowInputLabel({ label, name }),
               from: `Start · ${flowInputsLabel}`,
               shape,
@@ -211,15 +236,11 @@ export const getSourceOptions = ({
       return fits(shape)
         ? [
             {
-              source: {
-                kind: "step-output",
-                stepId: step.stepId,
-                outputName,
-              },
-              label: getOutputLabel(
-                step.kind === "action" ? step.actionDefinitionId : undefined,
-                outputName,
+              source: connectedTo(
+                { kind: "step-output", stepId: step.stepId, outputName },
+                shape,
               ),
+              label: getStepOutputLabel(step, outputName, propertyTitles),
               from: getStepName(step),
               shape,
             },
@@ -239,6 +260,7 @@ export const getSourceLabel = (
   flowDefinition: FlowDefinition<string>,
   source: StepInputSource,
   forEach: { stepId: string; itemName: string } | undefined,
+  propertyTitles?: ReadonlyMap<BaseUrl, string>,
 ) => {
   switch (source.kind) {
     case "flow-input": {
@@ -252,12 +274,9 @@ export const getSourceLabel = (
     case "step-output": {
       const found = findStep(flowDefinition.steps, source.stepId);
 
-      const outputLabel = getOutputLabel(
-        found?.step.kind === "action"
-          ? found.step.actionDefinitionId
-          : undefined,
-        source.outputName,
-      );
+      const outputLabel = found
+        ? getStepOutputLabel(found.step, source.outputName, propertyTitles)
+        : getNameLabel(source.outputName);
 
       return `${found ? getStepName(found.step) : source.stepId} › ${outputLabel}`;
     }
@@ -273,6 +292,11 @@ export const getSourceLabel = (
     /* One that can be typed shows in a text field instead. */
     case "constant":
       return "Fixed value";
+
+    /* An entity's properties show as rows instead, each with its own value. */
+    case "properties":
+    case "property-patches":
+      return "Several values";
   }
 };
 
@@ -287,9 +311,11 @@ const canBeTyped = {
   ActorType: false,
   Aggregation: false,
   Boolean: false,
+  Category: false,
   DateTime: false,
   Duration: false,
   EntityId: false,
+  EntityProperty: false,
   EntityQuery: false,
   FailedEntityProposal: false,
   FilterCondition: false,
@@ -310,13 +336,17 @@ const canBeTyped = {
 const typedKinds = typedKeys(canBeTyped).filter((kind) => canBeTyped[kind]);
 
 /**
- * The types a flow input can be given on Start: one value of a kind that can be typed. Not a list of them, which the
- * Run flow form can't take yet.
+ * The types a flow input can be given on Start: one value of a kind that can be typed, or an entity or a list of them,
+ * which the run form picks. Not a list of typed values, which it can't take yet.
  */
-export const flowInputTypes = typedKinds.map((payloadKind) => ({
-  payloadKind,
-  array: false,
-}));
+export const flowInputTypes: Pick<
+  FlowInputDefinition,
+  "payloadKind" | "array"
+>[] = [
+  ...typedKinds.map((payloadKind) => ({ payloadKind, array: false })),
+  { payloadKind: "EntityId", array: false },
+  { payloadKind: "EntityId", array: true },
+];
 
 /** A fixed value that can be typed in its field, as it reads there: one text, number or date. */
 export const getTypedConstant = (

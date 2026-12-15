@@ -1,41 +1,41 @@
-Expr#4294967040@44
+Expr#4294967040@38
   ExprKind (Type)
-    TypeExpr#4294967040@44 (name: Foo)
-      GenericConstraint#4294967040@10 (name: T)
-      GenericConstraint#4294967040@15 (name: E)
-      Type#4294967040@41
+    TypeExpr#4294967040@38 (name: Foo)
+      GenericConstraint#4294967040@9 (name: T)
+      GenericConstraint#4294967040@13 (name: E)
+      Type#4294967040@35
         TypeKind (Path)
-          Path#4294967040@41 (rooted: true)
-            PathSegment#4294967040@40 (name: kernel)
-            PathSegment#4294967040@40 (name: type)
-            PathSegment#4294967040@40 (name: List)
+          Path#4294967040@35 (rooted: true)
+            PathSegment#4294967040@34 (name: kernel)
+            PathSegment#4294967040@34 (name: type)
+            PathSegment#4294967040@34 (name: List)
               PathSegmentArgument (GenericArgument)
-                GenericArgument#4294967040@39
-                  Type#4294967040@38
+                GenericArgument#4294967040@33
+                  Type#4294967040@32
                     TypeKind (Path)
-                      Path#4294967040@38 (rooted: true)
-                        PathSegment#4294967040@37 (name: core)
-                        PathSegment#4294967040@37 (name: option)
-                        PathSegment#4294967040@37 (name: Option)
+                      Path#4294967040@32 (rooted: true)
+                        PathSegment#4294967040@31 (name: core)
+                        PathSegment#4294967040@31 (name: option)
+                        PathSegment#4294967040@31 (name: Option)
                           PathSegmentArgument (GenericArgument)
-                            GenericArgument#4294967040@36
-                              Type#4294967040@35
+                            GenericArgument#4294967040@30
+                              Type#4294967040@29
                                 TypeKind (Path)
-                                  Path#4294967040@35 (rooted: true)
-                                    PathSegment#4294967040@34 (name: core)
-                                    PathSegment#4294967040@34 (name: result)
-                                    PathSegment#4294967040@34 (name: Result)
+                                  Path#4294967040@29 (rooted: true)
+                                    PathSegment#4294967040@28 (name: core)
+                                    PathSegment#4294967040@28 (name: result)
+                                    PathSegment#4294967040@28 (name: Result)
                                       PathSegmentArgument (GenericArgument)
-                                        GenericArgument#4294967040@28
-                                          Type#4294967040@27
+                                        GenericArgument#4294967040@23
+                                          Type#4294967040@22
                                             TypeKind (Path)
-                                              Path#4294967040@27 (rooted: false)
-                                                PathSegment#4294967040@26 (name: T)
+                                              Path#4294967040@22 (rooted: false)
+                                                PathSegment#4294967040@21 (name: T)
                                       PathSegmentArgument (GenericArgument)
-                                        GenericArgument#4294967040@33
-                                          Type#4294967040@32
+                                        GenericArgument#4294967040@27
+                                          Type#4294967040@26
                                             TypeKind (Path)
-                                              Path#4294967040@32 (rooted: false)
-                                                PathSegment#4294967040@31 (name: E)
-      Expr#4294967040@43
+                                              Path#4294967040@26 (rooted: false)
+                                                PathSegment#4294967040@25 (name: E)
+      Expr#4294967040@37
         ExprKind (Underscore)

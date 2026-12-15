@@ -3,6 +3,7 @@
   "dependencies": [
     "error-stack",
     "hash-codec",
+    "hash-doc-mermaid",
     "hash-graph-store",
     "type-system"
   ],

@@ -431,12 +431,12 @@ pub trait Fold<'heap> {
 
 pub fn walk_ident<'heap, T: Fold<'heap> + ?Sized>(
     visitor: &mut T,
-    Ident { value, span, kind }: Ident<'heap>,
+    Ident { value, span }: Ident<'heap>,
 ) -> T::Output<Ident<'heap>> {
     let span = visitor.fold_span(span)?;
     let value = visitor.fold_symbol(value)?;
 
-    Try::from_output(Ident { value, span, kind })
+    Try::from_output(Ident { value, span })
 }
 
 pub fn walk_idents<'heap, T: Fold<'heap> + ?Sized>(

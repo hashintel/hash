@@ -56,7 +56,8 @@ const SaveStatus = ({
   status,
   onRetry,
 }: {
-  status: FlowSaveStatus;
+  /** `refused` when the API refused the edits, so that trying again would be refused too. A banner says why. */
+  status: FlowSaveStatus | "refused";
   onRetry: () => void;
 }) => {
   switch (status) {
@@ -70,6 +71,17 @@ const SaveStatus = ({
       return (
         <Chip size="xs" variant="ghost" prefix={{ iconName: "check" }}>
           Saved
+        </Chip>
+      );
+    case "refused":
+      return (
+        <Chip
+          size="xs"
+          variant="ghost"
+          color="red"
+          prefix={{ iconName: "error" }}
+        >
+          Can't be saved
         </Chip>
       );
     case "failed":
@@ -244,7 +256,14 @@ export const TopBar = ({
         />
       </div>
       <div className={barGroup}>
-        <SaveStatus status={saveStatus} onRetry={onRetrySave} />
+        <SaveStatus
+          status={
+            saveStatus === "failed" && saveRefusedReason !== null
+              ? "refused"
+              : saveStatus
+          }
+          onRetry={onRetrySave}
+        />
         {flowRunEntityId && (
           <RunTime
             key={flowRunEntityId}
@@ -264,26 +283,28 @@ export const TopBar = ({
             onRun={onRun}
           />
         ) : (
-          <RunFlow
-            key={editorKey}
-            webId={webId}
-            editorState={editorState}
-            saveRefusedReason={saveRefusedReason}
-            onRun={onRun}
-          />
+          <>
+            <RunFlow
+              key={editorKey}
+              webId={webId}
+              editorState={editorState}
+              saveRefusedReason={saveRefusedReason}
+              onRun={onRun}
+            />
+            <EllipsisMenu
+              iconName="ellipsisVertical"
+              size="md"
+              items={[
+                {
+                  id: "archive",
+                  text: "Archive",
+                  tone: "error",
+                  onClick: () => setArchiveDialogOpen(true),
+                },
+              ]}
+            />
+          </>
         )}
-        <EllipsisMenu
-          iconName="ellipsisVertical"
-          size="md"
-          items={[
-            {
-              id: "archive",
-              text: "Archive",
-              tone: "error",
-              onClick: () => setArchiveDialogOpen(true),
-            },
-          ]}
-        />
       </div>
       {archiveDialogOpen && (
         <ArchiveFlowDialog

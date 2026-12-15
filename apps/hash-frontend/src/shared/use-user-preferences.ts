@@ -35,9 +35,6 @@ export type UserPreferences = {
     favorites: {
       expanded: boolean;
     };
-    pages: {
-      expanded: boolean;
-    };
   };
 };
 
@@ -69,9 +66,6 @@ const defaultUserPreferences: UserPreferences = {
     favorites: {
       expanded: true,
     },
-    pages: {
-      expanded: true,
-    },
   },
 };
 
@@ -99,10 +93,6 @@ export const mergeUserPreferences = (
       favorites: {
         ...base.sidebarSections.favorites,
         ...sidebarSections?.favorites,
-      },
-      pages: {
-        ...base.sidebarSections.pages,
-        ...sidebarSections?.pages,
       },
     },
   };

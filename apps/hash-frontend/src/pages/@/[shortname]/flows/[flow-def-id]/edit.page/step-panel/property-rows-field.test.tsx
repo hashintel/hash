@@ -13,7 +13,7 @@ import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-def
 import { createFlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 
 import { PropertyRowsField } from "./property-rows-field";
-import { toPropertyPatches } from "./property-rows-field/property-form";
+import { toPatchesSource } from "./property-rows-field/property-form";
 
 import type { PropertyRow } from "./property-rows-field/property-form";
 import type { SettableProperty } from "./property-rows-field/settable-properties";
@@ -54,10 +54,18 @@ vi.mock(
   }),
 );
 vi.mock("../shared/item-name", () => ({
+  getForEachScope: () => [],
   getSourceEntityTypes: () => fixtures.sourceTypes,
+  useItemNames: () => () => "Item",
 }));
-vi.mock("../shared/value-display", () => ({ getKindIcon: () => "text" }));
-vi.mock("./input-field", () => ({ InputField: () => null }));
+vi.mock("./input-field", () => ({
+  InputField: () => null,
+  SourceMenu: ({ label, onType }: { label: string; onType: () => void }) => (
+    <button type="button" aria-label={label} onClick={onType}>
+      Type a value
+    </button>
+  ),
+}));
 vi.mock("./shared/use-condition-ontology", () => ({
   useConditionOntology: () => ({}),
 }));
@@ -179,10 +187,7 @@ const renderField = (rows: PropertyRow[]) => {
         description: "",
         stepId,
         inputs: {
-          propertyPatches: {
-            kind: "constant",
-            payload: { kind: "PropertyPatch", value: toPropertyPatches(rows) },
-          },
+          propertyPatches: toPatchesSource(rows),
         },
       },
     ],
@@ -254,13 +259,9 @@ describe("PropertyRowsField", () => {
     fireEvent.change(screen.getByLabelText("Second"), {
       target: { value: "Edited" },
     });
-    expect(getPatches()).toEqual({
-      kind: "constant",
-      payload: {
-        kind: "PropertyPatch",
-        value: toPropertyPatches([first, { ...second, value: "Edited" }]),
-      },
-    });
+    expect(getPatches()).toEqual(
+      toPatchesSource([first, { ...second, value: "Edited" }]),
+    );
   });
 
   it("keeps an unfinished add when a saved removal is switched to Set to", () => {
@@ -274,29 +275,23 @@ describe("PropertyRowsField", () => {
 
     expect(screen.getByLabelText("First")).toBeTruthy();
     expect(screen.getByLabelText("Second")).toBeTruthy();
-    expect(getPatches()).toEqual({
-      kind: "constant",
-      payload: { kind: "PropertyPatch", value: [] },
-    });
+    expect(getPatches()).toEqual({ kind: "property-patches", patches: [] });
 
-    fireEvent.change(screen.getByLabelText("Second"), {
+    fireEvent.click(screen.getByRole("button", { name: "Second" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Second" }), {
       target: { value: "Original draft" },
     });
     expect(screen.getByLabelText("First")).toBeTruthy();
-    expect(getPatches()).toEqual({
-      kind: "constant",
-      payload: {
-        kind: "PropertyPatch",
-        value: toPropertyPatches([
-          {
-            propertyBaseUrl: fixtures.second,
-            op: "set",
-            dataTypeId: fixtures.text,
-            value: "Original draft",
-          },
-        ]),
-      },
-    });
+    expect(getPatches()).toEqual(
+      toPatchesSource([
+        {
+          propertyBaseUrl: fixtures.second,
+          op: "set",
+          dataTypeId: fixtures.text,
+          value: "Original draft",
+        },
+      ]),
+    );
   });
 
   it("offers properties for an upstream query scoped to an archived type", () => {

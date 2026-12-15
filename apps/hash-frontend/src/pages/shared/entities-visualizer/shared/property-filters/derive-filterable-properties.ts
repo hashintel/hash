@@ -245,8 +245,9 @@ const classifyProperty = ({
     }
 
     // A list of values: `contains` reaches elements only when they are text.
-    const [itemDefinition, ...rest] = valueDefinition.items.oneOf;
-    if (rest.length === 0 && "$ref" in itemDefinition) {
+    // Exactly one item alternative: a published schema can have none, despite its type.
+    const [itemDefinition] = valueDefinition.items.oneOf;
+    if (valueDefinition.items.oneOf.length === 1 && "$ref" in itemDefinition) {
       const itemKind = resolveDataTypeValueKind({
         dataTypeId: itemDefinition.$ref,
         dataTypes,

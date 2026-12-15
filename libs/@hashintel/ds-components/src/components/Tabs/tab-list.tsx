@@ -1,5 +1,5 @@
 import { Tabs as ArkTabs } from "@ark-ui/react/tabs";
-import { useContext, useEffect, useRef } from "react";
+import { use, useEffect, useRef } from "react";
 import { useMergeRefs } from "use-callback-ref";
 
 import { cx } from "@hashintel/ds-helpers/css";
@@ -108,7 +108,7 @@ export const TabList = <const Value extends string = string>({
   tabsRef,
   ...ariaProps
 }: TabListProps<Value>) => {
-  const rootContext = useContext(TabsRootContext);
+  const rootContext = use(TabsRootContext);
   const hasRoot = rootContext !== null;
   const align = alignProp ?? "left";
   const variant = variantProp ?? rootContext?.variant ?? "line";

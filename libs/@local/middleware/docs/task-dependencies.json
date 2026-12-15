@@ -3,6 +3,7 @@
   "dependencies": [
     "error-stack",
     "hash-crypto",
+    "hash-doc-mermaid",
     "problematic",
     "type-system"
   ],

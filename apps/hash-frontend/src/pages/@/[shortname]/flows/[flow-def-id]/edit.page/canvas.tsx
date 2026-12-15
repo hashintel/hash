@@ -30,6 +30,9 @@ import { addPickedStep, CanvasActionsContext } from "./canvas/canvas-actions";
 import { CanvasToolbar } from "./canvas/canvas-toolbar";
 import { ConnectionEdge } from "./canvas/connection-edge";
 import { getContextMenuItems } from "./canvas/context-menu";
+import { DeleteStepsDialog } from "./canvas/delete-steps-dialog";
+import { getDeletedMessage } from "./canvas/deleted-steps";
+import { DeletedStepsToast } from "./canvas/deleted-steps-toast";
 import {
   firstPlaceInBox,
   getFlowGraph,
@@ -63,14 +66,19 @@ import { connectFromNewStep, getActionPaths } from "./shared/step-paths";
 import type { CanvasActions } from "./canvas/canvas-actions";
 import type { CanvasTool } from "./canvas/canvas-toolbar";
 import type { AddStepAt, ContextTarget } from "./canvas/context-menu";
+import type { DeletedSteps } from "./canvas/deleted-steps";
 import type {
   ConnectionEdge as ConnectionEdgeType,
   FlowNode,
   ForEachLayout,
   TriggerCard,
 } from "./canvas/flow-graph";
+import type { FocusRequest } from "./canvas/use-step-focus";
 import type { FlowSchedules, TriggerKind } from "./shared/flow-triggers";
-import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
+import type {
+  FlowEditor,
+  RemovedStep,
+} from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { StepDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type {
   Connection,
@@ -182,8 +190,7 @@ type CanvasProps = {
   startSelected: boolean;
   selectedTrigger: TriggerKind | null;
   onSelectionChange: (selection: CanvasSelection) => void;
-  /** A new object each time, so the same step can be focused twice. */
-  focusRequest: { stepId: string } | null;
+  focusRequest: FocusRequest | null;
   collapsedStepIds: Set<string>;
   onToggleCollapsed: (stepId: string) => void;
   /** How much of the canvas's right edge a panel covers, in pixels. Steps are centred and fitted in the rest. */
@@ -252,6 +259,16 @@ const FlowCanvas = ({
   const [addMenu, setAddMenu] = useState<AddMenuState | null>(null);
   /** Bumped by each add menu opened and each move by hand, so a menu waiting on its pan doesn't open after either. */
   const addMenuRequestRef = useRef(0);
+  /** The last delete, while its toast offers to undo it. A canvas for another editor starts without one. */
+  const [deleted, setDeleted] = useState<DeletedSteps | null>(null);
+  const deleteCountRef = useRef(0);
+  const undoneKeyRef = useRef(0);
+  /** A delete of several steps, waiting for the user to confirm it. */
+  const [deleteToConfirm, setDeleteToConfirm] = useState<{
+    nodes: FlowNode[];
+    edges: ConnectionEdgeType[];
+    stepCount: number;
+  } | null>(null);
   /** Where a step picked from the toolbar's add menu will land, while that menu is open. */
   const [toolbarAddPosition, setToolbarAddPosition] =
     useState<XYPosition | null>(null);
@@ -306,7 +323,7 @@ const FlowCanvas = ({
     }
   }, [nodesInitialized, fitView, fitPadding]);
 
-  /* A step picked in the Steps tab replaces any selected connections. */
+  /* Start or a step picked in the Steps tab replaces any selected connections. */
   const [lastFocusRequest, setLastFocusRequest] = useState(focusRequest);
   if (focusRequest !== lastFocusRequest) {
     setLastFocusRequest(focusRequest);
@@ -881,13 +898,13 @@ const FlowCanvas = ({
     });
   };
 
-  /* Deletes go through the editor; React Flow never removes anything itself. */
-  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
-    nodes: deletedNodes,
-    edges: deletedEdges,
-  }) => {
+  const deleteSelected = (
+    deletedNodes: FlowNode[],
+    deletedEdges: ConnectionEdgeType[],
+  ) => {
     /* With a box, React Flow deletes the steps inside it too, which removing the box removes. */
     const removedStepIds = new Set(getStepIds(deletedNodes));
+    const before = editor.getState();
 
     for (const { data } of deletedEdges) {
       if (
@@ -899,12 +916,24 @@ const FlowCanvas = ({
       }
     }
 
+    const removals: RemovedStep[] = [];
+
     for (const stepId of removedStepIds) {
       const parentStepId = getParentStepId(stepId);
 
       if (parentStepId === null || !removedStepIds.has(parentStepId)) {
-        editor.removeStep(stepId);
+        removals.push(editor.removeStep(stepId));
       }
+    }
+
+    /* Only the last delete can be undone, so a new one replaces the toast of the one before, which is then final. */
+    if (removals.length > 0) {
+      deleteCountRef.current += 1;
+      setDeleted({
+        key: deleteCountRef.current,
+        removals,
+        message: getDeletedMessage(removals.length, before, editor.getState()),
+      });
     }
 
     onSelectionChange({
@@ -913,9 +942,56 @@ const FlowCanvas = ({
       trigger: selectedTrigger,
     });
     setSelectedEdgeIds(new Set());
+  };
+
+  /* Deletes go through the editor; React Flow never removes anything itself. */
+  const onBeforeDelete: OnBeforeDelete<FlowNode, ConnectionEdgeType> = ({
+    nodes: deletedNodes,
+    edges: deletedEdges,
+  }) => {
+    /* A box counts as one step with the steps inside it. */
+    const stepIds = new Set(getStepIds(deletedNodes));
+    const stepCount = [...stepIds].filter((stepId) => {
+      const parentStepId = getParentStepId(stepId);
+
+      return parentStepId === null || !stepIds.has(parentStepId);
+    }).length;
+
+    if (stepCount > 1) {
+      setDeleteToConfirm({
+        nodes: deletedNodes,
+        edges: deletedEdges,
+        stepCount,
+      });
+    } else {
+      deleteSelected(deletedNodes, deletedEdges);
+    }
 
     return Promise.resolve(false);
   };
+
+  /** Restores the steps a delete removed, last removed first, and selects them. Edits made since are kept. */
+  const undoDelete = useCallback(
+    (toUndo: DeletedSteps) => {
+      if (undoneKeyRef.current === toUndo.key) {
+        return;
+      }
+
+      undoneKeyRef.current = toUndo.key;
+
+      for (const removal of toUndo.removals.toReversed()) {
+        editor.restoreStep(removal);
+      }
+
+      onSelectionChange({
+        stepIds: toUndo.removals.map(({ step }) => step.stepId),
+        start: false,
+        trigger: null,
+      });
+      setSelectedEdgeIds(new Set());
+    },
+    [editor, onSelectionChange],
+  );
 
   /*
    * React Flow's own delete key listens on the whole page, so a key pressed in the step panel or its menus would delete
@@ -1050,6 +1126,9 @@ const FlowCanvas = ({
             steps,
             openAddMenu: openAddMenuAtContextPoint,
             selectStep,
+            deleteStep: (stepId) => {
+              void deleteElements({ nodes: [{ id: getStepNodeId(stepId) }] });
+            },
           })}
         >
           <ReactFlow<FlowNode, ConnectionEdgeType>
@@ -1146,6 +1225,24 @@ const FlowCanvas = ({
             fitPadding={fitPadding}
           />
         </Panel>
+        <DeletedStepsToast
+          deleted={deleted}
+          coveredRight={coveredRight}
+          onUndo={() => deleted && undoDelete(deleted)}
+          onExit={(key) =>
+            setDeleted((current) => (current?.key === key ? null : current))
+          }
+        />
+        {deleteToConfirm && (
+          <DeleteStepsDialog
+            stepCount={deleteToConfirm.stepCount}
+            onDelete={() => {
+              deleteSelected(deleteToConfirm.nodes, deleteToConfirm.edges);
+              setDeleteToConfirm(null);
+            }}
+            onClose={() => setDeleteToConfirm(null)}
+          />
+        )}
         {addMenu && (
           <AddStepMenuAt
             anchor={getScreenRect(addMenu.position)}

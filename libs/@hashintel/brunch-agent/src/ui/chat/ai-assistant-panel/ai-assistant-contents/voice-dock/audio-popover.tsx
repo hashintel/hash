@@ -67,26 +67,6 @@ const speakerControlsStyle = css({
   gap: "2",
 });
 
-const volumeStyle = css({
-  flex: "1",
-  minWidth: "[0]",
-  '&:not([data-disabled]) [data-part="control"], &:not([data-disabled]) [data-part="thumb"]':
-    {
-      cursor: "pointer",
-    },
-  '& [data-part="label"]': {
-    position: "absolute",
-    width: "[1px]",
-    height: "[1px]",
-    padding: "[0]",
-    margin: "[-1px]",
-    overflow: "hidden",
-    clip: "[rect(0, 0, 0, 0)]",
-    whiteSpace: "nowrap",
-    borderWidth: "[0]",
-  },
-});
-
 const volumeTextStyle = css({
   minWidth: "[34px]",
   color: "neutral.s80",
@@ -220,17 +200,18 @@ export const AudioPopover = ({
                     )}
                     {actions.setSpeakerVolume && (
                       <Slider
-                        className={volumeStyle}
+                        aria-label={voiceSessionActionLabels.speakerVolume}
                         disabled={speakerControlsDisabled}
-                        label={voiceSessionActionLabels.speakerVolume}
+                        formatValue={(percent) => `${percent}%`}
                         max={100}
                         min={0}
-                        onChange={(volume) =>
-                          actions.setSpeakerVolume?.(volume / 100)
-                        }
+                        onDrag={(percent) => {
+                          actions.setSpeakerVolume?.(percent / 100);
+                        }}
+                        size="xs"
                         step={5}
+                        tone="brand"
                         value={Math.round(clampedSpeakerVolume * 100)}
-                        variant="plain"
                       />
                     )}
                     {actions.setSpeakerVolume && (

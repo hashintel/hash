@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DiagnosticSeverity,
   getDocumentUri,
   getMetricDocumentUri,
   type Diagnostic,
@@ -8,8 +9,12 @@ import {
 
 import { groupDiagnosticsByEntity } from "./group-diagnostics";
 
-const diagnostic = (message: string): Diagnostic => ({
+const diagnostic = (
+  message: string,
+  severity?: DiagnosticSeverity,
+): Diagnostic => ({
   message,
+  severity,
   range: {
     start: { line: 0, character: 0 },
     end: { line: 0, character: 1 },
@@ -42,13 +47,35 @@ describe("groupDiagnosticsByEntity", () => {
         entityType: "transition",
         entityId: "t1",
         label: "Transition: Ship",
-        errorCount: 3,
+        counts: { error: 3, warning: 0, info: 0 },
         documents: [
           { uri: lambda, part: "Lambda", diagnostics: lambdaDiagnostics },
           { uri: kernel, part: "Kernel", diagnostics: kernelDiagnostics },
         ],
       },
     ]);
+  });
+
+  it("counts an entity's errors, warnings and notes apart", () => {
+    const [group] = groupDiagnosticsByEntity(
+      new Map([
+        [
+          getDocumentUri("transition-lambda", "t1"),
+          [diagnostic("never fires", DiagnosticSeverity.Warning)],
+        ],
+        [
+          getDocumentUri("transition-kernel", "t1"),
+          [
+            diagnostic("no such name", DiagnosticSeverity.Error),
+            diagnostic("shared sample", DiagnosticSeverity.Information),
+            diagnostic("unused binding", DiagnosticSeverity.Hint),
+          ],
+        ],
+      ]),
+      net,
+    );
+
+    expect(group?.counts).toEqual({ error: 1, warning: 1, info: 2 });
   });
 
   it("names what each entity is, and no part where it has one code", () => {

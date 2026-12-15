@@ -8,6 +8,7 @@
     "harpc-system",
     "harpc-tower",
     "harpc-types",
+    "hash-doc-mermaid",
     "type-system"
   ],
   "tasks": {

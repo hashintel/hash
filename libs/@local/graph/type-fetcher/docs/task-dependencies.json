@@ -2,6 +2,7 @@
   "package": "hash-graph-type-fetcher",
   "dependencies": [
     "error-stack",
+    "hash-doc-mermaid",
     "hash-graph-authorization",
     "hash-graph-store",
     "hash-graph-temporal-versioning",

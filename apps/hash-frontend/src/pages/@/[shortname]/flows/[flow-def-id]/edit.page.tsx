@@ -12,9 +12,10 @@ import {
   entityIdFromComponents,
   extractWebIdFromEntityId,
 } from "@blockprotocol/type-system";
-import { Banner, LoadingSpinner } from "@hashintel/ds-components";
+import { LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { generateFlowEditorPath } from "@local/hash-isomorphic-utils/flows/frontend-paths";
+import { isBlockedBySchedules } from "@local/hash-isomorphic-utils/flows/schedule-types";
 
 import { useSnackbar } from "../../../../../components/hooks/use-snackbar";
 import {
@@ -46,6 +47,7 @@ import {
   withAsParam,
 } from "./edit.page/run-path";
 import { RunView } from "./edit.page/run-view";
+import { SaveBanners } from "./edit.page/save-banners";
 import { findStep } from "./edit.page/shared/find-step";
 import { toScheduleTriggerRow } from "./edit.page/shared/flow-triggers";
 import { editorRunDataSources } from "./edit.page/shared/run-form";
@@ -70,6 +72,7 @@ import type {
 import type { NextPageWithLayout } from "../../../../../shared/layout";
 import type { FlowDefinitionToEdit } from "../../../../shared/use-flow-definitions";
 import type { CanvasHandle, CanvasSelection } from "./edit.page/canvas";
+import type { FocusRequest } from "./edit.page/canvas/use-step-focus";
 import type { FlowShape } from "./edit.page/run-path";
 import type { FlowSchedules } from "./edit.page/shared/flow-triggers";
 import type { StepPanelSubject } from "./edit.page/step-panel";
@@ -108,12 +111,12 @@ const isConflictError = (error: unknown) =>
   error instanceof ApolloError &&
   error.graphQLErrors.some(({ extensions }) => extensions.code === "CONFLICT");
 
-/** The API's reason for refusing a definition, e.g. because it would stop the flow's active schedules from running. */
-const getRefusalReason = (error: unknown) =>
+/** The API's refusal of a definition, e.g. because it would stop the flow's active schedules from running. */
+const getRefusal = (error: unknown) =>
   error instanceof ApolloError
     ? error.graphQLErrors.find(
         ({ extensions }) => extensions.code === "BAD_REQUEST",
-      )?.message
+      )
     : undefined;
 
 const noSelection: CanvasSelection = {
@@ -155,7 +158,7 @@ const FlowEditor = ({
   const {
     editor,
     status,
-    saveRefusedReason,
+    saveRefusal,
     changedElsewhere,
     dismissChangedElsewhere,
     flush,
@@ -183,11 +186,13 @@ const FlowEditor = ({
           throw new FlowChangedElsewhereError();
         }
 
-        const refusalReason = getRefusalReason(error);
+        const refusal = getRefusal(error);
 
-        throw refusalReason === undefined
+        throw refusal === undefined
           ? error
-          : new FlowSaveRefusedError(refusalReason);
+          : new FlowSaveRefusedError(refusal.message, {
+              blockedBySchedules: isBlockedBySchedules(refusal.extensions),
+            });
       }
     },
     reloadFlow,
@@ -225,7 +230,7 @@ const FlowEditor = ({
     editor: typeof editor;
     key: number;
     selection: CanvasSelection;
-    focusRequest: { stepId: string } | null;
+    focusRequest: FocusRequest | null;
   }>({ editor, key: 0, selection: noSelection, focusRequest: null });
 
   if (session.editor !== editor) {
@@ -296,6 +301,14 @@ const FlowEditor = ({
       focusRequest: { stepId },
     }));
   };
+
+  /* Selects Start and brings it into view on the canvas, as picking a step does. */
+  const selectAndFocusStart = () =>
+    setSession((current) => ({
+      ...current,
+      selection: { ...noSelection, start: true },
+      focusRequest: { start: true },
+    }));
 
   /* The web the flow is in, which the editor's path names. */
   const webId = extractWebIdFromEntityId(flowDefinitionEntityId);
@@ -377,34 +390,6 @@ const FlowEditor = ({
     return true;
   };
 
-  /* Shown over the flow and the net alike, as an autosave can be refused or overwritten in either. */
-  const saveBanners = (saveRefusedReason !== null || changedElsewhere) && (
-    <>
-      {saveRefusedReason !== null && (
-        <Banner tone="error">
-          <Banner.Title>Your latest edits can't be saved</Banner.Title>
-          <Banner.Description as="div">
-            {saveRefusedReason.split("\n").map((line) => (
-              <div key={line}>{line}</div>
-            ))}
-          </Banner.Description>
-        </Banner>
-      )}
-      {changedElsewhere && (
-        <Banner
-          tone="warning"
-          dismissible={{ onDismiss: dismissChangedElsewhere }}
-        >
-          <Banner.Title>This flow changed elsewhere</Banner.Title>
-          <Banner.Description>
-            It was saved from somewhere else, so it now shows the latest
-            version. Your latest edits weren't saved.
-          </Banner.Description>
-        </Banner>
-      )}
-    </>
-  );
-
   /* One read of the flow's runs for the Logs table and the run switcher, so they agree. */
   const { flowRuns, retry: retryFlowRuns } = useFlowRuns(
     view === "logs" ? flowDefinitionEntityId : null,
@@ -426,6 +411,22 @@ const FlowEditor = ({
     discardUnsavedEdits();
     void router.push("/flows");
   };
+
+  const saveRefusedReason = saveRefusal?.message ?? null;
+  /* In every view, as an edit made in one can be refused, or overwritten, after another opens. */
+  const saveBanners =
+    saveRefusal !== null || changedElsewhere ? (
+      <SaveBanners
+        flowDefinitionEntityId={flowDefinitionEntityId}
+        saveRefusal={saveRefusal}
+        saving={status === "saving"}
+        onSaveAgain={() => {
+          void flush();
+        }}
+        changedElsewhere={changedElsewhere}
+        onDismissChangedElsewhere={dismissChangedElsewhere}
+      />
+    ) : null;
 
   return (
     <DsComponentsScope
@@ -463,11 +464,13 @@ const FlowEditor = ({
             schedules={schedules}
             shape={shape}
             onShapeChange={showShape}
+            notices={saveBanners}
             onBackToLogs={() => showView("logs")}
           />
         ) : (
           <LogsView
             flowRuns={flowRuns}
+            notices={saveBanners}
             onRetry={retryFlowRuns}
             getRunPath={getRunPath}
             runner={{
@@ -495,6 +498,8 @@ const FlowEditor = ({
             flowDefinition={flowDefinition}
             selectedStepIds={selection.stepIds}
             onStepClick={selectAndFocusStep}
+            startSelected={selection.start}
+            onStartClick={selectAndFocusStart}
             collapsedGroupIds={collapsedStepIds}
             onToggleGroup={toggleCollapsed}
             onCollapseAll={(stepIds) => setCollapsedStepIds(new Set(stepIds))}
@@ -527,9 +532,7 @@ const FlowEditor = ({
                 flowDefinitionEntityId={flowDefinitionEntityId}
                 subject={panelSubject}
                 schedules={schedules}
-                onSelectStart={() =>
-                  setSelection({ ...noSelection, start: true })
-                }
+                onSelectStart={selectAndFocusStart}
                 onSelectStep={selectAndFocusStep}
               />
             )}

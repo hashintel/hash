@@ -6,11 +6,13 @@ import {
   Form,
   Popover,
   Select,
+  TextInput,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   componentKey,
   defaultImplementation,
+  entityLabel,
   hasBody,
   implementsInterface,
   isInterface,
@@ -22,6 +24,7 @@ import { useIsReadOnly } from "../../../../../../react/editing/use-is-read-only"
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
 import { OptionalColorSelect } from "../../../../../shared/color-select";
 import { ComponentGlyph } from "../../../../../shared/component-glyph";
+import { useDraftField } from "../../../../../shared/use-draft-field";
 import { pickSvgIcon } from "../../../shared/file-io/pick-svg-icon";
 import { hintTextStyle } from "../../../shared/hint-text";
 import { implementationItems } from "../../shared/implementation-items";
@@ -139,7 +142,7 @@ const ImplementsField: React.FC<{ component: Component }> = ({ component }) => {
           <Checkbox
             key={iface.id}
             size="sm"
-            label={iface.name}
+            label={entityLabel(iface)}
             value={implementsInterface(component, iface.id)}
             disabled={isReadOnly}
             onChange={(checked) => {
@@ -204,6 +207,52 @@ const InterfaceOptions: React.FC<{ component: Component }> = ({
         <ImplementsField component={component} />
       )}
     </>
+  );
+};
+
+/**
+ * The optional free text lists show in place of the component's name. Code
+ * and files read the name, so any text is a title, and an empty field leaves
+ * the component without one. The field saves when focus leaves it.
+ */
+const TitleOption: React.FC<{ component: Component }> = ({ component }) => {
+  const { updateComponent } = usePetrinautMutations();
+  const isReadOnly = useIsReadOnly();
+  const canonicalValue = component.title ?? "";
+  const field = useDraftField({
+    sourceId: component.id,
+    sourceValue: canonicalValue,
+  });
+
+  return (
+    <Form.Field
+      label="Title"
+      size="sm"
+      descriptionBottom={
+        <span className={hintTextStyle}>
+          Shown in lists in place of the name.
+        </span>
+      }
+    >
+      <TextInput
+        value={field.value}
+        size="sm"
+        disabled={isReadOnly}
+        onChange={field.setValue}
+        onBlur={() => {
+          const title = field.value.trim();
+          if (title !== field.value) {
+            field.setValue(title);
+          }
+          if (title !== canonicalValue) {
+            updateComponent({
+              componentId: component.id,
+              update: { title: title === "" ? undefined : title },
+            });
+          }
+        }}
+      />
+    </Form.Field>
   );
 };
 
@@ -316,6 +365,7 @@ export const ComponentOptionsPopover: React.FC<{
     <Popover.Container>
       <Popover.Body>
         <div className={bodyStyle}>
+          <TitleOption component={component} />
           <InterfaceOptions component={component} />
           <AppearanceOptions component={component} />
         </div>

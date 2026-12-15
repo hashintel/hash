@@ -1,5 +1,6 @@
 use core::{
     alloc::{AllocError, Allocator},
+    clone::CloneToUninit,
     marker::{Destruct, PhantomData},
     mem,
 };
@@ -140,6 +141,23 @@ pub const unsafe trait ScopeAllocator<'alloc>: Allocator {
     /// The arena of a scope opened on this arena.
     type Scoped<'scope>: ScopeAllocator<'scope>;
 
+    /// Clones `value` into the arena, without checking that `T` needs no destructor.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AllocError`] if the arena cannot provide the memory.
+    ///
+    /// # Safety
+    ///
+    /// [`mem::needs_drop`] must return `false` for `T`. The arena releases the value without
+    /// running its destructor.
+    unsafe fn try_alloc_clone_unchecked<T>(
+        this: &Self,
+        value: &T,
+    ) -> Result<&'alloc mut T, AllocError>
+    where
+        T: CloneToUninit + ?Sized;
+
     /// Allocates the result of calling `value`, without checking that `T` needs no destructor.
     ///
     /// # Errors
@@ -218,6 +236,18 @@ where
     type Scoped<'scope> = S::Scoped<'scope>;
 
     #[inline]
+    unsafe fn try_alloc_clone_unchecked<T>(
+        this: &Self,
+        value: &T,
+    ) -> Result<&'alloc mut T, AllocError>
+    where
+        T: CloneToUninit + ?Sized,
+    {
+        // SAFETY: The caller upholds the same requirement.
+        unsafe { S::try_alloc_clone_unchecked(&**this, value) }
+    }
+
+    #[inline]
     unsafe fn try_alloc_with_unchecked<T>(
         this: &Self,
         value: impl [const] FnOnce() -> T + [const] Destruct,
@@ -267,6 +297,15 @@ const unsafe impl<'alloc, A> PhaseAllocator<'alloc> for &A
 where
     A: [const] ScopeAllocator<'alloc> + ?Sized,
 {
+    #[inline]
+    unsafe fn try_alloc_clone_unchecked<T>(self, value: &T) -> Result<&'alloc mut T, AllocError>
+    where
+        T: CloneToUninit + ?Sized,
+    {
+        // SAFETY: The caller upholds the same requirement.
+        unsafe { A::try_alloc_clone_unchecked(self, value) }
+    }
+
     #[inline]
     unsafe fn try_alloc_with_unchecked<T>(
         self,

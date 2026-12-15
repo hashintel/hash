@@ -138,7 +138,7 @@ export const isLlmParamsGoogleAiParams = (
 
 export type AnthropicResponse = Omit<
   AnthropicMessagesCreateResponse,
-  "content" | "role" | "usage"
+  "container" | "content" | "diagnostics" | "role" | "stop_details" | "usage"
 > & {
   invalidResponses: (AnthropicMessagesCreateResponse & {
     requestTime: number;

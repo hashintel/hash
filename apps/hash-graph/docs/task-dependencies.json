@@ -6,6 +6,7 @@
     "harpc-server",
     "hash-codec",
     "hash-crypto",
+    "hash-doc-mermaid",
     "hash-graph-api",
     "hash-graph-atlas",
     "hash-graph-authorization",

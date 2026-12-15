@@ -277,14 +277,14 @@ Next.js), where hooks, inline functions, and property access through client
 references are all illegal — the pipeline restructures the pages accordingly
 and fails the build on violations:
 
-- `build:docs-demos` (pre-tsup) extracts every module-level export except
+- `build:docs-demos` (pre-tsdown) extracts every module-level export except
   `meta` from each page into a generated client module
   (`docs/demos/<slug>.gen.tsx` → `@hashintel/ds-components/docs/demos/<slug>`),
   and generates `compound-parts.gen.tsx`, which flattens compound members the
   page bodies use (`Banner.Title` → `BannerTitle`). The generated files are
   excluded from tsc (inline MDX components were never type-checked) and are
-  validated by the esbuild compile plus render verification.
-- `tsup` builds those plus the doc blocks as entry points
+  validated by the tsdown compile plus render verification.
+- `tsdown` builds those plus the doc blocks as entry points
   (`dist/docs/blocks/<name>.js`), all sharing chunks with the component
   entries so every surface uses one module instance per component, and banners
   every output with `"use client"`.

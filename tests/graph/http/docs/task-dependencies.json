@@ -28,6 +28,7 @@
         "hash-codec",
         "hash-codegen",
         "hash-crypto",
+        "hash-doc-mermaid",
         "hash-graph",
         "hash-graph-api",
         "hash-graph-atlas",
@@ -52,6 +53,8 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-basin",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr",
         "problematic",
         "type-system"

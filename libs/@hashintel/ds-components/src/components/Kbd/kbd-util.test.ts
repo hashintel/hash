@@ -1,18 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveKeys } from "./kbd-util";
+import { detectPlatform, resolveKbdKeys } from "./kbd-util";
 
 const labels = (
   keys: string | readonly string[],
   platform: "apple" | "pc",
-): string[] => resolveKeys(keys, platform).map((key) => key.label);
+): string[] => resolveKbdKeys(keys, platform).map((key) => key.label);
 
 const names = (
   keys: string | readonly string[],
   platform: "apple" | "pc",
-): string[] => resolveKeys(keys, platform).map((key) => key.name);
+): string[] => resolveKbdKeys(keys, platform).map((key) => key.name);
 
-describe("resolveKeys", () => {
+describe("resolveKbdKeys", () => {
   it("labels modifiers with glyphs on Apple platforms", () => {
     expect(labels("shift+mod+z", "apple")).toEqual(["⇧", "⌘", "Z"]);
     expect(labels("ctrl+alt+enter", "apple")).toEqual(["⌃", "⌥", "↩"]);
@@ -104,5 +104,24 @@ describe("resolveKeys", () => {
     expect(labels(" mod + k ", "apple")).toEqual(["⌘", "K"]);
     expect(labels("", "apple")).toEqual([]);
     expect(labels([], "apple")).toEqual([]);
+  });
+});
+
+describe("detectPlatform", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the platform from the browser's user agent", () => {
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Macintosh)" });
+    expect(detectPlatform()).toBe("apple");
+
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux)" });
+    expect(detectPlatform()).toBe("pc");
+  });
+
+  it("falls back to PC where there is no browser", () => {
+    vi.stubGlobal("navigator", undefined);
+    expect(detectPlatform()).toBe("pc");
   });
 });

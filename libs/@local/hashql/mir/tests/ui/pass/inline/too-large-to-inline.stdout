@@ -10,7 +10,7 @@ fn {closure#5}(%0: ()) -> Boolean {
     }
 }
 
-thunk big_func:0() -> () -> Boolean {
+thunk big_func'0() -> () -> Boolean {
     let %0: () -> Boolean
     let %1: ()
 
@@ -27,14 +27,14 @@ fn {closure#7}(%0: ()) -> Boolean {
     let %2: Boolean
 
     bb0(): {
-        %1 = apply (big_func:0 as FnPtr)
+        %1 = apply (big_func'0 as FnPtr)
         %2 = apply %1.0 %1.1
 
         return %2
     }
 }
 
-thunk caller:0() -> () -> Boolean {
+thunk caller'0() -> () -> Boolean {
     let %0: () -> Boolean
     let %1: ()
 
@@ -51,7 +51,7 @@ thunk caller:0() -> () -> Boolean {
     let %1: Boolean
 
     bb0(): {
-        %0 = apply (caller:0 as FnPtr)
+        %0 = apply (caller'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -70,7 +70,7 @@ fn {closure#5}(%0: ()) -> Boolean {
     }
 }
 
-thunk big_func:0() -> () -> Boolean {
+thunk big_func'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {
@@ -90,7 +90,7 @@ fn {closure#7}(%0: ()) -> Boolean {
     }
 }
 
-thunk caller:0() -> () -> Boolean {
+thunk caller'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {
@@ -122,7 +122,7 @@ fn {closure#5}(%0: ()) -> Boolean {
     }
 }
 
-thunk big_func:0() -> () -> Boolean {
+thunk big_func'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {
@@ -142,7 +142,7 @@ fn {closure#7}(%0: ()) -> Boolean {
     }
 }
 
-thunk caller:0() -> () -> Boolean {
+thunk caller'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {

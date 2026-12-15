@@ -1,0 +1,58 @@
+Expr#4294967040@41
+  ExprKind (Struct)
+    StructExpr#4294967040@40
+      StructEntry#4294967040@4 (key: name)
+        Expr#4294967040@3
+          ExprKind (Literal)
+            LiteralExpr#4294967040@2
+              Primitive (String)
+                String (Alice)
+      StructEntry#4294967040@21 (key: items)
+        Expr#4294967040@20
+          ExprKind (List)
+            ListExpr#4294967040@19
+              ListElement#4294967040@18
+                Expr#4294967040@18
+                  ExprKind (Struct)
+                    StructExpr#4294967040@17
+                      StructEntry#4294967040@11 (key: name)
+                        Expr#4294967040@10
+                          ExprKind (Literal)
+                            LiteralExpr#4294967040@9
+                              Primitive (String)
+                                String (nested)
+                      StructEntry#4294967040@16 (key: count)
+                        Expr#4294967040@15
+                          ExprKind (Literal)
+                            LiteralExpr#4294967040@14
+                              Primitive (Integer)
+                                Integer (2)
+      StructEntry#4294967040@30 (key: pair)
+        Expr#4294967040@29
+          ExprKind (Tuple)
+            TupleExpr#4294967040@28
+              TupleElement#4294967040@25
+                Expr#4294967040@25
+                  ExprKind (Literal)
+                    LiteralExpr#4294967040@24
+                      Primitive (True)
+              TupleElement#4294967040@27
+                Expr#4294967040@27
+                  ExprKind (Literal)
+                    LiteralExpr#4294967040@26
+                      Primitive (Null)
+      StructEntry#4294967040@39 (key: meta)
+        Expr#4294967040@38
+          ExprKind (Dict)
+            DictExpr#4294967040@37
+              DictEntry#4294967040@36
+                Expr#4294967040@33
+                  ExprKind (Literal)
+                    LiteralExpr#4294967040@33
+                      Primitive (String)
+                        String (key)
+                Expr#4294967040@35
+                  ExprKind (Literal)
+                    LiteralExpr#4294967040@34
+                      Primitive (String)
+                        String (value)

@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, use } from "react";
 
 import type { overlayPartsStyles } from "./overlay-parts.recipe";
 
@@ -26,7 +26,7 @@ type OverlayContextValue = {
 export const OverlayContext = createContext<OverlayContextValue | null>(null);
 
 export const useOverlayContext = () => {
-  const ctx = useContext(OverlayContext);
+  const ctx = use(OverlayContext);
   if (!ctx) {
     throw new Error(
       "OverlayHeader, OverlayBody and OverlayFooter must be rendered inside a <Dialog>, <Drawer> or <Popover>",

@@ -2,7 +2,7 @@ import { createListCollection } from "@ark-ui/react/collection";
 import { Portal } from "@ark-ui/react/portal";
 import { Select as ArkSelect } from "@ark-ui/react/select";
 import {
-  useContext,
+  use,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -19,6 +19,7 @@ import {
   type ItemOrGroup,
 } from "../../primitives/SelectableList/selectable-list";
 import { getItemId } from "../../primitives/SelectableList/selectable-list-util";
+import { viewportGapPx } from "../../primitives/SelectableList/selectable-list.recipe";
 import {
   flashInvalidInput,
   isRejectedNumberInputKey,
@@ -369,7 +370,7 @@ export const Filter = <
   // non-dismissing groups. The chip's part: register a handle with the group,
   // render the shared fade while abandonable, and — once the group decides —
   // collapse and remove itself (`dismissing`).
-  const abandonment = useContext(FilterGroupAbandonmentContext);
+  const abandonment = use(FilterGroupAbandonmentContext);
   const [dismissing, setDismissing] = useState(false);
   const autoFocusOnMountRef = useRef(autoFocus);
   useEffect(() => {
@@ -893,6 +894,7 @@ export const Filter = <
       }}
       disabled={disabled}
       loopFocus={false}
+      positioning={{ overflowPadding: viewportGapPx }}
       lazyMount
       unmountOnExit
       ref={rootRef}

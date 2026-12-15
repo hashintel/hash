@@ -118,7 +118,7 @@ impl<'heap> IntersectionType<'heap> {
             })),
         });
 
-        SmallVec::from_slice_copy(&[id])
+        SmallVec::from(&[id])
     }
 
     pub(crate) fn meet_variants(
@@ -129,7 +129,7 @@ impl<'heap> IntersectionType<'heap> {
     ) -> SmallVec<TypeId, 4> {
         // 1) Top ∧ Top = Top
         if lhs_variants.is_empty() && rhs_variants.is_empty() {
-            return SmallVec::from_slice_copy(&[env.intern_type(PartialType {
+            return SmallVec::from(&[env.intern_type(PartialType {
                 span: lhs_span,
                 kind: env.intern_kind(TypeKind::Unknown),
             })]);
@@ -137,12 +137,12 @@ impl<'heap> IntersectionType<'heap> {
 
         // 2) Top ∧ X = X
         if lhs_variants.is_empty() {
-            return SmallVec::from_slice_copy(rhs_variants);
+            return SmallVec::from(rhs_variants);
         }
 
         // 3) X ∧ Top = X
         if rhs_variants.is_empty() {
-            return SmallVec::from_slice_copy(lhs_variants);
+            return SmallVec::from(lhs_variants);
         }
 
         let mut variants =
@@ -522,7 +522,7 @@ impl<'heap> Lattice<'heap> for IntersectionType<'heap> {
         self: Type<'heap, Self>,
         _: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 16> {
-        SmallVec::from_slice_copy(&[self.id])
+        SmallVec::from(&[self.id])
     }
 
     fn distribute_intersection(
@@ -665,7 +665,7 @@ impl<'heap> Lattice<'heap> for IntersectionType<'heap> {
         let mut ids = candidates.ids();
         variants.retain(|_| ids.next().is_some_and(|id| !redundant.contains(id)));
 
-        match variants.as_slice() {
+        match variants.as_ref() {
             [] => env.intern_provisioned(
                 id,
                 PartialType {

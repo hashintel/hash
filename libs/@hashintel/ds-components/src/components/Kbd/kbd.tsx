@@ -6,7 +6,7 @@ import { noop } from "../../util/noop";
 import {
   detectPlatform,
   keySeparator,
-  resolveKeys,
+  resolveKbdKeys,
   type KbdKeyName,
   type KbdPlatform,
 } from "./kbd-util";
@@ -52,7 +52,7 @@ export const Kbd = ({
     getServerPlatform,
   );
   const resolvedPlatform = platform === "auto" ? detectedPlatform : platform;
-  const resolvedKeys = resolveKeys(keys, resolvedPlatform);
+  const resolvedKeys = resolveKbdKeys(keys, resolvedPlatform);
 
   if (resolvedKeys.length === 0) {
     return null;

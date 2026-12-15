@@ -32,7 +32,9 @@ const insertStep = (target: ContextTarget, actionDefinitionId: string) => {
       addStep = pick;
     },
     selectStep: () => {},
+    deleteStep: () => {},
   })
+    .flatMap((entry) => ("items" in entry ? entry.items : [entry]))
     .find(({ id }) => id === "insert-step")
     ?.onClick?.("insert-step");
   addStep?.(actionDefinitionId, { x: 0, y: 0 });

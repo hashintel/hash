@@ -4,7 +4,11 @@ import type {
   ActionLifecycleRole,
   TransitionRole,
 } from "./flow-net-metadata.js";
-import type { PayloadKind } from "@local/hash-isomorphic-utils/flows/types";
+import type {
+  ActionDefinition,
+  FlowActionDefinitionId,
+  PayloadKind,
+} from "@local/hash-isomorphic-utils/flows/types";
 
 /*
  * The keys a compiled flow net is built from. Every place, transition, instance, subnet, parameter and colour has a
@@ -49,6 +53,13 @@ export const generateItemValueKey = (forEachStepId: string) =>
 export const generateInputConsumerKey = (stepId: string, inputName: string) =>
   joinKey(stepId, inputName);
 
+/** A step taking one of the values an input is built from (see `BuiltSource`): the part at `partIndex` of its source. */
+export const generateInputPartConsumerKey = (
+  stepId: string,
+  inputName: string,
+  partIndex: number,
+) => joinKey(generateInputConsumerKey(stepId, inputName), String(partIndex));
+
 /** A for-each step taking the array it iterates over. */
 export const generateArrayConsumerKey = (forEachStepId: string) =>
   joinKey(forEachStepId, "over");
@@ -85,6 +96,10 @@ export const generatePendingPlaceKey = (stepId: string) =>
 /** The place a step's token goes to when the step gives up, which fails its run. */
 export const failedStepRunsPlaceKey = joinKey("p", "failedStepRuns");
 
+/** The place an action step's `Done` port is fused with, for the steps that run after it. */
+export const generateDonePlaceKey = (stepId: string) =>
+  joinKey("p", "done", stepId);
+
 export const generateIteratorPlaceKey = (forEachStepId: string) =>
   joinKey("p", "forEach", forEachStepId, "iterator");
 
@@ -112,6 +127,13 @@ export const generateCopyOutputTransitionKey = (
 ) => joinKey("t", "copyOutput", generateStepOutputKey(stepId, outputName));
 
 /*
+ * Fusions of the root net, each of a place of the root net, its anchor, with ports of steps' instances.
+ */
+
+export const generateFusionKey = (anchorPlaceKey: string) =>
+  joinKey("f", anchorPlaceKey);
+
+/*
  * Component instances.
  */
 
@@ -126,8 +148,8 @@ export const generateInstanceKey = (stepId: string) => joinKey("i", stepId);
  */
 
 /**
- * The kinds one step of an action with derived kinds (`kindFrom`) has: the kind connected to each input a
- * `kindFrom` names.
+ * The kinds one step of an action with derived kinds (`kindFrom`) or type parameters has: the kind connected to each
+ * input a `kindFrom` names, and the kind the step gives each type parameter, by name.
  */
 export type ResolvedKinds = Record<string, PayloadKind>;
 
@@ -173,9 +195,26 @@ export const generateOutputPortKey = (subnetName: string, outputName: string) =>
 export const generateStartPortKey = (subnetName: string) =>
   generateSubnetElementKey("p", subnetName, "in", "start");
 
-/** The port an action with no outputs signals success through. */
+/** The port an action signals success through, alongside its outputs. */
 export const generateDonePortKey = (subnetName: string) =>
   generateSubnetElementKey("p", subnetName, "done");
+
+/**
+ * The name of an action's `Done` port. `succeedAttempt`'s kernel addresses it and the outputs by name, and an output
+ * can have any name, so it's `Done` with as many `_` appended as it takes to be no output's.
+ */
+export const generateDonePortName = ({
+  outputs,
+}: Pick<ActionDefinition<FlowActionDefinitionId>, "outputs">) => {
+  const outputNames = new Set(outputs.map(({ name }) => name));
+  let name = "Done";
+
+  while (outputNames.has(name)) {
+    name = `${name}_`;
+  }
+
+  return name;
+};
 
 export const generateGaveUpPortKey = (subnetName: string) =>
   generateSubnetElementKey("p", subnetName, "gaveUp");

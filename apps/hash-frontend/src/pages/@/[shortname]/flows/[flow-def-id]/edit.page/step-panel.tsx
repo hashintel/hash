@@ -8,8 +8,11 @@ import { getOutputsAvailableToFlow } from "@local/hash-isomorphic-utils/flows/va
 
 import { findStep } from "./shared/find-step";
 import { useItemNames } from "./shared/item-name";
-import { getOutputLabel } from "./shared/name-label";
-import { getRunBlocker } from "./shared/run-form";
+import {
+  getPickedProperty,
+  getStepOutputLabel,
+  usePropertyTitle,
+} from "./shared/picked-property";
 import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
@@ -18,9 +21,13 @@ import {
 } from "./shared/step-display";
 import { StepIconTile } from "./shared/step-icon-tile";
 import { getStepPaths } from "./shared/step-paths";
+import { useRunBlocker } from "./shared/use-run-blocker";
 import { indexValueUses } from "./shared/value-uses";
 import { AggregationField } from "./step-panel/aggregation-field";
+import { CategoriesField } from "./step-panel/categories-field";
+import { ClassifySubjectField } from "./step-panel/classify-subject-field";
 import { ConditionField } from "./step-panel/condition-field";
+import { EntityPropertyField } from "./step-panel/entity-property-field";
 import { EntityTypeField } from "./step-panel/entity-type-field";
 import {
   getFieldProblems,
@@ -36,6 +43,7 @@ import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
+import { VendorField } from "./step-panel/vendor-field";
 
 import type { FlowSchedules } from "./shared/flow-triggers";
 import type { StepTone } from "./shared/step-display";
@@ -67,8 +75,8 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
   input.oneOfPayloadKinds[0] === kind;
 
 /**
- * The field for an input: a builder for a query, a condition, a sort, an aggregation, or an entity's properties or
- * changes to them, a picker for entity types, otherwise a menu of values.
+ * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
+ * changes to them, or categories, a picker for entity types or for one entity property, otherwise a menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -84,7 +92,11 @@ const getFieldFor = (input: InputDefinition) =>
             ? PropertyRowsField
             : takesOnly(input, "VersionedUrl") && input.array
               ? EntityTypeField
-              : InputField;
+              : takesOnly(input, "EntityProperty")
+                ? EntityPropertyField
+                : takesOnly(input, "Category") && input.array
+                  ? CategoriesField
+                  : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -152,15 +164,16 @@ const newInputTarget: ConnectionTarget = {
 };
 
 const TriggersPanel = ({
+  editorState,
   flowDefinitionEntityId,
   schedules,
-  addBlocker,
 }: {
+  editorState: FlowEditorState;
   flowDefinitionEntityId: EntityId;
   schedules: FlowSchedules;
-  /** Why a trigger can't be added, as a flow that can't run can't be scheduled, or `null` if it can. */
-  addBlocker: string | null;
 }) => {
+  /* A trigger can't be added to a flow that can't run, as it can't be scheduled. */
+  const addBlocker = useRunBlocker(editorState);
   /* The panel is inert under the sheet "Show all" opens, so Tab and Esc stay in the sheet. */
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -321,10 +334,28 @@ const SelectedStepPanel = ({
     };
   }, [actionDefinition, flowDefinition, step]);
 
+  /* Picking a property sets the step's type arguments, as Read entity's does, and names its output. */
+  const propertyInput = actionDefinition?.inputs.find((input) =>
+    takesOnly(input, "EntityProperty"),
+  );
+  const pickedProperty =
+    step.kind === "action" && propertyInput
+      ? getPickedProperty(step.inputs[propertyInput.name])
+      : null;
+  const propertyTitle = usePropertyTitle(pickedProperty);
+  const propertyTitles = useMemo(
+    () =>
+      pickedProperty && propertyTitle
+        ? new Map([[pickedProperty, propertyTitle]])
+        : undefined,
+    [pickedProperty, propertyTitle],
+  );
+
   const problems = problemsByStepId.get(step.stepId) ?? [];
   const { byInputName, stepProblems: otherProblems } = getFieldProblems(
     problems,
     actionDefinition?.inputs.map(({ name }) => name) ?? [],
+    propertyInput?.name,
   );
   const { listProblems, collectProblems, stepProblems } =
     getForEachFieldProblems(otherProblems);
@@ -341,7 +372,20 @@ const SelectedStepPanel = ({
       return null;
     }
 
-    const Field = getFieldFor(input);
+    /* Classify's subject field owns its mode-specific inputs. */
+    const classify = actionDefinition.actionDefinitionId === "classify";
+
+    if (
+      classify &&
+      (input.name === "entities" || input.name === "entityProperties")
+    ) {
+      return null;
+    }
+
+    const Field =
+      classify && input.name === "text"
+        ? ClassifySubjectField
+        : getFieldFor(input);
 
     return (
       <Field
@@ -352,7 +396,16 @@ const SelectedStepPanel = ({
         input={input}
         actionDefinition={actionDefinition}
         source={step.kind === "action" ? step.inputs[input.name] : undefined}
-        problems={byInputName.get(input.name) ?? []}
+        problems={
+          /* The subject field separates these by the active input. */
+          classify && input.name === "text"
+            ? [
+                ...(byInputName.get("text") ?? []),
+                ...(byInputName.get("entities") ?? []),
+                ...(byInputName.get("entityProperties") ?? []),
+              ]
+            : (byInputName.get(input.name) ?? [])
+        }
         onSelectStart={onSelectStart}
       />
     );
@@ -390,6 +443,9 @@ const SelectedStepPanel = ({
             {actionDefinition.inputs
               .filter((input) => input !== pathConditionInput)
               .map(renderField)}
+            {actionDefinition.actionDefinitionId === "classify" && (
+              <VendorField />
+            )}
           </Form.Section>
         </PanelSection>
       )}
@@ -435,13 +491,19 @@ const SelectedStepPanel = ({
                   output.outputName === outputName,
               );
 
+              /* An output whose kind the step gives, such as Read entity's, is named after the property it reads,
+                 which doesn't say its kind, so that's shown too. */
+              const output = actionDefinition?.outputs.find(
+                ({ name }) => name === outputName,
+              );
+              const kindGiven =
+                output !== undefined && "typeParameter" in output;
+
               return (
                 <OutputField
                   key={outputName}
-                  name={getOutputLabel(
-                    actionDefinition?.actionDefinitionId,
-                    outputName,
-                  )}
+                  name={getStepOutputLabel(step, outputName, propertyTitles)}
+                  showsKind={kindGiven}
                   shape={shapes.getStepOutputShape(step.stepId, outputName)}
                   valueUses={usesOf({
                     kind: "step-output",
@@ -498,9 +560,9 @@ export const StepPanel = ({
   if ("triggers" in subject) {
     return (
       <TriggersPanel
+        editorState={editorState}
         flowDefinitionEntityId={flowDefinitionEntityId}
         schedules={schedules}
-        addBlocker={getRunBlocker(editorState)}
       />
     );
   }

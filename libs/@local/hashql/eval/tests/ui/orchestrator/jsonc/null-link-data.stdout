@@ -27,17 +27,33 @@
         "created_at_decision_time": <timestamp>,
         "created_at_transaction_time": <timestamp>,
         "created_by_id": "<uuid:0>",
+        "deletion": null,
         "edition": {
-          "actorType": "user",
-          "origin": {
-            "type": "api"
+          "archived_by_id": null,
+          "created_by_id": "<uuid:0>",
+          "created_from_draft_id": null,
+          "provided": {
+            "actor_type": {
+              "user": null
+            },
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            },
+            "sources": []
           }
         },
-        "edition_created_by_id": "<uuid:0>",
-        "inferred": {
-          "firstNonDraftCreatedAtDecisionTime": "<timestamp>",
-          "firstNonDraftCreatedAtTransactionTime": "<timestamp>"
-        }
+        "first_non_draft_created_at_decision_time": <timestamp>,
+        "first_non_draft_created_at_transaction_time": <timestamp>
       },
       "read_only": false,
       "record_id": {
@@ -100,17 +116,33 @@
         "created_at_decision_time": <timestamp>,
         "created_at_transaction_time": <timestamp>,
         "created_by_id": "<uuid:0>",
+        "deletion": null,
         "edition": {
-          "actorType": "user",
-          "origin": {
-            "type": "api"
+          "archived_by_id": null,
+          "created_by_id": "<uuid:0>",
+          "created_from_draft_id": null,
+          "provided": {
+            "actor_type": {
+              "user": null
+            },
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            },
+            "sources": []
           }
         },
-        "edition_created_by_id": "<uuid:0>",
-        "inferred": {
-          "firstNonDraftCreatedAtDecisionTime": "<timestamp>",
-          "firstNonDraftCreatedAtTransactionTime": "<timestamp>"
-        }
+        "first_non_draft_created_at_decision_time": <timestamp>,
+        "first_non_draft_created_at_transaction_time": <timestamp>
       },
       "read_only": false,
       "record_id": {
@@ -165,17 +197,70 @@
         "created_at_decision_time": <timestamp>,
         "created_at_transaction_time": <timestamp>,
         "created_by_id": "<uuid:0>",
+        "deletion": null,
         "edition": {
-          "actorType": "user",
-          "origin": {
-            "type": "api"
+          "archived_by_id": null,
+          "created_by_id": "<uuid:0>",
+          "created_from_draft_id": null,
+          "provided": {
+            "actor_type": {
+              "machine": null
+            },
+            "origin": {
+              "api_key_public_id": "key",
+              "device_id": "device",
+              "environment": "staging",
+              "id": "flow-run",
+              "semantic_version": "1.2.3",
+              "session_id": "session",
+              "type": {
+                "step_ids": [
+                  "collect",
+                  "infer"
+                ]
+              },
+              "user_agent": "orchestrator-test/1.0",
+              "version": "7"
+            },
+            "sources": [
+              {
+                "authors": [
+                  "Ada",
+                  "Grace"
+                ],
+                "entity_id": {
+                  "draft_id": null,
+                  "entity_uuid": "<uuid:2>",
+                  "web_id": "<uuid:0>"
+                },
+                "first_published": 1577934245000,
+                "last_updated": 1609556645678,
+                "loaded_at": 1641089045000,
+                "location": {
+                  "description": "A page",
+                  "name": "Example",
+                  "uri": "https://example.com/"
+                },
+                "type": {
+                  "webpage": null
+                }
+              },
+              {
+                "authors": [],
+                "entity_id": null,
+                "first_published": null,
+                "last_updated": null,
+                "loaded_at": null,
+                "location": null,
+                "type": {
+                  "document": null
+                }
+              }
+            ]
           }
         },
-        "edition_created_by_id": "<uuid:0>",
-        "inferred": {
-          "firstNonDraftCreatedAtDecisionTime": "<timestamp>",
-          "firstNonDraftCreatedAtTransactionTime": "<timestamp>"
-        }
+        "first_non_draft_created_at_decision_time": <timestamp>,
+        "first_non_draft_created_at_transaction_time": <timestamp>
       },
       "read_only": false,
       "record_id": {
@@ -229,14 +314,33 @@
         "created_at_decision_time": <timestamp>,
         "created_at_transaction_time": <timestamp>,
         "created_by_id": "<uuid:0>",
+        "deletion": null,
         "edition": {
-          "actorType": "user",
-          "origin": {
-            "type": "api"
+          "archived_by_id": null,
+          "created_by_id": "<uuid:0>",
+          "created_from_draft_id": null,
+          "provided": {
+            "actor_type": {
+              "user": null
+            },
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            },
+            "sources": []
           }
         },
-        "edition_created_by_id": "<uuid:0>",
-        "inferred": {}
+        "first_non_draft_created_at_decision_time": null,
+        "first_non_draft_created_at_transaction_time": null
       },
       "read_only": false,
       "record_id": {
@@ -260,6 +364,276 @@
     },
     "properties": {
       "https://blockprotocol.org/@alice/types/property-type/name/": "Alice"
+    }
+  },
+  {
+    "link_data": null,
+    "metadata": {
+      "archived": false,
+      "confidence": null,
+      "entity_type_ids": [
+        {
+          "base_url": "https://blockprotocol.org/@alice/types/entity-type/person/",
+          "version": "1"
+        }
+      ],
+      "property_metadata": {
+        "value": {
+          "https://blockprotocol.org/@alice/types/property-type/age/": {
+            "metadata": {
+              "canonical": {
+                "https://blockprotocol.org/@blockprotocol/types/data-type/number/": 42.0
+              },
+              "dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1",
+              "originalDataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1"
+            }
+          },
+          "https://blockprotocol.org/@alice/types/property-type/name/": {
+            "metadata": {
+              "canonical": {
+                "https://blockprotocol.org/@blockprotocol/types/data-type/text/": "Bob"
+              },
+              "dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
+              "originalDataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"
+            }
+          }
+        }
+      },
+      "provenance": {
+        "created_at_decision_time": <timestamp>,
+        "created_at_transaction_time": <timestamp>,
+        "created_by_id": "<uuid:0>",
+        "deletion": null,
+        "edition": {
+          "archived_by_id": "<uuid:0>",
+          "created_by_id": "<uuid:0>",
+          "created_from_draft_id": null,
+          "provided": {
+            "actor_type": {
+              "user": null
+            },
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            },
+            "sources": []
+          }
+        },
+        "first_non_draft_created_at_decision_time": <timestamp>,
+        "first_non_draft_created_at_transaction_time": <timestamp>
+      },
+      "read_only": false,
+      "record_id": {
+        "edition_id": "<uuid:10>",
+        "entity_id": {
+          "draft_id": null,
+          "entity_uuid": "<uuid:11>",
+          "web_id": "<uuid:0>"
+        }
+      },
+      "temporal_versioning": {
+        "decision_time": {
+          "end": <timestamp>,
+          "start": <timestamp>
+        },
+        "transaction_time": {
+          "end": null,
+          "start": <timestamp>
+        }
+      }
+    },
+    "properties": {
+      "https://blockprotocol.org/@alice/types/property-type/age/": 42.0,
+      "https://blockprotocol.org/@alice/types/property-type/name/": "Bob"
+    }
+  },
+  {
+    "link_data": null,
+    "metadata": {
+      "archived": false,
+      "confidence": null,
+      "entity_type_ids": [
+        {
+          "base_url": "https://blockprotocol.org/@alice/types/entity-type/person/",
+          "version": "1"
+        }
+      ],
+      "property_metadata": {
+        "value": {
+          "https://blockprotocol.org/@alice/types/property-type/age/": {
+            "metadata": {
+              "canonical": {
+                "https://blockprotocol.org/@blockprotocol/types/data-type/number/": 42.0
+              },
+              "dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1",
+              "originalDataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1"
+            }
+          },
+          "https://blockprotocol.org/@alice/types/property-type/name/": {
+            "metadata": {
+              "canonical": {
+                "https://blockprotocol.org/@blockprotocol/types/data-type/text/": "Bob"
+              },
+              "dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
+              "originalDataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"
+            }
+          }
+        }
+      },
+      "provenance": {
+        "created_at_decision_time": <timestamp>,
+        "created_at_transaction_time": <timestamp>,
+        "created_by_id": "<uuid:0>",
+        "deletion": null,
+        "edition": {
+          "archived_by_id": null,
+          "created_by_id": "<uuid:0>",
+          "created_from_draft_id": "<uuid:12>",
+          "provided": {
+            "actor_type": {
+              "user": null
+            },
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            },
+            "sources": []
+          }
+        },
+        "first_non_draft_created_at_decision_time": <timestamp>,
+        "first_non_draft_created_at_transaction_time": <timestamp>
+      },
+      "read_only": false,
+      "record_id": {
+        "edition_id": "<uuid:13>",
+        "entity_id": {
+          "draft_id": null,
+          "entity_uuid": "<uuid:11>",
+          "web_id": "<uuid:0>"
+        }
+      },
+      "temporal_versioning": {
+        "decision_time": {
+          "end": null,
+          "start": <timestamp>
+        },
+        "transaction_time": {
+          "end": null,
+          "start": <timestamp>
+        }
+      }
+    },
+    "properties": {
+      "https://blockprotocol.org/@alice/types/property-type/age/": 42.0,
+      "https://blockprotocol.org/@alice/types/property-type/name/": "Bob"
+    }
+  },
+  {
+    "link_data": null,
+    "metadata": {
+      "archived": false,
+      "confidence": null,
+      "entity_type_ids": [
+        {
+          "base_url": "https://blockprotocol.org/@alice/types/entity-type/person/",
+          "version": "1"
+        }
+      ],
+      "property_metadata": {
+        "value": {
+          "https://blockprotocol.org/@alice/types/property-type/age/": {
+            "metadata": {
+              "canonical": {
+                "https://blockprotocol.org/@blockprotocol/types/data-type/number/": 42.0
+              },
+              "dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1",
+              "originalDataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1"
+            }
+          },
+          "https://blockprotocol.org/@alice/types/property-type/name/": {
+            "metadata": {
+              "canonical": {
+                "https://blockprotocol.org/@blockprotocol/types/data-type/text/": "Bob"
+              },
+              "dataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1",
+              "originalDataTypeId": "https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"
+            }
+          }
+        }
+      },
+      "provenance": {
+        "created_at_decision_time": <timestamp>,
+        "created_at_transaction_time": <timestamp>,
+        "created_by_id": "<uuid:0>",
+        "deletion": null,
+        "edition": {
+          "archived_by_id": null,
+          "created_by_id": "<uuid:0>",
+          "created_from_draft_id": null,
+          "provided": {
+            "actor_type": {
+              "user": null
+            },
+            "origin": {
+              "api_key_public_id": null,
+              "device_id": null,
+              "environment": null,
+              "id": null,
+              "semantic_version": null,
+              "session_id": null,
+              "type": {
+                "api": null
+              },
+              "user_agent": null,
+              "version": null
+            },
+            "sources": []
+          }
+        },
+        "first_non_draft_created_at_decision_time": <timestamp>,
+        "first_non_draft_created_at_transaction_time": <timestamp>
+      },
+      "read_only": false,
+      "record_id": {
+        "edition_id": "<uuid:14>",
+        "entity_id": {
+          "draft_id": "<uuid:12>",
+          "entity_uuid": "<uuid:11>",
+          "web_id": "<uuid:0>"
+        }
+      },
+      "temporal_versioning": {
+        "decision_time": {
+          "end": <timestamp>,
+          "start": <timestamp>
+        },
+        "transaction_time": {
+          "end": null,
+          "start": <timestamp>
+        }
+      }
+    },
+    "properties": {
+      "https://blockprotocol.org/@alice/types/property-type/age/": 42.0,
+      "https://blockprotocol.org/@alice/types/property-type/name/": "Bob"
     }
   }
 ]
@@ -290,3 +664,18 @@ filter started: body 4
 island entered: body 4, island 0, target interpreter
 filter rejected: body 4
 row rejected
+row received
+filter started: body 4
+island entered: body 4, island 0, target interpreter
+filter accepted: body 4
+row accepted
+row received
+filter started: body 4
+island entered: body 4, island 0, target interpreter
+filter accepted: body 4
+row accepted
+row received
+filter started: body 4
+island entered: body 4, island 0, target interpreter
+filter accepted: body 4
+row accepted

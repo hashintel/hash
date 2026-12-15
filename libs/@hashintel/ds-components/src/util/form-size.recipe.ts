@@ -69,3 +69,62 @@ export const formSizes = {
 
 // Do not use this export! We only need to export this as a recipe for panda to be able to properly analyze and share styles
 export const formSizesRecipe = cva(formSizes);
+
+/**
+ * Shared per-size values for inline input elements: the loading spinner,
+ * clear button and edit icon that sit inside a field, at the end of its text.
+ * Recipes spread `formInlineElements.variants.sizes.<size>` into their size
+ * variants next to `formSizes`. Internal, like the variables above.
+ *
+ * Every element is a square box of `--form-inline-size` with its glyph
+ * centred. The first one sits `--form-inline-edge` inside the field's border
+ * (or its suffix), and `--form-inline-gap` separates it from the next element,
+ * from Select's arrow and from the text it overlays.
+ *
+ *   size | --form-inline-size | --form-inline-edge | --form-inline-gap
+ *   -----+--------------------+--------------------+------------------
+ *   xxs  | 12px               | spacing.1.5        | spacing.1 (4px)
+ *   xs   | 12px               | spacing.1.5        | spacing.1.5 (6px)
+ *   sm   | 16px               | spacing.2          | spacing.1 x 1.25 (5px)
+ *   md   | 16px               | spacing.2          | spacing.2 (8px)
+ *   lg   | 20px               | spacing.2.5        | spacing.1.5 (6px)
+ *
+ * The size is the icon step for the field's text, with 20px at `lg` as in
+ * Button (24px reads oversized). The edge spacing equals the text's own end
+ * padding. The subtle variants override it with their frame's padding, which
+ * keeps elements flush with the text box.
+ */
+export const formInlineElements = {
+  variants: {
+    sizes: {
+      xxs: {
+        "--form-inline-size": "12px",
+        "--form-inline-edge": "spacing.1.5",
+        "--form-inline-gap": "spacing.1",
+      },
+      xs: {
+        "--form-inline-size": "12px",
+        "--form-inline-edge": "spacing.1.5",
+        "--form-inline-gap": "spacing.1.5",
+      },
+      sm: {
+        "--form-inline-size": "16px",
+        "--form-inline-edge": "spacing.2",
+        "--form-inline-gap": "calc(var(--spacing-1) * 1.25)",
+      },
+      md: {
+        "--form-inline-size": "16px",
+        "--form-inline-edge": "spacing.2",
+        "--form-inline-gap": "spacing.2",
+      },
+      lg: {
+        "--form-inline-size": "20px",
+        "--form-inline-edge": "spacing.2.5",
+        "--form-inline-gap": "spacing.1.5",
+      },
+    },
+  },
+} as const;
+
+// Do not use this export! As above, it only lets panda analyze and share these styles
+export const formInlineElementsRecipe = cva(formInlineElements);

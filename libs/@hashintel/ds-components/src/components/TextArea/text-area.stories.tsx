@@ -8,6 +8,13 @@ import { TextArea } from "./text-area";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
 type TextAreaProps = React.ComponentProps<typeof TextArea>;
+type Align = NonNullable<TextAreaProps["align"]>;
+
+const alignments = [
+  "left",
+  "center",
+  "right",
+] as const satisfies readonly Align[];
 
 const sampleText =
   "The quick brown fox jumps over the lazy dog.\nAnd then it does it again on a second line.";
@@ -129,6 +136,23 @@ export const Default: Story = {
           <span className={labelClass}>{label}</span>
           <Controlled {...args} {...props} variant="default" />
           <Controlled {...args} {...props} variant="subtle" />
+        </Fragment>
+      ))}
+    </div>
+  ),
+};
+
+export const Alignment: Story = {
+  render: (args: Partial<TextAreaProps>) => (
+    <div className={statesGridClass}>
+      <span className={headingClass}>Align</span>
+      <span className={headingClass}>Editable</span>
+      <span className={headingClass}>Read-only</span>
+      {alignments.map((align) => (
+        <Fragment key={align}>
+          <span className={labelClass}>{align}</span>
+          <Controlled {...args} value={sampleText} align={align} />
+          <Controlled {...args} value={sampleText} align={align} readonly />
         </Fragment>
       ))}
     </div>

@@ -73,7 +73,7 @@ impl<'heap> UnionType<'heap> {
             .unnest_impl(env, &mut variants, &mut visited)
             .is_break()
         {
-            SmallVec::from_slice_copy(&[env.intern_type(PartialType {
+            SmallVec::from(&[env.intern_type(PartialType {
                 span: self.span,
                 kind: env.intern_kind(TypeKind::Unknown),
             })])
@@ -88,11 +88,11 @@ impl<'heap> UnionType<'heap> {
         env: &Environment,
     ) -> SmallVec<TypeId, 4> {
         if lhs_variants.is_empty() {
-            return SmallVec::from_slice_copy(rhs_variants);
+            return SmallVec::from(rhs_variants);
         }
 
         if rhs_variants.is_empty() {
-            return SmallVec::from_slice_copy(lhs_variants);
+            return SmallVec::from(lhs_variants);
         }
 
         let mut variants = TypeIdSet::with_capacity(env, lhs_variants.len() + rhs_variants.len());
@@ -133,7 +133,7 @@ impl<'heap> UnionType<'heap> {
             })),
         });
 
-        SmallVec::from_slice_copy(&[id])
+        SmallVec::from(&[id])
     }
 
     pub(crate) fn is_subtype_of_variants<'env, T, U>(
@@ -558,7 +558,7 @@ impl<'heap> Lattice<'heap> for UnionType<'heap> {
         self: Type<'heap, Self>,
         _: &mut AnalysisEnvironment<'_, 'heap>,
     ) -> SmallVec<TypeId, 16> {
-        SmallVec::from_slice_copy(&[self.id])
+        SmallVec::from(&[self.id])
     }
 
     /// Checks if this union type is a subtype of the given supertype.
@@ -682,7 +682,7 @@ impl<'heap> Lattice<'heap> for UnionType<'heap> {
         variants.retain(|_| ids.next().is_some_and(|id| !subsumed.contains(id)));
 
         // Collapse empty or singleton
-        match variants.as_slice() {
+        match variants.as_ref() {
             [] => env.intern_provisioned(
                 id,
                 PartialType {

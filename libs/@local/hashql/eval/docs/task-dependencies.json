@@ -2,6 +2,7 @@
   "package": "hashql-eval",
   "dependencies": [
     "error-stack",
+    "hash-doc-mermaid",
     "hash-graph-authorization",
     "hash-graph-postgres-store",
     "hash-graph-store",

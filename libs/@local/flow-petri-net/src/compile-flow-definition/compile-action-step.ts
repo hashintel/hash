@@ -1,6 +1,9 @@
 import {
-  failedStepRunsPlaceKey,
-  generateGaveUpPortKey,
+  getSourceParts,
+  isBuiltSource,
+} from "@local/hash-isomorphic-utils/flows/built-sources";
+
+import {
   generateInputPortKey,
   generateInstanceKey,
   generatePendingPlaceKey,
@@ -21,23 +24,27 @@ import {
 } from "./shared/net-elements.js";
 import { consumes } from "./shared/value-places.js";
 
-import type { InputSource, InstanceMetadata } from "../flow-net-metadata.js";
+import type {
+  ConnectedValue,
+  InputSource,
+  InstanceMetadata,
+} from "../flow-net-metadata.js";
 import type { FlowSteps } from "./shared/flow-steps.js";
 import type { NetBuilder } from "./shared/net-builder.js";
 import type { ValuePlaces } from "./shared/value-places.js";
 import type {
-  ArcEndpoint,
   InputArc,
   JsonValue,
+  PlaceArcEndpoint,
 } from "@hashintel/petrinaut-core";
 import type {
   ActionStepDefinition,
-  StepInputSource,
+  ValueSource,
 } from "@local/hash-isomorphic-utils/flows/types";
 
 /**
- * Adds an action step: an instance of its action's subnet, the `startStep` transition that starts it once its
- * `Pending` token and its connected inputs are available, and the `recordStepFailure` transition that records it giving up.
+ * Adds an action step: an instance of its action's subnet, and the `startStep` transition that starts it once its
+ * `Pending` token and its connected inputs are available.
  */
 export const compileActionStep = ({
   step,
@@ -53,7 +60,7 @@ export const compileActionStep = ({
   const actionDefinition = getActionDefinition(step);
   const subnetName = steps.getSubnetName(step);
 
-  const valueArcs: (InputArc & { endpoint: ArcEndpoint })[] = [];
+  const valueArcs: (InputArc & { endpoint: PlaceArcEndpoint })[] = [];
 
   const constants: Record<string, JsonValue> = {};
 
@@ -64,9 +71,9 @@ export const compileActionStep = ({
   const inputSources: Record<string, InputSource> = {};
 
   const connectedValue = (
-    arc: { endpoint: ArcEndpoint },
-    source: StepInputSource,
-  ): InputSource => ({
+    arc: { endpoint: PlaceArcEndpoint },
+    source: ValueSource,
+  ): ConnectedValue => ({
     kind: "value",
     from: toPetrinautEndpoint(arc.endpoint),
     access: consumes(source) ? "consume" : "read",
@@ -76,15 +83,45 @@ export const compileActionStep = ({
       : {}),
   });
 
+  /* Two inputs that read one value read it through one arc: a transition can't reach a fused place twice. */
+  const addValueArc = (arc: InputArc & { endpoint: PlaceArcEndpoint }) => {
+    if (
+      !valueArcs.some(
+        ({ endpoint, type }) =>
+          endpoint.placeId === arc.endpoint.placeId && type === arc.type,
+      )
+    ) {
+      valueArcs.push(arc);
+    }
+  };
+
   for (const [inputName, source] of Object.entries(step.inputs)) {
-    if (source.kind === "constant") {
+    if (isBuiltSource(source)) {
+      /* The step takes each value the input is built from, and builds it when it starts. */
+      const parts: Record<string, ConnectedValue> = {};
+
+      for (const [partIndex, part] of getSourceParts(source).entries()) {
+        const arc = values.stepInputPartArc(step.stepId, inputName, partIndex);
+
+        if (arc) {
+          addValueArc(arc);
+          parts[part.key] = connectedValue(arc, part.from);
+        }
+      }
+
+      inputSources[inputName] = {
+        kind: "built",
+        source: source as JsonValue,
+        parts,
+      };
+    } else if (source.kind === "constant") {
       constants[inputName] = source.payload as JsonValue;
       inputSources[inputName] = { kind: "constant" };
     } else {
       const arc = values.stepInputArc(step.stepId, inputName);
 
       if (arc) {
-        valueArcs.push(arc);
+        addValueArc(arc);
         inputSources[inputName] = connectedValue(arc, source);
       }
     }
@@ -116,11 +153,7 @@ export const compileActionStep = ({
     }
   }
 
-  const {
-    arcs: runAfterArcs,
-    runAfter,
-    paths,
-  } = values.runAfterArcs(step, valueArcs);
+  const { arcs: runAfterArcs, paths } = values.runAfterArcs(step, valueArcs);
 
   const startStepKey = generateStepTransitionKey("startStep", step.stepId);
 
@@ -130,14 +163,11 @@ export const compileActionStep = ({
     createTransition({
       id: startStepKey,
       name: `Start ${step.stepId}`,
-      description: `Starts step ${step.stepId} once its inputs are available, feeding every input of ${step.actionDefinitionId}: connected values, constants, and absent values for unconnected optional inputs.`,
+      description: `Starts step ${step.stepId} once its inputs are available, feeding every input of ${step.actionDefinitionId}: connected values, constants, values built from several, and absent values for unconnected optional inputs.`,
       metadata: {
         role: "startStep",
         stepId: step.stepId,
         inputSources,
-        ...(runAfter.length > 0
-          ? { runAfter: runAfter.map(toPetrinautEndpoint) }
-          : {}),
         ...(paths.length > 0 ? { paths: paths.map(toPetrinautEndpoint) } : {}),
       },
       inputArcs: [
@@ -148,21 +178,6 @@ export const compileActionStep = ({
       outputArcs: inputPortIds.map((portId) =>
         outputArc(portEndpoint(generateInstanceKey(step.stepId), portId)),
       ),
-    }),
-    createTransition({
-      id: generateStepTransitionKey("recordStepFailure", step.stepId),
-      name: `${step.stepId} gave up`,
-      description: `Records that step ${step.stepId} gave up, failing its run.`,
-      metadata: { role: "recordStepFailure", stepId: step.stepId },
-      inputArcs: [
-        inputArc(
-          portEndpoint(
-            generateInstanceKey(step.stepId),
-            generateGaveUpPortKey(subnetName),
-          ),
-        ),
-      ],
-      outputArcs: [outputArc(placeEndpoint(failedStepRunsPlaceKey))],
     }),
   );
 

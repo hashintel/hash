@@ -16,10 +16,10 @@ time       = { workspace = true, public = true, features = ["std"] }
 uuid       = { workspace = true, public = true, features = ["v7"] }
 
 # Private workspace dependencies
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-erased-serde   = { workspace = true, features = ["alloc"] }
-simple-mermaid = { workspace = true }
+erased-serde = { workspace = true, features = ["alloc"] }
 
 [dev-dependencies]
 serde      = { workspace = true, features = ["derive"] }
