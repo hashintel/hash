@@ -1731,6 +1731,21 @@ describe("buildCaptureHint at and past each budget", () => {
         expect(claimParses).toBe(Math.min(count, captureHintMaxClaims));
       },
     );
+
+    test("claims read again are parsed again only once more distinct claims were read since than are kept", async () => {
+      const kept = historyOf({ entries: freshClaims(captureHintMaxClaims) });
+      expect((await timedHint({ history: kept })).claimParses).toBe(
+        captureHintMaxClaims,
+      );
+      expect((await timedHint({ history: kept })).claimParses).toBe(0);
+      expect(
+        (await timedHint({ history: historyOf({ entries: freshClaims(1) }) }))
+          .claimParses,
+      ).toBe(1);
+      expect((await timedHint({ history: kept })).claimParses).toBe(
+        captureHintMaxClaims,
+      );
+    });
   });
 });
 
