@@ -31,11 +31,8 @@ import {
 import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
 import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
 
-import {
-  brunchAgentOrigin,
-  durableAgentsOrigin,
-} from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
+import { selectBrunchServer } from "./brunch-server";
 import { useBrunchHashGraphReadTools } from "./process-petrinaut/brunch-hash-graph-reads";
 import { topBarPlugin } from "./process-petrinaut/top-bar-plugin";
 
@@ -61,21 +58,6 @@ const browserOptimization = createBrowserOptimization({
 
 const editorPlugins = [topBarPlugin];
 const editorPluginsWithBrunch = [topBarPlugin, brunchPlugin];
-
-/**
- * The server the page's assistant runs on, which the page calls directly:
- * the durable agents server when this deployment names one, else Brunch's,
- * or `null` when it names neither.
- */
-const selectBrunchServer = (): {
-  readonly kind: BrunchBackend["kind"];
-  readonly origin: string;
-} | null =>
-  durableAgentsOrigin !== null
-    ? { kind: "successor", origin: durableAgentsOrigin }
-    : brunchAgentOrigin !== null
-      ? { kind: "flue", origin: brunchAgentOrigin }
-      : null;
 
 /**
  * Brunch's HASH agent on Brunch's server; on the durable agents server, its

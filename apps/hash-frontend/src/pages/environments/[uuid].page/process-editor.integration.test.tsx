@@ -270,9 +270,19 @@ vi.mock("../../../shared/layout", () => ({
   getLayoutWithSidebar: (page: ReactNode) => page,
 }));
 
+/** The assistant servers this deployment names, which a test can change. */
+const deployment = vi.hoisted(() => ({
+  brunchAgentOrigin: "https://brunch.test" as string | null,
+  durableAgentsOrigin: null as string | null,
+}));
+
 vi.mock("../../../lib/public-env", () => ({
-  brunchAgentOrigin: "https://brunch.test",
-  durableAgentsOrigin: null,
+  get brunchAgentOrigin() {
+    return deployment.brunchAgentOrigin;
+  },
+  get durableAgentsOrigin() {
+    return deployment.durableAgentsOrigin;
+  },
 }));
 
 vi.mock("../../shared/auth-info-context", () => ({
@@ -954,6 +964,8 @@ beforeEach(() => {
   graph.hiddenEntityIds.clear();
   graph.editableAfterWrite = null;
   graph.realConversations = false;
+  deployment.brunchAgentOrigin = "https://brunch.test";
+  deployment.durableAgentsOrigin = null;
   graph.conversations.length = 0;
   graph.conversationLinks.length = 0;
   graph.writes.length = 0;
@@ -2068,6 +2080,19 @@ test("a net the user may not edit reads no conversation", async () => {
   expect(
     [...graph.cache.keys()].filter((key) => key.startsWith("conversations:")),
   ).toHaveLength(1);
+});
+
+test("with only the durable agents server named, the open net's conversation is read and Brunch gets past connecting", async () => {
+  deployment.brunchAgentOrigin = null;
+  deployment.durableAgentsOrigin = "https://durable.test";
+  graph.realConversations = true;
+  await renderRoute(`/environments/${uuidA}`);
+
+  expect(
+    [...graph.cache.keys()].filter((key) => key.startsWith("conversations:")),
+  ).toHaveLength(1);
+  // Read, with none recorded: Brunch's session starts the first one.
+  expect(conversationPointer().conversationId).toBeNull();
 });
 
 test("a draft saved after the user switches workspace is created in the draft's web", async () => {

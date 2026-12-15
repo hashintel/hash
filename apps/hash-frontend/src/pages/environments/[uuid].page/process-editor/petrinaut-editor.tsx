@@ -19,10 +19,10 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut";
 
-import { brunchAgentOrigin } from "../../../../lib/public-env";
 import { usePetrinautStylesheet } from "../../../../shared/use-petrinaut-stylesheet";
 import { useAuthInfo } from "../../../shared/auth-info-context";
 import { createAgentSave } from "./petrinaut-editor/agent-save";
+import { selectBrunchServer } from "./petrinaut-editor/brunch-server";
 import { ProcessPetrinaut } from "./petrinaut-editor/process-petrinaut";
 import {
   agentSaveRefusal,
@@ -426,7 +426,7 @@ export const PetrinautEditor = ({
     subjectEntityId: session?.mode.entityId ?? null,
     enabled:
       !readonly &&
-      brunchAgentOrigin !== null &&
+      selectBrunchServer() !== null &&
       authenticatedUser?.accountSignupComplete === true,
     isSaved: isNetSaved,
     captureException: errorTracker.captureException,
