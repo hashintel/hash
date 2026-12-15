@@ -16,6 +16,7 @@ import { expect, test, vi } from "vitest";
 
 import { hashProcessEditorId } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../test/document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -35,6 +36,10 @@ import { createHashBrowserToolsExtension } from "./hash-browser-tools";
 
 import type { Message } from "@earendil-works/pi-ai";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
 
 const context = BACKGROUND_CONTEXT;
 const editor = { editor_id: hashProcessEditorId };
@@ -260,16 +265,16 @@ test("a settled result reaches the model rendered: a read with netRevision, a ch
     const readOutput = { title: "Net" };
     const readBack = { places: [{ id: "place-dryer" }] };
     const changeMetadata = {
-      documentRevision: { before: "R1", after: "R2" },
+      documentRevision: { before: R1, after: R2 },
       readBack,
     };
     await answer(harness, root.id, "read", readOutput, {
-      documentRevision: { before: "R1" },
+      documentRevision: { before: R1 },
     });
     await answer(harness, root.id, "change", { applied: true }, changeMetadata);
     // A JSON-looking string stays a string.
     await answer(harness, root.id, "doc", "123", {
-      documentRevision: { before: "R2" },
+      documentRevision: { before: R2 },
     });
     expect((await submission.wait(context)).status).toBe("done");
 
@@ -288,12 +293,12 @@ test("a settled result reaches the model rendered: a read with netRevision, a ch
       ),
     );
     expect(texts).toEqual({
-      read: [JSON.stringify({ output: readOutput, netRevision: "R1" })],
+      read: [JSON.stringify({ output: readOutput, netRevision: R1 })],
       change: [
         JSON.stringify({
           output: { applied: true },
           netAfterChanges: readBack,
-          netRevision: "R2",
+          netRevision: R2,
         }),
       ],
       doc: [JSON.stringify("123")],
@@ -308,7 +313,7 @@ test("a settled result reaches the model rendered: a read with netRevision, a ch
         brunchBrowserResult: true,
         output: { applied: true },
         metadata: changeMetadata,
-        brunchNetView: { kind: "read-back", revision: "R2" },
+        brunchNetView: { kind: "read-back", revision: R2 },
       },
     );
     // Only the read and the change are marked as views of the net.
@@ -320,15 +325,15 @@ test("a settled result reaches the model rendered: a read with netRevision, a ch
       ),
     );
     expect(marks).toEqual({
-      read: { kind: "read", revision: "R1" },
-      change: { kind: "read-back", revision: "R2" },
+      read: { kind: "read", revision: R1 },
+      change: { kind: "read-back", revision: R2 },
       doc: undefined,
     });
     // The change was issued against the read the model was sent.
     expect(
       (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls.change
         ?.expectedRevision,
-    ).toBe("R1");
+    ).toBe(R1);
   } finally {
     await harness.close(context);
   }

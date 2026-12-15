@@ -36,6 +36,7 @@ import {
   petrinautContextualUserMessageBody,
 } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../../test/document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -55,6 +56,10 @@ import {
 import { historyHandler } from "./history";
 
 import type { OwnedStorage } from "../conversation-storage";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R2 = revisionOf("R2");
+const R3 = revisionOf("R3");
 
 const context = BACKGROUND_CONTEXT;
 const origin = "http://durable.test";
@@ -263,7 +268,7 @@ test("a reopened conversation's messages are the live stream's: the user's words
   const { harness, root, claim } = claimed;
   await root.submit(
     handEditWrite(
-      { binding: "net-1", episode: "e1", seq: 0, revision: "R2" },
+      { binding: "net-1", episode: "e1", seq: 0, revision: R2 },
       Date.now(),
     ),
     context,
@@ -316,7 +321,7 @@ test("a reopened conversation's messages are the live stream's: the user's words
   );
   await root.submit(
     handEditWrite(
-      { binding: "net-1", episode: "e2", seq: 0, revision: "R3" },
+      { binding: "net-1", episode: "e2", seq: 0, revision: R3 },
       Date.now(),
     ),
     context,
@@ -374,7 +379,7 @@ test("a reopened conversation's messages are the live stream's: the user's words
   expect(response?.parts[2]).toEqual({
     type: "data-brunch-hand-edit",
     id: `durable:note:${insideNote?.id}`,
-    data: { episode: "e1", reportId: "e1:0", revision: "R2" },
+    data: { episode: "e1", reportId: "e1:0", revision: R2 },
   });
   expect(JSON.stringify(messages)).not.toContain("pruned");
 
@@ -382,7 +387,7 @@ test("a reopened conversation's messages are the live stream's: the user's words
     {
       type: "data-brunch-hand-edit",
       id: `durable:note:${betweenNote?.id}`,
-      data: { episode: "e2", reportId: "e2:0", revision: "R3" },
+      data: { episode: "e2", reportId: "e2:0", revision: R3 },
     },
   ]);
   expect(commentMessage?.parts).toEqual([

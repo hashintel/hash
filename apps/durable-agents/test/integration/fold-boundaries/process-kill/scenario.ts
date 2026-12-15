@@ -18,6 +18,7 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 
 import { postgresConfigFromEnvironment } from "../../../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../../../src/storage/postgres/postgres-storage";
+import { revisionOf } from "../../../document-revision";
 import {
   changeToolName,
   fauxAssistantMessage,
@@ -26,6 +27,10 @@ import {
   scriptedModel,
 } from "../../../platform/fold-boundaries/support";
 import { call } from "../../../platform/support";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
 
 export const context = BACKGROUND_CONTEXT;
 
@@ -74,8 +79,8 @@ export const compactInput = "Add a dryer.";
 /** The history's model responses. */
 export const historyScript = () =>
   [
-    call(changeToolName, "c0", ok("R1")),
-    call(changeToolName, "c1", ok("R2")),
+    call(changeToolName, "c0", ok(R1)),
+    call(changeToolName, "c1", ok(R2)),
     fauxAssistantMessage(filler("Done.")),
   ] as const;
 

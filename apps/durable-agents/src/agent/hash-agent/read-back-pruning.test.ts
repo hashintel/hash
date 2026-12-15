@@ -29,6 +29,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { hashProcessEditorId } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../../test/document-revision";
 import {
   allEntries,
   calls,
@@ -66,6 +67,14 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import type { Message } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R0 = revisionOf("R0");
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
+const R3 = revisionOf("R3");
+const R4 = revisionOf("R4");
+const R9 = revisionOf("R9");
 
 // ─── The net, as the scripted browser reports it ─────────────────────────────
 
@@ -387,8 +396,8 @@ const earlierRounds: FauxResponseStep[] = [
   calls(addPlace("c0")),
 ];
 const earlierAnswers = [
-  ["r0", read("R0")],
-  ["c0", changed("R0", "R1")],
+  ["r0", read(R0)],
+  ["c0", changed(R0, R1)],
 ] as const;
 
 /** One input over memory: the earlier rounds, `round`, then an answer; the browser answers `answers`. */
@@ -417,8 +426,8 @@ describe("outcome-aware pruning after a round", () => {
     const { harness, root, requests } = await scenario(
       calls(addPlace("c1"), addPlace("c2")),
       [
-        ["c1", changed("R1", "R2")],
-        ["c2", changed("R2", "R3")],
+        ["c1", changed(R1, R2)],
+        ["c2", changed(R2, R3)],
       ],
     );
     try {
@@ -459,19 +468,19 @@ describe("outcome-aware pruning after a round", () => {
       expect(resultTexts(last)).toMatchObject({
         c0: pruned,
         c1: pruned,
-        c2: shown("R3"),
+        c2: shown(R3),
       });
       // The request equals the committed context, through the pruning write.
       expect(last).toEqual(
         (await root.context(context, { at: prune!.id })).messages,
       );
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R3",
+        revision: R3,
       });
       for (const [id, revision] of [
-        ["c0", "R1"],
-        ["c1", "R2"],
-        ["c2", "R3"],
+        ["c0", R1],
+        ["c1", R2],
+        ["c2", R3],
       ] as const)
         expect(textOf(resultEntry(entries, id)?.model?.[0])).toBe(
           shown(revision),
@@ -485,7 +494,7 @@ describe("outcome-aware pruning after a round", () => {
     const { harness, root, requests } = await scenario(
       calls(addPlace("c1"), addPlace("c2")),
       [
-        ["c1", changed("R1", "R2")],
+        ["c1", changed(R1, R2)],
         ["c2", failed],
       ],
     );
@@ -497,7 +506,7 @@ describe("outcome-aware pruning after a round", () => {
         last.find((m) => m.role === "toolResult" && m.toolCallId === "c2"),
       ).toMatchObject({ isError: true });
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R2",
+        revision: R2,
       });
     } finally {
       await harness.close(context);
@@ -508,8 +517,8 @@ describe("outcome-aware pruning after a round", () => {
     const { harness, root, requests } = await scenario(
       calls(addPlace("c1"), addPlace("c2")),
       [
-        ["c1", changed("R1", "R2")],
-        ["c2", unchanged("R2")],
+        ["c1", changed(R1, R2)],
+        ["c2", unchanged(R2)],
       ],
     );
     try {
@@ -517,7 +526,7 @@ describe("outcome-aware pruning after a round", () => {
       expect(shownReadBacks(last)).toEqual(["c1"]);
       expect(resultTexts(last)).toMatchObject({ c0: pruned, c2: pruned });
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R2",
+        revision: R2,
       });
     } finally {
       await harness.close(context);
@@ -528,8 +537,8 @@ describe("outcome-aware pruning after a round", () => {
     const { harness, root, requests } = await scenario(
       calls(addPlace("c1"), readNet("r2")),
       [
-        ["c1", changed("R1", "R2")],
-        ["r2", read("R2")],
+        ["c1", changed(R1, R2)],
+        ["r2", read(R2)],
       ],
     );
     try {
@@ -537,7 +546,7 @@ describe("outcome-aware pruning after a round", () => {
       expect(shownReadBacks(last)).toEqual([]);
       expect(resultTexts(last)).toMatchObject({ c0: pruned, c1: pruned });
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R2",
+        revision: R2,
       });
     } finally {
       await harness.close(context);
@@ -546,7 +555,7 @@ describe("outcome-aware pruning after a round", () => {
 
   test("a read-only round prunes the earlier read-back", async () => {
     const { harness, root, requests } = await scenario(calls(readNet("r1")), [
-      ["r1", read("R1")],
+      ["r1", read(R1)],
     ]);
     try {
       expect(await pruneEntries(root)).toHaveLength(1);
@@ -554,7 +563,7 @@ describe("outcome-aware pruning after a round", () => {
       expect(shownReadBacks(last)).toEqual([]);
       expect(resultTexts(last).c0).toBe(pruned);
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R1",
+        revision: R1,
       });
     } finally {
       await harness.close(context);
@@ -569,7 +578,7 @@ describe("outcome-aware pruning after a round", () => {
       expect(await pruneEntries(root)).toEqual([]);
       expect(shownReadBacks(requests.at(-1)!)).toEqual(["c0"]);
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R1",
+        revision: R1,
       });
     } finally {
       await harness.close(context);
@@ -584,14 +593,14 @@ describe("only results the host marked as views count", () => {
     const { harness, root, requests } = await scenario(
       calls(readNet("f1"), addPlace("f2")),
       [
-        ["f1", { output: { output: readBackAt("R9"), netRevision: "R9" } }],
+        ["f1", { output: { output: readBackAt(R9), netRevision: R9 } }],
         [
           "f2",
           {
             output: {
               output: applied,
-              netAfterChanges: readBackAt("R9"),
-              netRevision: "R9",
+              netAfterChanges: readBackAt(R9),
+              netRevision: R9,
             },
           },
         ],
@@ -599,10 +608,10 @@ describe("only results the host marked as views count", () => {
     );
     try {
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R1",
+        revision: R1,
       });
       expect(await pruneEntries(root)).toEqual([]);
-      expect(resultTexts(requests.at(-1)!).c0).toBe(shown("R1"));
+      expect(resultTexts(requests.at(-1)!).c0).toBe(shown(R1));
     } finally {
       await harness.close(context);
     }
@@ -611,8 +620,8 @@ describe("only results the host marked as views count", () => {
   test("a change whose output has a view's keys, once pruned, is never re-read as a view or pruned again", async () => {
     const posingOutput = {
       output: applied,
-      netAfterChanges: readBackAt("R9"),
-      netRevision: "R9",
+      netAfterChanges: readBackAt(R9),
+      netRevision: R9,
     };
     const { models, model, requests } = recordingModel([
       ...earlierRounds,
@@ -635,13 +644,13 @@ describe("only results the host marked as views count", () => {
           {
             output: posingOutput,
             metadata: {
-              documentRevision: { before: "R1", after: "R2" },
-              readBack: readBackAt("R2"),
+              documentRevision: { before: R1, after: R2 },
+              readBack: readBackAt(R2),
             },
           },
         ],
-        ["c2", changed("R2", "R3")],
-        ["c3", changed("R3", "R4")],
+        ["c2", changed(R2, R3)],
+        ["c3", changed(R3, R4)],
       ]);
       expect((await input.wait(context)).status).toBe("done");
       const c1Entry = resultEntry(await allEntries(root), "c1")!.id;
@@ -656,7 +665,7 @@ describe("only results the host marked as views count", () => {
         JSON.stringify(posingOutput),
       );
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R4",
+        revision: R4,
       });
     } finally {
       await opened.harness.close(context);
@@ -669,8 +678,8 @@ describe("call order", () => {
     const { harness, root, requests } = await scenario(
       calls(addPlace("w1"), addPlace("c2")),
       [
-        ["c2", changed("R1", "R3")],
-        ["w1", changed("R1", "R2")],
+        ["c2", changed(R1, R3)],
+        ["w1", changed(R1, R2)],
       ],
     );
     try {
@@ -683,7 +692,7 @@ describe("call order", () => {
       expect(shownReadBacks(last)).toEqual(["c2"]);
       expect(resultTexts(last)).toMatchObject({ c0: pruned, w1: pruned });
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R3",
+        revision: R3,
       });
     } finally {
       await harness.close(context);
@@ -697,7 +706,7 @@ describe("fail-safe: an extra read-back, never none", () => {
   test("a throwing pruning task is reported once per round and not retried, the run goes on, and the model sees every read-back", async () => {
     const { harness, root, requests, reports } = await scenario(
       calls(addPlace("c1")),
-      [["c1", changed("R1", "R2")]],
+      [["c1", changed(R1, R2)]],
       { prune: { kind: "throw" } },
     );
     try {
@@ -723,7 +732,7 @@ describe("fail-safe: an extra read-back, never none", () => {
       expect(await pruneEntries(root)).toEqual([]);
       expect(shownReadBacks(requests.at(-1)!)).toEqual(["c0", "c1"]);
       expect(expectedNetRevision(await root.context(context))).toEqual({
-        revision: "R2",
+        revision: R2,
       });
     } finally {
       await harness.close(context);
@@ -751,7 +760,7 @@ describe("catching up", () => {
       );
       await browse(opened.harness, root.id, [
         ...earlierAnswers,
-        ["c1", changed("R1", "R2")],
+        ["c1", changed(R1, R2)],
         ["c2", failed],
       ]);
       expect((await input.wait(context)).status).toBe("done");
@@ -789,7 +798,7 @@ describe("abort", () => {
       );
       await browse(harness, root.id, [
         ...earlierAnswers,
-        ["c1", changed("R1", "R2")],
+        ["c1", changed(R1, R2)],
       ]);
       await vi.waitFor(async () => {
         expect(resultEntry(await allEntries(root), "c1")).toBeDefined();
@@ -810,20 +819,20 @@ describe("abort", () => {
           (m) => m.role === "toolResult" && m.toolCallId === "w",
         ),
       ).toMatchObject({ isError: true });
-      expect(expectedNetRevision(aborted)).toEqual({ revision: "R2" });
+      expect(expectedNetRevision(aborted)).toEqual({ revision: R2 });
 
       const next = await root.submit(
         { type: "input", content: "next" },
         context,
       );
-      await answer(harness, root.id, "c3", changed("R2", "R3"));
+      await answer(harness, root.id, "c3", changed(R2, R3));
       expect((await next.wait(context)).status).toBe("done");
       // The next run's first request: both read-backs, never none.
       expect(shownReadBacks(requests.at(-2)!)).toEqual(["c0", "c1"]);
       expect(
         (await harness.snapshot(BrowserCallsDoc, root.id, context))?.calls.c3
           ?.expectedRevision,
-      ).toBe("R2");
+      ).toBe(R2);
       // Its round's hook prunes from the whole effective context.
       expect(shownReadBacks(requests.at(-1)!)).toEqual(["c3"]);
       expect(await pruneEntries(root)).toHaveLength(1);
@@ -873,7 +882,7 @@ describe("replay and restart over SQLite, with a fresh binding", () => {
     const input = await root.submit({ type: "input", content: "go" }, context);
     await browse(first.harness, root.id, [
       ...earlierAnswers,
-      ["c1", changed("R1", "R2")],
+      ["c1", changed(R1, R2)],
     ]);
     await reached;
     const assistant = first.hookRuns[2]!;
@@ -920,7 +929,7 @@ describe("replay and restart over SQLite, with a fresh binding", () => {
       await restartAt("before");
     try {
       expect(admitted).toBeUndefined();
-      expect(expectedRevision).toBe("R1");
+      expect(expectedRevision).toBe(R1);
       // The new Harness's hooks ran for the interrupted round.
       expect(second.hookRuns).toEqual([assistant]);
       const prunes = await pruneEntries(resumed);

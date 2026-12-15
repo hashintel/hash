@@ -37,6 +37,7 @@ import {
   handEditEntryKind,
   renderHandEditNote,
 } from "../../../src/net-state/visible-net-view";
+import { revisionOf } from "../../document-revision";
 import {
   allEntries,
   calls,
@@ -59,18 +60,24 @@ import {
   prunedChangeText,
 } from "./support";
 
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R0 = revisionOf("R0");
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
+const R3 = revisionOf("R3");
+
 const binding = { conversationId: "conversation", documentId: "net-1" };
 
 test("a terminating round's prune write and a hand-edit note queued during it land at the final boundary once each, and the next run's request is the committed context", async () => {
   // The stand-in is read as a net change, as the browser tool of that name is.
   expect(mayShowNet(createPlaceToolName)).toBe(true);
   const { models, model, requests } = recordingModel([
-    calls([createPlaceToolName, "c0", createPlace("R0", "R1")]),
+    calls([createPlaceToolName, "c0", createPlace(R0, R1)]),
     // The reply, then a change and the commit, both asking to end the turn.
     fauxAssistantMessage(
       [
         { type: "text", text: "Added the dryer and the washer." },
-        fauxToolCall(createPlaceToolName, createPlace("R1", "R2", true), {
+        fauxToolCall(createPlaceToolName, createPlace(R1, R2, true), {
           id: "c1",
         }),
         fauxToolCall(
@@ -112,7 +119,7 @@ test("a terminating round's prune write and a hand-edit note queued during it la
         binding: canonicalContent(binding),
         episode: "episode-1",
         seq: 0,
-        revision: "R3",
+        revision: R3,
       },
       context,
     );
@@ -176,9 +183,9 @@ test("a terminating round's prune write and a hand-edit note queued during it la
       ),
     );
     expect(results.c0).toBe(prunedChangeText);
-    expect(results.c1).toBe(changeText("R1", "R2"));
+    expect(results.c1).toBe(changeText(R1, R2));
     expect(
-      next.filter((message) => textOf(message) === renderHandEditNote("R3")),
+      next.filter((message) => textOf(message) === renderHandEditNote(R3)),
     ).toHaveLength(1);
     expect(textOf(next.at(-1))).toBe("Thanks.");
   } finally {

@@ -7,8 +7,13 @@
  * view of the net, and the tool stores that mark (`NetViewMark`) in the
  * result's `details`. A tool result is a view only by that mark: browser
  * output that looks like a rendered view is still bare output.
+ *
+ * Each parser takes a revision only in a Petrinaut document hash's form
+ * (`isPetrinautDocumentHash`), as the browser call router admits it: a mark,
+ * section or note naming anything else is no evidence of the editor.
  */
 import { netResultView } from "@hashintel/brunch-agent";
+import { isPetrinautDocumentHash } from "@hashintel/petrinaut-core";
 
 import { serverIdPrefix } from "../../shared/stored-id";
 import { escapeXmlAttribute, escapeXmlText } from "../../shared/xml-text";
@@ -91,13 +96,13 @@ export const withoutNetViewMark = <Details>(details: Details): Details => {
   return rest as Details;
 };
 
-/** The host's mark a result's `details` hold, if any. */
+/** The host's mark a result's `details` hold, if any, with a document hash as its revision. */
 export const netViewMarkOf = (details: unknown): NetViewMark | undefined => {
   const mark = isRecord(details) ? details[netViewMarkKey] : undefined;
   if (
     !isRecord(mark) ||
     (mark.kind !== "read" && mark.kind !== "read-back") ||
-    typeof mark.revision !== "string"
+    !isPetrinautDocumentHash(mark.revision)
   )
     return undefined;
   return { kind: mark.kind, revision: mark.revision };
@@ -158,7 +163,7 @@ export const renderNetViewSection = (revision: string, body: string): string =>
 
 const netViewPattern = /^<net-view revision="([^"]+)">([\s\S]*)<\/net-view>$/u;
 
-/** The complete `<net-view>` block, with or without Pi's stored section wrapper. */
+/** The complete `<net-view>` block, with or without Pi's stored section wrapper, naming a document hash. */
 export const parseNetViewSection = (
   text: string,
 ): { readonly revision: string; readonly body: string } | undefined => {
@@ -176,9 +181,10 @@ export const parseNetViewSection = (
   const revision = match?.[1];
   const body = match?.[2];
   if (revision === undefined || body === undefined) return undefined;
-  return encoded
+  const parsed = encoded
     ? { revision: unescapeXml(revision), body: unescapeXml(body) }
     : { revision, body };
+  return isPetrinautDocumentHash(parsed.revision) ? parsed : undefined;
 };
 
 // ─── The hand-edit note ──────────────────────────────────────────────────────
@@ -192,8 +198,9 @@ export const renderHandEditNote = (revision: string): string =>
 
 const handEditPattern = /<hand-edit revision="([^"]+)">/u;
 
-/** The revision a note names. Stored notes before escaping hold hex revisions, which decode unchanged. */
+/** The document hash a note names. Stored notes before escaping hold hex revisions, which decode unchanged. */
 export const parseHandEditNote = (text: string): string | undefined => {
-  const revision = handEditPattern.exec(text)?.[1];
-  return revision === undefined ? undefined : unescapeXml(revision);
+  const match = handEditPattern.exec(text)?.[1];
+  const revision = match === undefined ? undefined : unescapeXml(match);
+  return isPetrinautDocumentHash(revision) ? revision : undefined;
 };

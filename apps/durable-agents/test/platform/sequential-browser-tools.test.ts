@@ -36,6 +36,7 @@ import {
 } from "../../src/browser-call/browser-call";
 import { createHashBrowserToolsExtension } from "../../src/browser-call/hash-browser-tools";
 import { createQueryBasisTool } from "../../src/net-state/query-basis";
+import { revisionOf } from "../document-revision";
 import {
   allEntries,
   calls,
@@ -167,14 +168,16 @@ const browserAnswer = (
   if (record.toolName === read)
     return {
       output: { title: "Net", definition },
-      metadata: { documentRevision: { before: `revision-${revision}` } },
+      metadata: {
+        documentRevision: { before: revisionOf(`revision-${revision}`) },
+      },
     };
-  const before = `revision-${revision}`;
+  const before = revisionOf(`revision-${revision}`);
   revision += 1;
   return {
     output: { applied: true },
     metadata: {
-      documentRevision: { before, after: `revision-${revision}` },
+      documentRevision: { before, after: revisionOf(`revision-${revision}`) },
       readBack: definition,
     },
   };
@@ -332,7 +335,7 @@ describe("several waiting browser changes in a sequential round", () => {
     // though the first change has already moved the document by the time the second is issued.
     expect(
       changes.map((id) => sequential.records[id]?.expectedRevision),
-    ).toEqual(["revision-1", "revision-1", "revision-1"]);
+    ).toEqual(Array.from({ length: 3 }, () => revisionOf("revision-1")));
     // A sequential ledger_query_basis after the changes sees their read-backs.
     expect(disposition(sequential.entries, "query-1")).toMatchObject({
       disposition: "basis-absent",

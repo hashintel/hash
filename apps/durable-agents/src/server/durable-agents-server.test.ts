@@ -35,6 +35,7 @@ import {
 } from "@hashintel/brunch-agent";
 import { sseHeartbeatComment } from "@hashintel/brunch-agent/server";
 
+import { revisionOf } from "../../test/document-revision";
 import { holdTool, textOf } from "../../test/platform/support";
 import {
   fauxAssistantMessage,
@@ -2198,7 +2199,12 @@ describe("chat messages and hand-edit reports have their own request IDs", () =>
         root.admit(
           tx,
           handEditWrite(
-            { binding: "binding-1", episode: "episode-1", seq, revision: "r" },
+            {
+              binding: "binding-1",
+              episode: "episode-1",
+              seq,
+              revision: revisionOf("r"),
+            },
             Date.now(),
           ),
         ),
@@ -2282,7 +2288,7 @@ describe("chat messages and hand-edit reports have their own request IDs", () =>
     const { server, transport } = openChat({ responses });
     const first = recorder(await send(transport));
     await first.drain();
-    const replyId = startMessageId(first.chunks);
+    const replyId = startMessageId(first.chunks) ?? "";
     expect(replyId).toMatch(/^durable:/);
 
     const refusals = await Promise.all(

@@ -1,6 +1,7 @@
 import { type EntryId, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { describe, expect, test } from "vitest";
 
+import { revisionOf } from "../../test/document-revision";
 import {
   handEditEntryKind,
   netEventOf,
@@ -8,11 +9,14 @@ import {
 } from "../net-state/visible-net-view";
 import { handEditReportId, handEditWrite } from "./hand-edit";
 
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const revision2 = revisionOf("revision-2");
+
 const report = {
   binding: "binding-1",
   episode: "episode-1",
   seq: 2,
-  revision: "revision-2",
+  revision: revision2,
 };
 
 describe("hand-edit report", () => {
@@ -36,12 +40,12 @@ describe("hand-edit report", () => {
         data: {
           episode: "episode-1",
           reportId: "episode-1:2",
-          revision: "revision-2",
+          revision: revision2,
         },
         model: [
           {
             role: "user",
-            content: renderHandEditNote("revision-2"),
+            content: renderHandEditNote(revision2),
             timestamp: 7,
           },
         ],
@@ -56,7 +60,7 @@ describe("hand-edit report", () => {
     };
     expect(message && netEventOf(message, entry)).toEqual({
       type: "note",
-      revision: "revision-2",
+      revision: revision2,
     });
   });
 });
