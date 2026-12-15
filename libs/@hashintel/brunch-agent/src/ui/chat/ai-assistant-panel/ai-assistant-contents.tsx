@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -32,6 +33,7 @@ import {
   type PromptChip,
 } from "./ai-assistant-contents/prompt-chips";
 import { errorNotification } from "./ai-assistant-contents/shared/error-notification";
+import { MarkdownLateLayoutContext } from "./ai-assistant-contents/shared/markdown-late-layout";
 import { VoiceAlerts } from "./ai-assistant-contents/voice-alerts";
 import { LiveVoiceDock } from "./ai-assistant-contents/voice-dock";
 import { VoiceQuestions } from "./ai-assistant-contents/voice-questions";
@@ -537,41 +539,32 @@ export const AiAssistantContents = ({
     return () => window.cancelAnimationFrame(frameId);
   }, [messagesScrollKey, status]);
 
-  // Content can grow without a message changing, as when a diagram or the
-  // Markdown renderer finishes loading after a reply has settled.
-  useEffect(() => {
-    const node = messagesRef.current;
-    // Every supported browser has `ResizeObserver`; jsdom doesn't.
-    if (node === null || typeof ResizeObserver === "undefined") {
+  // An answer can grow after it settles, as when its diagram, formatting or
+  // code highlighting finishes loading. Only those renderers call this: a
+  // reader opening a section is never followed.
+  const lateLayoutFrameRef = useRef<number | null>(null);
+  const followLateLayout = useCallback(() => {
+    if (lateLayoutFrameRef.current !== null) {
       return;
     }
-    const resizes = new ResizeObserver(() => {
+    lateLayoutFrameRef.current = window.requestAnimationFrame(() => {
+      lateLayoutFrameRef.current = null;
       if (!shouldAutoFollowRef.current) return;
       scrollTranscriptToEnd(
-        node,
+        messagesRef.current,
         hasScrolledOnceRef.current ? "smooth" : "instant",
       );
     });
-    for (const child of node.children) {
-      resizes.observe(child);
-    }
-    const childChanges = new MutationObserver((records) => {
-      for (const record of records) {
-        for (const added of record.addedNodes) {
-          if (added instanceof Element) resizes.observe(added);
-        }
-        for (const removed of record.removedNodes) {
-          if (removed instanceof Element) resizes.unobserve(removed);
-        }
-      }
-    });
-    childChanges.observe(node, { childList: true });
-
-    return () => {
-      resizes.disconnect();
-      childChanges.disconnect();
-    };
   }, []);
+
+  useEffect(
+    () => () => {
+      if (lateLayoutFrameRef.current !== null) {
+        window.cancelAnimationFrame(lateLayoutFrameRef.current);
+      }
+    },
+    [],
+  );
 
   return (
     <>
@@ -667,17 +660,19 @@ export const AiAssistantContents = ({
               <div>Describe your process, or ask about the current model.</div>
             </div>
           )}
-          <BrunchTranscript
-            {...transcriptProps}
-            stopped={stopped}
-            noReply={noReply}
-            busy={isBusy}
-            canRetry={
-              onRetryPrompt !== undefined && !isBusy && !voiceHandoffPending
-            }
-            renderSystemMessage={renderSystemMessage}
-            voice={inputMode === "voice"}
-          />
+          <MarkdownLateLayoutContext value={followLateLayout}>
+            <BrunchTranscript
+              {...transcriptProps}
+              stopped={stopped}
+              noReply={noReply}
+              busy={isBusy}
+              canRetry={
+                onRetryPrompt !== undefined && !isBusy && !voiceHandoffPending
+              }
+              renderSystemMessage={renderSystemMessage}
+              voice={inputMode === "voice"}
+            />
+          </MarkdownLateLayoutContext>
         </div>
 
         {additionalTab && (

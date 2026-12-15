@@ -2,6 +2,7 @@ import { use, useEffect, useState } from "react";
 
 import { AiAssistantEditorApiContext } from "../../editor-api";
 import { loadOnce, type RendererErrorTracker } from "./load-once";
+import { useLateLayoutSignal } from "./markdown-late-layout";
 import { markdownPlainTextStyle } from "./markdown-style";
 
 /**
@@ -49,6 +50,7 @@ export const Markdown = ({
 }) => {
   const errors = use(AiAssistantEditorApiContext)?.errors;
   const [renderer, setRenderer] = useState(() => markdownRenderer.current());
+  useLateLayoutSignal(renderer);
 
   useEffect(() => {
     if (renderer !== undefined) {

@@ -3,6 +3,7 @@ import { createContext, use, useEffect, useRef, useState } from "react";
 import { AiAssistantEditorApiContext } from "../../editor-api";
 import { useLatest } from "../../use-latest";
 import { loadOnce, type RendererErrorTracker } from "./load-once";
+import { useLateLayoutSignal } from "./markdown-late-layout";
 import {
   markdownDiagramErrorStyle,
   markdownDiagramPlaceholderStyle,
@@ -169,6 +170,7 @@ export const MarkdownDiagram = ({ code }: { code: string }) => {
     withOutcome({}, drawLoaded(code)),
   );
   const drawnOnMount = useRef(outcome?.code);
+  useLateLayoutSignal(outcome);
 
   useEffect(() => {
     if (drawnOnMount.current === code) {

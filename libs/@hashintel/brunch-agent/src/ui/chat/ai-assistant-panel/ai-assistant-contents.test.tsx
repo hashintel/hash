@@ -3863,33 +3863,35 @@ describe("AiAssistantContents", () => {
   });
 
   describe("content that grows after its reply has settled", () => {
-    // jsdom lays nothing out, so a test tells the observers when an element
-    // changes size, as a browser would, for each observed element holding it.
+    // jsdom lays nothing out and has no `ResizeObserver`. This one reports
+    // every observed element as resized when a test calls `resizeAll`, as a
+    // browser would when a section opens.
     const observers = new Set<{
       callback: ResizeObserverCallback;
       targets: Set<Element>;
     }>();
-    const resize = (element: Element) => {
+    const resizeAll = () => {
       for (const observer of observers) {
-        const entries = [...observer.targets]
-          .filter((target) => target.contains(element))
-          .map((target) => ({ target }) as ResizeObserverEntry);
+        const entries = [...observer.targets].map(
+          (target) => ({ target }) as ResizeObserverEntry,
+        );
         if (entries.length > 0) {
           observer.callback(entries, {} as ResizeObserver);
         }
       }
     };
-    const diagramReply: PetrinautAiMessage = {
+    /** A settled reply holding a diagram, of a type no other test draws. */
+    const diagramReply = (source: string): PetrinautAiMessage => ({
       id: "assistant-1",
       role: "assistant",
       parts: [
         {
           type: "text",
           state: "done",
-          text: "Here it is:\n\n```mermaid\nflowchart TD\n  A --> B\n```",
+          text: `Here it is:\n\n\`\`\`mermaid\n${source}\n\`\`\``,
         },
       ],
-    };
+    });
     const props = {
       input: "",
       onInputChange: noop,
@@ -3902,6 +3904,13 @@ describe("AiAssistantContents", () => {
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
     const originalRequestAnimationFrame = window.requestAnimationFrame;
     const scrollTo = vi.fn();
+    // Frames run when a test says, outside React's rendering.
+    let frames: FrameRequestCallback[] = [];
+    const flushFrames = () => {
+      const due = frames;
+      frames = [];
+      for (const frame of due) frame(0);
+    };
     let originalResizeObserver: typeof ResizeObserver;
 
     beforeEach(() => {
@@ -3909,10 +3918,8 @@ describe("AiAssistantContents", () => {
       observers.clear();
       scrollTo.mockReset();
       window.HTMLElement.prototype.scrollTo = scrollTo;
-      window.requestAnimationFrame = (callback) => {
-        callback(0);
-        return 0;
-      };
+      frames = [];
+      window.requestAnimationFrame = (callback) => frames.push(callback);
       vi.stubGlobal(
         "ResizeObserver",
         class {
@@ -3950,30 +3957,42 @@ describe("AiAssistantContents", () => {
     test("follows a diagram that draws after its reply has settled", async () => {
       const view = render(<AiAssistantContents {...props} messages={[]} />);
       view.rerender(
-        <AiAssistantContents {...props} messages={[diagramReply]} />,
+        <AiAssistantContents
+          {...props}
+          messages={[diagramReply("flowchart TD\n  A --> B")]}
+        />,
       );
       const transcript = screen.getByTestId("ai-transcript");
-      await waitFor(() =>
-        expect(
-          transcript.querySelector("[data-diagram='drawn'] > svg"),
-        ).not.toBeNull(),
-      );
+      // The diagram's renderer hasn't loaded: it draws later.
+      expect(
+        transcript.querySelector("[data-diagram='pending']"),
+      ).not.toBeNull();
+      flushFrames();
       scrollTo.mockClear();
 
-      // The diagram's SVG replaces its placeholder, and its reply grows.
-      resize(transcript.querySelector("[data-diagram='drawn']")!);
-
-      expect(scrollTo.mock.instances).toContain(transcript);
-    });
-
-    test("leaves a reader who has scrolled up where they are when content grows", async () => {
-      render(<AiAssistantContents {...props} messages={[diagramReply]} />);
-      const transcript = screen.getByTestId("ai-transcript");
       await waitFor(() =>
         expect(
           transcript.querySelector("[data-diagram='drawn'] > svg"),
         ).not.toBeNull(),
       );
+      // The diagram's effects run after the commit that drew it.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      flushFrames();
+
+      expect(scrollTo.mock.instances).toEqual([transcript]);
+    });
+
+    test("leaves a reader who has scrolled up where they are when a diagram draws late", async () => {
+      render(
+        <AiAssistantContents
+          {...props}
+          messages={[diagramReply('pie\n  "Kept" : 3\n  "Sent" : 1')]}
+        />,
+      );
+      const transcript = screen.getByTestId("ai-transcript");
+      expect(
+        transcript.querySelector("[data-diagram='pending']"),
+      ).not.toBeNull();
       Object.defineProperties(transcript, {
         clientHeight: { configurable: true, value: 400 },
         scrollHeight: { configurable: true, value: 1000 },
@@ -3982,9 +4001,57 @@ describe("AiAssistantContents", () => {
       fireEvent.scroll(transcript);
       transcript.scrollTop = 400;
       fireEvent.scroll(transcript);
+      flushFrames();
       scrollTo.mockClear();
 
-      resize(transcript.querySelector("[data-diagram='drawn']")!);
+      await waitFor(() =>
+        expect(
+          transcript.querySelector("[data-diagram='drawn'] > svg"),
+        ).not.toBeNull(),
+      );
+      // The diagram's effects run after the commit that drew it.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      flushFrames();
+
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    test("doesn't scroll when the reader opens a section in the last turn", async () => {
+      const startedAt = Date.parse("2026-05-14T12:00:00Z");
+      render(
+        <AiAssistantContents
+          {...props}
+          messages={[
+            {
+              id: "assistant-1",
+              role: "assistant",
+              parts: [
+                {
+                  type: "reasoning",
+                  state: "done",
+                  text: "**Planning the net**\n\nUnderstanding the request.",
+                  providerMetadata: {
+                    petrinaut: { startedAt, finishedAt: startedAt + 4_500 },
+                  },
+                },
+                { type: "text", state: "done", text: "**Created** a model." },
+              ],
+            },
+          ]}
+        />,
+      );
+      expect(screen.getByText("Created")).not.toBeNull();
+      flushFrames();
+      scrollTo.mockClear();
+
+      await expandWork();
+      fireEvent.click(screen.getByRole("button", { name: "Thought for 4s" }));
+      await waitFor(() =>
+        expect(screen.getByText("Planning the net")).not.toBeNull(),
+      );
+      resizeAll();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      flushFrames();
 
       expect(scrollTo).not.toHaveBeenCalled();
     });
