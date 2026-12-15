@@ -11,7 +11,15 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { createElement, type ReactNode, useEffect, useState } from "react";
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
@@ -3852,6 +3860,134 @@ describe("AiAssistantContents", () => {
     expect(scrollTo).toHaveBeenCalled();
     window.HTMLElement.prototype.scrollTo = originalScrollTo;
     window.requestAnimationFrame = originalRequestAnimationFrame;
+  });
+
+  describe("content that grows after its reply has settled", () => {
+    // jsdom lays nothing out, so a test tells the observers when an element
+    // changes size, as a browser would, for each observed element holding it.
+    const observers = new Set<{
+      callback: ResizeObserverCallback;
+      targets: Set<Element>;
+    }>();
+    const resize = (element: Element) => {
+      for (const observer of observers) {
+        const entries = [...observer.targets]
+          .filter((target) => target.contains(element))
+          .map((target) => ({ target }) as ResizeObserverEntry);
+        if (entries.length > 0) {
+          observer.callback(entries, {} as ResizeObserver);
+        }
+      }
+    };
+    const diagramReply: PetrinautAiMessage = {
+      id: "assistant-1",
+      role: "assistant",
+      parts: [
+        {
+          type: "text",
+          state: "done",
+          text: "Here it is:\n\n```mermaid\nflowchart TD\n  A --> B\n```",
+        },
+      ],
+    };
+    const props = {
+      input: "",
+      onInputChange: noop,
+      onStop: noop,
+      onSubmit: noop,
+      status: "ready" as const,
+    };
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
+    const originalScrollTo = window.HTMLElement.prototype.scrollTo;
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    const scrollTo = vi.fn();
+    let originalResizeObserver: typeof ResizeObserver;
+
+    beforeEach(() => {
+      originalResizeObserver = globalThis.ResizeObserver;
+      observers.clear();
+      scrollTo.mockReset();
+      window.HTMLElement.prototype.scrollTo = scrollTo;
+      window.requestAnimationFrame = (callback) => {
+        callback(0);
+        return 0;
+      };
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          private readonly observer: {
+            callback: ResizeObserverCallback;
+            targets: Set<Element>;
+          };
+
+          public constructor(callback: ResizeObserverCallback) {
+            this.observer = { callback, targets: new Set() };
+            observers.add(this.observer);
+          }
+
+          public observe(target: Element) {
+            this.observer.targets.add(target);
+          }
+
+          public unobserve(target: Element) {
+            this.observer.targets.delete(target);
+          }
+
+          public disconnect() {
+            this.observer.targets.clear();
+          }
+        },
+      );
+    });
+
+    afterEach(() => {
+      window.HTMLElement.prototype.scrollTo = originalScrollTo;
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+      vi.stubGlobal("ResizeObserver", originalResizeObserver);
+    });
+
+    test("follows a diagram that draws after its reply has settled", async () => {
+      const view = render(<AiAssistantContents {...props} messages={[]} />);
+      view.rerender(
+        <AiAssistantContents {...props} messages={[diagramReply]} />,
+      );
+      const transcript = screen.getByTestId("ai-transcript");
+      await waitFor(() =>
+        expect(
+          transcript.querySelector("[data-diagram='drawn'] > svg"),
+        ).not.toBeNull(),
+      );
+      scrollTo.mockClear();
+
+      // The diagram's SVG replaces its placeholder, and its reply grows.
+      resize(transcript.querySelector("[data-diagram='drawn']")!);
+
+      expect(scrollTo.mock.instances).toContain(transcript);
+    });
+
+    test("leaves a reader who has scrolled up where they are when content grows", async () => {
+      render(<AiAssistantContents {...props} messages={[diagramReply]} />);
+      const transcript = screen.getByTestId("ai-transcript");
+      await waitFor(() =>
+        expect(
+          transcript.querySelector("[data-diagram='drawn'] > svg"),
+        ).not.toBeNull(),
+      );
+      Object.defineProperties(transcript, {
+        clientHeight: { configurable: true, value: 400 },
+        scrollHeight: { configurable: true, value: 1000 },
+        scrollTop: { configurable: true, writable: true, value: 600 },
+      });
+      fireEvent.scroll(transcript);
+      transcript.scrollTop = 400;
+      fireEvent.scroll(transcript);
+      scrollTo.mockClear();
+
+      resize(transcript.querySelector("[data-diagram='drawn']")!);
+
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 
   test("renders a streaming ellipsis for empty streaming reasoning", async () => {

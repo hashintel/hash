@@ -236,6 +236,15 @@ const getMessagesScrollKey = (messages: PetrinautAiMessage[]): string => {
   return `${messages.length}:${trailing.id}:${last.id}:${last.parts.length}:${partSignature}:${dataSignature}`;
 };
 
+/** Scrolls only the transcript: the panel may be sliding outside the editor. */
+const scrollTranscriptToEnd = (
+  node: HTMLElement | null,
+  behavior: ScrollBehavior,
+) => {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  node?.scrollTo?.({ top: node.scrollHeight, behavior });
+};
+
 export const getTranscriptLabel = (
   primaryLabel: string | undefined,
   inputMode: PetrinautAiInputMode,
@@ -517,19 +526,52 @@ export const AiAssistantContents = ({
     }
     const isFirstScroll = !hasScrolledOnceRef.current;
     hasScrolledOnceRef.current = true;
-    const scrollToEnd = () => {
+    const frameId = window.requestAnimationFrame(() => {
       if (!shouldAutoFollowRef.current) return;
-      // Scroll only the transcript: the panel may be sliding outside the editor.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      messagesRef.current?.scrollTo?.({
-        top: messagesRef.current.scrollHeight,
-        behavior: isFirstScroll ? "instant" : "smooth",
-      });
-    };
-    const frameId = window.requestAnimationFrame(scrollToEnd);
+      scrollTranscriptToEnd(
+        messagesRef.current,
+        isFirstScroll ? "instant" : "smooth",
+      );
+    });
 
     return () => window.cancelAnimationFrame(frameId);
   }, [messagesScrollKey, status]);
+
+  // Content can grow without a message changing, as when a diagram or the
+  // Markdown renderer finishes loading after a reply has settled.
+  useEffect(() => {
+    const node = messagesRef.current;
+    // Every supported browser has `ResizeObserver`; jsdom doesn't.
+    if (node === null || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const resizes = new ResizeObserver(() => {
+      if (!shouldAutoFollowRef.current) return;
+      scrollTranscriptToEnd(
+        node,
+        hasScrolledOnceRef.current ? "smooth" : "instant",
+      );
+    });
+    for (const child of node.children) {
+      resizes.observe(child);
+    }
+    const childChanges = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const added of record.addedNodes) {
+          if (added instanceof Element) resizes.observe(added);
+        }
+        for (const removed of record.removedNodes) {
+          if (removed instanceof Element) resizes.unobserve(removed);
+        }
+      }
+    });
+    childChanges.observe(node, { childList: true });
+
+    return () => {
+      resizes.disconnect();
+      childChanges.disconnect();
+    };
+  }, []);
 
   return (
     <>
