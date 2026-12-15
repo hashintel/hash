@@ -268,6 +268,38 @@ describe("reconnecting", () => {
     expect(wire.headers().get("x-brunch-web")).toBe("web-1");
   });
 
+  test("a reconnect the server has no room for (429) is asked again once its Retry-After has passed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const wire = fakeFetch(
+        () =>
+          Response.json(
+            { error: "too many streams" },
+            { status: 429, headers: { "Retry-After": "5" } },
+          ),
+        replyResponse,
+      );
+
+      const reconnected = reconnect(wire.fetch);
+      // The instance ID is hashed off the timer queue; wait for the 429's pause.
+      while (vi.getTimerCount() === 0) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+      }
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(wire.requests).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      const stream = await reconnected;
+      expect(await readText(stream!)).toBe("Hi.");
+      expect(wire.requests).toHaveLength(2);
+      expect(wire.requests[1]?.url).toBe(wire.requests[0]?.url);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test.each([
     ["idle", () => new Response(null, { status: 204 })],
     ["unknown", () => new Response("Unknown conversation.", { status: 404 })],

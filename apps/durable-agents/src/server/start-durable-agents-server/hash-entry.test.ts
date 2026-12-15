@@ -25,6 +25,10 @@ import {
   handEditReportsPerMinute,
   hashEntryFromEnvironment,
 } from "./hash-entry";
+import {
+  maxFollowersPerActor,
+  maxFollowersPerConversation,
+} from "./hash-entry/stream-follower-limit";
 import { serveNode } from "./serve-node";
 
 const context = BACKGROUND_CONTEXT;
@@ -399,6 +403,96 @@ describe("HASH entry", () => {
         )
       ).status,
     ).toBe(200);
+  });
+
+  describe("streams following a turn", () => {
+    /**
+     * The entry in front of a reconnect route that streams until the test
+     * ends it, or answers 204 for an idle conversation `idle` names.
+     */
+    const openStreams = (idle: ReadonlySet<string> = new Set()) => {
+      const entry = createHashEntry({
+        apiOrigin,
+        allowedOrigins: [pageOrigin],
+        browserCallsPrefix: "/conversations",
+        logWarning: () => {},
+      });
+      const app = new Hono();
+      entry.mount(app);
+      const ends: (() => void)[] = [];
+      app.get("/chat/:id/stream", (request) => {
+        if (idle.has(request.req.param("id"))) return request.body(null, 204);
+        const body = new ReadableStream<Uint8Array>({
+          start: (controller) => {
+            controller.enqueue(new TextEncoder().encode(": open\n\n"));
+            ends.push(() => controller.close());
+          },
+        });
+        return new Response(body, {
+          headers: { "content-type": "text/event-stream" },
+        });
+      });
+      const follow = async (
+        actor: typeof alice,
+        conversation = conversationId,
+      ) =>
+        app.request(
+          `/chat/${await instanceOf(actor.actorKey, conversation)}/stream`,
+          {
+            headers: headersOf({ session: actor.cookie, conversation }),
+          },
+        );
+      return { follow, ends };
+    };
+
+    test("a conversation has at most 8 at once; one more is refused 429 with Retry-After until one ends or its client leaves", async () => {
+      const { follow, ends } = openStreams();
+      const open = [];
+      for (let i = 0; i < maxFollowersPerConversation; i++)
+        // eslint-disable-next-line no-await-in-loop -- Each follower is counted in turn.
+        open.push(await follow(alice));
+      expect(open.map(({ status }) => status)).toEqual(
+        Array(maxFollowersPerConversation).fill(200),
+      );
+
+      const refused = await follow(alice);
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toEqual({ error: "too many streams" });
+      expect(refused.headers.get("retry-after")).toBe("5");
+      // Another conversation of the same actor has room of its own.
+      expect((await follow(alice, "conversation-2")).status).toBe(200);
+
+      // A client leaving frees its place.
+      await open[0]!.body?.cancel();
+      expect((await follow(alice)).status).toBe(200);
+      expect((await follow(alice)).status).toBe(429);
+
+      // So does a stream that ends.
+      ends[1]!();
+      await open[1]!.text();
+      expect((await follow(alice)).status).toBe(200);
+    });
+
+    test("an actor has at most 16 at once across conversations, apart from other actors", async () => {
+      const { follow } = openStreams();
+      const statuses = [];
+      for (let i = 0; i < maxFollowersPerActor; i++)
+        // eslint-disable-next-line no-await-in-loop -- Each follower is counted in turn.
+        statuses.push((await follow(alice, `conversation-${i % 4}`)).status);
+      expect(statuses.every((status) => status === 200)).toBe(true);
+
+      expect((await follow(alice, "conversation-9")).status).toBe(429);
+      expect((await follow(bob, "conversation-0")).status).toBe(200);
+    });
+
+    test("an idle conversation's 204 frees its place at once", async () => {
+      const { follow } = openStreams(
+        new Set([await instanceOf(alice.actorKey)]),
+      );
+      for (let i = 0; i <= maxFollowersPerActor; i++)
+        // eslint-disable-next-line no-await-in-loop -- Each reconnect is counted in turn.
+        expect((await follow(alice)).status).toBe(204);
+    });
   });
 
   test("a conversation admits only the actor and web its creating request recorded", async () => {

@@ -33,9 +33,9 @@ const isAbortError = (error: unknown): boolean =>
   error instanceof Error && error.name === "AbortError";
 
 /**
- * The `fetch` under the chat transport. A 503 is sent again, unchanged, after
- * its `Retry-After`: a resent message ID follows the submission it first
- * made, so a retry never admits it twice. Then, for a chat `POST`, a 4xx is a
+ * The `fetch` under the chat transport. A 503, or a reconnect's 429, is sent
+ * again, unchanged, after its `Retry-After`: a resent message ID follows the
+ * submission it first made, so a retry never admits it twice. Then, for a chat `POST`, a 4xx is a
  * `SuccessorChatRefusal`, and a lost connection, another failure or a server
  * that stays busy leaves the admission unconfirmed. A reconnect's `GET` to an
  * unknown conversation finds nothing to follow, as an idle one does.
@@ -57,7 +57,10 @@ export const successorFetch =
           { cause: error },
         );
       }
-      if (response.status === 503 && attempt < maxAttempts) {
+      // A reconnect the server has no room for yet is asked again too.
+      const busy =
+        response.status === 503 || (!sendsMessage && response.status === 429);
+      if (busy && attempt < maxAttempts) {
         // eslint-disable-next-line no-await-in-loop
         await response.body?.cancel();
         // eslint-disable-next-line no-await-in-loop

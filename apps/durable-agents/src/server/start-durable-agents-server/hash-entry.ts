@@ -23,6 +23,10 @@
  * 5. The turn limit (`hashTurnLimit`), on `POST /chat` alone, and a limit
  *    of its own on hand-edit reports, `handEditReportsPerMinute` per actor,
  *    refused with 429 `too many hand-edits` and `Retry-After` beyond it.
+ * 6. The follower limit (`streamFollowerLimit`), on `GET /chat/:id/stream`:
+ *    at most `maxFollowersPerConversation` reconnected streams per
+ *    conversation and `maxFollowersPerActor` per actor at once, refused with
+ *    429 and `Retry-After` beyond them.
  *
  * All of these refuse a request before the server's routes, so before it
  * counts as watching a turn. Behind them, the server asks the entry twice:
@@ -49,6 +53,10 @@ import {
 } from "@hashintel/brunch-agent/server";
 
 import { ConversationActorDoc } from "./hash-entry/conversation-actor-doc";
+import {
+  type FollowerCounts,
+  streamFollowerLimit,
+} from "./hash-entry/stream-follower-limit";
 
 import type { Environment } from "../../shared/integer-from-environment";
 import type {
@@ -70,6 +78,7 @@ export type HashEntryOptions = HashEntryConfig & {
   readonly sessionCache?: SessionActorCache;
   readonly turnWindows?: TurnWindows;
   readonly handEditWindows?: TurnWindows;
+  readonly followerCounts?: FollowerCounts;
 };
 
 const variables = {
@@ -144,6 +153,7 @@ export const createHashEntry = ({
   sessionCache,
   turnWindows,
   handEditWindows,
+  followerCounts,
 }: HashEntryOptions & {
   /** Where the browser-call routes are mounted: `<prefix>/:id/browser-calls/…`. */
   readonly browserCallsPrefix: string;
@@ -256,6 +266,12 @@ export const createHashEntry = ({
           perMinute: handEditReportsPerMinute,
           error: "too many hand-edits",
         }),
+      );
+      app.use(
+        "/chat/:id/stream",
+        streamFollowerLimit(
+          followerCounts === undefined ? {} : { counts: followerCounts },
+        ),
       );
     },
     /** What a new conversation's creating commit records of the request: its session's actor and its web. */
