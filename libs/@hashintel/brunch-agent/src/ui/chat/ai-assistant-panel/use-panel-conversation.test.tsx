@@ -20,7 +20,10 @@ import { ConversationRuntimeProvider } from "../../conversation-runtime";
 import { definePetrinautAiInteractiveTool } from "../ai-interactive-tool";
 import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { Thread } from "../thread";
-import { usePanelConversation } from "./use-panel-conversation";
+import {
+  toolCallsTakingTypedText,
+  usePanelConversation,
+} from "./use-panel-conversation";
 
 import type { ConversationMessage } from "../../../client/conversation/conversation-view";
 import type { PetrinautAiAssistant } from "../petrinaut";
@@ -1907,5 +1910,165 @@ describe("usePanelConversation's endings while a run settles", () => {
     );
     await settled(result);
     expect(endedWhileAwaitingReply(records)).toEqual([]);
+  });
+});
+
+describe("typed text answers only a pending tool the thread still shows", () => {
+  const answerTool = definePetrinautAiInteractiveTool({
+    toolName: "answerQuestion",
+    inputParser: { parse: (raw: unknown) => raw as { question: string } },
+    outputParser: { parse: (raw: unknown) => raw as { answer: string } },
+    fromComposerText: ({ text }) => ({ answer: text }),
+    component: () => null,
+  });
+
+  const userMessage = (id: string, text: string): PetrinautAiMessage => ({
+    id,
+    role: "user",
+    parts: [{ type: "text", text }],
+  });
+  const askingReply = (id: string, toolCallId: string): PetrinautAiMessage => ({
+    id,
+    role: "assistant",
+    parts: [
+      {
+        type: "dynamic-tool",
+        toolCallId,
+        toolName: "answerQuestion",
+        state: "input-available",
+        input: { question: "Which environment?" },
+      },
+    ],
+  });
+  const textReply = (id: string, text: string): PetrinautAiMessage => ({
+    id,
+    role: "assistant",
+    parts: [{ type: "text", text }],
+  });
+
+  const callIdsOf = (calls: ReturnType<typeof toolCallsTakingTypedText>) =>
+    calls.map(({ part }) => part.toolCallId);
+
+  test("a call on a reply a later message follows is not taken", () => {
+    const messages = [
+      userMessage("u1", "Ask me"),
+      askingReply("a1", "question-1"),
+      userMessage("u2", "Something else"),
+      textReply("a2", "Sure"),
+    ];
+    expect(
+      callIdsOf(
+        toolCallsTakingTypedText({
+          messages,
+          displayedMessages: messages,
+          interactiveTools: [answerTool],
+          deliveredHere: () => true,
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("a call on the latest reply is taken", () => {
+    const messages = [
+      userMessage("u1", "Ask me"),
+      askingReply("a1", "question-1"),
+    ];
+    expect(
+      callIdsOf(
+        toolCallsTakingTypedText({
+          messages,
+          displayedMessages: messages,
+          interactiveTools: [answerTool],
+          deliveredHere: () => true,
+        }),
+      ),
+    ).toEqual(["question-1"]);
+  });
+
+  test("a call the display puts behind a later user line is not taken", () => {
+    const messages = [
+      userMessage("u1", "Ask me"),
+      askingReply("a1", "question-1"),
+    ];
+    expect(
+      callIdsOf(
+        toolCallsTakingTypedText({
+          messages,
+          displayedMessages: [...messages, userMessage("v1", "Spoken")],
+          interactiveTools: [answerTool],
+          deliveredHere: () => true,
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  const renderSeeded = (
+    messages: PetrinautAiMessage[],
+    extra: Partial<PetrinautAiAssistant> = {},
+  ) => {
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      replyStream("Noted"),
+    );
+    const rendered = renderConversation({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      interactiveTools: [answerTool],
+      messages,
+      ...extra,
+    });
+    return { ...rendered, sendMessages };
+  };
+
+  const lastSentText = (
+    sendMessages: ReturnType<typeof renderSeeded>["sendMessages"],
+  ) =>
+    sendMessages.mock.calls
+      .at(-1)?.[0]
+      .messages.at(-1)
+      ?.parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
+
+  test("with no followed history, a card on a reply a later message follows takes no typed text, which is sent as a message", async () => {
+    const { result, sendMessages } = renderSeeded([
+      userMessage("u1", "Ask me"),
+      askingReply("a1", "question-1"),
+      userMessage("u2", "Something else"),
+      textReply("a2", "Sure"),
+    ]);
+    await waitFor(() => expect(result.current.panel.messages).toHaveLength(4));
+    expect(result.current.panel.typedTextAnswersTool).toBe(false);
+
+    act(() => {
+      result.current.panel.submitUserText("Production");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+    expect(lastSentText(sendMessages)).toEqual(["Production"]);
+  });
+
+  test("a card the display puts behind a later user line takes no typed text, which is sent as a message", async () => {
+    const { result, sendMessages } = renderSeeded(
+      [userMessage("u1", "Ask me"), askingReply("a1", "question-1")],
+      {
+        mapMessagesForDisplay: (messages) => [
+          ...messages,
+          userMessage("v1", "Spoken"),
+        ],
+      },
+    );
+    await waitFor(() => expect(result.current.panel.messages).toHaveLength(2));
+    expect(result.current.panel.typedTextAnswersTool).toBe(false);
+
+    act(() => {
+      result.current.panel.submitUserText("Production");
+    });
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(1));
+    expect(lastSentText(sendMessages)).toEqual(["Production"]);
+  });
+
+  test("with no followed history, a card on the latest reply takes typed text", async () => {
+    const { result } = renderSeeded([
+      userMessage("u1", "Ask me"),
+      askingReply("a1", "question-1"),
+    ]);
+    await waitFor(() => expect(result.current.panel.messages).toHaveLength(2));
+    expect(result.current.panel.typedTextAnswersTool).toBe(true);
   });
 });

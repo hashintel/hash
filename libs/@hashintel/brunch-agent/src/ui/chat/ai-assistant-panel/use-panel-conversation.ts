@@ -50,6 +50,7 @@ import { hashPetrinautPrimaryOperation } from "../../../hash/petrinaut-tools";
 import { browserToolFacts } from "../../../petrinaut/browser-executed-tools";
 import { runCheckedExperiment } from "../../../petrinaut/experiments/run-checked-experiment";
 import { withRequestInputMode } from "../../../shared/request-input-mode";
+import { latestReplyOf } from "../../conversation-runtime/latest-reply";
 import { messageTextOf } from "../../shared/message-text";
 import { useLatest } from "../../shared/use-latest";
 import { useTemporaryEditRefusal } from "../../temporary-editor-compat";
@@ -603,21 +604,29 @@ export const addMappedToolOutput = async ({
 
 /**
  * The pending interactive tool calls that typed text answers instead of
- * sending as a message: calls awaiting input, on replies that did not fail,
- * delivered here, whose tool maps composer text.
+ * sending as a message: calls awaiting input, on the latest reply the thread
+ * shows, on replies that did not fail, delivered here, whose tool maps
+ * composer text. It reads the calls from `messages` and the latest reply from
+ * `displayedMessages`, the list the thread is built from, which can hold user
+ * lines the messages lack.
  */
 export const toolCallsTakingTypedText = ({
   messages,
+  displayedMessages,
   interactiveTools,
   deliveredHere,
 }: {
   messages: readonly PetrinautAiMessage[];
+  displayedMessages: readonly PetrinautAiMessage[];
   interactiveTools: PetrinautAiAssistant["interactiveTools"];
   deliveredHere: (toolCallId: string) => boolean;
-}) =>
-  messages.flatMap((message) =>
+}) => {
+  const shownReplyIds = new Set(
+    latestReplyOf(displayedMessages).map((message) => message.id),
+  );
+  return messages.flatMap((message) =>
     // A failed response's unanswered calls will not get a result.
-    message.metadata?.failed
+    !shownReplyIds.has(message.id) || message.metadata?.failed
       ? []
       : message.parts.flatMap((part) => {
           if (
@@ -634,6 +643,7 @@ export const toolCallsTakingTypedText = ({
           return mapText ? [{ part, mapText }] : [];
         }),
   );
+};
 
 interface UsePanelConversationParams {
   aiAssistant: PetrinautAiAssistant;
@@ -2076,9 +2086,12 @@ export const usePanelConversation = ({
       `${toolHostIdentityRef.current}:${toolCallId}`,
     ) === submissionGenerationRef.current;
 
+  const displayMessages =
+    aiAssistant.mapMessagesForDisplay?.(messages) ?? messages;
   const composerSubmissionStateRef = useLatest({
     addToolOutput,
     deliveredHere,
+    displayMessages,
     interactiveTools: aiAssistant.interactiveTools,
     messages,
     sendMessage,
@@ -2129,6 +2142,7 @@ export const usePanelConversation = ({
       const {
         addToolOutput: submitToolOutput,
         deliveredHere: isDeliveredHere,
+        displayMessages: currentDisplayMessages,
         interactiveTools,
         messages: currentMessages,
         sendMessage: submitMessage,
@@ -2145,6 +2159,7 @@ export const usePanelConversation = ({
         target === "auto" && !ledgerComments
           ? toolCallsTakingTypedText({
               messages: currentMessages,
+              displayedMessages: currentDisplayMessages,
               interactiveTools,
               deliveredHere: isDeliveredHere,
             })
@@ -2741,8 +2756,6 @@ export const usePanelConversation = ({
       setAwaitedSendId(null);
     }
   }, [isRunning, awaitingReplyToSend, awaitedSendId]);
-  const displayMessages =
-    aiAssistant.mapMessagesForDisplay?.(messages) ?? messages;
   const toolApprovals = aiAssistant.toolApprovals;
   const pendingApprovals = useSyncExternalStore(
     toolApprovals?.subscribe ?? subscribeToNothing,
@@ -2769,6 +2782,7 @@ export const usePanelConversation = ({
     // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering, as the view below does.
     toolCallsTakingTypedText({
       messages,
+      displayedMessages: displayMessages,
       interactiveTools: aiAssistant.interactiveTools,
       deliveredHere,
     }).length > 0;
