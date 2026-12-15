@@ -125,14 +125,11 @@ const operationsFlow = defineFlow(
   },
 );
 
-/**
- * The last run looks hash.ai up, which needs the user to have connected Clay and uses its credits. It comes last so
- * that, without a connection, the runs before it are still checked.
- */
+/** No run reaches Enrich company with a domain, so the scenario needs no Clay connection and uses none of its credits. */
 export const scenario = defineScenario({
   name: "Transform text",
   purpose:
-    "Skips Enrich company for a text that isn't one email address, runs every operation, including a split without its separator and an empty result that skips the step after it, and gets hash.ai from ka@hash.ai for Enrich company.",
+    "Skips Enrich company for a text that isn't one email address, and runs every operation, including a split without its separator and an empty result that skips the step after it.",
   runs: [
     {
       flow: leadFlow,
@@ -158,17 +155,6 @@ export const scenario = defineScenario({
           paddedDomain: { outputs: { result: "hash.ai" } },
           emptyPart: { absentOutputs: ["result"] },
           afterEmpty: { status: "SKIPPED" },
-        },
-      },
-    },
-    {
-      flow: leadFlow,
-      inputs: { email: { kind: "Text", value: "ka@hash.ai" } },
-      expect: {
-        outputs: { domain: "hash.ai" },
-        steps: {
-          domain: { outputs: { result: "hash.ai" } },
-          company: { outputs: { found: true, domain: "hash.ai" } },
         },
       },
     },
