@@ -123,13 +123,24 @@ export const setupAtlasProxy = (app: Express, logger: Logger) => {
       },
       on: {
         /**
-         * `fixRequestBody` is the fallback for a body that was parsed anyway: it returns without
-         * writing when `req.body` is unset, which is the state this mount is composed to be in,
-         * and re-streams a parsed body rather than hanging the request if some other middleware
-         * ever consumes the stream. It cannot restore the original bytes, so its running is a
-         * degradation to notice, not the design.
+         * Forwards this API's `x-hash-request-id` as `Request-Id` (or strips any caller-supplied
+         * `Request-Id` when absent). `fixRequestBody` is the fallback for a body that was parsed
+         * anyway: it returns without writing when `req.body` is unset, which is the state this
+         * mount is composed to be in, and re-streams a parsed body rather than hanging the request
+         * if some other middleware ever consumes the stream. It cannot restore the original bytes,
+         * so its running is a degradation to notice, not the design.
          */
-        proxyReq: fixRequestBody,
+        proxyReq: (proxyReq, req, res) => {
+          const requestId = res.getHeader("x-hash-request-id");
+
+          if (typeof requestId === "string" && requestId !== "") {
+            proxyReq.setHeader("Request-Id", requestId);
+          } else {
+            proxyReq.removeHeader("Request-Id");
+          }
+
+          fixRequestBody(proxyReq, req);
+        },
         /**
          * Answers an unreachable atlas in RFC 9457 shape.
          *
@@ -138,7 +149,12 @@ export const setupAtlasProxy = (app: Express, logger: Logger) => {
          */
         error: (error, _req, res) => {
           logger.error(`[atlas-proxy] upstream error: ${error.message}`);
-          if ("headersSent" in res && !res.headersSent && "status" in res) {
+          if (
+            "headersSent" in res &&
+            !res.headersSent &&
+            !("destroyed" in res && res.destroyed) &&
+            "status" in res
+          ) {
             res
               .status(502)
               .type("application/problem+json")
