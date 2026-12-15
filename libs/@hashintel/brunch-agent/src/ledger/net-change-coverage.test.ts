@@ -4,6 +4,7 @@ import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { generatedArcId } from "../petrinaut/net-element-ids";
 import {
+  listsChange,
   netChangeCoverage,
   turnUnexplainedChanges,
   unexplainedChangesOf,
@@ -418,4 +419,40 @@ test("the changes a basis answer reports as carrying no reasoning are the elemen
   expect(
     unexplainedChangesTo({ element: arc, changes, reflections, turns }),
   ).toEqual([]);
+});
+
+test("a list that gives a parent only for the elements it counts covers those elements, not a change to the parent", () => {
+  const serve = { kind: "transition", id: "serve", name: "Serve" } as const;
+  const order = { kind: "type", id: "order", name: "Order" } as const;
+  const arc = changed(
+    {
+      kind: "arc",
+      id: generatedArcId({
+        transitionId: "serve",
+        arcDirection: "input",
+        placeId: "queue",
+      }),
+    },
+    "user-1",
+    { parent: serve },
+  );
+  const size = changed({ kind: "typeElement", id: "size" }, "user-1", {
+    parent: order,
+  });
+  for (const form of ["receipt", "signal"] as const) {
+    const list = unexplainedChangesOf([arc, size], { form });
+    expect(list.every((entry) => !("change" in entry))).toBe(true);
+    expect(listsChange(list, arc, { form })).toBe(true);
+    expect(listsChange(list, size, { form })).toBe(true);
+    expect(
+      listsChange(list, changed(serve, "user-1", { change: "updated" }), {
+        form,
+      }),
+    ).toBe(false);
+    expect(
+      listsChange(list, changed(order, "user-1", { change: "updated" }), {
+        form,
+      }),
+    ).toBe(false);
+  }
 });

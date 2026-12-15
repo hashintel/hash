@@ -641,6 +641,69 @@ test("a type element added under a type the report counted an element under is r
   ]);
 });
 
+test("a transition the report listed only for its arcs, changed itself after it, is reported", () => {
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", arcFromQueue),
+  ]);
+  const served = withServeArcs(["queue"]);
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [
+          ...arcFromQueue,
+          netChange("rename-serve", "updateTransition", "r2", "r3", {
+            ...served,
+            transitions: served.transitions.map((transition) => ({
+              ...transition,
+              name: "Attend",
+            })),
+          }),
+        ]),
+        signal,
+      ],
+    }),
+  ).toEqual([
+    { kind: "transition", id: "serve", name: "Attend", change: "updated" },
+  ]);
+});
+
+test("a type the report listed only for its elements, changed itself after it, is reported", () => {
+  const sized = [
+    netRead("r1", withOrderElements([])),
+    netChange(
+      "add-size",
+      "addTypeElement",
+      "r1",
+      "r2",
+      withOrderElements(["size"]),
+    ),
+  ];
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", sized),
+  ]);
+  const ordered = withOrderElements(["size"]);
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [
+          ...sized,
+          netChange("rename-order", "updateType", "r2", "r3", {
+            ...ordered,
+            types: ordered.types.map((type) => ({ ...type, name: "Purchase" })),
+          }),
+        ]),
+        signal,
+      ],
+    }),
+  ).toEqual([
+    { kind: "type", id: "order", name: "Purchase", change: "updated" },
+  ]);
+});
+
 /** A commit made at the start of the turn, holding a reflection that names the given elements. */
 const reflectionFirst = (netElements: { kind: string; id: string }[]) =>
   recordedCommit([...opening, assistant("assistant-1", [])], "ledger-1", [

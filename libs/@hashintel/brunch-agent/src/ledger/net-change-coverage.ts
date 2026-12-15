@@ -246,7 +246,9 @@ export const unexplainedChangesOf = (
  * Whether an entry of a list stands for a change: by its element, its call,
  * or, for an element stored on a parent, the parent's entry. In a receipt's
  * list the parent's entry stands for it when it counts that kind of element;
- * in a signal's, only when it gives the element's ID.
+ * in a signal's, only when it gives the element's ID. An entry stands for its
+ * own element only when it gives that element's change: a parent listed only
+ * for what is stored on it covers those elements, not a change to itself.
  */
 export const listsChange = (
   list: UnexplainedChanges,
@@ -269,7 +271,7 @@ export const listsChange = (
           )
         : entry[fields.count] !== undefined;
     }
-    return isSameElement(entry, element);
+    return entry.change !== undefined && isSameElement(entry, element);
   });
 
 /** History up to a tool call, without it or anything after it. */

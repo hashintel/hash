@@ -402,6 +402,28 @@ test("an arc added under a transition after the signal's one arc there was named
   });
 });
 
+test("a transition changed itself after a signal listed it only for its arcs counts as neither named nor listed", () => {
+  const served = withArcs(["queue"]);
+  const renameServe = change("rename-serve", "updateTransition", "r1", "r2", {
+    ...served,
+    transitions: [{ ...serve, name: "attend" }],
+  });
+  const renameHistory = {
+    messages: [
+      opened,
+      assistant("assistant-1", "sub-1", [...firstArc, renameServe]),
+      firstArcSignal(),
+    ],
+  };
+  expect(netChangeAccountsOf(renameHistory).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    listedAtTurnEnd: 1,
+    turnEndSignals: 1,
+    neither: 1,
+  });
+});
+
 const packetInput = {
   label: "run-test",
   metadata: null,
