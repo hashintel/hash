@@ -52,7 +52,7 @@ type RecordedRequest = Omit<QueryEntitySubgraphRequest, "filter"> & {
 };
 
 /**
- * The `queryEntitySubgraph` requests Brunch's count tool sends for two counts
+ * The `queryEntitySubgraph` requests Brunch's count tool sends for three counts
  * by links, as `brunch-hash-graph-reads.endpoint-anchor.test.ts` in
  * `apps/hash-frontend` records them from the tool and pins them. Its web and
  * type ids are placeholders. Each count's requests start with the `limit: 0`
@@ -75,7 +75,10 @@ const fixture = JSON.parse(
     string
   >;
   resolvedTemporalAxesMarker: string;
-  counts: Record<"stepZero" | "repeatedHop", RecordedRequest[]>;
+  counts: Record<
+    "stepZero" | "incomingStepZero" | "repeatedHop",
+    RecordedRequest[]
+  >;
 };
 
 /** `value` with each string equal to a key of `bindings` replaced by its value. */
@@ -109,6 +112,39 @@ const withoutEndpointAnchor = (request: RecordedRequest): RecordedRequest => ({
   },
 });
 
+/** The link endpoints a request's endpoint anchors match on. */
+const anchoredEndpoints = (request: RecordedRequest) =>
+  [
+    ...new Set(
+      request.filter.all
+        .filter(isEndpointAnchor)
+        .flatMap((clause) =>
+          [
+            ...JSON.stringify(clause).matchAll(
+              /"path":\["(leftEntity|rightEntity)"/g,
+            ),
+          ].map((match) => match[1]),
+        ),
+    ),
+  ].sort();
+
+/**
+ * `request` with its endpoint anchor replaced by `other`'s: both are anchors
+ * the count tool sent, for the two directions a step-0 link can be followed.
+ */
+const withEndpointAnchorOf = (
+  request: RecordedRequest,
+  other: RecordedRequest,
+): RecordedRequest => ({
+  ...request,
+  filter: {
+    all: [
+      ...withoutEndpointAnchor(request).filter.all,
+      ...other.filter.all.filter(isEndpointAnchor),
+    ],
+  },
+});
+
 const reads = (request: RecordedRequest, typeId: string) =>
   JSON.stringify(request.filter.all[0]).includes(
     `{"path":["type","versionedUrl"]},{"parameter":"${typeId}"}`,
@@ -121,16 +157,19 @@ const baseId = (entityId: EntityId): string =>
 
 /**
  * Which links each qualifying source contributes: for each source, the base
- * ids of the links that start at it, sorted. A source with none is absent.
+ * ids of the links that start at it (`outgoing`) or end at it (`incoming`),
+ * sorted. A source with none is absent.
  */
 const contributions = (
   sources: ReadonlySet<string>,
   links: readonly ReadLink[],
+  direction: "outgoing" | "incoming",
 ): Record<string, string[]> => {
   const bySource = new Map<string, Set<string>>();
-  for (const { linkId, left } of links) {
-    if (sources.has(left)) {
-      bySource.set(left, (bySource.get(left) ?? new Set()).add(linkId));
+  for (const { linkId, left, right } of links) {
+    const source = direction === "outgoing" ? left : right;
+    if (sources.has(source)) {
+      bySource.set(source, (bySource.get(source) ?? new Set()).add(linkId));
     }
   }
   return Object.fromEntries(
@@ -157,22 +196,26 @@ const reachingInTwoHops = (
 
 /**
  * A count by links may limit a link read to the counted types at the link's
- * starting end (the endpoint anchor) only where that can't change the count.
- * The law: at the same actor, resolved snapshot, web scope and flags, the
- * anchored link read the count tool sends and the same request without the
- * anchor give every qualifying source the same outgoing links. The anchored
+ * starting end (the endpoint anchor: its left entity for a step followed
+ * outgoing, its right entity for one followed incoming) only where that can't
+ * change the count. The law: at the same actor, resolved snapshot, web scope
+ * and flags, the anchored link read the count tool sends and the same request
+ * without the anchor give every qualifying source the same links in the
+ * step's direction. The anchored
  * read may, and here must, read fewer links: an anchor that pruned nothing
  * would pass the law without being tested by it. A link read the tool sends
  * unanchored, because its type is reused at a later hop, would lose a needed
  * edge if it were anchored; and an anchor on the wrong endpoint, on
- * legitimate data, takes a qualifying source's links away.
+ * legitimate data, takes a qualifying source's links away: the tool's anchor
+ * for the other direction, put on either step-0 read, does.
  *
  * The requests are the tool's own, recorded by the frontend test that pins
  * the fixture: nothing here builds a count request. This test only binds the
- * fixture's placeholders to the web and types it creates, and removes, moves
+ * fixture's placeholders to the web and types it creates, and removes, swaps
  * or adds the one anchor clause the comparisons need.
  *
- * What it shows is limited to outgoing links of the rows the graph returns to
+ * What it shows is limited to the step-0 links, outgoing and incoming, of the
+ * rows the graph returns to
  * this one user in this world: it doesn't settle how every kind of edition
  * (a draft of a live entity, an archived one) or every permission arrangement
  * behaves. Whether the counted read and the anchor match an entity of a
@@ -206,6 +249,8 @@ describe("Count by links endpoint anchor against the graph", () => {
     | "sourceToOutside"
     | "sourceToTargetStoredOutside"
     | "otherToTarget"
+    | "otherToSource"
+    | "otherToDraftOnly"
     | "subtypeToTarget"
     | "draftOnlyToTarget"
     | "sourceToMiddle"
@@ -353,6 +398,15 @@ describe("Count by links endpoint anchor against the graph", () => {
       ids.target,
       { webId: testOrg.webId },
     );
+    // Into the source and the draft-only source (a draft link): the incoming
+    // count's links, which an anchor at their left end would take away.
+    ids.otherToSource = await link(stepLinkType, ids.otherSource, ids.source);
+    ids.otherToDraftOnly = await link(
+      stepLinkType,
+      ids.otherSource,
+      ids.draftOnlySource,
+      { draft: true },
+    );
     // Two hops over the same link type; the second starts at a non-source.
     ids.sourceToMiddle = await link(repeatedLinkType, ids.source, ids.middle);
     ids.middleToEnd = await link(repeatedLinkType, ids.middle, ids.end);
@@ -440,8 +494,10 @@ describe("Count by links endpoint anchor against the graph", () => {
           ],
     );
 
-  const stepZeroReads = async () => {
-    const { readOf } = await boundRequests("stepZero");
+  const stepZeroReads = async (
+    countName: "stepZero" | "incomingStepZero" = "stepZero",
+  ) => {
+    const { readOf } = await boundRequests(countName);
     return {
       countedRequest: readOf(sourceType),
       anchoredRequest: readOf(stepLinkType),
@@ -450,10 +506,11 @@ describe("Count by links endpoint anchor against the graph", () => {
 
   it("gives each qualifying source the same links with the step-0 anchor as without it, while reading fewer links", async () => {
     const { countedRequest, anchoredRequest } = await stepZeroReads();
+    expect(anchoredEndpoints(anchoredRequest)).toEqual(["leftEntity"]);
     const sources = await readSources(countedRequest);
     const anchored = await readLinks(anchoredRequest);
     const reference = await readLinks(withoutEndpointAnchor(anchoredRequest));
-    const referenceLinks = contributions(sources, reference);
+    const referenceLinks = contributions(sources, reference, "outgoing");
     const referenceLinkIds = reference.map(({ linkId }) => linkId);
     const anchoredLinkIds = anchored.map(({ linkId }) => linkId);
 
@@ -478,7 +535,9 @@ describe("Count by links endpoint anchor against the graph", () => {
     ).toEqual([base("draftOnlyToTarget")]);
 
     // The law.
-    expect(contributions(sources, anchored)).toEqual(referenceLinks);
+    expect(contributions(sources, anchored, "outgoing")).toEqual(
+      referenceLinks,
+    );
 
     // The anchor prunes: the other type's link is read only without it.
     expect(sources.has(base("otherSource"))).toBe(false);
@@ -509,35 +568,85 @@ describe("Count by links endpoint anchor against the graph", () => {
     );
   });
 
-  it("detects an anchor on the wrong endpoint: the source loses both of its links", async () => {
-    const { countedRequest, anchoredRequest } = await stepZeroReads();
+  it("gives each qualifying source the same incoming links with the step-0 anchor as without it, while reading fewer links", async () => {
+    const { countedRequest, anchoredRequest } =
+      await stepZeroReads("incomingStepZero");
+    expect(anchoredEndpoints(anchoredRequest)).toEqual(["rightEntity"]);
     const sources = await readSources(countedRequest);
-    const reference = contributions(
-      sources,
-      await readLinks(withoutEndpointAnchor(anchoredRequest)),
-    );
-    const wrongEndpoint = contributions(
-      sources,
-      await readLinks({
-        ...anchoredRequest,
-        filter: {
-          all: anchoredRequest.filter.all.map(
-            (clause) =>
-              (isEndpointAnchor(clause)
-                ? JSON.parse(
-                    JSON.stringify(clause).replace(
-                      '"path":["leftEntity"',
-                      '"path":["rightEntity"',
-                    ),
-                  )
-                : clause) as Filter,
-          ),
-        },
-      }),
+    const anchored = await readLinks(anchoredRequest);
+    const reference = await readLinks(withoutEndpointAnchor(anchoredRequest));
+    const referenceLinks = contributions(sources, reference, "incoming");
+    const referenceLinkIds = reference.map(({ linkId }) => linkId);
+    const anchoredLinkIds = anchored.map(({ linkId }) => linkId);
+
+    // Premises: the unanchored read gives the source its link from the other
+    // type and the draft-only source its draft link from it.
+    expect(
+      referenceLinks[base("source")],
+      "premise: the source's unanchored incoming links",
+    ).toEqual([base("otherToSource")]);
+    expect(
+      referenceLinks[base("draftOnlySource")],
+      "premise: the draft-only source's unanchored incoming links",
+    ).toEqual([base("otherToDraftOnly")]);
+
+    // The law.
+    expect(contributions(sources, anchored, "incoming")).toEqual(
+      referenceLinks,
     );
 
-    expect(reference[base("source")]).toHaveLength(2);
-    expect(wrongEndpoint[base("source")]).toBeUndefined();
+    // The anchor prunes: links ending at a non-source, the source's own
+    // outgoing ones included, are read only without it.
+    for (const role of ["sourceToTarget", "otherToTarget"] as const) {
+      expect(referenceLinkIds).toContain(base(role));
+      expect(anchoredLinkIds).not.toContain(base(role));
+    }
+  });
+
+  it("detects an anchor on the wrong endpoint: the tool's anchor for the other direction takes each source's links away", async () => {
+    const outgoing = await stepZeroReads("stepZero");
+    const incoming = await stepZeroReads("incomingStepZero");
+    const sources = await readSources(outgoing.countedRequest);
+
+    // The outgoing read, anchored at the right entity as the incoming one is.
+    const outgoingReference = contributions(
+      sources,
+      await readLinks(withoutEndpointAnchor(outgoing.anchoredRequest)),
+      "outgoing",
+    );
+    const outgoingWrong = withEndpointAnchorOf(
+      outgoing.anchoredRequest,
+      incoming.anchoredRequest,
+    );
+    expect(anchoredEndpoints(outgoingWrong)).toEqual(["rightEntity"]);
+    const outgoingWrongLinks = contributions(
+      sources,
+      await readLinks(outgoingWrong),
+      "outgoing",
+    );
+    expect(outgoingReference[base("source")]).toHaveLength(2);
+    expect(outgoingWrongLinks[base("source")]).toBeUndefined();
+    expect(outgoingWrongLinks[base("draftOnlySource")]).toBeUndefined();
+
+    // The incoming read, anchored at the left entity as the outgoing one is.
+    const incomingReference = contributions(
+      sources,
+      await readLinks(withoutEndpointAnchor(incoming.anchoredRequest)),
+      "incoming",
+    );
+    const incomingWrong = withEndpointAnchorOf(
+      incoming.anchoredRequest,
+      outgoing.anchoredRequest,
+    );
+    expect(anchoredEndpoints(incomingWrong)).toEqual(["leftEntity"]);
+    const incomingWrongLinks = contributions(
+      sources,
+      await readLinks(incomingWrong),
+      "incoming",
+    );
+    expect(incomingReference[base("source")]).toEqual([base("otherToSource")]);
+    expect(incomingWrongLinks[base("source")]).toBeUndefined();
+    expect(incomingWrongLinks[base("draftOnlySource")]).toBeUndefined();
   });
 
   it("leaves a link type reused at a later hop unanchored, which anchoring would break", async () => {

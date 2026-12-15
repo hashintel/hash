@@ -66,9 +66,10 @@ const reader: HashWebReadUser = {
 };
 
 /**
- * Counts of sources that reach something over the step link at step 0 (the
- * link read may be limited to sources), and over the repeated link twice (it
- * may not: the second hop starts at whatever the first reached).
+ * Counts of sources that reach something over the step link at step 0, out
+ * of the source and into it (the link read may be limited to sources at its
+ * left and right end respectively), and over the repeated link twice (it may
+ * not: the second hop starts at whatever the first reached).
  */
 const counts = {
   stepZero: {
@@ -77,6 +78,15 @@ const counts = {
     includeDrafts: true,
     where: {
       path: [{ linkType: placeholders.stepLinkType, direction: "outgoing" }],
+      exists: true,
+    },
+  },
+  incomingStepZero: {
+    entityTypes: [placeholders.sourceType],
+    webIds: [placeholders.webId],
+    includeDrafts: true,
+    where: {
+      path: [{ linkType: placeholders.stepLinkType, direction: "incoming" }],
       exists: true,
     },
   },
@@ -153,20 +163,81 @@ const recordedRequests = async (input: unknown) => {
   expect(unordered(sizeFilters)).toEqual(
     unordered(reads.map(({ filter }) => filter)),
   );
-  // JSON, as the fixture holds it: `undefined` members drop out.
-  return [
-    probe,
-    ...unordered(reads).map((read) => JSON.parse(read)),
-  ] as unknown[];
+  return {
+    // JSON, as the fixture holds it: `undefined` members drop out.
+    requests: [
+      probe,
+      ...unordered(reads).map((read) => JSON.parse(read)),
+    ] as unknown[],
+    pageFilters: reads.map(({ filter }) => filter),
+    sizeFilters,
+  };
 };
+
+/** The link endpoints a filter matches on: its endpoint anchors' sides. */
+const anchoredEndpoints = (filter: unknown) =>
+  [
+    ...new Set(
+      [
+        ...JSON.stringify(filter).matchAll(
+          /"path":\["(leftEntity|rightEntity)"/g,
+        ),
+      ].map((match) => match[1]),
+    ),
+  ].sort();
+
+/** The one filter among `filters` that selects entities of `typeId`. */
+const filterOf = (filters: readonly unknown[], typeId: string) => {
+  const matching = filters.filter((filter) =>
+    JSON.stringify((filter as { all: unknown[] }).all[0]).includes(
+      `{"path":["type","versionedUrl"]},{"parameter":"${typeId}"}`,
+    ),
+  );
+  expect(matching).toHaveLength(1);
+  return matching[0];
+};
+
+test("anchors a step-0 link read at the end it starts from, in its size and its pages alike", async () => {
+  const endpoints = {
+    stepZero: "leftEntity",
+    incomingStepZero: "rightEntity",
+  } as const;
+  for (const [countName, endpoint] of Object.entries(endpoints)) {
+    const { pageFilters, sizeFilters } = await recordedRequests(
+      counts[countName as keyof typeof endpoints],
+    );
+    for (const filters of [pageFilters, sizeFilters]) {
+      expect(
+        anchoredEndpoints(filterOf(filters, placeholders.stepLinkType)),
+        countName,
+      ).toEqual([endpoint]);
+      expect(
+        anchoredEndpoints(filterOf(filters, placeholders.sourceType)),
+        countName,
+      ).toEqual([]);
+    }
+  }
+
+  // The repeated link is read unanchored: its second hop starts elsewhere.
+  const { pageFilters, sizeFilters } = await recordedRequests(
+    counts.repeatedHop,
+  );
+  for (const filters of [pageFilters, sizeFilters]) {
+    expect(
+      anchoredEndpoints(filterOf(filters, placeholders.repeatedLinkType)),
+    ).toEqual([]);
+  }
+});
 
 test("the count tool still sends the requests the graph comparison replays", async () => {
   const captured = {
     placeholders,
     resolvedTemporalAxesMarker,
     counts: {
-      stepZero: await recordedRequests(counts.stepZero),
-      repeatedHop: await recordedRequests(counts.repeatedHop),
+      stepZero: (await recordedRequests(counts.stepZero)).requests,
+      incomingStepZero: (await recordedRequests(counts.incomingStepZero))
+        .requests,
+      repeatedHop: (await recordedRequests(counts.repeatedHop)).requests,
     },
   };
   expect(JSON.parse(JSON.stringify(captured))).toEqual(
