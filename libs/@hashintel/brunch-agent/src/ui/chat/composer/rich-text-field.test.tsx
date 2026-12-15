@@ -627,17 +627,31 @@ describe("ComposerRichTextField's # lookup", () => {
     expect(chips().map((chip) => chip.textContent)).toEqual(["Quick Sync"]);
   });
 
-  test("entities of the same name stay apart: each pick keeps its own id", async () => {
+  test("entities of the same name stay apart: each row reads as its host describes it, and each pick keeps its own id", async () => {
+    // As a host tells same-named entities apart, in the list only.
+    const sameNamed = [
+      { ...quickSync, description: "Material · 1f2a9c1b" },
+      { ...quickSync, id: otherEntityId, description: "Material · 2c4b5e7a" },
+    ];
     const { lookup, latest } = scriptedLookup();
     const { handle } = mount({ field: { entities: lookup } });
     await focusEnd(handle);
     await type("#Qu");
-    await latest().answer([quickSync, { ...quickSync, id: otherEntityId }]);
-    expect(options()).toEqual(["Quick Syncentity", "Quick Syncentity"]);
+    await latest().answer(sameNamed);
+    expect(
+      screen
+        .getAllByRole("option")
+        .map((option) =>
+          Array.from(option.children, (part) => part.textContent),
+        ),
+    ).toEqual([
+      ["Quick Sync", "Material · 1f2a9c1b", "entity"],
+      ["Quick Sync", "Material · 2c4b5e7a", "entity"],
+    ]);
     await press("ArrowDown");
     await press("Enter");
     await type("and #Qu");
-    await latest().answer([quickSync, { ...quickSync, id: otherEntityId }]);
+    await latest().answer(sameNamed);
     await act(async () => {
       fireEvent.click(screen.getAllByRole("option")[0]!);
     });

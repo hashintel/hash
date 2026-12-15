@@ -104,30 +104,45 @@ const closedType = ($id: string, title: string, labelProperty?: string) => ({
   },
 });
 
+const aliceWebId = "8d86c8c3-d66d-43d1-859b-676c18bcc2e5";
+const exampleWebId = "1b7e0f42-5c3a-4d9e-8f21-6a0c9d4b7e13";
+const quickOneId = `${aliceWebId}~3f2a9c1b-0d4e-4f6a-9b8c-7d6e5f4a3b21`;
+const quickTwoId = `${aliceWebId}~c4b5e7a6-1a2b-4c3d-9e8f-0123456789ab`;
+const processId = `${exampleWebId}~5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9`;
+
+const responseOf = (
+  entities: ReturnType<typeof serializedEntity>[],
+): QueryEntitiesQuery =>
+  ({
+    queryEntities: {
+      entities,
+      closedMultiEntityTypes: {
+        [materialTypeId]: closedType(materialTypeId, "Material", nameUrl),
+        [petriNetTypeId]: closedType(petriNetTypeId, "Petri Net"),
+      },
+      definitions: { dataTypes: {}, propertyTypes: {}, entityTypes: {} },
+    },
+  }) as unknown as QueryEntitiesQuery;
+
+const material = (entityId: string, name: string) =>
+  serializedEntity(entityId, materialTypeId, { [nameUrl]: name });
+const titled = (entityId: string, title: string) =>
+  serializedEntity(entityId, petriNetTypeId, { [titleUrl]: title });
+
+const lookupOf = (response: QueryEntitiesQuery) =>
+  createHashEntityLookup(vi.fn<QueryEntities>().mockResolvedValue(response), [
+    aliceWebId,
+  ]);
+
 /**
  * Two materials labelled alike by their type's `labelProperty`, in Alice's
  * web, and an environment, which has only a title, in the Example org's.
  */
-const response = {
-  queryEntities: {
-    entities: [
-      serializedEntity("alice-web~quick-1", materialTypeId, {
-        [nameUrl]: "Quick Sync (FR)",
-      }),
-      serializedEntity("alice-web~quick-2", materialTypeId, {
-        [nameUrl]: "Quick Sync (FR)",
-      }),
-      serializedEntity("example-web~process", petriNetTypeId, {
-        [titleUrl]: "Process",
-      }),
-    ],
-    closedMultiEntityTypes: {
-      [materialTypeId]: closedType(materialTypeId, "Material", nameUrl),
-      [petriNetTypeId]: closedType(petriNetTypeId, "Petri Net"),
-    },
-    definitions: { dataTypes: {}, propertyTypes: {}, entityTypes: {} },
-  },
-} as unknown as QueryEntitiesQuery;
+const response = responseOf([
+  material(quickOneId, "Quick Sync (FR)"),
+  material(quickTwoId, "Quick Sync (FR)"),
+  titled(processId, "Process"),
+]);
 
 test("each entity found is offered by its full entity id and the label HASH shows for it: a duplicate label keeps its own id, and an environment is named by its title", async () => {
   const queryEntities = vi.fn<QueryEntities>().mockResolvedValue(response);
@@ -138,14 +153,77 @@ test("each entity found is offered by its full entity id and the label HASH show
   ]);
 
   await expect(lookup("", signal)).resolves.toEqual([
-    { id: "alice-web~quick-1", type: "entity", label: "Quick Sync (FR)" },
-    { id: "alice-web~quick-2", type: "entity", label: "Quick Sync (FR)" },
-    { id: "example-web~process", type: "entity", label: "Process" },
+    {
+      id: quickOneId,
+      type: "entity",
+      label: "Quick Sync (FR)",
+      description: "Material · 3f2a9c1b",
+    },
+    {
+      id: quickTwoId,
+      type: "entity",
+      label: "Quick Sync (FR)",
+      description: "Material · c4b5e7a6",
+    },
+    { id: processId, type: "entity", label: "Process" },
   ]);
   expect(queryEntities).toHaveBeenCalledExactlyOnceWith(
     expectedRequest(""),
     signal,
   );
+});
+
+test("entities of one label but different types are told apart by their types' titles alone", async () => {
+  await expect(
+    lookupOf(
+      responseOf([
+        material(quickOneId, "Quick Sync"),
+        titled(processId, "Quick Sync"),
+        material(quickTwoId, "Quick Max"),
+      ]),
+    )("Quick", new AbortController().signal),
+  ).resolves.toEqual([
+    {
+      id: quickOneId,
+      type: "entity",
+      label: "Quick Sync",
+      description: "Material",
+    },
+    {
+      id: processId,
+      type: "entity",
+      label: "Quick Sync",
+      description: "Petri Net",
+    },
+    { id: quickTwoId, type: "entity", label: "Quick Max" },
+  ]);
+});
+
+test("entities of one label and type whose UUIDs start alike, in any web, are told apart by their whole entity ids", async () => {
+  const sharedStart = "3f2a9c1b";
+  const nearOneId = `${aliceWebId}~${sharedStart}-0d4e-4f6a-9b8c-000000000001`;
+  const nearTwoId = `${exampleWebId}~${sharedStart}-0d4e-4f6a-9b8c-000000000002`;
+  await expect(
+    lookupOf(
+      responseOf([
+        material(nearOneId, "Quick Sync"),
+        material(nearTwoId, "Quick Sync"),
+      ]),
+    )("Quick", new AbortController().signal),
+  ).resolves.toEqual([
+    {
+      id: nearOneId,
+      type: "entity",
+      label: "Quick Sync",
+      description: `Material · ${nearOneId}`,
+    },
+    {
+      id: nearTwoId,
+      type: "entity",
+      label: "Quick Sync",
+      description: `Material · ${nearTwoId}`,
+    },
+  ]);
 });
 
 test("a failed or cancelled query rejects instead of offering nothing", async () => {

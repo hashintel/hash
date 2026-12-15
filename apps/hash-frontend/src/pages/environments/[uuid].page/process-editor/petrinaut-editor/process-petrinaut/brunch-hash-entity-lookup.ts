@@ -1,6 +1,7 @@
 import { useApolloClient } from "@apollo/client";
 import { useMemo } from "react";
 
+import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
 import {
   deserializeQueryEntitiesResponse,
   getClosedMultiEntityTypeFromMap,
@@ -63,27 +64,72 @@ export const hashEntityLookupRequest = (
   limit: hashEntityLookupLimit,
 });
 
+/** How many leading characters of an entity's UUID tell it apart in a picker row. */
+const entityUuidHintLength = 8;
+
 /**
  * Each returned entity as a `#` suggestion: its full entity id and the label
  * HASH shows for it, from its resolved type where the response has it.
+ *
+ * Labels need not be unique, so entities that share one are told apart in
+ * the picker by a description, which the chosen reference never carries:
+ * the titles of their types where those differ, and otherwise also the start
+ * of each one's entity UUID, or its whole entity id where that start is not
+ * unique among the entities returned. An entity whose label is unique has no
+ * description.
  */
 export const hashEntityLookupResult = (response: QueryEntitiesQuery) => {
   const { entities, closedMultiEntityTypes } = deserializeQueryEntitiesResponse(
     response.queryEntities,
   );
-  return entities.map((entity) => ({
-    id: entity.metadata.recordId.entityId,
-    type: "entity" as const,
-    label: generateEntityLabel(
+  const found = entities.map((entity) => {
+    const closedType =
       closedMultiEntityTypes === undefined
         ? null
         : getClosedMultiEntityTypeFromMap(
             closedMultiEntityTypes,
             entity.metadata.entityTypeIds,
-          ),
-      entity,
-    ),
-  }));
+          );
+    const entityId = entity.metadata.recordId.entityId;
+    return {
+      id: entityId,
+      label: generateEntityLabel(closedType, entity),
+      typeTitle: (closedType?.allOf ?? []).map(({ title }) => title).join(", "),
+      uuidHint: extractEntityUuidFromEntityId(entityId).slice(
+        0,
+        entityUuidHintLength,
+      ),
+    };
+  });
+  const countOf = (values: readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const value of values) {
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return (value: string) => counts.get(value) ?? 0;
+  };
+  const labelCount = countOf(found.map(({ label }) => label));
+  const labelAndTypeCount = countOf(
+    found.map(({ label, typeTitle }) => JSON.stringify([label, typeTitle])),
+  );
+  const uuidHintCount = countOf(found.map(({ uuidHint }) => uuidHint));
+  return found.map(({ id, label, typeTitle, uuidHint }) => {
+    if (labelCount(label) < 2) {
+      return { id, type: "entity" as const, label };
+    }
+    const identity =
+      labelAndTypeCount(JSON.stringify([label, typeTitle])) < 2
+        ? ""
+        : uuidHintCount(uuidHint) < 2
+          ? uuidHint
+          : id;
+    const description = [typeTitle, identity]
+      .filter((part) => part.length > 0)
+      .join(" · ");
+    return description.length > 0
+      ? { id, type: "entity" as const, label, description }
+      : { id, type: "entity" as const, label };
+  });
 };
 
 /** Runs one `queryEntities` request as the signed-in user. */
