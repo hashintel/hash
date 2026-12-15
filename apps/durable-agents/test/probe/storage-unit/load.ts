@@ -379,7 +379,14 @@ const runScenario = async (
 
   link.on((event) => {
     if (process.env.PROBE_DEBUG === "1" && event.t !== "stats")
-      print(`  debug ${JSON.stringify(event)}`);
+      print(
+        `  debug ${JSON.stringify(
+          // A reply's value can be a live claim, capability included.
+          event.t === "reply"
+            ? { t: event.t, rid: event.rid, ok: event.ok, ms: event.ms }
+            : event,
+        )}`,
+      );
     if (event.t === "call") {
       noteProgress(event.name);
       const key = `${event.name}/${event.callId}`;

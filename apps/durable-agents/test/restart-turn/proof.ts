@@ -71,6 +71,7 @@ import { conversationSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import { callSummary } from "../browser-call/proof/call-summary";
 import { print } from "../browser-call/proof/server-process";
 import { scriptedModel } from "../scripted-model";
 import {
@@ -335,7 +336,11 @@ const drive = async (
       proofOfClaim,
     );
     show("Claim and start on server 1", {
-      claim: { ...claim, capability: "<capability>" },
+      claim: {
+        toolCallId: callId,
+        toolName: claim.toolName,
+        expectedRevision: claim.expectedRevision,
+      },
       start: started,
     });
 
@@ -472,7 +477,10 @@ const drive = async (
       canonicalInput: claim.input,
       output: browserOutput,
     });
-    show("Re-sent claim and result on server 2", { reclaimed, resulted });
+    show("Re-sent claim and result on server 2", {
+      reclaimStatus: reclaimed.status,
+      resulted,
+    });
     await Promise.all([reconnected?.drain(), viewer?.drain()]);
 
     second.server.kill("SIGTERM");
@@ -485,7 +493,10 @@ const drive = async (
     show("Reconnected stream (chunk types)", reconnected?.types() ?? null);
     show("Second client's stream (chunk types)", viewer?.types() ?? null);
     show("Final message parts (readUIMessageStream)", message?.parts);
-    show("Stored conversation", stored);
+    show("Stored conversation", {
+      transcript: stored.transcript,
+      calls: stored.calls.map(callSummary),
+    });
 
     print("\nCriteria");
     const toolPart = (parts: UIMessage["parts"] | undefined) =>
