@@ -1,3 +1,4 @@
+import { extractWebIdFromEntityId } from "@blockprotocol/type-system";
 import {
   customerIoHosts,
   customerIoVaultRestOfPath,
@@ -131,32 +132,29 @@ const checkCustomerIoKey = async (
 
   const listed = responses[1]?.body;
 
-  const workspaces = (
+  /* Every entry counts, readable or not: one that can't be read may be another workspace. */
+  const [workspace, ...others]: unknown[] =
     isObject(listed) && Array.isArray(listed.workspaces)
       ? listed.workspaces
-      : []
-  ).filter(
-    (candidate): candidate is { id: number; name: string } =>
-      isObject(candidate) &&
-      typeof candidate.id === "number" &&
-      typeof candidate.name === "string",
-  );
-
-  const [workspace, ...others] = workspaces;
-
-  if (!workspace) {
-    return {
-      status: 502,
-      error:
-        "Couldn't find the workspace this key belongs to. Please try again.",
-    };
-  }
+      : [];
 
   if (others.length > 0) {
     return {
       status: 400,
       error:
         "This key can see more than one workspace, so we can't tell which one to use. Create a private key in the workspace you want to connect.",
+    };
+  }
+
+  if (
+    !isObject(workspace) ||
+    typeof workspace.id !== "number" ||
+    typeof workspace.name !== "string"
+  ) {
+    return {
+      status: 502,
+      error:
+        "Couldn't find the workspace this key belongs to. Please try again.",
     };
   }
 
@@ -340,6 +338,8 @@ export const disconnectCustomerIo: RequestHandler<
 
   const authentication = { actorId: user.accountId };
 
+  const vaultPath = getCustomerIoVaultPath(user.accountId);
+
   const integrations = await getCustomerIoIntegrations({
     graphApiClient: graphApi,
     userAccountId: user.accountId,
@@ -365,7 +365,7 @@ export const disconnectCustomerIo: RequestHandler<
    * linked secret names, which anyone who can see the integration could link.
    */
   await vaultClient.delete({
-    path: getCustomerIoVaultPath(user.accountId),
+    path: vaultPath,
     userAccountId: user.accountId,
   });
 
@@ -376,9 +376,24 @@ export const disconnectCustomerIo: RequestHandler<
     ),
   );
 
+  /*
+   * Only the secrets this connection wrote are archived: the user's own, at the Customer.io path. A secret of another
+   * integration that was linked to this one loses its link above and is otherwise left alone.
+   */
+  const customerIoSecrets = secrets
+    .map(({ userSecret }) => userSecret)
+    .filter(
+      (userSecret) =>
+        extractWebIdFromEntityId(userSecret.metadata.recordId.entityId) ===
+          user.accountId &&
+        userSecret.properties[
+          "https://hash.ai/@h/types/property-type/vault-path/"
+        ] === vaultPath,
+    );
+
   await Promise.all(
-    [...secrets.map(({ userSecret }) => userSecret), ...integrations].map(
-      (entity) => entity.archive(graphApi, authentication, provenance),
+    [...customerIoSecrets, ...integrations].map((entity) =>
+      entity.archive(graphApi, authentication, provenance),
     ),
   );
 

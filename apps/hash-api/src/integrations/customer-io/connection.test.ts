@@ -58,7 +58,9 @@ const fixtures = {
     ],
   },
   workspaces: {
-    workspaces: [{ id: 100002, name: "Sandbox", messages_sent: 0 }],
+    workspaces: [
+      { id: 100002, name: "Sandbox", messages_sent: 0 },
+    ] as unknown[],
   },
 };
 
@@ -120,9 +122,9 @@ const vault = {
   }),
 };
 
-const entity = (name: string) => ({
-  metadata: { recordId: { entityId: `${accountId}~${name}` } },
-  properties: {},
+const entity = (name: string, properties = {}, webId = accountId) => ({
+  metadata: { recordId: { entityId: `${webId}~${name}` } },
+  properties,
   archive: vi.fn(() => {
     events.push(`archive ${name}`);
     return Promise.resolve();
@@ -349,6 +351,21 @@ describe("connectCustomerIo", () => {
   it.each([
     ["no workspace", [], 502, "Couldn't find the workspace"],
     [
+      "a workspace it can't read",
+      [{ id: "100002", name: "Sandbox" }],
+      502,
+      "Couldn't find the workspace",
+    ],
+    [
+      "a workspace it can read and one it can't",
+      [
+        { id: 100001, name: "Production" },
+        { id: "100002", name: "Sandbox" },
+      ],
+      400,
+      "more than one workspace",
+    ],
+    [
       "more than one workspace",
       [
         { id: 100001, name: "Production" },
@@ -361,10 +378,7 @@ describe("connectCustomerIo", () => {
     "refuses a key that lists %s",
     async (_, workspaces, status, errorSnippet) => {
       const listed = fixtures.workspaces.workspaces;
-      fixtures.workspaces.workspaces = workspaces.map((workspace) => ({
-        ...workspace,
-        messages_sent: 0,
-      }));
+      fixtures.workspaces.workspaces = workspaces;
 
       try {
         const reply = await connect({ privateKey: euKey });
@@ -407,11 +421,16 @@ describe("getCustomerIoConnectionSettings", () => {
 
 describe("disconnectCustomerIo", () => {
   const vaultPath = `users/${accountId}/customerio/private-key`;
+  const vaultPathProperty =
+    "https://hash.ai/@h/types/property-type/vault-path/";
 
   const connected = () => {
     mocks.getCustomerIoIntegrations.mockResolvedValue([entity("integration")]);
     mocks.getSecretEntitiesForIntegration.mockResolvedValue([
-      { usesUserSecretLink: entity("link"), userSecret: entity("secret") },
+      {
+        usesUserSecretLink: entity("link"),
+        userSecret: entity("secret", { [vaultPathProperty]: vaultPath }),
+      },
     ]);
   };
 
@@ -443,6 +462,41 @@ describe("disconnectCustomerIo", () => {
       "archive integration",
     ]);
     expect(requests).toEqual([]);
+  });
+
+  it("unlinks a secret that isn't the Customer.io key, but doesn't archive it", async () => {
+    mocks.getCustomerIoIntegrations.mockResolvedValue([entity("integration")]);
+    mocks.getSecretEntitiesForIntegration.mockResolvedValue([
+      {
+        usesUserSecretLink: entity("link"),
+        userSecret: entity("secret", { [vaultPathProperty]: vaultPath }),
+      },
+      {
+        usesUserSecretLink: entity("google-link"),
+        userSecret: entity("google-secret", {
+          [vaultPathProperty]: `users/${accountId}/google/token`,
+        }),
+      },
+      {
+        usesUserSecretLink: entity("other-user-link"),
+        userSecret: entity(
+          "other-user-secret",
+          { [vaultPathProperty]: vaultPath },
+          "00000000-0000-0000-0000-000000000002",
+        ),
+      },
+    ]);
+
+    await call(disconnectCustomerIo);
+
+    expect(events).toEqual([
+      `erase ${vaultPath}`,
+      "archive link",
+      "archive google-link",
+      "archive other-user-link",
+      "archive secret",
+      "archive integration",
+    ]);
   });
 
   it("leaves the connection in place when the key can't be erased", async () => {
