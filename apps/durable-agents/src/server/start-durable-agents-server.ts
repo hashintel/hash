@@ -17,8 +17,10 @@
  * (`body: { binding }` on the transport, Brunch's `BrowserContext["binding"]`).
  * Only a request with a valid binding creates a conversation, bound to it in
  * the commit that creates it, so the calls its turn issues are claimable by
- * that binding; a malformed binding is refused with 400, a different binding
- * later with 409, and a request without one leaves a bound conversation as
+ * that binding; a malformed binding, one whose document ID is not 1 to 256
+ * identifier characters (`[A-Za-z0-9_.:~-]`) included, is refused with 400,
+ * a different binding later with 409, and a request without one leaves a
+ * bound conversation as
  * it is, is refused with 409 by an unbound one (which a binding binds), and
  * creates none (404). Save's description names the bound document: the
  * agent's bound Save is installed on every open, before scheduling resumes,
@@ -97,7 +99,13 @@ export type StartDurableAgentsServerOptions = {
   readonly onReport?: DurableAgentsServerOptions["onReport"];
 };
 
-/** A chat body's `binding`: absent leaves the conversation as it is. */
+/**
+ * A binding's document ID: 1 to 256 identifier characters. Save's description
+ * names it to the model, so it carries no text but an identifier.
+ */
+const documentIdPattern = /^[\w.:~-]{1,256}$/;
+
+/** A chat body's `binding`: absent leaves the conversation as it is; one whose document ID is not an identifier is malformed. */
 const bindingOf = (
   body: Readonly<Record<string, unknown>>,
 ): BrowserContext["binding"] | "invalid" | undefined => {
@@ -105,9 +113,9 @@ const bindingOf = (
   const parsed = v.safeParse(sdcpnInitialDataSchema, {
     binding: body.binding,
   });
-  return parsed.success && parsed.output !== undefined
-    ? parsed.output.binding
-    : "invalid";
+  if (!parsed.success || parsed.output === undefined) return "invalid";
+  const { binding } = parsed.output;
+  return documentIdPattern.test(binding.documentId) ? binding : "invalid";
 };
 
 const malformedBinding: ChatRefusal = {
