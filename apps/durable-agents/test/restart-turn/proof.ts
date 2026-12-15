@@ -60,7 +60,7 @@ import {
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
-import { Client, Pool, type PoolConfig } from "pg";
+import { Pool, type PoolConfig } from "pg";
 
 import {
   type BrowserCallClaim,
@@ -77,11 +77,11 @@ import {
 } from "../../src/browser-call/browser-call";
 import { conversationsSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
-import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
 import { callSummary } from "../browser-call/proof/call-summary";
 import { print } from "../browser-call/proof/server-process";
 import { deleteStorage } from "../postgres-storages";
+import { withRunDatabase } from "../run-database";
 import { scriptedModel } from "../scripted-model";
 import {
   answer,
@@ -688,47 +688,9 @@ const drive = async (
   process.exitCode = failed === 0 ? 0 : 1;
 };
 
-/** Postgres's code for a missing privilege. */
-const insufficientPrivilege = "42501";
-
-/**
- * Run `body` against a database created for this run, which the server
- * processes inherit through `DURABLE_AGENTS_POSTGRES_DATABASE`, then drop it.
- */
-const withProofDatabase = async (
-  body: (poolConfig: PoolConfig) => Promise<void>,
-) => {
-  const ordinary = postgresConfigFromEnvironment();
-  const database = `restart_proof_${randomUUID().replaceAll("-", "")}`;
-  const admin = new Client(ordinary);
-  await admin.connect();
-  try {
-    try {
-      await admin.query(`CREATE DATABASE "${database}"`);
-    } catch (error) {
-      if ((error as { code?: unknown }).code !== insufficientPrivilege)
-        throw error;
-      print(
-        `Postgres user ${String(ordinary.user)} may not create the proof's database: it needs the CREATEDB privilege.`,
-      );
-      process.exitCode = 1;
-      return;
-    }
-    print(`Database ${database}`);
-    process.env.DURABLE_AGENTS_POSTGRES_DATABASE = database;
-    try {
-      await body({ ...ordinary, database });
-    } finally {
-      await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-    }
-  } finally {
-    await admin.end();
-  }
-};
-
 const [role] = process.argv.slice(2);
 if (role === undefined) {
-  await withProofDatabase(async (poolConfig) => {
+  await withRunDatabase("restart_proof", async (poolConfig) => {
     await drive(poolConfig);
     await drive(poolConfig, "success");
     await drive(poolConfig, "failure");
