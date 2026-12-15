@@ -416,7 +416,9 @@ export const createSuccessorBrowserCalls = (input: {
         if (started === "stopped") return;
         // A lease check or a Stop may have landed while the acknowledgement
         // was on its way; either ends the call as it would before the start.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (lost.signal.aborted) return await noteLost(call.toolCallId);
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (signal.aborted) return;
         // The document may have moved while the start was on its way.
         refuseIfStale();
