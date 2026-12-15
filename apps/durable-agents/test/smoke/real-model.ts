@@ -51,7 +51,6 @@
  */
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,6 +94,7 @@ import { conversationSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import { type LedgerLine, readLedgerLines } from "./ledger-lines";
 
 const model = process.env.SMOKE_MODEL ?? "openai/gpt-6.1-sol";
 /**
@@ -133,24 +133,7 @@ const print = (text: string) => process.stdout.write(`${text}\n`);
 const show = (heading: string, value: unknown) =>
   print(`\n${heading}\n${JSON.stringify(value, null, 2)}`);
 
-type LedgerLine = {
-  event: "request" | "response" | "refused";
-  n?: number;
-  status?: number;
-  /** A refusal's provider error code, when the meter lists it as safe. */
-  errorCode?: string;
-  tools?: number;
-  additionalTools?: number[];
-  promptCacheKey?: boolean;
-  pid?: number;
-};
-const ledgerLines = (): LedgerLine[] =>
-  existsSync(ledgerPath)
-    ? readFileSync(ledgerPath, "utf8")
-        .split("\n")
-        .filter((line) => line.length > 0)
-        .map((line) => JSON.parse(line) as LedgerLine)
-    : [];
+const ledgerLines = () => readLedgerLines(ledgerPath);
 const requestsUsed = () =>
   ledgerLines().filter(({ event }) => event === "request").length;
 const requestsRefused = () =>

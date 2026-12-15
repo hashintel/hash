@@ -34,7 +34,7 @@
  * prints a JSON report.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -65,6 +65,7 @@ import {
 
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { hashBrowserToolDefinitions } from "../../src/browser-call/hash-browser-tools";
+import { readLedgerLines } from "./ledger-lines";
 
 import type { Schema } from "@earendil-works/pi-schema";
 
@@ -82,22 +83,7 @@ const ledgerPath = join(
 );
 const totalBudget = 2;
 
-type LedgerLine = {
-  readonly event: string;
-  readonly n?: number;
-  readonly status?: number;
-  readonly errorCode?: string;
-  readonly tools?: number;
-  readonly additionalTools?: readonly number[];
-};
-
-const ledgerLines = (): LedgerLine[] =>
-  existsSync(ledgerPath)
-    ? readFileSync(ledgerPath, "utf8")
-        .split("\n")
-        .filter((line) => line !== "")
-        .map((line) => JSON.parse(line) as LedgerLine)
-    : [];
+const ledgerLines = () => readLedgerLines(ledgerPath);
 const sentBefore = ledgerLines().filter(
   ({ event }) => event === "request",
 ).length;
