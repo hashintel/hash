@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
 import { captureHintMaxNetSize } from "./limits.ts";
 import {
   measureNet,
@@ -693,6 +695,52 @@ describe("entities the net may have no element for", () => {
       ],
     });
     const net = { ...emptyNet, transitions: [transition("t1", "Inflow")] };
+    expect(ids(block({ state, net }))).toEqual([]);
+  });
+
+  test("a reflection naming an element by the id the model wrote anchors its entity, the net holding the stored id", () => {
+    const state = ledger({
+      entities: [
+        entity("e1", "Booster station", "location"),
+        entity("e2", "Hillcrest supply", "flow"),
+      ],
+      claims: [
+        claim("c1", "Only the booster station feeds Hillcrest.", ["e1"]),
+        claim("c2", "Hillcrest draws from the main.", ["e2"]),
+      ],
+      reflections: [
+        {
+          address: "r1",
+          text: "The inflow transition carries the booster station's supply.",
+          netElements: [{ id: "t-inflow" }],
+          claims: ["c1"],
+          turn: "u1",
+        },
+        {
+          address: "r2",
+          text: "The arc from the main carries Hillcrest's draw.",
+          netElements: [{ id: "$A_place:p-main___t-inflow" }],
+          claims: ["c2"],
+          turn: "u1",
+        },
+      ],
+    });
+    const net = {
+      ...emptyNet,
+      places: [place(toPetrinautId("p-main"), "Main")],
+      transitions: [
+        {
+          ...transition(toPetrinautId("t-inflow"), "Inflow"),
+          inputArcs: [
+            {
+              placeId: toPetrinautId("p-main"),
+              weight: 1,
+              type: "standard" as const,
+            },
+          ],
+        },
+      ],
+    };
     expect(ids(block({ state, net }))).toEqual([]);
   });
 

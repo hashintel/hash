@@ -2,6 +2,7 @@ import {
   entityKindStages,
   type FoldedLedger,
   foldCommits,
+  netElementLookupOf,
   type NetStructure,
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
@@ -356,10 +357,12 @@ const thePerson = ({
  */
 const waitingEntities = ({
   state,
+  net,
   holdings,
   introductions,
 }: {
   readonly state: LedgerState;
+  readonly net: NetStructure | undefined;
   readonly holdings: NetHoldings | null;
   readonly introductions: readonly string[];
 }): WaitingEntity[] => {
@@ -378,12 +381,13 @@ const waitingEntities = ({
   // One that names an entity directly, or through an open claim, often says
   // why it has no element yet; a claim about a case says what happened, so
   // it anchors nothing.
+  const lookup = net === undefined ? undefined : netElementLookupOf(net);
   const anchored = new Set(
-    holdings === null
+    lookup === undefined
       ? []
       : state.reflections
           .filter(({ netElements }) =>
-            (netElements ?? []).some(({ id }) => holdings.ids.has(id)),
+            (netElements ?? []).some((address) => lookup(address).length > 0),
           )
           .flatMap(({ claims }) =>
             (claims ?? []).flatMap((claim) => claimEntities.get(claim) ?? []),
@@ -447,7 +451,7 @@ export const readNetBlockFrom = ({
     values: waitingValues({ state, spans, holdings }),
     idleParameters: holdings?.idleParameters ?? [],
     idleMetrics: holdings?.idleMetrics ?? [],
-    entities: waitingEntities({ state, holdings, introductions }),
+    entities: waitingEntities({ state, net, holdings, introductions }),
   };
 };
 
