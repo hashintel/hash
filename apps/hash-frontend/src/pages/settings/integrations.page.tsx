@@ -1,11 +1,15 @@
 import { Box, Paper, Stack, Typography } from "@mui/material";
 import DOMPurify from "dompurify";
-import { useContext, useMemo } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import {
   allIntegrations,
   type Integration,
 } from "@hashintel/integrations-catalog";
+import {
+  customerIoConnectionPath,
+  customerIoRegionLabels,
+} from "@local/hash-isomorphic-utils/customer-io-integration";
 
 import { useHashInstance } from "../../components/hooks/use-hash-instance";
 import { extractWebId } from "../../lib/user-and-org";
@@ -14,6 +18,7 @@ import { getSettingsLayout } from "../shared/settings-layout";
 import { useEnabledFeatureFlags } from "../shared/use-enabled-feature-flags";
 import { WorkspaceContext } from "../shared/workspace-context";
 import { IntegrationIconTile } from "./integrations.page/integration-icon-tile";
+import { fetchKeyConnection } from "./integrations/shared/use-key-connection";
 import { useUserSecretIntegration } from "./integrations/shared/use-user-secret-integration";
 import { UserConnectedIntegrations } from "./integrations/user-connected-integrations";
 import { SettingsPageContainer } from "./shared/settings-page-container";
@@ -22,6 +27,10 @@ import type { EnabledIntegrations } from "../../graphql/api-types.gen";
 import type { NextPageWithLayout } from "../../shared/layout";
 import type { UserConnectedIntegration } from "./integrations/user-connected-integrations";
 import type { WebId } from "@blockprotocol/type-system";
+import type {
+  CustomerIoConnectionSettings,
+  CustomerIoWorkspace,
+} from "@local/hash-isomorphic-utils/customer-io-integration";
 import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 import type { FunctionComponent, ReactNode } from "react";
 
@@ -253,6 +262,26 @@ const IntegrationsPage: NextPageWithLayout = () => {
   const { integrationEntityId: customerIoIntegrationEntityId } =
     useUserSecretIntegration("customerIoIntegration");
 
+  const { customerIoIntegration: customerIoEnabled } = useEnabledFeatureFlags();
+
+  /** Read from the API because the graph holds only that a connection exists: the workspace is in Vault with the key. */
+  const [customerIoWorkspace, setCustomerIoWorkspace] =
+    useState<CustomerIoWorkspace | null>(null);
+
+  useEffect(() => {
+    if (!customerIoEnabled) {
+      return;
+    }
+
+    void fetchKeyConnection<CustomerIoConnectionSettings>(
+      customerIoConnectionPath,
+    ).then((settings) => {
+      if (settings?.connected) {
+        setCustomerIoWorkspace(settings.workspace);
+      }
+    });
+  }, [customerIoEnabled]);
+
   const connectedIntegrations = useMemo<UserConnectedIntegration[]>(
     () => [
       ...(clayIntegrationEntityId
@@ -272,13 +301,21 @@ const IntegrationsPage: NextPageWithLayout = () => {
               entityId: customerIoIntegrationEntityId,
               integrationName: "Customer.io",
               integrationSlug: "customer-io",
-              sourceResource: { name: "Private key" },
+              sourceResource: {
+                name: customerIoWorkspace
+                  ? `${customerIoWorkspace.name} (${customerIoRegionLabels[customerIoWorkspace.region]})`
+                  : "Private key",
+              },
               syncedWebNames: [],
             },
           ]
         : []),
     ],
-    [clayIntegrationEntityId, customerIoIntegrationEntityId],
+    [
+      clayIntegrationEntityId,
+      customerIoIntegrationEntityId,
+      customerIoWorkspace,
+    ],
   );
 
   const connectedIntegrationNames = useMemo(
