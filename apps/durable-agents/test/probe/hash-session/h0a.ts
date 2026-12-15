@@ -1,6 +1,6 @@
 /* oxlint-disable eslint/no-await-in-loop -- Steps and mail polls run one after another. */
 /**
- * Probe H0a: does a real HASH session reach a separate local origin, and does
+ * Does a real HASH session reach a separate local origin, and does
  * Brunch's session middleware resolve it there?
  *
  * A stub on port 4323 mounts credentialed CORS for `http://localhost:3000`,

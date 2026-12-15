@@ -1,6 +1,6 @@
 /**
  * A panel's report that the user edited the net by hand, admitted as a
- * stored `brunch.hand-edit` note the model reads (Lu's decision 3).
+ * stored `brunch.hand-edit` note the model reads.
  *
  * The panel decides what counts: it reports only consequential edits, the
  * ones that move its semantic revision, and the server treats revisions as

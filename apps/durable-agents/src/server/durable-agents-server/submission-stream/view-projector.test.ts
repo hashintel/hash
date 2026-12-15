@@ -2,8 +2,7 @@
  * The UI's tool output from the projector: a browser tool's real output,
  * from Brunch's branded envelope in `details`, exactly as stored, whatever
  * the model was sent (a read with its `netRevision`, a change with its
- * read-back). Failures and other tools keep the text path. Fold 2a, proof
- * obligation 17.
+ * read-back). Failures and other tools keep the text path.
  */
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {

@@ -1,11 +1,11 @@
 /**
- * P1 and P7: context edits and model-visible host writes in a busy or idle
+ * Context edits and model-visible host writes in a busy or idle
  * conversation.
  *
- * - P1: can a running tool add a write carrying `edits` to its own busy
+ * - Can a running tool add a write carrying `edits` to its own busy
  *   conversation, where is it placed, and does the next request show the edit
  *   while the raw entries stay as they were?
- * - P7: a hand-edit notice, a write with a user `model` message and `data`,
+ * - A hand-edit notice, a write with a user `model` message and `data`,
  *   written while idle, while a tool round runs, and while the final answer
  *   streams: where is it placed, does it start a run, does the next request
  *   see it?
@@ -199,7 +199,7 @@ const runEditRound = async (path: EditPath) => {
   }
 };
 
-describe("P1: context edits from a running tool", () => {
+describe("context edits from a running tool", () => {
   test("a write with edits admitted by the tool through api.conversation lands after the round's results, and the next request shows the edit", async () => {
     const { entries, requests, view } = await runEditRound("submit");
     // One write for two admissions under one request ID; placed at the post-tools boundary.
@@ -277,7 +277,7 @@ const handEditNotice = (revision: string): EntryDraft => ({
   ],
 });
 
-describe("P7: a hand-edit notice as a host write", () => {
+describe("a hand-edit notice as a host write", () => {
   test("written while idle: placed at once, starts no run, and the next request carries it before the user's message", async () => {
     const { models, model, requests } = recordingModel([
       fauxAssistantMessage("first answer"),

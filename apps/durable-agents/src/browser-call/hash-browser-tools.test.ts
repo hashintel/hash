@@ -1,6 +1,6 @@
 /**
  * HASH's browser tools over the real waiting tool, a scripted model and a
- * scripted browser (`hash-agent-port.md` §3.2–3.5, §3.7): what is refused
+ * scripted browser: what is refused
  * before issue and in what words, what is issued and against which view, and
  * what the model and the UI are shown of each result.
  */
@@ -311,7 +311,7 @@ describe("the catalogue", () => {
   });
 });
 
-describe("validating HASH's inputs and the editor (§3.4)", () => {
+describe("validating HASH's inputs and the editor", () => {
   test("a call naming another editor is refused before freshness, even with no view, and records nothing", async () => {
     const { harness, root } = await open([
       call("petrinaut_create_place", "add-1", { ...place, editor_id: "other" }),
@@ -416,7 +416,7 @@ describe("validating HASH's inputs and the editor (§3.4)", () => {
   });
 });
 
-describe("HASH's no-view refusal (§3.5)", () => {
+describe("HASH's no-view refusal", () => {
   test("a change with no read of the net in context is not started, and the model is told to read it with petrinaut_get_net", async () => {
     const { harness, root } = await open([
       call("petrinaut_create_place", "add-1", place),
@@ -435,7 +435,7 @@ describe("HASH's no-view refusal (§3.5)", () => {
   });
 });
 
-describe("app_save_net (§3.2)", () => {
+describe("app_save_net", () => {
   test("with no view of the net, a save is refused in HASH's words, without the unconfirmed note, and never issued", async () => {
     const { harness, root } = await open([
       call(brunchTools.appSaveNet, "s0", saveInput),
@@ -619,7 +619,7 @@ describe("app_save_net (§3.2)", () => {
   });
 });
 
-describe("graph reads (§3.3)", () => {
+describe("graph reads", () => {
   const webId = "c0ffee00-0000-4000-8000-000000000000";
   const entityRead = {
     propertyTypes: [],
@@ -743,7 +743,7 @@ describe("graph reads (§3.3)", () => {
   });
 });
 
-describe("a declined removal (§3.7)", () => {
+describe("a declined removal", () => {
   test("settles as a result the model reads bare; the earlier view stays and its read-back is not pruned", async () => {
     const readBack = { places: [{ id: place.id, name: place.name }] };
     const { harness, root } = await open([
@@ -806,7 +806,7 @@ describe("a declined removal (§3.7)", () => {
 
 // ─── The output bound, through the real tool path ────────────────────────────
 
-describe("the output bound on a change's read-back (H10)", () => {
+describe("the output bound on a change's read-back", () => {
   const changeOutput = { applied: true };
   const readBackOf = (padding: number) => ({
     places: [{ id: place.id }],

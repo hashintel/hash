@@ -712,7 +712,7 @@ describe("POST /chat admits a brunch.user input", () => {
     ]);
   });
 
-  test("a pi.user input carrying the panel's envelope is kept, and reaches the model as stored (H11)", async () => {
+  test("a pi.user input carrying the panel's envelope is kept, and reaches the model as stored", async () => {
     const ask = async () => {
       const { requests, responses } = recordedAnswers(2);
       const { server, transport } = openChat({ responses });
@@ -791,7 +791,7 @@ describe("POST /chat admits Ledger comments", () => {
   });
 });
 
-describe("POST /chat records a version load for the version_load section (fold 2c)", () => {
+describe("POST /chat records a version load for the version_load section", () => {
   const load1 = { id: "version-1", decisionTime: "2026-11-12T09:30:00.000Z" };
   const load2 = { id: "version-2", decisionTime: "2026-11-12T10:45:00.000Z" };
   const loadMessage = (
@@ -953,7 +953,7 @@ describe("POST /chat records a version load for the version_load section (fold 2
     ]);
   });
 
-  test("a load admitted while another run is busy shows in its own run, not in the busy run's next request (V1)", async () => {
+  test("a load admitted while another run is busy shows in its own run, not in the busy run's next request", async () => {
     const hold = holdTool();
     const requests: Message[][] = [];
     const recorded =
@@ -1228,7 +1228,7 @@ const pingTool = defineTool({
   execute: async () => ({ output: [{ type: "text", text: "pong" }] }),
 });
 
-test("a run that keeps calling tools fails visibly at the 100-round default (HA-3)", async () => {
+test("a run that keeps calling tools fails visibly at the 100-round default", async () => {
   const rounds = 100;
   const { server, transport, faux } = openChat({
     responses: Array.from({ length: rounds + 5 }, (_, round) =>

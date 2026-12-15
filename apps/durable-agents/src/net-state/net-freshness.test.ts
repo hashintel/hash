@@ -179,7 +179,7 @@ const changeMetadata = (before: string, after: string) => ({
   readBack: { places: [{ id: place.id, name: place.name }], revision: after },
 });
 
-/** A hand-edit note, as the hand-edit route admits it (U3), written directly. */
+/** A hand-edit note, as the hand-edit route admits it, written directly. */
 const writeNote = async (
   root: Conversation,
   reportId: string,

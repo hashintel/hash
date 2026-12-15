@@ -28,7 +28,7 @@
  *   description naming the bound document after the restart) and turn 6 asks
  *   a question only a HASH graph read answers.
  * - Every turn shows whether it ended on a `ledger_commit` with `endTurn`
- *   (fold 7), with no empty request after it.
+ *   with no empty request after it.
  *
  * The agent is Brunch's HASH agent (`createHashAgent`), so every tool has
  * HASH's name and every Petrinaut tool names the editor. The browser reports
@@ -108,7 +108,7 @@ const dryRun = process.env.SMOKE_DRY_RUN === "1";
  * meets the server's refusal of a change with no view in context.
  */
 const noReadProbe = process.env.SMOKE_PROBE === "no-read-change";
-/** Smoke round 4's estimate is about 25 requests (`hash-agent-port.md` §6). */
+/** The scripted turns are estimated at about 25 requests. */
 const budget = dryRun ? 0 : 25;
 const turnTimeoutMs = dryRun ? 20_000 : 4 * 60_000;
 /** One ledger per model, so a new model's round starts at 0. */
@@ -957,7 +957,7 @@ const textOf = (content: unknown) =>
           .join("")
       : "";
 
-/** Which of the redesign's revision fields a tool result's rendered text carries. */
+/** Which revision fields a tool result's rendered text carries. */
 const renderedFields = (text: string) => {
   try {
     const parsed = JSON.parse(text) as Record<string, unknown> | null;
@@ -1270,7 +1270,7 @@ const observe = (
         graphReadTools.has(toolName),
       ),
     },
-    // Fold 7: a turn that ends on a ledger_commit with endTurn makes no request after it.
+    // A turn that ends on a ledger_commit with endTurn makes no request after it.
     "7 endTurn": [...new Set(assistants.map(({ turn: index }) => index))].map(
       (index) => {
         const last = assistants.findLast(({ turn: each }) => each === index);

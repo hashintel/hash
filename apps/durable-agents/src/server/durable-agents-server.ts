@@ -95,7 +95,7 @@ export type DurableAgentsServerLimits = {
 };
 
 export const defaultServerLimits: DurableAgentsServerLimits = {
-  // HA-3: the model issues one tool call per response, so a realistic HASH net build takes about one round per element.
+  // The model issues one tool call per response, so a realistic HASH net build takes about one round per element.
   maxTurns: 100,
   maxConcurrentRequests: 16,
   abandonedTurnMs: 10 * 60_000,

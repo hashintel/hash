@@ -1,6 +1,6 @@
 /**
  * A copy of Brunch's `hashSessionActor`
- * (`apps/brunch-agent/src/server/http/hash-session-actor.ts`) for probe H0a.
+ * (`apps/brunch-agent/src/server/http/hash-session-actor.ts`) for the HASH session probe (`h0a.ts`).
  * This app may not import another workspace by a relative path, and
  * `@apps/brunch-agent` exports no such module, so the probe carries its own
  * copy. Constants, query, schemas and status codes are unchanged; Brunch's

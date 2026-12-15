@@ -1,5 +1,5 @@
 /**
- * P4: does a net view survive compaction?
+ * Does a net view survive compaction?
  *
  * A `beforeCompact` hook reads the net the model last saw from a document
  * (`HookApi` reads documents) and writes it, with its revision, into the
@@ -204,7 +204,7 @@ const runCompacted = async (readsFirst: boolean) => {
   }
 };
 
-describe("P4: a net view survives compaction through the summary", () => {
+describe("a net view survives compaction through the summary", () => {
   test("a manual compaction cuts the read away; the hook's summary carries the view; the change is admitted at the read's revision", async () => {
     const { compacted, changeResult, decisions, requests } =
       await runCompacted(true);

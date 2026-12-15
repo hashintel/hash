@@ -1,5 +1,5 @@
 /**
- * The read-back pruning write (fold 2a): after every tool round, every net
+ * The read-back pruning write: after every tool round, every net
  * read-back but the latest visible view's loses its read-back, as one stored
  * edit, so the model sees the net's structure after its changes once.
  *

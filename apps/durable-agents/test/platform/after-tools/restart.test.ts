@@ -1,5 +1,5 @@
 /**
- * Obligations 4 and 5 across a restart: the host closure is rebuilt with a
+ * Selection and its write across a restart: the host closure is rebuilt with a
  * new Harness over the same SQLite file, and the generation's `tools` phase,
  * interrupted between "every tool is terminal" and the round's boundary
  * commit, runs `afterTools` again on recovery.

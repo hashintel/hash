@@ -1,5 +1,5 @@
 /**
- * The U0 boundary probes' fixture (`test/platform/fold-boundaries/**` and
+ * The boundary probes' fixture (`test/platform/fold-boundaries/**` and
  * `test/integration/fold-boundaries/**`), over the product's own fold
  * mechanisms from `src/`:
  *

@@ -1,9 +1,9 @@
 /**
- * Brunch's HASH agent on Pi Durable (`hash-agent-port.md` §1–§3): HASH's
+ * Brunch's HASH agent on Pi Durable: HASH's
  * prompt and skills, the Ledger, HASH's browser tools and Save, the read-back
  * pruning hook, the basis query and the `net_view` and `version_load`
  * sections. The only agent
- * the server builds (HA-1).
+ * the server builds.
  *
  * A server installs `extensions(host)` in each Harness's registry, over that
  * Harness's host binding, creates a conversation's root with `agent` (adding
@@ -16,7 +16,7 @@
  * goes out: on every open, after the host is bound and before scheduling
  * resumes, and right after the binding's commit. A request that went out with
  * the placeholder after a reopen would make Pi declare the tools again, which
- * breaks the prompt cache (H0, `test/platform/hash-port/save-install.test.ts`).
+ * breaks the prompt cache (`test/platform/hash-port/save-install.test.ts`).
  */
 import {
   type AgentChange,

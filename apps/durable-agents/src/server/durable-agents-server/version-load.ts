@@ -1,5 +1,5 @@
 /**
- * Fold 2c: HASH's version load. After the user loads another saved version,
+ * HASH's version load. After the user loads another saved version,
  * every input the panel sends carries that load in its submission context, and
  * the model reads which version later saves build on from the `version_load`
  * prompt section (`agent/hash-agent/version-load-section.ts`).

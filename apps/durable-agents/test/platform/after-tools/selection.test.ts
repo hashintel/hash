@@ -6,8 +6,8 @@
  * Every change result renders its read-back in `output`; after each round
  * the hook derives the latest complete net view from the effective
  * `ContextView.messages` and replaces every other read-back with the result
- * less its read-back block. Obligations 1–4 and 6–9 of
- * `probes-after-tools.md`; restart (5) is in `restart.test.ts`.
+ * less its read-back block. The same across a restart is in
+ * `restart.test.ts`.
  */
 import { awaitWithContext } from "@earendil-works/chord/context";
 import {

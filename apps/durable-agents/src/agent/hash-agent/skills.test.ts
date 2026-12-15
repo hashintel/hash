@@ -140,7 +140,7 @@ describe("HASH's skills", () => {
     );
   });
 
-  test("a Harness offers the two tools with H0c's schemas, sends the prompt and catalogue, and runs the tools", async () => {
+  test("a Harness offers the two tools with Flue's schemas, sends the prompt and catalogue, and runs the tools", async () => {
     const petrinaut = skill("petrinaut");
     const docsPath = skillResourcePath(petrinaut.id, "references/docs.md");
     const requests: string[] = [];

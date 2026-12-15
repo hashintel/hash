@@ -78,7 +78,7 @@ export const browserCallsPrefix = "/conversations";
 export type StartDurableAgentsServerOptions = {
   /** 0 listens on any free port; the result says which. */
   readonly port: number;
-  /** Loopback when absent: the server takes no outside traffic before H7. */
+  /** Loopback when absent: the server takes no outside traffic without HASH's entry. */
   readonly hostname?: string;
   /** The process's one pool; every conversation's schema is opened on it. */
   readonly pool: Pool;
@@ -220,7 +220,7 @@ export const startDurableAgentsServer = async (
     }),
   );
   /**
-   * The H7 seam: HASH's entry (credentialed CORS, the body limit, the session
+   * The seam for HASH's entry (credentialed CORS, the body limit, the session
    * actor, ownership by instance ID, the turn limit on `POST /chat`) mounts
    * here, as `app.use` before the `route` below, so it runs in front of every
    * route the process serves: the chat, browser-call and history routes. The

@@ -1,7 +1,7 @@
 /**
  * The HASH agent's browser tools, as waiting browser tools built from the
  * library's catalogue: HASH's Petrinaut tools (`hashPetrinautTools`), the
- * three graph reads and Save (`hash-agent-port.md` §2, §3.2–3.5). Names,
+ * three graph reads and Save. Names,
  * descriptions, input schemas and what the model is shown of a result all
  * come from `@hashintel/brunch-agent`, as Brunch's HASH agent on Flue takes
  * them; the facts each decision needs come from `browserToolFacts`.

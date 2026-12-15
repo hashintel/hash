@@ -492,7 +492,7 @@ describe("A: net_view section from the document alone (no context read)", () => 
       probe.compaction.keepRecentTokens = 300;
       await probe.compact();
       const { request } = await askAfterCompaction(probe, "Add a dryer.");
-      // Obligation 4 fails: a view is restored although the kept notice invalidated it.
+      // A view is restored although the kept notice invalidated it.
       expect(sectionOf(request)).toEqual([restored(r1)]);
       // Freshness still ends stale, since the baseline leads and the notice follows it.
       expect(lastVisibleView(request)).toEqual({

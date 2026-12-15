@@ -1,5 +1,5 @@
 /**
- * P5: sequential execution of a round with waiting browser tools.
+ * Sequential execution of a round with waiting browser tools.
  *
  * `ledger_query_basis` (the real tool) is marked `executionMode:
  * "sequential"`. In one round with a waiting net read it reads the
@@ -247,7 +247,7 @@ const disposition = (
     readToolCallId?: string;
   };
 
-describe("P5: a sequential ledger_query_basis in a round with a waiting read", () => {
+describe("a sequential ledger_query_basis in a round with a waiting read", () => {
   test("[read, ledger_query_basis] sequential: it runs after the read settles and sees it", async () => {
     const { entries } = await run(
       [
@@ -289,7 +289,7 @@ describe("P5: a sequential ledger_query_basis in a round with a waiting read", (
   });
 });
 
-describe("P5: several waiting browser changes in a sequential round", () => {
+describe("several waiting browser changes in a sequential round", () => {
   const changeRound = (mode: ToolExecutionMode) =>
     run(
       [
@@ -339,7 +339,7 @@ describe("P5: several waiting browser changes in a sequential round", () => {
       readToolCallId: "add-3",
     });
     process.stdout.write(
-      `P5 latency, three waiting changes at 40 ms each: sequential ${sequentialMs.toFixed(0)} ms, parallel ${parallelMs.toFixed(0)} ms\n`,
+      `sequential round latency, three waiting changes at 40 ms each: sequential ${sequentialMs.toFixed(0)} ms, parallel ${parallelMs.toFixed(0)} ms\n`,
     );
   });
 });

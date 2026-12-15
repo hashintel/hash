@@ -556,7 +556,7 @@ describe("visibleNetView: what counts as a view", () => {
   });
 });
 
-describe("visibleNetView: the latest hand-edit note after the view decides (E4)", () => {
+describe("visibleNetView: the latest hand-edit note after the view decides", () => {
   test.each([
     ["view R1, note R2", [tool(read("R1")), note("R2")], "stale R1→R2"],
     ["view R2, note R2", [tool(read("R2")), note("R2")], "current read R2"],
@@ -1028,7 +1028,7 @@ describe("over a real Harness's effective context", () => {
     ["its assistant omitted", "assistant"],
     ["its call list replaced", "calls"],
   ] as const)(
-    "with %s, the pruned earlier read-back is not restored: none (H9)",
+    "with %s, the pruned earlier read-back is not restored: none",
     async (_name, removal) => {
       await withConversation(
         [

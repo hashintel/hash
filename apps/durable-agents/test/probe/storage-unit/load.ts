@@ -1,5 +1,5 @@
 /**
- * Storage-unit load probe (obligation 3): K concurrent conversations, each
+ * Storage-unit load probe: K concurrent conversations, each
  * running turns whose browser calls wait for a scripted browser, all in one
  * Harness and schema (`web`) against one Harness and schema each
  * (`conversation`, as today), on the compose Postgres.

@@ -1,10 +1,10 @@
 /**
- * P6: prompt sections rendered from documents.
+ * Prompt sections rendered from documents.
  *
  * An interview-budget section reads a counter document. Is a positional
  * `pi.system` entry written only when the rendered value changes, what does
  * the provider request contain, and do system entries (or a model-visible
- * host write, P7) leak into the server's AI SDK stream?
+ * host write) leak into the server's AI SDK stream?
  */
 import {
   createRegistry,
@@ -51,7 +51,7 @@ const budgetExtension = defineExtension({
   ],
 });
 
-describe("P6: a section from a counter document", () => {
+describe("a section from a counter document", () => {
   test("a pi.system entry only when the rendered value changes; the request carries the leading prompt and then only the change", async () => {
     const { models, model, requests } = recordingModel([
       fauxAssistantMessage("one"),
@@ -115,7 +115,7 @@ describe("P6: a section from a counter document", () => {
         "system:interview_budget",
       ]);
       process.stdout.write(
-        `P6 third request's system messages: ${JSON.stringify(requests[2]!.filter((message) => message.role === "system"))}\n`,
+        `third request's system messages: ${JSON.stringify(requests[2]!.filter((message) => message.role === "system"))}\n`,
       );
     } finally {
       await harness.close(context);

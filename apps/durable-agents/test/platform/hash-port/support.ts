@@ -1,5 +1,5 @@
 /**
- * Probe-local scaffolding for HASH port unit H0b (`hash-agent-port.md` §6):
+ * Probe-local scaffolding for the HASH port's Harness probes:
  * a Harness opened as the server's conversation registry opens one (a host
  * binding, a registry built over it, `Harness.open`, then `bind`), stand-ins
  * for the HASH pieces that do not exist yet, and the I1 check.
@@ -10,7 +10,7 @@
  *   `visibleNetView` read it as they read a browser change; unlike a browser
  *   tool, it can ask to end the run.
  * - `ledger_commit` holds its call open until released and asks to end the
- *   run when `endTurn` is set: fold 7's `terminate`, without the Ledger or
+ *   run when `endTurn` is set: the terminating round's `terminate`, without the Ledger or
  *   the reply-evidence check.
  * - `app_save_net` is a Save extension whose description names a
  *   `documentId`, installed under one extension name in two versions: a
@@ -58,8 +58,8 @@ export type OpenedHarness = {
 /**
  * In `conversation-registry.ts`'s order: the host binding, the registry built
  * over it, `Harness.open` (which schedules nothing), then `bind`. `afterBind`
- * runs next, before anything enables scheduling: the point where H8 installs
- * the bound Save on open.
+ * runs next, before anything enables scheduling: the point where the server
+ * installs the bound Save on open.
  */
 export const openHarness = async (
   storage: Storage,

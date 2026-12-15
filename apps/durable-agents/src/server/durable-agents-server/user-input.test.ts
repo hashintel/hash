@@ -1,5 +1,5 @@
 /**
- * Proof obligation 13: `POST /chat`'s admission table, byte for byte, over
+ * `POST /chat`'s admission table, byte for byte, over
  * the envelopes the panel sends today and those it may have sent malformed;
  * and Ledger comments as the model reads Brunch on Flue's comment signal.
  */

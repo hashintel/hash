@@ -1,6 +1,5 @@
 /**
- * The fold redesign's two invariants (`fold-redesign.md`, "Proof
- * obligations"), through the server as `startDurableAgentsServer` wires it:
+ * Two invariants of the model's context, through the server as `startDurableAgentsServer` wires it:
  * `createDurableAgentsServer` with the HASH agent's extensions installed over
  * each Harness's host binding and its bound Save installed on open and on
  * bind, the browser-call routes beside it, chat

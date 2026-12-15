@@ -89,7 +89,7 @@ export const callTtlMs = 24 * 60 * 60_000;
 export const claimLeaseMs = 25_000;
 
 /**
- * The output bound of a tool that may show the net (H10): the largest example
+ * The output bound of a tool that may show the net: the largest example
  * net's read-back and definition exceed Pi's default 50 KiB. A result still
  * cut is not a view, so the earlier view stays.
  */
@@ -97,7 +97,7 @@ export const netToolOutputLimits = { maxBytes: 256 * 1024 } as const;
 
 /**
  * The output bound of a tool whose result is text rendered for the model, the
- * HASH graph reads (HA-5): the net tools' 256 KiB, with the line limit raised
+ * HASH graph reads: the net tools' 256 KiB, with the line limit raised
  * to match, so a whole page of short lines is cut by bytes, not at Pi's
  * default 2,000 lines. A safety net only: such a tool never shows the net,
  * cut or not.

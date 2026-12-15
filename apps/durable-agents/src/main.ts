@@ -6,7 +6,7 @@
  * - `PORT` (4324): the port on IPv4 loopback (`127.0.0.1`).
  * - `DURABLE_AGENTS_MODEL` (required): a new conversation's model,
  *   `<provider>/<modelId>` from pi-ai's built-in catalog. Production runs
- *   `openai/gpt-6.1-sol` (H12).
+ *   `openai/gpt-6.1-sol`.
  *   Each provider reads its own credentials from its usual environment
  *   variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, …) when a turn calls
  *   it; no request is made before then. `turbo run start` forwards only the
@@ -14,7 +14,7 @@
  *   two.
  * - The server's limits (`limitsFromEnvironment`), integers of 1 or more:
  *   - `DURABLE_AGENTS_MAX_TURNS` (100): tool rounds one run takes at most.
- *     HA-3: the model makes one tool call per response, so a realistic net
+ *     The model makes one tool call per response, so a realistic net
  *     build takes about one round per element; at 25 a large build would
  *     end `turn_limit`.
  *   - `DURABLE_AGENTS_MAX_CONCURRENT_REQUESTS` (16): model requests in

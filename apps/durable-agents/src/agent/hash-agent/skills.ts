@@ -17,8 +17,8 @@
  *   read tool formats them;
  * - the section renders composeSystemPrompt's "Available Skills" block.
  *
- * The tool descriptions and schemas are Flue's, as H0c sent them to OpenAI
- * (`test/smoke/hash-schemas.ts`). Flue's `task` tool and "Available Agents"
+ * The tool descriptions and schemas are Flue's, as the schema smoke sends
+ * them to OpenAI (`test/smoke/hash-schemas.ts`). Flue's `task` tool and "Available Agents"
  * section are not ported: HASH declares no subagents.
  */
 import { createHash } from "node:crypto";

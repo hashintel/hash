@@ -1,7 +1,7 @@
 /**
- * H0b (ii): a per-conversation Save installed into a Harness's live registry
- * once the binding is known (`hash-agent-port.md` §2, "Save's description
- * names the conversation's `documentId`").
+ * A per-conversation Save installed into a Harness's live registry once the
+ * binding is known, so Save's description names the conversation's
+ * `documentId`.
  *
  * The registry starts with a placeholder Save under the extension name the
  * conversation selects. After `Harness.open` and the host binding's `bind`,
@@ -71,7 +71,7 @@ const boundDocumentId = async (
     .documentId;
 };
 
-/** H8's install: Save for the bound document, when there is one. */
+/** The server's install: Save for the bound document, when there is one. */
 const installBoundSave =
   (conversationId: ConversationId) =>
   async ({ harness, registry }: OpenedHarness) => {

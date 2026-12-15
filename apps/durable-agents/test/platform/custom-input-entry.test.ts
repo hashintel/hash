@@ -1,5 +1,5 @@
 /**
- * P3: user input placed as a custom entry kind.
+ * User input placed as a custom entry kind.
  *
  * `submit({ type: "input", content: userText, entry: { kind: "brunch.user",
  * data: submissionContext } })`: the model sees only `content`; the
@@ -53,7 +53,7 @@ const brunchUser = (content: string, data: JsonObject = submissionContext) =>
     entry: { kind: "brunch.user", data },
   }) as const;
 
-describe("P3: a custom input entry kind", () => {
+describe("a custom input entry kind", () => {
   test("the model sees only the content; the entry keeps the submission context as data", async () => {
     const { models, model, requests } = recordingModel([
       fauxAssistantMessage("Hi."),
@@ -218,7 +218,7 @@ const contextSection = defineExtension({
   ],
 });
 
-describe("P3: a prompt section reads the submission context from a document written with the admission", () => {
+describe("a prompt section reads the submission context from a document written with the admission", () => {
   test("submit(tx) and the document write in one commit: the run's first request shows it", async () => {
     const hold = holdTool();
     const { models, model, requests } = recordingModel([

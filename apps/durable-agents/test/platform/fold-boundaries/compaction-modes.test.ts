@@ -1,5 +1,5 @@
 /**
- * U0c: the `net_view` section (probe-local stand-in, "context" variant) under
+ * The `net_view` section (probe-local stand-in, "context" variant) under
  * the compaction modes `test/platform/compaction-placement/` left untested:
  *
  * - a background threshold compaction, its summary placed at a tool round's
@@ -125,7 +125,7 @@ const lastRequestView = async (probe: Probe) => {
 const systemEntriesAfter = (entries: readonly EntryRecord[], id: number) =>
   entries.filter((entry) => SystemEntry.is(entry) && entry.id > id);
 
-describe("U0c: the net_view section under compaction modes", () => {
+describe("the net_view section under compaction modes", () => {
   test("a background threshold compaction, placed at a tool round's boundary mid-run: the next request leads with the restored view", async () => {
     const probe = await open();
     try {
@@ -518,7 +518,7 @@ describe("U0c: the net_view section under compaction modes", () => {
         const entries = await expectI1(probe);
         const after = systemEntriesAfter(entries, first.id);
         process.stdout.write(
-          `U0c baseline omitted: system entries after the head ${after.length}; sections in the next request ${JSON.stringify(sectionsOf(probe.model.requests.at(-1)!).length)}\n`,
+          `compaction baseline omitted: system entries after the head ${after.length}; sections in the next request ${JSON.stringify(sectionsOf(probe.model.requests.at(-1)!).length)}\n`,
         );
         // Pi replays sections from the messages; with the baseline omitted, net_view is absent, so it is written again.
         expect(after).toHaveLength(2);

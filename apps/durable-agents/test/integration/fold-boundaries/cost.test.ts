@@ -1,5 +1,5 @@
 /**
- * U0b: what the two new mechanisms' context reads cost on Postgres.
+ * What the two new mechanisms' context reads cost on Postgres.
  *
  * For conversations of 500, 1,500 and 5,000 entries, each in its own schema,
  * this measures through a freshly opened Harness (the host binding's path,
@@ -13,7 +13,7 @@
  *   post-head context, then the pre-compaction context at the entry before
  *   the head), which restores the view.
  *
- * Numbers are printed (`U0b …` lines), not judged: the design's trigger is a
+ * Numbers are printed (`context cost …` lines), not judged: the design's trigger is a
  * p95 above 20 ms at 1,500 entries, against the load probe's turn p95 of
  * about 3.9 s.
  *
@@ -242,7 +242,7 @@ type Row = {
 };
 const rows: Row[] = [];
 
-describe("U0b: context reads on Postgres", () => {
+describe("context reads on Postgres", () => {
   test.each(sizes)(
     "%i entries",
     async (size) => {
@@ -317,7 +317,7 @@ describe("U0b: context reads on Postgres", () => {
           );
 
           process.stdout.write(
-            `U0b ${size} entries: built in ${Math.round(buildMs)} ms; ${Math.round(bytes / 1024)} KiB of entries in the visible range; cold context() ${round(coldMs)} ms\n`,
+            `context cost ${size} entries: built in ${Math.round(buildMs)} ms; ${Math.round(bytes / 1024)} KiB of entries in the visible range; cold context() ${round(coldMs)} ms\n`,
           );
         } finally {
           await probe.harness.close(context);
@@ -331,11 +331,11 @@ describe("U0b: context reads on Postgres", () => {
 
   afterAll(() => {
     process.stdout.write(
-      `U0b (ms, ${samples} samples after ${warmup} warmup; load probe turn p95 ≈ ${loadProbeTurnP95Ms} ms)\n`,
+      `context cost (ms, ${samples} samples after ${warmup} warmup; load probe turn p95 ≈ ${loadProbeTurnP95Ms} ms)\n`,
     );
     for (const row of rows)
       process.stdout.write(
-        `U0b ${String(row.size).padStart(5)} | ${row.metric.padEnd(44)} | p50 ${String(row.p50).padStart(8)} | p95 ${String(row.p95).padStart(8)} | max ${String(row.max).padStart(8)} | p95/turn ${((row.p95 / loadProbeTurnP95Ms) * 100).toFixed(2)}%\n`,
+        `context cost ${String(row.size).padStart(5)} | ${row.metric.padEnd(44)} | p50 ${String(row.p50).padStart(8)} | p95 ${String(row.p95).padStart(8)} | max ${String(row.max).padStart(8)} | p95/turn ${((row.p95 / loadProbeTurnP95Ms) * 100).toFixed(2)}%\n`,
       );
   });
 });

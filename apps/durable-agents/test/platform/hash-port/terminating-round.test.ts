@@ -1,6 +1,6 @@
 /**
- * H0b (i): fold 7's terminating round composes with the read-back pruning
- * write and a hand-edit note (`hash-agent-port.md` §3.8, "Pruning composes").
+ * The terminating round composes with the read-back pruning write and a
+ * hand-edit note.
  *
  * The round that ends the turn has every call ask to terminate, as Pi
  * requires (`generation.js` `finishToolRound`). Pi still runs `afterTools`

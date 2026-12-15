@@ -1,5 +1,5 @@
 /**
- * U0a: the read-back pruning hook and the `net_view` section (probe-local
+ * The read-back pruning hook and the `net_view` section (probe-local
  * stand-ins over a per-Harness host binding) across a real process kill.
  *
  * A child process (`process-kill/child.ts`) runs the scenario over Postgres or
@@ -128,7 +128,7 @@ const recoveryShape: Record<KillPoint, Record<string, unknown>> = {
 };
 
 describe.each(["postgres", "sqlite"] as const)(
-  "U0a: process kill on %s, reopened with a fresh host binding",
+  "process kill on %s, reopened with a fresh host binding",
   (kind) => {
     test.each(killPoints)(
       "killed at %s: one prune entry, the section restores R2, I1 holds",
@@ -194,7 +194,7 @@ describe.each(["postgres", "sqlite"] as const)(
 
             const entries = await allEntries(root);
             process.stdout.write(
-              `U0a ${kind} ${point}: ${JSON.stringify(kindsOf(entries))}\n`,
+              `process kill ${kind} ${point}: ${JSON.stringify(kindsOf(entries))}\n`,
             );
             expect(
               entries.filter(({ kind }) => kind === pruneKind),

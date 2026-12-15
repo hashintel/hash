@@ -109,7 +109,7 @@ export const latestVisibleNetView = (
 
 export const noViewRefusal = "No net view in context: read the net first.";
 
-/** Fold 1 over the effective messages: the revision a change may assume, or a refusal. */
+/** Freshness over the effective messages: the revision a change may assume, or a refusal. */
 export const freshness = (
   messages: readonly Message[],
 ): { readonly revision: string } | { readonly refusal: string } => {

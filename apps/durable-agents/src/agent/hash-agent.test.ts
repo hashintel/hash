@@ -1,5 +1,5 @@
 /**
- * The HASH agent as the server assembles it (`hash-agent-port.md` §1–§2):
+ * The HASH agent as the server assembles it:
  * what it selects and installs, every tool the model is offered, pinned in a
  * snapshot as a real request carries them, and Save's description naming the
  * bound document on the first request and again after a reopen.

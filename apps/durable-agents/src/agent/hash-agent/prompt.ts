@@ -2,12 +2,12 @@
  * Brunch's HASH system prompt on Pi Durable, as the agent's first section.
  *
  * Copied, byte for byte, from `apps/brunch-agent/src/agents/hash/prompts/system.md`
- * into `guidance/prompts/system.md` (HA-2: prompt and skills are copied, not
- * moved), and trimmed as Brunch's `useGuidance` trims it. The drift test
+ * into `guidance/prompts/system.md` (prompt and skills are copied, not moved,
+ * so Brunch keeps its own), and trimmed as Brunch's `useGuidance` trims it. The drift test
  * fails when the copy differs from Brunch's file.
  *
  * Brunch's other instructions, the interview allowance and preferred
- * spellings, are not ported (HA-6): HASH sends neither.
+ * spellings, are not ported: HASH sends neither.
  */
 import { readFileSync } from "node:fs";
 

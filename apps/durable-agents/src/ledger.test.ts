@@ -1,6 +1,6 @@
 /**
- * The HASH agent's Ledger tools (`hash-agent-port.md` §3.8, §3.11): HASH's
- * append schema, `ledger_query`, and fold 7, where `ledger_commit` with
+ * The HASH agent's Ledger tools: HASH's
+ * append schema, `ledger_query`, and the terminating round, where `ledger_commit` with
  * `endTurn` ends the turn once the exchange has replied, with no further
  * model request.
  *

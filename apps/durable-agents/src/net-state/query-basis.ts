@@ -20,7 +20,7 @@
  * - every committed change counts towards staleness and attribution,
  *   discarded ones too: the browser applied them.
  *
- * It runs sequentially (fold 3b): one sequential tool serializes its whole
+ * It runs sequentially: one sequential tool serializes its whole
  * round in call order, so it answers from the net reads issued before it in
  * the same response, and never from the ones after.
  */
@@ -247,7 +247,7 @@ export const createQueryBasisTool = (
     ) as Schema<v.InferOutput<typeof basisQueryInputSchema>>,
     // Reads only.
     replay: "safe",
-    // Answers from the reads issued before it in the same response (fold 3b).
+    // Answers from the reads issued before it in the same response.
     executionMode: "sequential",
     execute: async (args, api, context) => {
       const { selector } = v.parse(basisQueryInputSchema, args);

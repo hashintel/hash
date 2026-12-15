@@ -1,5 +1,5 @@
 /**
- * Obligation 1 of the storage-unit probe: fork a conversation to a new owner
+ * The storage-unit probe's fork case: fork a conversation to a new owner
  * within one Harness, while the source has a browser call pending, and see
  * what each of the successor's documents does under fork.
  *

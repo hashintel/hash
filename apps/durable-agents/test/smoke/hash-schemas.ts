@@ -1,5 +1,5 @@
 /**
- * HASH port unit H0c (`hash-agent-port.md` §6): does OpenAI accept the HASH
+ * Does OpenAI accept the HASH
  * agent's tool definitions on `openai/gpt-6.1-sol`?
  *
  * The definitions are Brunch's HASH agent's own, converted to JSON Schema as
@@ -17,9 +17,8 @@
  * body; the `beforeProviderRequest` hook captures it and the script inspects
  * it for schema features OpenAI has refused before, and names any definition
  * that differs from the successor's own HASH agent (`createHashAgent`, Save
- * bound to the probe's document). The website agent's definitions, which
- * smoke round 3 had accepted and H0c compared against, were retired with it
- * (HA-1); H0c's comparison is in `probes-hash-port.md`.
+ * bound to the probe's document). The website agent's definitions, which an
+ * earlier smoke had accepted, were retired with that agent.
  *
  * Usage, from `apps/durable-agents` with `OPENAI_API_KEY` set:
  * - `SMOKE_DRY_RUN=1 yarn tsx test/smoke/hash-schemas.ts`: offline. The body

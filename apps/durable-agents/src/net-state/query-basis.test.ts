@@ -372,7 +372,7 @@ describe("query_basis", () => {
     ).toMatchObject({ disposition: "basis-absent" });
   });
 
-  test("reports a stale read when the model's view is stale, as freshness decides it (H8)", async () => {
+  test("reports a stale read when the model's view is stale, as freshness decides it", async () => {
     const queue = { kind: "place", name: "Queue" } as const;
     expect(
       await query([user, commit, add, read], queue, { state: "stale" }),
@@ -461,7 +461,7 @@ describe("query_basis", () => {
     });
   });
 
-  test("attributes a HASH merged arc update to the arc it retargeted, per canonical call (§3.1)", async () => {
+  test("attributes a HASH merged arc update to the arc it retargeted, per canonical call", async () => {
     const getNet = netCall(
       "get-net",
       "petrinaut_get_net",
@@ -768,7 +768,7 @@ describe("the query_basis tool", () => {
   const queue = { kind: "place", name: "Queue" } as const;
   const queueDefinition = { title: "Queue", definition };
 
-  describe("runs sequentially: one round answers from the reads issued before it (fold 3b)", () => {
+  describe("runs sequentially: one round answers from the reads issued before it", () => {
     test.each([
       ["[read, query_basis]", ["read-1", "query-1"], "basis-absent"],
       ["[query_basis, read]", ["query-1", "read-1"], "not-found"],
@@ -857,7 +857,7 @@ describe("the query_basis tool", () => {
     await harness.close(context);
   });
 
-  describe("a hand edit after the model's view answers stale-read (H8)", () => {
+  describe("a hand edit after the model's view answers stale-read", () => {
     test.each([
       [
         "view revision-2, then a note naming revision-3",
@@ -953,7 +953,7 @@ describe("the query_basis tool", () => {
       });
     });
 
-    test("[petrinaut_get_net, petrinaut_update_arc retargeting the arc], then a query for the new arc, lists the merged update (§3.1)", async () => {
+    test("[petrinaut_get_net, petrinaut_update_arc retargeting the arc], then a query for the new arc, lists the merged update", async () => {
       const { harness, root } = await openAgent([
         fauxAssistantMessage(getNet(), { stopReason: "toolUse" }),
         browserCall("arc-moved", "petrinaut_update_arc", retargetInput),
@@ -1001,7 +1001,7 @@ describe("the query_basis tool", () => {
       await harness.close(context);
     });
 
-    describe("runs sequentially beside petrinaut_get_net (§3.6)", () => {
+    describe("runs sequentially beside petrinaut_get_net", () => {
       test.each([
         ["[read, ledger_query_basis]", ["read-1", "query-1"], "basis-absent"],
         ["[ledger_query_basis, read]", ["query-1", "read-1"], "not-found"],

@@ -1,5 +1,5 @@
 /**
- * The `net_view` prompt section (Lu's decision 2): after a compaction whose
+ * The `net_view` prompt section: after a compaction whose
  * summary dropped it, the model keeps the net view it last saw.
  *
  * Native summarization never sees system messages, so a view the summarized

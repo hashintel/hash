@@ -3,9 +3,6 @@
  * browser scripted through the real `BrowserCall` path: after every tool
  * round, every read-back but the latest visible view's is pruned by one
  * stored `brunch.prune` write, decided from the round's actual outcomes.
- *
- * Cases follow `probes-after-tools.md` (obligations 1, 3, 4, 5, 6 and 9) and
- * the fold redesign's proof obligations 1, 3, 7, 8 and 9.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

@@ -1,9 +1,9 @@
 /**
- * P2: `Conversation.context({ at })` as the model's view at tool time, now
+ * `Conversation.context({ at })` as the model's view at tool time, now
  * the one source of net freshness.
  *
  * - Agreement: on transcripts the real Petrinaut browser tools write (the
- *   fold-1 cases of `src/net-state/net-freshness.test.ts`, and edits, a reset
+ *   freshness cases of `src/net-state/net-freshness.test.ts`, and edits, a reset
  *   and a compaction besides), every change's decision at issue (its record's
  *   `expectedRevision`, or its refusal) equals `expectedNetRevision` over
  *   `context({ at: <its assistant entry> })`: an independent read of what the
@@ -247,7 +247,7 @@ const scenario = async (responses: FauxResponseStep[]) => {
 const lastExpected = (rows: Awaited<ReturnType<typeof compareAll>>) =>
   rows.at(-1)!.inContext;
 
-describe("P2: freshness at issue agrees with context({ at }) on the fold-1 cases", () => {
+describe("freshness at issue agrees with context({ at }) on the freshness cases", () => {
   test("a change with no read: both refuse", async () => {
     const { harness, root } = await scenario([
       call("petrinaut_create_place", "add-1", place),
@@ -351,7 +351,7 @@ describe("P2: freshness at issue agrees with context({ at }) on the fold-1 cases
   });
 });
 
-describe("P2: agreement beyond the fold-1 cases", () => {
+describe("agreement beyond the freshness cases", () => {
   const readThenChange =
     (between: (harness: Harness, root: Conversation) => Promise<void>) =>
     async () => {
@@ -428,7 +428,7 @@ describe("P2: agreement beyond the fold-1 cases", () => {
 
 // ─── Reach and cost ─────────────────────────────────────────────────────────
 
-describe("P2: reaching context() from tool code, and what it costs", () => {
+describe("reaching context() from tool code, and what it costs", () => {
   test("a tool reads context({ at: its assistant entry }) through the Harness it closes over: the earlier round's results, not its own", async () => {
     const harnessRef: { current?: Harness } = {};
     const observed: { results: unknown }[] = [];
@@ -571,7 +571,7 @@ describe("P2: reaching context() from tool code, and what it costs", () => {
     // At the last assistant entry its own result is not yet in the context.
     expect(derived.value).toEqual({ revision: `revision-${rounds - 2}` });
     process.stdout.write(
-      `P2 cost, ${rounds * 3} entries: context({at}) cold ${cold.ms.toFixed(1)} ms, again ${warm.ms.toFixed(1)} ms, context() current ${current.ms.toFixed(1)} ms; expectedNetRevision ${derived.ms.toFixed(1)} ms\n`,
+      `context({ at }) cost, ${rounds * 3} entries: context({at}) cold ${cold.ms.toFixed(1)} ms, again ${warm.ms.toFixed(1)} ms, context() current ${current.ms.toFixed(1)} ms; expectedNetRevision ${derived.ms.toFixed(1)} ms\n`,
     );
     await harness.close(context);
   });

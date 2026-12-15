@@ -1009,7 +1009,7 @@ const converse = async (conversation: Conversation, text: string) =>
   ).status;
 
 describe("browser-call router: hand-edit reports", () => {
-  test("an idle report admits exactly one note, placed at once, and starts no run (P7)", async () => {
+  test("an idle report admits exactly one note, placed at once, and starts no run", async () => {
     const { harness, root, app, requests } = await openNoteConversation({
       responses: [fauxAssistantMessage("first answer")],
     });
@@ -1243,7 +1243,7 @@ describe("browser-call router: hand-edit reports", () => {
     }
   });
 
-  test("a report during a tool round is queued, lands after the round's results, and starts no second run (P7)", async () => {
+  test("a report during a tool round is queued, lands after the round's results, and starts no second run", async () => {
     const hold = holdTool();
     const { harness, root, app, requests } = await openNoteConversation({
       responses: [call("hold", "h1"), fauxAssistantMessage("answer")],
@@ -1349,7 +1349,7 @@ describe("browser-call router: hand-edit reports", () => {
   });
 });
 
-/** A server-side stand-in for a browser net read rendered with its revision, as U4's rendering produces it. */
+/** A server-side stand-in for a browser net read rendered with its revision, as the browser's rendering produces it. */
 const standInRead = (revision: string) =>
   defineExtension({
     name: "stand-in-read",

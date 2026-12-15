@@ -7,7 +7,7 @@
  *
  * `createLedgerExtension(host)` is the HASH agent's: `ledger_commit` with
  * HASH's `evidenced` wording, ending the turn on `endTurn` once the exchange
- * has replied (fold 7), and `ledger_query`.
+ * has replied, and `ledger_query`.
  */
 import {
   AssistantEntry,

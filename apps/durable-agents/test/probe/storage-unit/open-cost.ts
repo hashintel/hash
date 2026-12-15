@@ -1,5 +1,5 @@
 /**
- * Storage-unit open-cost probe (obligation 4): what it costs to open one
+ * Storage-unit open-cost probe: what it costs to open one
  * Harness holding N stored conversations, short histories each, with or
  * without A conversations active (a browser call waiting), against opening
  * one single-conversation Harness as today.
