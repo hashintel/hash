@@ -8,10 +8,8 @@ import {
 import {
   extractBaseUrl,
   extractEntityUuidFromEntityId,
-  splitEntityId,
 } from "@blockprotocol/type-system";
 import { deserializeSubgraph } from "@local/hash-graph-sdk/subgraph";
-import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import {
   systemEntityTypes,
   systemLinkEntityTypes,
@@ -22,6 +20,9 @@ import {
 } from "@local/hash-isomorphic-utils/simplify-properties";
 
 import { queryEntitySubgraphQuery } from "../../graphql/queries/knowledge/entity.queries";
+import { mapHashqlEntities } from "../../lib/hashql-client";
+import { entitiesByUuidsProgram } from "../../lib/hashql-programs";
+import { useHashqlProgram } from "../../lib/use-hashql-program";
 import {
   describeSchedule,
   getBrowserTimeZone,
@@ -256,44 +257,26 @@ export const useFlowSchedules = ({
     [linkedFlows],
   );
 
-  const { data: unnamedFlowsData } = useQuery<
-    QueryEntitySubgraphQuery,
-    QueryEntitySubgraphQueryVariables
-  >(queryEntitySubgraphQuery, {
-    variables: {
-      request: {
-        filter: {
-          any: unnamedFlowEntityIds.map((entityId) => {
-            const [webId, entityUuid] = splitEntityId(entityId);
+  const unnamedFlowsProgram = useMemo(
+    () =>
+      entitiesByUuidsProgram(unnamedFlowEntityIds, { includeDrafts: false }),
+    [unnamedFlowEntityIds],
+  );
 
-            return {
-              all: [
-                { equal: [{ path: ["webId"] }, { parameter: webId }] },
-                { equal: [{ path: ["uuid"] }, { parameter: entityUuid }] },
-              ],
-            };
-          }),
-        },
-        traversalPaths: [],
-        temporalAxes: currentTimeInstantTemporalAxes,
-        includeDrafts: false,
-        includePermissions: false,
-      },
-    },
-    skip: unnamedFlowEntityIds.length === 0,
-  });
+  const { value: unnamedFlows } = useHashqlProgram(
+    unnamedFlowsProgram,
+    {},
+    { skip: unnamedFlowEntityIds.length === 0, keepPrevious: true },
+  );
 
   const flowsByScheduleEntityUuid = useMemo(() => {
-    if (!unnamedFlowsData) {
+    if (!unnamedFlows) {
       return linkedFlows;
     }
 
+    // The program matches a UUID in any web, so a name is looked up by the whole entity id.
     const namesByEntityId = new Map(
-      getRoots(
-        deserializeSubgraph<EntityRootType<HashEntity<FlowDefinition>>>(
-          unnamedFlowsData.queryEntitySubgraph.subgraph,
-        ),
-      ).map((flow) => [
+      mapHashqlEntities<FlowDefinition>(unnamedFlows).map((flow) => [
         flow.metadata.recordId.entityId,
         simplifyProperties(flow.properties).name,
       ]),
@@ -308,7 +291,7 @@ export const useFlowSchedules = ({
         },
       ]),
     );
-  }, [linkedFlows, unnamedFlowsData]);
+  }, [linkedFlows, unnamedFlows]);
 
   return {
     loading,

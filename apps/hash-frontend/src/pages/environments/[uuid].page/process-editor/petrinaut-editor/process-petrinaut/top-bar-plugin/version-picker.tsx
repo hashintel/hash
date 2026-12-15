@@ -16,6 +16,7 @@ import {
 import { FontAwesomeIcon } from "@hashintel/design-system";
 
 import { MenuItem } from "../../../../../../../shared/ui/menu-item";
+import { isSameRevisionTime } from "../../revision-time";
 
 import type { RevisionSummary } from "../../../petrinaut-editor";
 
@@ -114,8 +115,8 @@ export const VersionPicker = ({
   });
 
   const loadedIndex = loadedRevisionTime
-    ? revisions.findIndex(
-        (revision) => revision.decisionTime === loadedRevisionTime,
+    ? revisions.findIndex((revision) =>
+        isSameRevisionTime(revision.decisionTime, loadedRevisionTime),
       )
     : -1;
 

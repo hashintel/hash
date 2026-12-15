@@ -1116,6 +1116,17 @@ test("a pick of another saved revision reaches Brunch as a version load that Sav
   await waitFor(() => expect(lastVersionLoad()).toBeUndefined());
 });
 
+test("a pick of the version open, at the time its history has for it, is no version load", async () => {
+  const { rerender } = await renderBrunchEditor({
+    load: savedLoad("2026-10-24T00:00:00.123500000Z"),
+  });
+
+  rerender({ load: savedLoad("2026-10-24T00:00:00.124Z", "revision") });
+  await act(async () => {});
+
+  expect(lastBrunchInput()?.versionLoad).toBeUndefined();
+});
+
 test("the agent's save of a net with no unsaved changes is refused as not started, judged as the net and title are when called", async () => {
   // The loaded net has legacy ids, which the open net holds converted.
   const { rerender } = await renderBrunchEditor();

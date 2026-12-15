@@ -1,19 +1,17 @@
-import { useQuery } from "@apollo/client";
-import { useCallback, useMemo } from "react";
+import { Array as $Array, Result } from "effect";
+import { useMemo } from "react";
 
-import { getRoots } from "@blockprotocol/graph/stdlib";
-import { splitEntityId } from "@blockprotocol/type-system";
-import { deserializeQueryEntitySubgraphResponse } from "@local/hash-graph-sdk/entity";
-import { fullDecisionTimeAxis } from "@local/hash-isomorphic-utils/graph-queries";
+import { parseEntityIdTarget } from "@local/hash-graph-sdk/hashql-queries";
+import { fullDecisionTimeTemporalAxes } from "@local/hash-graph-sdk/temporal-axes";
+import { Program } from "@local/hashql";
+import * as Draft from "@local/hashql/Draft";
 
-import { queryEntitySubgraphQuery } from "../../../../../graphql/queries/knowledge/entity.queries";
+import { mapHashqlEntities } from "../../../../../lib/hashql-client";
+import { useHashqlProgram } from "../../../../../lib/use-hashql-program";
 
-import type {
-  QueryEntitySubgraphQuery,
-  QueryEntitySubgraphQueryVariables,
-} from "../../../../../graphql/api-types.gen";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { SDCPN } from "@hashintel/petrinaut";
+import type { HashEntity } from "@local/hash-graph-sdk/entity";
 import type { PetriNet } from "@local/hash-isomorphic-utils/system-types/petrinet";
 
 /**
@@ -32,6 +30,65 @@ export type PetriNetRevision = {
 };
 
 /**
+ * Queries every decision-time edition (live, draft, and archived) of a Petri net entity up to `now`. Ordering by `decisionTime` descending runs on the host after `.collect()`.
+ */
+const petriNetRevisionsProgram = Draft.program(
+  {
+    webId: String,
+    entityUuid: String,
+    now: BigInt,
+  },
+  ($, { webId, entityUuid, now }) => {
+    const { core, graph } = $.modules();
+    const { Uuid } = core.uuid;
+    const { ActorGroupEntityUuid } =
+      graph.modules.types.modules.principal.modules.actor_group.values;
+    const { WebId } =
+      graph.modules.types.modules.principal.modules.actor_group.modules.web
+        .values;
+    const { EntityUuid } =
+      graph.modules.types.modules.knowledge.modules.entity.values;
+
+    return $.query
+      .entities(fullDecisionTimeTemporalAxes(now))
+      .filter("vertex", (_, vertex) => {
+        const isEntityUuid = $.eq(
+          vertex.metadata.record_id.entity_id.entity_uuid,
+          EntityUuid(Uuid(entityUuid)),
+        );
+        const isWebId = $.eq(
+          vertex.metadata.record_id.entity_id.web_id,
+          WebId(ActorGroupEntityUuid(Uuid(webId))),
+        );
+
+        return isEntityUuid.and(isWebId);
+      })
+      .collect();
+  },
+).pipe(Result.getOrThrow, Program.program);
+
+const mapEntitiesToRevisions = (
+  editions: readonly HashEntity<PetriNet>[],
+): PetriNetRevision[] =>
+  $Array
+    .map(editions, (edition): PetriNetRevision => {
+      const title =
+        edition.properties["https://hash.ai/@h/types/property-type/title/"];
+
+      const definition = edition.properties[
+        "https://hash.ai/@h/types/property-type/definition-object/"
+      ] as SDCPN;
+
+      return {
+        decisionTime:
+          edition.metadata.temporalVersioning.decisionTime.start.limit,
+        title,
+        definition,
+      };
+    })
+    .sort((left, right) => (left.decisionTime < right.decisionTime ? 1 : -1));
+
+/**
  * Fetches every revision of a single Petri net entity.
  */
 export const usePetriNetRevisions = (
@@ -40,70 +97,22 @@ export const usePetriNetRevisions = (
   revisions: PetriNetRevision[];
   refetch: () => Promise<unknown>;
 } => {
-  const [webId, entityUuid] = entityId
-    ? splitEntityId(entityId)
-    : [undefined, undefined];
+  const target = useMemo(
+    () => (entityId !== null ? parseEntityIdTarget(entityId) : null),
+    [entityId],
+  );
 
-  const { data, refetch: rawRefetch } = useQuery<
-    QueryEntitySubgraphQuery,
-    QueryEntitySubgraphQueryVariables
-  >(queryEntitySubgraphQuery, {
-    skip: !entityId,
-    variables: {
-      request: {
-        filter: {
-          all: [
-            { equal: [{ path: ["uuid"] }, { parameter: entityUuid ?? "" }] },
-            { equal: [{ path: ["webId"] }, { parameter: webId ?? "" }] },
-          ],
-        },
-        traversalPaths: [],
-        includeDrafts: true,
-        temporalAxes: fullDecisionTimeAxis,
-        includePermissions: false,
-      },
-    },
-  });
+  const { value, refetch } = useHashqlProgram(
+    petriNetRevisionsProgram,
+    { webId: target?.webId ?? "", entityUuid: target?.entityUuid ?? "" },
+    { skip: target === null },
+  );
 
-  const refetch = useCallback(async () => {
-    if (!entityId) {
-      /**
-       * Apollo's `refetch()` bypasses `skip` and reuses whatever variables
-       * the query was set up with — for an unsaved net those are empty
-       * strings, which the graph rejects with "could not convert '' to UUID".
-       */
-      return;
-    }
-    await rawRefetch();
-  }, [entityId, rawRefetch]);
-
-  const revisions = useMemo<PetriNetRevision[]>(() => {
-    if (!data) {
-      return [];
-    }
-
-    const subgraph = deserializeQueryEntitySubgraphResponse<PetriNet>(
-      data.queryEntitySubgraph,
-    ).subgraph;
-
-    return getRoots(subgraph)
-      .map((edition): PetriNetRevision => {
-        const title =
-          edition.properties["https://hash.ai/@h/types/property-type/title/"];
-
-        const definition = edition.properties[
-          "https://hash.ai/@h/types/property-type/definition-object/"
-        ] as SDCPN;
-
-        return {
-          decisionTime:
-            edition.metadata.temporalVersioning.decisionTime.start.limit,
-          title,
-          definition,
-        };
-      })
-      .sort((a, b) => (a.decisionTime < b.decisionTime ? 1 : -1));
-  }, [data]);
+  const revisions = useMemo<PetriNetRevision[]>(
+    () =>
+      value ? mapEntitiesToRevisions(mapHashqlEntities<PetriNet>(value)) : [],
+    [value],
+  );
 
   return { revisions, refetch };
 };

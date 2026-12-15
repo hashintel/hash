@@ -26,6 +26,7 @@ import type {
   QueryEntitySubgraphQueryVariables,
   UpdateEntityMutationVariables,
 } from "../../../graphql/api-types.gen";
+import type * as HashqlClientModule from "../../../lib/hashql-client";
 import type { TopBarState } from "./process-editor/petrinaut-editor/top-bar-context";
 import type * as AgentConversationModule from "./process-editor/petrinaut-editor/use-agent-conversation";
 import type { PetriNetRevision } from "./process-editor/use-process-save-and-load/use-petri-net-revisions";
@@ -273,6 +274,179 @@ vi.mock("../../../shared/layout", () => ({
 vi.mock("../../../lib/public-env", () => ({
   brunchAgentOrigin: "https://brunch.test",
 }));
+
+vi.mock("../../../lib/hashql-client", async (importOriginal) => {
+  const actual = await importOriginal<typeof HashqlClientModule>();
+  const { Value } = await import("@local/hashql");
+
+  const opaque = <const Name extends string, T>(name: Name, value: T) =>
+    new Value.Opaque<Name, T>(name, value);
+  const none = () => opaque("::core::option::None", null);
+  const makeUuid = (uuid: string) => opaque("::core::uuid::Uuid", uuid);
+  const makeEntityUuid = (uuid: string) =>
+    opaque("::graph::types::knowledge::entity::EntityUuid", makeUuid(uuid));
+  const makeActorUuid = (uuid: string) =>
+    opaque(
+      "::graph::types::principal::actor::ActorEntityUuid",
+      makeEntityUuid(uuid),
+    );
+  const makeTimestamp = (ms: bigint) =>
+    opaque("::graph::temporal::Timestamp", ms);
+  const makeInterval = (startMs: bigint) =>
+    opaque("::graph::temporal::Interval", {
+      start: opaque(
+        "::graph::temporal::InclusiveTemporalBound",
+        makeTimestamp(startMs),
+      ),
+      end: opaque("::graph::temporal::UnboundedTemporalBound", null),
+    });
+
+  const actorUuid = "00000000-0000-4000-8000-000000000099";
+  const editionUuid = "00000000-0000-4000-8000-000000000098";
+
+  const toHashqlEdition = (
+    entityWebId: string,
+    entityUuid: string,
+    revision: PetriNetRevision,
+  ) => {
+    const decisionTimeMs = BigInt(Date.parse(revision.decisionTime));
+    return opaque("::graph::types::knowledge::entity::Entity", {
+      encodings: opaque("::graph::types::knowledge::entity::EntityEncodings", {
+        vectors: null,
+      }),
+      link_data: none(),
+      metadata: opaque("::graph::types::knowledge::entity::EntityMetadata", {
+        archived: false,
+        confidence: none(),
+        entity_type_ids: new Value.List([
+          opaque("::graph::types::ontology::VersionedUrl", {
+            base_url: opaque(
+              "::graph::types::ontology::BaseUrl",
+              opaque(
+                "::core::url::Url",
+                "https://hash.ai/@h/types/entity-type/petri-net/",
+              ),
+            ),
+            version: opaque("::graph::ontology::OntologyTypeVersion", "1"),
+          }),
+        ]),
+        properties: opaque(
+          "::graph::types::knowledge::entity::PropertyObjectMetadata",
+          new Value.Dict([["value", {}]]),
+        ),
+        provenance: opaque(
+          "::graph::types::knowledge::entity::EntityProvenance",
+          {
+            created_at_decision_time: opaque(
+              "::graph::temporal::DecisionTime",
+              makeTimestamp(decisionTimeMs),
+            ),
+            created_at_transaction_time: opaque(
+              "::graph::temporal::TransactionTime",
+              makeTimestamp(decisionTimeMs),
+            ),
+            created_by_id: makeActorUuid(actorUuid),
+            deletion: none(),
+            edition: opaque(
+              "::graph::types::knowledge::entity::EntityEditionProvenance",
+              {
+                archived_by_id: none(),
+                created_by_id: makeActorUuid(actorUuid),
+                created_from_draft_id: none(),
+                provided: opaque(
+                  "::graph::types::knowledge::entity::ProvidedEntityEditionProvenance",
+                  {
+                    actor_type: opaque(
+                      "::graph::types::principal::actor::UserActorType",
+                      { user: null },
+                    ),
+                    origin: opaque(
+                      "::graph::types::provenance::OriginProvenance",
+                      {
+                        api_key_public_id: none(),
+                        device_id: none(),
+                        environment: none(),
+                        id: none(),
+                        semantic_version: none(),
+                        session_id: none(),
+                        type: opaque(
+                          "::graph::types::provenance::WebAppOriginType",
+                          { web_app: null },
+                        ),
+                        user_agent: none(),
+                        version: none(),
+                      },
+                    ),
+                    sources: new Value.List([]),
+                  },
+                ),
+              },
+            ),
+            first_non_draft_created_at_decision_time: none(),
+            first_non_draft_created_at_transaction_time: none(),
+          },
+        ),
+        read_only: false,
+        record_id: opaque("::graph::types::knowledge::entity::RecordId", {
+          edition_id: opaque(
+            "::graph::types::knowledge::entity::EntityEditionId",
+            makeUuid(editionUuid),
+          ),
+          entity_id: opaque("::graph::types::knowledge::entity::EntityId", {
+            web_id: opaque(
+              "::graph::types::principal::actor_group::web::WebId",
+              opaque(
+                "::graph::types::principal::actor_group::ActorGroupEntityUuid",
+                makeUuid(entityWebId),
+              ),
+            ),
+            entity_uuid: makeEntityUuid(entityUuid),
+            draft_id: none(),
+          }),
+        }),
+        temporal_versioning: opaque(
+          "::graph::types::knowledge::entity::TemporalMetadata",
+          {
+            decision_time: opaque(
+              "::graph::temporal::DecisionTime",
+              makeInterval(decisionTimeMs),
+            ),
+            transaction_time: opaque(
+              "::graph::temporal::TransactionTime",
+              makeInterval(decisionTimeMs),
+            ),
+          },
+        ),
+      }),
+      properties: {
+        [titleUrl]: revision.title,
+        [definitionUrl]: JSON.parse(JSON.stringify(revision.definition)),
+      },
+    });
+  };
+
+  return {
+    ...actual,
+    runFrontendHashql: vi.fn(
+      (_program: unknown, inputs: { webId?: string; entityUuid?: string }) => {
+        const entityId = `${inputs.webId ?? ""}~${inputs.entityUuid ?? ""}`;
+        const revisions = graph.nets.get(entityId)?.revisions ?? [];
+        return Promise.resolve({
+          value: new Value.List(
+            revisions.map((revision) =>
+              toHashqlEdition(
+                inputs.webId ?? "",
+                inputs.entityUuid ?? "",
+                revision,
+              ),
+            ),
+          ),
+          advisories: [],
+        });
+      },
+    ),
+  };
+});
 
 vi.mock("../../shared/auth-info-context", () => ({
   useAuthInfo: () => ({
