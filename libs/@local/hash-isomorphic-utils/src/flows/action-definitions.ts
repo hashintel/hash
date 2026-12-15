@@ -1518,7 +1518,7 @@ const aiFlowActionDefinitionsAsConst = {
         payloadKind: "Text",
         name: "result",
         description:
-          "The transformed text. Missing when it would be empty, or when the text isn't one email address for its domain.",
+          "The transformed text. Missing if it would be empty, or if the text to get a domain from isn't one email address.",
         array: false,
         required: false,
       },
