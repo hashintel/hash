@@ -141,22 +141,33 @@ const claimQuotesKept = 1000;
 /**
  * Claims never change once recorded, so each text is parsed once while it
  * is among the {@link claimQuotesKept} most recently read. Each is keyed by
- * the part that is parsed.
+ * the part that is parsed, and its entry holds that key as stored.
  */
-const claimQuotes = new Map<string, string[]>();
+const claimQuotes = new Map<
+  string,
+  { readonly parsed: string; readonly quotes: readonly string[] }
+>();
 
 /** The quotes in a claim, read from its first {@link captureHintMaxChars}. */
-const quotesInClaim = (text: string): string[] => {
+const quotesInClaim = (text: string): readonly string[] => {
   const parsed = leadingPart(text, captureHintMaxChars);
-  let quotes = claimQuotes.get(parsed);
-  if (quotes === undefined) quotes = quotesIn(parseSpans(parsed));
+  let kept = claimQuotes.get(parsed);
+  if (kept === undefined)
+    // A slice of a string keeps the whole string alive, so the key and the
+    // quotes are copied: otherwise the map would hold every claim's full text.
+    kept = {
+      parsed: structuredClone(parsed),
+      quotes: quotesIn(parseSpans(parsed)).map((quote) =>
+        structuredClone(quote),
+      ),
+    };
   else claimQuotes.delete(parsed);
-  claimQuotes.set(parsed, quotes);
+  claimQuotes.set(kept.parsed, kept);
   for (const oldest of claimQuotes.keys()) {
     if (claimQuotes.size <= claimQuotesKept) break;
     claimQuotes.delete(oldest);
   }
-  return quotes;
+  return kept.quotes;
 };
 
 /** Whether behaviour reads any number of the value, read any of its ways. */
