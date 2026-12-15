@@ -4120,6 +4120,74 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(sendMessages).toHaveBeenCalledOnce();
   });
 
+  test("never runs an in-band browser call whose host goes on to execute it after Stop", async () => {
+    const hostAutomatic = vi.fn(() => ({ ran: true }));
+    const executions: Promise<unknown>[] = [];
+    const run = vi.fn<
+      NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
+    >(
+      ({ signal }, execute) =>
+        new Promise((resolve) => {
+          // A host whose start was acknowledged just before Stop landed.
+          signal.addEventListener(
+            "abort",
+            () => {
+              executions.push(
+                execute({}).catch((error: unknown) => error as Error),
+              );
+              resolve();
+            },
+            { once: true },
+          );
+        }),
+    );
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async ({ abortSignal }) =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start-step" });
+            controller.enqueue({
+              type: "tool-input-available",
+              dynamic: true,
+              toolCallId: "stopped-call",
+              toolName: "hostAutomatic",
+              input: {},
+            });
+            abortSignal?.addEventListener("abort", () =>
+              controller.error(new DOMException("Aborted", "AbortError")),
+            );
+          },
+        }),
+    );
+    renderTestPanel({
+      aiAssistant: {
+        transport: { reconnectToStream: async () => null, sendMessages },
+        automaticTools: [
+          {
+            toolName: "hostAutomatic",
+            inputParser: { parse: (raw: unknown) => raw },
+            outputParser: { parse: (raw: unknown) => raw },
+            execute: hostAutomatic,
+          },
+        ],
+        inBandBrowserTools: {
+          has: (toolName) => toolName === "hostAutomatic",
+          run,
+        },
+      },
+      initialMessage: "Run the host tool",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+
+    await waitFor(() => expect(run).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
+
+    expect(await screen.findByText("Response stopped")).not.toBeNull();
+    await waitFor(() => expect(executions).toHaveLength(1));
+    expect(await executions[0]).toBeInstanceOf(Error);
+    expect(hostAutomatic).not.toHaveBeenCalled();
+  });
+
   test("runs an in-band browser call only at its document-lane turn, so Stop aborts a queued call before it starts", async () => {
     const abortedAtRun = new Map<string, boolean>();
     const run = vi.fn<

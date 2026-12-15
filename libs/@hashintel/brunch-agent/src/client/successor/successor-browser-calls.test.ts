@@ -86,8 +86,11 @@ describe("a claim lost to the lease check", () => {
    */
   const serverLosingTheClaim = ({
     admittable,
+    beforeStartAnswer,
   }: {
     readonly admittable: boolean;
+    /** Runs once a start has reached the server, before its acknowledgement. */
+    readonly beforeStartAnswer?: () => Promise<void>;
   }) => {
     const sent: string[] = [];
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
@@ -104,6 +107,9 @@ describe("a claim lost to the lease check", () => {
           });
         case "POST /call/lease":
           return Response.json({ error: "not-issued" }, { status: 409 });
+        case "POST /call/start":
+          await beforeStartAnswer?.();
+          return Response.json({ started: true });
         case "GET ":
           return Response.json({
             calls: {
@@ -222,6 +228,36 @@ describe("a claim lost to the lease check", () => {
       "POST /call",
       "POST /call/start",
       "POST /call/lease",
+    ]);
+  });
+
+  test("lost while its start was acknowledged, the call never runs and the card says it is open in another tab", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const server = serverLosingTheClaim({
+      admittable: true,
+      beforeStartAnswer: async () => {
+        vi.advanceTimersByTime(leaseCheckMs);
+        await vi.waitFor(() =>
+          expect(server.sent).toContain("POST /call/lease"),
+        );
+        // The lease check's 409 arrives before the start's acknowledgement.
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
+      },
+    });
+    const tab = tabOf(server.fetch, async () => ({ admitted: true }));
+    const execute = vi.fn(async () => ({ applied: true }));
+
+    await expect(tab.run(issuedCall(), execute)).resolves.toBeUndefined();
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(tab.openInOtherTabs.getSnapshot()).toEqual(new Set(["call"]));
+    expect(server.sent).toEqual([
+      "POST /call",
+      "POST /call/start",
+      "POST /call/lease",
+      "GET ",
     ]);
   });
 });
@@ -503,6 +539,32 @@ describe("a start whose answer is lost", () => {
       "/fail",
     ]);
     expect(server.sent[3]?.body).toMatchObject({ disposition: "stale" });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  test("a call stopped after its start reached the server, before the acknowledgement arrived, ends quietly, unrun and unreported", async () => {
+    const stop = new AbortController();
+    const server = serverStarting([
+      () => {
+        stop.abort();
+        return Response.json({ started: true });
+      },
+    ]);
+    const execute = vi.fn(async () => ({ applied: true }));
+
+    await expect(
+      tabOf(server.fetch).run(
+        {
+          toolCallId: "call",
+          toolName: "addPlace",
+          input,
+          signal: stop.signal,
+        },
+        execute,
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(server.sent.map(({ route }) => route)).toEqual(["", "/start"]);
     expect(execute).not.toHaveBeenCalled();
   });
 

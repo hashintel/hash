@@ -1319,6 +1319,8 @@ const ConversationAiAssistantPanel = ({
     };
     unstartedBrowserCallsRef.current.set(toolCall.toolCallId, controller);
     const execute = async (issuedInput: unknown) => {
+      // A Stop that lands after the host decided to run the call still keeps the tool from running.
+      controller.signal.throwIfAborted();
       forgetUnstarted();
       const outputs: unknown[] = [];
       const execution = executeToolCall(
