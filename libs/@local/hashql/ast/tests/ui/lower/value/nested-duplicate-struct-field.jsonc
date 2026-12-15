@@ -1,0 +1,39 @@
+//@ run: fail
+//@ description: Standalone value lowering verifies nested structs inside lists, tuples, and dicts.
+{
+  "#struct": {
+    "list": {
+      "#list": [
+        {
+          "#struct": {
+            "a": { "#literal": 1 },
+            "a": { "#literal": 2 }
+            //~^ ERROR[lowering::data-invariant::duplicate-struct-field] duplicate field `a`
+          }
+        }
+      ]
+    },
+    "tuple": {
+      "#tuple": [
+        {
+          "#struct": {
+            "b": { "#literal": 3 },
+            "b": { "#literal": 4 }
+            //~^ ERROR[lowering::data-invariant::duplicate-struct-field] duplicate field `b`
+          }
+        }
+      ]
+    },
+    "dict": {
+      "#dict": {
+        "entry": {
+          "#struct": {
+            "c": { "#literal": 5 },
+            "c": { "#literal": 6 }
+            //~^ ERROR[lowering::data-invariant::duplicate-struct-field] duplicate field `c`
+          }
+        }
+      }
+    }
+  }
+}

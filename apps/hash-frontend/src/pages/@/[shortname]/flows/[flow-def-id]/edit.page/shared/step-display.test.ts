@@ -21,6 +21,7 @@ describe("getListedActionGroups", () => {
       ["People", ["Ask a person"]],
       ["Messages", ["Send email", "Draft email"]],
       ["Documents", ["Fetch file"]],
+      ["Research", ["Enrich company", "Enrich person"]],
       [
         "Entities",
         ["Find entities", "Read entity", "Create entity", "Update entity"],
@@ -37,7 +38,7 @@ describe("getListedActionGroups", () => {
           .flatMap(({ actions }) => actions)
           .filter(isUpcomingAction),
       ),
-    ).toEqual(["Ask a person", "Send email"]);
+    ).toEqual(["Ask a person"]);
   });
 
   it("leaves For each out inside a for-each step, also from a search", () => {

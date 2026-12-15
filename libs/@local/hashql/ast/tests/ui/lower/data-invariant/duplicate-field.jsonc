@@ -1,0 +1,9 @@
+//@ run: fail
+//@ description: A struct literal with a duplicate field name emits a data-invariant diagnostic.
+{
+  "#struct": {
+    "name": { "#literal": "Alice" },
+    "name": { "#literal": "Bob" }
+    //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `name`
+  }
+}

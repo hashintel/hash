@@ -6,7 +6,7 @@ fn {closure#5}(%0: ()) -> Integer {
     }
 }
 
-thunk get_a:0() -> () -> Integer {
+thunk get_a'0() -> () -> Integer {
     let %0: () -> Integer
     let %1: ()
 
@@ -24,7 +24,7 @@ fn {closure#6}(%0: ()) -> Integer {
     }
 }
 
-thunk get_b:0() -> () -> Integer {
+thunk get_b'0() -> () -> Integer {
     let %0: () -> Integer
     let %1: ()
 
@@ -41,7 +41,7 @@ thunk {thunk#2}() -> Integer {
     let %1: Integer
 
     bb0(): {
-        %0 = apply (get_a:0 as FnPtr)
+        %0 = apply (get_a'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -53,7 +53,7 @@ thunk {thunk#3}() -> Integer {
     let %1: Integer
 
     bb0(): {
-        %0 = apply (get_b:0 as FnPtr)
+        %0 = apply (get_b'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -81,7 +81,7 @@ fn {closure#5}(%0: ()) -> Integer {
     }
 }
 
-thunk get_a:0() -> () -> Integer {
+thunk get_a'0() -> () -> Integer {
     let %0: () -> Integer
     let %1: ()
 
@@ -99,7 +99,7 @@ fn {closure#6}(%0: ()) -> Integer {
     }
 }
 
-thunk get_b:0() -> () -> Integer {
+thunk get_b'0() -> () -> Integer {
     let %0: () -> Integer
     let %1: ()
 

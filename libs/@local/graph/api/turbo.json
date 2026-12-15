@@ -37,6 +37,10 @@
     "manifest:openapi": {
       "inputs": ["openapi/**"]
     },
+    // The checked-in internal API snapshot alone, for consumers that read it instead of the crate.
+    "manifest:openapi-internal": {
+      "inputs": ["tests/snapshots/openapi/_api.snap.json"]
+    },
     "lint:openapi": {
       "command": [
         "git",

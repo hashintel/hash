@@ -1,6 +1,6 @@
 ════ MIR ═══════════════════════════════════════════════════════════════════════
 
-fn max:0(%0: (), %1: Integer, %2: Integer) -> Integer {
+fn max'0(%0: (), %1: Integer, %2: Integer) -> Integer {
     let %3: Boolean
     let %4: Integer
 
@@ -35,7 +35,7 @@ fn max:0(%0: (), %1: Integer, %2: Integer) -> Integer {
 
     bb1(): {
         %2 = ()
-        %1 = closure((max:0 as FnPtr), %2)
+        %1 = closure((max'0 as FnPtr), %2)
         %3 = apply %1.0 %1.1 1 2
 
         goto -> bb3(%3)

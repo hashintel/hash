@@ -7556,6 +7556,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "hashql-syntax-basin"
+version = "0.0.0"
+dependencies = [
+ "codspeed-criterion-compat",
+ "hash-doc-mermaid",
+ "hashql-ast",
+ "hashql-core",
+ "hashql-diagnostics",
+ "hashql-syntax-core",
+ "insta",
+ "logos",
+ "memchr",
+ "proptest",
+ "rstest",
+ "text-size",
+ "unicode-normalization",
+ "unicode-properties",
+]
+
+[[package]]
+name = "hashql-syntax-core"
+version = "0.0.0"
+dependencies = [
+ "hash-doc-mermaid",
+ "hashql-core",
+ "rowan",
+ "stacker",
+ "text-size",
+]
+
+[[package]]
 name = "hashql-syntax-jexpr"
 version = "0.0.0"
 dependencies = [
@@ -7564,22 +7595,17 @@ dependencies = [
  "hashql-ast",
  "hashql-core",
  "hashql-diagnostics",
+ "hashql-syntax-basin",
+ "hashql-syntax-core",
  "insta",
  "logos",
  "memchr",
  "proptest",
- "rowan",
  "rstest",
  "schemars 1.2.2",
  "serde",
  "serde_json",
- "stacker",
  "text-size",
- "unicode-ident",
- "unicode-normalization",
- "unicode-properties",
- "url",
- "winnow 1.0.3",
 ]
 
 [[package]]
@@ -14497,9 +14523,9 @@ checksum = "199905e6153d6405f9728fe44daace35f8f837bbf830bb6e85fbd5828709a886"
 
 [[package]]
 name = "snow"
-version = "0.9.6"
+version = "0.9.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "850948bee068e713b8ab860fe1adc4d109676ab4c3b621fd8147f06b261f2f85"
+checksum = "5009f31bf053078fec5741f014e5ab0dfc17fb474a105a7bc3ff3a41b1481444"
 dependencies = [
  "aes-gcm",
  "blake2",

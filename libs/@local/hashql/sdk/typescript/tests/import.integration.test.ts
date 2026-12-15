@@ -5,13 +5,15 @@ import { Program } from "@local/hashql";
 
 import type { Type } from "@local/hashql";
 
-const { Expression, Import, Module, Namespace, Prelude, Structural } = Program;
+const { Expression, Import, Module, Namespace, Prelude, TypeExpression } =
+  Program;
+const { core } = Namespace.modules(Prelude.builtin);
 const source = Result.getOrThrow(
   Module.define("::source", {
     values: {
       count: Expression.input(
         "count",
-        Result.getOrThrow(Structural.type(BigInt)),
+        Result.getOrThrow(TypeExpression.Structural.type(BigInt)),
       ),
       text: Module.value<Type.PrimitiveString>(),
     },
@@ -125,10 +127,10 @@ const identity = Symbol("Item");
 type Item = Type.Opaque<typeof identity, Type.PrimitiveInteger>;
 const capabilities = Result.getOrThrow(
   Module.define("::capabilities", {
-    modules: { math: Prelude.builtin.modules.math },
+    modules: { math: core.math },
     types: { List: Prelude.builtin.types.List, Item: Module.type<Item>() },
     values: {
-      equal: Prelude.builtin.modules.cmp.values.eq,
+      equal: core.cmp.eq,
       create:
         Module.value<Type.Function<readonly [Type.PrimitiveInteger], Item>>(),
     },
@@ -168,9 +170,9 @@ const checkCapabilities = (
     >();
   }
   if (flat.Item !== undefined) {
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Item))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Item)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
   }
   if (flat.create !== undefined) {
     expectTypeOf(flat.create(one)).toEqualTypeOf<
@@ -206,7 +208,7 @@ const checkOptionalSource = (values: {
 
 const correlated = Result.getOrThrow(
   Module.define("::correlated", {
-    modules: { Item: Prelude.builtin.modules.math },
+    modules: { Item: core.math },
     types: { Item: Module.type<Item>() },
     values: {
       Item: Module.value<
@@ -235,9 +237,9 @@ const checkCorrelated = (selection: readonly "Item"[]): void => {
     expectTypeOf(flat.Item.add(one, two)).toEqualTypeOf<
       Program.Expression.Expression<Type.PrimitiveInteger, Program.Inputs.Empty>
     >();
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.Item))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.Item)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     expect(Program.TypeExpression.isExport(flat.Item)).toBe(true);
     expect(Expression.isExpression(flat.Item)).toBe(true);
   }
@@ -257,9 +259,9 @@ const checkCorrelatedAliases = (
     expectTypeOf(flat.local(one)).toEqualTypeOf<
       Program.Expression.Expression<Item, Program.Inputs.Empty>
     >();
-    expectTypeOf(Result.getOrThrow(Structural.type(flat.local))).toEqualTypeOf<
-      Program.TypeExpression.TypeExpression<Item>
-    >();
+    expectTypeOf(
+      Result.getOrThrow(TypeExpression.Structural.type(flat.local)),
+    ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     expect(Module.isModule(flat.local)).toBe(true);
   }
   expect(Object.keys(flat)).toStrictEqual(expected);
@@ -268,7 +270,7 @@ const checkCorrelatedAliases = (
 const genericSource = Result.getOrThrow(
   Module.define("::generic", {
     types: { Generic: Prelude.builtin.types.List },
-    values: { Generic: Prelude.builtin.modules.cmp.values.eq },
+    values: { Generic: core.cmp.eq },
   }),
 );
 const checkGenericCorrelation = (selection: readonly "Generic"[]): void => {

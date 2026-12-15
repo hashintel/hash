@@ -14,7 +14,7 @@ pub(crate) mod types {
     };
 
     pub(crate) fn uuid(ty: &TypeBuilder<'_, '_>) -> TypeId {
-        ty.opaque(sym::path::Uuid, ty.string())
+        ty.opaque(sym::path::core::uuid::Uuid, ty.string())
     }
 }
 

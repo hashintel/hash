@@ -1,0 +1,9 @@
+error[lowering::data-invariant::duplicate-struct-field]: Duplicate struct field
+  ╭▸ 
+5 │     "name": { "#literal": "Alice" },
+  │      ──── `name` was first defined here
+6 │     "name": { "#literal": "Bob" }
+  │      ━━━━ duplicate field `name`
+  │
+  ├ help: remove the duplicate field or use a different name
+  ╰ note: struct values require unique field names

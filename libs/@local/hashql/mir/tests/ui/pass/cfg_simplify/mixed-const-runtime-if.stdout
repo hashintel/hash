@@ -1,6 +1,6 @@
 ════ Initial MIR ═══════════════════════════════════════════════════════════════
 
-thunk x:0() -> Integer {
+thunk x'0() -> Integer {
     bb0(): {
         return 5
     }
@@ -17,7 +17,7 @@ thunk x:0() -> Integer {
     }
 
     bb1(): {
-        %1 = apply (x:0 as FnPtr)
+        %1 = apply (x'0 as FnPtr)
         %2 = %1 <= 10
 
         switchInt(%2) -> [0: bb3(), 1: bb2()]
@@ -45,7 +45,7 @@ thunk x:0() -> Integer {
 }
 ════ MIR after CFG Simplification ══════════════════════════════════════════════
 
-thunk x:0() -> Integer {
+thunk x'0() -> Integer {
     bb0(): {
         return 5
     }
@@ -58,7 +58,7 @@ thunk x:0() -> Integer {
     let %3: String
 
     bb0(): {
-        %1 = apply (x:0 as FnPtr)
+        %1 = apply (x'0 as FnPtr)
         %2 = %1 <= 10
 
         switchInt(%2) -> [0: bb1("large"), 1: bb1("small")]

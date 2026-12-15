@@ -1,7 +1,7 @@
 use core::{alloc::Allocator, ops::ControlFlow};
 
 use super::{
-    Grammar, Parser, PeekToken, json,
+    Grammar, Parser, PeekToken, json, nested, record_eof,
     recovery::{self, ObjectEntry},
     value::{ValueGrammar, parse_value},
 };
@@ -9,7 +9,7 @@ use crate::{
     cst,
     error::{EofContext, GrammarKind, UnexpectedTokenContext},
     syntax_kind::{SyntaxKind, T},
-    syntax_kind_set::SyntaxKindSet,
+    syntax_kind_set::{self, SyntaxKindSet},
 };
 
 pub(crate) struct InputsGrammar;
@@ -21,36 +21,40 @@ impl Grammar for InputsGrammar {
     const ITEM_FIRST: SyntaxKindSet = ValueGrammar::ITEM_FIRST;
     const KIND: GrammarKind = GrammarKind::Inputs;
 
-    fn parse_root<A>(parser: &mut Parser<'_, Self, A>)
+    fn parse_root<A>(parser: &mut Parser<'_, '_, A>)
     where
         Self: Sized,
         A: Allocator + Clone,
     {
-        parse_inputs(parser);
+        parse_inputs::<Self, _>(parser);
     }
 
-    fn parse_item<A>(parser: &mut Parser<'_, Self, A>)
+    fn parse_item<A>(parser: &mut Parser<'_, '_, A>)
     where
         Self: Sized,
         A: Allocator + Clone,
     {
-        parse_value(parser);
+        parse_value::<Self, _>(parser);
     }
 }
 
-fn parse_inputs<G, A>(parser: &mut Parser<'_, G, A>)
+fn parse_inputs<G, A>(parser: &mut Parser<'_, '_, A>)
 where
     G: Grammar,
     A: Allocator + Clone,
 {
     let Some(token) = parser.peek() else {
-        parser.record_eof(SyntaxKindSet::from_kind(T!['{']), EofContext::Document);
+        record_eof(
+            parser,
+            SyntaxKindSet::from_kind(T!['{']),
+            EofContext::Document,
+        );
         return;
     };
 
     let kind = token.kind();
     if kind == T!['{'] {
-        parse_inputs_body(token);
+        parse_inputs_body::<G, _>(token);
     } else {
         let range = token.range();
         recovery::report_unexpected(
@@ -60,13 +64,13 @@ where
             SyntaxKindSet::from_kind(T!['{']),
             UnexpectedTokenContext::InputsRoot,
         );
-        if !SyntaxKindSet::ITEM_BOUNDARY.contains(kind) {
+        if !syntax_kind_set::ITEM_BOUNDARY.contains(kind) {
             json::parse_json_value(parser);
         }
     }
 }
 
-fn parse_inputs_body<G, A>(mut open: PeekToken<'_, '_, G, A>)
+fn parse_inputs_body<G, A>(mut open: PeekToken<'_, '_, '_, A>)
 where
     G: Grammar,
     A: Allocator + Clone,
@@ -85,8 +89,8 @@ where
         let key_range = key.range();
         let parser = key.commit();
 
-        recovery::parse_object_field_value(parser, key_range, |parser| {
-            parser.nested(G::parse_item);
+        recovery::parse_object_field_value::<G, _>(parser, key_range, |parser| {
+            nested(parser, G::parse_item);
         });
 
         parser.finish_node();

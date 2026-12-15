@@ -1,0 +1,9 @@
+error[lower::type-check::struct-field-mismatch]: Struct field mismatch
+  ╭▸ 
+5 │     "query": ["input", "x", { "#struct": { "a": "Integer" } }],
+  │                             ───────────────────────────────── this type has no field `b`
+  ‡
+8 │         "x": { "#struct": { "a": { "#literal": 1 }, "b": { "#literal": "c" } } }
+  │                           ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ unexpected field `b`
+  │
+  ╰ help: remove field `b` from the struct

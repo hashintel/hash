@@ -224,7 +224,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-            decl env: (Int), vertex: [Opaque sym::path::Entity; ?], val: Int;
+            decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int;
             @proj env_0 = env.0: Int;
 
             bb0() {
@@ -266,7 +266,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-            decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+            decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
             @proj encodings = vertex.encodings: ?,
                   vectors = encodings.vectors: ?;
 
@@ -324,7 +324,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-            decl env: (), vertex: [Opaque sym::path::Entity; ?], val: Bool;
+            decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Bool;
             @proj metadata = vertex.metadata: ?, archived = metadata.archived: Bool;
 
             bb0() {
@@ -381,7 +381,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> (?, ?) {
-            decl env: (), vertex: [Opaque sym::path::Entity; ?], result: (?, ?);
+            decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], result: (?, ?);
             @proj properties = vertex.properties: ?,
                   encodings = vertex.encodings: ?,
                   vectors = encodings.vectors: ?;
@@ -441,7 +441,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-            decl env: (), vertex: [Opaque sym::path::Entity; ?], val: ?;
+            decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: ?;
             @proj metadata = vertex.metadata: ?,
                   record_id = metadata.record_id: ?;
 
@@ -493,7 +493,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-            decl env: (), vertex: [Opaque sym::path::Entity; ?], val: Bool;
+            decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Bool;
             @proj metadata = vertex.metadata: ?, archived = metadata.archived: Bool;
 
             bb0() {
@@ -539,7 +539,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-            decl env: (), vertex: [Opaque sym::path::Entity; ?],
+            decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
                  props: ?, val: Bool, cond: Bool;
             @proj properties = vertex.properties: ?,
                   encodings = vertex.encodings: ?,
@@ -617,7 +617,7 @@ mod tests {
         let env = Environment::new(&heap);
 
         let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-            decl env: (Int), vertex: [Opaque sym::path::Entity; ?], val: Int;
+            decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int;
             @proj env_0 = env.0: Int;
 
             bb0() {

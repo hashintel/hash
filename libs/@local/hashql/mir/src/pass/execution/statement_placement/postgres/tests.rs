@@ -7,7 +7,7 @@ use hashql_core::{
     heap::Heap,
     symbol::sym,
     r#type::{
-        RecursionBoundary, TypeId,
+        TypeId,
         builder::{TypeBuilder, lazy},
         environment::Environment,
         visit::{RecursiveVisitorGuard, Visitor as _},
@@ -75,7 +75,7 @@ fn binary_unary_ops_supported() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, y: Int, sum: Int, cond: Bool, neg_cond: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, y: Int, sum: Int, cond: Bool, neg_cond: Bool;
 
         bb0() {
             x = load 10;
@@ -117,7 +117,7 @@ fn aggregate_tuple_supported() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], tup: (Int, Int), s: (a: Int, b: Int), result: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], tup: (Int, Int), s: (a: Int, b: Int), result: Bool;
 
         bb0() {
             tup = tuple 1, 2;
@@ -159,7 +159,7 @@ fn aggregate_closure_rejected() {
     let def_id = DefId::new(42);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], closure_env: Int, closure: [fn(Int) -> Int], result: Bool;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], closure_env: Int, closure: [fn(Int) -> Int], result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -204,7 +204,7 @@ fn apply_rejected() {
     let def_id = DefId::new(99);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], capture: Int, func: [fn(Int) -> Int], result: Int, cond: Bool;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], capture: Int, func: [fn(Int) -> Int], result: Int, cond: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -246,7 +246,7 @@ fn input_supported() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], param: Int, result: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], param: Int, result: Bool;
 
         bb0() {
             param = input.load! "threshold";
@@ -286,7 +286,7 @@ fn env_with_closure_type_rejected() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::Entity; ?], val: Int, result: Bool;
+        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int, result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -326,7 +326,7 @@ fn env_without_closure_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int, Bool), vertex: [Opaque sym::path::Entity; ?], val: Int, result: Bool;
+        decl env: (Int, Bool), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int, result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -367,7 +367,7 @@ fn entity_projection_column() {
 
     // Access entity.metadata.archived which maps to a Postgres column
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?];
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?];
         @proj metadata = vertex.metadata: ?, archived = metadata.archived: Bool;
 
         bb0() {
@@ -406,7 +406,7 @@ fn entity_projection_jsonb() {
 
     // Access entity.properties which maps to JSONB in Postgres
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], props: ?;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], props: ?;
         @proj properties = vertex.properties: ?;
 
         bb0() {
@@ -445,7 +445,7 @@ fn storage_statements_zero_cost() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Int {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], x: Int, y: Int, result: Int;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], x: Int, y: Int, result: Int;
 
         bb0() {
             let (x.local);
@@ -497,7 +497,7 @@ fn diamond_must_analysis() {
     let def_id = DefId::new(77);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int), vertex: [Opaque sym::path::Entity; ?], cond: Bool, env_val: Int, capture: (Int), func: [fn(Int) -> Int], x: Int, result: Bool;
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], cond: Bool, env_val: Int, capture: (Int), func: [fn(Int) -> Int], x: Int, result: Bool;
         @proj env_int = env.0: Int;
 
         bb0() {
@@ -556,7 +556,8 @@ fn graph_read_edge_unsupported() {
     let int_ty = TypeBuilder::synthetic(&env).integer();
     let bool_ty = TypeBuilder::synthetic(&env).boolean();
     let unit_ty = TypeBuilder::synthetic(&env).tuple([] as [TypeId; 0]);
-    let entity_ty = TypeBuilder::synthetic(&env).opaque(sym::path::Entity, bool_ty);
+    let entity_ty = TypeBuilder::synthetic(&env)
+        .opaque(sym::path::graph::types::knowledge::entity::Entity, bool_ty);
 
     let mut builder = BodyBuilder::new(&interner);
 
@@ -627,7 +628,7 @@ fn env_closure_field_rejected_other_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::Entity; ?], val: Int, closure_val: [fn(Int) -> Int], result: Bool;
+        decl env: (Int, [fn(Int) -> Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: Int, closure_val: [fn(Int) -> Int], result: Bool;
         @proj env_int = env.0: Int, env_closure = env.1: [fn(Int) -> Int];
 
         bb0() {
@@ -668,7 +669,7 @@ fn env_dict_non_string_key_rejected() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: ([Dict Int Int]), vertex: [Opaque sym::path::Entity; ?], val: [Dict Int Int], result: Bool;
+        decl env: ([Dict Int Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: [Dict Int Int], result: Bool;
         @proj env_dict = env.0: [Dict Int Int];
 
         bb0() {
@@ -707,7 +708,7 @@ fn env_dict_string_key_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: ([Dict String Int]), vertex: [Opaque sym::path::Entity; ?], val: [Dict String Int], result: Bool;
+        decl env: ([Dict String Int]), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], val: [Dict String Int], result: Bool;
         @proj env_dict = env.0: [Dict String Int];
 
         bb0() {
@@ -747,11 +748,11 @@ fn env_dict_opaque_string_key_accepted() {
     let env = Environment::new(&heap);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: ([Dict [Opaque sym::path::Entity; String] Int]),
-             vertex: [Opaque sym::path::Entity; ?],
-             val: [Dict [Opaque sym::path::Entity; String] Int],
+        decl env: ([Dict [Opaque sym::path::graph::types::knowledge::entity::Entity; String] Int]),
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             val: [Dict [Opaque sym::path::graph::types::knowledge::entity::Entity; String] Int],
              result: Bool;
-        @proj env_dict = env.0: [Dict [Opaque sym::path::Entity; String] Int];
+        @proj env_dict = env.0: [Dict [Opaque sym::path::graph::types::knowledge::entity::Entity; String] Int];
 
         bb0() {
             val = load env_dict;
@@ -792,8 +793,8 @@ fn env_dict_union_string_key_accepted() {
 
     let str_ty = builder.string();
     let int_ty = builder.integer();
-    let opaque_a = builder.opaque(sym::path::Entity, str_ty);
-    let opaque_b = builder.opaque(sym::path::Entity, str_ty);
+    let opaque_a = builder.opaque(sym::path::graph::types::knowledge::entity::Entity, str_ty);
+    let opaque_b = builder.opaque(sym::path::graph::types::knowledge::entity::Entity, str_ty);
     let union_key = builder.union([opaque_a, opaque_b]);
     let dict_ty = builder.dict(union_key, int_ty);
 
@@ -820,7 +821,7 @@ fn fnptr_constant_rejected() {
     let callee_id = DefId::new(99);
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?], func: [fn(Int) -> Int], result: Bool;
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?], func: [fn(Int) -> Int], result: Bool;
 
         bb0() {
             func = load callee_id;
@@ -860,7 +861,7 @@ fn eq_dict_vs_struct_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Dict String Int], (a: Int)),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              dict_val: [Dict String Int],
              struct_val: (a: Int),
              result: Bool;
@@ -905,7 +906,7 @@ fn eq_list_vs_tuple_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([List Int], (Int, Int)),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              list_val: [List Int],
              tuple_val: (Int, Int),
              result: Bool;
@@ -950,7 +951,7 @@ fn eq_unknown_type_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (Int, ?),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              int_val: Int,
              unknown_val: ?,
              result: Bool;
@@ -995,7 +996,7 @@ fn eq_same_type_accepted() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: (Int, Int),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              val_a: Int,
              val_b: Int,
              result: Bool;
@@ -1040,7 +1041,7 @@ fn ne_dict_vs_struct_rejected() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Dict String Int], (a: Int)),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              dict_val: [Dict String Int],
              struct_val: (a: Int),
              result: Bool;
@@ -1077,7 +1078,7 @@ fn ne_dict_vs_struct_rejected() {
 // Unit tests for `is_equality_safe`
 // =============================================================================
 
-/// Same `TypeId` short-circuits before any type walking.
+/// Same `TypeId` over a resolved type is safe.
 #[test]
 fn eq_safe_same_type_id() {
     let heap = Heap::new();
@@ -1087,16 +1088,16 @@ fn eq_safe_same_type_id() {
     let int_ty = builder.integer();
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         int_ty,
         int_ty
     ));
 }
 
-/// Two different `TypeId`s that peel to the same interned kind are safe via `ptr::eq`.
+/// Two different `TypeId`s that peel to the same interned kind are safe.
 ///
-/// Uses Apply wrappers (not Opaque) since semantic peel preserves opaques but strips Apply.
-/// Both Apply types peel to the same interned Integer kind.
+/// Uses generic wrappers (not opaque) since semantic peel preserves opaques but strips
+/// generics. Both wrappers peel to the same interned integer kind.
 #[test]
 fn eq_safe_ptr_eq_after_peel() {
     let heap = Heap::new();
@@ -1113,7 +1114,7 @@ fn eq_safe_ptr_eq_after_peel() {
     assert_ne!(generic_a, generic_b);
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         generic_a,
         generic_b
     ));
@@ -1132,7 +1133,7 @@ fn eq_safe_union_all_safe() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         union_ty,
         int_ty
     ));
@@ -1154,7 +1155,7 @@ fn eq_unsafe_union_has_collision() {
     // Union contains Dict<String, Int> which collides with the struct
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         union_ty,
         struct_ty
     ));
@@ -1175,7 +1176,7 @@ fn eq_unsafe_intersection_has_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         intersection_ty,
         struct_ty
     ));
@@ -1194,7 +1195,7 @@ fn eq_safe_tuple_different_length() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple2,
         tuple3
     ));
@@ -1213,7 +1214,7 @@ fn eq_safe_struct_different_length() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct1,
         struct2
     ));
@@ -1232,7 +1233,7 @@ fn eq_safe_struct_different_names() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_a,
         struct_b
     ));
@@ -1252,7 +1253,7 @@ fn eq_safe_dict_same_types() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         dict_a,
         dict_b
     ));
@@ -1271,7 +1272,7 @@ fn eq_safe_list_same_element() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         list_a,
         list_b
     ));
@@ -1295,7 +1296,7 @@ fn eq_unsafe_dict_value_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         dict_of_dict,
         dict_of_struct
     ));
@@ -1319,7 +1320,7 @@ fn eq_unsafe_list_element_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         list_of_dict,
         list_of_struct
     ));
@@ -1337,7 +1338,7 @@ fn eq_safe_closure() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         closure_ty,
         int_ty
     ));
@@ -1358,7 +1359,7 @@ fn eq_safe_cross_category() {
     // Dict (jsonb object) vs Tuple (jsonb array) → different categories → safe
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         dict_ty,
         tuple_ty
     ));
@@ -1380,7 +1381,7 @@ fn eq_unsafe_rhs_union_collision() {
     // Struct on LHS, union on RHS → hits lines 158-164
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_ty,
         union_ty
     ));
@@ -1404,7 +1405,7 @@ fn eq_unsafe_tuple_same_length_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple_a,
         tuple_b
     ));
@@ -1425,7 +1426,7 @@ fn eq_safe_tuple_same_length() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple_a,
         tuple_b
     ));
@@ -1449,7 +1450,7 @@ fn eq_unsafe_struct_same_names_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_a,
         struct_b
     ));
@@ -1470,7 +1471,7 @@ fn eq_safe_struct_same_names() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         struct_a,
         struct_b
     ));
@@ -1488,13 +1489,13 @@ fn eq_safe_never() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         never_ty,
         int_ty
     ));
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         int_ty,
         never_ty
     ));
@@ -1513,7 +1514,7 @@ fn eq_safe_closure_vs_closure() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         closure_a,
         closure_b
     ));
@@ -1522,7 +1523,7 @@ fn eq_safe_closure_vs_closure() {
 /// Recursive types with identical structure are safe.
 ///
 /// Both `A = (Int, A)` and `B = (Int, B)` have the same recursive shape: a tuple with an
-/// integer and a self-reference. The boundary detects the cycle when it encounters the
+/// integer and a self-reference. The guard detects the cycle when it encounters the
 /// `(A, B)` pair a second time during the recursive field walk, and returns `true`.
 #[test]
 fn eq_safe_recursive_same_structure() {
@@ -1540,7 +1541,7 @@ fn eq_safe_recursive_same_structure() {
     assert_ne!(type_a, type_b);
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         type_a,
         type_b
     ));
@@ -1569,13 +1570,13 @@ fn eq_unsafe_recursive_different_structure() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         type_a,
         type_b
     ));
 }
 
-/// Recursive type compared against a finite type terminates without hitting the boundary.
+/// Recursive type compared against a finite type terminates without hitting the guard.
 ///
 /// `A = (Int, A)` is recursive, `B = (Int, (Int, Bool))` is finite. The traversal follows
 /// both sides in lockstep: at the second field, `A` recurses back to `(Int, A)` while `B`
@@ -1598,7 +1599,7 @@ fn eq_safe_recursive_vs_finite() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         type_a,
         type_b
     ));
@@ -1616,7 +1617,7 @@ fn eq_place_vs_constant_accepted() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Dict String Int]),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              dict_val: [Dict String Int],
              result: Bool;
         @proj env_dict = env.0: [Dict String Int];
@@ -1766,7 +1767,7 @@ fn eq_unsafe_opaque_vs_repr() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         uuid_ty,
         str_ty
     ));
@@ -1788,7 +1789,7 @@ fn eq_unsafe_different_opaques_same_repr() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         uuid_ty,
         email_ty
     ));
@@ -1813,7 +1814,7 @@ fn eq_unsafe_opaque_nested_in_tuple() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         tuple_with_opaque,
         tuple_with_repr
     ));
@@ -1835,7 +1836,7 @@ fn eq_unsafe_union_opaque_with_repr() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         union_ty,
         str_ty
     ));
@@ -1858,7 +1859,7 @@ fn eq_unsafe_opaque_compound_repr_vs_bare() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         opaque_ty,
         tuple_ty
     ));
@@ -1880,7 +1881,7 @@ fn eq_safe_same_named_opaques_safe_repr() {
 
     assert!(super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         opaque_a,
         opaque_b
     ));
@@ -1906,10 +1907,140 @@ fn eq_unsafe_same_named_opaques_repr_collision() {
 
     assert!(!super::is_equality_safe(
         &env,
-        &mut RecursionBoundary::new(),
+        &mut RecursiveVisitorGuard::new(),
         opaque_a,
         opaque_b
     ));
+}
+
+/// The same opaque over `?` is unsafe.
+///
+/// `?` admits a struct on one side and a dict on the other. Both serialize to the same jsonb
+/// object, while the interpreter compares them as unequal.
+#[test]
+fn eq_unsafe_same_opaque_unknown_repr() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let opaque = builder.opaque("Wrapper", builder.unknown());
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        opaque,
+        opaque
+    ));
+}
+
+/// The same struct with a `?` field is unsafe.
+#[test]
+fn eq_unsafe_same_struct_unknown_field() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let int_ty = builder.integer();
+    let struct_ty = builder.r#struct([("a", int_ty), ("b", builder.unknown())]);
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        struct_ty,
+        struct_ty
+    ));
+}
+
+/// The same union of a dict and a struct is unsafe.
+///
+/// One side may hold the dict variant and the other the struct variant, which collide in
+/// jsonb.
+#[test]
+fn eq_unsafe_same_union_dict_struct() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let int_ty = builder.integer();
+    let str_ty = builder.string();
+    let dict_ty = builder.dict(str_ty, int_ty);
+    let struct_ty = builder.r#struct([("a", int_ty)]);
+    let union_ty = builder.union([dict_ty, struct_ty]);
+
+    assert!(!super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        union_ty,
+        union_ty
+    ));
+}
+
+/// The same recursive type is safe.
+///
+/// The walk reaches the `(A, A)` pair again and the guard ends it.
+#[test]
+fn eq_safe_same_recursive_type() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let int_ty = builder.integer();
+    // type A = (Int, A)
+    let type_a = builder.tuple(lazy(|self_id, _| [int_ty, self_id.value()]));
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        type_a,
+        type_a
+    ));
+}
+
+/// A type whose components are shared is checked once per pair of components.
+///
+/// Every level of the struct holds the level below it in two fields. The 64 levels and the integer
+/// under them are 65 types, which 2⁶⁵ - 1 paths lead to.
+#[test]
+fn eq_safe_shared_component() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let mut tower = builder.integer();
+    for _ in 0..64 {
+        tower = builder.r#struct([("a", tower), ("b", tower)]);
+    }
+
+    assert!(super::is_equality_safe(
+        &env,
+        &mut RecursiveVisitorGuard::new(),
+        tower,
+        tower
+    ));
+}
+
+/// A type visitor and the equality check take turns on one guard.
+///
+/// `?` passes the visitor and is unsafe to compare. The visitor reaches it as the pair `(?, ?)`,
+/// which is the pair that the comparison starts from.
+#[test]
+fn eq_unsafe_after_visitor() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let builder = TypeBuilder::synthetic(&env);
+
+    let unknown = builder.unknown();
+    let mut guard = RecursiveVisitorGuard::new();
+
+    let supported = super::SupportedVisitor {
+        env: &env,
+        guard: &mut guard,
+    }
+    .visit_id(unknown);
+    assert!(supported.is_continue());
+
+    assert!(!super::is_equality_safe(&env, &mut guard, unknown, unknown));
+    assert!(!super::is_equality_safe(&env, &mut guard, unknown, unknown));
 }
 
 // =============================================================================
@@ -2146,7 +2277,7 @@ fn serialization_unsafe_statement_no_cost() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Union [Opaque "Uuid"; String], String], Int),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              ambig: [Union [Opaque "Uuid"; String], String],
              safe: Int,
              derived: [Union [Opaque "Uuid"; String], String],
@@ -2197,7 +2328,7 @@ fn serialization_unsafe_edge_propagates() {
 
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
         decl env: ([Union [Opaque "Uuid"; String], String], Int),
-             vertex: [Opaque sym::path::Entity; ?],
+             vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              ambig: [Union [Opaque "Uuid"; String], String],
              safe: Int,
              use_ambig: [Union [Opaque "Uuid"; String], String],
