@@ -531,6 +531,51 @@ try {
       }),
       fauxAssistantMessage([fauxText("A week.")]),
     );
+
+    // Two responses in one conversation: the first one's commit does not
+    // count for the second.
+    const twoResponses = clientFor("two-responses");
+    const firstResponse = await turn(twoResponses, [
+      fauxAssistantMessage([reply, commit("commit-first-response")], {
+        stopReason: "toolUse",
+      }),
+    ]);
+    assert.equal(firstResponse.signals.length, 0);
+    const secondResponse = await turn(
+      twoResponses,
+      [
+        fauxAssistantMessage([fauxText("A week.")]),
+        fauxAssistantMessage([commit("commit-second-response")], {
+          stopReason: "toolUse",
+        }),
+      ],
+      {
+        kind: "user",
+        body: messageWith({ remaining: 3, userText: joinedText }),
+      },
+    );
+    assert.equal(
+      secondResponse.signals.length,
+      1,
+      "The second response is checked.",
+    );
+    assert.deepEqual(
+      secondResponse.history.messages.map(placement),
+      [
+        "user",
+        "assistant in a turn",
+        "user",
+        "system",
+        "assistant in a turn",
+        "system",
+      ],
+      "Each response's delivery is recorded outside a turn; the instructions notice follows the second, and the signal ends it.",
+    );
+    assert.equal(
+      secondResponse.history.messages.at(-1)?.signal?.tagName,
+      commitCheckSignalType,
+    );
+    assert.equal(secondResponse.requests.length, 2);
   } else {
     assert.equal(
       uncommitted.signals.length,
