@@ -120,6 +120,12 @@ export type ResolvedExperimentSimulator = {
   readonly timeStep: number | null;
   /** The spacing of the samples: the fixed one, or the field's value. */
   readonly samplePeriod: number;
+  /**
+   * Why the experiment cannot start yet, or null: the verdict on
+   * `registration` is still being worked out, so whether it can run the
+   * experiment is not known.
+   */
+  readonly waitingOn: string | null;
 };
 
 /**
@@ -127,6 +133,11 @@ export type ResolvedExperimentSimulator = {
  * otherwise the default, so a net edited until the picked simulator refuses
  * it neither shows that simulator as chosen nor submits it. The default is
  * the one a Stochastic simulation starts on.
+ *
+ * A verdict still being worked out refuses nothing: the simulator stands,
+ * and `waitingOn` says why the experiment cannot start on it yet. Falling
+ * back in the meantime would start the experiment on a simulator the form
+ * was not showing a moment earlier.
  *
  * `clock` is what the net's runs count: time unless the net is untimed.
  */
@@ -137,14 +148,19 @@ export const resolveExperimentSimulator = (
   clock: RunClock = "time",
 ): ResolvedExperimentSimulator => {
   const fallback = simulators.defaultSelections.stochastic;
+  const refused = (simulatorId: string) => {
+    const refusal = refusals.get(simulatorId);
+    return refusal ? !refusal.pending : false;
+  };
   const allowed = (simulatorId: string | null) =>
-    simulatorId === null || refusals.get(simulatorId)
+    simulatorId === null || refused(simulatorId)
       ? undefined
       : findSimulator(simulators.registrations, simulatorId);
   const registration =
     allowed(draft.simulatorId) ??
     allowed(fallback.simulatorId) ??
     simulators.registrations.find(({ id }) => !refusals.get(id));
+  const verdict = registration ? refusals.get(registration.id) : undefined;
 
   const parameters: StoredSimulatorParameters = registration
     ? {
@@ -167,6 +183,7 @@ export const resolveExperimentSimulator = (
     clock,
     timeStep,
     samplePeriod: timeStep ?? Number(draft.samplePeriod),
+    waitingOn: verdict?.pending ? verdict.reason : null,
   };
 };
 
