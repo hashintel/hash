@@ -640,3 +640,53 @@ test("a type element added under a type the report counted an element under is r
     },
   ]);
 });
+
+/** A commit made at the start of the turn, holding a reflection that names the given elements. */
+const reflectionFirst = (netElements: { kind: string; id: string }[]) =>
+  recordedCommit([...opening, assistant("assistant-1", [])], "ledger-1", [
+    entity,
+    [
+      "reflection/create",
+      {
+        text: "Customers wait in the queue to be served.",
+        netElements,
+        entities: ["$0"],
+      },
+    ],
+  ]);
+
+test("a turn whose commit holds a reflection naming the element it changed gives nothing", () => {
+  const commit = reflectionFirst([{ kind: "place", id: "queue" }]);
+  expect(commit.output).toMatchObject({ status: "recorded" });
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [commit, ...changes.slice(0, 2)]),
+      ],
+    }),
+  ).toBeUndefined();
+});
+
+test("a turn whose reflection names a transition gives nothing for the arcs it changed under it", () => {
+  const commit = reflectionFirst([{ kind: "transition", id: "serve" }]);
+  expect(commit.output).toMatchObject({ status: "recorded" });
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [commit, ...arcFromQueue, arcFromDesk]),
+      ],
+    }),
+  ).toBeUndefined();
+});
+
+test("a turn that changed two elements, one named by a reflection, gives only the other", () => {
+  const commit = reflectionFirst([{ kind: "place", id: "queue" }]);
+  expect(commit.output).toMatchObject({ status: "recorded" });
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", [commit, ...changes])],
+    }),
+  ).toEqual([{ kind: "place", id: "desk", name: "desk", change: "added" }]);
+});
