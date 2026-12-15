@@ -68,13 +68,16 @@ type ServerRecord = {
 
 const serverRecords: ServerRecord[] = [];
 
-/** hash-api's own answer for the session, without the cookie. */
+/** hash-api's own answer for the session, without the cookie. A redirect is reported, not followed. */
 const askSessionAccount = async (cookiePair: string): Promise<unknown> => {
   const response = await fetch(new URL("graphql", `${apiOrigin}/`), {
     method: "POST",
     headers: { "content-type": "application/json", cookie: cookiePair },
     body: JSON.stringify({ query: sessionAccountQuery }),
+    redirect: "manual",
   });
+  if (response.status >= 300 && response.status < 400)
+    return { redirected: response.status };
   const body = (await response.json()) as {
     data?: unknown;
     errors?: readonly { extensions?: { code?: string } }[];
