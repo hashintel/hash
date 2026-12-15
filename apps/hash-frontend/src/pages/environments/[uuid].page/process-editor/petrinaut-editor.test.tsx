@@ -176,10 +176,15 @@ vi.mock("./petrinaut-editor/process-petrinaut/top-bar-plugin", () => ({
 }));
 
 /** The assistant servers this deployment names, which a test can change. */
-const deployment = vi.hoisted(() => ({
-  brunchAgentOrigin: "https://brunch.test" as string | null,
-  durableAgentsOrigin: null as string | null,
-}));
+const deployment = vi.hoisted(
+  (): {
+    brunchAgentOrigin: string | null;
+    durableAgentsOrigin: string | null;
+  } => ({
+    brunchAgentOrigin: "https://brunch.test",
+    durableAgentsOrigin: null,
+  }),
+);
 
 vi.mock("../../../../lib/public-env", () => ({
   get brunchAgentOrigin() {
@@ -420,7 +425,7 @@ test.each([
       agentId,
       enabled: true,
     });
-    expect(lastBrunchInput()?.backend.kind).toBe(
+    expect(lastBrunchInput()?.backend?.kind).toBe(
       durableOrigin === null ? "flue" : "successor",
     );
   },
