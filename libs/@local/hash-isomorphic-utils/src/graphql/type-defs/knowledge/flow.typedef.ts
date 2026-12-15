@@ -294,6 +294,14 @@ export const flowTypedef = gql`
   A request for input that waits on the viewer, with the run that asked it.
   """
   type OpenInputRequestOfFlowRun {
+    """
+    Shared by all requests from the same execution of a run, until reset.
+    """
+    executionId: String!
+    """
+    Identifies this request within this execution. A reset gives it a new key.
+    """
+    requestKey: String!
     request: ExternalInputRequest!
     flowRunEntityId: EntityId!
     """
@@ -308,6 +316,10 @@ export const flowTypedef = gql`
 
   type PaginatedOpenInputRequests {
     """
+    Answered keys still present on the run entities, across all pages.
+    """
+    pendingAnswerKeys: [String!]!
+    """
     The requests for the requested page, the soonest to expire first. Those that don't expire come last.
     """
     requests: [OpenInputRequestOfFlowRun!]!
@@ -321,14 +333,6 @@ export const flowTypedef = gql`
     nextCursor: String
   }
 
-  """
-  One of a run's input requests.
-  """
-  input InputRequestOfFlowRunInput {
-    flowRunEntityId: EntityId!
-    requestId: String!
-  }
-
   extend type Query {
     """
     The open requests that name the viewer among the people asked and haven't expired, from the running flow runs the
@@ -340,7 +344,7 @@ export const flowTypedef = gql`
       Requests the viewer has answered, left out of the requests and their count. A run's entity lists an answered
       request as open until its workflow saves it, a moment after the answer is sent.
       """
-      answered: [InputRequestOfFlowRunInput!]
+      answered: [String!]
       """
       An opaque cursor returned from a previous query, used to fetch the next page.
       """
@@ -413,6 +417,10 @@ export const flowTypedef = gql`
     submitExternalInputResponse(
       response: ExternalInputResponseWithoutUser!
       flowRunEntityId: EntityId!
+      """
+      The execution that asked for input. Refuse the answer if the run has since reset.
+      """
+      expectedExecutionId: String
     ): Boolean!
 
     """

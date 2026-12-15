@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { Button, Icon } from "@hashintel/ds-components";
+import { Banner, Button, Icon } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 
@@ -18,7 +18,6 @@ import {
   getExpiry,
   getNextExpiryDelay,
 } from "./approvals/approval-text";
-import { getApprovalKey } from "./approvals/merge-approvals";
 import { useMyOpenInputRequests } from "./approvals/use-my-open-input-requests";
 
 import type { PersonRequestType } from "../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-state";
@@ -142,7 +141,14 @@ const form = css({
 });
 const done = css({ textStyle: "sm", color: "fg.muted" });
 const doneChoice = css({ color: "fg.heading", fontWeight: "semibold" });
-const paging = css({ display: "flex", justifyContent: "center" });
+const paging = css({
+  display: "flex",
+  justifyContent: "center",
+  alignItems: "center",
+  gap: "2",
+  textStyle: "sm",
+  color: "status.error.fg.body",
+});
 
 const expiryTickMs = 30_000;
 
@@ -191,7 +197,7 @@ const RunLink = ({
  * opens the whole context and the run view's form in place, until the request is answered or expires.
  */
 const ApprovalRow = ({
-  approval: { request, flowRunEntityId, flowRunName },
+  approval: { request, flowRunEntityId, flowRunName, executionId },
   runHref,
   now,
   onReviewing,
@@ -280,6 +286,7 @@ const ApprovalRow = ({
             <AnswerForm
               request={request}
               flowRunEntityId={flowRunEntityId}
+              expectedExecutionId={executionId}
               onCancel={() => {
                 setIsReviewing(false);
                 onReviewing(false);
@@ -319,6 +326,10 @@ export const Approvals = () => {
     hasMore,
     loadMore,
     loadingMore,
+    moreFailed,
+    refreshError,
+    retry,
+    retrying,
     onReviewing,
     onAnswered,
   } = useMyOpenInputRequests();
@@ -348,7 +359,7 @@ export const Approvals = () => {
     return () => clearTimeout(timeout);
   }, [approvals, now]);
 
-  if (approvals.length === 0) {
+  if (approvals.length === 0 && !refreshError) {
     return null;
   }
 
@@ -359,36 +370,65 @@ export const Approvals = () => {
           <span className={headingTitle}>Approvals</span>
           <span className={headingCount}>{totalCount}</span>
         </h2>
-        <div className={list}>
-          {approvals.map((approval) => {
-            /* Empty while the webs the viewer can see are loading. */
-            const { shortname } = getOwner({
-              entityId: approval.flowDefinitionEntityId,
-            });
+        {refreshError && (
+          <Banner
+            tone={refreshError === "initial" ? "error" : "warning"}
+            role="status"
+          >
+            <Banner.Title as="h3">
+              {refreshError === "initial"
+                ? "Couldn't load approvals"
+                : "Approvals may be out of date"}
+            </Banner.Title>
+            <Banner.Actions>
+              <Banner.ActionButton
+                loading={retrying}
+                onClick={() => {
+                  void retry();
+                }}
+              >
+                Try again
+              </Banner.ActionButton>
+            </Banner.Actions>
+          </Banner>
+        )}
+        {approvals.length > 0 && (
+          <div className={list}>
+            {approvals.map((approval) => {
+              /* Empty while the webs the viewer can see are loading. */
+              const { shortname } = getOwner({
+                entityId: approval.flowDefinitionEntityId,
+              });
 
-            return (
-              <ApprovalRow
-                key={getApprovalKey(approval)}
-                approval={approval}
-                now={now}
-                runHref={
-                  shortname
-                    ? generateRunViewPath({
-                        shortname,
-                        flowDefinitionEntityId: approval.flowDefinitionEntityId,
-                        flowRunEntityId: approval.flowRunEntityId,
-                        stepId: parseStepRunId(approval.request.stepId).stepId,
-                      })
-                    : undefined
-                }
-                onReviewing={(isOpen) => onReviewing(approval, isOpen)}
-                onAnswered={() => onAnswered(approval)}
-              />
-            );
-          })}
-        </div>
+              return (
+                <ApprovalRow
+                  key={approval.requestKey}
+                  approval={approval}
+                  now={now}
+                  runHref={
+                    shortname
+                      ? generateRunViewPath({
+                          shortname,
+                          flowDefinitionEntityId:
+                            approval.flowDefinitionEntityId,
+                          flowRunEntityId: approval.flowRunEntityId,
+                          stepId: parseStepRunId(approval.request.stepId)
+                            .stepId,
+                        })
+                      : undefined
+                  }
+                  onReviewing={(isOpen) => onReviewing(approval, isOpen)}
+                  onAnswered={() => onAnswered(approval)}
+                />
+              );
+            })}
+          </div>
+        )}
         {hasMore && (
           <div className={paging}>
+            {moreFailed && (
+              <span role="alert">Couldn't load more approvals.</span>
+            )}
             <Button
               size="sm"
               variant="subtle"
@@ -397,7 +437,7 @@ export const Approvals = () => {
                 void loadMore();
               }}
             >
-              Show more
+              {moreFailed ? "Try again" : "Show more"}
             </Button>
           </div>
         )}

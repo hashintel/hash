@@ -34,11 +34,13 @@ type Sending =
 export const AnswerForm = ({
   request,
   flowRunEntityId,
+  expectedExecutionId,
   onCancel,
   onSent,
 }: {
   request: ExternalInputRequest<PersonRequestType>;
   flowRunEntityId: EntityId;
+  expectedExecutionId?: string;
   onCancel?: () => void;
   onSent?: (response: ExternalInputResponseWithoutUser) => void;
 }) => {
@@ -94,7 +96,9 @@ export const AnswerForm = ({
     setSending({ status: "sending" });
 
     try {
-      await submit({ variables: { flowRunEntityId, response } });
+      await submit({
+        variables: { flowRunEntityId, expectedExecutionId, response },
+      });
       setSending({ status: "sent" });
       onSent?.(response);
     } catch (error) {

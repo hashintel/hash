@@ -30,7 +30,7 @@ export const submitExternalInputResponse: ResolverFn<
   MutationSubmitExternalInputResponseArgs
 > = async (
   _,
-  { response: responseWithoutUser, flowRunEntityId },
+  { response: responseWithoutUser, flowRunEntityId, expectedExecutionId },
   { authentication, dataSources, temporal },
 ) => {
   const flowRun = await getFlowRunEntityWithWorkflowId({
@@ -45,16 +45,23 @@ export const submitExternalInputResponse: ResolverFn<
     throw Error.notFound(`Flow with id ${flowRunEntityId} not found`);
   }
 
-  const { flowRunEntity, workflowId } = flowRun;
+  const { flowRunEntity, workflowId, executionId } = flowRun;
 
   /* Runs from before the status was saved on their entity have none, and are refused here too. */
   const status = flowRunEntity.properties[
     "https://hash.ai/@h/types/property-type/status/"
   ] as FlowRunStatus | undefined;
 
-  if (status !== FlowRunStatus.Running) {
+  if (status !== FlowRunStatus.Running || !executionId) {
     throw Error.badRequest(
       `Flow run ${flowRunEntityId} isn't running, so it takes no responses`,
+    );
+  }
+
+  if (expectedExecutionId != null && expectedExecutionId !== executionId) {
+    throw Error.code(
+      "CONFLICT",
+      "the run was reset. Review the new request before answering.",
     );
   }
 
@@ -98,8 +105,9 @@ export const submitExternalInputResponse: ResolverFn<
     );
   }
 
+  /* A reset between validation and signalling must not redirect the answer to the new execution. */
   await temporal.workflow
-    .getHandle(workflowId)
+    .getHandle(workflowId, executionId)
     .signal(externalInputResponseSignal, response);
 
   return true;

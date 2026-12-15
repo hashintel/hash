@@ -40,50 +40,84 @@ type Listed = {
  */
 export const useMyOpenInputRequests = () => {
   const client = useApolloClient();
-  const { count, answered, markAnswered } = useOpenInputRequestsCount();
+  const { count, answered, setListCount } = useOpenInputRequestsCount();
   const pollInterval =
     usePollInterval() * openInputRequestsPollIntervalMultiplier;
   const [listed, setListed] = useState<Listed>();
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshFailures, setRefreshFailures] = useState(0);
+  const [moreFailed, setMoreFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [kept, setKept] = useState<ReadonlyMap<string, Approval>>(new Map());
 
   /* What the next read starts from. Reads run one at a time, so a poll and Show more don't overwrite each other. */
   const listedRef = useRef<Listed>(undefined);
-  const answeredRef = useRef(answered);
-  answeredRef.current = answered;
+  const mounted = useRef(false);
+  const busy = useRef(0);
   const reads = useRef(Promise.resolve());
 
   const read = useCallback(
     (getNext: (current: Listed | undefined) => Promise<Listed | undefined>) => {
-      const next = reads.current.then(async () => {
-        const result = await getNext(listedRef.current);
-
-        if (result) {
-          listedRef.current = result;
-          setListed(result);
-        }
-      });
+      busy.current++;
+      const next = reads.current
+        .then(() => (mounted.current ? getNext(listedRef.current) : undefined))
+        .then((result) => {
+          if (result && mounted.current) {
+            listedRef.current = result;
+            setListed(result);
+            setListCount(result.totalCount);
+            /* A reopened step also invalidates the old execution's follow-up answers. */
+            setKept((current) => {
+              if (!current.size) {
+                return current;
+              }
+              const executions = new Map(
+                result.requests.map(({ flowRunEntityId, executionId }) => [
+                  flowRunEntityId,
+                  executionId,
+                ]),
+              );
+              const remaining = [...current].filter(([, approval]) => {
+                const execution = executions.get(approval.flowRunEntityId);
+                return !execution || execution === approval.executionId;
+              });
+              return remaining.length === current.size
+                ? current
+                : new Map(remaining);
+            });
+          }
+        })
+        .finally(() => {
+          busy.current--;
+        });
 
       reads.current = next.catch(() => undefined);
 
       return next;
     },
-    [],
+    [setListCount],
   );
 
   const fetchPage = useCallback(
-    async (cursor: string | null, limit: number) =>
-      (
+    async (cursor: string | null, limit: number) => {
+      const keys = answered.current;
+      const page = (
         await client.query<
           GetMyOpenInputRequestsQuery,
           GetMyOpenInputRequestsQueryVariables
         >({
           query: getMyOpenInputRequestsQuery,
-          variables: { cursor, limit, answered: answeredRef.current },
-          fetchPolicy: "network-only",
+          variables: { cursor, limit, answered: keys },
+          fetchPolicy: "no-cache",
         })
-      ).data.getMyOpenInputRequests,
-    [client],
+      ).data.getMyOpenInputRequests;
+      /* Don't discard an answer sent while this read was in flight. */
+      if (mounted.current && keys === answered.current) {
+        answered.current = page.pendingAnswerKeys;
+      }
+      return page;
+    },
+    [client, answered],
   );
 
   /* Every request shown, read again a page of up to the API's limit at a time. */
@@ -107,14 +141,22 @@ export const useMyOpenInputRequests = () => {
         } while (cursor && requests.length < wanted);
 
         return { requests, totalCount, nextCursor: cursor };
-      }),
+      }).then(
+        () => setRefreshFailures(0),
+        () => setRefreshFailures((failures) => failures + 1),
+      ),
     [read, fetchPage],
   );
 
-  /* On mount, after each answer so the list leaves it out, and every poll. */
   useEffect(() => {
-    void refresh().catch(() => undefined);
-  }, [refresh, answered]);
+    mounted.current = true;
+    if (!busy.current) {
+      void refresh();
+    }
+    return () => {
+      mounted.current = false;
+    };
+  }, [refresh]);
 
   useEffect(() => {
     if (!pollInterval) {
@@ -122,7 +164,9 @@ export const useMyOpenInputRequests = () => {
     }
 
     const interval = setInterval(() => {
-      void refresh().catch(() => undefined);
+      if (!busy.current) {
+        void refresh();
+      }
     }, pollInterval);
 
     return () => clearInterval(interval);
@@ -157,7 +201,20 @@ export const useMyOpenInputRequests = () => {
   return {
     approvals,
     /* The Inbox's count, which drops as the viewer answers, once it's loaded. */
-    totalCount: count ?? listed?.totalCount ?? 0,
+    totalCount: count ?? listed?.totalCount,
+    refreshError:
+      !listed && refreshFailures > 0
+        ? "initial"
+        : refreshFailures >= 2
+          ? "stale"
+          : undefined,
+    retrying,
+    retry: async () => {
+      setRetrying(true);
+      await refresh();
+      setRetrying(false);
+    },
+    moreFailed,
     hasMore: !!listed?.nextCursor,
     loadingMore,
     loadMore: async () => {
@@ -177,6 +234,9 @@ export const useMyOpenInputRequests = () => {
             nextCursor: page.nextCursor,
           };
         });
+        setMoreFailed(false);
+      } catch {
+        setMoreFailed(true);
       } finally {
         setLoadingMore(false);
       }
@@ -185,10 +245,8 @@ export const useMyOpenInputRequests = () => {
     onReviewing: setKeeping,
     onAnswered: (approval: Approval) => {
       setKeeping(approval, true);
-      markAnswered({
-        flowRunEntityId: approval.flowRunEntityId,
-        requestId: approval.request.requestId,
-      });
+      answered.current = [...answered.current, approval.requestKey];
+      void refresh();
     },
   };
 };

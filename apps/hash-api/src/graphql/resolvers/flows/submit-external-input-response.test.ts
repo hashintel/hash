@@ -80,22 +80,29 @@ describe("submitExternalInputResponse", () => {
   const submit = (
     actorId: string,
     response: ExternalInputResponseWithoutUser,
+    expectedExecutionId?: string,
   ) =>
     submitExternalInputResponse(
       {},
-      { flowRunEntityId: "web~run" as EntityId, response },
+      { flowRunEntityId: "web~run" as EntityId, response, expectedExecutionId },
       {
         authentication: { actorId },
         dataSources: { graphApi: {}, uploadProvider: {} },
         temporal: {
           workflow: {
-            getHandle: () => ({
+            getHandle: (_workflowId: string, runId?: string) => ({
               /* What `startFlow` recorded of the workflow: the run's web, and the user who started it. */
               describe: () =>
                 Promise.resolve({
+                  runId: "current",
                   memo: { webId: "web", userAccountId: "user" },
                 }),
-              signal: mocks.signal,
+              signal:
+                runId === "current"
+                  ? mocks.signal
+                  : () => {
+                      throw new Error("Unpinned signal");
+                    },
             }),
           },
         },
@@ -116,8 +123,15 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
+  it("refuses a decision from before a reset even when the request id is reused", async () => {
+    await expect(
+      submit("reviewer", decision("send"), "previous"),
+    ).rejects.toThrow("run was reset");
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
   it("signals an assignee's decision as theirs", async () => {
-    await submit("reviewer", decision("send"));
+    await submit("reviewer", decision("send"), "current");
 
     expect(mocks.signal).toHaveBeenCalledWith(expect.anything(), {
       ...decision("send"),

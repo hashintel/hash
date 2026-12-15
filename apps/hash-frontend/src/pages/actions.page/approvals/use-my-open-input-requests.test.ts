@@ -15,7 +15,7 @@ const pollMs = 3_000;
 const server = vi.hoisted(() => ({
   /** The open requests, in the API's order. */
   requests: [] as Approval[],
-  answered: [] as { flowRunEntityId: string; requestId: string }[],
+  offline: false,
   limits: [] as number[],
 }));
 
@@ -30,16 +30,15 @@ const client = vi.hoisted(() => ({
     variables: {
       cursor: string | null;
       limit: number;
-      answered: typeof server.answered;
+      answered: string[];
     };
   }) => {
-    const answeredKeys = new Set(
-      variables.answered.map(
-        ({ flowRunEntityId, requestId }) => `${flowRunEntityId}/${requestId}`,
-      ),
-    );
+    if (server.offline) {
+      return Promise.reject(new Error("Offline"));
+    }
+    const answeredKeys = new Set(variables.answered);
     const open = server.requests.filter(
-      (approval) => !answeredKeys.has(key(approval)),
+      (approval) => !answeredKeys.has(approval.requestKey),
     );
     const start = variables.cursor
       ? open.findIndex((approval) => key(approval) === variables.cursor) + 1
@@ -52,6 +51,9 @@ const client = vi.hoisted(() => ({
     return Promise.resolve({
       data: {
         getMyOpenInputRequests: {
+          pendingAnswerKeys: server.requests
+            .map(({ requestKey }) => requestKey)
+            .filter((requestKey) => answeredKeys.has(requestKey)),
           requests: page,
           totalCount: open.length,
           nextCursor:
@@ -74,29 +76,23 @@ vi.mock("../../../shared/use-poll-interval", () => ({
   usePollInterval: () => 1_000,
 }));
 
-/* The Inbox's count context, holding what the viewer answers as the real one does, and not yet counting. */
+/* The Inbox takes its count from the list while Actions is open. */
 vi.mock("../../../shared/open-input-requests-count-context", async () => {
-  const { useState } = await import("react");
+  const { useState, useRef } = await import("react");
 
   return {
     openInputRequestsPollIntervalMultiplier: 3,
     useOpenInputRequestsCount: () => {
-      const [answered, setAnswered] = useState<typeof server.answered>([]);
-
-      server.answered = answered;
-
-      return {
-        count: undefined,
-        answered,
-        markAnswered: (request: (typeof server.answered)[number]) =>
-          setAnswered((current) => [...current, request]),
-      };
+      const [count, setListCount] = useState<number>();
+      return { count, setListCount, answered: useRef<string[]>([]) };
     },
   };
 });
 
 /** A decision for the viewer, the `index`th to expire. */
 const approval = (requestId: string, index: number): Approval => ({
+  executionId: "original",
+  requestKey: requestId,
   flowRunEntityId: "web~run" as EntityId,
   flowDefinitionEntityId: "web~flow" as EntityId,
   flowRunName: "Supplier check",
@@ -123,11 +119,75 @@ describe("useMyOpenInputRequests", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date("2026-12-14T00:00:00.000Z") });
     server.limits = [];
+    server.offline = false;
   });
 
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it("retries the failed page and keeps the last good list during an outage", async () => {
+    server.requests = Array.from({ length: 11 }, (_, index) =>
+      approval(String(index), index),
+    );
+    server.offline = true;
+    const { result } = renderHook(() => useMyOpenInputRequests());
+    await settle();
+    expect(result.current.refreshError).toBe("initial");
+    server.offline = false;
+    await act(() => result.current.retry());
+    expect(result.current.refreshError).toBeUndefined();
+    server.offline = true;
+    await act(() => result.current.loadMore());
+    expect(result.current.moreFailed).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(pollMs).then(() => undefined));
+    expect(result.current.refreshError).toBeUndefined();
+    await act(() => vi.advanceTimersByTimeAsync(pollMs).then(() => undefined));
+    expect(result.current.refreshError).toBe("stale");
+    expect(result.current.approvals).toHaveLength(10);
+    expect(result.current.totalCount).toBe(11);
+    server.offline = false;
+    await act(() => vi.advanceTimersByTimeAsync(pollMs).then(() => undefined));
+    expect(result.current.refreshError).toBeUndefined();
+    await act(() => result.current.loadMore());
+    expect(result.current.moreFailed).toBe(false);
+    expect(result.current.approvals).toHaveLength(11);
+  });
+
+  it("replaces the sent row when reset reopens the same step", async () => {
+    const first = approval("approve", 1);
+    server.requests = [first];
+    const { result } = renderHook(() => useMyOpenInputRequests());
+    await settle();
+    act(() => result.current.onAnswered(first));
+    await settle();
+    expect(result.current.totalCount).toBe(0);
+    const followUp = approval("terms", 2);
+    server.requests = [followUp];
+    await act(() => result.current.retry());
+    act(() => result.current.onAnswered(followUp));
+    await settle();
+    expect(result.current.approvals).toHaveLength(2);
+    server.requests = [{ ...first, executionId: "new", requestKey: "reset" }];
+    await act(() => result.current.retry());
+    expect(result.current.approvals).toEqual(server.requests);
+    expect(result.current.totalCount).toBe(1);
+    server.requests = [];
+    await act(() => result.current.retry());
+    expect(result.current.approvals).toEqual([]);
+  });
+
+  it("drops a sent follow-up even if the viewer never saw the earlier step before reset", async () => {
+    const terms = approval("terms", 2);
+    server.requests = [terms];
+    const { result } = renderHook(() => useMyOpenInputRequests());
+    await settle();
+    act(() => result.current.onAnswered(terms));
+    await settle();
+    server.requests = [{ ...approval("first", 1), executionId: "new" }];
+    await act(() => result.current.retry());
+    expect(result.current.approvals).toEqual(server.requests);
   });
 
   it("pages past the API's limit, and a poll reads every row shown again, a new request among them", async () => {

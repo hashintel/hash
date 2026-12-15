@@ -1,5 +1,6 @@
 import { useQuery } from "@apollo/client";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/router";
+import { useMemo, useRef, useState } from "react";
 
 import { getMyOpenInputRequestsQuery } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
@@ -13,39 +14,39 @@ import { usePollInterval } from "./use-poll-interval";
 import type {
   GetMyOpenInputRequestsQuery,
   GetMyOpenInputRequestsQueryVariables,
-  InputRequestOfFlowRunInput,
 } from "../graphql/api-types.gen";
 import type { OpenInputRequestsCountContextValue } from "./open-input-requests-count-context";
 import type { FunctionComponent, PropsWithChildren } from "react";
 
-/** Counts the requests waiting on the viewer, and counts again, without it, when they answer one. */
+/** On Actions the list already counts every open request, even when it only shows the first page. */
 export const OpenInputRequestsCountContextProvider: FunctionComponent<
   PropsWithChildren
 > = ({ children }) => {
   const { authenticatedUser } = useAuthInfo();
   const pollInterval =
     usePollInterval() * openInputRequestsPollIntervalMultiplier;
-  const [answered, setAnswered] = useState<InputRequestOfFlowRunInput[]>([]);
+  const onActions = useRouter().pathname === "/actions";
+  const [count, setListCount] = useState<number>();
+  const answered = useRef<string[]>([]);
 
-  const { data, previousData } = useQuery<
-    GetMyOpenInputRequestsQuery,
-    GetMyOpenInputRequestsQueryVariables
-  >(getMyOpenInputRequestsQuery, {
-    variables: { limit: 0, answered },
-    pollInterval,
-    fetchPolicy: "network-only",
-    skip: !authenticatedUser?.accountSignupComplete,
-  });
+  useQuery<GetMyOpenInputRequestsQuery, GetMyOpenInputRequestsQueryVariables>(
+    getMyOpenInputRequestsQuery,
+    {
+      variables: { limit: 0, answered: answered.current },
+      pollInterval: onActions ? 0 : pollInterval,
+      notifyOnNetworkStatusChange: true,
+      fetchPolicy: "no-cache",
+      skip: onActions || !authenticatedUser?.accountSignupComplete,
+      onCompleted: ({ getMyOpenInputRequests }) => {
+        setListCount(getMyOpenInputRequests.totalCount);
+        answered.current = getMyOpenInputRequests.pendingAnswerKeys;
+      },
+    },
+  );
 
   const value = useMemo<OpenInputRequestsCountContextValue>(
-    () => ({
-      /* The count before the last answer until the count without it arrives, rather than none. */
-      count: (data ?? previousData)?.getMyOpenInputRequests.totalCount,
-      answered,
-      markAnswered: (request) =>
-        setAnswered((current) => [...current, request]),
-    }),
-    [data, previousData, answered],
+    () => ({ count, answered, setListCount }),
+    [count],
   );
 
   return (

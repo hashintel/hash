@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
+import { notFound } from "../../error";
 import { getMyOpenInputRequestsResolver } from "./get-my-open-input-requests";
 
 import type { FlowRunParent } from "./shared/get-record-of-flow-run";
@@ -10,15 +11,14 @@ import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/ty
 
 const mocks = vi.hoisted(() => ({
   getFlowRuns: vi.fn(),
-  getEndedRecordHeaderOfFlowRun: vi.fn(),
+  getFlowRunRecordState: vi.fn(),
 }));
 
 vi.mock("@local/hash-backend-utils/flows", () => ({
   getFlowRuns: mocks.getFlowRuns,
 }));
-
 vi.mock("./shared/get-record-of-flow-run", () => ({
-  getEndedRecordHeaderOfFlowRun: mocks.getEndedRecordHeaderOfFlowRun,
+  getFlowRunRecordState: mocks.getFlowRunRecordState,
 }));
 
 const viewer = "viewer";
@@ -71,15 +71,15 @@ const givenRuns = (
       });
     },
   );
-  mocks.getEndedRecordHeaderOfFlowRun.mockImplementation(
+  mocks.getFlowRunRecordState.mockImplementation(
     ({ flowRunEntityId }: FlowRunParent) =>
       unverified.includes(flowRunEntityId)
-        ? Promise.reject(new Error("Flow run not found"))
-        : Promise.resolve(
-            ended.includes(flowRunEntityId)
-              ? { status: FlowRunStatus.Terminated }
-              : null,
-          ),
+        ? Promise.reject(notFound("Flow run not found"))
+        : Promise.resolve({
+            runningExecutionId: ended.includes(flowRunEntityId)
+              ? null
+              : "first",
+          }),
   );
 };
 
@@ -87,7 +87,7 @@ const resolve = (
   args: {
     cursor?: string | null;
     limit?: number;
-    answered?: { flowRunEntityId: EntityId; requestId: string }[];
+    answered?: string[];
   } = {},
 ) =>
   getMyOpenInputRequestsResolver(
@@ -96,7 +96,6 @@ const resolve = (
     {
       authentication: { actorId: viewer },
       dataSources: {},
-      logger: { debug: vi.fn() },
     } as never,
     {} as never,
   );
@@ -108,7 +107,7 @@ describe("getMyOpenInputRequestsResolver", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date("2026-12-14T00:00:00.000Z") });
     mocks.getFlowRuns.mockReset();
-    mocks.getEndedRecordHeaderOfFlowRun.mockReset();
+    mocks.getFlowRunRecordState.mockReset();
   });
 
   it("gives only the open requests that ask the viewer, across every page of runs, the soonest to expire first", async () => {
@@ -149,6 +148,14 @@ describe("getMyOpenInputRequestsResolver", () => {
 
     expect(requestIds(result)).toEqual(["open"]);
     expect(result.totalCount).toBe(1);
+  });
+
+  it("rejects the read rather than counting a temporary verification failure as an empty Inbox", async () => {
+    givenRuns([flowRun("a", [decision("open")])]);
+    mocks.getFlowRunRecordState.mockRejectedValueOnce(
+      new Error("Temporal unavailable"),
+    );
+    await expect(resolve()).rejects.toThrow("Temporal unavailable");
   });
 
   it("leaves out a run whose workflow can't be verified, such as a public entity anyone wrote", async () => {
@@ -212,11 +219,11 @@ describe("getMyOpenInputRequestsResolver", () => {
       flowRun("b", [decision("approve~1")]),
     ]);
 
-    const result = await resolve({
-      answered: [
-        { flowRunEntityId: "web~a" as EntityId, requestId: "approve~1" },
-      ],
-    });
+    const answered = (await resolve({ limit: 1 })).requests.map(
+      ({ requestKey }) => requestKey,
+    );
+    const result = await resolve({ answered });
+    expect(result.pendingAnswerKeys).toEqual(answered);
 
     expect(
       result.requests.map(
@@ -226,6 +233,28 @@ describe("getMyOpenInputRequestsResolver", () => {
     ).toEqual(["web~a/approve~2", "web~b/approve~1"]);
     expect(result.totalCount).toBe(2);
   });
+
+  it.each([true, false])(
+    "lists a reopened request even if the graph caught up before reset: %s",
+    async (caughtUp) => {
+      givenRuns([flowRun("a", [decision("approve")])]);
+      const answered = (await resolve()).requests.map(
+        ({ requestKey }) => requestKey,
+      );
+      expect((await resolve({ answered })).totalCount).toBe(0);
+      if (caughtUp) {
+        givenRuns([]);
+        expect((await resolve({ answered })).pendingAnswerKeys).toEqual([]);
+        givenRuns([flowRun("a", [decision("approve")])]);
+      }
+      mocks.getFlowRunRecordState.mockResolvedValue({
+        runningExecutionId: "reset",
+      });
+
+      expect(requestIds(await resolve({ answered }))).toEqual(["approve"]);
+      expect((await resolve({ answered, limit: 0 })).totalCount).toBe(1);
+    },
+  );
 
   it("counts without listing when the limit is 0", async () => {
     givenRuns([flowRun("a", [decision("1"), decision("2")])]);

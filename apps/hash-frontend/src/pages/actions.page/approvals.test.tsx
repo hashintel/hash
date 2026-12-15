@@ -42,6 +42,8 @@ const mountedAt = new Date("2026-12-14T12:00:00.000Z");
 
 /** A decision for the viewer that expires `seconds` after the list is mounted. */
 const expiringIn = (seconds: number): Approval => ({
+  executionId: "original",
+  requestKey: "first",
   flowRunEntityId: "web~run" as EntityId,
   flowDefinitionEntityId: "web~flow" as EntityId,
   flowRunName: "Supplier check",
@@ -76,6 +78,21 @@ describe("Approvals", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it("submits against the execution the viewer reviewed", async () => {
+    mocks.approvals = [expiringIn(10)];
+    const submission = Promise.resolve();
+    mocks.submit.mockReturnValue(submission);
+    render(<Approvals />);
+    reviewAndChoose();
+    await act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+      return submission;
+    });
+    expect(mocks.submit).toHaveBeenCalledWith({
+      variables: expect.objectContaining({ expectedExecutionId: "original" }),
+    });
   });
 
   it("closes a request's form the moment it expires, between the expiry's ticks", () => {

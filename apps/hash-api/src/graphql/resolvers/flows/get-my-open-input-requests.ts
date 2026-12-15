@@ -1,8 +1,10 @@
+import { GraphQLError } from "graphql";
+
 import { getFlowRuns } from "@local/hash-backend-utils/flows";
 import { flowRunsQueryMaxLimit } from "@local/hash-isomorphic-utils/flows/types";
 
 import { FlowRunStatus } from "../../api-types.gen";
-import { getEndedRecordHeaderOfFlowRun } from "./shared/get-record-of-flow-run";
+import { getFlowRunRecordState } from "./shared/get-record-of-flow-run";
 
 import type {
   OpenInputRequestOfFlowRun,
@@ -102,26 +104,23 @@ const waitsOn = (
   (!request.expiresAt || new Date(request.expiresAt) > now);
 
 /**
- * Whether the run is one its workflow started and still runs. Its entity alone doesn't show that: anyone can write a
- * Flow Run entity and make it public. A run whose workflow can't be found or doesn't match is left out, as is one
- * whose record can't be read for now.
+ * Anyone can publish a Flow Run entity. Skip missing or mismatched workflows, but fail the read on an outage so
+ * the Inbox keeps its last good list and count instead of showing a partial result.
  */
-const isVerifiedRunning = async (
+const getRunningExecutionId = async (
   flowRun: FlowRunParent,
-  context: Pick<
-    GraphQLContext,
-    "authentication" | "dataSources" | "logger" | "temporal"
-  >,
+  context: Pick<GraphQLContext, "authentication" | "dataSources" | "temporal">,
 ) => {
   try {
-    return (await getEndedRecordHeaderOfFlowRun(flowRun, context)) === null;
+    return (await getFlowRunRecordState(flowRun, context)).runningExecutionId;
   } catch (error) {
-    /* Debug, not warn: the Inbox count polls this, and a forged run would log on every poll. */
-    context.logger.debug(
-      `Left flow run ${flowRun.flowRunEntityId} out of the open requests: ${(error as Error).message}`,
-    );
-
-    return false;
+    if (
+      error instanceof GraphQLError &&
+      error.extensions.code === "NOT_FOUND"
+    ) {
+      return null;
+    }
+    throw error;
   }
 };
 
@@ -154,43 +153,54 @@ export const getMyOpenInputRequestsResolver: ResolverFn<
 > = async (_parent, { cursor, limit, answered }, context) => {
   const { actorId } = context.authentication;
   const now = new Date();
-  const answeredKeys = new Set(
-    answered?.map(({ flowRunEntityId, requestId }) =>
-      JSON.stringify([flowRunEntityId, requestId]),
-    ),
-  );
-
-  const waitsOnViewer = (
-    request: unknown,
-    flowRunEntityId: string,
-  ): request is AskedPersonRequest =>
-    waitsOn(request, actorId, now) &&
-    !answeredKeys.has(JSON.stringify([flowRunEntityId, request.requestId]));
+  const answeredKeys = new Set(answered);
+  const pendingAnswerKeys: string[] = [];
 
   const runsAskingViewer = (await getRunningFlowRuns(context)).filter(
-    ({ openInputRequests, flowRunEntityId }) =>
-      openInputRequests.some((request) =>
-        waitsOnViewer(request, flowRunEntityId),
-      ),
+    ({ openInputRequests }) =>
+      openInputRequests.some((request) => waitsOn(request, actorId, now)),
   );
 
   /* Only runs that ask the viewer something have their workflow checked, to keep this cheap to poll. */
   const verified = await Promise.all(
-    runsAskingViewer.map((flowRun) => isVerifiedRunning(flowRun, context)),
+    runsAskingViewer.map((flowRun) => getRunningExecutionId(flowRun, context)),
   );
-  const stillRunning = runsAskingViewer.filter((_, index) => verified[index]);
-
-  const requests = stillRunning
+  const requests = runsAskingViewer
     .flatMap(
-      ({ openInputRequests, flowRunEntityId, flowDefinitionEntityId, name }) =>
-        openInputRequests
-          .filter((request) => waitsOnViewer(request, flowRunEntityId))
-          .map((request) => ({
-            request,
+      (
+        { openInputRequests, flowRunEntityId, flowDefinitionEntityId, name },
+        index,
+      ) => {
+        const executionId = verified[index];
+        if (!executionId) {
+          return [];
+        }
+        return openInputRequests.flatMap((request) => {
+          if (!waitsOn(request, actorId, now)) {
+            return [];
+          }
+          /* Reset replays the same step and request ids in a new execution. */
+          const requestKey = JSON.stringify([
             flowRunEntityId,
-            flowDefinitionEntityId,
-            flowRunName: name,
-          })),
+            executionId,
+            request.requestId,
+          ]);
+          if (answeredKeys.has(requestKey)) {
+            pendingAnswerKeys.push(requestKey);
+            return [];
+          }
+          return [
+            {
+              executionId,
+              requestKey,
+              request,
+              flowRunEntityId,
+              flowDefinitionEntityId,
+              flowRunName: name,
+            },
+          ];
+        });
+      },
     )
     .map((request) => ({ request, sortKey: getSortKey(request) }))
     .toSorted((left, right) =>
@@ -209,6 +219,7 @@ export const getMyOpenInputRequestsResolver: ResolverFn<
   const last = page.at(-1);
 
   return {
+    pendingAnswerKeys,
     requests: page.map(({ request }) => request),
     totalCount: requests.length,
     nextCursor: last && rest.length > page.length ? last.sortKey : null,
