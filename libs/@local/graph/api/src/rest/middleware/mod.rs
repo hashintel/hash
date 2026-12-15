@@ -217,9 +217,10 @@ where
     /// response, rejections included. Every response that sets no `Cache-Control` of its own
     /// carries [`DEFAULT_CACHE_CONTROL`].
     ///
-    /// [`request::capture`] wraps all of this, so every response carries the ID of its request. A
-    /// request presenting the service secret is answered with the ID it brings, on every route and
-    /// ahead of authentication.
+    /// [`request::capture`] wraps all of this apart from the default `Cache-Control`, so every
+    /// response carries the ID of its request, and its own rejections the default `Cache-Control`.
+    /// A request presenting the service secret is answered with the ID it brings, on every route
+    /// and ahead of authentication.
     ///
     /// # Panics
     ///
@@ -263,7 +264,6 @@ where
             None => router,
         };
         router
-            .layer(default_cache_control())
             .layer(from_fn_with_state(
                 Capture {
                     client_ip_source: self.rate_limiters.client_ip_source(),
@@ -272,6 +272,7 @@ where
                 },
                 request::capture,
             ))
+            .layer(default_cache_control())
     }
 
     /// Attaches authentication and the caller budget to `routes`.

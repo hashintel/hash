@@ -1578,6 +1578,11 @@ async fn request_id_malformed() {
         7,
         "the refusal should carry the ID the Graph gave the request"
     );
+    assert_eq!(
+        response.headers().get(CACHE_CONTROL),
+        Some(&HeaderValue::from_static("private, no-store")),
+        "the refusal should carry the default `Cache-Control`"
+    );
 }
 
 /// A handler reads the client's address and user agent, and an empty user agent as none.

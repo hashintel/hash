@@ -1,15 +1,16 @@
 //! The ID the Graph answers every request with, and what it learns about the request's client.
 //!
-//! [`capture`] wraps the layers [`Middleware::assemble`] adds and runs inside the request's
-//! telemetry span, on which it records the ID. It reads the client of a request into a
-//! [`ClientRequest`] extension and answers every response it wraps, rejections included, with the
-//! ID of the request. A request presenting the service secret brings the ID of the client request
-//! it serves. The health probe is merged outside it and carries no ID.
+//! [`capture`] wraps the layers [`Middleware::assemble`] adds, apart from the default
+//! `Cache-Control`, and runs inside the request's telemetry span, on which it records the ID. It
+//! reads the client of a request into a [`ClientRequest`] extension and answers every response it
+//! wraps, rejections included, with the ID of the request. A request presenting the service secret
+//! brings the ID of the client request it serves. The health probe is merged outside it and carries
+//! no ID.
 //!
 //! [`Middleware::assemble`]: super::middleware::Middleware::assemble
 
 use alloc::sync::Arc;
-use core::{future, pin::Pin};
+use core::{future, net::IpAddr, pin::Pin};
 
 use aide::OperationInput;
 use axum::{
@@ -84,7 +85,8 @@ pub(super) async fn capture(
     mut request: Request,
     next: Next,
 ) -> Response {
-    let (forwarded, rejection) = match forwarded_request_id(request.headers(), &service_secret) {
+    let from_service = presents_service_secret(request.headers(), &service_secret);
+    let (forwarded, rejection) = match forwarded_request_id(request.headers(), from_service) {
         Ok(forwarded) => (forwarded, None),
         Err(MalformedRequestId) => (
             None,
@@ -101,7 +103,7 @@ pub(super) async fn capture(
         1,
         &[KeyValue::new(
             "outcome",
-            client_ip.map_or_else(UnreadableAddress::as_str, |_| "read"),
+            address_outcome(client_ip, from_service),
         )],
     );
     let client_request = ClientRequest {
@@ -129,14 +131,29 @@ pub(super) async fn capture(
 /// A request presenting the service secret brings a [`REQUEST_ID`] that is not a UUID.
 struct MalformedRequestId;
 
+/// The outcome [`RequestMetrics`] counts the reading of a client's address under.
+///
+/// A service presenting the service secret without the configured header calls on its own behalf,
+/// not for a client, and is counted as `service` rather than `header_missing`.
+const fn address_outcome(
+    client_ip: Result<IpAddr, UnreadableAddress>,
+    from_service: bool,
+) -> &'static str {
+    match client_ip {
+        Ok(_) => "read",
+        Err(UnreadableAddress::HeaderMissing) if from_service => "service",
+        Err(reason) => reason.as_str(),
+    }
+}
+
 /// The ID a request presenting the service secret brings in [`REQUEST_ID`].
 ///
 /// [`None`] for a request that brings none or does not present the secret.
 fn forwarded_request_id(
     headers: &HeaderMap,
-    service_secret: &Secret<str>,
+    from_service: bool,
 ) -> Result<Option<RequestId>, MalformedRequestId> {
-    if !presents_service_secret(headers, service_secret) {
+    if !from_service {
         return Ok(None);
     }
     let Some(value) = headers.get(&REQUEST_ID) else {
@@ -223,11 +240,30 @@ impl OperationInput for Client {}
 #[cfg(test)]
 mod tests {
     use axum::{Router, body::Body, extract::Request, routing::get};
+    use hash_middleware::rate_limit::UnreadableAddress;
     use http::{HeaderMap, HeaderValue, StatusCode, header::USER_AGENT};
     use tower::ServiceExt as _;
     use type_system::provenance::UserAgent;
 
-    use super::{Client, user_agent};
+    use super::{Client, address_outcome, user_agent};
+
+    /// A service without the configured header counts apart from a client whose proxy left it
+    /// out; any other reason counts as itself.
+    #[test]
+    fn address_outcome_of_a_service() {
+        assert_eq!(
+            address_outcome(Err(UnreadableAddress::HeaderMissing), true),
+            "service"
+        );
+        assert_eq!(
+            address_outcome(Err(UnreadableAddress::HeaderMissing), false),
+            "header_missing"
+        );
+        assert_eq!(
+            address_outcome(Err(UnreadableAddress::Unparsable), true),
+            "unparsable"
+        );
+    }
 
     /// A route served without [`capture`](super::capture) answers `500` rather than a client of
     /// its own making.
