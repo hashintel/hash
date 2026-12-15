@@ -803,7 +803,11 @@ export const useBrunchAssistant = ({
       return {
         reconnectToStream: async (options) => {
           const stream = await transport.reconnectToStream(options);
-          return stream === null ? null : followStream(stream);
+          if (stream !== null) return followStream(stream);
+          // No turn left to follow: one may have ended since the history was
+          // read, so read what it left.
+          refreshHistory();
+          return null;
         },
         sendMessages: async (options) =>
           followStream(

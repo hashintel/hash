@@ -1837,7 +1837,12 @@ describe("on the durable agents server", () => {
   /** `history` answers the conversation's history read, or `null` for an unknown conversation. */
   const durableServer = ({
     history = () => [],
-  }: { history?: () => unknown[] | null } = {}) => {
+    turnRunning = true,
+  }: {
+    history?: () => unknown[] | null;
+    /** Whether a reconnect finds a running turn to follow; else it is answered 204. */
+    turnRunning?: boolean;
+  } = {}) => {
     const historyReads: { url: string; init: RequestInit }[] = [];
     const requests: { url: string; init: RequestInit }[] = [];
     const callRecordReads: string[] = [];
@@ -1856,6 +1861,8 @@ describe("on the durable agents server", () => {
       }
       requests.push({ url, init: init ?? {} });
       if (url.endsWith("/abort")) return new Response(null, { status: 204 });
+      if (url.endsWith("/stream") && !turnRunning)
+        return new Response(null, { status: 204 });
       return createUIMessageStreamResponse({
         stream: new ReadableStream({
           start: (controller) => {
@@ -1973,6 +1980,48 @@ describe("on the durable agents server", () => {
     await waitFor(() => expect(server.historyReads).not.toHaveLength(0));
     await waitFor(() => expect(rendered.assistant().messages).toEqual([]));
     expect(rendered.assistant().followMessages?.resumeOnOpen).toBe(false);
+  });
+
+  test("a reconnect that finds the turn already ended reads the history again, and shows its reply", async () => {
+    let ended = false;
+    const server = durableServer({
+      turnRunning: false,
+      history: () => [
+        { id: "m1", role: "user", parts: [{ type: "text", text: "A queue." }] },
+        ...(ended
+          ? [
+              {
+                id: "reply",
+                role: "assistant",
+                parts: [{ type: "text", text: "A queue it is." }],
+              },
+            ]
+          : []),
+      ],
+    });
+    const rendered = renderOnDurableServer(server.fetch);
+    await waitFor(() =>
+      expect(rendered.assistant().messages?.map(({ id }) => id)).toEqual([
+        "m1",
+      ]),
+    );
+    const reads = server.historyReads.length;
+
+    // The turn ends between the history read and the reconnect.
+    ended = true;
+    await expect(
+      rendered.assistant().transport.reconnectToStream({
+        chatId: "chat",
+      }),
+    ).resolves.toBeNull();
+
+    await waitFor(() =>
+      expect(rendered.assistant().messages?.map(({ id }) => id)).toEqual([
+        "m1",
+        "reply",
+      ]),
+    );
+    expect(server.historyReads).toHaveLength(reads + 1);
   });
 
   test("a sent turn's end reads the history again, which then settles it", async () => {
