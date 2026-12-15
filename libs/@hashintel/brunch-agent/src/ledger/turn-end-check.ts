@@ -78,12 +78,14 @@ const changeIdentity = (change: RecordedNetChange) =>
  * listed. Absent when none remain or when no turn has opened.
  *
  * A receipt covers only the changes it could have seen, by call, because it
- * sits among the turn's parts. A report covers a change when its list holds
- * the change's element (or the parent it is counted under, or its call),
- * because the runtime stores the report after the whole response, so its
- * position can't tell which changes it saw; an element it listed stays listed
- * for the turn. Each report therefore needs an element no earlier list of the
- * turn holds, and the turn ends once the model stops adding them.
+ * sits among the turn's parts; an arc or type element it saw is covered when
+ * its parent's entry counts it. A report covers a change when its list holds
+ * the change's element (for an arc or type element, its ID in the parent's
+ * entry) or its call, because the runtime stores the report after the whole
+ * response, so its position can't tell which changes it saw; an element it
+ * listed stays listed for the turn. Each report therefore needs an element no
+ * earlier list of the turn holds, and the turn ends once the model stops
+ * adding them.
  */
 export const turnEndUnexplainedChanges = (
   history: LedgerHistory,
@@ -135,13 +137,16 @@ export const turnEndUnexplainedChanges = (
   });
   const unlisted = unexplained.filter(
     (change) =>
-      !reported.some((list) => listsChange(list, change)) &&
+      !reported.some((list) => listsChange(list, change, { form: "signal" })) &&
       !receipts.some(
         ({ list, saw }) =>
-          saw.has(changeIdentity(change)) && listsChange(list, change),
+          saw.has(changeIdentity(change)) &&
+          listsChange(list, change, { form: "receipt" }),
       ),
   );
-  return unlisted.length === 0 ? undefined : unexplainedChangesOf(unlisted);
+  return unlisted.length === 0
+    ? undefined
+    : unexplainedChangesOf(unlisted, { form: "signal" });
 };
 
 /**

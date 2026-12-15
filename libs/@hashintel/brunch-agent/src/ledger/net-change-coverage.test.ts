@@ -111,7 +111,7 @@ test("a reflection naming a component names a place inside it, which the list gi
   });
   expect(namedIds([tray], [reflection("user-1", [desk])])).toEqual(["tray"]);
   expect(namedIds([tray], [reflection("user-1", [queue])])).toEqual([]);
-  expect(unexplainedChangesOf([tray])).toEqual([
+  expect(unexplainedChangesOf([tray], { form: "receipt" })).toEqual([
     { kind: "place", id: "tray", name: "Tray", change: "added" },
   ]);
 });
@@ -136,7 +136,7 @@ test("an arc inside a component is named through its transition or the component
       namedIds([arc], [reflection("user-1", [named as NetElementAddress])]),
     ).toEqual([arc.element?.id]);
   expect(namedIds([arc], [reflection("user-1", [queue])])).toEqual([]);
-  expect(unexplainedChangesOf([arc])).toEqual([
+  expect(unexplainedChangesOf([arc], { form: "receipt" })).toEqual([
     { kind: "transition", id: "file", name: "File", arcs: 1 },
   ]);
 });
@@ -171,17 +171,20 @@ test("the list counts type elements under their type, which carries no change wh
   const element = (id: string, change: "added" | "removed") =>
     changed({ kind: "typeElement", id }, "user-1", { parent: order, change });
   expect(
-    unexplainedChangesOf([
-      element("size", "added"),
-      element("weight", "added"),
-      element("size", "removed"),
-    ]),
+    unexplainedChangesOf(
+      [
+        element("size", "added"),
+        element("weight", "added"),
+        element("size", "removed"),
+      ],
+      { form: "receipt" },
+    ),
   ).toEqual([{ kind: "type", id: "order", name: "Order", typeElements: 2 }]);
   expect(
-    unexplainedChangesOf([
-      changed(order, "user-1", { name: "Order" }),
-      element("size", "added"),
-    ]),
+    unexplainedChangesOf(
+      [changed(order, "user-1", { name: "Order" }), element("size", "added")],
+      { form: "receipt" },
+    ),
   ).toEqual([
     {
       kind: "type",
@@ -205,22 +208,73 @@ test("the list counts arcs under their transition and gives a call with no eleme
       }),
     }) as const;
   expect(
-    unexplainedChangesOf([
-      changed(queue, "user-1", { name: "Queue" }),
-      changed(queue, "user-1", { name: "Queue", change: "updated" }),
-      changed(arc("queue"), "user-1", { parent: serve, change: "removed" }),
-      changed(arc("desk"), "user-1", { parent: serve, change: "removed" }),
-      {
-        toolCallId: "unknown",
-        operation: "addPlace",
-        revision: "r3",
-        turn: turn("user-1"),
-      },
-    ]),
+    unexplainedChangesOf(
+      [
+        changed(queue, "user-1", { name: "Queue" }),
+        changed(queue, "user-1", { name: "Queue", change: "updated" }),
+        changed(arc("queue"), "user-1", { parent: serve, change: "removed" }),
+        changed(arc("desk"), "user-1", { parent: serve, change: "removed" }),
+        {
+          toolCallId: "unknown",
+          operation: "addPlace",
+          revision: "r3",
+          turn: turn("user-1"),
+        },
+      ],
+      { form: "receipt" },
+    ),
   ).toEqual([
     { kind: "place", id: "queue", name: "Queue", change: "added" },
     { kind: "transition", id: "serve", name: "Serve", arcs: 2 },
     { operation: "addPlace", toolCallId: "unknown" },
+  ]);
+});
+
+test("the end-of-turn list gives the IDs of the arcs and type elements it counts; a receipt's gives the counts alone", () => {
+  const serve = { kind: "transition", id: "serve", name: "Serve" } as const;
+  const order = { kind: "type", id: "order", name: "Order" } as const;
+  const arcIds = ["queue", "desk"].map((placeId) =>
+    generatedArcId({ transitionId: "serve", arcDirection: "input", placeId }),
+  );
+  const changes = [
+    ...arcIds.map((id) =>
+      changed({ kind: "arc", id }, "user-1", { parent: serve }),
+    ),
+    changed({ kind: "typeElement", id: "size" }, "user-1", { parent: order }),
+    changed({ kind: "typeElement", id: "size" }, "user-1", {
+      parent: order,
+      change: "updated",
+    }),
+  ];
+  const signalList = unexplainedChangesOf(changes, { form: "signal" });
+  expect(signalList).toEqual([
+    { kind: "transition", id: "serve", name: "Serve", arcs: 2, arcIds },
+    {
+      kind: "type",
+      id: "order",
+      name: "Order",
+      typeElements: 1,
+      typeElementIds: ["size"],
+    },
+  ]);
+  expect(
+    signalList.map((entry) =>
+      "kind" in entry
+        ? [
+            entry.arcs,
+            entry.arcIds?.length,
+            entry.typeElements,
+            entry.typeElementIds?.length,
+          ]
+        : [],
+    ),
+  ).toEqual([
+    [2, 2, undefined, undefined],
+    [undefined, undefined, 1, 1],
+  ]);
+  expect(unexplainedChangesOf(changes, { form: "receipt" })).toEqual([
+    { kind: "transition", id: "serve", name: "Serve", arcs: 2 },
+    { kind: "type", id: "order", name: "Order", typeElements: 1 },
   ]);
 });
 
@@ -294,6 +348,7 @@ test("a change the comparison can't show is listed by the element its call names
   expect(
     unexplainedChangesOf(
       turnUnexplainedChanges({ history, reflections: [], turnId: "user-1" }),
+      { form: "receipt" },
     ),
   ).toEqual([
     { kind: "transition", id: "serve", name: "Serve", change: "updated" },
@@ -311,6 +366,7 @@ test("an element changed several times in a turn is listed by where it ended", (
   const listedAs = (...kinds: ("added" | "updated" | "removed")[]) =>
     unexplainedChangesOf(
       kinds.map((change) => changed(queue, "user-1", { change })),
+      { form: "receipt" },
     ).map((entry) => ("change" in entry ? entry.change : undefined));
   // Removed, then added again under the same ID: in the net before and after.
   expect(listedAs("removed", "added")).toEqual(["updated"]);

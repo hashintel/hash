@@ -4,7 +4,8 @@
  * provider calls. The model reads the net, adds a place and replies without a
  * reflection; the host appends one signal listing the place; the model
  * records a reflection and ends the turn. A place added after the signal
- * brings a second signal that lists only it. The HASH agent, reached as HASH's
+ * brings a second signal that lists only it, as does an arc added under a
+ * transition the first signal listed with another arc. The HASH agent, reached as HASH's
  * page reaches it with a stand-in for hash-api, appends the same signal.
  * Prints the facts the test checks.
  */
@@ -451,6 +452,109 @@ try {
   assert(!againFacts.secondListsEntry, "The second lists only the new place.");
   assert.equal(
     againFacts.modelCalls,
+    5,
+    "A stop with no new change ends the turn.",
+  );
+
+  // A turn that adds an arc, stops, reads the signal and adds a second arc
+  // under the same transition: the check runs again and lists the transition
+  // with only the new arc.
+  const serveWith = (placeIds: string[]) => ({
+    ...net([queue, exit, entry, desk]),
+    transitions: [
+      {
+        id: toPetrinautId("serve"),
+        name: "Serve",
+        inputArcs: placeIds.map((placeId) => ({
+          endpoint: { kind: "place", placeId },
+          weight: 1,
+          type: "standard",
+        })),
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "return true;",
+        transitionKernelCode: "",
+      },
+    ],
+  });
+  const addArcCall = (placeId: string, callId: string) =>
+    fauxAssistantMessage(
+      [
+        fauxToolCall(
+          "addArc",
+          {
+            transitionId: "serve",
+            arcDirection: "input",
+            placeId,
+            weight: 1,
+            type: "standard",
+          },
+          { id: callId },
+        ),
+      ],
+      { stopReason: "toolUse" },
+    );
+  faux.setResponses([
+    () => addArcCall("queue", "arc-queue"),
+    () => fauxAssistantMessage([fauxText("Serve takes from the Queue.")]),
+    () => addArcCall("desk", "arc-desk"),
+    () => fauxAssistantMessage([fauxText("Serve takes from the Desk too.")]),
+    () => fauxAssistantMessage([fauxText("Nothing more to add.")]),
+    () => fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+  ]);
+  const beforeArcs = faux.state.callCount;
+  const arcsAdmission = await client.send({
+    message: { kind: "user", body: "Serving takes from the queue and desk." },
+  });
+  await settle("arc-queue", () => ({
+    output: { title: "Added arc", applied: true },
+    metadata: {
+      documentRevision: { before: "revision-5", after: "revision-6" },
+      readBack: serveWith([queue.id]),
+    },
+  }));
+  await settle("arc-desk", () => ({
+    output: { title: "Added arc", applied: true },
+    metadata: {
+      documentRevision: { before: "revision-6", after: "revision-7" },
+      readBack: serveWith([queue.id, desk.id]),
+    },
+  }));
+  await client.wait(arcsAdmission);
+  const arcsHistory = await client.history();
+  const arcIdsBySignal = arcsHistory.messages
+    .slice(againHistory.messages.length)
+    .filter(
+      (message) =>
+        message.role === "system" &&
+        message.signal?.tagName === brunchSignals.unexplainedChanges,
+    )
+    .map((message) => {
+      const body = JSON.parse(
+        message.parts.map((part) => ("text" in part ? part.text : "")).join(""),
+      ) as { unexplainedChanges: { arcs?: number; arcIds?: string[] }[] };
+      return body.unexplainedChanges.flatMap((entry) => entry.arcIds ?? []);
+    });
+  const arcsFacts = {
+    modelCalls: faux.state.callCount - beforeArcs,
+    signalCount: arcIdsBySignal.length,
+    arcIdsBySignal,
+  };
+  process.stdout.write(`UNEXPLAINED_ARCS_FACTS ${JSON.stringify(arcsFacts)}\n`);
+  assert.equal(
+    arcsFacts.signalCount,
+    2,
+    "An arc added under a transition the first signal listed brings a second signal.",
+  );
+  const [firstArcIds = [], secondArcIds = []] = arcIdsBySignal;
+  assert.equal(firstArcIds.length, 1, "The first lists one arc.");
+  assert.equal(secondArcIds.length, 1, "The second lists one arc.");
+  assert(
+    secondArcIds.every((id) => !firstArcIds.includes(id)),
+    "The second lists only the new arc.",
+  );
+  assert.equal(
+    arcsFacts.modelCalls,
     5,
     "A stop with no new change ends the turn.",
   );

@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { expect, test } from "vitest";
 
 import { brunchSignals } from "../constants";
+import { generatedArcId } from "../petrinaut/net-element-ids";
 import { ledgerAppendSchema } from "./append";
 import { prepareAppend, type LedgerHistoryMessage } from "./commits";
 import {
@@ -332,5 +333,198 @@ test("a type element a receipt counted under its type is not given again; one ad
         ]),
       ],
     }),
-  ).toEqual([{ kind: "type", id: "order", name: "Order", typeElements: 1 }]);
+  ).toEqual([
+    {
+      kind: "type",
+      id: "order",
+      name: "Order",
+      typeElements: 1,
+      typeElementIds: ["weight"],
+    },
+  ]);
+});
+
+const servePlaces = netWith([{ id: "queue" }, { id: "desk" }]).places;
+const withServeArcs = (placeIds: string[]) => ({
+  ...netWith([]),
+  places: servePlaces,
+  transitions: [
+    {
+      id: "serve",
+      name: "Serve",
+      inputArcs: placeIds.map((placeId) => ({
+        endpoint: { kind: "place", placeId },
+        weight: 1,
+        type: "standard",
+      })),
+      outputArcs: [],
+      lambdaType: "predicate",
+      lambdaCode: "return true;",
+      transitionKernelCode: "",
+    },
+  ],
+});
+const arcIdFrom = (placeId: string) =>
+  generatedArcId({ transitionId: "serve", arcDirection: "input", placeId });
+const arcFromQueue = [
+  netRead("r1", withServeArcs([])),
+  netChange("arc-queue", "addArc", "r1", "r2", withServeArcs(["queue"])),
+];
+const arcFromDesk = netChange(
+  "arc-desk",
+  "addArc",
+  "r2",
+  "r3",
+  withServeArcs(["queue", "desk"]),
+);
+
+test("the report names the arcs it counts under their transition", () => {
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", arcFromQueue)],
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("queue")],
+    },
+  ]);
+});
+
+test("an arc added under a transition the report counted an arc under is reported, alone", () => {
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", arcFromQueue),
+  ]);
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [...arcFromQueue, arcFromDesk]),
+        signal,
+      ],
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("desk")],
+    },
+  ]);
+});
+
+test("an arc the report counted, changed again after it, is not reported again", () => {
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", arcFromQueue),
+  ]);
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [
+          ...arcFromQueue,
+          netChange("arc-queue-removed", "removeArc", "r2", "r3", {
+            ...withServeArcs([]),
+          }),
+        ]),
+        signal,
+      ],
+    }),
+  ).toBeUndefined();
+});
+
+test("an arc a receipt saw and counted is not reported again; one added after the receipt is", () => {
+  const commit = recordedCommit(
+    [...opening, assistant("assistant-1", arcFromQueue)],
+    "ledger-1",
+  );
+  expect(commit.output).toMatchObject({
+    unexplainedChanges: [{ kind: "transition", id: "serve", arcs: 1 }],
+  });
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [...arcFromQueue, commit]),
+      ],
+    }),
+  ).toBeUndefined();
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [...arcFromQueue, commit, arcFromDesk]),
+      ],
+    }),
+  ).toEqual([
+    {
+      kind: "transition",
+      id: "serve",
+      name: "Serve",
+      arcs: 1,
+      arcIds: [arcIdFrom("desk")],
+    },
+  ]);
+});
+
+const withOrderElements = (elementNames: string[]) => ({
+  ...netWith([]),
+  types: [
+    {
+      id: "order",
+      name: "Order",
+      elements: elementNames.map((name) => ({ id: name, name, type: "real" })),
+    },
+  ],
+});
+
+test("a type element added under a type the report counted an element under is reported, alone", () => {
+  const sized = [
+    netRead("r1", withOrderElements([])),
+    netChange(
+      "add-size",
+      "addTypeElement",
+      "r1",
+      "r2",
+      withOrderElements(["size"]),
+    ),
+  ];
+  const signal = storedSignal("signal-1", [
+    ...opening,
+    assistant("assistant-1", sized),
+  ]);
+  const settled = [...opening, assistant("assistant-1", sized), signal];
+  expect(turnEndUnexplainedChanges({ messages: settled })).toBeUndefined();
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [
+          ...sized,
+          netChange(
+            "add-weight",
+            "addTypeElement",
+            "r2",
+            "r3",
+            withOrderElements(["size", "weight"]),
+          ),
+        ]),
+        signal,
+      ],
+    }),
+  ).toEqual([
+    {
+      kind: "type",
+      id: "order",
+      name: "Order",
+      typeElements: 1,
+      typeElementIds: ["weight"],
+    },
+  ]);
 });
