@@ -173,13 +173,11 @@ const RunValueRow = ({
 const OutputRow = ({
   label,
   name,
-  onClose,
   children,
 }: {
   /** What the row's toggle shows, for those who can't see it. */
   label: string;
   name: ReactNode;
-  onClose: () => void;
   children: ReactNode;
 }) => {
   const [open, setOpen] = useState(true);
@@ -193,12 +191,7 @@ const OutputRow = ({
           iconName={open ? "chevronDown" : "chevronRight"}
           aria-label={label}
           aria-expanded={open}
-          onClick={() => {
-            if (open) {
-              onClose();
-            }
-            setOpen(!open);
-          }}
+          onClick={() => setOpen(!open)}
         />
         <span className={valueName}>{name}</span>
       </span>
@@ -221,7 +214,10 @@ export const StepRunPanel = ({
   waitingOnPerson,
   live,
   runPageHref,
-  highlightedStepId,
+  focusNavigation,
+  onBack,
+  onForward,
+  onSelectStep,
   onHighlightStep,
   inert,
   onOpenValue,
@@ -238,7 +234,11 @@ export const StepRunPanel = ({
   live: boolean;
   /** The run's page outside the editor, where a person can answer a step's questions, once its path is known. */
   runPageHref: string | null;
-  highlightedStepId: string | null;
+  /** Keep focus in the new panel when the previous one initiated the visit. */
+  focusNavigation: boolean;
+  onBack: (() => void) | undefined;
+  onForward: (() => void) | undefined;
+  onSelectStep: (stepId: string) => void;
   onHighlightStep: (stepId: string | null) => void;
   /** Covered by a value it opened, so out of reach until that's closed. */
   inert: boolean;
@@ -258,16 +258,6 @@ export const StepRunPanel = ({
   const running =
     live && (mark.state === "running" || mark.state === "needsReview");
   const lastError = useMemo(() => getLastError(runs), [runs]);
-  /* The output whose "Used in" entry set the highlight: only it shows the highlight, and only closing it clears it. */
-  const [highlightingOutput, setHighlightingOutput] = useState<string | null>(
-    null,
-  );
-  const getHighlightFrom = (outputName: string) =>
-    highlightingOutput === outputName ? highlightedStepId : null;
-  const highlightFrom = (outputName: string) => (stepId: string | null) => {
-    setHighlightingOutput(stepId === null ? null : outputName);
-    onHighlightStep(stepId);
-  };
   const itemCount = mark.items ? getItemTotal(mark.items) : 0;
 
   const usesOf = useMemo(
@@ -391,6 +381,26 @@ export const StepRunPanel = ({
         <div className={headerText}>
           <PanelTitle>{name}</PanelTitle>
         </div>
+        <Button
+          variant="ghost"
+          size="xs"
+          iconName="arrowLeft"
+          aria-label="Back"
+          tooltip="Back"
+          autoFocus={focusNavigation && !!onBack}
+          disabled={!onBack}
+          onClick={onBack}
+        />
+        <Button
+          variant="ghost"
+          size="xs"
+          iconName="arrowRight"
+          aria-label="Forward"
+          tooltip="Forward"
+          autoFocus={focusNavigation && !onBack}
+          disabled={!onForward}
+          onClick={onForward}
+        />
       </div>
       <div className={status}>
         <StatusLines
@@ -463,11 +473,6 @@ export const StepRunPanel = ({
               <OutputRow
                 key={outputName}
                 label={`${labelOutput(outputName)} value`}
-                onClose={() => {
-                  if (getHighlightFrom(outputName) !== null) {
-                    highlightFrom(outputName)(null);
-                  }
-                }}
                 name={
                   <ValueName
                     name={labelOutput(outputName)}
@@ -478,8 +483,8 @@ export const StepRunPanel = ({
                 {renderOutputValue(outputName)}
                 <OutputUses
                   valueUses={getOutputUses(outputName)}
-                  highlightedStepId={getHighlightFrom(outputName)}
-                  onHighlightStep={highlightFrom(outputName)}
+                  onSelectStep={onSelectStep}
+                  onHighlightStep={onHighlightStep}
                 />
               </OutputRow>
             ))}

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button, Tooltip } from "@hashintel/ds-components";
-import { css, cx } from "@hashintel/ds-helpers/css";
+import { css } from "@hashintel/ds-helpers/css";
 
 import { getStepName } from "../../shared/find-step";
 import { getStepDisplay } from "../../shared/step-display";
@@ -14,7 +14,7 @@ const uses = css({ display: "flex", flexDirection: "column", gap: "1" });
 const summary = css({ display: "flex", alignItems: "center", gap: "2" });
 const label = css({ textStyle: "xs", color: "fg.muted" });
 const tiles = css({ display: "flex", alignItems: "center", gap: "1" });
-const tile = css({ display: "flex" });
+const tile = css({ display: "flex", cursor: "pointer", borderRadius: "sm" });
 const quiet = css({ textStyle: "xs", color: "fg.subtle" });
 const list = css({ display: "flex", flexDirection: "column" });
 const entry = css({
@@ -30,10 +30,6 @@ const entry = css({
   cursor: "pointer",
   _hover: { bg: "bg.subtle" },
   _focusVisible: { bg: "bg.subtle" },
-});
-const highlightedEntry = css({
-  bg: "bg.shaded",
-  _hover: { bg: "bg.shaded.hover" },
 });
 const entryName = css({
   flex: "1",
@@ -62,27 +58,34 @@ const UseTile = ({ step }: { step: StepDefinition<string> }) => {
 
 /**
  * The steps that use an output, as the run ran them: "Used in" and their icons, named on hover. Clicking it lists each
- * step with the properties that take the output, and picking one highlights that step on the canvas.
+ * step with the properties that take the output. Hover or focus to preview a step, then pick it to inspect it.
  */
 export const OutputUses = ({
   valueUses,
-  highlightedStepId,
+  onSelectStep,
   onHighlightStep,
 }: {
   valueUses: ValueUse[];
-  highlightedStepId: string | null;
+  onSelectStep: (stepId: string) => void;
   /** `null` stops highlighting. */
   onHighlightStep: (stepId: string | null) => void;
 }) => {
   const [open, setOpen] = useState(false);
 
+  /* Closing an output can remove a reference without firing leave or blur. */
+  useEffect(() => () => onHighlightStep(null), [onHighlightStep]);
+
+  const referenceProps = (stepId: string) => ({
+    onMouseEnter: () => onHighlightStep(stepId),
+    onMouseLeave: () => onHighlightStep(null),
+    onFocus: () => onHighlightStep(stepId),
+    onBlur: () => onHighlightStep(null),
+    onClick: () => onSelectStep(stepId),
+  });
+
   if (valueUses.length === 0) {
     return <span className={quiet}>Not used by other steps</span>;
   }
-
-  const highlightsOne = valueUses.some(
-    ({ step }) => step.stepId === highlightedStepId,
-  );
 
   return (
     <div className={uses}>
@@ -94,9 +97,7 @@ export const OutputUses = ({
             iconPosition="right"
             aria-expanded={open}
             onClick={() => {
-              if (open && highlightsOne) {
-                onHighlightStep(null);
-              }
+              onHighlightStep(null);
               setOpen(!open);
             }}
           >
@@ -111,9 +112,14 @@ export const OutputUses = ({
                 position="top"
                 content={getStepName(step)}
               >
-                <span className={tile}>
+                <button
+                  type="button"
+                  className={tile}
+                  aria-label={getStepName(step)}
+                  {...referenceProps(step.stepId)}
+                >
                   <UseTile step={step} />
-                </span>
+                </button>
               </Tooltip>
             ))}
           </span>
@@ -121,25 +127,18 @@ export const OutputUses = ({
       </span>
       {open && (
         <div className={list}>
-          {valueUses.map(({ step, properties }) => {
-            const highlighted = step.stepId === highlightedStepId;
-
-            return (
-              <button
-                key={step.stepId}
-                type="button"
-                className={cx(entry, highlighted && highlightedEntry)}
-                aria-pressed={highlighted}
-                onClick={() =>
-                  onHighlightStep(highlighted ? null : step.stepId)
-                }
-              >
-                <UseTile step={step} />
-                <span className={entryName}>{getStepName(step)}</span>
-                <span className={entryProperties}>{properties.join(", ")}</span>
-              </button>
-            );
-          })}
+          {valueUses.map(({ step, properties }) => (
+            <button
+              key={step.stepId}
+              type="button"
+              className={entry}
+              {...referenceProps(step.stepId)}
+            >
+              <UseTile step={step} />
+              <span className={entryName}>{getStepName(step)}</span>
+              <span className={entryProperties}>{properties.join(", ")}</span>
+            </button>
+          ))}
         </div>
       )}
     </div>

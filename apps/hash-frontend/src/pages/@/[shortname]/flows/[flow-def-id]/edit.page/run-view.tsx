@@ -24,12 +24,12 @@ import { StepRunPanel } from "./run-view/step-run-panel";
 import { useRun } from "./run-view/use-run";
 import { findStep } from "./shared/find-step";
 import { getRunTrigger } from "./shared/flow-triggers";
+import { getForEachScope } from "./shared/item-name";
 import { getShortRunId } from "./shared/run-id";
 import { sidePanelWidth } from "./shared/side-panel";
 import { notReachedMark, startMark } from "./shared/step-states";
 
 import type { TriggerCard } from "./canvas/flow-graph";
-import type { FocusRequest } from "./canvas/use-step-focus";
 import type { FlowShape } from "./run-path";
 import type { FlowSchedules } from "./shared/flow-triggers";
 import type { EntityId } from "@blockprotocol/type-system";
@@ -131,7 +131,15 @@ export const RunView = ({
   );
 
   const [selectedStepIds, setSelectedStepIds] = useState<string[]>([]);
-  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  /* Only visits to a single step open a panel. RunView is keyed by run. */
+  const [{ visits, index }, setHistory] = useState<{
+    visits: string[];
+    index: number;
+  }>({ visits: [], index: -1 });
+  const [focusRequest, setFocusRequest] = useState<{
+    stepId: string;
+    fromPanel: boolean;
+  } | null>(null);
   /* The step a "Used in" entry in the selected step's panel highlights on the canvas. */
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(
     null,
@@ -296,13 +304,42 @@ export const RunView = ({
       ? findStep(flowDefinition.steps, selectedStepId)
       : undefined;
   /* A new selection opens a new panel, without the "Used in" list that set the highlight, or a value it opened. */
-  const selectSteps = (stepIds: string[]) => {
-    if (!isEqual(stepIds, selectedStepIds)) {
-      setHighlightedStepId(null);
-      outputViewer.close();
+  const selectSteps = (stepIds: string[], visitIndex?: number) => {
+    if (isEqual(stepIds, selectedStepIds)) {
+      return;
     }
+    setHighlightedStepId(null);
+    setFocusRequest(null);
+    outputViewer.close();
     setSelectedStepIds(stepIds);
+    const [stepId] = stepIds;
+    if (visitIndex !== undefined) {
+      setHistory({ visits, index: visitIndex });
+    } else if (
+      stepIds.length === 1 &&
+      stepId !== undefined &&
+      stepId !== visits[index]
+    ) {
+      setHistory({
+        visits: [...visits.slice(0, index + 1), stepId],
+        index: index + 1,
+      });
+    }
   };
+  const inspectStep = (
+    stepId: string,
+    fromPanel: boolean,
+    visitIndex?: number,
+  ) => {
+    selectSteps([stepId], visitIndex);
+    const scope = getForEachScope(flowDefinition.steps, stepId) ?? [];
+    if (scope.some((parentId) => collapsedStepIds.has(parentId))) {
+      setCollapsedStepIds(collapsedStepIds.difference(new Set(scope)));
+    }
+    setFocusRequest({ stepId, fromPanel });
+  };
+  const back = visits[index - 1];
+  const forward = visits[index + 1];
   /* The side sheet covers the panel, and more. */
   const coveredRight = selected
     ? outputViewer.wide
@@ -320,10 +357,7 @@ export const RunView = ({
         runMarks={marks}
         live={live}
         selectedStepIds={selectedStepIds}
-        onStepClick={(stepId) => {
-          selectSteps([stepId]);
-          setFocusRequest({ stepId });
-        }}
+        onStepClick={(stepId) => inspectStep(stepId, false)}
         collapsedGroupIds={collapsedStepIds}
         onToggleGroup={toggleCollapsed}
         onCollapseAll={(stepIds) => setCollapsedStepIds(new Set(stepIds))}
@@ -368,7 +402,18 @@ export const RunView = ({
                     })
                   : null
               }
-              highlightedStepId={highlightedStepId}
+              focusNavigation={focusRequest?.fromPanel ?? false}
+              onBack={
+                back === undefined
+                  ? undefined
+                  : () => inspectStep(back, true, index - 1)
+              }
+              onForward={
+                forward === undefined
+                  ? undefined
+                  : () => inspectStep(forward, true, index + 1)
+              }
+              onSelectStep={(stepId) => inspectStep(stepId, true)}
               onHighlightStep={setHighlightedStepId}
               inert={outputViewer.view !== null}
               onOpenValue={outputViewer.open}
