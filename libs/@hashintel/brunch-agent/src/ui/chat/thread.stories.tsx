@@ -61,7 +61,13 @@ const toolStatusLabel = (toolName: string) =>
  * The thread over its composer, as the panel lays them out: one container,
  * which assistant-ui's `ThreadPrimitive.Root` takes as the thread's root.
  */
-const Chat = ({ source }: { readonly source: ConversationSource }) => {
+const Chat = ({
+  source,
+  sendCount,
+}: {
+  readonly source: ConversationSource;
+  readonly sendCount?: number;
+}) => {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   return (
     <ConversationRuntimeProvider source={source}>
@@ -74,7 +80,7 @@ const Chat = ({ source }: { readonly source: ConversationSource }) => {
             maxWidth: 480,
           }}
         >
-          <Thread toolStatusLabel={toolStatusLabel} />
+          <Thread toolStatusLabel={toolStatusLabel} sendCount={sendCount} />
           <Composer inputRef={inputRef} textEntry isOpen />
         </div>
       </ThreadPrimitive.Root>
@@ -84,13 +90,32 @@ const Chat = ({ source }: { readonly source: ConversationSource }) => {
 
 /**
  * Plays a script from its start each time the story mounts: the source is
- * made once per mount, so leaving and coming back starts afresh.
+ * made once per mount, so leaving and coming back starts afresh. It counts
+ * the sends the script takes up, as the panel counts its person's sends, so
+ * the thread goes to the end on each one; the script's own steps and a send
+ * it refuses move nobody.
  */
 const Played = ({ script }: { readonly script: ScriptedConversation }) => {
-  const [source] = useState(() =>
-    createScriptedSource({ ...script, log: actions }),
-  );
-  return <Chat source={source} />;
+  const [sendCount, setSendCount] = useState(0);
+  const [source] = useState(() => {
+    const send = script.on?.send;
+    return createScriptedSource({
+      ...script,
+      on:
+        send === undefined
+          ? script.on
+          : {
+              ...script.on,
+              send: (message, moment) => {
+                const steps = send(message, moment);
+                if (steps !== undefined) setSendCount((count) => count + 1);
+                return steps;
+              },
+            },
+      log: actions,
+    });
+  });
+  return <Chat source={source} sendCount={sendCount} />;
 };
 
 export default { title: "Chat / Thread" } satisfies StoryDefault;
