@@ -12,6 +12,7 @@ Each vendor has a README that says what is collected, how changes are found and 
 | GitHub       | REST    | A repository and its organization                        | [README](vendors/github/README.md)       | [tables.md](vendors/github/tables.md)       |
 | Gmail        | REST    | The metadata of a mailbox, without the body of a message | [README](vendors/gmail/README.md)        | [tables.md](vendors/gmail/tables.md)        |
 | Google Drive | REST    | The Drive of an account, without what a file contains    | [README](vendors/google_drive/README.md) | [tables.md](vendors/google_drive/tables.md) |
+| Notion       | REST    | A workspace: its pages and their blocks                  | [README](vendors/notion/README.md)       | [tables.md](vendors/notion/tables.md)       |
 
 ## What it guarantees
 

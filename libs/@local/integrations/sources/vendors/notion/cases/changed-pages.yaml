@@ -1,0 +1,32 @@
+case: A later collection reads the blocks of the pages that changed, and stops the search at the first page that is older.
+
+clock: 1797264162
+select: [pages, pages/blocks]
+
+# The last collection ended in the middle of 2026.
+state:
+  fetched_pages:
+    incremental:
+      last_edited_time:
+        initial_value: "1970-01-01T00:00:00.000Z"
+        last_value: "2026-06-01T00:00:00.000Z"
+        unique_hashes: []
+
+# Two pages were edited since, both on 2026-12-10. The third page of the first answer is from
+# February, so the second answer of the search is not asked for. One of the two pages has 2
+# blocks, the other has none.
+expect:
+  requests:
+    /v1/search: 1
+    /v1/blocks/21f689d2-84a6-801c-a30b-c1d5594fd2e8/children: 1
+    /v1/blocks/1a8689d2-84a6-8302-bf77-015331052e7f/children: 1
+  rows:
+    pages: 2
+    blocks: 2
+  state:
+    fetched_pages:
+      incremental:
+        last_edited_time:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          start_value: "2026-06-01T00:00:00.000Z"
+          last_value: "2026-12-10T15:47:00.000Z"

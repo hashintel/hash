@@ -1,0 +1,39 @@
+case: The blocks of a page that fill more than one answer are all read, and their positions count on.
+
+clock: 1797264162
+select: [pages, pages/blocks]
+
+# Three pages were edited since the start of 2026. The page 302689d2-…-f53057ab87fd is the
+# third: it has 111 blocks, which Notion returns as 100 and 11.
+state:
+  fetched_pages:
+    incremental:
+      last_edited_time:
+        initial_value: "1970-01-01T00:00:00.000Z"
+        last_value: "2026-01-01T00:00:00.000Z"
+        unique_hashes: []
+
+# The blocks at the positions 20 and 21 have 4 and 3 blocks below them: 111 + 7 blocks, and 2
+# of another page. The fourth page of the search is older, and the answer says that more
+# follow, so the search is not asked again.
+expect:
+  requests:
+    /v1/search: 1
+    /v1/blocks/21f689d2-84a6-801c-a30b-c1d5594fd2e8/children: 1
+    /v1/blocks/1a8689d2-84a6-8302-bf77-015331052e7f/children: 1
+    /v1/blocks/302689d2-84a6-8017-beb9-f53057ab87fd/children: 2
+    /v1/blocks/302689d2-84a6-8056-bc2c-f184d8c9a258/children: 1
+    /v1/blocks/302689d2-84a6-80e7-beca-db2f889dd3ac/children: 1
+  rows:
+    pages: 3
+    blocks: 120
+  holds:
+    blocks:
+      - { id: 302689d2-84a6-8056-bc2c-f184d8c9a258, position: 20, depth: 1 }
+      - { id: 302689d2-84a6-80e7-beca-db2f889dd3ac, position: 21, depth: 1 }
+      # The first and the last block of the second answer.
+      - { id: 302689d2-84a6-80eb-8e6b-e1876cf89c95, position: 100, depth: 1 }
+      - { id: 302689d2-84a6-8007-9df5-d4fb2a7317ee, position: 110, depth: 1 }
+      # The first and the last block below the block at the position 20.
+      - { id: 302689d2-84a6-802a-9a63-cd875a250831, position: 0, depth: 2, parent_block_id: 302689d2-84a6-8056-bc2c-f184d8c9a258 }
+      - { id: 302689d2-84a6-8098-87c1-db183f1fb60a, position: 3, depth: 2, parent_block_id: 302689d2-84a6-8056-bc2c-f184d8c9a258 }
