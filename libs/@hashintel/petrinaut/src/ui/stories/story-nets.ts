@@ -399,7 +399,11 @@ const stationComponent: Component = {
       defaultValue: "1",
     },
   ],
-  visualizerCode: `// Draws one station: its queue, the part it works on and what it put out.
+  visualizers: [
+    {
+      id: "station_view",
+      name: "StationView",
+      code: `// Draws one station: its queue, the part it works on and what it put out.
 // \`places\` holds every place of the component, for this instance alone.
 const queue = places.In.tokens;
 const working = places.Working.tokens;
@@ -423,13 +427,16 @@ return (
     <text x="188" y="112" fontSize="10" textAnchor="end" fill="#111827">{places.Out.count} out</text>
   </Visualizer.Svg>
 );`,
+    },
+  ],
 };
 
 /**
- * A line of two stations of one component, with a visualizer at each level:
- * the root net draws its three places as lanes, and the Station component
- * draws its inside on the card of each of its instances. The stations run at
- * different rates, so the two cards show different states of one picture.
+ * A line of two stations of one component, with visualizers at each level:
+ * the root net draws its three places as lanes, and again as one bar each,
+ * and the Station component draws its inside on the card of each of its
+ * instances. The stations run at different rates, so the two cards show
+ * different states of one picture.
  */
 export const visualizedLineNet: SDCPN = {
   places: [
@@ -504,7 +511,11 @@ export const visualizedLineNet: SDCPN = {
       ],
     },
   ],
-  visualizerCode: `// Draws the whole line: one lane per place of the root net.
+  visualizers: [
+    {
+      id: "line_lanes",
+      name: "Lanes",
+      code: `// Draws the whole line: one lane per place of the root net.
 // \`places\` holds every place by name, each with its \`count\` and its \`tokens\`.
 const lanes = [
   { name: "Parts", tokens: places.Parts.tokens },
@@ -531,6 +542,32 @@ return (
     ))}
   </Visualizer.Svg>
 );`,
+    },
+    {
+      id: "line_totals",
+      name: "Totals",
+      title: "Totals per place",
+      code: `// Draws one bar per place of the root net, as long as its count.
+const rows = [
+  { name: "Parts", count: places.Parts.count },
+  { name: "Buffer", count: places.Buffer.count },
+  { name: "Finished", count: places.Finished.count },
+];
+const most = Math.max(1, places.Parts.count, places.Buffer.count, places.Finished.count);
+const rowHeight = (height - 16) / rows.length;
+return (
+  <Visualizer.Svg>
+    {rows.map((row, index) => (
+      <g key={row.name} transform={\`translate(0 \${8 + index * rowHeight})\`}>
+        <text x="12" y={rowHeight / 2 + 4} fontSize="11" fill="#6b7280">{row.name}</text>
+        <rect x="76" y={rowHeight / 2 - 6} width={((width - 124) * row.count) / most} height="12" rx="3" fill="#bfdbfe" stroke="#2563eb" />
+        <text x={width - 12} y={rowHeight / 2 + 4} fontSize="11" textAnchor="end" fill="#111827">{row.count}</text>
+      </g>
+    ))}
+  </Visualizer.Svg>
+);`,
+    },
+  ],
 };
 
 /** The stage as a signature alone: two ports, no transition. */

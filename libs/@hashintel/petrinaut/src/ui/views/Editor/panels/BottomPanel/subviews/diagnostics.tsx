@@ -2,7 +2,7 @@ import { use } from "react";
 
 import { Banner } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
-import { netVisualizerId } from "@hashintel/petrinaut-core";
+import { netVisualizerId, parseDocumentUri } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
@@ -77,7 +77,7 @@ const DiagnosticsContent: React.FC = () => {
     (document) => document.petriNetDefinition,
   );
   const getItemType = useSDCPNState((document) => document.getItemType);
-  const { navigateTo, selectItem, setActiveBottomPanelTab } =
+  const { navigateTo, selectItem, setActiveBottomPanelTab, showNetVisualizer } =
     useEditorActions();
   const { setActiveComponentId } = use(ActiveNetContext);
   const codeNavigation = useCodeNavigation();
@@ -104,8 +104,8 @@ const DiagnosticsContent: React.FC = () => {
   // Clicking a diagnostic opens its code over the properties panel, with the
   // caret where the diagnostic starts. Where the code cannot be opened, as in
   // a profile that hides source code, it selects the entity.
-  // A net's own visualizer has a tab here in place of a section: the click
-  // opens the net, then that tab.
+  // A net's own visualizers have a tab here in place of a section: the click
+  // opens the net, then that tab on the visualizer the diagnostic is in.
   const revealDiagnostic = (
     entity: EntityDiagnostics,
     uri: string,
@@ -115,6 +115,10 @@ const DiagnosticsContent: React.FC = () => {
       setActiveComponentId(
         entity.entityId === netVisualizerId(null) ? null : entity.entityId,
       );
+      const visualizerId = parseDocumentUri(uri)?.itemId;
+      if (visualizerId !== undefined) {
+        showNetVisualizer(entity.entityId, visualizerId);
+      }
       setActiveBottomPanelTab("net-visualizer");
       return;
     }

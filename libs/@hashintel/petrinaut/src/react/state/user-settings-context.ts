@@ -23,6 +23,12 @@ export type SubViewSectionSettings = {
   height?: number;
 };
 
+/**
+ * Where the Timeline tab draws the open net's visualizer: beside the chart,
+ * under it, or not at all.
+ */
+export type TimelineVisualizerLayout = "side" | "stacked" | "hidden";
+
 /** Outer key: container name, inner key: subview ID */
 type SubViewPanelsSettings = Record<
   string,
@@ -38,6 +44,18 @@ export type UserSettings = {
   propertiesPanelWidth: number;
   isBottomPanelOpen: boolean;
   bottomPanelHeight: number;
+  /**
+   * How much of the Visualizer tab's width the picture takes, in percent.
+   * The code beside it takes the rest.
+   */
+  visualizerPictureShare: number;
+  /** Where the Timeline tab draws the open net's visualizer, if it does. */
+  timelineVisualizerLayout: TimelineVisualizerLayout;
+  /**
+   * How much of the Timeline tab the visualizer takes, in percent: of its
+   * width beside the chart, of its height under it.
+   */
+  timelineVisualizerShare: number;
   activeBottomPanelTab: BottomPanelTab;
   timelineChartType: TimelineChartType;
   showMinimap: boolean;
@@ -83,6 +101,9 @@ const plainSettingKeys = [
   "propertiesPanelWidth",
   "isBottomPanelOpen",
   "bottomPanelHeight",
+  "visualizerPictureShare",
+  "timelineVisualizerLayout",
+  "timelineVisualizerShare",
   "activeBottomPanelTab",
   "timelineChartType",
   "showMinimap",
@@ -137,6 +158,9 @@ export const defaultUserSettings: UserSettings = {
   propertiesPanelWidth: defaultPanelSizes.propertiesPanelWidth,
   isBottomPanelOpen: false,
   bottomPanelHeight: defaultPanelSizes.bottomPanelHeight,
+  visualizerPictureShare: 40,
+  timelineVisualizerLayout: "side",
+  timelineVisualizerShare: 40,
   activeBottomPanelTab: "diagnostics",
   timelineChartType: "run",
   showMinimap: true,

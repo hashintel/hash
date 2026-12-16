@@ -599,7 +599,9 @@ describe("buildCanvasScene", () => {
         id: "drawn",
         name: "Drawn",
         implements: undefined,
-        visualizerCode: "return <Visualizer.Svg />;",
+        visualizers: [
+          { id: "view", name: "View", code: "return <Visualizer.Svg />;" },
+        ],
       };
       const withDrawn: SDCPN = {
         ...sdcpn,

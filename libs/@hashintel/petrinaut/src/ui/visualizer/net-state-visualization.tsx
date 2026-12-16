@@ -1,7 +1,7 @@
 /**
- * Draws the state of a whole net through the net's own visualizer code: the
- * root net's, or a component's for one of its instances. The counterpart of
- * `PlaceStateVisualization`, which draws one place.
+ * Draws the state of a whole net through the code of one of the net's own
+ * visualizers: the root net's, or a component's for one of its instances.
+ * The counterpart of `PlaceStateVisualization`, which draws one place.
  */
 import { Suspense, use, useDeferredValue } from "react";
 
@@ -46,6 +46,8 @@ interface NetStateVisualizationProps {
    * component an instance runs.
    */
   net: VisualizedNet;
+  /** The code of the visualizer to draw, one of the net's own. */
+  code: string;
   /**
    * The component instances that lead from the root net to the state drawn:
    * empty for the root net. `null` draws the net holding no token, as a
@@ -131,9 +133,12 @@ const useNetParameterValues = (
  * interpreted here for the state on screen. No code from the net runs; a
  * visualizer that does not lower shows its first diagnostic instead.
  */
-const NetVisualizerPicture: React.FC<
-  NetStateVisualizationProps & { code: string }
-> = ({ net, path, code, size }) => {
+const NetVisualizerPicture: React.FC<NetStateVisualizationProps> = ({
+  net,
+  path,
+  code,
+  size,
+}) => {
   const { extensions } = use(SDCPNContext);
   const definition = useExecutableDefinition();
   const hir = useVisualizerHir(
@@ -166,16 +171,17 @@ const NetVisualizerPicture: React.FC<
 };
 
 /**
- * Renders a net's visualizer from simulation frame data, falling back to the
- * initial marking when no simulation has run. Draws nothing for a net with
- * no visualizer code.
+ * Renders one of a net's visualizers from simulation frame data, falling
+ * back to the initial marking when no simulation has run. Draws nothing for
+ * empty code.
  */
 export const NetStateVisualization: React.FC<NetStateVisualizationProps> = ({
   net,
+  code: latestCode,
   path,
   size,
 }) => {
-  const code = useDeferredValue(net.visualizerCode);
+  const code = useDeferredValue(latestCode);
   if (!code) {
     return null;
   }
@@ -187,7 +193,7 @@ export const NetStateVisualization: React.FC<NetStateVisualizationProps> = ({
           <NetVisualizerPicture net={net} path={path} code={code} size={size} />
         </VisualizerErrorBoundary>
       </Suspense>
-      {code !== net.visualizerCode ? <VisualizerLoading /> : null}
+      {code !== latestCode ? <VisualizerLoading /> : null}
     </>
   );
 };

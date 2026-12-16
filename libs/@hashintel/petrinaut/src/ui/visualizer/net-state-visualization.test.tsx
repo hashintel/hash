@@ -70,7 +70,11 @@ const machine: Component = {
       defaultValue: "1",
     },
   ],
-  visualizerCode: `return (
+  visualizers: [
+    {
+      id: "machine-view",
+      name: "MachineView",
+      code: `return (
     <Visualizer.Svg>
       <text>{places.In.count} waiting at rate {parameters.rate}</text>
       {places.Work.tokens.map((job, index) => (
@@ -78,6 +82,8 @@ const machine: Component = {
       ))}
     </Visualizer.Svg>
   );`,
+    },
+  ],
 };
 
 const instance = (id: string, rate: string) => ({
@@ -118,11 +124,17 @@ const definition: SDCPN = {
       ],
     },
   ],
-  visualizerCode: `return (
+  visualizers: [
+    {
+      id: "overview",
+      name: "Overview",
+      code: `return (
     <Visualizer.Svg>
       <text>{places.Buffer.count} buffered at speed {parameters.speed}</text>
     </Visualizer.Svg>
   );`,
+    },
+  ],
 };
 
 /** A frame of a run: the count of each flat place, and the tokens of some. */
@@ -149,13 +161,16 @@ const requestVisualizerHir = vi.fn(
     Promise.resolve(lowerVisualizerToHir(code, context)),
 );
 
+/** Draws `code` over `net`: the first of the net's visualizers when none is given. */
 const Harness = ({
   net,
+  code,
   path,
   frame = emptyExecutionFrameSource,
   initialMarking = {},
 }: {
   net: SDCPN | Component;
+  code?: string;
   path: readonly string[] | null;
   frame?: typeof emptyExecutionFrameSource;
   initialMarking?: InitialMarking;
@@ -172,6 +187,7 @@ const Harness = ({
           <ExecutionFrameSourceContext value={frame}>
             <NetStateVisualization
               net={net}
+              code={code ?? net.visualizers?.[0]?.code ?? ""}
               path={path}
               size={{ width: 200, height: 120 }}
             />
@@ -245,11 +261,9 @@ it("draws a component nothing instantiates with no token, at its default paramet
   expect(container.querySelectorAll("circle")).toHaveLength(0);
 });
 
-it("draws nothing for a net with no visualizer", async () => {
+it("draws nothing for empty code", async () => {
   const { container } = await act(() =>
-    render(
-      <Harness net={{ ...machine, visualizerCode: undefined }} path={[]} />,
-    ),
+    render(<Harness net={machine} code="" path={[]} />),
   );
   expect(container.innerHTML).toBe("");
 });
@@ -258,11 +272,8 @@ it("shows the first diagnostic of code that does not lower", async () => {
   await act(() =>
     render(
       <Harness
-        net={{
-          ...definition,
-          visualizerCode:
-            "return <Visualizer.Svg><text>{places.Nowhere.count}</text></Visualizer.Svg>;",
-        }}
+        net={definition}
+        code="return <Visualizer.Svg><text>{places.Nowhere.count}</text></Visualizer.Svg>;"
         path={[]}
       />,
     ),

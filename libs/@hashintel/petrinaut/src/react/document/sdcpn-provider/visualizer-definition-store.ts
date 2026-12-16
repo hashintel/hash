@@ -15,12 +15,12 @@ const isVisualizerEdit = ({ op, path, value }: PetrinautPatch) => {
   if (op !== "replace" || typeof value !== "string") {
     return false;
   }
+  const [collection, index, field] = netPath;
   return (
-    (netPath.length === 1 && netPath[0] === "visualizerCode") ||
-    (netPath.length === 3 &&
-      netPath[0] === "places" &&
-      typeof netPath[1] === "number" &&
-      netPath[2] === "visualizerCode")
+    netPath.length === 3 &&
+    typeof index === "number" &&
+    ((collection === "visualizers" && field === "code") ||
+      (collection === "places" && field === "visualizerCode"))
   );
 };
 

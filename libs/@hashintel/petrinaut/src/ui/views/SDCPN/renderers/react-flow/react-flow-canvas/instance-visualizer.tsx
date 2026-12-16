@@ -35,8 +35,8 @@ const panelStyle = css({
 });
 
 /**
- * The picture a component instance shows on its card: the visualizer of the
- * component it runs, drawn over the state of this instance alone. Two
+ * The picture a component instance shows on its card: the first visualizer
+ * of the component it runs, drawn over the state of this instance alone. Two
  * instances of one component run the same code and show different tokens.
  */
 export const InstanceVisualizer: React.FC<{
@@ -52,13 +52,15 @@ export const InstanceVisualizer: React.FC<{
   const net = openNet
     ? runningComponentOf(definition, openNet, instanceId)
     : null;
+  const visualizer = net?.visualizers?.[0];
 
   return (
     <div className={panelStyle} style={{ height }}>
-      {net ? (
+      {net && visualizer ? (
         <Suspense fallback={<VisualizerLoading />}>
           <NetStateVisualization
             net={net}
+            code={visualizer.code}
             path={openNetPath === null ? null : [...openNetPath, instanceId]}
             // Less the line that parts the panel from the ports.
             size={{ width, height: height - 1 }}

@@ -12,13 +12,17 @@ interface CodeOwners {
   transitions: readonly NamedEntity[];
   differentialEquations: readonly NamedEntity[];
   places: readonly NamedEntity[];
-  /** The components of the document, each a net with a visualizer of its own. */
-  components?: readonly NamedEntity[];
+  /** The root net's own visualizers. */
+  visualizers?: readonly NamedEntity[];
+  /** The components of the document, each a net with visualizers of its own. */
+  components?: readonly (NamedEntity & {
+    visualizers?: readonly NamedEntity[];
+  })[];
 }
 
 /**
  * What owns a code document: an item of the net, which can be selected, or a
- * net itself, the root net or a component, for the net's own visualizer.
+ * net itself, the root net or a component, for the net's own visualizers.
  */
 export type DiagnosticsEntityType = SelectionItemType | "net";
 
@@ -71,9 +75,47 @@ const ownerOf = {
 /** The name the root net goes by, which no entity of the document holds. */
 const rootNetName = "Root";
 
+/** The entity a group is of, and the part of it one code document is. */
+type Owner = { entityId: string; name: string; part: string | null };
+
+/**
+ * The owner of a code document. A visualizer of a net is listed under its
+ * net, as the part that carries its name: a net can have several.
+ */
+const findOwner = (
+  definition: CodeOwners,
+  itemType: CodeItemType,
+  itemId: string,
+): Owner => {
+  const { collection, part } = ownerOf[itemType];
+  if (itemType !== "net-visualizer") {
+    const entity = definition[collection]?.find((item) => item.id === itemId);
+    return { entityId: itemId, name: entity?.name ?? itemId, part };
+  }
+  const nets = [
+    {
+      id: netVisualizerId(null),
+      name: rootNetName,
+      visualizers: definition.visualizers,
+    },
+    ...(definition.components ?? []),
+  ];
+  for (const net of nets) {
+    const visualizer = net.visualizers?.find((item) => item.id === itemId);
+    if (visualizer) {
+      return {
+        entityId: net.id,
+        name: net.name,
+        part: `${part}: ${visualizer.name}`,
+      };
+    }
+  }
+  return { entityId: itemId, name: itemId, part };
+};
+
 export interface EntityDiagnostics {
   entityType: DiagnosticsEntityType;
-  /** The entity's id. For a net, its `netVisualizerId`. */
+  /** The entity's id. For a net, its `netVisualizerId`, whichever of its visualizers the documents are. */
   entityId: string;
   /** The kind of the entity and its name, or its id when the net does not hold it. */
   label: string;
@@ -103,22 +145,16 @@ export const groupDiagnosticsByEntity = (
     if (!parsed) {
       continue;
     }
-    const owner = ownerOf[parsed.itemType];
-    const key = `${owner.entityType}:${parsed.itemId}`;
+    const { entityType, entityLabel } = ownerOf[parsed.itemType];
+    const owner = findOwner(definition, parsed.itemType, parsed.itemId);
+    const key = `${entityType}:${owner.entityId}`;
 
     let group = groups.get(key);
     if (!group) {
-      const entity = definition[owner.collection]?.find(
-        (item) => item.id === parsed.itemId,
-      );
-      const name =
-        owner.entityType === "net" && parsed.itemId === netVisualizerId(null)
-          ? rootNetName
-          : (entity?.name ?? parsed.itemId);
       group = {
-        entityType: owner.entityType,
-        entityId: parsed.itemId,
-        label: `${owner.entityLabel}: ${name}`,
+        entityType,
+        entityId: owner.entityId,
+        label: `${entityLabel}: ${owner.name}`,
         counts: { error: 0, warning: 0, info: 0 },
         documents: [],
       };

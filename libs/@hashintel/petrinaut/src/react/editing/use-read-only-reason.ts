@@ -113,6 +113,15 @@ const onlyUpdatesVisualizer = (input: unknown): boolean => {
   );
 };
 
+/** The edits of a net's list of visualizers. */
+const netVisualizerMutationNames: ReadonlySet<keyof PetrinautMutations> =
+  new Set([
+    "addNetVisualizer",
+    "updateNetVisualizer",
+    "removeNetVisualizer",
+    "moveNetVisualizer",
+  ]);
+
 /**
  * Visualizers, a place's and a net's, scenarios and metrics do not change an
  * active simulation.
@@ -124,7 +133,7 @@ export const mutationBlockedBy = (
 ): ReadOnlyReason | null => {
   if (reason === null || reason.kind === "host-readonly") return reason;
   return simulateModeAllowedMutationNames.has(name) ||
-    name === "setNetVisualizer" ||
+    netVisualizerMutationNames.has(name) ||
     (name === "updatePlace" && onlyUpdatesVisualizer(input))
     ? null
     : reason;
