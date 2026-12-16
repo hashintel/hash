@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-use-before-define */
 
 import { Combobox } from "@ark-ui/react/combobox";
-import { Menu } from "@ark-ui/react/menu";
+import { Menu, useMenuContext } from "@ark-ui/react/menu";
 import { Portal } from "@ark-ui/react/portal";
 import { Select } from "@ark-ui/react/select";
 import { createContext, use, useEffect, useMemo, useRef } from "react";
@@ -72,6 +72,7 @@ const NestedMenu = ({
   ctx: RenderCtx;
 }) => {
   const portalContainerRef = usePortalContainerRef();
+  const parentMenu = useMenuContext();
   const parentDepth = use(NestedMenuDepthContext);
   const depth = parentDepth + 1;
   const positioner = useRef<HTMLDivElement>(null);
@@ -123,6 +124,34 @@ const NestedMenu = ({
               className={className}
               data-selected={isSelected || undefined}
               onPointerMove={followPointer}
+              onClickCapture={(event) => {
+                const overlay = bridge.current;
+                if (!overlay || event.target !== overlay) {
+                  return;
+                }
+                // The bridge holds the submenu open for hover only. Hit-test the actual row on click.
+                overlay.style.clipPath = "inset(100%)";
+                const row = overlay.ownerDocument
+                  .elementFromPoint(event.clientX, event.clientY)
+                  ?.closest<HTMLElement>('[role^="menuitem"]');
+                const value = row?.getAttribute("data-value");
+                if (row === event.currentTarget) {
+                  return;
+                }
+                event.stopPropagation();
+                if (
+                  !row ||
+                  row.closest('[role="menu"]') !==
+                    event.currentTarget.closest('[role="menu"]') ||
+                  row.hasAttribute("data-disabled") ||
+                  value == null
+                ) {
+                  return;
+                }
+                menu.setOpen(false);
+                parentMenu.setHighlightedValue(value);
+                row.click();
+              }}
               onPointerLeave={() => {
                 if (bridge.current) {
                   bridge.current.style.clipPath = "inset(100%)";
