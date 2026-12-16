@@ -7,6 +7,7 @@ import {
   Icon,
   Menu,
   NumberInput,
+  RadioGroup,
   SelectableListSearch,
   TextArea,
   TextInput,
@@ -14,6 +15,7 @@ import {
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { getInputSize } from "@local/hash-isomorphic-utils/flows/input-size";
+import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step-shapes";
 
 import { getForEachScope, useItemNames } from "../shared/item-name";
 import { getNameLabel } from "../shared/name-label";
@@ -26,6 +28,8 @@ import {
 import {
   brokenSourceCodes,
   getInputTarget,
+  getFallbackOptions,
+  getMissableValue,
   getNewFlowInput,
   getSkipNote,
   getSourceKey,
@@ -34,6 +38,7 @@ import {
   getTypedConstant,
   getTypedKind,
   goneSourceCodes,
+  setFallback,
 } from "./input-sources";
 
 import type { SourceOption } from "./input-sources";
@@ -81,6 +86,11 @@ const optionValue = css({
   whiteSpace: "nowrap",
 });
 const optionSeparator = css({ px: "1.5" });
+const missingChoice = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+});
 
 const matchesQuery = ({ label, from }: SourceOption, query: string) => {
   const text = `${label} ${from}`.toLowerCase();
@@ -294,6 +304,8 @@ export const InputField = ({
   const [typing, setTyping] = useState(false);
   /* Whether a medium text has been given a line of its own. */
   const [expanded, setExpanded] = useState(false);
+  /* Set from picking Use another value until a fallback is picked, or Skip this step is. */
+  const [choosingFallback, setChoosingFallback] = useState(false);
   const textArea = useRef<HTMLTextAreaElement>(null);
   const expandButton = useRef<HTMLButtonElement>(null);
   const getItemName = useItemNames(flowDefinition);
@@ -309,8 +321,10 @@ export const InputField = ({
   const typedKind = getTypedKind(target);
   const typedConstant = getTypedConstant(source);
 
-  const brokenProblem = problems.find(({ code }) =>
-    brokenSourceCodes.has(code),
+  /* A fallback that's broken shows in its own menu (see below). */
+  const brokenProblem = problems.find(
+    ({ code, path }) =>
+      brokenSourceCodes.has(code) && path.at(-1) !== "fallback",
   );
   const errors = problems
     .filter((problem) => problem !== brokenProblem)
@@ -431,7 +445,8 @@ export const InputField = ({
     getItemName,
     propertyTitles,
   });
-  const forEachStepId = getForEachScope(flowDefinition.steps, stepId)?.at(-1);
+  const forEachScope = getForEachScope(flowDefinition.steps, stepId) ?? [];
+  const forEachStepId = forEachScope.at(-1);
   const pickedLabel =
     source &&
     getSourceLabel(
@@ -447,17 +462,58 @@ export const InputField = ({
     inputName: input.name,
     target,
   });
+  const options = [...(item ? [item] : []), ...flowInputs, ...earlierSteps];
+  const missable = getMissableValue(source);
+  const missableShape =
+    missable &&
+    target.required &&
+    options.find(
+      (option) => getSourceKey(option.source) === getSourceKey(missable),
+    )?.shape;
+  /* A value is missing when its step doesn't give it, or when a run skips its step, as on a path not taken. */
+  const mayBeMissing =
+    !!missable &&
+    !!missableShape &&
+    createStepShapeResolver(flowDefinition).mayBeMissing(
+      missable,
+      forEachScope,
+    );
 
-  return (
+  /* Problems with the fallback show under its menu, the rest under the value's. */
+  const isAboutFallback = ({ path }: FlowDefinitionDiagnosticWithStepId) =>
+    path.at(-1) === "fallback";
+  const toMessages = (shown: FlowDefinitionDiagnosticWithStepId[]) =>
+    shown.map(({ code, message }) =>
+      code === "missingInput" ? "Required" : message,
+    );
+  const brokenFallbackProblem = problems.find(
+    (problem) =>
+      isAboutFallback(problem) && brokenSourceCodes.has(problem.code),
+  );
+  const fallbackErrors = toMessages(
+    problems.filter(
+      (problem) =>
+        isAboutFallback(problem) && problem !== brokenFallbackProblem,
+    ),
+  );
+  const valueErrors = toMessages(
+    problems.filter(
+      (problem) => problem !== brokenProblem && !isAboutFallback(problem),
+    ),
+  );
+
+  const valueField = (
     <Form.Field
       layout="inline"
       label={label}
-      descriptionBottom={getSkipNote(source) ?? description}
-      errors={errors.length > 0 ? errors : undefined}
+      descriptionBottom={
+        mayBeMissing ? undefined : (getSkipNote(source) ?? description)
+      }
+      errors={valueErrors.length > 0 ? valueErrors : undefined}
     >
       <SourceMenu
         label={label}
-        options={[...(item ? [item] : []), ...flowInputs, ...earlierSteps]}
+        options={options}
         pickedKey={source && getSourceKey(source)}
         pickedLabel={pickedLabel}
         brokenReason={
@@ -466,7 +522,7 @@ export const InputField = ({
             ? `${pickedLabel} no longer exists`
             : brokenProblem.message)
         }
-        invalid={errors.length > 0}
+        invalid={valueErrors.length > 0}
         newFlowInputLabel={
           newFlowInput &&
           `Add ${withArticle(getKindLabel(newFlowInput))} input on Start`
@@ -491,5 +547,91 @@ export const InputField = ({
         onClear={() => setSource(null)}
       />
     </Form.Field>
+  );
+
+  if (!missable || !missableShape || !mayBeMissing) {
+    return valueField;
+  }
+
+  /* A required input fed a value that may be missing either skips its step without it, or uses another value. */
+  const fallback = source?.kind === "fallback" ? source.fallback : undefined;
+  const fallbackLabel =
+    fallback &&
+    getSourceLabel(
+      flowDefinition,
+      fallback,
+      forEachStepId
+        ? { stepId: forEachStepId, itemName: getItemName(forEachStepId) }
+        : undefined,
+      propertyTitles,
+    );
+  const fallbackOptions = getFallbackOptions({
+    options,
+    value: missable,
+    valueShape: missableShape,
+  });
+
+  return (
+    <>
+      {valueField}
+      <Form.Field
+        as="legend"
+        label={`If ${label} is missing`}
+        descriptionBottom={
+          fallback ? "If both values are missing, skip this step." : undefined
+        }
+        errors={fallbackErrors.length > 0 ? fallbackErrors : undefined}
+      >
+        <div className={missingChoice}>
+          <RadioGroup
+            size="sm"
+            items={[
+              { value: "skip", label: "Skip this step" },
+              {
+                value: "fallback",
+                label: "Use another value",
+                disabled: fallbackOptions.length === 0,
+              },
+            ]}
+            value={fallback || choosingFallback ? "fallback" : "skip"}
+            onChange={(choice) => {
+              setChoosingFallback(choice === "fallback");
+
+              if (choice === "skip") {
+                setSource(setFallback(missable, null));
+              }
+            }}
+          />
+          {(fallback || choosingFallback) && (
+            <SourceMenu
+              label={`Fallback for ${label}`}
+              options={fallbackOptions}
+              pickedKey={fallback && getSourceKey(fallback)}
+              pickedLabel={fallbackLabel}
+              brokenReason={
+                brokenFallbackProblem &&
+                (goneSourceCodes.has(brokenFallbackProblem.code)
+                  ? `${fallbackLabel} no longer exists`
+                  : brokenFallbackProblem.message)
+              }
+              invalid={fallbackErrors.length > 0}
+              newFlowInputLabel={null}
+              typeLabel={null}
+              onPick={(option) =>
+                setSource(
+                  setFallback(missable, getMissableValue(option.source)!),
+                )
+              }
+              onAddFlowInput={() => {}}
+              onType={() => {}}
+              onClear={() => {
+                setChoosingFallback(false);
+                setSource(setFallback(missable, null));
+              }}
+            />
+          )}
+        </div>
+      </Form.Field>
+    </>
   );
 };
