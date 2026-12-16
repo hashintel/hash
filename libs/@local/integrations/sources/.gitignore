@@ -1,0 +1,2 @@
+# The whole API description of a REST vendor, which the pin step downloads.
+vendors/*/description.whole.json
