@@ -12,3 +12,5 @@ gmail:
   values: { userId: me }
 notion:
   secret_from: NOTION_TOKEN
+slack:
+  secret_from: SLACK_TOKEN

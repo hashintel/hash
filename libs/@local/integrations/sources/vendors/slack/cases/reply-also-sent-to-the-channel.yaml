@@ -1,0 +1,31 @@
+case: A reply that was also sent to the channel is written once.
+
+clock: 1797264162
+select: [channels/messages]
+
+# The channel C0CR8R0QMUP is at a position before the reply 1797001025.420389, which was also
+# sent to the channel. That reply is in the history of the channel and in the thread of the
+# message 1796617032.000000. The other thread of the channel has no reply after the position.
+state:
+  fetched_messages:
+    positions:
+      C0CR8R0LTAT: "1797001085.090559"
+      C0CR8R0QMUP: "1797001000.000000"
+      C0CRN7VTL0N: "1796995024.582579"
+      C0CRQ1HBF5G: "1797000912.943119"
+
+# The 57 messages of the last 30 days hold the reply. Its thread is read and adds no row.
+expect:
+  requests:
+    /api/conversations.list: 1
+    /api/conversations.history: 4
+    /api/conversations.replies: 1
+  rows:
+    messages: 57
+  state:
+    fetched_messages:
+      positions:
+        C0CR8R0LTAT: "1797264102.000000"
+        C0CR8R0QMUP: "1797264102.000000"
+        C0CRN7VTL0N: "1797264102.000000"
+        C0CRQ1HBF5G: "1797264102.000000"
