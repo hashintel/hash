@@ -20,7 +20,7 @@ import type { NetVisualizer } from "@hashintel/petrinaut-core";
 vi.mock("./run-timeline", () => ({
   EventTimeline: () => "Chart of the run",
 }));
-vi.mock("../open-net-picture", () => ({
+vi.mock("../../../../shared/open-net-picture", () => ({
   OpenNetPicture: ({ visualizer }: { visualizer: NetVisualizer }) =>
     `Picture of ${visualizer.name}`,
 }));
@@ -121,6 +121,23 @@ describe("VisualizedEventTimeline", () => {
     await waitFor(() => expect(layout()).toBe("hidden"));
     expect(screen.queryByRole("separator")).toBeNull();
     expect(screen.queryByText("Picture of Map")).toBeNull();
+    expect(screen.getByText("Chart of the run")).toBeTruthy();
+  });
+
+  it("leaves the picture to a visualizer that is open, as its code button makes it", async () => {
+    const { instance } = renderTimeline();
+    addVisualizers(instance);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit the visualizer's code" }),
+    );
+
+    // The open visualizer has its picture in place of the canvas.
+    await waitFor(() =>
+      expect(screen.queryByText("Picture of Map")).toBeNull(),
+    );
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Below" })).toBeNull();
     expect(screen.getByText("Chart of the run")).toBeTruthy();
   });
 

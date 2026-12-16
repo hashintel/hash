@@ -33,7 +33,6 @@ export type BottomPanelTab =
   | "compilation"
   | "diagnostics"
   | "simulation-settings"
-  | "net-visualizer"
   | "actual-events"
   | "actual-timeline"
   | "simulation-timeline"
@@ -123,9 +122,9 @@ export type EditorState = {
   hiddenTimelineSeriesIds: Set<string>;
   /**
    * The visualizer picked for a net, by the id the net goes by (Core's
-   * `netVisualizerId`): the one the Visualizer tab edits and the Timeline
-   * draws beside its chart. A net with no entry shows the first of its list,
-   * as does one whose entry was removed.
+   * `netVisualizerId`): the one the Timeline draws beside its chart. A net
+   * with no entry shows the first of its list, as does one whose entry was
+   * removed.
    */
   shownNetVisualizerIds: Readonly<Record<string, string>>;
   /**

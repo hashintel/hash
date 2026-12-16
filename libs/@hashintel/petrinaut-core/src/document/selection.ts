@@ -3,7 +3,8 @@ import { ARC_ID_PREFIX, ARC_ID_SEPARATOR } from "./arc-id";
 /**
  * Selection types describe SDCPN entities the user might select, plus the
  * synthetic "arc" tag for arcs (which aren't first-class SDCPN entities — see
- * `arc-id.ts`).
+ * `arc-id.ts`). A "visualizer" is one of a net's own visualizers: a place's
+ * visualizer is part of the place.
  *
  * The *types* live in `/core` because they're SDCPN-shaped. The current
  * selection *state* (a `SelectionMap` held by the editor) lives in
@@ -25,6 +26,7 @@ export const selectionItemTypes = [
   "type",
   "differentialEquation",
   "parameter",
+  "visualizer",
 ] as const;
 
 export type SelectionItemType = (typeof selectionItemTypes)[number];
@@ -37,7 +39,8 @@ export type SelectionItem =
   | { type: "fusion"; id: string }
   | { type: "type"; id: string }
   | { type: "differentialEquation"; id: string }
-  | { type: "parameter"; id: string };
+  | { type: "parameter"; id: string }
+  | { type: "visualizer"; id: string };
 
 /** Map from item ID -> typed SelectionItem. O(1) lookup for ReactFlow bridge. */
 export type SelectionMap = Map<string, SelectionItem>;

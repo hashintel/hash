@@ -7,6 +7,10 @@ import {
   SearchIcon,
   SearchTitle,
 } from "./subviews/search-panel";
+import {
+  VisualizersHeaderAction,
+  VisualizersList,
+} from "./subviews/visualizers-list";
 
 import type { SubView } from "../../../../sub-view/types";
 
@@ -16,6 +20,16 @@ const entitiesTreeSubView: SubView = {
   component: EntitiesTree,
   headerAction: EntitiesHeaderAction,
   main: true,
+};
+
+const visualizersListSubView: SubView = {
+  id: "visualizers-list",
+  title: "Visualizers",
+  tooltip:
+    "Pictures of your own that draw the whole state of the open net. Open one to edit its code and see it in place of the canvas. A component's first visualizer also shows on the cards of its instances.",
+  component: VisualizersList,
+  headerAction: VisualizersHeaderAction,
+  headerActionMutates: true,
 };
 
 const netsListSubView: SubView = {
@@ -37,7 +51,8 @@ const componentsSubView: SubView = {
 };
 
 /**
- * The sub-views the sidebar lists. The Nets list and the Components panel are
+ * The sub-views the sidebar lists. Visualizers belong to the token types
+ * extension, a net's as a place's. The Nets list and the Components panel are
  * part of the composition interface. The Components panel lists the libraries
  * on offer, and is all an editor that only composes has to show.
  */
@@ -45,12 +60,15 @@ export const leftSidebarSubViews = ({
   composesOnly,
   compositionInterfaceOn,
   offersLibraries,
+  visualizersOn,
 }: {
   composesOnly: boolean;
   compositionInterfaceOn: boolean;
   offersLibraries: boolean;
+  visualizersOn: boolean;
 }): SubView[] => [
   ...(composesOnly ? [] : [entitiesTreeSubView]),
+  ...(visualizersOn && !composesOnly ? [visualizersListSubView] : []),
   ...(compositionInterfaceOn && !composesOnly ? [netsListSubView] : []),
   ...(compositionInterfaceOn && offersLibraries ? [componentsSubView] : []),
 ];

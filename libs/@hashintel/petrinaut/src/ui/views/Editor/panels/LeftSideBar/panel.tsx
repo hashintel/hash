@@ -1,6 +1,6 @@
 /**
  * @layerRoot ui.views.editor.left-sidebar
- * @role Lists the entities, the nets, the library components and the search results of a document as sections in the left panel
+ * @role Lists the entities, the visualizers, the nets, the library components and the search results of a document as sections in the left panel
  *
  * Also imported by the preview: `subviews/nets-list.tsx`.
  */
@@ -10,6 +10,7 @@ import { use } from "react";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { CompositionContext } from "../../../../../react/document/composition-context";
+import { useSDCPNState } from "../../../../../react/document/sdcpn-context";
 import { useComposesOnly } from "../../../../../react/document/use-composes-only";
 import { useEditorFields } from "../../../../../react/state/editor-context";
 import { useIsCompositionInterfaceOn } from "../../../../../react/state/use-is-composition-interface-on";
@@ -91,6 +92,7 @@ export const LeftSideBar: React.FC = () => {
   const { offered } = use(CompositionContext);
   const composesOnly = useComposesOnly();
   const isCompositionInterfaceOn = useIsCompositionInterfaceOn();
+  const visualizersOn = useSDCPNState((document) => document.extensions.colors);
 
   const isVisible = isOpen || isSearchOpen;
 
@@ -98,6 +100,7 @@ export const LeftSideBar: React.FC = () => {
     composesOnly,
     compositionInterfaceOn: isCompositionInterfaceOn,
     offersLibraries: offered.length > 0,
+    visualizersOn,
   });
 
   return (

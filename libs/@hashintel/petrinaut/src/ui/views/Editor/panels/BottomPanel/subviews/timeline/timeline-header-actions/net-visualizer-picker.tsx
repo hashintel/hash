@@ -1,11 +1,11 @@
 import { Select } from "@hashintel/ds-components";
 import { entityLabel } from "@hashintel/petrinaut-core";
 
-import { useOpenNetVisualizers } from "../../../../../../react/state/use-open-net-visualizers";
+import { useOpenNetVisualizers } from "../../../../../../../../react/state/use-open-net-visualizers";
 
 /**
- * Picks which visualizer of the open net is shown: the one the Visualizer
- * tab edits and the Timeline tab draws. Draws nothing for a net with none.
+ * Picks which visualizer of the open net the Timeline tab draws beside its
+ * chart. Draws nothing for a net with none.
  */
 export const NetVisualizerPicker: React.FC = () => {
   const { visualizers, shown, show } = useOpenNetVisualizers();
@@ -16,7 +16,7 @@ export const NetVisualizerPicker: React.FC = () => {
   return (
     <Select
       aria-label="Visualizer"
-      size="xs"
+      size="sm"
       required
       width="fitContent"
       value={shown.id}

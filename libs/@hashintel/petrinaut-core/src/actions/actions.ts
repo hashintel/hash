@@ -1980,6 +1980,7 @@ export function createPetrinautActions(
         const typeIds = new Set<string>();
         const equationIds = new Set<string>();
         const parameterIds = new Set<string>();
+        const visualizerIds = new Set<string>();
 
         for (const item of parsed.items) {
           const { id } = item;
@@ -2007,6 +2008,9 @@ export function createPetrinautActions(
               break;
             case "parameter":
               parameterIds.add(id);
+              break;
+            case "visualizer":
+              visualizerIds.add(id);
               break;
           }
         }
@@ -2091,6 +2095,14 @@ export function createPetrinautActions(
         }
 
         removeWhere(net.parameters, ({ id }) => parameterIds.has(id));
+
+        if (visualizerIds.size > 0 && net.visualizers) {
+          removeWhere(net.visualizers, ({ id }) => visualizerIds.has(id));
+          // A net without a visualizer has no list: absent is its unset state.
+          if (net.visualizers.length === 0) {
+            delete net.visualizers;
+          }
+        }
 
         if (hasCanvasDeletes || typeIds.size > 0) {
           sanitizeAllTransitions(sdcpn);

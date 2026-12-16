@@ -44,11 +44,6 @@ export type UserSettings = {
   propertiesPanelWidth: number;
   isBottomPanelOpen: boolean;
   bottomPanelHeight: number;
-  /**
-   * How much of the Visualizer tab's width the picture takes, in percent.
-   * The code beside it takes the rest.
-   */
-  visualizerPictureShare: number;
   /** Where the Timeline tab draws the open net's visualizer, if it does. */
   timelineVisualizerLayout: TimelineVisualizerLayout;
   /**
@@ -101,7 +96,6 @@ const plainSettingKeys = [
   "propertiesPanelWidth",
   "isBottomPanelOpen",
   "bottomPanelHeight",
-  "visualizerPictureShare",
   "timelineVisualizerLayout",
   "timelineVisualizerShare",
   "activeBottomPanelTab",
@@ -158,7 +152,6 @@ export const defaultUserSettings: UserSettings = {
   propertiesPanelWidth: defaultPanelSizes.propertiesPanelWidth,
   isBottomPanelOpen: false,
   bottomPanelHeight: defaultPanelSizes.bottomPanelHeight,
-  visualizerPictureShare: 40,
   timelineVisualizerLayout: "side",
   timelineVisualizerShare: 40,
   activeBottomPanelTab: "diagnostics",

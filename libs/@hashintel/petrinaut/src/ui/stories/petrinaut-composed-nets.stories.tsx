@@ -33,10 +33,11 @@ export const Interfaces: Story = {
 };
 
 /**
- * Visualizers at each level: the Visualizer tab of the bottom panel edits
- * the root net's two, and each station's card draws the Station component's
- * over that instance's own state. Start a simulation to see them move: the
- * Timeline tab then draws the picked one beside its chart.
+ * Visualizers at each level: the Visualizers section of the left sidebar
+ * lists the root net's two, and each station's card draws the Station
+ * component's over that instance's own state. Open one to edit it and see it
+ * in place of the canvas. Start a simulation to see them move: with none
+ * open, the Timeline tab draws the picked one beside its chart.
  */
 export const NetVisualizers: Story = {
   name: "Net visualizers",

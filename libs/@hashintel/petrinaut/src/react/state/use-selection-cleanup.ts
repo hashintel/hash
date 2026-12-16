@@ -10,6 +10,7 @@ import {
 import { ActiveNetContext } from "../document/active-net-context";
 import { SDCPNContext } from "../document/sdcpn-context";
 import { useEditorActions, useEditorState } from "./editor-context";
+import { useOpenNetVisualizerList } from "./use-open-net-visualizers";
 
 /**
  * Reactively removes stale IDs from the selection when items are deleted from the SDCPN.
@@ -17,6 +18,7 @@ import { useEditorActions, useEditorState } from "./editor-context";
 export function useSelectionCleanup() {
   const { activeNet } = use(ActiveNetContext);
   const { extensions } = use(SDCPNContext);
+  const visualizers = useOpenNetVisualizerList();
   const selection = useEditorState((editor) => editor.selection);
   const { setSelection } = useEditorActions();
 
@@ -55,6 +57,9 @@ export function useSelectionCleanup() {
     if (extensions.colors) {
       for (const type of activeNet.types) {
         validIds.add(type.id);
+      }
+      for (const visualizer of visualizers) {
+        validIds.add(visualizer.id);
       }
     }
     if (extensions.colors && extensions.dynamics) {
@@ -97,5 +102,5 @@ export function useSelectionCleanup() {
         { cause: "normalization" },
       );
     }
-  }, [activeNet, extensions, selection, setSelection]);
+  }, [activeNet, extensions, visualizers, selection, setSelection]);
 }

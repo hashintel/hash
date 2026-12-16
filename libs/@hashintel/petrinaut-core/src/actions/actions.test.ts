@@ -164,6 +164,38 @@ describe("Petrinaut core actions", () => {
     ]);
   });
 
+  test("deletes a selected visualizer with the other selected items", () => {
+    const instance = createInstance();
+    const code = "return <Visualizer.Svg />;";
+    instance.mutations.addPlace({
+      id: "place-1",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    instance.mutations.addNetVisualizer({ id: "map", name: "Map", code });
+    instance.mutations.addNetVisualizer({ id: "lanes", name: "Lanes", code });
+
+    instance.mutations.deleteItemsByIds({
+      items: [
+        { type: "visualizer", id: idOf("map") },
+        { type: "place", id: idOf("place-1") },
+      ],
+    });
+    expect(instance.definition.get().places).toEqual([]);
+    expect(
+      instance.definition.get().visualizers?.map(({ name }) => name),
+    ).toEqual(["Lanes"]);
+
+    // The last one takes the list with it.
+    instance.mutations.deleteItemsByIds({
+      items: [{ type: "visualizer", id: idOf("lanes") }],
+    });
+    expect(instance.definition.get()).not.toHaveProperty("visualizers");
+  });
+
   test("adds and updates places", () => {
     const instance = createInstance();
 

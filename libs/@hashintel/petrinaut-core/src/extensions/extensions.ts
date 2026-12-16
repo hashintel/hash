@@ -351,7 +351,8 @@ export const isSelectionTypeAvailableForExtensions = (
   type: string,
   extensions: PetrinautExtensionSettings,
 ): boolean => {
-  if (type === "type") {
+  // A net's visualizers belong to the colours extension, as its types do.
+  if (type === "type" || type === "visualizer") {
     return extensions.colors;
   }
   if (type === "differentialEquation") {

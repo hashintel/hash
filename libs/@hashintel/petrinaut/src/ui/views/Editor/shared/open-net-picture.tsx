@@ -2,20 +2,20 @@ import { lazy, Suspense, use, useRef } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
 
-import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
+import { ActiveNetContext } from "../../../../react/document/active-net-context";
 import {
   useOpenExecutableNet,
   useOpenNetStatePath,
-} from "../../../../../../react/document/use-composition-state";
-import { useElementSize } from "../../../../../shared/use-element-size";
-import { VisualizerLoading } from "../../../../../visualizer/visualizer-loading";
+} from "../../../../react/document/use-composition-state";
+import { useElementSize } from "../../../shared/use-element-size";
+import { VisualizerLoading } from "../../../visualizer/visualizer-loading";
 
 import type { NetVisualizer } from "@hashintel/petrinaut-core";
 
 const NetStateVisualization = lazy(() =>
-  import("../../../../../visualizer/net-state-visualization").then(
-    (module) => ({ default: module.NetStateVisualization }),
-  ),
+  import("../../../visualizer/net-state-visualization").then((module) => ({
+    default: module.NetStateVisualization,
+  })),
 );
 
 const columnStyle = css({
@@ -41,7 +41,7 @@ const pictureStyle = css({
 
 const captionStyle = css({
   flexShrink: "0",
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s100",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -66,8 +66,8 @@ const describeShownState = (
 
 /**
  * The picture one visualizer of the open net draws, at the size of the pane
- * it sits in, over a line that says whose state it is. The Visualizer tab
- * shows it beside the code and the Timeline tab beside the chart.
+ * it sits in, over a line that says whose state it is. An open visualizer
+ * shows it in place of the canvas, and the Timeline tab beside the chart.
  */
 export const OpenNetPicture: React.FC<{ visualizer: NetVisualizer }> = ({
   visualizer,

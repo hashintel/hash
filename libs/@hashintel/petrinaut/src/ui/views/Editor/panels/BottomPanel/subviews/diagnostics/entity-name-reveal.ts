@@ -29,6 +29,7 @@ export const revealOfEntityNameProblem = (
     case "type":
     case "differentialEquation":
     case "parameter":
+    case "visualizer":
       return {
         componentId,
         selection: { type: problem.entityKind, id: problem.id },
