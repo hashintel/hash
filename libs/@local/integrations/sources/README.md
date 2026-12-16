@@ -121,6 +121,50 @@ Three settings of `connection` name an answer of the vendor, by its status code 
 
 `kinds/rest/vendor.schema.yaml` has every setting with the kind of its value and an example.
 
+## Selecting what to collect
+
+A tenant does not have to collect everything. A selection says which rows are stored.
+
+```sh
+uv run sources.py tree github
+```
+
+This prints the tree of a source file. A table sits at the top when it has its own list, below the table it is read per row of, or below the table whose rows it arrives inside:
+
+```text
+issues
+  issues/users                    inside the rows of the table above
+  issues/issue_labels             inside the rows of the table above
+pull_requests
+  pull_requests/pull_request_reviews   per row of the table above
+```
+
+- **A selection ticks nodes of that tree,** each by its path.
+- **A tick means the rows are stored.**
+- **Whatever sits above a ticked node is fetched,** because it has to be. It is stored only when it is ticked too.
+- **A reference never changes what is fetched.** The id is always in the row. The row it points at is stored only when its node is ticked.
+- **`users` has one node below every table that carries users.** Each is a separate choice, and all of them write into the one `users` table.
+
+A selection file names the vendor, the version of the source file, and the paths. YAML and JSON are both read:
+
+```yaml
+source: github
+version: 1
+select:
+  - issues
+  - issues/users
+  - pull_requests/pull_request_reviews
+```
+
+Here pull requests are fetched and not stored, because the reviews hang off them.
+
+```sh
+uv run sources.py run github --secret-from GITHUB_TOKEN --selection my-selection.yaml
+uv run sources.py run github --secret-from GITHUB_TOKEN --select issues,issues/users
+```
+
+A path that is not in the tree is refused. Without a selection, everything is collected.
+
 ## References
 
 A reference says that a column of one table holds the key of a row of another table: `issues.assignee_id` holds a `users.id`. Later joins are built from references.
@@ -158,6 +202,7 @@ It ensures:
 - **The file is current, byte for byte.** Generating again writes the very same file. A source file records the digests of the three files it was generated from, so the check tells two cases apart:
   - **Those files are the same and the bytes differ:** the generator has changed. This is how a change to the shared code is kept from altering the source file of a vendor it was not meant for.
   - **One of those files has changed:** the newest version has to be what the generate step writes now. A change that leaves what is collected the same, such as a comment in `vendor.yaml` or fields that the vendor's description lists in another order, is an issue until the generate step runs again. It writes the newest version again in place and makes no new one.
+- **A selection is followed.** Every node is selected by itself, and then all together. For each, the lists that dlt would read and the tables it would store must be the ones the source file states.
 - **The tables hold by themselves.** A key column exists and cannot be null, a label names one reference of its table, and every name is the one dlt writes.
 - **The inventory is current.** The inventory step is run again in memory and compared with `inventory.json`, so a change to that step shows.
 - **What cannot be generated is refused with a message.** A vendor's `refusals.yaml` lists changes to its settings and its description that no source file can be made from. Each has to end with the message it names, and not with a source file or an error of the code.
