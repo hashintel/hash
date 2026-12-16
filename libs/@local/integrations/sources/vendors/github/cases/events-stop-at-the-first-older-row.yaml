@@ -1,0 +1,31 @@
+case: A list that is read newest first is read answer by answer, and not past the answer that holds the first row older than the cursor.
+
+clock: 1797350000
+# `org` fills the paths of the tables of an organization, which no case selects.
+values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+select: [issue_events]
+
+# The last collection ended on 14 December at 08:41:21. The 107 events fill two answers.
+state:
+  fetched_issue_events:
+    incremental:
+      created_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-14T08:41:21Z"
+        unique_hashes: []
+
+# Every event of the first answer is newer, so the second is asked for. Of its 7 events the
+# first two, of 08:41:26, are newer, and the other 5 are not written.
+expect:
+  requests:
+    /repos/petscheit/sources-sandbox/issues/events: 1
+    /repositories/1496044176/issues/events: 1
+  rows:
+    issue_events: 102
+  state:
+    fetched_issue_events:
+      incremental:
+        created_at:
+          initial_value: "1970-01-02T00:00:00Z"
+          start_value: "2026-12-14T08:41:21Z"
+          last_value: "2026-12-15T08:33:09Z"

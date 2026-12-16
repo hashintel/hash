@@ -1,0 +1,38 @@
+case: The labels and the milestones of a repository are read in full by every collection, and every row is written again.
+
+clock: 1797440000
+# `org` fills the paths of the tables of an organization, which no case selects.
+values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+select: [labels, milestones, milestones/users]
+
+# The repository has the 10 labels that GitHub gives a new repository, among them `bug`, which
+# the issue 4 carries. It has two milestones: the first is open and the second is closed. The
+# list of milestones returns the open ones unless it is asked for all, so the closed one shows
+# that it is. One person made both milestones, so `users` has one row.
+expect:
+  requests:
+    /repos/petscheit/sources-sandbox/labels: 1
+    /repos/petscheit/sources-sandbox/milestones: 1
+  rows:
+    labels: 10
+    milestones: 2
+    users: 1
+  holds:
+    labels:
+      - { id: 13469260356, name: bug }
+    milestones:
+      - { id: 20605478, number: 1, state: open, creator_id: 10947187 }
+      - { id: 20605479, number: 2, state: closed, creator_id: 10947187 }
+    users:
+      - { id: 10947187 }
+
+# Neither list can be asked for changes, so a second collection asks for both again and writes
+# the same 12 rows.
+again:
+  expect:
+    requests:
+      /repos/petscheit/sources-sandbox/labels: 1
+      /repos/petscheit/sources-sandbox/milestones: 1
+    rows:
+      labels: 10
+      milestones: 2

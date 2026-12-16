@@ -1,0 +1,41 @@
+case: The reviews and the commits of a pull request are not asked for when the pull request did not change.
+
+clock: 1797350000
+# `org` fills the paths of the tables of an organization, which no case selects.
+values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+select:
+  [
+    pull_requests,
+    pull_requests/pull_request_reviews,
+    pull_requests/pull_request_commits,
+    pull_request_review_comments,
+  ]
+
+# The last collection ended on 15 December at 08:22:30. The pull request 7 changed last at
+# 08:22:20, with its review.
+state:
+  fetched_pull_requests:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-15T08:22:30Z"
+        unique_hashes: []
+  fetched_pull_request_review_comments:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-15T08:22:30Z"
+        unique_hashes: []
+
+# The list of pull requests cannot be asked for a time, so it is read, newest first, and its
+# one pull request is older than the cursor. GitHub returns no comment of a review since the
+# cursor.
+expect:
+  requests:
+    /repos/petscheit/sources-sandbox/pulls: 1
+    /repos/petscheit/sources-sandbox/pulls/comments: 1
+  rows:
+    pull_requests: 0
+    pull_request_reviews: 0
+    pull_request_commits: 0
+    pull_request_review_comments: 0

@@ -1,0 +1,94 @@
+case: A later collection asks for what changed since its cursors, and reads what hangs below a row only when that row changed.
+
+clock: 1797350000
+# `org` fills the paths of the tables of an organization, which no case selects.
+values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+select:
+  [
+    issues,
+    issues/issue_labels,
+    issues/issue_assignees,
+    issue_comments,
+    issue_events,
+    pull_requests,
+    pull_requests/pull_request_reviews,
+    pull_requests/pull_request_commits,
+    pull_request_review_comments,
+  ]
+
+# The last collection ended at noon of 14 December.
+state:
+  fetched_issues:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-14T12:00:00Z"
+        unique_hashes: []
+  fetched_issue_comments:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-14T12:00:00Z"
+        unique_hashes: []
+  fetched_issue_events:
+    incremental:
+      created_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-14T12:00:00Z"
+        unique_hashes: []
+  fetched_pull_requests:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-14T12:00:00Z"
+        unique_hashes: []
+  fetched_pull_request_review_comments:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-02T00:00:00Z"
+        last_value: "2026-12-14T12:00:00Z"
+        unique_hashes: []
+
+# GitHub is asked for the issues since noon and returns 5: the issues 5, 6, 4 and 8, and the
+# pull request 7. The issues 1 to 3 changed last in the morning.
+#
+# The lists of events and of pull requests cannot be asked for a time. Each is read newest
+# first. The first answer of the events holds 98 since noon and 2 of the morning, so the
+# second answer is not asked for. The one pull request is newer than noon.
+expect:
+  requests:
+    /repos/petscheit/sources-sandbox/issues: 1
+    /repos/petscheit/sources-sandbox/issues/comments: 1
+    /repos/petscheit/sources-sandbox/issues/events: 1
+    /repos/petscheit/sources-sandbox/pulls: 1
+    /repos/petscheit/sources-sandbox/pulls/comments: 1
+    /repos/petscheit/sources-sandbox/pulls/7/reviews: 1
+    /repos/petscheit/sources-sandbox/pulls/7/commits: 1
+  rows:
+    issues: 5
+    issue_labels: 1
+    issue_assignees: 1
+    issue_comments: 1
+    issue_events: 98
+    pull_requests: 1
+    pull_request_reviews: 1
+    pull_request_commits: 1
+    pull_request_review_comments: 1
+  state:
+    fetched_issues:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-02T00:00:00Z"
+          start_value: "2026-12-14T12:00:00Z"
+          last_value: "2026-12-15T08:33:09Z"
+    fetched_issue_events:
+      incremental:
+        created_at:
+          initial_value: "1970-01-02T00:00:00Z"
+          start_value: "2026-12-14T12:00:00Z"
+          last_value: "2026-12-15T08:33:09Z"
+  lacks:
+    issues:
+      - { number: 1 }
+      - { number: 2 }
+      - { number: 3 }

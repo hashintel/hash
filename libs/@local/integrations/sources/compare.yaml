@@ -2,5 +2,8 @@
 # `secret_from` names the environment variable that holds the key or token; a
 # vendor whose variable is not set is skipped. `values` fill the placeholders
 # of the paths.
+github:
+  secret_from: GITHUB_TOKEN
+  values: { owner: hashintel, repo: hash, org: hashintel }
 linear:
   secret_from: LINEAR_API_KEY
