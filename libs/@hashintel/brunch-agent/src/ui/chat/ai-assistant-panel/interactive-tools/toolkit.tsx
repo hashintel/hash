@@ -42,7 +42,8 @@ const focusTrigger = (
  * the tool handles and the person can still answer, else the ordinary row. A
  * work tool's call left without a result in a settled reply can't be answered;
  * a card's call prepares in place. When a component the person answered on
- * this page goes, focus it held, or lost, returns to its fold's trigger.
+ * this page goes, focus it held, or lost, returns to its fold's trigger. A
+ * result added to a call that already has one is dropped.
  */
 const InteractiveToolCall = (
   part: ToolCallMessagePartProps<Record<string, unknown>, unknown>,
@@ -91,6 +92,9 @@ const InteractiveToolCall = (
         }
         status={status}
         addResult={(answer) => {
+          // A call that has its result, as one in loaded history, is settled:
+          // a widget that leaves its submit enabled answers nothing again.
+          if (result !== undefined) return;
           answeredHere.current = true;
           part.addResult(answer);
         }}

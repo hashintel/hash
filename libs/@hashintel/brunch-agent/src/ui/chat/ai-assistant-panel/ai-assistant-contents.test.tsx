@@ -2532,6 +2532,53 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("Approved")).not.toBeNull();
   });
 
+  test("submits nothing from a host widget whose call already has a result", () => {
+    const onInteractiveToolSubmit = vi.fn();
+    const hostTool = definePetrinautAiInteractiveTool({
+      toolName: "confirmRelease",
+      placement: "card",
+      inputParser: { parse: (raw: unknown) => raw },
+      outputParser: { parse: (raw: unknown) => raw },
+      // Leaves its submit enabled once answered, as a host's widget may.
+      component: ({ addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: false })}>
+          Decline
+        </button>
+      ),
+    });
+    const answeredMessages = [
+      {
+        id: "assistant-host-tool",
+        role: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "confirmRelease",
+            state: "output-available",
+            toolCallId: "host-tool-call-1",
+            input: { question: "Ship this change?" },
+            output: { approved: true },
+          },
+        ],
+      },
+    ] as unknown as PetrinautAiMessage[];
+
+    render(
+      <AiAssistantContents
+        interactiveTools={[hostTool]}
+        messages={answeredMessages}
+        onInteractiveToolSubmit={onInteractiveToolSubmit}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+
+    expect(onInteractiveToolSubmit).not.toHaveBeenCalled();
+  });
+
   test("waits for complete host tool input before rendering its widget", () => {
     const parseInput = vi.fn((raw: unknown) => {
       if (
