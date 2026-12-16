@@ -11,6 +11,7 @@ mod openapi;
 pub mod probe;
 mod public;
 pub mod rate_limit;
+mod request;
 mod router;
 mod routing;
 mod state;
