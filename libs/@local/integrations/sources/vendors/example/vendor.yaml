@@ -1,0 +1,180 @@
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# The settings of a made-up vendor. Its API, in `api.yaml`, is written by hand to have one case
+# of each shape that the generate step handles, so that its source file and `tables.md` show
+# what the shared code does. It has no tenant, and only its cases collect from it.
+name: example
+api: rest
+
+connection:
+  url: https://library.example
+  auth:
+    type: bearer
+  paginator: header_link
+  page_size_param: per_page
+  page_size: 100
+  absent:
+    - { status_code: 404 }
+  failed:
+    - { status_code: 200, content: '"error"' }
+  # The API answers a request over its rate limit with 403, which is sent again after a wait.
+  throttled:
+    - { status_code: 403, content: too many requests }
+
+description:
+  python: describe.openapi
+  wrapped_count: count
+  identifier: id
+  left_out_prefix: _
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+  formats:
+    date-time: timestamp
+    date: date
+
+changes:
+  cursor: updated_at
+  since_param: since
+  sort_param: sort
+  sort_value: updated
+  start: "1970-01-01T00:00:00Z"
+  delete_marker: deleted
+
+tables:
+  # A list. `/books` can be sorted by change time, so it is read newest first.
+  books:
+    path: /books
+    params: { sort: updated }
+  # An object inside other rows: the author of a book.
+  authors:
+    item: author
+    embedded: [author]
+  # A list that cannot be asked for changed rows.
+  genres:
+    path: /genres
+  # An array on a row, of other rows: the genres of a book.
+  book_genres:
+    link: { table: books, array: genres, left: book_id, right: genre_id, to: genres }
+  # An array on a row, of the ids of other rows: the translators of a book are authors.
+  book_translators:
+    link:
+      table: books
+      array: translator_ids
+      left: book_id
+      right: author_id
+      to: authors
+      labels: [book, translator]
+  # A list per row of a parent, with a key of two columns.
+  chapters:
+    path: /books/{book_id}/chapters
+    parent: { table: books, book_id: id }
+    from_parent: { book_id: id }
+    key: [book_id, number]
+  # A list per row of a parent, which takes the parent as a query parameter. The API refuses
+  # the reviews of some books.
+  reviews:
+    path: /reviews
+    parent: { table: books, book: id }
+    from_parent: { book_id: id }
+    refused:
+      - { status_code: 403, content: reviews are closed }
+  # A list with a cursor of its own, and columns from deeper inside a row: from an object, and
+  # from a list of names and values.
+  branches:
+    path: /branches
+    cursor: changed_at
+    order: asc
+    columns:
+      city: address.city
+      phone: contacts.phone
+  # Rows that a Python function yields per row of a parent, with a value that it adds.
+  shelves:
+    python: desk.shelves
+    parent: { table: branches }
+    from_parent: { branch_id: id }
+    item: shelf
+    added:
+      position: { data_type: bigint, nullable: false }
+  # A list of full records that are rows of another table: the authors of a branch.
+  branch_authors:
+    path: /branches/{branch_id}/authors
+    parent: { table: branches, branch_id: id }
+    from_parent: { branch_id: id }
+    rows_of: { table: authors, column: author_id }
+    key: [branch_id, author_id]
+  # A list that is only read for another table: it says which loans are gone.
+  removed_loans:
+    path: /loans/removed
+    fetch_only: true
+  # A list that takes a parameter for changed rows, and whose rows can be deleted.
+  loans:
+    path: /loans
+    deletes: removed_loans
+  # An object inside other rows, whose type the description does not name there.
+  members:
+    item: member
+    embedded_in:
+      loans: [member]
+  # A list that a Python function yields, which is only read for another table.
+  changed_fines:
+    python: desk.changed_fines
+    fetch_only: true
+  # No list: one object per row of a parent.
+  fines:
+    path: /fines/{fine_id}
+    parent: { table: changed_fines, fine_id: id }
+  # A list that is read with `POST`.
+  reservations:
+    path: /reservations/search
+    method: POST
+  # A list that is read with `POST`, with a body and paging of its own. Its rows are one of two
+  # types, and each holds its own part under the key that `kind` names.
+  media:
+    path: /media/search
+    method: POST
+    body: { order: title }
+    paginator: { type: cursor, cursor_path: next, cursor_body_path: start }
+    item: medium
+    payload: { column: details, named_by: kind }
+  publishers:
+    path: /publishers
+
+# Tables that are defined above and are not collected.
+skip:
+  - publishers
+
+# The references that the description does not state.
+references:
+  - table: loans
+    label: book
+    columns: [book_id]
+    referenced_table: books
+    referenced_columns: [id]
+  - table: loans
+    label: member
+    columns: [member_id]
+    referenced_table: members
+    referenced_columns: [id]
+  - table: fines
+    label: loan
+    columns: [loan_id]
+    referenced_table: loans
+    referenced_columns: [id]
+  - table: reservations
+    label: book
+    columns: [book_id]
+    referenced_table: books
+    referenced_columns: [id]
+  # `publishers` is skipped, so the two below are left out.
+  - table: books
+    label: publisher
+    columns: [publisher_id]
+    referenced_table: publishers
+    referenced_columns: [id]
+  - table: publishers
+    label: branch
+    columns: [branch_id]
+    referenced_table: branches
+    referenced_columns: [id]

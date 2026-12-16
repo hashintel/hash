@@ -1,0 +1,295 @@
+# A made-up API of a library, written by hand. It is small enough to read, and it has one case
+# of each shape that the generate step turns into a table, a column or a reference.
+openapi: 3.1.0
+info: { title: Example library, version: "1" }
+
+paths:
+  # A plain list that can be sorted by the time of the last change.
+  /books:
+    get:
+      parameters:
+        - { name: sort, in: query, schema: { type: string, enum: [title, updated] } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/book" } }
+  # A list that exists once per book. A chapter does not say which book it belongs to.
+  /books/{book_id}/chapters:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/chapter" } }
+  # No list: one object, read by its id.
+  /fines/{fine_id}:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/fine" }
+  # A plain list that cannot be asked for changed rows.
+  /genres:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/genre" } }
+  /publishers:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/publisher" } }
+  # A list that is an object with the rows in one array beside a count.
+  /branches:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  branches: { type: array, items: { $ref: "#/components/schemas/branch" } }
+  # A list of full authors, once per branch.
+  /branches/{branch_id}/authors:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/author" } }
+  # A list that takes a parameter for changed rows.
+  /loans:
+    get:
+      parameters:
+        - { name: since, in: query, schema: { type: string } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/loan" } }
+  # The loans that are gone.
+  /loans/removed:
+    get:
+      parameters:
+        - { name: since, in: query, schema: { type: string } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/removed_loan" } }
+  # A list that takes the book as a query parameter, and not in its address.
+  /reviews:
+    get:
+      parameters:
+        - { name: book, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/review" } }
+  # A list that is read with `POST`.
+  /reservations/search:
+    post:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/reservation" } }
+  # A list that is read with `POST`, whose rows are one of two types.
+  /media/search:
+    post:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: { type: integer }
+                  next: { type: [string, "null"] }
+                  results: { type: array, items: { $ref: "#/components/schemas/medium" } }
+
+components:
+  schemas:
+    book:
+      type: object
+      required: [id, title, subtitle, inPrint, author, updated_at]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        # Always present, and can be null.
+        subtitle: { type: [string, "null"] }
+        # Not always present.
+        pages: { type: integer }
+        # A plain value whose type is named elsewhere.
+        price:
+          allOf: [{ $ref: "#/components/schemas/money" }]
+        inPrint: { type: boolean }
+        published_on: { type: string, format: date }
+        updated_at: { type: string, format: date-time }
+        # An array of plain values, and an object without an id.
+        tags: { type: array, items: { type: string } }
+        dimensions:
+          type: object
+          properties: { height: { type: number }, width: { type: number } }
+        # One full object with an id, always present.
+        author: { $ref: "#/components/schemas/author" }
+        # One full object with an id, or null.
+        editor:
+          anyOf: [{ $ref: "#/components/schemas/author" }, { type: "null" }]
+        # An array of full objects with an id.
+        genres: { type: array, items: { $ref: "#/components/schemas/genre" } }
+        # An array of the ids of rows of another table.
+        translator_ids: { type: array, items: { type: integer } }
+        # The id of a row of another table, as a plain value.
+        publisher_id: { type: integer }
+        old_code: { type: string, deprecated: true }
+        _links: { type: object }
+    money: { type: number }
+    author:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        born_on: { type: [string, "null"], format: date }
+    genre:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    publisher:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        branch_id: { type: string }
+    chapter:
+      type: object
+      required: [number, title]
+      properties:
+        number: { type: integer }
+        title: { type: string }
+        pages: { type: integer }
+    branch:
+      type: object
+      required: [id, name, address, changed_at]
+      properties:
+        # A key that is text.
+        id: { type: string }
+        name: { type: string }
+        address:
+          type: object
+          required: [city]
+          properties: { street: { type: string }, city: { type: string } }
+        # A list of names and values.
+        contacts:
+          type: array
+          items:
+            type: object
+            properties: { name: { type: string }, value: { type: string } }
+        changed_at: { type: string, format: date-time }
+    shelf:
+      type: object
+      required: [id, label]
+      properties:
+        id: { type: integer }
+        label: { type: string }
+    # What every record of the lending desk has.
+    record:
+      type: object
+      required: [id, updated_at]
+      properties:
+        id: { type: integer }
+        updated_at: { type: string, format: date-time }
+    # An item that is made of two parts.
+    loan:
+      allOf:
+        - $ref: "#/components/schemas/record"
+        - type: object
+          required: [book_id, due_at, returned_at]
+          properties:
+            book_id: { type: integer }
+            due_at: { type: string, format: date-time }
+            returned_at: { type: [string, "null"], format: date-time }
+            # One full object with an id, whose type the description does not name.
+            member:
+              type: object
+              required: [id, name]
+              properties: { id: { type: integer }, name: { type: string } }
+    removed_loan:
+      type: object
+      required: [id, deleted]
+      properties:
+        id: { type: integer }
+        deleted: { type: boolean }
+    member:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    review:
+      type: object
+      required: [id, stars, verdict]
+      properties:
+        id: { type: integer }
+        stars: { type: integer }
+        text: { type: [string, "null"] }
+        # Always present, and null is among its values.
+        verdict: { type: string, enum: [buy, borrow, null] }
+        # The same member as a full object and as a plain id.
+        reviewer: { $ref: "#/components/schemas/member" }
+        reviewer_id: { type: integer }
+    fine:
+      type: object
+      required: [id, loan_id, amount, paid]
+      properties:
+        id: { type: integer }
+        loan_id: { type: integer }
+        amount: { $ref: "#/components/schemas/money" }
+        paid: { type: boolean }
+    reservation:
+      type: object
+      required: [id, book_id, placed_at]
+      properties:
+        id: { type: integer }
+        book_id: { type: integer }
+        placed_at: { type: string, format: date-time }
+    # A choice of two objects. Each holds its own part under the key that `kind` names.
+    medium:
+      oneOf:
+        - $ref: "#/components/schemas/print_medium"
+        - $ref: "#/components/schemas/audio_medium"
+    print_medium:
+      type: object
+      required: [id, kind, title, print]
+      properties:
+        id: { type: integer }
+        kind: { type: string, const: print }
+        title: { type: string }
+        shelf_mark: { type: string }
+        print:
+          type: object
+          properties: { pages: { type: integer } }
+    audio_medium:
+      type: object
+      required: [id, kind, title, audio]
+      properties:
+        id: { type: integer }
+        kind: { type: string, const: audio }
+        title: { type: string }
+        narrator: { type: string }
+        audio:
+          type: object
+          properties: { minutes: { type: integer } }

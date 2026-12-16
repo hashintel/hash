@@ -1,0 +1,39 @@
+{
+  "/books": {
+    "item": "book",
+    "changes": "sort"
+  },
+  "/books/{book_id}/chapters": {
+    "item": "chapter",
+    "changes": "none"
+  },
+  "/genres": {
+    "item": "genre",
+    "changes": "none"
+  },
+  "/publishers": {
+    "item": "publisher",
+    "changes": "none"
+  },
+  "/branches": {
+    "item": "branch",
+    "changes": "none",
+    "selector": "branches"
+  },
+  "/branches/{branch_id}/authors": {
+    "item": "author",
+    "changes": "none"
+  },
+  "/loans": {
+    "item": "loan",
+    "changes": "since"
+  },
+  "/loans/removed": {
+    "item": "removed_loan",
+    "changes": "since"
+  },
+  "/reviews": {
+    "item": "review",
+    "changes": "none"
+  }
+}
