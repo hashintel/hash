@@ -38,7 +38,7 @@ import type { ExpressionTarget } from "@hashintel/petrinaut-core";
 
 const placeholders: Record<ExpressionTarget["kind"], string> = {
   metric: "RATIO(Infected, Susceptible + Infected)",
-  constraint: "ALWAYS(Infected < 500, 0, 100)",
+  constraint: "ALWAYS[0, 100](Infected < 500)",
 };
 
 /**

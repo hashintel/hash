@@ -34,7 +34,7 @@ export const Response: Story = {
     preset: {
       ...epidemic,
       expression:
-        "ALWAYS(NOT Infected.count > 300 OR EVENTUALLY(Infected.count < 150, 0, 30))",
+        "ALWAYS(NOT Infected.count > 300 OR EVENTUALLY[0, 30](Infected.count < 150))",
     },
   },
 };
@@ -44,7 +44,7 @@ export const WithoutARun: Story = {
   args: {
     preset: {
       model: epidemicModel,
-      expression: "ALWAYS(Infected.count < 400, 0, 50)",
+      expression: "ALWAYS[0, 50](Infected.count < 400)",
     },
   },
 };

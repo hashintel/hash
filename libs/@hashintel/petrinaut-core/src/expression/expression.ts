@@ -29,6 +29,7 @@ export {
   parameterAt,
   parametersOf,
   signatureOf,
+  windowBounds,
 } from "./functions";
 export type { ExpressionFunction } from "./functions";
 export {

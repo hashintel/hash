@@ -146,11 +146,11 @@ export const lowerConstraint = (
         return { kind: "atom", atom: atoms.length - 1 };
       }
       case "call": {
-        const [condition, ...bounds] = node.args;
+        const [condition] = node.args;
         if (node.callee === "ALWAYS" || node.callee === "EVENTUALLY") {
           return {
             kind: node.callee === "ALWAYS" ? "always" : "eventually",
-            window: windowOf(bounds),
+            window: windowOf(node),
             operand: lower(condition!),
           };
         }

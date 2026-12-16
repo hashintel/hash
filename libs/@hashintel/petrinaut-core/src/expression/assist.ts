@@ -154,12 +154,12 @@ export const assistInstructions = (
   const purpose =
     target.kind === "metric"
       ? "The expression is a metric: it must give one number, computed at one instant of a run. A list of tokens is only a step on the way: a function has to make one number of it."
-      : "The expression is a constraint: it must give a condition. It is judged at one instant, or over a whole run where it uses a function that reads a run. In those functions `from` and `to` are times counted from the instant the condition is judged at.";
+      : "The expression is a constraint: it must give a condition. It is judged at one instant, or over a whole run where it uses a function that reads a run. Such a function takes a time window in square brackets between its name and its parenthesis: `ALWAYS[0, 50](Infected < 500)`. `from` and `to` are two numbers written out, times counted from the instant the condition is judged at. Without the window the function reads the rest of the run: `ALWAYS(Infected < 500)`. A window is never written as two more arguments.";
   return [
     "You write expressions for Petrinaut, an editor of Petri nets. An expression is one formula over the names of a net, in a small language of its own. It is not TypeScript, a spreadsheet formula or SQL: only what is described below exists, and the editor rejects anything else.",
     `## What the expression is for\n\n${purpose}`,
     `## The language\n\n${rules.map((rule) => `- ${rule}`).join("\n")}`,
-    `## Functions\n\nThese are all the functions there are. An argument in square brackets can be left out.\n\n${functions.join("\n")}`,
+    `## Functions\n\nThese are all the functions there are. An argument followed by a question mark can be left out, and so can a time window. Square brackets are written for a time window and for nothing else.\n\n${functions.join("\n")}`,
     `## The net\n\nOnly these names exist. Write each one exactly as it is given.\n\n${describeNet(model, target)}`,
     "## Your answer\n\nAnswer with `expression`, the whole expression and nothing around it, and `note`, one short sentence on what it computes. Each expression you write is run through the editor's check, and you are told what the check says until it passes. Where the request cannot be written in this language with these names, answer with `expression` null and say why in `note`: do not write something else than what was asked. Keep to the request: where an expression is already there and the request changes one thing, change that thing only.",
   ].join("\n\n");

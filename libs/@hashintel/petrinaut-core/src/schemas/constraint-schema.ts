@@ -21,8 +21,8 @@ export const modelConstraintSchema = z
       description: [
         "A condition in the expression language, over the places, parameters and metrics of the root net by name.",
         "It compares numbers (`<`, `<=`, `>`, `>=`, `=`, `<>`) and joins conditions with `and`, `or` and `not`.",
-        "`ALWAYS(condition, from, to)` and `EVENTUALLY(condition, from, to)` read a whole run; the window is optional.",
-        "Examples: `Queue <= 10`, `ALWAYS(Infected < 500, 0, 50)`.",
+        "`ALWAYS[from, to](condition)` and `EVENTUALLY[from, to](condition)` read a whole run; the window in square brackets is optional.",
+        "Examples: `Queue <= 10`, `ALWAYS[0, 50](Infected < 500)`.",
       ].join(" "),
     }),
   })

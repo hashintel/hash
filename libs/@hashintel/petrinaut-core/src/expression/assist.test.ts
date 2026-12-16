@@ -142,7 +142,7 @@ describe("assistExpression", () => {
     const constraint = await ask(
       [
         { expression: "Infected.count", note: "" },
-        { expression: "ALWAYS(Infected.count < 500, 0, 100)", note: "" },
+        { expression: "ALWAYS[0, 100](Infected.count < 500)", note: "" },
       ],
       { target: { kind: "constraint" } },
     );
@@ -264,9 +264,9 @@ describe("assistInstructions", () => {
     expect(forMetric).toContain("`SUM(tokens, value)`");
     expect(forMetric).toContain("`FILTER(tokens, condition)`");
     expect(forMetric).not.toContain("ALWAYS(");
-    expect(assistInstructions(model, { kind: "constraint" })).toContain(
-      "`ALWAYS(condition, [from, to])`",
-    );
+    const forConstraint = assistInstructions(model, { kind: "constraint" });
+    expect(forConstraint).toContain("`ALWAYS[from, to](condition)`");
+    expect(forConstraint).toContain("`RATIO(part, whole, otherwise?)`");
   });
 });
 

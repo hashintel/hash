@@ -10,6 +10,9 @@ export type ExpressionToken = {
     | "operator"
     | "open"
     | "close"
+    /** `[` and `]`, around a time window. */
+    | "openBracket"
+    | "closeBracket"
     | "comma"
     | "unknown";
   /** The text as written, quotes included. */
@@ -32,11 +35,23 @@ export const isArithmetic = (
 
 export type Span = { from: number; to: number };
 
+/** A time window as the text writes it, brackets included: `[0, 10]`. */
+export type WindowNode = Span & {
+  /** What is written between the brackets: two numbers in a window that checks. */
+  bounds: ExpressionNode[];
+  /** The position of each comma between two bounds. */
+  separators: number[];
+  /** False where the text ends before the closing bracket. */
+  closed: boolean;
+};
+
 export type CallNode = Span & {
   kind: "call";
   /** The name in capitals, whether or not a function has it. */
   callee: string;
   calleeSpan: Span;
+  /** The window written between the name and the arguments: `ALWAYS[0, 10](…)`. */
+  window?: WindowNode;
   args: ExpressionNode[];
   /** Where the arguments start: right after the opening parenthesis. */
   argsFrom: number;
@@ -102,11 +117,9 @@ type Keyword = (typeof keywords)[number];
 /** A stretch of time counted from the instant a condition is judged at. */
 export type TimeWindow = { from: number; to: number };
 
-/** The window two bounds written as numbers give, or null for the rest of the run. */
-export const windowOf = (
-  bounds: readonly ExpressionNode[],
-): TimeWindow | null => {
-  const [from, to] = bounds;
+/** The window a call writes with two numbers, or null for the rest of the run. */
+export const windowOf = (call: CallNode): TimeWindow | null => {
+  const [from, to] = call.window?.bounds ?? [];
   return from?.kind === "number" && to?.kind === "number"
     ? { from: from.value, to: to.value }
     : null;
@@ -140,8 +153,8 @@ export const walkExpression = (
       walkExpression(node.right, visit);
       break;
     case "call":
-      for (const arg of node.args) {
-        walkExpression(arg, visit);
+      for (const part of [...(node.window?.bounds ?? []), ...node.args]) {
+        walkExpression(part, visit);
       }
       break;
     case "group":

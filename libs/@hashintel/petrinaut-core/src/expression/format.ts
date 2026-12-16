@@ -8,8 +8,8 @@ const spellings: Partial<Record<BinaryOperator, string>> = {
 
 /**
  * An expression as the editor leaves it, on one line: one space around an
- * operator, one after a comma, and functions and the words AND, OR, NOT,
- * TRUE, FALSE in capitals. Parentheses and the order of the text stay as
+ * operator, one after a comma, a time window right after the name of its
+ * function, and functions and the words AND, OR, NOT, TRUE, FALSE in capitals. Parentheses and the order of the text stay as
  * written. The tree must hold no `missing` node.
  */
 export const formatExpression = (tree: ExpressionNode): string => {
@@ -33,8 +33,12 @@ export const formatExpression = (tree: ExpressionNode): string => {
         : `NOT ${formatExpression(tree.operand)}`;
     case "binary":
       return `${formatExpression(tree.left)} ${spellings[tree.operator] ?? tree.operator} ${formatExpression(tree.right)}`;
-    case "call":
-      return `${tree.callee}(${tree.args.map(formatExpression).join(", ")})`;
+    case "call": {
+      const window = tree.window
+        ? `[${tree.window.bounds.map(formatExpression).join(", ")}]`
+        : "";
+      return `${tree.callee}${window}(${tree.args.map(formatExpression).join(", ")})`;
+    }
     case "missing":
       throw new Error("An expression with a missing operand has no format");
   }

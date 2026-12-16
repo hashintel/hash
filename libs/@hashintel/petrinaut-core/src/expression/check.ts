@@ -1,9 +1,11 @@
+import { formatExpression } from "./format";
 import {
   expressionFunctions,
   functionNamed,
   parameterAt,
   parametersOf,
   signatureOf,
+  windowedFunctions,
   type ExpressionFunction,
   type ValueType,
 } from "./functions";
@@ -15,6 +17,7 @@ import {
 } from "./model";
 import {
   isArithmetic,
+  walkExpression,
   writeName,
   type AccessNode,
   type CallNode,
@@ -115,6 +118,15 @@ const editDistance = (left: string, right: string, limit: number): number => {
  * The fix that writes the name nearest to a word nobody has, if one is near.
  * `write` gives the name as the text writes it.
  */
+/** Whether a tree lacks no operand. One that lacks any has no format. */
+const isWhole = (tree: ExpressionNode): boolean => {
+  let whole = true;
+  walkExpression(tree, (node) => {
+    whole = whole && node.kind !== "missing";
+  });
+  return whole;
+};
+
 const suggestion = (
   word: string,
   names: readonly string[],
@@ -439,6 +451,50 @@ export const checkExpression = (
     return { found, readsToken: row.read };
   };
 
+  /** Checks the window of a call: two numbers written out, the first at most the second. */
+  const checkWindow = (
+    { window }: CallNode,
+    entry: ExpressionFunction,
+    typeOf: (node: ExpressionNode) => ExpressionType,
+  ): void => {
+    if (!window) {
+      return;
+    }
+    if (!entry.temporal) {
+      window.bounds.forEach(typeOf);
+      error(
+        window,
+        `${entry.name} takes no time window: only ${windowedFunctions} read a stretch of a run.`,
+      );
+      return;
+    }
+    for (const bound of window.bounds) {
+      if (bound.kind !== "number" && bound.kind !== "missing") {
+        typeOf(bound);
+        error(bound, "A window bound is a number written out, such as 10.");
+      }
+    }
+    const [from, to] = window.bounds;
+    if (window.bounds.some((bound) => bound.kind === "missing")) {
+      return;
+    }
+    if (window.bounds.length !== 2) {
+      diagnostics.push({
+        // A window may yet be given the bound it lacks.
+        severity: window.bounds.length < 2 ? "incomplete" : "error",
+        message: "A window is two numbers: [from, to].",
+        from: window.from,
+        to: window.to,
+      });
+    } else if (
+      from?.kind === "number" &&
+      to?.kind === "number" &&
+      from.value > to.value
+    ) {
+      error(window, "A window runs forward: from is at most to.");
+    }
+  };
+
   const checkCall = (
     node: CallNode,
     typeOf: (node: ExpressionNode) => ExpressionType,
@@ -446,6 +502,7 @@ export const checkExpression = (
     const entry = functionNamed(node.callee);
     const [first, ...others] = node.args;
     if (!entry) {
+      node.window?.bounds.forEach(typeOf);
       error(
         node.calleeSpan,
         `No function named ${node.callee}.`,
@@ -496,11 +553,33 @@ export const checkExpression = (
       ? given >= required.length
       : given === required.length || given === most;
     const whole = node.args.every((arg) => arg.kind !== "missing");
-    if (!fits && whole) {
+    checkWindow(node, entry, typeOf);
+    // The window given as two more arguments, the way a spreadsheet function
+    // would take it: the text is rewritten with the window where it belongs.
+    if (entry.temporal && !node.window && given === 3 && whole) {
+      // An argument still being written has no format: the rewrite waits for it.
+      const [condition, from, to] = node.args.every(isWhole)
+        ? node.args.map(formatExpression)
+        : [];
+      const written =
+        condition === undefined
+          ? null
+          : `${owner}[${from}, ${to}](${condition})`;
+      error(
+        node,
+        `A time window is written in square brackets after the name: ${written ?? signatureOf(entry)}.`,
+        written === null
+          ? undefined
+          : { label: `Write ${written}`, replacement: written },
+      );
+    } else if (!fits && whole && (node.closed || given > 0)) {
+      // A call with no parenthesis yet is reported where the parenthesis goes.
       diagnostics.push({
         // A call may yet be given the arguments it lacks.
         severity: given < required.length ? "incomplete" : "error",
-        message: `${owner} is written ${signatureOf(entry, listForm)}.`,
+        message: entry.temporal
+          ? `${owner} is written ${signatureOf(entry, false, false)}, or ${signatureOf(entry)} over a window.`
+          : `${owner} is written ${signatureOf(entry, listForm)}.`,
         from: node.from,
         to: node.to,
       });
@@ -527,7 +606,6 @@ export const checkExpression = (
     }
 
     let temporal = entry.temporal === true;
-    const literals: number[] = [];
     node.args.forEach((arg, index) => {
       // The list is checked, and so is the argument after it where it was
       // read with the token in reach.
@@ -538,15 +616,6 @@ export const checkExpression = (
       if (!parameter) {
         if (index > 0) {
           typeOf(arg);
-        }
-        return;
-      }
-      if (parameter.literal) {
-        if (arg.kind === "number") {
-          literals.push(arg.value);
-        } else if (arg.kind !== "missing") {
-          typeOf(arg);
-          error(arg, "A window bound is a number written out, such as 10.");
         }
         return;
       }
@@ -565,10 +634,6 @@ export const checkExpression = (
       }
       temporal = temporal || (found.temporal && entry.result === "boolean");
     });
-    const [from, to] = literals;
-    if (from !== undefined && to !== undefined && from > to) {
-      error(node, "A window runs forward: from is at most to.");
-    }
 
     if (entry.temporal && target.kind === "metric") {
       error(

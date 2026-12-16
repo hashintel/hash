@@ -5,7 +5,7 @@ role: The expression language of metrics and constraints, with its check against
 
 # Expressions
 
-An expression is a formula over the names of a model, written the way a spreadsheet formula is: `ROUND(RATIO(Infected, Population) * 100)`. Two things are written in it. A **metric** is an expression that gives a number at one instant. A **constraint** is an expression that gives a condition, at one instant or over a whole run: `ALWAYS(Infected < 500, 0, 100)`.
+An expression is a formula over the names of a model, written the way a spreadsheet formula is: `ROUND(RATIO(Infected, Population) * 100)`. Two things are written in it. A **metric** is an expression that gives a number at one instant. A **constraint** is an expression that gives a condition, at one instant or over a whole run: `ALWAYS[0, 100](Infected < 500)`.
 
 This layer is a prototype. Metrics reach the simulator through the TypeScript body an expression lowers to. A constraint is kept in the model as its text, in `SDCPN.constraints`, and the net-wide check reports what does not check in it; nothing compiles a constraint yet.
 
@@ -32,7 +32,8 @@ power       = postfix [ "^" unary ]
 postfix     = primary { "." word }
 primary     = number | "true" | "false" | name | call | path
             | "!" postfix | "(" expression ")"
-call        = word "(" arguments ")"
+call        = word [ window ] "(" arguments ")"
+window      = "[" number "," number "]"
 arguments   = [ expression { "," expression } ]
 path        = "." word
 name        = word | '"' any text without a quote '"'
@@ -40,7 +41,8 @@ word        = letter or "_", then letters, digits and "_"
 number      = digits [ "." digits ] [ "e" [ "+" | "-" ] digits ]
 ```
 
-- A word followed by `(` is a call. The words `and`, `or`, `not`, `true` and `false` are read in any case, and so are function names. A place called `Not` is written `"Not"`.
+- A word followed by `(` or `[` is a call. The words `and`, `or`, `not`, `true` and `false` are read in any case, and so are function names. A place called `Not` is written `"Not"`.
+- A time window is written in square brackets between the name of `ALWAYS` or `EVENTUALLY` and its parenthesis: `ALWAYS[0, 10](Queue <= 5)`. Its bounds are two numbers written out, times counted from the instant the condition is judged at. Without a window the function reads the rest of the run. Square brackets are written for nothing else: a hint marks an argument that can be left out with `?`. A window given as two more arguments, `ALWAYS(Queue <= 5, 0, 10)`, is an error that carries the rewrite as its fix.
 - `==`, `!=`, `&&` and `||` are read as `=`, `<>`, `and` and `or`. `!` is `not` for the one operand after it, as in TypeScript.
 - `-a ^ 2` is `-(a ^ 2)`, and `a ^ b ^ c` is `a ^ (b ^ c)`.
 
@@ -57,14 +59,14 @@ Every part of an expression is one of three things: a number, a condition, or a 
 
 A place is the list of its tokens. Written where a number is needed, a list is how many tokens it holds: `Infected / Population`, `Queue > 10`, `FILTER(Queue, .urgent) * 2`. `.count` after a list says the same, and is the only name a list has after a dot. No single token is reached by its position: a list is filtered or aggregated.
 
-| Written                                           | Gives    |
-| ------------------------------------------------- | -------- |
-| `list`, `list.count`                              | a number |
-| `FILTER(list, condition)`                         | a list   |
-| `SUM(list, value)`                                | a number |
-| `AVERAGE`, `MIN`, `MAX(list, value, [otherwise])` | a number |
+| Written                                          | Gives    |
+| ------------------------------------------------ | -------- |
+| `list`, `list.count`                             | a number |
+| `FILTER(list, condition)`                        | a list   |
+| `SUM(list, value)`                               | a number |
+| `AVERAGE`, `MIN`, `MAX(list, value, otherwise?)` | a number |
 
-`SUM`, `AVERAGE`, `MIN` and `MAX` also take several numbers, as in `MAX(a, b)`. `RATIO(part, whole, [otherwise])` divides two numbers.
+`SUM`, `AVERAGE`, `MIN` and `MAX` also take several numbers, as in `MAX(a, b)`. `RATIO(part, whole, otherwise?)` divides two numbers.
 
 Given a list first, those four are read by the argument after it. Where it reads the token, the call is over the tokens of the list: `MAX(Queue, .wait)`. Where it reads none, every argument is a number and each list is its count: `MAX(Queue, Served)` is the larger of two counts. The check decides, in `checkExpression`, and evaluation and lowering read its answer from `overTokens`.
 

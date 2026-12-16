@@ -948,6 +948,7 @@ export {
   staleMetricCodes,
   valuesOfModel,
   walkExpression,
+  windowBounds,
   writeMetricExpression,
   writeName,
 } from "./expression/expression";

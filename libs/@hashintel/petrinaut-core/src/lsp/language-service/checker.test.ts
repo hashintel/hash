@@ -2006,7 +2006,7 @@ describe("metrics and constraints", () => {
       {
         id: "WholeRun",
         name: "WholeRun",
-        expression: "ALWAYS(Total < 100, 0, 50) AND Missing > 0",
+        expression: "ALWAYS[0, 50](Total < 100) AND Missing > 0",
       },
       { id: "NoCondition", name: "NoCondition", expression: "Backlog + 1" },
       { id: "Draft", name: "Draft", expression: "" },

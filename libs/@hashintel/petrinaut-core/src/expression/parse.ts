@@ -5,6 +5,7 @@ import {
   type ExpressionDiagnostic,
   type ExpressionNode,
   type ExpressionToken,
+  type WindowNode,
 } from "./syntax";
 
 /** How tightly an operator binds: a higher one is read first. */
@@ -68,8 +69,12 @@ export const parseExpression = (
   /** Reports what was expected at the token found in its place, or at the end. */
   const expected = (what: string): void => {
     const found = peek();
-    // Before a comma or a closing parenthesis there is still room to write it.
-    if (found?.kind === "close" || found?.kind === "comma") {
+    // Before a comma or what closes a list there is still room to write it.
+    if (
+      found?.kind === "close" ||
+      found?.kind === "closeBracket" ||
+      found?.kind === "comma"
+    ) {
       diagnostics.push({
         severity: "incomplete",
         message: `Expected ${what}.`,
@@ -101,45 +106,82 @@ export const parseExpression = (
     return { kind: "missing", from: at, to: at };
   };
 
-  /** Reads the closing parenthesis. Answers where the parenthesized text ends. */
-  const closeParenthesis = (): { to: number; closed: boolean } => {
+  /** Reads what closes a parenthesis or a bracket. Answers where the text it closes ends. */
+  const closing = (
+    closes: "close" | "closeBracket",
+  ): { to: number; closed: boolean } => {
     const token = peek();
-    if (token?.kind === "close") {
+    if (token?.kind === closes) {
       index += 1;
       return { to: token.to, closed: true };
     }
-    expected('")"');
+    expected(closes === "close" ? '")"' : '"]"');
     return { to: token ? token.from : textLength, closed: false };
   };
 
-  /** A call, read from its opening parenthesis. `parseInner` reads one argument. */
-  const parseCall = (
-    name: ExpressionToken,
-    open: ExpressionToken,
+  /**
+   * What is written between an opening parenthesis or bracket, already read,
+   * and the one that closes it: the items, the position of each comma, and
+   * where the list ends. `parseInner` reads one item.
+   */
+  const parseList = (
+    closes: "close" | "closeBracket",
     parseInner: () => ExpressionNode,
-  ): CallNode => {
-    const args: ExpressionNode[] = [];
+  ) => {
+    const items: ExpressionNode[] = [];
     const separators: number[] = [];
-    if (peek()?.kind !== "close") {
-      args.push(parseInner());
+    if (peek()?.kind !== closes) {
+      items.push(parseInner());
       while (peek()?.kind === "comma") {
         separators.push(peek()!.from);
         index += 1;
-        args.push(parseInner());
+        items.push(parseInner());
       }
     }
-    const { to, closed } = closeParenthesis();
-    return {
-      kind: "call",
+    return { items, separators, ...closing(closes) };
+  };
+
+  /**
+   * A call, read from after its name: a time window in square brackets where
+   * the text has one, then the arguments. `parseInner` reads one argument.
+   */
+  const parseCall = (
+    name: ExpressionToken,
+    parseInner: () => ExpressionNode,
+  ): CallNode => {
+    const bracket = peek();
+    let window: WindowNode | undefined;
+    if (bracket?.kind === "openBracket") {
+      index += 1;
+      const { items: bounds, ...rest } = parseList("closeBracket", parseInner);
+      window = { bounds, ...rest, from: bracket.from };
+    }
+    const head = {
+      kind: "call" as const,
       callee: name.text.toUpperCase(),
       calleeSpan: { from: name.from, to: name.to },
-      args,
-      argsFrom: open.to,
-      separators,
-      closed,
+      ...(window ? { window } : {}),
       from: name.from,
-      to,
     };
+    const open = peek();
+    if (open?.kind !== "open") {
+      // Only after a window: a name is a call by its parenthesis or its window.
+      const at = window?.to ?? name.to;
+      if (window?.closed) {
+        expected('"(" after the window');
+      }
+      return {
+        ...head,
+        args: [],
+        argsFrom: at,
+        separators: [],
+        closed: false,
+        to: at,
+      };
+    }
+    index += 1;
+    const { items: args, ...rest } = parseList("close", parseInner);
+    return { ...head, args, argsFrom: open.to, ...rest };
   };
 
   /** The name after a dot, where there is one: the dot is already read. */
@@ -223,13 +265,27 @@ export const parseExpression = (
       case "open": {
         index += 1;
         const inner = parseBinary(0);
-        const { to } = closeParenthesis();
+        const { to } = closing("close");
         return { kind: "group", inner, from: token.from, to };
       }
+      case "openBracket": {
+        // A window away from the name of a function. It is read whole, so
+        // that what it holds is not reported token by token.
+        index += 1;
+        const { to } = parseList("closeBracket", () => parseBinary(0));
+        diagnostics.push({
+          severity: "error",
+          message:
+            "A time window is written right after the name of its function, as in ALWAYS[0, 10](…).",
+          from: token.from,
+          to,
+        });
+        return { kind: "missing", from: token.from, to };
+      }
       case "name":
-        if (next?.kind === "open") {
-          index += 2;
-          return parseCall(token, next, () => parseBinary(0));
+        if (next?.kind === "open" || next?.kind === "openBracket") {
+          index += 1;
+          return parseCall(token, () => parseBinary(0));
         }
         index += 1;
         return {
@@ -247,6 +303,7 @@ export const parseExpression = (
           to: token.to,
         };
       case "close":
+      case "closeBracket":
       case "comma":
       case "unknown":
         return missing();

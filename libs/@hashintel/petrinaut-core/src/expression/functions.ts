@@ -12,11 +12,6 @@ export type FunctionParameter = {
   name: string;
   type: ValueType;
   /**
-   * A number written in the text, not computed: the bounds of a time window,
-   * which are known before a run starts.
-   */
-  literal?: boolean;
-  /**
    * Computed once per token of the list before it, where an attribute of
    * that token is read as `.name`.
    */
@@ -56,7 +51,12 @@ export type ExpressionFunction = {
   result: ValueType;
   /** What kind of work it does: the editor colours a call by it. */
   group: FunctionGroup;
-  /** Reads a whole run and not one instant: allowed in a constraint only. */
+  /**
+   * Reads a whole run and not one instant: allowed in a constraint only. It
+   * takes a time window in square brackets between its name and its
+   * arguments, `ALWAYS[0, 10](condition)`: two numbers written in the text,
+   * so that the window is known before a run starts.
+   */
   temporal?: boolean;
   description: string;
   /** What the form on a list does, where the function has both forms. */
@@ -71,10 +71,8 @@ const tokens: FunctionParameter = { name: "tokens", type: "tokens" };
 const otherwise: FunctionParameter = { name: "otherwise", type: "number" };
 const valuePerToken: FunctionParameter = { ...value, perToken: true };
 
-const window: FunctionParameter[] = [
-  { name: "from", type: "number", literal: true },
-  { name: "to", type: "number", literal: true },
-];
+/** The bounds of a time window, as a hint names them. */
+export const windowBounds = ["from", "to"] as const;
 
 /** A function of numbers that also has the form on a list. */
 const aggregate = (
@@ -114,12 +112,11 @@ const ofOneNumber = (
   math,
 });
 
-/** A function that reads a whole run: a condition, with its window. */
+/** A function that reads a whole run: a condition, over a window where the call has one. */
 const temporal = (name: string, description: string): ExpressionFunction => ({
   name,
   group: "time",
   required: [condition],
-  optional: window,
   result: "boolean",
   temporal: true,
   description,
@@ -193,11 +190,11 @@ export const expressionFunctions: readonly ExpressionFunction[] = [
   },
   temporal(
     "ALWAYS",
-    "Holds where the condition holds at every instant: of the rest of the run, or of the window from..to counted from now.",
+    "Holds where the condition holds at every instant: of the rest of the run, or of the window [from, to] counted from now.",
   ),
   temporal(
     "EVENTUALLY",
-    "Holds where the condition holds at some instant: of the rest of the run, or of the window from..to counted from now.",
+    "Holds where the condition holds at some instant: of the rest of the run, or of the window [from, to] counted from now.",
   ),
 ];
 
@@ -247,17 +244,27 @@ export const parameterAt = (
   return required[index] ?? rest ?? optional[index - required.length];
 };
 
-/** A function as its hint writes it: `ALWAYS(condition, [from, to])`. */
+/** The names of the functions that take a time window, as a sentence lists them. */
+export const windowedFunctions = expressionFunctions
+  .filter((entry) => entry.temporal)
+  .map((entry) => entry.name)
+  .join(" and ");
+
+/**
+ * A function as its hint writes it: `RATIO(part, whole, otherwise?)`,
+ * `ALWAYS[from, to](condition)`. A `?` marks an argument that can be left
+ * out, and so can the window: `window` false gives the form without it.
+ * Square brackets are the window and nothing else.
+ */
 export const signatureOf = (
   entry: ExpressionFunction,
   overTokens = false,
+  window = entry.temporal === true,
 ): string => {
   const { required, optional, rest } = parametersOf(entry, overTokens);
-  const names = required.map((parameter) => parameter.name);
-  if (rest) {
-    names.push("…");
-  } else if (optional.length > 0) {
-    names.push(`[${optional.map((parameter) => parameter.name).join(", ")}]`);
-  }
-  return `${entry.name}(${names.join(", ")})`;
+  const names = [
+    ...required.map((parameter) => parameter.name),
+    ...(rest ? ["…"] : optional.map((parameter) => `${parameter.name}?`)),
+  ];
+  return `${entry.name}${window ? `[${windowBounds.join(", ")}]` : ""}(${names.join(", ")})`;
 };

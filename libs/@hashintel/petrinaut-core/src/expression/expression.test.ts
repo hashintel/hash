@@ -113,10 +113,10 @@ describe("the grammar", () => {
   it("writes functions and the words of a condition in capitals, in any case typed", () => {
     expect(
       constraint(
-        'not always(infected.count<500 and "Waiting room".count<=10,0,50) or true',
+        'not always [0,50] (infected.count<500 and "Waiting room".count<=10) or true',
       ).formatted,
     ).toBe(
-      'NOT ALWAYS(infected.count < 500 AND "Waiting room".count <= 10, 0, 50) OR TRUE',
+      'NOT ALWAYS[0, 50](infected.count < 500 AND "Waiting room".count <= 10) OR TRUE',
     );
     expect(constraint("rate == 2 && !(rate != 3)").formatted).toBe(
       "rate = 2 AND NOT (rate <> 3)",
@@ -267,14 +267,68 @@ describe("types", () => {
     expect(metric("MAXX(1, 2)").diagnostics).toMatchObject([
       { message: "No function named MAXX.", fix: { replacement: "MAX" } },
     ]);
-    expect(messages(constraint("ALWAYS(rate < 5, 10)"))).toEqual([
-      "ALWAYS is written ALWAYS(condition, [from, to]).",
+    expect(messages(metric("RATIO(1, 2, 3, 4)"))).toEqual([
+      "RATIO is written RATIO(part, whole, otherwise?).",
     ]);
-    expect(messages(constraint("ALWAYS(rate < 5, 20, 10)"))).toEqual([
+    expect(messages(constraint("ALWAYS(rate < 5, 10)"))).toEqual([
+      "ALWAYS is written ALWAYS(condition), or ALWAYS[from, to](condition) over a window.",
+    ]);
+  });
+
+  it("takes a time window in square brackets between a name and its arguments", () => {
+    expect(constraint("EVENTUALLY[0, 10](rate < 5)").diagnostics).toEqual([]);
+    expect(
+      constraint("ALWAYS[0, 30](EVENTUALLY[0, 10](rate < 5))").diagnostics,
+    ).toEqual([]);
+    expect(messages(constraint("ALWAYS[20, 10](rate < 5)"))).toEqual([
       "A window runs forward: from is at most to.",
     ]);
-    expect(messages(constraint("ALWAYS(rate < 5, rate, 10)"))).toEqual([
+    expect(messages(constraint("ALWAYS[rate, 10](rate < 5)"))).toEqual([
       "A window bound is a number written out, such as 10.",
+    ]);
+    expect(messages(constraint("ALWAYS[0, 5, 10](rate < 5)"))).toEqual([
+      "A window is two numbers: [from, to].",
+    ]);
+    expect(constraint("ALWAYS[10](rate < 5)").diagnostics).toMatchObject([
+      {
+        severity: "incomplete",
+        message: "A window is two numbers: [from, to].",
+      },
+    ]);
+    expect(messages(constraint("RATIO[0, 10](rate, 2) > 1"))).toEqual([
+      "RATIO takes no time window: only ALWAYS and EVENTUALLY read a stretch of a run.",
+    ]);
+  });
+
+  it("rewrites a window given as two more arguments", () => {
+    expect(constraint("always(rate<5, 0, 50)").diagnostics).toEqual([
+      {
+        severity: "error",
+        message:
+          "A time window is written in square brackets after the name: ALWAYS[0, 50](rate < 5).",
+        from: 0,
+        to: 21,
+        fix: {
+          label: "Write ALWAYS[0, 50](rate < 5)",
+          replacement: "ALWAYS[0, 50](rate < 5)",
+        },
+      },
+    ]);
+    expect(messages(constraint("EVENTUALLY(rate < 5, [0, 10])"))).toEqual([
+      "A time window is written right after the name of its function, as in ALWAYS[0, 10](…).",
+    ]);
+  });
+
+  it("waits for a window that is still being typed", () => {
+    for (const text of ["ALWAYS[", "ALWAYS[0", "ALWAYS[0,", "ALWAYS[0, 10"]) {
+      const { diagnostics } = constraint(text);
+      expect(
+        diagnostics.map((diagnostic) => diagnostic.severity),
+        text,
+      ).not.toContain("error");
+    }
+    expect(messages(constraint("ALWAYS[0, 10]"))).toEqual([
+      'Expected "(" after the window.',
     ]);
   });
 
@@ -541,7 +595,7 @@ describe("lowering", () => {
 
   it("lowers a constraint to its atoms and the formula over them", () => {
     const { lowered } = constraint(
-      "ALWAYS(Infected.count < 500 AND Population > 0, 0, 50) AND (NOT Infected.count > 100 OR EVENTUALLY(MAX(Queue, .wait) = 0, 0, 200))",
+      "ALWAYS[0, 50](Infected.count < 500 AND Population > 0) AND (NOT Infected.count > 100 OR EVENTUALLY[0, 200](MAX(Queue, .wait) = 0))",
     );
     if (lowered?.kind !== "constraint") {
       throw new Error("The expression should lower");
@@ -595,7 +649,7 @@ describe("lowering", () => {
     };
     expect(horizonOf("ALWAYS(rate < 500)")).toBeNull();
     expect(horizonOf("rate < 500")).toBe(0);
-    expect(horizonOf("ALWAYS(EVENTUALLY(rate < 5, 0, 10), 0, 30)")).toBe(40);
+    expect(horizonOf("ALWAYS[0, 30](EVENTUALLY[0, 10](rate < 5))")).toBe(40);
   });
 });
 
@@ -619,13 +673,13 @@ describe("a run", () => {
   it("judges ALWAYS and EVENTUALLY over the run or a window of it", () => {
     expect(holds("ALWAYS(Infected.count < 700)")).toBe(true);
     expect(holds("ALWAYS(Infected.count < 500)")).toBe(false);
-    expect(holds("ALWAYS(Infected.count < 500, 0, 10)")).toBe(true);
-    expect(holds("ALWAYS(Infected.count < 500, 0, 10)", 1)).toBe(false);
+    expect(holds("ALWAYS[0, 10](Infected.count < 500)")).toBe(true);
+    expect(holds("ALWAYS[0, 10](Infected.count < 500)", 1)).toBe(false);
     expect(holds("EVENTUALLY(Infected.count = 0)")).toBe(true);
-    expect(holds("EVENTUALLY(Infected.count = 0, 0, 40)")).toBe(false);
+    expect(holds("EVENTUALLY[0, 40](Infected.count = 0)")).toBe(false);
     expect(
       holds(
-        "ALWAYS(NOT Infected.count > 500 OR EVENTUALLY(Infected.count < 100, 0, 20))",
+        "ALWAYS(NOT Infected.count > 500 OR EVENTUALLY[0, 20](Infected.count < 100))",
       ),
     ).toBe(true);
   });

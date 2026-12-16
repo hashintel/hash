@@ -64,6 +64,10 @@ export const tokenizeExpression = (text: string): ExpressionToken[] => {
       push("open", 1);
     } else if (character === ")") {
       push("close", 1);
+    } else if (character === "[") {
+      push("openBracket", 1);
+    } else if (character === "]") {
+      push("closeBracket", 1);
     } else if (character === ",") {
       push("comma", 1);
     } else if (character === '"') {

@@ -198,8 +198,8 @@ export const evaluateExpression = (
           if (!trace) {
             return null;
           }
-          const [condition, ...bounds] = args;
-          const held = samplesIn(at, windowOf(bounds)).map((sample) =>
+          const [condition] = args;
+          const held = samplesIn(at, windowOf(node)).map((sample) =>
             condition ? booleanOf(read(condition, sample, rows)) : null,
           );
           if (held.includes(null)) {
