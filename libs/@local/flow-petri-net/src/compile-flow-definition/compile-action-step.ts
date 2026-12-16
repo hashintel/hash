@@ -154,9 +154,11 @@ export const compileActionStep = ({
         placeEndpoint(generatePendingPlaceKey(step.stepId)),
         "read",
       );
-      const readValueArcs = [valueArc, fallbackArc].map(({ endpoint }) =>
-        inputArc(endpoint, "read"),
-      ) as [ValueArc, ValueArc];
+      const readValue = inputArc(valueArc.endpoint, "read");
+      const fallbackInputs = [pendingArc, readValue];
+      if (valueArc.endpoint.placeId !== fallbackArc.endpoint.placeId) {
+        fallbackInputs.push(inputArc(fallbackArc.endpoint, "read"));
+      }
 
       net.addTransitions(
         createTransition({
@@ -168,7 +170,7 @@ export const compileActionStep = ({
           name: `Use ${step.stepId}.${inputName}`,
           description: `Gives input ${inputName} of step ${step.stepId} its value, once it's present.`,
           metadata: { role: "useValue", ...choice },
-          inputArcs: [pendingArc, readValueArcs[0]],
+          inputArcs: [pendingArc, readValue],
           outputArcs: [outputArc(placeEndpoint(chosen.id))],
         }),
         createTransition({
@@ -180,7 +182,7 @@ export const compileActionStep = ({
           name: `Use fallback for ${step.stepId}.${inputName}`,
           description: `Gives input ${inputName} of step ${step.stepId} its fallback, once its value is missing.`,
           metadata: { role: "useFallback", ...choice },
-          inputArcs: [pendingArc, ...readValueArcs],
+          inputArcs: fallbackInputs,
           outputArcs: [outputArc(placeEndpoint(chosen.id))],
         }),
       );

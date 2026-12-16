@@ -1532,6 +1532,20 @@ describe("startFlowNetRun", () => {
       return startAttempt && run.attemptInputs(startAttempt).inputs.url;
     };
 
+    it("reads a shared primary and fallback output through one arc", async () => {
+      const definition = structuredClone(flowDefinition);
+      const source = definition.steps.find(({ stepId }) => stepId === "get");
+      if (source?.kind !== "action" || source.inputs.url?.kind !== "fallback") {
+        throw new Error("Expected a URL with a fallback");
+      }
+      source.inputs.url.fallback = sourceCode("person");
+
+      const net = await compileFlowDefinition(definition);
+      expect(
+        checkComposition(net).filter(({ severity }) => severity !== "info"),
+      ).toEqual([]);
+    });
+
     it("starts on its value without waiting for the fallback", async () => {
       const { net, run } = await startRun();
 
