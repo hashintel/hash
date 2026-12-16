@@ -1,0 +1,39 @@
+case: A collection that follows another at once writes nothing. The row at a cursor is returned again, is not written again, and nothing below it is read.
+
+clock: 1797350000
+# `org` fills the paths of the tables of an organization, which no case selects.
+values: { owner: petscheit, repo: sources-sandbox, org: petscheit }
+select:
+  [
+    issues,
+    issue_comments,
+    issue_events,
+    pull_requests,
+    pull_requests/pull_request_reviews,
+  ]
+
+expect:
+  rows:
+    issues: 8
+    issue_comments: 1
+    issue_events: 107
+    pull_requests: 1
+
+# The second collection asks for the issues and the comments since the last change that the
+# first one read, and GitHub answers with the row of that time: the issue 8, and the one
+# comment. dlt keeps which rows it has written at a cursor's last value, so neither is written
+# again, and no reviews are asked for. The first answer of the events and the list of pull
+# requests start with rows that are already written, and end there.
+again:
+  expect:
+    requests:
+      /repos/petscheit/sources-sandbox/issues: 1
+      /repos/petscheit/sources-sandbox/issues/comments: 1
+      /repos/petscheit/sources-sandbox/issues/events: 1
+      /repos/petscheit/sources-sandbox/pulls: 1
+    rows:
+      issues: 0
+      issue_comments: 0
+      issue_events: 0
+      pull_requests: 0
+      pull_request_reviews: 0
