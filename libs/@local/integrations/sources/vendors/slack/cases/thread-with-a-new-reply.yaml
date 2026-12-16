@@ -1,0 +1,30 @@
+case: A thread is read when its latest reply is newer than the position of its channel, and no other thread is.
+
+clock: 1797264162
+select: [channels/messages]
+
+# The channel C0CRQ1HBF5G is at a position before the latest reply of one of its 5 threads:
+# the thread of the message 1796249292.000000 got a reply at 1797000912.943119.
+state:
+  fetched_messages:
+    positions:
+      C0CR8R0LTAT: "1797001085.090559"
+      C0CR8R0QMUP: "1797001025.420389"
+      C0CRN7VTL0N: "1796995024.582579"
+      C0CRQ1HBF5G: "1797000000.000000"
+
+# The 57 messages of the last 30 days, and the 3 replies of that one thread.
+expect:
+  requests:
+    /api/conversations.list: 1
+    /api/conversations.history: 4
+    /api/conversations.replies: 1
+  rows:
+    messages: 60
+  state:
+    fetched_messages:
+      positions:
+        C0CR8R0LTAT: "1797264102.000000"
+        C0CR8R0QMUP: "1797264102.000000"
+        C0CRN7VTL0N: "1797264102.000000"
+        C0CRQ1HBF5G: "1797264102.000000"

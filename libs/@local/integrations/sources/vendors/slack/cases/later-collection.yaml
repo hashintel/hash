@@ -1,0 +1,30 @@
+case: A later collection reads the last 30 days of each channel again, and no thread without a new reply.
+
+clock: 1797264162
+select: [channels/messages]
+
+# Every channel is at a position after its newest message and reply.
+state:
+  fetched_messages:
+    positions:
+      C0CR8R0LTAT: "1797001085.090559"
+      C0CR8R0QMUP: "1797001025.420389"
+      C0CRN7VTL0N: "1796995024.582579"
+      C0CRQ1HBF5G: "1797000912.943119"
+
+# Of the 82 messages, 8, 5, 5 and 7 are older than 30 days: 57 are read again. No thread has a
+# reply that is newer than the position of its channel, so no thread is read. Every position
+# moves to the time this collection began, less a minute.
+expect:
+  requests:
+    /api/conversations.list: 1
+    /api/conversations.history: 4
+  rows:
+    messages: 57
+  state:
+    fetched_messages:
+      positions:
+        C0CR8R0LTAT: "1797264102.000000"
+        C0CR8R0QMUP: "1797264102.000000"
+        C0CRN7VTL0N: "1797264102.000000"
+        C0CRQ1HBF5G: "1797264102.000000"

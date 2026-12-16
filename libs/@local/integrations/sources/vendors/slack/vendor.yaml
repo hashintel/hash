@@ -1,0 +1,104 @@
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# Slack's settings: what the scripts cannot read from what Slack publishes about its API.
+# Written by hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
+name: slack
+api: rest
+
+connection:
+  url: https://slack.com/api
+  # The token of the bot of an app that is installed in the workspace.
+  auth:
+    type: bearer
+  paginator:
+    type: cursor
+    cursor_path: response_metadata.next_cursor
+    cursor_param: cursor
+  page_size_param: limit
+  page_size: 200
+  # Slack answers a request that it refuses with the status 200 and `ok: false`.
+  failed:
+    - { status_code: 200, content: '"ok":false' }
+
+# Slack publishes no description of its API in one file. `describe.py` builds one from the two
+# files that Slack publishes for each method. A table's path is the name of its method.
+description:
+  python: describe.openapi
+  wrapped: any
+  identifier: id
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+
+# The list of channels returns the public channels unless it is asked for other kinds.
+#
+# The list of user groups returns the members of a group only when it is asked for them, and the
+# disabled groups only when it is asked for those. The members of a group are in
+# `user_group_users`.
+#
+# `history.py` reads the messages of each channel that the bot is a member of, from the position
+# it keeps for that channel. A message has no id: its key is its channel and its time.
+# A reply is a message as well, and names the message it replies to by that message's time.
+tables:
+  channels:
+    path: /conversations.list
+  users:
+    path: /users.list
+  user_groups:
+    path: /usergroups.list
+    params: { include_users: "true", include_disabled: "true" }
+  user_group_users:
+    link: { table: user_groups, array: users, left: user_group_id, right: user_id, to: users }
+  messages:
+    python: history.messages
+    parent: { table: channels }
+    from_parent: { channel_id: id }
+    item: message
+    key: [channel_id, ts]
+
+# Tables that are defined above and are not collected.
+#
+# User groups are a feature of Slack's paid plans. On another plan the list answers `ok: false`,
+# which fails every table of the collection. No workspace with user groups has been collected.
+skip: [user_groups, user_group_users]
+
+# The references that the description does not state. Slack names a user by the id alone, in a
+# field that does not end in `_id`. The two references of `user_group_users` follow from its
+# `link`.
+references:
+  - table: channels
+    label: creator
+    columns: [creator]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: messages
+    label: user
+    columns: [user]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: messages
+    label: parent_user
+    columns: [parent_user_id]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: messages
+    label: thread
+    columns: [channel_id, thread_ts]
+    referenced_table: messages
+    referenced_columns: [channel_id, ts]
+  - table: user_groups
+    label: created_by
+    columns: [created_by]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: user_groups
+    label: updated_by
+    columns: [updated_by]
+    referenced_table: users
+    referenced_columns: [id]
+  - table: user_groups
+    label: deleted_by
+    columns: [deleted_by]
+    referenced_table: users
+    referenced_columns: [id]

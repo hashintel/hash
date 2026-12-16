@@ -1,0 +1,3 @@
+{"host": "slack.com", "answers": [
+{"recorded": "2026-12-14", "method": "GET", "url": "https://slack.com/api/conversations.list?limit=200", "body": null, "status": 200, "json": {"ok": false, "error": "invalid_auth"}}
+]}
