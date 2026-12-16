@@ -250,7 +250,8 @@ export const countNet = (net: NetStructure): NetCounts => {
  * What the net holds, its components included. Behaviour is transition,
  * equation and component-instance code, capacities, arc weights other than
  * one, initial states and the code of metrics that read state; a parameter counts as read when that
- * code names it, or uses the parameters whole. A parameter override sets a value but reads nothing.
+ * code names it, or uses the parameters whole, or when a scenario's override of a parameter that
+ * is read does. An override of a parameter nothing reads is read by nothing, and reads nothing.
  */
 export const readNetHoldings = (net: NetStructure): NetHoldings => {
   const parts: Net[] = [net, ...(net.components ?? [])];
@@ -283,6 +284,26 @@ export const readNetHoldings = (net: NetStructure): NetHoldings => {
       return part.parameters.filter(({ name }) => mayRead(read, name));
     }),
   );
+  // A scenario's override of a root parameter is evaluated with the
+  // parameters bound, so what an override of a read parameter reads is read
+  // too, in whichever scenario it is written.
+  const overrideReads = new Map<string, NamesRead[]>();
+  for (const scenario of scenarios)
+    for (const [id, code] of Object.entries(scenario.parameterOverrides))
+      overrideReads.set(id, [
+        ...(overrideReads.get(id) ?? []),
+        namesReadFrom({ code, object: "parameters" }),
+      ]);
+  const pending = net.parameters.filter((parameter) =>
+    readParameters.has(parameter),
+  );
+  for (let next = pending.pop(); next !== undefined; next = pending.pop())
+    for (const read of overrideReads.get(next.id) ?? [])
+      for (const parameter of net.parameters)
+        if (!readParameters.has(parameter) && mayRead(read, parameter.name)) {
+          readParameters.add(parameter);
+          pending.push(parameter);
+        }
   const readIds = new Set([...readParameters].map(({ id }) => id));
 
   const parameterNumbers = parameters.flatMap((parameter) =>

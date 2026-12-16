@@ -405,6 +405,86 @@ describe("values the net may not hold", () => {
     expect(result.layers?.initialStates).toBe(1);
   });
 
+  test("a parameter only an override of a read parameter reads is read, its value held", () => {
+    const result = block({
+      state: reservoir([claim("c1", "The pump cuts out at 5.4 m.", ["e2"])]),
+      net: {
+        ...emptyNet,
+        parameters: [
+          parameter("base_level", "5.4"),
+          parameter("active_level", "0"),
+        ],
+        transitions: [
+          transition("t1", "Stop", {
+            lambdaCode:
+              "return input.Level[0].level >= parameters.active_level;",
+          }),
+        ],
+        scenarios: [
+          scenario({
+            parameterOverrides: { "p-active_level": "parameters.base_level" },
+          }),
+        ],
+      },
+    });
+    expect(result.values).toEqual([]);
+    expect(result.idleParameters).toEqual([]);
+    expect(result.layers?.readParameters).toBe(2);
+  });
+
+  test("reads through overrides are followed until nothing more is read, across scenarios", () => {
+    const result = block({
+      state: ledger({}),
+      net: {
+        ...emptyNet,
+        parameters: ["a", "b", "c", "d", "unread", "spare"].map((name) =>
+          parameter(name, "1"),
+        ),
+        transitions: [
+          transition("t1", "Fire", { lambdaCode: "return parameters.a > 0;" }),
+        ],
+        scenarios: [
+          scenario({
+            id: "s1",
+            parameterOverrides: {
+              "p-a": "parameters.b * 2",
+              "p-unread": "parameters.spare",
+            },
+          }),
+          scenario({
+            id: "s2",
+            parameterOverrides: { "p-b": "parameters.c + parameters.d" },
+          }),
+        ],
+      },
+    });
+    expect(result.idleParameters).toEqual(["unread", "spare"]);
+    expect(result.layers?.readParameters).toBe(4);
+  });
+
+  test("an override of a parameter nothing reads keeps its numbers among the unread", () => {
+    const result = block({
+      state: reservoir([claim("c1", "The pump cuts out at 7.5 m.", ["e2"])]),
+      net: {
+        ...emptyNet,
+        parameters: [parameter("spare", "1"), parameter("other", "2")],
+        scenarios: [
+          scenario({
+            parameterOverrides: { "p-spare": "parameters.other + 7.5" },
+          }),
+        ],
+      },
+    });
+    expect(result.values).toEqual([
+      {
+        quote: "7.5 m",
+        claim: "c1",
+        idleIn: [{ kind: "parameter", name: "spare" }],
+      },
+    ]);
+    expect(result.idleParameters).toEqual(["spare", "other"]);
+  });
+
   test("a scenario parameter's value is held when it reaches a parameter something reads", () => {
     const state = reservoir([
       claim("c1", "Calls take 6 minutes.", ["e2"]),
