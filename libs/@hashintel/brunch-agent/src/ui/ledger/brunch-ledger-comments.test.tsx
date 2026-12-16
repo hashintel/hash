@@ -127,6 +127,35 @@ test("retries an uncertain admission with the same immutable batch and delivery 
   await vi.waitFor(() => expect(comments.get().comments).toEqual([later]));
 });
 
+// The refusal answers only the retry: the first attempt may have arrived.
+test.each([429, 401])(
+  "a refused retry (%i) of an uncertain batch stays uncertain under the same delivery identity",
+  async (status) => {
+    const comments = pendingCommentsFor({}, "conversation");
+    const comment = comments.add(onCrew);
+    const submitText = vi
+      .fn<PetrinautAiComposerControlContext["submitText"]>()
+      .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
+      .mockRejectedValueOnce(
+        new FlueChatAdmissionError({ kind: "rejected", status }),
+      )
+      .mockResolvedValueOnce(admitted);
+    comments.send(submitText);
+    await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+    comments.send(submitText);
+    await vi.waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+    comments.edit(comment.id, "Changed after the refusal.");
+    expect(comments.get().comments).toEqual([comment]);
+    comments.send(submitText);
+    const firstId = submitText.mock.calls[0]?.[0].id;
+    expect(firstId).toEqual(expect.any(String));
+    expect(submitText.mock.calls[1]?.[0].id).toBe(firstId);
+    expect(submitText.mock.calls[2]?.[0].id).toBe(firstId);
+    await vi.waitFor(() => expect(comments.get().comments).toEqual([]));
+  },
+);
+
 test("the composer follows the new conversation after Clear chat without sending old references", async () => {
   const net = createPetrinaut({
     document: createJsonDocHandle({ initial: { places: [], transitions: [] } }),
