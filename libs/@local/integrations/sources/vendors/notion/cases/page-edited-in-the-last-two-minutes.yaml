@@ -1,0 +1,33 @@
+case: A collection that follows another reads the pages of the last two minutes again, with their blocks.
+
+clock: 1797264162
+select: [pages, pages/blocks]
+
+expect:
+  rows:
+    pages: 6
+    blocks: 139
+
+# The first collection left the cursor at 15:47 of 10 December, the edit time of the newest
+# page. Notion gives that time to the minute. An edit of the page's text in the same minute
+# changes a block and nothing of the page, so the page would come back the same as it was
+# written.
+#
+# The second collection reads from two minutes before the cursor. One page was edited since
+# 15:45: the page 21f689d2-…-c1d5594fd2e8. It is written again, and its 2 blocks are read
+# again. The next page of the answer is from 14:35, so the search ends there.
+again:
+  expect:
+    requests:
+      /v1/search: 1
+      /v1/blocks/21f689d2-84a6-801c-a30b-c1d5594fd2e8/children: 1
+    rows:
+      pages: 1
+      blocks: 2
+    state:
+      fetched_pages:
+        incremental:
+          last_edited_time:
+            initial_value: "1970-01-01T00:00:00.000Z"
+            start_value: "2026-12-10T15:47:00.000Z"
+            last_value: "2026-12-10T15:47:00.000Z"
