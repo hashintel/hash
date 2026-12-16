@@ -263,7 +263,7 @@ const placeSceneCode = (place: {
 }): string =>
   sceneCode({
     comment: `// Draws ${place.shows} around a plain globe. The net's own
-// picture, in the Visualizer tab, has every place and the planet's surface.`,
+// picture, in the Visualizers list, has every place and the planet's surface.`,
     models: place.models,
     content: [
       `<sphere

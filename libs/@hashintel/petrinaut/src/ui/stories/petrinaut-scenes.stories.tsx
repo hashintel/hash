@@ -22,13 +22,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The Satellite Launcher in 3D. The Visualizer tab of the bottom panel draws
- * the planet, the satellites, the debris and the wrecks, each a model with
- * its own textures. Start a simulation, then press Orbit and drag the scene.
- * The Moon Orbit and Mars Orbit scenarios draw another body. The tab's
- * picker has a second, flat visualizer, and the Timeline tab draws the picked
- * one beside its chart. Each place has a scene of its own tokens: hover the
- * place and press the eye.
+ * The Satellite Launcher in 3D. Open the first visualizer of the left
+ * sidebar's Visualizers section: the planet, the satellites, the debris and
+ * the wrecks take the place of the canvas, each a model with its own
+ * textures. Start a simulation, then press Orbit and drag the scene. The Moon
+ * Orbit and Mars Orbit scenarios draw another body. The list has a second,
+ * flat visualizer, and with none open the Timeline tab draws the picked one
+ * beside its chart. Each place has a scene of its own tokens: hover the place
+ * and press the eye.
  */
 export const SatelliteLauncher: Story = {
   name: "Satellite launcher",
