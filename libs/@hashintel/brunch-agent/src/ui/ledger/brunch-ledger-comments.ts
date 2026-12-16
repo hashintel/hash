@@ -18,8 +18,8 @@ export type PendingCommentsState = {
 const createPendingComments = () => {
   let state: PendingCommentsState = { comments: [], sending: "idle" };
   // An ambiguous POST is retried with its original delivery key and payload.
-  // `uncertain` stays set once any send of the attempt may have arrived, since
-  // a refused retry proves only that the retry was not admitted.
+  // `uncertain` stays set once any send of the attempt may have arrived: a
+  // later failure of a retry, whatever its kind, says nothing about that send.
   let attempt:
     | { id: string; comments: readonly LedgerComment[]; uncertain: boolean }
     | undefined;
@@ -98,9 +98,7 @@ const createPendingComments = () => {
             error instanceof FlueChatAdmissionError
               ? admissionOutcome(error.failure)
               : undefined;
-          const uncertain =
-            outcome === "maybe-admitted" ||
-            (outcome === "not-admitted" && sent.uncertain);
+          const uncertain = sent.uncertain || outcome === "maybe-admitted";
           sent.uncertain = uncertain;
           if (!uncertain) attempt = undefined;
           publish({ ...state, sending: uncertain ? "uncertain" : "failed" });

@@ -30,8 +30,8 @@ const sendResults = (
   )
     return;
   const followUpMessageId = latest?.followUpMessageId ?? generateId();
-  // A refusal proves non-delivery only when no earlier send of this summary
-  // may have delivered it.
+  // Once a send of this summary may have delivered it, a later failure of a
+  // retry, whatever its kind, says nothing about that send.
   const mayHaveArrived = latest?.followUp === "unconfirmed";
   drafts.update(draft.toolCallId, { followUp: "pending", followUpMessageId });
   void submitText({
@@ -48,8 +48,7 @@ const sendResults = (
           : undefined;
       drafts.update(draft.toolCallId, {
         followUp:
-          outcome === "maybe-admitted" ||
-          (outcome === "not-admitted" && mayHaveArrived)
+          mayHaveArrived || outcome === "maybe-admitted"
             ? "unconfirmed"
             : "failed",
       });

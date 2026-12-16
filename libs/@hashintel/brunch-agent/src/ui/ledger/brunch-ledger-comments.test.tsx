@@ -156,6 +156,25 @@ test.each([429, 401])(
   },
 );
 
+test("a retry of an uncertain batch that fails with a plain error stays uncertain under the same delivery identity", async () => {
+  const comments = pendingCommentsFor({}, "conversation");
+  comments.add(onCrew);
+  const submitText = vi
+    .fn<PetrinautAiComposerControlContext["submitText"]>()
+    .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
+    .mockRejectedValueOnce(new Error("The network was down."))
+    .mockResolvedValueOnce(admitted);
+  comments.send(submitText);
+  await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+  comments.send(submitText);
+  await vi.waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(comments.get().sending).toBe("uncertain"));
+  comments.send(submitText);
+  const firstId = submitText.mock.calls[0]?.[0].id;
+  expect(submitText.mock.calls[2]?.[0].id).toBe(firstId);
+  await vi.waitFor(() => expect(comments.get().comments).toEqual([]));
+});
+
 test("the composer follows the new conversation after Clear chat without sending old references", async () => {
   const net = createPetrinaut({
     document: createJsonDocHandle({ initial: { places: [], transitions: [] } }),

@@ -1597,6 +1597,66 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
     },
   );
 
+  it("keeps a summary unconfirmed when its retry fails with a plain error", async () => {
+    const definition = createReadableStore(makeDefinition());
+    const drafts = editorDraftsFor(definition);
+    drafts.register({
+      toolCallId: "summary",
+      input: makeInput(),
+      definition: makeDefinition(),
+      prepared: null,
+      invalid: null,
+      dismissed: false,
+      run: { phase: "finished", result: finishedResult },
+    });
+    const submitText = vi
+      .fn<PetrinautAiComposerControlContext["submitText"]>()
+      .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
+      .mockRejectedValueOnce(new Error("The network was down."));
+    render(
+      <BrunchExperimentFollowUp
+        net={definition}
+        context={{
+          conversationId: "original",
+          messages: [
+            {
+              id: "drafts",
+              role: "assistant",
+              parts: [
+                {
+                  type: "dynamic-tool",
+                  toolCallId: "summary",
+                  toolName: "draft_petrinaut_experiment",
+                  state: "output-available",
+                  input: {},
+                  output: {},
+                },
+              ],
+            },
+          ],
+          status: "ready",
+          submitText,
+          stop: async () => {},
+        }}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry result summary" }),
+    );
+    await waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).not.toBe("pending"),
+    );
+    expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed");
+    expect(submitText.mock.calls[1]?.[0].id).toBe(
+      submitText.mock.calls[0]?.[0].id,
+    );
+  });
+
   it.each(["simulate", "optimize"] as const)(
     "shows a %s run failure from the host",
     async (mode) => {
