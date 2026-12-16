@@ -36,12 +36,12 @@ const skill = (name: string) => {
 
 describe("HASH's skills", () => {
   test("are Brunch's four, in its mounting order, with Flue's packaged IDs", () => {
-    // Flue's `buildPackagedSkill` over Brunch's directories gave these IDs;
-    // when a skill's files change, rerun it and update them with the copies.
+    // Flue's `buildPackagedSkill` over the copies gave these IDs; when a
+    // copy's files change, rerun it and update them.
     expect(hashSkills.map(({ id }) => id)).toEqual([
       "skill:eliciting:17fa6b7ae9872d86",
       "skill:modelling:4babe090c27a1139",
-      "skill:petrinaut:1fa06caac52dc7f5",
+      "skill:petrinaut:d341cfd10d999513",
       "skill:hash-graph:d0aee672e09c5792",
     ]);
   });
@@ -62,9 +62,9 @@ describe("HASH's skills", () => {
         "",
         "Supporting skill resources are available but are not loaded into context unless needed:",
         "<skill_resources>",
-        "- references/docs.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3A1fa06caac52dc7f5/references/docs.md",
-        "- references/examples.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3A1fa06caac52dc7f5/references/examples.md",
-        "- references/experiments.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3A1fa06caac52dc7f5/references/experiments.md",
+        "- references/docs.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3Ad341cfd10d999513/references/docs.md",
+        "- references/examples.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3Ad341cfd10d999513/references/examples.md",
+        "- references/experiments.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3Ad341cfd10d999513/references/experiments.md",
         "</skill_resources>",
       ].join("\n"),
     );
