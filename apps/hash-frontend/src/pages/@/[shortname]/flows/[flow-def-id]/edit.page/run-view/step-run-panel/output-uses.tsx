@@ -7,8 +7,8 @@ import { getStepName } from "../../shared/find-step";
 import { getStepDisplay } from "../../shared/step-display";
 import { StepIconTile } from "../../shared/step-icon-tile";
 
-import type { useStepPreview } from "./use-step-preview";
 import type { ValueUse } from "../../shared/value-uses";
+import type { useStepPreview } from "./use-step-preview";
 import type { StepDefinition } from "@local/hash-isomorphic-utils/flows/types";
 
 const uses = css({ display: "flex", flexDirection: "column", gap: "1" });
