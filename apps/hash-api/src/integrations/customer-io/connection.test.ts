@@ -1,12 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  connectCustomerIo,
-  disconnectCustomerIo,
+  connectCustomerIo as createConnectHandler,
+  disconnectCustomerIo as createDisconnectHandler,
   getCustomerIoConnectionSettings,
 } from "./connection";
 
 import type * as CustomerIoIntegration from "@local/hash-backend-utils/integrations/customer-io-integration";
+
+const locks = new Set<string>();
+const redis = {
+  set: vi.fn().mockImplementation((key: string) => {
+    if (locks.has(key)) {
+      return Promise.resolve(null);
+    }
+    locks.add(key);
+    return Promise.resolve("OK");
+  }),
+  eval: vi
+    .fn()
+    .mockImplementation(
+      (
+        _script: string,
+        {
+          keys: [key],
+          arguments: [, ttl],
+        }: { keys: [string]; arguments: [string, string] },
+      ) => Promise.resolve(ttl === "0" && locks.delete(key)),
+    ),
+};
+const connectCustomerIo = createConnectHandler(redis);
+const disconnectCustomerIo = createDisconnectHandler(redis);
 
 const mocks = vi.hoisted(() => ({
   createEntity: vi.fn(),
@@ -135,10 +159,7 @@ type Reply = { status: number; body: unknown };
 
 /** Calls a handler as the user, or as nobody if `signedIn` is false, and returns what it replied. */
 const call = async (
-  handler:
-    | typeof connectCustomerIo
-    | typeof disconnectCustomerIo
-    | typeof getCustomerIoConnectionSettings,
+  handler: typeof connectCustomerIo | typeof getCustomerIoConnectionSettings,
   {
     body,
     enabledFeatureFlags = ["customerIoIntegration"],
@@ -204,6 +225,33 @@ afterEach(() => {
 });
 
 describe("connectCustomerIo", () => {
+  it("rejects a removal while a save is writing, then allows a retry", async () => {
+    const writing = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    mocks.createUserSecret.mockImplementationOnce(() => {
+      writing.resolve();
+      return finish.promise;
+    });
+
+    const saving = connect({ privateKey: euKey });
+    await writing.promise;
+    const removal = await call(disconnectCustomerIo);
+    finish.resolve();
+    await saving;
+
+    expect(removal.status).toBe(409);
+    expect(redis.set).toHaveBeenCalledWith(
+      expect.stringContaining(accountId),
+      expect.any(String),
+      expect.objectContaining({ condition: "NX" }),
+    );
+    expect(mocks.getCustomerIoIntegrations).toHaveBeenCalledTimes(1);
+    expect(vault.delete).not.toHaveBeenCalled();
+    await expect(call(disconnectCustomerIo)).resolves.toMatchObject({
+      status: 200,
+    });
+  });
+
   it.each([
     ["nobody is signed in", { signedIn: false }, 401],
     ["the user lacks the feature flag", { enabledFeatureFlags: ["ai"] }, 403],
@@ -508,5 +556,8 @@ describe("disconnectCustomerIo", () => {
     );
 
     expect(events).toEqual([]);
+    await expect(call(disconnectCustomerIo)).resolves.toMatchObject({
+      status: 200,
+    });
   });
 });
