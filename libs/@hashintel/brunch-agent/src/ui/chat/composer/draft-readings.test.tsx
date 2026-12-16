@@ -610,6 +610,7 @@ describe("DraftReadingsPlugin", () => {
     await act(async () => {
       fireEvent.click(marks()[0]!);
     });
+    await nextFrame();
     expect(readingsOf("repair")).not.toBeNull();
   });
 });
