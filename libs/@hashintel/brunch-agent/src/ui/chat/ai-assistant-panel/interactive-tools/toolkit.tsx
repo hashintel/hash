@@ -1,10 +1,10 @@
 import {
-  useToolArgsStatus,
   type AddToolResultOptions,
   type ToolCallMessagePartProps,
   type ToolDefinition,
   type Toolkit,
 } from "@assistant-ui/react";
+import { getPartialJsonObjectMeta } from "assistant-stream/utils";
 import { createContext, type RefObject, use, useMemo, useRef } from "react";
 
 import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-tool";
@@ -64,12 +64,15 @@ const InteractiveToolCall = (
       focusTrigger(foldTrigger);
     }
   };
-  const { argsStatus } = useToolArgsStatus();
   const { toolName, toolCallId, args, result, status, isError } = part;
   const unanswerable =
     isError === true || (result === undefined && status.type === "incomplete");
+  // A call reaches its tool's parser only once its args carry the marker the
+  // thread sets when the input is available. A part can stop running before
+  // its input is all there, for example while a pending approval holds the
+  // reply.
   const found =
-    argsStatus === "complete" && !unanswerable
+    getPartialJsonObjectMeta(args)?.state === "complete" && !unanswerable
       ? getInteractiveTool(
           { toolName, toolCallId, input: args, approval: part.approval },
           hostTools,
