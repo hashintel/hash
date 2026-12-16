@@ -1,0 +1,77 @@
+{
+  "/drive/v3/changes": {
+    "item": "Change",
+    "changes": "none",
+    "selector": "changes"
+  },
+  "/drive/v3/drives": {
+    "item": "Drive",
+    "changes": "none",
+    "selector": "drives"
+  },
+  "/drive/v3/files": {
+    "item": "File",
+    "changes": "none",
+    "selector": "files"
+  },
+  "/drive/v3/files/generateIds": {
+    "item": "",
+    "changes": "none",
+    "selector": "ids"
+  },
+  "/drive/v3/files/{fileId}/accessproposals": {
+    "item": "AccessProposal",
+    "changes": "none",
+    "selector": "accessProposals"
+  },
+  "/drive/v3/files/{fileId}/accessproposals/{proposalId}": {
+    "item": "AccessProposalRoleAndView",
+    "changes": "none",
+    "selector": "rolesAndViews"
+  },
+  "/drive/v3/files/{fileId}/approvals": {
+    "item": "Approval",
+    "changes": "none",
+    "selector": "items"
+  },
+  "/drive/v3/files/{fileId}/approvals/{approvalId}": {
+    "item": "ReviewerResponse",
+    "changes": "none",
+    "selector": "reviewerResponses"
+  },
+  "/drive/v3/files/{fileId}/comments": {
+    "item": "Comment",
+    "changes": "none",
+    "selector": "comments"
+  },
+  "/drive/v3/files/{fileId}/comments/{commentId}/replies": {
+    "item": "Reply",
+    "changes": "none",
+    "selector": "replies"
+  },
+  "/drive/v3/files/{fileId}/comments/{commentId}/replies/{replyId}": {
+    "item": "",
+    "changes": "none",
+    "selector": "mentionedEmailAddresses"
+  },
+  "/drive/v3/files/{fileId}/listLabels": {
+    "item": "Label",
+    "changes": "none",
+    "selector": "labels"
+  },
+  "/drive/v3/files/{fileId}/permissions": {
+    "item": "Permission",
+    "changes": "none",
+    "selector": "permissions"
+  },
+  "/drive/v3/files/{fileId}/revisions": {
+    "item": "Revision",
+    "changes": "none",
+    "selector": "revisions"
+  },
+  "/drive/v3/teamdrives": {
+    "item": "TeamDrive",
+    "changes": "none",
+    "selector": "teamDrives"
+  }
+}
