@@ -8,6 +8,7 @@ Each vendor has a README that says what is collected, how changes are found and 
 
 | Vendor       | API     | Collects                                                 | About                                    | Tables                                      |
 | ------------ | ------- | -------------------------------------------------------- | ---------------------------------------- | ------------------------------------------- |
+| Linear       | GraphQL | A workspace                                              | [README](vendors/linear/README.md)       | [tables.md](vendors/linear/tables.md)       |
 
 ## What it guarantees
 
