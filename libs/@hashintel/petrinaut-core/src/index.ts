@@ -641,6 +641,7 @@ export {
 export type {
   ConstraintRunResult,
   ConstraintRunResults,
+  ConstraintUnjudged,
   ConstraintVerdict,
   EventSimulation,
   EventSimulationEvent,
@@ -653,6 +654,7 @@ export type {
 // --- Simulators (experimental): core.simulators ---
 export {
   assessSimulator,
+  constraintsUnjudgedBy,
   createExperimentReader,
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
@@ -687,6 +689,7 @@ export type {
   SimulatorParameterSpec,
   SimulatorParameterSpecs,
   SimulatorParameterValues,
+  SimulatorProduct,
   SimulatorProducts,
   SimulatorRegistration,
   SimulatorSelectionOutcome,

@@ -197,4 +197,37 @@ describe("event simulation worker", () => {
     });
     send({ type: "stop" });
   });
+
+  it("judges the constraints of a run the fixed-step simulator computes", async () => {
+    await import("./event-simulation.worker");
+    host.posted.length = 0;
+    send({
+      type: "init",
+      sdcpn: draining,
+      hirArtifacts: compileHirArtifacts(draining).artifacts,
+      initialMarking: { hold: 2 },
+      parameterValues: {},
+      seed: 3,
+      maxTime: null,
+      simulator: { id: "js-fixed-step", parameters: { dt: 0.01 } },
+    });
+    send({ type: "start" });
+    send({ type: "demand", time: Number.POSITIVE_INFINITY });
+    for (let waits = 0; waits < 100 && posted("complete").length === 0;) {
+      waits += 1;
+      await wait(20);
+    }
+    expect(posted("complete")[0]).toMatchObject({ reason: "deadlock" });
+
+    const { results } = posted("constraints").at(-1)!;
+    expect(results.drains).toMatchObject({
+      status: "monitored",
+      verdict: { holds: true },
+    });
+    expect(results.keeps).toMatchObject({
+      status: "monitored",
+      verdict: { holds: false },
+    });
+    send({ type: "stop" });
+  });
 });

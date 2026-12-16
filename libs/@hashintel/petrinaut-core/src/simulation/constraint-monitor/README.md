@@ -92,9 +92,23 @@ The event simulation worker builds the monitors of the net when a run starts, le
 
 A comparison with no value at some instant, as `Shipped / Ordered < 1` has where nothing is ordered, ends the judging of that constraint: the result is `unjudged`, with the comparison's error and the time.
 
+## A constraint with no verdict
+
+A result that is `unjudged` says why twice: a `code` to branch on and a `reason` to show.
+
+| Code              | Why there is no verdict                                                | Who says it                                |
+| ----------------- | ---------------------------------------------------------------------- | ------------------------------------------ |
+| `simulator`       | What computes the run judges no constraint.                            | `constraintsUnjudgedBy`, from the manifest |
+| `not-compiled`    | The text of the constraint does not compile.                           | The run, for that constraint               |
+| `not-monitorable` | It compiles, and no monitor judges its form: `planConstraint` refuses. | The run, for that constraint               |
+| `no-value`        | A comparison had no value at some instant.                             | The run, for that constraint, from then on |
+
+**A simulator says what it judges in its manifest.** `judgesConstraints` names which of its two products, a single run and an experiment, come with a result for each constraint. `constraintsUnjudgedBy(manifest, product)` in `../../simulators/` gives the `simulator` reason for a product that judges none, or null. It reads the manifest alone, so a host knows before it loads the simulator or starts anything.
+
+**No simulator refuses a net for its constraints.** A constraint is something a run is read against. A net with constraints still runs on a simulator that judges none, and whoever needs verdicts asks `constraintsUnjudgedBy` first.
+
 ## What is not built
 
-- The runs of an experiment are not judged. `createStepperRunDriverFactory` in `../steppers/` is where their monitors would read a run.
+- The runs of an experiment are not judged, so no simulator says it judges an experiment. `createStepperRunDriverFactory` in `../steppers/` is where their monitors would read a run.
 - No simulator on the GPU judges a constraint.
 - `UNTIL` and the functions over the past have no node.
-- Nothing in the editor shows a verdict.

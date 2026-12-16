@@ -19,6 +19,7 @@ export type { ConstraintVerdict } from "../constraint-monitor/monitor";
 export type {
   ConstraintRunResult,
   ConstraintRunResults,
+  ConstraintUnjudged,
 } from "../constraint-monitor/run-monitors";
 export { interpolateFrame } from "./interpolation";
 export { createInMemoryEventTraceStore } from "./trace-store";

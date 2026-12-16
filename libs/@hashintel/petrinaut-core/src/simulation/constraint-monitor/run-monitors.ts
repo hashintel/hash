@@ -15,6 +15,23 @@ import type { SimulationFrameReader } from "../api";
 import type { SimulationCompletionReason } from "../engine/compute-next-frame";
 import type { MonteCarloRunState } from "../monte-carlo/internal-types";
 
+/**
+ * Why a constraint gets no verdict: a code to branch on, and a sentence for
+ * whoever wrote the constraint.
+ *
+ * - `simulator`: what computes the run judges no constraint. No monitor
+ *   gives this one: `constraintsUnjudgedBy` reads it off a simulator's
+ *   manifest.
+ * - `not-compiled`: the text of the constraint does not compile.
+ * - `not-monitorable`: it compiles, and no monitor judges a constraint of
+ *   its form.
+ * - `no-value`: a comparison had no value at some instant of the run.
+ */
+export type ConstraintUnjudged = {
+  code: "simulator" | "not-compiled" | "not-monitorable" | "no-value";
+  reason: string;
+};
+
 /** What one run says of one constraint. */
 export type ConstraintRunResult =
   | {
@@ -27,11 +44,7 @@ export type ConstraintRunResult =
        */
       approximate: boolean;
     }
-  | {
-      status: "unjudged";
-      /** Why no verdict is given: the constraint does not compile, or a comparison had no value. */
-      reason: string;
-    };
+  | ({ status: "unjudged" } & ConstraintUnjudged);
 
 /** What a run says of the constraints of its net, by constraint id. */
 export type ConstraintRunResults = Record<string, ConstraintRunResult>;
@@ -61,8 +74,12 @@ type Entry = {
   read(): ConstraintRunResult;
 };
 
-const unjudged = (id: string, reason: string): Entry => {
-  const result: ConstraintRunResult = { status: "unjudged", reason };
+const unjudged = (
+  id: string,
+  code: ConstraintUnjudged["code"],
+  reason: string,
+): Entry => {
+  const result: ConstraintRunResult = { status: "unjudged", code, reason };
   return { id, observe() {}, finish() {}, read: () => result };
 };
 
@@ -73,15 +90,19 @@ const createEntry = (
 ): Entry => {
   const { id } = constraint;
   if (!artifact.compiled) {
-    return unjudged(id, artifact.reason);
+    return unjudged(id, "not-compiled", artifact.reason);
   }
   const planned = planConstraint(artifact.formula);
   if (!planned.ok) {
-    return unjudged(id, planned.reason);
+    return unjudged(id, "not-monitorable", planned.reason);
   }
   const { plan } = planned;
   if (plan.atomCount > artifact.atoms.length) {
-    return unjudged(id, "The constraint reads a comparison it does not have.");
+    return unjudged(
+      id,
+      "not-compiled",
+      "The constraint reads a comparison it does not have.",
+    );
   }
 
   const monitor: ConstraintMonitor = createConstraintMonitor(plan);
@@ -127,7 +148,7 @@ const createEntry = (
     read: () =>
       failure === null
         ? { status: "monitored", verdict: monitor.read(), approximate }
-        : { status: "unjudged", reason: failure },
+        : { status: "unjudged", code: "no-value", reason: failure },
   };
 };
 

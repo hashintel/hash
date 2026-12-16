@@ -267,7 +267,7 @@ describe("createRunConstraintMonitors", () => {
     });
   });
 
-  it("says why a constraint is not judged, and judges the others", () => {
+  it("says why a constraint is not judged, with a code, and judges the others", () => {
     const { results } = run(
       shipping([
         constraint("Nested", "ALWAYS(EVENTUALLY(Stock = 0))"),
@@ -280,15 +280,18 @@ describe("createRunConstraintMonitors", () => {
     );
     expect(results["constraint-Nested"]).toEqual({
       status: "unjudged",
+      code: "not-monitorable",
       reason:
         "An ALWAYS or an EVENTUALLY with no window reads to the end of the run, so it cannot be inside another one.",
     });
     expect(results["constraint-Unknown"]).toMatchObject({
       status: "unjudged",
+      code: "not-compiled",
       reason: expect.stringContaining("Backlog") as string,
     });
     expect(results["constraint-Divided"]).toEqual({
       status: "unjudged",
+      code: "no-value",
       reason:
         'Constraint "Divided" returned NaN, expected a finite number. At time 0.',
     });

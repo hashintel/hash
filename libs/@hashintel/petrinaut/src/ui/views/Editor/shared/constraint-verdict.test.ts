@@ -68,7 +68,11 @@ describe("wordConstraintVerdict", () => {
     expect(
       verdictSentence(
         wordConstraintVerdict(
-          { status: "unjudged", reason: "The constraint is not a condition." },
+          {
+            status: "unjudged",
+            code: "not-compiled",
+            reason: "The constraint is not a condition.",
+          },
           running,
         ),
       ),
