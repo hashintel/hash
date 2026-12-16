@@ -22,10 +22,45 @@ export type OpenNetVisualizers = {
   show: (visualizerId: string) => void;
 };
 
+/** The visualizers of the open net, the root net's or a component's, in their order. */
+export const useOpenNetVisualizerList = (): readonly NetVisualizer[] => {
+  const { activeComponentId } = use(ActiveNetContext);
+
+  return (
+    useSDCPNState((document) => {
+      const definition = document.petriNetDefinition;
+      return activeComponentId === null
+        ? definition.visualizers
+        : definition.components?.find(({ id }) => id === activeComponentId)
+            ?.visualizers;
+    }) ?? noVisualizers
+  );
+};
+
 /**
- * The visualizers of the open net and the one shown: what the Visualizer tab
- * edits and the Timeline draws beside its chart. The pick is kept per net
- * for the editor's life, so each net opens on the one last looked at.
+ * The visualizer that is open: the one selected item, where it is one of the
+ * open net's visualizers. Its properties are in the properties panel and its
+ * picture takes the place of the canvas. Undefined while none is open.
+ */
+export const useOpenVisualizer = (): NetVisualizer | undefined => {
+  const visualizers = useOpenNetVisualizerList();
+  const openId = useEditorState((editor) => {
+    if (editor.selection.size !== 1) {
+      return undefined;
+    }
+    const [item] = editor.selection.values();
+    return item?.type === "visualizer" ? item.id : undefined;
+  });
+
+  return openId === undefined
+    ? undefined
+    : visualizers.find(({ id }) => id === openId);
+};
+
+/**
+ * The visualizers of the open net and the one the Timeline draws beside its
+ * chart. The pick is kept per net for the editor's life, so each net opens
+ * on the one last looked at.
  */
 export const useOpenNetVisualizers = (): OpenNetVisualizers => {
   const { activeComponentId } = use(ActiveNetContext);
@@ -34,14 +69,7 @@ export const useOpenNetVisualizers = (): OpenNetVisualizers => {
   const pickedId = useEditorState(
     (editor) => editor.shownNetVisualizerIds[netId],
   );
-  const visualizers =
-    useSDCPNState((document) => {
-      const definition = document.petriNetDefinition;
-      return activeComponentId === null
-        ? definition.visualizers
-        : definition.components?.find(({ id }) => id === activeComponentId)
-            ?.visualizers;
-    }) ?? noVisualizers;
+  const visualizers = useOpenNetVisualizerList();
 
   return {
     visualizers,

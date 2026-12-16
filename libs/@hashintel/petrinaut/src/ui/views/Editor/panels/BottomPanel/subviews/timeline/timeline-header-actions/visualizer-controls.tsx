@@ -8,8 +8,8 @@ import {
   useUserSettingsFields,
   type TimelineVisualizerLayout,
 } from "../../../../../../../../react/state/user-settings-context";
-import { NetVisualizerPicker } from "../../net-visualizer-picker";
 import { useTimelineVisualizer } from "../shared/use-timeline-visualizer";
+import { NetVisualizerPicker } from "./net-visualizer-picker";
 
 // Words, where no icon says beside from under.
 const layoutItems: {
@@ -24,8 +24,8 @@ const layoutItems: {
 
 /**
  * What the Timeline tab's header says of the open net's visualizers: which
- * one is drawn, where, and a way to its code. A net with none gets a button
- * that adds one.
+ * one is drawn, where, and a way to its code, which opens the visualizer. A
+ * net with none gets a button that adds one.
  */
 export const TimelineVisualizerControls: React.FC = () => {
   const { offered, layout, drawn } = useTimelineVisualizer();
@@ -34,7 +34,7 @@ export const TimelineVisualizerControls: React.FC = () => {
   const { setTimelineVisualizerLayout } = useUserSettingsFields(
     "setTimelineVisualizerLayout",
   );
-  const { setActiveBottomPanelTab } = useEditorActions();
+  const { selectItem } = useEditorActions();
   const addVisualizer = useAddOpenNetVisualizer();
 
   if (!offered) {
@@ -51,7 +51,7 @@ export const TimelineVisualizerControls: React.FC = () => {
         tooltip="Draw the state of this net beside the chart"
         onClick={() => {
           // The new visualizer is what the click asked to see.
-          if (addVisualizer() && layout === "hidden") {
+          if (addVisualizer() !== null && layout === "hidden") {
             setTimelineVisualizerLayout("side");
           }
         }}
@@ -72,7 +72,7 @@ export const TimelineVisualizerControls: React.FC = () => {
             aria-label="Edit the visualizer's code"
             tooltip="Edit the visualizer's code"
             iconName="code"
-            onClick={() => setActiveBottomPanelTab("net-visualizer")}
+            onClick={() => selectItem({ type: "visualizer", id: shown.id })}
           />
         </>
       ) : null}

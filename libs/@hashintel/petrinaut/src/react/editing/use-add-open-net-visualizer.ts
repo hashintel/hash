@@ -11,11 +11,12 @@ import { useEntityNames } from "./use-entity-names";
 import { usePetrinautMutations } from "./use-petrinaut-mutations";
 
 /**
- * Adds a visualizer to the open net and shows it. It starts from the default
- * template over the net's places, under the next name free in the net.
- * Answers whether the visualizer was added: a read-only document refuses it.
+ * Adds a visualizer to the open net and makes it the one the Timeline draws.
+ * It starts from the default template over the net's places, under the next
+ * name free in the net. Answers the id of the visualizer, or null where it
+ * was not added: a read-only document refuses it.
  */
-export const useAddOpenNetVisualizer = (): (() => boolean) => {
+export const useAddOpenNetVisualizer = (): (() => string | null) => {
   const { activeNet } = use(ActiveNetContext);
   const { addNetVisualizer } = usePetrinautMutations();
   const names = useEntityNames();
@@ -30,9 +31,10 @@ export const useAddOpenNetVisualizer = (): (() => boolean) => {
         activeNet.places.map((place) => place.name),
       ),
     });
-    if (added) {
-      show(id);
+    if (!added) {
+      return null;
     }
-    return added;
+    show(id);
+    return id;
   };
 };

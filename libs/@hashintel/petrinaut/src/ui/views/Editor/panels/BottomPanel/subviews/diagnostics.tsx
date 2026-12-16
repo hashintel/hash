@@ -77,8 +77,7 @@ const DiagnosticsContent: React.FC = () => {
     (document) => document.petriNetDefinition,
   );
   const getItemType = useSDCPNState((document) => document.getItemType);
-  const { navigateTo, selectItem, setActiveBottomPanelTab, showNetVisualizer } =
-    useEditorActions();
+  const { navigateTo, selectItem } = useEditorActions();
   const { setActiveComponentId } = use(ActiveNetContext);
   const codeNavigation = useCodeNavigation();
   const {
@@ -104,8 +103,8 @@ const DiagnosticsContent: React.FC = () => {
   // Clicking a diagnostic opens its code over the properties panel, with the
   // caret where the diagnostic starts. Where the code cannot be opened, as in
   // a profile that hides source code, it selects the entity.
-  // A net's own visualizers have a tab here in place of a section: the click
-  // opens the net, then that tab on the visualizer the diagnostic is in.
+  // A net's own visualizers are listed under their net: the click opens the
+  // net, then the visualizer the diagnostic is in.
   const revealDiagnostic = (
     entity: EntityDiagnostics,
     uri: string,
@@ -116,10 +115,14 @@ const DiagnosticsContent: React.FC = () => {
         entity.entityId === netVisualizerId(null) ? null : entity.entityId,
       );
       const visualizerId = parseDocumentUri(uri)?.itemId;
-      if (visualizerId !== undefined) {
-        showNetVisualizer(entity.entityId, visualizerId);
+      // The code of another net is not listed until that net is open, so its
+      // visualizer is selected and shows its code without the caret placed.
+      if (
+        visualizerId !== undefined &&
+        !codeNavigation.open(uri, { maximize: true, position })
+      ) {
+        selectItem({ type: "visualizer", id: visualizerId });
       }
-      setActiveBottomPanelTab("net-visualizer");
       return;
     }
     if (!codeNavigation.open(uri, { maximize: true, position })) {

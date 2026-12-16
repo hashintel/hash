@@ -11,7 +11,7 @@ import { useUserSettingsFields } from "../../../../../../../react/state/user-set
 import { EdgeSeparator } from "../../../../../../resize/edge-separator";
 import { grabSize } from "../../../../../../resize/edge-separator-style";
 import { ResizeGroup } from "../../../../../../resize/resize-group";
-import { OpenNetPicture } from "../open-net-picture";
+import { OpenNetPicture } from "../../../../shared/open-net-picture";
 import { EventTimeline } from "./run-timeline";
 import { useTimelineVisualizer } from "./shared/use-timeline-visualizer";
 
