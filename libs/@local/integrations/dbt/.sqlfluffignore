@@ -1,0 +1,9 @@
+# These checks call package-qualified Jinja macros, which SQLFluff's standalone
+# renderer cannot import. ci.sh executes them (including six rejection cases).
+packages/hash_checks/checks/*.sql
+# No rendered models, local catalogs, generated docs or isolated test projects.
+**/target/
+**/work/
+**/logs/
+# Pinned JSON fixtures in Jinja blocks, not SQL queries.
+sap-demo/macros/catalog/*.sql

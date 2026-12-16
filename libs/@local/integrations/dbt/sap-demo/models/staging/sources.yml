@@ -1,0 +1,27 @@
+sources:
+  - name: sap
+    schema: bronze
+    tables:
+      - name: afko
+      - name: ekko
+      - name: ekpo
+      - name: kna1
+      - name: lfa1
+      - name: likp
+      - name: lips
+      - name: makt
+      - name: mara
+      - name: marc
+      - name: mast
+      - name: matdoc
+      - name: mbew
+      - name: mcha
+      - name: resb
+      - name: stko
+      - name: stpo
+      - name: t001w
+      - name: vbak
+      - name: vbap
+      - name: vbfa
+      - name: vttk
+      - name: vttp

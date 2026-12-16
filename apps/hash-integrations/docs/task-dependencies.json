@@ -2,7 +2,9 @@
   "package": "hash-integrations",
   "dependencies": [
     "hash-doc-mermaid",
-    "hash-telemetry"
+    "hash-middleware",
+    "hash-telemetry",
+    "type-system"
   ],
   "tasks": {
     "doc:dependency-diagram": {

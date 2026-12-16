@@ -1,0 +1,11 @@
+sap_graph:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "ducklake:work/sap.ducklake"
+      database: sap
+      schema: gold
+      # Serialize table swaps in the single-file DuckLake catalog.
+      threads: 1
+      extensions: [ducklake]

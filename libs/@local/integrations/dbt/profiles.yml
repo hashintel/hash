@@ -1,0 +1,7 @@
+hash_verify:
+  target: metadata
+  outputs:
+    metadata:
+      type: duckdb
+      path: ":memory:"
+      threads: 1

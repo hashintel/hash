@@ -1,0 +1,22 @@
+# The warehouse here is DuckDB, not the Graph's PostgreSQL. Preserve the SAP
+# identifiers and projection order; dbt binds the columns against real inputs.
+[sqlfluff]
+dialect = duckdb
+rules = layout,capitalisation,aliasing.table,ambiguous.join,ambiguous.order_by,structure.unused_cte,convention.not_equal
+
+# SQLFluff's Jinja renderer doesn't have dbt's parse/execute phases. Use
+# stand-ins for relations and projections; CI executes the real macros in dbt.
+[sqlfluff:templater:jinja:context]
+execute = False
+
+[sqlfluff:templater:jinja:macros]
+info_schema = {% macro info_schema(view) %}dbt.{{ view }}{% endmacro %}
+graph_output = {% macro graph_output(kind) %}SELECT * FROM projected_{{ kind }}{% endmacro %}
+sap_ontology = {% macro sap_ontology() %}[]{% endmacro %}
+sap_units = {% macro sap_units() %}[]{% endmacro %}
+hash_entity = {% macro hash_entity(name, rules) %}{% endmacro %}
+hash_link = {% macro hash_link(name, rules) %}{% endmacro %}
+hash_identity = {% macro hash_identity(column, sources, derivation=none) %}{% endmacro %}
+hash_left = {% macro hash_left(entity, column, sources, derivation=none) %}{% endmacro %}
+hash_right = {% macro hash_right(entity, column, sources, derivation=none) %}{% endmacro %}
+hash_property = {% macro hash_property(name, column, sources, derivation=none, data_type=none, currency=none, quantity=none) %}{% endmacro %}

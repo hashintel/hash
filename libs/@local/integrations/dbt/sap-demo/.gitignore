@@ -1,0 +1,5 @@
+.user.yml
+target/
+logs/
+work/
+dbt_internal_packages/

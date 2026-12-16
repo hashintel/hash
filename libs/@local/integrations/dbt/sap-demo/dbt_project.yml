@@ -1,0 +1,16 @@
+name: sap_graph
+version: "1.0.0"
+profile: sap_graph
+info_schema:
+  version: 1
+models:
+  sap_graph:
+    +materialized: table
+    staging:
+      +schema: silver
+    intermediate:
+      +schema: silver
+    relationships:
+      +schema: silver
+    gold:
+      +tags: [gold]

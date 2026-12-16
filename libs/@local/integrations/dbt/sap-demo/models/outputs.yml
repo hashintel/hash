@@ -1,0 +1,13 @@
+# The consumer checks the actual published shape, after all four tables exist.
+sources:
+  - name: output
+    schema: gold
+    tables:
+      - name: entities
+        description: Current live entities, keyed by versioned type and source ID.
+      - name: links
+        description: Directed links, keyed by type and both typed endpoints.
+      - name: mappings
+        description: Rules used to generate the current projection, including empty pipelines.
+      - name: ontology
+        description: Dependency closure of the exported schemas, keyed by versioned URL.

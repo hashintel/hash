@@ -1,0 +1,43 @@
+version: 2
+sources:
+  - name: aviation
+    tables:
+      - name: aircraft
+
+models:
+  - name: aircraft
+    config:
+      meta:
+        hash:
+          kind: entity
+          entity_type: https://example.com/types/entity-type/aircraft/v/1
+          key: source_id
+          properties:
+            model:
+              property_type: https://example.com/types/property-type/model/
+              data_type: https://example.com/types/data-type/text/v/1
+    columns:
+      - name: source_id
+      - name: model
+
+  - name: airfields
+    config:
+      meta:
+        hash:
+          kind: entity
+          entity_type: https://example.com/types/entity-type/airfield/v/1
+          key: source_id
+    columns:
+      - name: source_id
+
+  - name: based_at
+    config:
+      meta:
+        hash:
+          kind: link
+          entity_type: https://example.com/types/entity-type/based-at/v/1
+          left: { model: aircraft, column: aircraft_id }
+          right: { model: airfields, column: airfield_id }
+    columns:
+      - name: aircraft_id
+      - name: airfield_id

@@ -9,6 +9,8 @@
               warning instead"
 )]
 
+extern crate alloc;
+
 mod args;
 mod subcommand;
 
@@ -22,7 +24,7 @@ use self::args::Args;
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-fn main() {
+fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
     let Args {
         subcommand,
         tracing_config,
@@ -38,6 +40,6 @@ fn main() {
             let _telemetry_guard = init_tracing(tracing_config, "Integrations")
                 .expect("telemetry should be initialized");
 
-            subcommand.execute();
-        });
+            subcommand.execute().await
+        })
 }

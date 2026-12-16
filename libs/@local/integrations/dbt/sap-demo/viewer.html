@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SAP · Published mappings</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f7fb;
+      color: #17283f;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+    }
+    header {
+      background: #142641;
+      color: white;
+      padding: 18px 4%;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    header b {
+      letter-spacing: 2px;
+    }
+    header span {
+      color: #c4d2ec;
+    }
+    main {
+      max-width: 1340px;
+      margin: 24px auto;
+      padding: 0 24px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0 0 8px;
+    }
+    h1 {
+      font-size: 25px;
+    }
+    h2 {
+      font-size: 20px;
+    }
+    a,
+    summary {
+      color: #305acb;
+      cursor: pointer;
+    }
+    header a {
+      color: white;
+      margin-left: auto;
+    }
+    small,
+    .muted {
+      color: #63728b;
+    }
+    small {
+      font-size: 12px;
+    }
+    #metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin: 20px 0;
+    }
+    .card,
+    article,
+    aside {
+      border: 1px solid #dfe5ef;
+      border-radius: 12px;
+      background: white;
+      padding: 18px;
+    }
+    .card {
+      padding: 10px 18px;
+    }
+    .card b {
+      display: block;
+      font-size: 23px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 290px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    article {
+      min-width: 0;
+    }
+    input,
+    button,
+    select {
+      font: inherit;
+      color: inherit;
+      padding: 9px;
+      border-radius: 6px;
+      border: 1px solid #d1d8e6;
+      width: 100%;
+      margin-bottom: 6px;
+      background: white;
+    }
+    button {
+      cursor: pointer;
+      text-align: left;
+      border-color: transparent;
+      margin: 0;
+    }
+    button:hover,
+    button.active {
+      background: #eef3ff;
+      color: #244fc0;
+    }
+    .pill {
+      display: inline-block;
+      background: #e8f6f2;
+      color: #176559;
+      border-radius: 10px;
+      font-size: 12px;
+      padding: 3px 9px;
+      margin-bottom: 8px;
+    }
+    #list {
+      max-height: 65vh;
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      margin: 14px 0;
+    }
+    td,
+    th {
+      padding: 12px 9px;
+      border-bottom: 1px solid #e6ebf3;
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    th {
+      font-size: 12px;
+      text-align: left;
+      color: #536379;
+      background: #f5f7fb;
+    }
+    td:first-child {
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+    }
+    pre {
+      padding: 12px;
+      background: #eff3fa;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    details {
+      margin-top: 8px;
+    }
+    .detail td {
+      font-family: inherit;
+      font-size: 13px;
+      padding: 0 9px 10px;
+    }
+    tr:has(+ .detail) td {
+      border: 0;
+      padding-bottom: 0;
+    }
+    @media (max-width: 820px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      #list {
+        max-height: 140px;
+      }
+      #metrics {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      main {
+        padding: 0 8px;
+      }
+      article {
+        padding: 10px;
+      }
+      td {
+        padding: 8px 3px;
+      }
+    }
+  </style>
+  <header>
+    <b>HASH</b> <span>Integrations / SAP mock</span
+    ><a download href="manifest.json">Download dbt manifest ↓</a>
+  </header>
+  <main>
+    <h1>Source → Graph</h1>
+    <p class="muted" id="subtitle"></p>
+    <div id="metrics"></div>
+    <div class="grid">
+      <aside>
+        <input
+          type="search"
+          id="search"
+          placeholder="Search VBAK, NETWR, order…"
+          aria-label="Search rules"
+        /><select id="kind" aria-label="Mapping kind">
+          <option value="">All outputs</option>
+          <option value="entity">Entities</option>
+          <option value="link">Links</option>
+        </select>
+        <div id="list"></div>
+      </aside>
+      <article id="detail"></article>
+    </div>
+  </main>
+  <script type="application/json" id="data">
+    __DATA__
+  </script>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      data = JSON.parse($("data").textContent);
+    const esc = (v) =>
+      String(v ?? "").replace(
+        /[&<>"']/g,
+        (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c],
+      );
+    // All mapping information comes from dbt. Only the local preview has rows.
+    const { nodes, sources, metadata } = data.manifest;
+    const models = Object.values(nodes).filter(
+      (n) =>
+        n.resource_type === "model" && n.package_name === metadata.project_name,
+    );
+    const catalog = models.find((n) => n.meta.hash_catalog).meta.hash_catalog;
+    const types = new Map(catalog.types.map((t) => [t.$id, t]));
+    const title = (id) => types.get(id)?.title || id;
+    const groups = new Map(
+      models
+        .filter((n) => n.meta.hash)
+        .map((n) => [n.unique_id, n.meta.hash.rules]),
+    );
+    function describe(rules) {
+      const first = rules[0],
+        type = first.entity_type;
+      const endpoints = ["left", "right"]
+        .map((side) => rules.find((r) => r.role === side)?.endpoint_type)
+        .filter(Boolean);
+      const sample = data.samples[[type, ...endpoints].join("|")];
+      return {
+        type,
+        name: title(type),
+        endpoints,
+        count: sample?.count || 0,
+        row: sample?.sample,
+      };
+    }
+    let selected = `model.${metadata.project_name}.cp_vbak`;
+    $("subtitle").textContent =
+      `Published DuckLake snapshot ${data.version} · synthetic data · ${groups.size} logical outputs`;
+    $("metrics").innerHTML = Object.entries(data.counts)
+      .map(
+        ([k, v]) =>
+          `<div class="card"><small>${{ ontology: "Ontology definitions", mappings: "Mapping rules", entities: "Entities", links: "Links" }[k]}</small><b>${v.toLocaleString()}</b></div>`,
+      )
+      .join("");
+    function transform(r) {
+      const action = r.unit_map
+        ? `Amount + ${r.unit_map}`
+        : r.transformation !== "direct"
+          ? `Convert to ${r.transformation}`
+          : null;
+      return [r.derivation, action].filter(Boolean).join(" → ") || "Direct";
+    }
+    function ruleRow(r, row) {
+      const prop = r.property_type,
+        key = prop?.replace(/v\/\d+$/, ""),
+        value = row?.properties.value[key];
+      const dest = prop
+        ? title(prop)
+        : r.role === "identity"
+          ? "Entity ID"
+          : `${r.role === "left" ? "From" : "To"} · ${title(r.endpoint_type)}`;
+      const sample = prop
+        ? value?.value
+        : r.role === "identity"
+          ? row?.source_id
+          : row?.[r.role + "_id"];
+      const type = value?.metadata?.dataTypeId ?? r.data_type;
+      const units = r.unit_map
+        ? `<details><summary>${esc(r.unit_map)} codes</summary><pre>${esc(
+            catalog.units
+              .filter((u) => u.family === r.unit_map)
+              .map((u) => `${u.code} → ${u.type_id}`)
+              .join("\n"),
+          )}</pre></details>`
+        : "";
+      return `<tr><td>${r.source_fields.map(esc).join("<br>") || "—"}</td><td>${esc(transform(r))}</td><td><b>${esc(dest)}</b></td><td>${esc(sample ?? "—")}<br><small>${esc(type && title(type))}</small></td></tr><tr class="detail"><td colspan="4"><details><summary>Inspect rule</summary><b>Value SQL · ${esc(r.model_id)} as r</b><pre>${esc(r.value_sql)}</pre>${r.data_type_sql ? `<b>Data type SQL</b><pre>${esc(r.data_type_sql)}</pre>` : ""}${units}<pre>${esc(JSON.stringify(r, null, 2))}</pre></details></td></tr>`;
+    }
+    function compiledSql(id, seen = new Set()) {
+      if (seen.has(id)) return "";
+      seen.add(id);
+      const model = nodes[id];
+      const parents = model.depends_on.nodes;
+      const inputs = parents
+        .filter((p) => sources[p])
+        .map((p) => sources[p].name.toUpperCase());
+      return (
+        `<details><summary>${esc(model.name)}</summary><small>${esc(model.original_file_path)}${inputs.length ? ` · SAP: ${esc(inputs.join(", "))}` : ""}</small><pre>${esc(model.compiled_code)}</pre></details>` +
+        parents
+          .filter((p) => nodes[p])
+          .map((p) => compiledSql(p, seen))
+          .join("")
+      );
+    }
+    function show() {
+      const q = $("search").value.toLowerCase(),
+        kind = $("kind").value;
+      const filtered = [...groups].filter(
+        ([id, rules]) =>
+          (!kind || rules[0].kind === kind) &&
+          (id + " " + describe(rules).name + " " + JSON.stringify(rules))
+            .toLowerCase()
+            .includes(q),
+      );
+      if (!filtered.some(([id]) => id === selected))
+        selected = filtered[0]?.[0];
+      $("list").replaceChildren();
+      for (const [id, rules] of filtered) {
+        const g = describe(rules),
+          button = document.createElement("button");
+        button.className = id === selected ? "active" : "";
+        button.innerHTML = `${esc(g.name)} <small>· ${g.count}</small><br><small>${esc(g.endpoints.map(title).join(" → ") || nodes[id].name)}</small>`;
+        button.onclick = () => {
+          selected = id;
+          show();
+        };
+        $("list").append(button);
+      }
+      if (!selected) {
+        $("detail").textContent = "No matching output.";
+        return;
+      }
+      const rules = groups.get(selected),
+        g = describe(rules);
+      $("detail").innerHTML =
+        `<span class="pill">${rules[0].kind} · ${g.count} rows</span><h2>${esc(g.name)}</h2><p>${esc(g.endpoints.map(title).join(" → ") || types.get(g.type)?.description)}</p><small>${esc(selected)} · ${esc(g.type)}</small><table><thead><tr><th>SAP source</th><th>Transform</th><th>Graph field</th><th>Sample</th></tr></thead><tbody>${rules.map((r) => ruleRow(r, g.row)).join("")}</tbody></table><p class="muted">Source fields are declared in the dbt mappings. Inspect the compiled SQL to check joins and transformations. Samples are from the first matching gold row.</p><details><summary>Compiled dbt SQL</summary>${compiledSql(selected)}</details><details><summary>Gold row</summary><pre>${esc(JSON.stringify(g.row ?? null, null, 2))}</pre></details><details><summary>Ontology definition</summary><pre>${esc(JSON.stringify(types.get(g.type), null, 2))}</pre></details>`;
+    }
+    $("search").oninput = show;
+    $("kind").onchange = show;
+    show();
+  </script>
+</html>

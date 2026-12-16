@@ -1,0 +1,1 @@
+{{ graph_output('link') }}
