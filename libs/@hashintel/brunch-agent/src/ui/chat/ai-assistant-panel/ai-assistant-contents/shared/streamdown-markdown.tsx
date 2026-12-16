@@ -41,23 +41,36 @@ const MarkdownTable = ({
   </div>
 );
 
+const webProtocols = new Set(["https:", "http:"]);
+
+const isWebUrl = (url: string): boolean =>
+  URL.canParse(url) && webProtocols.has(new URL(url).protocol);
+
 /**
  * A link whose URL was dropped draws as its text alone: an `<a>` with an
  * empty `href` would still look like a link and point at the current page.
+ * A web link opens in a new tab, so following one never takes the host page
+ * away from the editor; a `mailto:` link is left to the mail client.
  */
 const MarkdownLink = ({
   node: _node,
   href,
   children,
   ...props
-}: StreamdownComponentProps<"a">) =>
-  href ? (
-    <a {...props} href={href}>
+}: StreamdownComponentProps<"a">) => {
+  if (!href) {
+    return <>{children}</>;
+  }
+  return isWebUrl(href) ? (
+    <a {...props} href={href} target="_blank" rel="noopener noreferrer">
       {children}
     </a>
   ) : (
-    <>{children}</>
+    <a {...props} href={href}>
+      {children}
+    </a>
   );
+};
 
 /**
  * GFM marks the "Footnotes" label above a reply's footnotes `sr-only`, a

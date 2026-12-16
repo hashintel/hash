@@ -44,6 +44,25 @@ describe("Markdown", () => {
     ).toBe("mailto:help@hash.ai");
   });
 
+  test("opens a web link in a new tab, and leaves a mailto link to the mail client", () => {
+    render(
+      <Markdown>
+        {
+          "[docs](https://hash.ai/docs) [plain](HTTP://example.com/a) www.hash.ai [mail](mailto:help@hash.ai)"
+        }
+      </Markdown>,
+    );
+
+    for (const name of ["docs", "plain", "www.hash.ai"]) {
+      const link = screen.getByRole("link", { name });
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+    const mail = screen.getByRole("link", { name: "mail" });
+    expect(mail.hasAttribute("target")).toBe(false);
+    expect(mail.hasAttribute("rel")).toBe(false);
+  });
+
   test("draws a link with a dropped URL as its text, with no link element", () => {
     const { container } = render(
       <Markdown>{"[click](javascript:alert(1))"}</Markdown>,
