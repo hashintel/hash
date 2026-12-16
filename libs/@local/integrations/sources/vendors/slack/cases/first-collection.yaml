@@ -1,0 +1,26 @@
+case: The first collection reads the whole history of every channel that the bot is in, and every thread.
+
+# The time the collection runs at.
+clock: 1797264162
+select: [channels/messages]
+
+# The list holds 9 channels, and the bot is a member of 4. Their histories hold 26, 17, 16 and
+# 23 messages, which is 82. 15 of them have replies, 38 in all. One reply was also sent to its
+# channel, so it is in a history and in a thread: 82 + 38 - 1 rows.
+#
+# The position of a channel is the time the collection began, less a minute: the clock of the
+# case less 60 seconds. It is not the time of the newest row.
+expect:
+  requests:
+    /api/conversations.list: 1
+    /api/conversations.history: 4
+    /api/conversations.replies: 15
+  rows:
+    messages: 119
+  state:
+    fetched_messages:
+      positions:
+        C0CR8R0LTAT: "1797264102.000000"
+        C0CR8R0QMUP: "1797264102.000000"
+        C0CRN7VTL0N: "1797264102.000000"
+        C0CRQ1HBF5G: "1797264102.000000"
