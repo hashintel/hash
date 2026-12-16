@@ -20,6 +20,7 @@
     "@local/hash-graph-sdk",
     "@local/hash-graph-store",
     "@local/hash-isomorphic-utils",
+    "@local/petrinaut-optimizer-core",
     "@local/tsconfig"
   ],
   "tasks": {
@@ -40,6 +41,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/petrinaut-optimizer-core#build",
         "build:pyodide",
         "codegen"
       ],
@@ -188,6 +190,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/petrinaut-optimizer-core#build",
         "build:pyodide",
         "codegen"
       ],
@@ -228,6 +231,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen"
       ],
       "affectedBy": [
@@ -265,6 +269,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen"
       ],
       "env": [
@@ -305,6 +310,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen"
       ],
       "affectedBy": [
@@ -402,6 +408,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen"
       ],
       "env": [
