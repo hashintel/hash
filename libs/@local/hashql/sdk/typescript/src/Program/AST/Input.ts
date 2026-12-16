@@ -58,6 +58,6 @@ export class Input
 export const decodeInputName = (
   name: string,
 ): Result.Result<JExpr.Ident.Ident, ProgramError.Construction> =>
-  Result.mapError(JExpr.Ident.decodeResult(name), (cause) =>
+  Result.mapError(JExpr.Ident.makeResult({ value: name }), (cause) =>
     ProgramError.Construction.invalidExpression(cause),
   );

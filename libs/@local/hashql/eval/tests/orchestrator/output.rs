@@ -66,14 +66,15 @@ static TIMESTAMP_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static EPOCH_MS_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"("(?:start|end|created_at_transaction_time|created_at_decision_time)":\s*)\d{13}"#,
+        r#"("(?:start|end|(?:first_non_draft_)?created_at_(?:transaction|decision)_time|deleted_at_(?:transaction|decision)_time)":\s*)\d{13}"#,
     )
     .expect("epoch millis regex should be valid")
 });
 
 /// Replaces UUIDs with positional placeholders (`<uuid:0>`, `<uuid:1>`, ...)
 /// and ISO timestamps with `<timestamp>`. Epoch-millisecond values under the
-/// `start`, `end`, and `created_at_*` keys also become `<timestamp>`.
+/// `start`, `end`, `created_at_*`, `first_non_draft_created_at_*`, and `deleted_at_*` keys
+/// also become `<timestamp>`.
 ///
 /// The same UUID always maps to the same placeholder within a single output,
 /// preserving structural assertions (e.g. two fields referencing the same

@@ -662,7 +662,8 @@ where
             body = GetClosedMultiEntityTypesResponse,
             description = "Gets a list of multi-entity types that satisfy the given query. A multi-entity type is the combination of multiple entity types.",
         ),
-
+        (status = 400, description = "Entity types in a requested set have incompatible property definitions"),
+        (status = 404, description = "An entity type does not exist at the requested temporal axes"),
         (status = 422, content_type = "text/plain", description = "Provided query is invalid"),
         (status = 500, description = "Store error occurred"),
     )
@@ -770,6 +771,7 @@ where
     params
         .validate()
         .map_err(Report::new)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.request_mut().limit = Some(

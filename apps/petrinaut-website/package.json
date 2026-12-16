@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:pyodide": "rm -rf public/pyodide && cp -R ../../libs/@local/petrinaut-optimizer-core/typescript/pyodide-bundle public/pyodide",
     "codegen": "node --experimental-strip-types scripts/generate-route-tree.ts",
     "dev": "bash scripts/dev.sh",
     "examples:generate": "node --experimental-strip-types scripts/generate-example-artifacts.ts",

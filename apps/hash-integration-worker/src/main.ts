@@ -41,6 +41,7 @@ import { getRequiredEnv } from "@local/hash-backend-utils/environment";
 import { createCommonFlowActivities } from "@local/hash-backend-utils/flows";
 import { Logger } from "@local/hash-backend-utils/logger";
 import { runWorker } from "@local/hash-backend-utils/temporal/worker-bootstrap";
+import { createVaultClient } from "@local/hash-backend-utils/vault";
 
 import { createFlowActivities } from "./activities/flow-activities.js";
 import * as workflows from "./workflows.js";
@@ -82,12 +83,18 @@ async function run() {
     port: parseInt(getRequiredEnv("HASH_GRAPH_HTTP_PORT"), 10),
   });
 
+  /*
+   * Optional: without Vault the worker still runs, but steps that need a credential a user connected fail, saying
+   * so.
+   */
+  const vaultClient = await createVaultClient({ logger });
+
   await runWorker({
     serviceName: "integration worker",
     taskQueue: "integration",
     healthCheckPort: 4300,
     activities: {
-      ...createFlowActivities({ graphApiClient }),
+      ...createFlowActivities({ graphApiClient, vaultClient }),
       ...createCommonFlowActivities({ graphApiClient }),
     },
     workflowSource,

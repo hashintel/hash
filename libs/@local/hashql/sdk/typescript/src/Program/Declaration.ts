@@ -92,7 +92,7 @@ export const isDeclaration = <E>(
 /**
  * Declares a value with trusted semantic type information.
  *
- * The bound export emits its absolute path, such as `::core::math::rem`, and requires no inputs. `T` decides which calls, projections and indexing TypeScript accepts, and a function descriptor makes the export callable. Nothing checks that the HashQL value has this type.
+ * The bound export emits its absolute path, such as <code>::\`core\`::\`math\`::\`rem\`</code>, and requires no inputs. `T` decides which calls, projections and indexing TypeScript accepts, and a function descriptor makes the export callable. Nothing checks that the HashQL value has this type.
  *
  * @category Declarations
  * @since 0.1.0
@@ -112,7 +112,7 @@ export const value = <T extends Type.Any>(): Declaration<
 /**
  * Declares a named type without expanding it into its structural representation.
  *
- * Once bound, the export emits a reference to its absolute path, such as `::core::uuid::Uuid`. TypeScript takes its descriptor `T` on trust.
+ * Once bound, the export emits a reference to its absolute path, such as <code>::\`core\`::\`uuid\`::\`Uuid\`</code>. TypeScript takes its descriptor `T` on trust.
  *
  * @category Declarations
  * @since 0.1.0

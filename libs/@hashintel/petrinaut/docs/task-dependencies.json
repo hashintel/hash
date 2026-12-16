@@ -36,7 +36,8 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build"
+        "@hashintel/refractive#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -48,7 +49,8 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build"
+        "@hashintel/refractive#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "cache": false,
       "persistent": true,

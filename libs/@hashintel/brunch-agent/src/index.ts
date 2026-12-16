@@ -111,9 +111,14 @@ export {
   arcDirections,
   generatedArcId,
   namesId,
-  storedNetElementId,
   type ArcElement,
 } from "./petrinaut/net-element-ids";
+export {
+  addressNamesElement,
+  netElementLookupOf,
+  type NetElement,
+  type NetElementLookup,
+} from "./petrinaut/net-element-lookup";
 export {
   netElementKinds,
   petrinautToolEffects,

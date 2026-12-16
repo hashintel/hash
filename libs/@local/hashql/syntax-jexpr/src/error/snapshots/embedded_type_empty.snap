@@ -2,12 +2,9 @@
 source: libs/@local/hashql/syntax-jexpr/src/error/tests.rs
 expression: "{\"#literal\": 1, \"#type\": \"\"}"
 ---
-error[jexpr::parser::string::invalid-type]: Invalid type annotation
+error[jexpr::basin::empty-input]: Empty input
   ╭▸ 
 1 │ {"#literal": 1, "#type": ""}
-  │                 ┬──────  ━━ type annotation cannot be empty
-  │                 │
-  │                 in this `#type` annotation
+  │                          ━━ expected a type, found empty input
   │
-  ├ help: provide a type such as `"Int"`, `"List<String>"`, or `"(a: Int, b: String)"`
-  ╰ note: types support paths (`Int`, `List<T>`), tuples (`(A, B)`), structs (`(a: A)`), unions (`A | B`), intersections (`A & B`), and `_`
+  ╰ help: provide a type here

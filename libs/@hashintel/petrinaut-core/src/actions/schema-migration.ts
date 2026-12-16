@@ -59,7 +59,7 @@ const buildSourceIndexes = (
   switch (edit.kind) {
     case "add": {
       const addedIndex = postElements.findIndex(
-        (element) => element.elementId === edit.element.elementId,
+        (element) => element.id === edit.element.id,
       );
       for (let index = 0; index < postElements.length; index++) {
         sourceIndexes.push(

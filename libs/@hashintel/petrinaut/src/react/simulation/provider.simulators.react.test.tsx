@@ -508,7 +508,12 @@ describe("SimulationProvider on a net with scenarios", () => {
     id,
     name: id,
     scenarioParameters: [
-      { type: "real", identifier: "rate", default: defaultRate },
+      {
+        id: "scenario-parameter-rate",
+        type: "real",
+        name: "rate",
+        default: defaultRate,
+      },
     ],
     parameterOverrides: {},
     initialState: { type: "per_place", content: {} },
