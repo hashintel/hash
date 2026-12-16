@@ -15,7 +15,7 @@ export default defineConfig({
       name: "@hashintel/petrinaut-core",
       path: "libs/@hashintel/petrinaut-core",
       description:
-        "Headless SDCPN engine: document model, HIR compiler, simulation runtimes, LSP, and an in-browser optimization runtime (Optuna under Pyodide in a worker). No React, no DOM.",
+        "Headless SDCPN engine: document model, HIR compiler, simulation runtimes, LSP, and the contract an optimizer implements. No React, no DOM.",
       language: "typescript",
     },
     {
@@ -23,6 +23,13 @@ export default defineConfig({
       path: "libs/@hashintel/petrinaut",
       description:
         "React editor built on the headless core: providers, canvas, panels, Monaco integration.",
+      language: "typescript",
+    },
+    {
+      name: "@local/petrinaut-optimizer-core",
+      path: "libs/@local/petrinaut-optimizer-core/typescript",
+      description:
+        "The in-browser optimizer a host gives the editor: runs the Optuna study in a Pyodide worker and evaluates each trial through the host's channel. Builds the Pyodide bundle its hosts serve.",
       language: "typescript",
     },
     {

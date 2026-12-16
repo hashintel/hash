@@ -20,7 +20,6 @@ The package publishes each file as an entry of its own,
 it starts: an editor with no experiment open never loads the Monte Carlo
 runtime.
 
-The optimizer's worker is not exported from this folder.
-`createBrowserOptimization` of `@hashintel/petrinaut-core/browser-optimization`
-creates it, as [The browser runtime](doc:core.optimization.browser/browser-runtime)
-describes.
+The optimizer's worker is not one of them. It belongs to
+`@local/petrinaut-optimizer-core`, whose `createBrowserOptimization` creates
+it, as [The browser runtime](doc:optimizer-browser/browser-runtime) describes.

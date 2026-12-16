@@ -1,9 +1,8 @@
 /**
  * Runs the real Optuna study under Pyodide in Node, loading Pyodide's packages
- * through the runner's own load path from the optimizer's built Pyodide bundle
- * (`@local/petrinaut-optimizer-core#build:pyodide`, a dependency of this
- * package's `test:unit`), so nothing downloads. Node reads the bundle's files
- * without the integrity check a browser applies.
+ * through the runner's own load path from this package's built Pyodide bundle
+ * (`build:pyodide`, a dependency of `test:unit`), so nothing downloads. Node
+ * reads the bundle's files without the integrity check a browser applies.
  */
 import { loadPyodide } from "pyodide";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -15,12 +14,12 @@ import {
   type OptimizerStudyRunner,
 } from "./study-runner";
 
+import type { OptimizerTrialPayload } from "../messages";
 import type {
   OptimizationScalar,
   PetrinautOptimizationDescribeResult,
   PetrinautOptimizationTrialOutcome,
-} from "../../index";
-import type { OptimizerTrialPayload } from "../messages";
+} from "@hashintel/petrinaut-core/optimization";
 
 declare const process: { cwd(): string };
 declare const setTimeout: (handler: () => void, timeout?: number) => unknown;
@@ -28,7 +27,7 @@ declare const setTimeout: (handler: () => void, timeout?: number) => unknown;
 const loadTimeout = 180_000;
 
 /** Vitest runs in this package's directory. */
-const bundleDirectory = `${process.cwd()}/../../@local/petrinaut-optimizer-core/typescript/pyodide-bundle/`;
+const bundleDirectory = `${process.cwd()}/pyodide-bundle/`;
 
 const description: PetrinautOptimizationDescribeResult = {
   direction: "minimize",

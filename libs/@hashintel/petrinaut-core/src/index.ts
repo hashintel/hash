@@ -2,8 +2,8 @@
  * Public surface for `@hashintel/petrinaut-core`: the headless engine.
  *
  * No React, no DOM, no Monaco. Stateful handles, streams, and pure logic for
- * SDCPN documents, simulation, LSP, and playback, and an in-browser
- * optimization runtime (Optuna under Pyodide in a worker).
+ * SDCPN documents, simulation, LSP, and playback, and the contract an
+ * optimizer implements.
  *
  * @layerRoot core
  * @role The headless engine: document model, compiler, simulation runtimes and LSP, with no UI framework. Its own files are the package entries a host or the editor imports

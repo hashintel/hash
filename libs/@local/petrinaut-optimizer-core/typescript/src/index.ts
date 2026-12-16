@@ -14,4 +14,4 @@ export type {
   PetrinautOptimizationChannel,
   PetrinautOptimizationTrialOutcome,
   PetrinautOptimizationTrialRequest,
-} from "../index";
+} from "@hashintel/petrinaut-core/optimization";
