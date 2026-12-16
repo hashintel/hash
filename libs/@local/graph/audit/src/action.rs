@@ -14,6 +14,11 @@ pub impl(crate) const trait Verb: Copy {
     /// The kind of object the verbs act on.
     const KIND: TargetKind;
 
+    /// Returns the kind of object the verb acts on.
+    fn kind(self) -> TargetKind {
+        Self::KIND
+    }
+
     /// Returns the name the verb is recorded under.
     ///
     /// Recorded audit events are never rewritten, so the name of a verb never changes.
@@ -87,8 +92,8 @@ impl AuditActionName {
     #[must_use]
     pub const fn kind(self) -> TargetKind {
         match self {
-            Self::ApiToken(_) => ApiTokenVerb::KIND,
-            Self::User(_) => UserVerb::KIND,
+            Self::ApiToken(verb) => verb.kind(),
+            Self::User(verb) => verb.kind(),
         }
     }
 
