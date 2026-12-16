@@ -538,24 +538,6 @@
                         "items": {
                           "type": "object",
                           "properties": {
-                            "kind": {
-                              "enum": [
-                                "place",
-                                "transition",
-                                "arc",
-                                "componentInstance",
-                                "fusion",
-                                "type",
-                                "differentialEquation",
-                                "parameter",
-                                "typeElement",
-                                "scenario",
-                                "metric",
-                                "component"
-                              ],
-                              "type": "string",
-                              "description": "The kind of the observed net element."
-                            },
                             "id": {
                               "type": "string",
                               "minLength": 1,
@@ -563,11 +545,10 @@
                             }
                           },
                           "required": [
-                            "kind",
                             "id"
                           ],
                           "additionalProperties": false,
-                          "description": "An address of an observed net element by kind and ID."
+                          "description": "An address of an observed net element by its ID. The system looks up the element's kind."
                         },
                         "description": "Addresses of the observed net elements this reflection concerns."
                       },

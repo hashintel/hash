@@ -231,7 +231,7 @@ const queueReflection = committed(
       "reflection/create",
       {
         text: "The Queue place holds waiting cases.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
         claims: ["c1"],
       },
     ],
@@ -696,7 +696,7 @@ describe("the query_basis tool", () => {
             "reflection/create",
             {
               text: "The Queue place holds waiting cases.",
-              netElements: [{ kind: "place", id: queueId }],
+              netElements: [{ id: queueId }],
               claims: ["c1"],
             },
           ],

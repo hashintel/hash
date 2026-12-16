@@ -5,16 +5,16 @@ import { toPetrinautId } from "@hashintel/petrinaut-core";
 import { foldCommits, type LedgerHistoryMessage } from "../ledger/commits";
 import { traceLedger } from "../ledger/trace";
 import {
-  basisQueryTarget,
-  basisTraceForModel,
-  namesBasisQueryTarget,
-} from "./basis-query-answer";
-import {
   sharedId,
   sharedIdNet,
   sharedIdPlace,
   sharedIdTransition,
 } from "../testing/shared-id-net";
+import {
+  basisQueryTarget,
+  basisTraceForModel,
+  namesBasisQueryTarget,
+} from "./basis-query-answer";
 import { generatedArcId } from "./net-element-ids";
 
 import type { BasisQuerySelector } from "../ledger/basis-query";

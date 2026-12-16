@@ -268,6 +268,9 @@ const definitionAt = (revision: string, name = "Dryer") => ({
     },
   ],
   transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
   revision,
 });
 
@@ -709,7 +712,7 @@ test.each([
                 "reflection/create",
                 {
                   text: "The drying station represents drying capacity.",
-                  netElements: [{ kind: "place", id: "place-dryer" }],
+                  netElements: [{ id: "place-dryer" }],
                 },
               ],
             ],

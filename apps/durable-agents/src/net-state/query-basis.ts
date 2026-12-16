@@ -135,7 +135,7 @@ export const queryBasis = async (input: QueryBasisInput) => {
   const target = viewed
     ? basisQueryTarget(viewed.definition, input.query)
     : undefined;
-  if (!target)
+  if (!viewed || !target)
     return {
       binding: input.binding,
       disposition: "not-found" as const,
@@ -158,7 +158,11 @@ export const queryBasis = async (input: QueryBasisInput) => {
     })),
   );
   const trace = traceLedger(foldCommits(input.ledger).state, {
-    netElement: namesBasisQueryTarget(input.query.kind, target),
+    netElement: namesBasisQueryTarget(
+      viewed.definition,
+      input.query.kind,
+      target,
+    ),
   });
   const declared = trace.reflections.length > 0;
   return {
@@ -170,7 +174,7 @@ export const queryBasis = async (input: QueryBasisInput) => {
       ? basisQueryReasons["basis-declared"]
       : basisQueryReasons["basis-absent"],
     target,
-    readToolCallId: viewed?.call.toolCallId,
+    readToolCallId: viewed.call.toolCallId,
     basis: declared ? basisTraceForModel(trace) : undefined,
     changes,
   };
