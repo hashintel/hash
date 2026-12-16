@@ -7,3 +7,6 @@ github:
   values: { owner: hashintel, repo: hash, org: hashintel }
 linear:
   secret_from: LINEAR_API_KEY
+gmail:
+  secret_from: GMAIL_TOKEN
+  values: { userId: me }

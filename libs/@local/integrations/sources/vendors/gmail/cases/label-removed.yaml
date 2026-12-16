@@ -1,0 +1,51 @@
+case: A label that the history says was removed from a message has its row deleted, and the message is read again.
+
+clock: 1797350000
+values: { userId: me }
+select: [message_ids/messages, message_ids/messages/message_labels]
+
+state:
+  fetched_message_ids:
+    position: "7626400"
+
+# The history holds 20 records since the position. Two say that the label UNREAD was removed
+# from a message, and the other 18 only name a message. So 2 messages are read again. Each has
+# 2 labels now, which is 4 rows, and each gives one row that marks its label UNREAD as deleted.
+#
+# The tables are empty when the case starts. A row that marks a deletion then has nothing to
+# delete, and it is written as a row.
+expect:
+  requests:
+    /gmail/v1/users/me/history: 1
+    /gmail/v1/users/me/messages/1a2778bbf02167eb: 1
+    /gmail/v1/users/me/messages/1a277878dfc683fd: 1
+  rows:
+    messages: 2
+    message_labels: 6
+  state:
+    fetched_message_ids:
+      position: "7626839"
+  holds:
+    message_labels:
+      - { message_id: 1a2778bbf02167eb, label_id: INBOX }
+      - { message_id: 1a277878dfc683fd, label_id: INBOX }
+      - { message_id: 1a2778bbf02167eb, label_id: UNREAD, deleted: true }
+      - { message_id: 1a277878dfc683fd, label_id: UNREAD, deleted: true }
+
+# The same history is read once more, now into tables that hold rows. The two rows of the label
+# UNREAD are deleted, and the 4 rows of the other labels stay.
+again:
+  state:
+    fetched_message_ids:
+      position: "7626400"
+  expect:
+    rows:
+      messages: 2
+      message_labels: 6
+    holds:
+      message_labels:
+        - { message_id: 1a2778bbf02167eb, label_id: INBOX }
+        - { message_id: 1a277878dfc683fd, label_id: INBOX }
+    lacks:
+      message_labels:
+        - { label_id: UNREAD }

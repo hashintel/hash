@@ -1,0 +1,67 @@
+{
+  "/gmail/v1/users/{userId}/drafts": {
+    "item": "Draft",
+    "changes": "none",
+    "selector": "drafts"
+  },
+  "/gmail/v1/users/{userId}/history": {
+    "item": "History",
+    "changes": "since",
+    "selector": "history"
+  },
+  "/gmail/v1/users/{userId}/labels": {
+    "item": "Label",
+    "changes": "none",
+    "selector": "labels"
+  },
+  "/gmail/v1/users/{userId}/messages": {
+    "item": "Message",
+    "changes": "none",
+    "selector": "messages"
+  },
+  "/gmail/v1/users/{userId}/settings/cse/identities": {
+    "item": "CseIdentity",
+    "changes": "none",
+    "selector": "cseIdentities"
+  },
+  "/gmail/v1/users/{userId}/settings/cse/keypairs": {
+    "item": "CseKeyPair",
+    "changes": "none",
+    "selector": "cseKeyPairs"
+  },
+  "/gmail/v1/users/{userId}/settings/delegates": {
+    "item": "Delegate",
+    "changes": "none",
+    "selector": "delegates"
+  },
+  "/gmail/v1/users/{userId}/settings/filters": {
+    "item": "Filter",
+    "changes": "none",
+    "selector": "filter"
+  },
+  "/gmail/v1/users/{userId}/settings/forwardingAddresses": {
+    "item": "ForwardingAddress",
+    "changes": "none",
+    "selector": "forwardingAddresses"
+  },
+  "/gmail/v1/users/{userId}/settings/sendAs": {
+    "item": "SendAs",
+    "changes": "none",
+    "selector": "sendAs"
+  },
+  "/gmail/v1/users/{userId}/settings/sendAs/{sendAsEmail}/smimeInfo": {
+    "item": "SmimeInfo",
+    "changes": "none",
+    "selector": "smimeInfo"
+  },
+  "/gmail/v1/users/{userId}/threads": {
+    "item": "Thread",
+    "changes": "none",
+    "selector": "threads"
+  },
+  "/gmail/v1/users/{userId}/threads/{id}": {
+    "item": "Message",
+    "changes": "none",
+    "selector": "messages"
+  }
+}

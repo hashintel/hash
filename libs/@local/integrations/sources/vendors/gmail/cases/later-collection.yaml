@@ -1,0 +1,22 @@
+case: A later collection reads the history from its position, and no message that the history names without saying what changed.
+
+clock: 1797350000
+values: { userId: me }
+select: [message_ids/messages, message_ids/messages/message_labels]
+
+state:
+  fetched_message_ids:
+    position: "7626816"
+
+# The history holds 2 records since the position. Neither says that a message was added or
+# deleted, or that a label was added or removed: each only names a message. Such a record
+# leads to no read, so no message is asked for. The position moves to where the history ends.
+expect:
+  requests:
+    /gmail/v1/users/me/history: 1
+  rows:
+    messages: 0
+    message_labels: 0
+  state:
+    fetched_message_ids:
+      position: "7626839"
