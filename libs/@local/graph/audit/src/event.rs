@@ -1,7 +1,7 @@
 //! The record of one action.
 
 use alloc::boxed::Box;
-use core::fmt::Debug;
+use core::fmt;
 
 use serde_core::Serialize;
 use time::OffsetDateTime;
@@ -50,7 +50,7 @@ pub enum Outcome {
 }
 
 /// The view of an [`AuditAction`] that an [`AuditEvent`] holds without naming its type.
-trait RecordedAction: Debug + Send + Sync {
+trait RecordedAction: Send + Sync {
     fn name(&self) -> AuditActionName;
 
     fn target(&self) -> Option<Target>;
@@ -63,11 +63,11 @@ where
     A: AuditAction + Send + Sync,
 {
     fn name(&self) -> AuditActionName {
-        A::NAME
+        AuditActionName::of::<A>()
     }
 
     fn target(&self) -> Option<Target> {
-        AuditAction::target(self)
+        AuditAction::target(self).map(Target::from)
     }
 
     fn details(&self) -> &dyn erased_serde::Serialize {
@@ -76,7 +76,6 @@ where
 }
 
 /// The record of one action: who performed it, on what, when and from where.
-#[derive(Debug)]
 pub struct AuditEvent {
     pub mut(self) id: AuditEventId,
     pub mut(self) time: OffsetDateTime,
@@ -122,5 +121,19 @@ impl AuditEvent {
     #[must_use]
     pub fn details(&self) -> impl Serialize + '_ {
         self.action.details()
+    }
+}
+
+impl fmt::Debug for AuditEvent {
+    fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt.debug_struct("AuditEvent")
+            .field("id", &self.id)
+            .field("time", &self.time)
+            .field("context", &self.context)
+            .field("web_id", &self.web_id)
+            .field("outcome", &self.outcome)
+            .field("action", &format_args!("{}", self.action_name()))
+            .field("target", &self.target())
+            .finish_non_exhaustive()
     }
 }
