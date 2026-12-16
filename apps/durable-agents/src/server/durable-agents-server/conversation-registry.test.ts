@@ -161,6 +161,52 @@ test("closing the registry waits for a Harness it evicted for lost ownership to 
   expect(await first.harness.closed).toEqual({ kind: "closed" });
 });
 
+test("a Harness whose close begins while its ownership check is in flight is reopened, not handed out", async () => {
+  const ownerCheckStarted = Promise.withResolvers<void>();
+  const releaseOwnerCheck = Promise.withResolvers<void>();
+  let opens = 0;
+  const { models, model } = scriptedModel([]);
+  const conversations = createConversationRegistry(
+    {
+      now: Date.now,
+      openStorage: async () => {
+        opens += 1;
+        return Object.assign(new MemoryStorage(), {
+          // Still the owner, but slow to say so.
+          isOwner: async () => {
+            ownerCheckStarted.resolve();
+            await releaseOwnerCheck.promise;
+            return true;
+          },
+        });
+      },
+      storageExists: async () => opens > 0,
+      createRegistry: () => createRegistry(),
+      models,
+      agent: { model },
+    },
+    {
+      maxTurns: 8,
+      crashLoopRestarts: Infinity,
+      requestSlots: createRequestSlots(1),
+    },
+    context,
+  );
+  try {
+    const first = await conversations.create(chatId);
+    const acquiring = conversations.create(chatId);
+    await ownerCheckStarted.promise;
+    await first.harness.close(context);
+    releaseOwnerCheck.resolve();
+
+    const second = await acquiring;
+    expect(second.harness).not.toBe(first.harness);
+    expect(opens).toBe(2);
+  } finally {
+    await conversations.close();
+  }
+});
+
 test("a stored extension list without the gate keeps exactly its extensions, plus the gate", async () => {
   const storage = Object.assign(new MemoryStorage(), {
     isOwner: async () => true,

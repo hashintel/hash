@@ -327,10 +327,13 @@ export const createConversationRegistry = (
   ): Promise<Opened | undefined> => {
     if (closed) throw new Error("The conversation registry is closed.");
     const current = opened.get(conversationId);
+    // Read on both sides of the ownership check: a close may begin while it is in flight.
+    const isClosing = () => current?.closing === true;
     if (
       current !== undefined &&
-      !current.closing &&
-      (await current.storage.isOwner())
+      !isClosing() &&
+      (await current.storage.isOwner()) &&
+      !isClosing()
     ) {
       return current;
     }
