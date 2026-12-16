@@ -41,6 +41,7 @@ constraint-dependencies = [
 
 [tool.uv.workspace]
 members = [
+    "libs/@local/integrations/sources",
     "libs/@local/petrinaut-optimizer-core/python",
 ]
 
@@ -116,6 +117,25 @@ ignore = [
 "**/tests/**" = ["S101", "PLR2004", "SLF001", "PLC2701", "D100", "S603", "INP001"]
 "**/cli/**"   = ["PLC0415", "T201"]
 "**/cli.py"   = ["PLC0415", "T201"]
+# The integration sources are steps of one command line, which print what they find. They walk
+# source files, which are in dlt's format, and build SQL from the names that those files hold.
+# The folder holds scripts and no package, and a vendor's folder is loaded by its path.
+# A step that reads from top to bottom is not cut up to stay below a count.
+# A value of JSON is of any type until it is read, so `typing.Any` names it.
+"libs/@local/integrations/sources/**" = [
+    "TID251",
+    "T201",
+    "S608",
+    "INP001",
+    "C901",
+    "PLR0911",
+    "PLR0912",
+    "PLR0914",
+    "PLR0915",
+    "PLR0917",
+    "PLR1702",
+    "PLW0717",
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
@@ -142,3 +162,11 @@ unsupported-dynamic-base      = "error"
 
 [tool.ty.terminal]
 error-on-warning = true
+
+# The integration sources walk source files, which are in dlt's format, and the answers of APIs.
+# Both are JSON, and a signature there names a `dict` or a `list` without what it holds.
+[[tool.ty.overrides]]
+include = ['libs/\@local/integrations/sources/**']
+
+[tool.ty.overrides.rules]
+missing-type-argument = "ignore"

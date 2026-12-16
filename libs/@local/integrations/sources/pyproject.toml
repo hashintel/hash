@@ -1,0 +1,23 @@
+[project]
+name            = "hash-integrations-sources"
+version         = "0.0.0"
+description     = "The steps that make a vendor's source file and collect with it"
+readme          = "README.md"
+requires-python = "<3.15,>=3.14.10"
+dependencies    = [
+    "dlt[duckdb]>=1.30,<2",
+    "graphql-core>=3.2,<4",
+    "jsonschema>=4,<5",
+    "pyyaml>=6,<7",
+    "requests>=2.32,<3",
+]
+authors         = [
+    { name = "HASH" },
+]
+
+[dependency-groups]
+dev = ["pytest>=9.1.1,<10"]
+
+# The folder holds scripts and no package to build or install.
+[tool.uv]
+package = false
