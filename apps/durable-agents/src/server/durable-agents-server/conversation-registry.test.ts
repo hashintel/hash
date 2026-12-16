@@ -188,7 +188,7 @@ test("a Harness whose close begins while its ownership check is in flight is reo
     },
     {
       maxTurns: 8,
-      crashLoopRestarts: Infinity,
+      restartLimit: Infinity,
       requestSlots: createRequestSlots(1),
     },
     context,
@@ -230,7 +230,7 @@ test("a Harness whose close begins while a request's admission is in flight is r
     },
     {
       maxTurns: 8,
-      crashLoopRestarts: Infinity,
+      restartLimit: Infinity,
       requestSlots: createRequestSlots(1),
     },
     context,
