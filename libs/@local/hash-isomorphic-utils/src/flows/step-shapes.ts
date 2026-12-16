@@ -232,27 +232,71 @@ export const createStepShapeResolver = (
   /** Steps being checked, so that a step that leads back to itself counts as never skipped. */
   const checking = new Set<string>();
   const skippable = new Map<string, boolean>();
+  const skippedWith = new Map<string, ReadonlySet<string>>();
 
   /**
-   * Whether a value can be missing for a step that takes it: a flow input that may not be given, an output its action
-   * may not produce, or the output of a step a run may skip (see `mayBeSkipped`). A value whose step fails isn't
-   * missing, as the run fails.
+   * The steps a run always skips when it skips a step, whatever their inputs: the step itself, each step whose lines
+   * all come from those steps, as it follows none of them, and the steps inside a for-each step among them.
    */
-  const mayBeMissing = (source: StepInputSource, scope: string[]): boolean => {
+  const getStepsSkippedWith = (skippedStepId: string): ReadonlySet<string> => {
+    const known = skippedWith.get(skippedStepId);
+
+    if (known) {
+      return known;
+    }
+
+    const skipped = new Set([skippedStepId]);
+    let sizeBefore = 0;
+
+    while (skipped.size > sizeBefore) {
+      sizeBefore = skipped.size;
+
+      for (const [stepId, { step, scope }] of stepsById) {
+        const { runAfter = [] } = step;
+
+        if (
+          scope.some((forEachStepId) => skipped.has(forEachStepId)) ||
+          (runAfter.length > 0 &&
+            runAfter.every((line) => skipped.has(line.stepId)))
+        ) {
+          skipped.add(stepId);
+        }
+      }
+    }
+
+    skippedWith.set(skippedStepId, skipped);
+
+    return skipped;
+  };
+
+  /**
+   * Whether a value can be missing when the step that takes it gets to its inputs: a flow input that may not be given,
+   * an output its action may not produce, or the output of a step a run may skip (see `mayBeSkipped`) without always
+   * skipping the step that takes it too, as it does down a path not taken. A value whose step fails isn't missing, as
+   * the run fails.
+   */
+  const mayBeMissing = (
+    source: StepInputSource,
+    consumerStepId: string,
+  ): boolean => {
     switch (source.kind) {
       case "flow-input":
-        return getSourceShape(source, scope)?.required === false;
+        return (
+          getSourceShape(source, stepsById.get(consumerStepId)?.scope ?? [])
+            ?.required === false
+        );
       case "step-output":
         return (
           getStepOutputShape(source.stepId, source.outputName)?.required ===
             false ||
           // eslint-disable-next-line @typescript-eslint/no-use-before-define -- the two resolve each other
-          mayBeSkipped(source.stepId)
+          (mayBeSkipped(source.stepId) &&
+            !getStepsSkippedWith(source.stepId).has(consumerStepId))
         );
       case "fallback":
         return (
-          mayBeMissing(source.primary, scope) &&
-          mayBeMissing(source.fallback, scope)
+          mayBeMissing(source.primary, consumerStepId) &&
+          mayBeMissing(source.fallback, consumerStepId)
         );
       case "item":
       case "constant":
@@ -260,7 +304,7 @@ export const createStepShapeResolver = (
       case "properties":
       case "property-patches":
         return getValueSources(source).some((part) =>
-          mayBeMissing(part, scope),
+          mayBeMissing(part, consumerStepId),
         );
     }
   };
@@ -284,18 +328,18 @@ export const createStepShapeResolver = (
 
     checking.add(stepId);
 
-    const { step, scope } = entry;
+    const { step } = entry;
     const { runAfter = [] } = step;
 
     /* A value built from several needs every one of them, and a fallback skips the step once both values are missing. */
     const skipsWithout = (source: StepInputSource, required: boolean) =>
       isBuiltSource(source) || source.kind === "fallback"
-        ? mayBeMissing(source, scope)
+        ? mayBeMissing(source, stepId)
         : required &&
           ((source.kind === "step-output" && mayBeSkipped(source.stepId)) ||
             ("whenMissing" in source &&
               source.whenMissing === "skip" &&
-              mayBeMissing(source, scope)));
+              mayBeMissing(source, stepId)));
 
     const result =
       (runAfter.length > 0 &&

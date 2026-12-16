@@ -445,8 +445,7 @@ export const InputField = ({
     getItemName,
     propertyTitles,
   });
-  const forEachScope = getForEachScope(flowDefinition.steps, stepId) ?? [];
-  const forEachStepId = forEachScope.at(-1);
+  const forEachStepId = getForEachScope(flowDefinition.steps, stepId)?.at(-1);
   const pickedLabel =
     source &&
     getSourceLabel(
@@ -463,21 +462,23 @@ export const InputField = ({
     target,
   });
   const options = [...(item ? [item] : []), ...flowInputs, ...earlierSteps];
-  const missable = getMissableValue(source);
+  const missable = target.required ? getMissableValue(source) : undefined;
   const missableShape =
     missable &&
-    target.required &&
     options.find(
       (option) => getSourceKey(option.source) === getSourceKey(missable),
     )?.shape;
-  /* A value is missing when its step doesn't give it, or when a run skips its step, as on a path not taken. */
+  const fallback = source?.kind === "fallback" ? source.fallback : undefined;
+  /* A run can get to this step without the value: its step didn't give it, or was skipped where this one wasn't. */
   const mayBeMissing =
     !!missable &&
     !!missableShape &&
-    createStepShapeResolver(flowDefinition).mayBeMissing(
-      missable,
-      forEachScope,
-    );
+    createStepShapeResolver(flowDefinition).mayBeMissing(missable, stepId);
+  /*
+   * A required input chooses what happens without a value that may be missing. A fallback already picked always
+   * shows, so that one a later change left unusable can be seen and removed.
+   */
+  const choosesWhenMissing = !!fallback || mayBeMissing;
 
   /* Problems with the fallback show under its menu, the rest under the value's. */
   const isAboutFallback = ({ path }: FlowDefinitionDiagnosticWithStepId) =>
@@ -507,7 +508,7 @@ export const InputField = ({
       layout="inline"
       label={label}
       descriptionBottom={
-        mayBeMissing ? undefined : (getSkipNote(source) ?? description)
+        choosesWhenMissing ? description : (getSkipNote(source) ?? description)
       }
       errors={valueErrors.length > 0 ? valueErrors : undefined}
     >
@@ -549,12 +550,13 @@ export const InputField = ({
     </Form.Field>
   );
 
-  if (!missable || !missableShape || !mayBeMissing) {
+  if (!missable || !choosesWhenMissing) {
     return valueField;
   }
 
-  /* A required input fed a value that may be missing either skips its step without it, or uses another value. */
-  const fallback = source?.kind === "fallback" ? source.fallback : undefined;
+  /* Without a fallback, a value that may be missing skips the step, and one that's always there needs no choice. */
+  const withoutFallback = mayBeMissing ? setFallback(missable, null) : missable;
+
   const fallbackLabel =
     fallback &&
     getSourceLabel(
@@ -565,11 +567,14 @@ export const InputField = ({
         : undefined,
       propertyTitles,
     );
-  const fallbackOptions = getFallbackOptions({
-    options,
-    value: missable,
-    valueShape: missableShape,
-  });
+  /* A value that's gone has no shape for another to match. */
+  const fallbackOptions = missableShape
+    ? getFallbackOptions({
+        options,
+        value: missable,
+        valueShape: missableShape,
+      })
+    : [];
 
   return (
     <>
@@ -598,7 +603,7 @@ export const InputField = ({
               setChoosingFallback(choice === "fallback");
 
               if (choice === "skip") {
-                setSource(setFallback(missable, null));
+                setSource(withoutFallback);
               }
             }}
           />
@@ -618,15 +623,13 @@ export const InputField = ({
               newFlowInputLabel={null}
               typeLabel={null}
               onPick={(option) =>
-                setSource(
-                  setFallback(missable, getMissableValue(option.source)!),
-                )
+                setSource(setFallback(missable, option.source))
               }
               onAddFlowInput={() => {}}
               onType={() => {}}
               onClear={() => {
                 setChoosingFallback(false);
-                setSource(setFallback(missable, null));
+                setSource(withoutFallback);
               }}
             />
           )}

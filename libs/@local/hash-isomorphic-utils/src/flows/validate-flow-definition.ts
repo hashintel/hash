@@ -72,7 +72,7 @@ export type FlowDefinitionDiagnosticCode =
   | "kindMismatch"
   /** An input its action's own check rejects (see `ActionStepCheck`). */
   | "invalidInput"
-  /** A fallback (see `FallbackSource`) on an optional input, or for a value that's always present. */
+  /** A fallback (see `FallbackSource`) on an optional input, or for a value that's never missing when its step runs. */
   | "invalidFallback";
 
 export type FlowDefinitionDiagnostic = {
@@ -766,11 +766,11 @@ export const validateFlowDefinition = (
 
         if (
           key === "primary" &&
-          !shapes.mayBeMissing(source.primary, entry.scope)
+          !shapes.mayBeMissing(source.primary, step.stepId)
         ) {
           report(
             "invalidFallback",
-            "A fallback is only used when its value is missing, and this one is always present",
+            "This fallback would never be used: the value it replaces is never missing when the step runs",
             [...path, "fallback"],
           );
         }

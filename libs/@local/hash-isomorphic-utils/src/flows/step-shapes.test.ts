@@ -345,46 +345,68 @@ describe("inputs that take their kind from another input", () => {
 });
 
 describe("values that may be missing", () => {
-  it("include the outputs of a step a run may skip, as on a path not taken, and of the steps that depend on it", () => {
-    const entities = outputOf("research", "entities");
-    const flow = flowWith([
-      step("research", "research"),
-      step("find", "findOne", { items: entities }),
-      {
-        ...step("onPath", "filter", { items: entities }),
-        runAfter: [{ stepId: "find", outputName: "match" }],
-      },
-      {
-        ...step("afterPath", "filter", { items: entities }),
-        runAfter: [{ stepId: "onPath" }],
-      },
-      {
-        ...step("afterBoth", "filter", { items: entities }),
-        runAfter: [{ stepId: "onPath" }, { stepId: "research" }],
-      },
-      step("takesPath", "pick", { items: outputOf("onPath", "matches") }),
-      step("withFallback", "pick", {
-        items: {
-          kind: "fallback",
-          primary: outputOf("onPath", "matches"),
-          fallback: entities,
-        },
-      }),
-    ]);
+  const entities = outputOf("research", "entities");
+  const onPathMatches = outputOf("onPath", "matches");
 
-    const { mayBeMissing } = createStepShapeResolver(
-      flow,
-      testActionDefinitions,
-    );
-    const missing = (stepId: string, outputName: string) =>
-      mayBeMissing(outputOf(stepId, outputName), []);
+  /* `onPath` is on a path from `find`, which a run may not take. `end` has no lines into it. */
+  const flow = flowWith([
+    step("research", "research"),
+    step("find", "findOne", { items: entities }),
+    {
+      ...step("onPath", "filter", { items: entities }),
+      runAfter: [{ stepId: "find", outputName: "match" }],
+    },
+    {
+      ...step("afterPath", "filter", { items: onPathMatches }),
+      runAfter: [{ stepId: "onPath" }],
+    },
+    {
+      ...step("furtherDown", "filter", { items: onPathMatches }),
+      runAfter: [{ stepId: "afterPath" }],
+    },
+    {
+      ...step("rejoin", "filter", { items: entities }),
+      runAfter: [{ stepId: "onPath" }, { stepId: "research" }],
+    },
+    {
+      kind: "for-each",
+      stepId: "each",
+      description: "",
+      over: entities,
+      steps: [step("inEach", "filter", { items: onPathMatches })],
+      collect: { stepId: "inEach", outputName: "matches", as: "all" },
+      runAfter: [{ stepId: "onPath" }],
+    },
+    step("takesPath", "pick", { items: onPathMatches }),
+    step("withFallback", "pick", {
+      items: { kind: "fallback", primary: onPathMatches, fallback: entities },
+    }),
+    step("end", "summarize", { entities }),
+  ]);
 
+  const { mayBeMissing } = createStepShapeResolver(flow, testActionDefinitions);
+  const missing = (stepId: string, outputName: string, consumer = "end") =>
+    mayBeMissing(outputOf(stepId, outputName), consumer);
+
+  it("include an output its action may not give, and the outputs of a step a run may skip", () => {
     expect(missing("research", "entities")).toBe(false);
     expect(missing("find", "match")).toBe(true);
     expect(missing("onPath", "matches")).toBe(true);
-    expect(missing("afterPath", "matches")).toBe(true);
-    expect(missing("afterBoth", "matches")).toBe(false);
+    /* Skipped without a required input from a step that was skipped, unless it has a fallback that's always there. */
     expect(missing("takesPath", "first")).toBe(true);
     expect(missing("withFallback", "first")).toBe(false);
+    /* A step where paths rejoin runs if either line into it was followed, and `research` always is. */
+    expect(missing("rejoin", "matches")).toBe(false);
+  });
+
+  it("leave out a skipped step's outputs for the steps a run skips with it", () => {
+    /* Only reached through `onPath`: directly, further down, or inside a for-each step that is. */
+    expect(missing("onPath", "matches", "afterPath")).toBe(false);
+    expect(missing("onPath", "matches", "furtherDown")).toBe(false);
+    expect(missing("onPath", "matches", "inEach")).toBe(false);
+    /* Also reached by a line that's always followed. */
+    expect(missing("onPath", "matches", "rejoin")).toBe(true);
+    /* An output the action may not give is missing for any step. */
+    expect(missing("find", "match", "onPath")).toBe(true);
   });
 });

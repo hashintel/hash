@@ -476,7 +476,7 @@ describe("validateFlowDefinition", () => {
       ]);
     });
 
-    it("accepts a fallback for a value that's always given, from a step a path not taken skips", () => {
+    it("accepts a fallback for a value that's always given only when a run can skip its step without skipping this one", () => {
       const explanation = { ...sourceCode("a"), outputName: "explanation" };
       const check = {
         kind: "action",
@@ -504,28 +504,41 @@ describe("validateFlowDefinition", () => {
           },
         },
       };
-      const withAOn = (runAfter: unknown[]) => {
+      /* `a` runs after `check` by `aRunsAfter`, and `fetch`, which takes its explanation, by `fetchRunsAfter`. */
+      const withLines = (aRunsAfter: unknown[], fetchRunsAfter?: unknown[]) => {
         const definition = definitionWith(sourceCode("b"), {
           primary: explanation,
         });
-        const [a, ...rest] = definition.steps;
+        const [a, b, fetch] = definition.steps;
 
         return {
           ...definition,
-          steps: [check, { ...a, runAfter }, ...rest],
+          steps: [
+            check,
+            { ...a, runAfter: aRunsAfter },
+            b,
+            { ...fetch, runAfter: fetchRunsAfter },
+          ],
         };
       };
-
-      expect(
-        errorsOf(withAOn([{ stepId: "check", outputName: "true" }])),
-      ).toEqual([]);
-      expect(errorsOf(withAOn([{ stepId: "check" }]))).toEqual([
+      const onYes = [{ stepId: "check", outputName: "true" }];
+      const neverUsed = [
         {
           severity: "error",
           code: "invalidFallback",
           path: ["steps", 3, "inputs", "url", "fallback"],
         },
-      ]);
+      ];
+
+      expect(errorsOf(withLines(onYes))).toEqual([]);
+      /* `a` always runs. */
+      expect(errorsOf(withLines([{ stepId: "check" }]))).toEqual(neverUsed);
+      /* `fetch` is only reached through `a`, so it's skipped whenever `a` is. */
+      expect(errorsOf(withLines(onYes, [{ stepId: "a" }]))).toEqual(neverUsed);
+      /* The paths rejoin at `fetch`: it runs after `b` when `a` was skipped. */
+      expect(
+        errorsOf(withLines(onYes, [{ stepId: "a" }, { stepId: "b" }])),
+      ).toEqual([]);
     });
   });
 

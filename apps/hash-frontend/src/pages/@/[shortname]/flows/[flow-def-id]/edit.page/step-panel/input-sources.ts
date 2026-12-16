@@ -144,6 +144,13 @@ export const getSkipNote = (source: StepInputSource | undefined) =>
     ? "Skip this step if the value is missing"
     : undefined;
 
+/** A connected value as one of a `FallbackSource`'s two, which are always read and never skip the step alone. */
+const toFallbackValue = ({
+  whenMissing: _whenMissing,
+  access: _access,
+  ...value
+}: SourceOption["source"]): FallbackValueSource => value;
+
 /**
  * The value an input takes when it's present: its source, or the value of one with a fallback. Undefined for none, a
  * constant or a value built from several, which have no fallback.
@@ -155,17 +162,11 @@ export const getMissableValue = (
     return source.primary;
   }
 
-  if (
-    source?.kind === "flow-input" ||
+  return source?.kind === "flow-input" ||
     source?.kind === "step-output" ||
     source?.kind === "item"
-  ) {
-    const { whenMissing: _whenMissing, access: _access, ...value } = source;
-
-    return value;
-  }
-
-  return undefined;
+    ? toFallbackValue(source)
+    : undefined;
 };
 
 /**
@@ -174,13 +175,13 @@ export const getMissableValue = (
  */
 export const setFallback = (
   value: FallbackValueSource,
-  fallback: FallbackValueSource | null,
+  fallback: SourceOption["source"] | null,
 ): StepInputSource => {
   if (!fallback) {
     return { ...value, whenMissing: "skip" };
   }
 
-  const { wrap: _wrap, ...unwrapped } = fallback;
+  const { wrap: _wrap, ...unwrapped } = toFallbackValue(fallback);
 
   return {
     kind: "fallback",
