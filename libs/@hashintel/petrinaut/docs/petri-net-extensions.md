@@ -211,9 +211,18 @@ Older `Visualization(...)` wrappers and native `<svg>` remain supported with dep
 
 ### Net visualizers
 
-A net can have a visualizer of its own, which draws its whole state in one picture: every place of the net, with its tokens. The root net can have one, and so can each [component](composition.md).
+A net can have visualizers of its own. Each draws the net's whole state in one picture: every place of the net, with its tokens. The root net has a list of them, and so does each [component](composition.md). A list can hold several, or none.
 
-Open the **Visualizer** tab of the bottom panel. It belongs to the net that is open: the root net, or the component you opened from the Nets list. Turn the visualizer on with the toggle in the tab's header, and use **Load default template** in the menu beside it to start from one bar per place. The code is on the left and the picture on the right. You can edit it during a simulation.
+Open the **Visualizer** tab of the bottom panel. It belongs to the net that is open: the root net, or the component you opened from the Nets list. **Add a visualizer** adds the first one, which starts from one bar per place. The tab then shows one visualizer at a time, its code on the left and its picture on the right. Drag the line between them to give the picture more room, or the code: the tab opens at the width you left it.
+
+The tab's header holds what acts on the list:
+
+- The picker chooses the visualizer shown. Each net keeps its own choice while the editor is open, and starts on the first of its list.
+- The pencil opens the name, the title and the description of the visualizer shown. A name starts with a capital letter and is unique in its net, as a place's is. The picker shows the title when there is one.
+- The plus adds another visualizer and shows it.
+- The menu has **Load default template**, **Move to first** and **Remove visualizer**. For a component, **Move to first** reads **Draw on instance cards**.
+
+You can add, edit and remove visualizers during a simulation. While a run exists, the [Timeline](simulation.md#timeline) tab draws the visualizer you picked beside its chart.
 
 The code is written as a place's visualizer is, with `places` in scope in place of `tokens`. `places` holds every place of the net by name. Each has a `count`, the number of tokens it holds, and `tokens`, one object per token with the dimensions of the place's type. A place with no type has tokens that carry nothing: read its `count`, or map over its `tokens` to draw one mark each.
 
@@ -237,11 +246,11 @@ return (
 );
 ```
 
-A component's visualizer is also drawn on the card of each of its instances, under the instance's ports. Each card draws the same code over the state of its own instance, so two instances of one component show different pictures. `places` holds the places of the component as that instance runs them: a port fused with a place of the net around it reads that place's tokens. `parameters` holds the instance's own parameter values. The card's picture is 200 wide and 124 high: give the drawing a `viewBox` of that shape and it fits the card and the tab alike.
+A component's first visualizer is also drawn on the card of each of its instances, under the instance's ports. Each card draws the same code over the state of its own instance, so two instances of one component show different pictures. `places` holds the places of the component as that instance runs them: a port fused with a place of the net around it reads that place's tokens. `parameters` holds the instance's own parameter values. The card's picture is 200 wide and 124 high: give the drawing a `viewBox` of that shape and it fits the card and the tab alike.
 
-While a component is open, the tab's picture shows the state of its first instance, or the component with no token when nothing instantiates it yet. An instance of an interface draws the visualizer of the implementation that runs for it.
+While a component is open, the tab's picture shows the state of its first instance, or the component with no token when nothing instantiates it yet. An instance of an interface draws the first visualizer of the implementation that runs for it.
 
-Errors in a net's visualizer are underlined in its editor and listed in the Diagnostics tab under **Net**, with the name of the component or **Root**. Clicking one opens the net and its Visualizer tab. They do not stop a simulation.
+Errors in a net's visualizer are underlined in its editor and listed in the Diagnostics tab under **Net**, with the name of the component or **Root**, each under the name of its visualizer. Clicking one opens the net and its Visualizer tab on that visualizer. They do not stop a simulation.
 
 See [Satellites](examples.md#probabilistic-satellite-launcher) for a centered scene and [Supply Chain](examples.md#supply-chain-with-disruption) for responsive charts.
 

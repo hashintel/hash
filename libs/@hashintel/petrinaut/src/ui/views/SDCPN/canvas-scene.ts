@@ -464,7 +464,7 @@ export const buildCanvasScene = ({
     const visualizerHeight =
       instanceVisualizers &&
       extensions.colors &&
-      visualized?.visualizerCode !== undefined
+      visualized?.visualizers?.length
         ? instanceVisualizerHeight
         : 0;
     const height = portsHeight + visualizerHeight;
