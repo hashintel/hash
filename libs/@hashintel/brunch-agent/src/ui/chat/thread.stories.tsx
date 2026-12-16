@@ -89,32 +89,26 @@ const Chat = ({
 };
 
 /**
- * Plays a script from its start each time the story mounts: the source is
- * made once per mount, so leaving and coming back starts afresh. It counts
- * the sends the script takes up, as the panel counts its person's sends, so
- * the thread goes to the end on each one; the script's own steps and a send
- * it refuses move nobody.
+ * Plays a script from its start each time the story mounts. It passes the
+ * number of local sends the script accepts to `Thread` as `sendCount`, as the
+ * panel does, so a send scrolls to the latest message.
  */
 const Played = ({ script }: { readonly script: ScriptedConversation }) => {
   const [sendCount, setSendCount] = useState(0);
-  const [source] = useState(() => {
-    const send = script.on?.send;
-    return createScriptedSource({
+  const [source] = useState(() =>
+    createScriptedSource({
       ...script,
-      on:
-        send === undefined
-          ? script.on
-          : {
-              ...script.on,
-              send: (message, moment) => {
-                const steps = send(message, moment);
-                if (steps !== undefined) setSendCount((count) => count + 1);
-                return steps;
-              },
-            },
+      on: {
+        ...script.on,
+        send: (message, moment) => {
+          const steps = script.on?.send?.(message, moment);
+          if (steps !== undefined) setSendCount((count) => count + 1);
+          return steps;
+        },
+      },
       log: actions,
-    });
-  });
+    }),
+  );
   return <Chat source={source} sendCount={sendCount} />;
 };
 

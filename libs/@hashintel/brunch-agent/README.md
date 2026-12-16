@@ -94,29 +94,25 @@ A story sits beside the component it shows, as `<component>.stories.tsx`, and re
 
 A conversation at rest uses a fixed source, made once at module level with `fixedSource` from `src/ui/conversation-runtime/testing/fixed-source.ts`: a `ConversationView` that never changes, and actions logged with Aesop's `action()`. The views are literals of the view contract in `src/ui/conversation-runtime/testing/fixed-views.ts` (an empty thread, a long conversation, a finished reply, a stopped reply, a failed turn and a turn with no reply). A new ending or history is a new view there, written as a source would publish it (a stopped reply is an assistant message whose status is `incomplete` with `cancelled`, not a finished one with a note added), and a new export beside the others.
 
-A conversation that moves is a script, played by `createScriptedSource` from `src/ui/conversation-runtime/testing/scripted-source.ts`. A script is data: an `initial` view, `steps` that each publish a view `after` some milliseconds, and branches `on` `send`, `stop` or `respondToApproval` that receive the action's payload with the view on screen and the steps still pending, and return the steps that replace them. `typeOut` turns a text into one step per word. The source refuses a send while the view runs, keeps the object of every message and call entry a step leaves unchanged, and plays only while subscribed, so a remount resumes it and nothing runs after its story unmounts. The scripts are in `src/ui/conversation-runtime/testing/scripted-conversations.ts` (a send and its reply, a Stop part-way, another page's turn, and an answer whose closing Ledger commit runs in the same step or the next). A scripted story makes its source once per mount, so each visit plays from the start, and counts the sends its script takes up as `Thread`'s `sendCount`, as the panel counts its person's sends, so the thread goes to the end on each one while the script's own steps leave a reader who scrolled up where they are:
+A conversation that moves is a script, played by `createScriptedSource` from `src/ui/conversation-runtime/testing/scripted-source.ts`. A script is data: an `initial` view, `steps` that each publish a view `after` some milliseconds, and branches `on` `send`, `stop` or `respondToApproval` that receive the action's payload with the view on screen and the steps still pending, and return the steps that replace them. `typeOut` turns a text into one step per word. The source refuses a send while the view runs, keeps the object of every message and call entry a step leaves unchanged, and plays only while subscribed, so a remount resumes it and nothing runs after its story unmounts. The scripts are in `src/ui/conversation-runtime/testing/scripted-conversations.ts` (a send and its reply, a Stop part-way, another page's turn, and an answer whose closing Ledger commit runs in the same step or the next). Each mount starts a fresh script. Pass the number of local sends the script accepts to `Thread` as `sendCount`. Sending then scrolls to the latest message, but incoming steps leave a reader who scrolled up in place:
 
 ```tsx
 const Played = ({ script }: { readonly script: ScriptedConversation }) => {
   const [sendCount, setSendCount] = useState(0);
-  const [source] = useState(() => {
-    const send = script.on?.send;
-    return createScriptedSource({
+  const [source] = useState(() =>
+    createScriptedSource({
       ...script,
-      on:
-        send === undefined
-          ? script.on
-          : {
-              ...script.on,
-              send: (message, moment) => {
-                const steps = send(message, moment);
-                if (steps !== undefined) setSendCount((count) => count + 1);
-                return steps;
-              },
-            },
+      on: {
+        ...script.on,
+        send: (message, moment) => {
+          const steps = script.on?.send?.(message, moment);
+          if (steps !== undefined) setSendCount((count) => count + 1);
+          return steps;
+        },
+      },
       log: actions,
-    });
-  });
+    }),
+  );
   return <Chat source={source} sendCount={sendCount} />;
 };
 
