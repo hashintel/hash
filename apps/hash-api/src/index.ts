@@ -903,11 +903,15 @@ const main = async () => {
     authRouteRateLimiter,
     getCustomerIoConnectionSettings,
   );
-  app.post(customerIoConnectionPath, authRouteRateLimiter, connectCustomerIo);
+  app.post(
+    customerIoConnectionPath,
+    authRouteRateLimiter,
+    connectCustomerIo(redis),
+  );
   app.delete(
     customerIoConnectionPath,
     authRouteRateLimiter,
-    disconnectCustomerIo,
+    disconnectCustomerIo(redis),
   );
 
   // Fallback error handler for errors that haven't been caught and sent as a response already
