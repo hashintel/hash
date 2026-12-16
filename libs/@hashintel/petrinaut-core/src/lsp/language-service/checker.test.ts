@@ -1900,10 +1900,10 @@ return true;`;
   });
 
   describe("Net visualizers", () => {
-    const station = (visualizerCode: string): Component => ({
+    const station = (code: string): Component => ({
       id: "station",
       name: "Station",
-      visualizerCode,
+      visualizers: [{ id: "station-view", name: "StationView", code }],
       places: [
         {
           id: "jobs",
@@ -1949,7 +1949,9 @@ return true;`;
         ],
         parameters: [{ id: "p1", name: "radius", type: "real" }],
       }),
-      ...(root === undefined ? {} : { visualizerCode: root }),
+      ...(root === undefined
+        ? {}
+        : { visualizers: [{ id: "overview", name: "Overview", code: root }] }),
       ...(component === undefined ? {} : { components: [station(component)] }),
     });
 
@@ -1970,7 +1972,7 @@ return true;`;
       expect(result.itemDiagnostics).toHaveLength(0);
     });
 
-    it("reports a root visualizer's errors under the root net without invalidating the net", () => {
+    it("reports a root visualizer's errors under the visualizer without invalidating the net", () => {
       const result = check(
         withNetVisualizers({
           root: `return <Visualizer.Svg><text>{places.Nowhere.count}</text></Visualizer.Svg>;`,
@@ -1980,9 +1982,9 @@ return true;`;
       expect(result.isValid).toBe(true);
       expect(result.itemDiagnostics).toHaveLength(1);
       expect(result.itemDiagnostics[0]).toMatchObject({
-        itemId: "root",
+        itemId: "overview",
         itemType: "net-visualizer",
-        filePath: "/nets/root/visualizer/code.jsx",
+        filePath: "/net_visualizers/overview/code.jsx",
       });
       expect(
         result.itemDiagnostics[0]?.diagnostics.map(
@@ -2014,15 +2016,47 @@ return true;`;
       expect(failing.isValid).toBe(true);
       expect(failing.itemDiagnostics).toHaveLength(1);
       expect(failing.itemDiagnostics[0]).toMatchObject({
-        itemId: "station",
+        itemId: "station-view",
         itemType: "net-visualizer",
-        filePath: "/nets/station/visualizer/code.jsx",
+        filePath: "/net_visualizers/station-view/code.jsx",
       });
       expect(
         failing.itemDiagnostics[0]?.diagnostics.map(
           (diagnostic) => diagnostic.code,
         ),
       ).toEqual([2339, 2339]);
+    });
+
+    it("checks each visualizer of a net on its own", () => {
+      const sdcpn = withNetVisualizers({
+        root: `return <Visualizer.Svg><text>{places.Space.count}</text></Visualizer.Svg>;`,
+      });
+      const result = check({
+        ...sdcpn,
+        visualizers: [
+          ...sdcpn.visualizers!,
+          {
+            id: "broken",
+            name: "Broken",
+            code: `return <Visualizer.Svg><text>{places.Nowhere.count}</text></Visualizer.Svg>;`,
+          },
+          {
+            id: "parts",
+            name: "Parts",
+            code: `return <Visualizer.Svg><text>{places["Spare parts"].count}</text></Visualizer.Svg>;`,
+          },
+        ],
+      });
+
+      expect(result.isValid).toBe(true);
+      expect(
+        result.itemDiagnostics.map(({ itemId, filePath }) => ({
+          itemId,
+          filePath,
+        })),
+      ).toEqual([
+        { itemId: "broken", filePath: "/net_visualizers/broken/code.jsx" },
+      ]);
     });
 
     it("does not let a net's visualizer read `tokens`", () => {

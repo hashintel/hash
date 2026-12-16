@@ -7,7 +7,7 @@ role: Lowers visualizers of places and of nets (JavaScript with JSX) to a view t
 
 A place visualizer is a JavaScript function body with JSX and ambient
 `tokens`, `parameters`, `width`, and `height`. Legacy `Visualization(...)` modules also work, with TypeScript deprecation hints.
-A net's visualizer, the root net's or a component's, is the same with `places` in place of `tokens`: see [What a visualizer draws](#what-a-visualizer-draws).
+A net has a list of visualizers of its own, the root net's or a component's. Each is the same with `places` in place of `tokens`: see [What a visualizer draws](#what-a-visualizer-draws).
 Both forms lower to the view HIR: a tree of elements, and of the conditionals and
 comprehensions that choose or repeat them, whose every value is an
 expression of the expression HIR (`../hir`) under the `visualizer` surface.

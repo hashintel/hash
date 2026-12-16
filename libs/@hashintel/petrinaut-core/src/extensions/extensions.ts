@@ -427,7 +427,7 @@ type SanitizableNet = Pick<
 > & {
   componentInstances?: SDCPN["componentInstances"];
   fusions?: SDCPN["fusions"];
-  visualizerCode?: SDCPN["visualizerCode"];
+  visualizers?: SDCPN["visualizers"];
 };
 
 const stripDisabledExtensionDataFromNet = (
@@ -438,9 +438,9 @@ const stripDisabledExtensionDataFromNet = (
   if (!extensions.colors) {
     net.types.splice(0);
     // Visualizers belong to the colours extension, a net's as a place's.
-    if (net.visualizerCode !== undefined) {
+    if (net.visualizers !== undefined) {
       const targetNet = net;
-      delete targetNet.visualizerCode;
+      delete targetNet.visualizers;
     }
   }
 
@@ -614,8 +614,10 @@ const cloneComponent = (
     next.fusions = cloneFusions(component.fusions);
   }
 
-  if (component.visualizerCode !== undefined) {
-    next.visualizerCode = component.visualizerCode;
+  if (component.visualizers) {
+    next.visualizers = component.visualizers.map((visualizer) => ({
+      ...visualizer,
+    }));
   }
 
   return next;
@@ -716,8 +718,10 @@ export const sanitizeSDCPNForExtensions = (
     }));
   }
 
-  if (sdcpn.visualizerCode !== undefined) {
-    next.visualizerCode = sdcpn.visualizerCode;
+  if (sdcpn.visualizers) {
+    next.visualizers = sdcpn.visualizers.map((visualizer) => ({
+      ...visualizer,
+    }));
   }
 
   stripDisabledExtensionData(next, extensions);

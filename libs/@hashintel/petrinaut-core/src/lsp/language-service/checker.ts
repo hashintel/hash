@@ -21,7 +21,7 @@ import {
   sourcePredicateDiagnostic,
   TS_CATEGORY_ERROR,
 } from "./check-net-timing";
-import { getItemFilePath, netVisualizerId } from "./file-paths";
+import { getItemFilePath } from "./file-paths";
 
 import type { NetClass } from "../../extensions/net-class";
 import type { HirSurfaceContext } from "../../hir";
@@ -47,7 +47,7 @@ const VISUALIZER_ITEM_TYPES: ReadonlySet<ItemType> = new Set([
 export type SDCPNDiagnostic = {
   /**
    * The ID of the SDCPN item: a transition, a differential equation or a
-   * place, or for a net's visualizer the `netVisualizerId` of the net.
+   * place, or a visualizer of a net.
    */
   itemId: string;
   /** The type of the item */
@@ -233,37 +233,34 @@ export function checkSDCPN(
     }
   }
 
-  // A net's visualizer, the root net's and each component's, reads the
-  // places of its own net.
+  // The visualizers of a net, the root net's and each component's, read
+  // the places of their own net.
   const visualizedNets = extensions.colors
-    ? [
-        { netId: netVisualizerId(null), net: sdcpn },
-        ...(extensions.components ? (sdcpn.components ?? []) : []).map(
-          (component) => ({
-            netId: netVisualizerId(component.id),
-            net: component,
-          }),
-        ),
-      ]
+    ? [sdcpn, ...(extensions.components ? (sdcpn.components ?? []) : [])]
     : [];
-  for (const { netId, net } of visualizedNets) {
-    if (net.visualizerCode === undefined) {
+  for (const net of visualizedNets) {
+    if (!net.visualizers?.length) {
       continue;
     }
-    const filePath = getItemFilePath("net-visualizer-code", { netId });
-    const visualizerDiagnostics = collectItemDiagnostics(
-      servers.visualizer,
-      filePath,
-      buildNetVisualizerContext(sdcpn, net, extensions),
-    );
-
-    if (visualizerDiagnostics.length > 0) {
-      itemDiagnostics.push({
-        itemId: netId,
-        itemType: "net-visualizer",
-        filePath,
-        diagnostics: visualizerDiagnostics,
+    const context = buildNetVisualizerContext(sdcpn, net, extensions);
+    for (const visualizer of net.visualizers) {
+      const filePath = getItemFilePath("net-visualizer-code", {
+        visualizerId: visualizer.id,
       });
+      const visualizerDiagnostics = collectItemDiagnostics(
+        servers.visualizer,
+        filePath,
+        context,
+      );
+
+      if (visualizerDiagnostics.length > 0) {
+        itemDiagnostics.push({
+          itemId: visualizer.id,
+          itemType: "net-visualizer",
+          filePath,
+          diagnostics: visualizerDiagnostics,
+        });
+      }
     }
   }
 

@@ -400,6 +400,24 @@ export type Scenario = {
  * (places with token counts and, for colored places, named token attributes)
  * and returns a single number to be plotted over time on the timeline chart.
  */
+/**
+ * A picture of the whole state of a net, one of the list its net keeps. A
+ * net is the root net or a component.
+ */
+export type NetVisualizer = {
+  id: ID;
+  /** A name of the net's namespace: no place or parameter of the net has it. */
+  name: string;
+  title?: string;
+  description?: string;
+  /**
+   * Written as a place's `visualizerCode` is, JavaScript with JSX returning
+   * one `Visualizer.Svg`, with `places` in scope in place of `tokens`: every
+   * place of the net by name, each with its `count` and its `tokens`.
+   */
+  code: string;
+};
+
 export type Metric = {
   id: ID;
   name: string;
@@ -497,11 +515,11 @@ export type Component = {
   /** Fusions among this component's places and its instances' ports. */
   fusions?: Fusion[];
   /**
-   * The component's visualizer: a picture of the state of one instance, over
-   * every place of the component (see `SDCPN.visualizerCode`). It is drawn on
-   * the cards of the component's instances.
+   * The component's visualizers: pictures of the state of one instance, over
+   * every place of the component (see `SDCPN.visualizers`). The first is
+   * drawn on the cards of the component's instances.
    */
-  visualizerCode?: string;
+  visualizers?: NetVisualizer[];
 };
 
 export type SDCPN = {
@@ -527,12 +545,10 @@ export type SDCPN = {
    */
   implementations?: DefaultImplementation[];
   /**
-   * The net's visualizer: a picture of its whole state. Written as a place's
-   * `visualizerCode` is, JavaScript with JSX returning one `Visualizer.Svg`,
-   * with `places` in scope in place of `tokens`: every place of the net by
-   * name, each with its `count` and its `tokens`.
+   * The net's visualizers: pictures of its whole state, in the order the
+   * editor lists them. Absent and empty both mean the net has none.
    */
-  visualizerCode?: string;
+  visualizers?: NetVisualizer[];
 };
 
 export type MinimalNetMetadata = {

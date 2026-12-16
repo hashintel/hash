@@ -550,6 +550,10 @@ const callTargetKeys = {
   removeFusionMember: "fusionId",
   replaceFusionMember: "fusionId",
   setImplementation: "interfaceId",
+  addNetVisualizer: null,
+  updateNetVisualizer: "visualizerId",
+  removeNetVisualizer: "visualizerId",
+  moveNetVisualizer: "visualizerId",
   deleteItemsByIds: null,
   commitNodePositions: null,
 } as const satisfies {

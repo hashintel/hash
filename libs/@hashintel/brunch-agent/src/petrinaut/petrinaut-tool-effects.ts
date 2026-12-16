@@ -98,8 +98,11 @@ export const petrinautToolEffects = {
   // The member it replaces leaves the fusion, as `removeFusionMember` takes one out.
   replaceFusionMember: removal("fusion"),
   setImplementation: mutation("component"),
-  // A component's visualizer is part of the component; the root net's is of no element.
-  setNetVisualizer: mutation("component"),
+  // A component's visualizers are part of the component; the root net's are of no element.
+  addNetVisualizer: mutation("component"),
+  updateNetVisualizer: mutation("component"),
+  removeNetVisualizer: removal("component"),
+  moveNetVisualizer: mutation("component"),
   deleteItemsByIds: removal(...selectionItemTypes),
   commitNodePositions: layout,
   setNetTitle: mutation(),
