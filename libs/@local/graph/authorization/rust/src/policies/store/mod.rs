@@ -497,7 +497,9 @@ pub trait PrincipalStore: Contextual {
         &mut self,
         actor_id: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
-    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>>;
+    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns the actors assigned to the given role within the specified actor group.
     ///
@@ -512,7 +514,9 @@ pub trait PrincipalStore: Contextual {
         &mut self,
         actor_group_id: ActorGroupEntityUuid,
         role: RoleName,
-    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>>;
+    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Unassigns an actor from a role.
     ///

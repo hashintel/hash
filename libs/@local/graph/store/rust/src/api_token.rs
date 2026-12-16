@@ -9,11 +9,14 @@ use core::time::Duration;
 #[cfg(feature = "postgres")]
 use bytes::BytesMut;
 use error_stack::Report;
-use hash_graph_audit::{CallerAttribution, Contextual, OriginAttribution};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 #[cfg(feature = "postgres")]
 use postgres_types::{FromSql, IsNull, ToSql, Type};
 use time::OffsetDateTime;
-use type_system::principal::{actor::UserId, actor_group::WebId};
+use type_system::principal::{
+    actor::{ActorId, UserId},
+    actor_group::WebId,
+};
 use uuid::Uuid;
 
 /// The identifier of an API token.
@@ -394,7 +397,9 @@ pub trait ApiTokenStore: Contextual {
     fn list_api_tokens(
         &self,
         web_id: WebId,
-    ) -> impl Future<Output = Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>>> + Send;
+    ) -> impl Future<Output = Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Revokes the API token `token_id` of `web_id`.
     ///

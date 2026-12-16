@@ -108,12 +108,23 @@ async fn create_token(
         .await?)
 }
 
+/// The tokens of `web_id`, as the user owning the web lists them.
+async fn list_tokens(
+    store: &mut Store<'_>,
+    web_id: WebId,
+) -> Result<Vec<ApiTokenMetadata>, Box<dyn Error>> {
+    Ok(store
+        .acting_as(ActorId::User(UserId::new(web_id)))
+        .list_api_tokens(web_id)
+        .await?)
+}
+
 /// The only token of `web_id`, as the store lists it.
 async fn listed_token(
-    store: &Store<'_>,
+    store: &mut Store<'_>,
     web_id: WebId,
 ) -> Result<ApiTokenMetadata, Box<dyn Error>> {
-    let [token] = <[ApiTokenMetadata; 1]>::try_from(store.list_api_tokens(web_id).await?)
+    let [token] = <[ApiTokenMetadata; 1]>::try_from(list_tokens(store, web_id).await?)
         .expect("the web should have exactly one token");
     Ok(token)
 }
@@ -127,7 +138,7 @@ async fn create_listed() -> Result<(), Box<dyn Error>> {
     let token = create_token(&mut store, user_id, Some(LIFETIME)).await?;
 
     assert_eq!(
-        listed_token(&store, web_id).await?,
+        listed_token(&mut store, web_id).await?,
         token,
         "the web should list the token as it was created"
     );
@@ -210,8 +221,7 @@ async fn list_other_web() -> Result<(), Box<dyn Error>> {
     create_token(&mut store, user_id, Some(LIFETIME)).await?;
 
     assert!(
-        store
-            .list_api_tokens(WebId::new(Uuid::now_v7()))
+        list_tokens(&mut store, WebId::new(Uuid::now_v7()))
             .await?
             .is_empty(),
         "another web should not list the token"
@@ -237,8 +247,7 @@ async fn list_newest_first() -> Result<(), Box<dyn Error>> {
         )
         .await?;
 
-    let listed: Vec<ApiTokenId> = store
-        .list_api_tokens(web_id)
+    let listed: Vec<ApiTokenId> = list_tokens(&mut store, web_id)
         .await?
         .into_iter()
         .map(|token| token.token_id)
@@ -262,7 +271,7 @@ async fn list_expired() -> Result<(), Box<dyn Error>> {
     expire(&store, token.token_id).await?;
 
     assert_eq!(
-        listed_token(&store, web_id).await?.token_id,
+        listed_token(&mut store, web_id).await?.token_id,
         token.token_id,
         "the web should list an expired token"
     );
@@ -283,7 +292,7 @@ async fn revoke_active() -> Result<(), Box<dyn Error>> {
         .await?;
 
     assert!(
-        listed_token(&store, web_id).await?.revoked_at.is_some(),
+        listed_token(&mut store, web_id).await?.revoked_at.is_some(),
         "the token should be revoked"
     );
 
@@ -308,7 +317,7 @@ async fn revoke_revoked() -> Result<(), Box<dyn Error>> {
         .await?;
 
     assert_eq!(
-        listed_token(&store, web_id).await?.revoked_at,
+        listed_token(&mut store, web_id).await?.revoked_at,
         Some(first_revoked_at),
         "revoking a revoked token should keep the first revocation time"
     );
@@ -329,7 +338,7 @@ async fn revoke_sibling() -> Result<(), Box<dyn Error>> {
         .revoke_api_token(web_id, revoked.token_id)
         .await?;
 
-    let tokens = store.list_api_tokens(web_id).await?;
+    let tokens = list_tokens(&mut store, web_id).await?;
     let listed_sibling = tokens
         .iter()
         .find(|token| token.token_id == sibling.token_id)
@@ -362,7 +371,7 @@ async fn revoke_other_web() -> Result<(), Box<dyn Error>> {
         "the failure should be reported as not found"
     );
     assert_eq!(
-        listed_token(&store, web_id).await?.revoked_at,
+        listed_token(&mut store, web_id).await?.revoked_at,
         None,
         "the token should stay active"
     );
@@ -525,7 +534,7 @@ async fn authenticate_use_first() -> Result<(), Box<dyn Error>> {
     store.authenticate_api_token(token.token_id, accept).await?;
 
     assert_eq!(
-        listed_token(&store, web_id).await?.last_used_at,
+        listed_token(&mut store, web_id).await?.last_used_at,
         Some(token.created_at),
         "the first use should be recorded at the transaction time"
     );
@@ -544,7 +553,7 @@ async fn authenticate_use_recent() -> Result<(), Box<dyn Error>> {
     store.authenticate_api_token(token.token_id, accept).await?;
 
     assert_eq!(
-        listed_token(&store, web_id).await?.last_used_at,
+        listed_token(&mut store, web_id).await?.last_used_at,
         Some(last_used_at),
         "a use within a minute of the last one should not be recorded"
     );
@@ -563,7 +572,7 @@ async fn authenticate_use_due() -> Result<(), Box<dyn Error>> {
     store.authenticate_api_token(token.token_id, accept).await?;
 
     assert_eq!(
-        listed_token(&store, web_id).await?.last_used_at,
+        listed_token(&mut store, web_id).await?.last_used_at,
         Some(token.created_at),
         "a use more than a minute after the last one should be recorded"
     );
@@ -581,7 +590,7 @@ async fn authenticate_use_sibling() -> Result<(), Box<dyn Error>> {
 
     store.authenticate_api_token(used.token_id, accept).await?;
 
-    let tokens = store.list_api_tokens(web_id).await?;
+    let tokens = list_tokens(&mut store, web_id).await?;
     let listed_sibling = tokens
         .iter()
         .find(|token| token.token_id == sibling.token_id)
@@ -635,7 +644,7 @@ async fn authenticate_non_user() -> Result<(), Box<dyn Error>> {
         "the failure should be reported as invalid"
     );
     assert_eq!(
-        listed_token(&store, web_id).await?.last_used_at,
+        listed_token(&mut store, web_id).await?.last_used_at,
         None,
         "the use should not be recorded"
     );
@@ -666,7 +675,7 @@ async fn authenticate_wrong_secret() -> Result<(), Box<dyn Error>> {
         "the report should keep the reason the verification failed"
     );
     assert_eq!(
-        listed_token(&store, web_id).await?.last_used_at,
+        listed_token(&mut store, web_id).await?.last_used_at,
         None,
         "the use should not be recorded"
     );
@@ -695,7 +704,7 @@ async fn authenticate_revoked() -> Result<(), Box<dyn Error>> {
         "the failure should be reported as invalid"
     );
     assert_eq!(
-        listed_token(&store, web_id).await?.last_used_at,
+        listed_token(&mut store, web_id).await?.last_used_at,
         None,
         "the use should not be recorded"
     );
@@ -721,7 +730,7 @@ async fn authenticate_expired() -> Result<(), Box<dyn Error>> {
         "the failure should be reported as invalid"
     );
     assert_eq!(
-        listed_token(&store, web_id).await?.last_used_at,
+        listed_token(&mut store, web_id).await?.last_used_at,
         None,
         "the use should not be recorded"
     );
@@ -764,7 +773,7 @@ async fn revoke_web_revoked() -> Result<(), Box<dyn Error>> {
         .revoke_web_api_tokens(web_id)
         .await?;
 
-    let tokens = store.list_api_tokens(web_id).await?;
+    let tokens = list_tokens(&mut store, web_id).await?;
     let revoked_at = |token_id| {
         tokens
             .iter()
@@ -802,7 +811,7 @@ async fn revoke_web_other_web() -> Result<(), Box<dyn Error>> {
 
     assert_eq!(count, 0, "another web should revoke no tokens");
     assert_eq!(
-        listed_token(&store, web_id).await?.revoked_at,
+        listed_token(&mut store, web_id).await?.revoked_at,
         None,
         "the token should stay active"
     );
@@ -829,7 +838,7 @@ async fn revoke_web_token_in_other_web() -> Result<(), Box<dyn Error>> {
         "a token acting as the user in another web should not be revoked"
     );
     assert_eq!(
-        listed_token(&store, other_web_id).await?.revoked_at,
+        listed_token(&mut store, other_web_id).await?.revoked_at,
         None,
         "the token should stay active"
     );
@@ -856,7 +865,7 @@ async fn revoke_web_other_actor() -> Result<(), Box<dyn Error>> {
         "a token of another actor in the web should be revoked"
     );
     assert!(
-        listed_token(&store, web_id).await?.revoked_at.is_some(),
+        listed_token(&mut store, web_id).await?.revoked_at.is_some(),
         "the token should be revoked"
     );
 
@@ -930,7 +939,7 @@ async fn delete_user_revokes_tokens() -> Result<(), Box<dyn Error>> {
         "the deletion should report the revoked token"
     );
     assert_eq!(
-        listed_token(&store, web_id).await?.revoked_at,
+        listed_token(&mut store, web_id).await?.revoked_at,
         Some(token.created_at),
         "the deletion should revoke the token"
     );

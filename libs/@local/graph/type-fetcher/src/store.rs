@@ -271,7 +271,10 @@ where
         &mut self,
         actor_id: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
-    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>> {
+    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         self.store
             .get_actor_group_role(actor_id, actor_group_id)
             .await
@@ -281,7 +284,10 @@ where
         &mut self,
         actor_group_id: ActorGroupEntityUuid,
         role: RoleName,
-    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>> {
+    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         self.store.get_role_assignments(actor_group_id, role).await
     }
 
@@ -1007,7 +1013,10 @@ where
     async fn list_api_tokens(
         &self,
         web_id: WebId,
-    ) -> Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>> {
+    ) -> Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         self.store.list_api_tokens(web_id).await
     }
 
@@ -1089,7 +1098,10 @@ where
     async fn get_user_kratos_identity_id(
         &self,
         user_id: UserId,
-    ) -> Result<Option<String>, Report<GetActorError>> {
+    ) -> Result<Option<String>, Report<GetActorError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         self.store.get_user_kratos_identity_id(user_id).await
     }
 

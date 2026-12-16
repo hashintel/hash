@@ -1,6 +1,6 @@
 use error_stack::{Report, ResultExt as _};
 use futures::{StreamExt as _, TryStreamExt as _};
-use hash_graph_audit::{CallerAttribution, OriginAttribution};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, OriginAttribution};
 use hash_graph_store::api_token::{
     ApiTokenAuthenticationError, ApiTokenCredential, ApiTokenId, ApiTokenInsertionError,
     ApiTokenMetadata, ApiTokenRetrievalError, ApiTokenRevocationError, ApiTokenStore,
@@ -9,7 +9,10 @@ use hash_graph_store::api_token::{
 use postgres_types::FromSql;
 use tokio_postgres::{GenericClient as _, Row};
 use tracing::Instrument as _;
-use type_system::principal::{actor::UserId, actor_group::WebId};
+use type_system::principal::{
+    actor::{ActorId, UserId},
+    actor_group::WebId,
+};
 
 use super::{AsClient, PostgresStore, TransactionState};
 
@@ -86,7 +89,10 @@ impl<C: AsClient, S: TransactionState, A: Send + Sync> ApiTokenStore for Postgre
     async fn list_api_tokens(
         &self,
         web_id: WebId,
-    ) -> Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>> {
+    ) -> Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         self.as_client()
             .query_raw(
                 "

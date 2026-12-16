@@ -148,7 +148,9 @@ pub trait AccountStore: Contextual {
     fn get_user_kratos_identity_id(
         &self,
         user_id: UserId,
-    ) -> impl Future<Output = Result<Option<String>, Report<GetActorError>>> + Send;
+    ) -> impl Future<Output = Result<Option<String>, Report<GetActorError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Returns a [`Machine`] actor by its [`MachineId`].
     ///

@@ -1317,7 +1317,10 @@ where
         &mut self,
         actor_id: ActorEntityUuid,
         actor_group_id: ActorGroupEntityUuid,
-    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>> {
+    ) -> Result<Option<RoleName>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         Ok(self
             .as_client()
             .query_opt(
@@ -1343,7 +1346,10 @@ where
         &mut self,
         actor_group_id: ActorGroupEntityUuid,
         role: RoleName,
-    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>> {
+    ) -> Result<Vec<ActorEntityUuid>, Report<RoleAssignmentError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         self.as_client()
             .query_raw(
                 "SELECT actor_role.actor_id
@@ -3873,7 +3879,10 @@ impl<C: AsClient, S: TransactionState, A: Send + Sync> AccountStore for Postgres
     async fn get_user_kratos_identity_id(
         &self,
         user_id: UserId,
-    ) -> Result<Option<String>, Report<GetActorError>> {
+    ) -> Result<Option<String>, Report<GetActorError>>
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>,
+    {
         let rows = self
             .as_client()
             .query(
