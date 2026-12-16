@@ -1,0 +1,151 @@
+# yaml-language-server: $schema=../../kinds/rest/vendor.schema.yaml
+# Google Drive's settings: what the scripts cannot read from Drive's API description.
+# Written by hand. `kinds/rest/vendor.schema.yaml` says what each setting means.
+name: google_drive
+api: rest
+
+connection:
+  url: https://www.googleapis.com
+  # The OAuth access token of the Google account.
+  auth:
+    type: bearer
+  paginator:
+    type: cursor
+    cursor_path: nextPageToken
+    cursor_param: pageToken
+  absent:
+    - { status_code: 404 }
+  # Drive answers a request over its rate limit with 403 and one of these two reasons, and
+  # says to send it again after a wait that grows. Any other 403 is a refusal and fails at once.
+  throttled:
+    - { status_code: 403, content: rateLimitExceeded }
+    - { status_code: 403, content: userRateLimitExceeded }
+
+description:
+  url: https://www.googleapis.com/discovery/v1/apis/drive/v3/rest
+  format: discovery
+  wrapped: any
+  identifier: id
+  # Google writes a 64-bit number as a string.
+  scalars:
+    integer: bigint
+    number: double
+    boolean: bool
+    string: text
+  formats:
+    date-time: timestamp
+    google-datetime: timestamp
+
+changes:
+  delete_marker: deleted
+
+# Every request names the fields it wants: without `fields`, Drive returns four
+# fields of a file and refuses to list comments. `*` asks for all of them.
+#
+# `file_changes` is not a table. It is the Python function `changed_files` of
+# `feed.py`. The first collection lists every file, and each later one reads
+# Drive's change log from the token that the collection before it kept. An item
+# of it holds a file as it is now, or says that the file was removed. `files`
+# takes the file out of each item, with the function `file_of` and without a
+# request. `deletes` names the list whose items say which rows to delete: a
+# file that was deleted for good, or that the account can no longer see.
+#
+# Docs, Sheets, Slides, folders, shortcuts and uploaded files are all rows of
+# `files`. A file's folder is in `file_parents`, and its owners in `file_owners`.
+#
+# Drive names a user by `permissionId`, and has no other id for one. `users` is
+# filled from the users inside files and revisions. `columns` reads the
+# `permissionId` of such a user into a column, which then refers to `users`.
+#
+# The replies of a comment are inside the comment, in its column `replies`.
+#
+# Drive refuses who has access to a file that the account may read and not share, and
+# who asked for access to a file that the account does not own. Any other answer with
+# that status code still fails, after one that `throttled` names was sent again.
+tables:
+  drives:
+    path: /drive/v3/drives
+    params: { fields: "*", pageSize: 100 }
+  file_changes:
+    python: feed.changed_files
+    fetch_only: true
+  files:
+    python: feed.file_of
+    parent: { table: file_changes }
+    item: File
+    deletes: file_changes
+    columns:
+      last_modifying_user_id: lastModifyingUser.permissionId
+      sharing_user_id: sharingUser.permissionId
+      trashing_user_id: trashingUser.permissionId
+      shortcut_target_id: shortcutDetails.targetId
+  permissions:
+    path: /drive/v3/files/{fileId}/permissions
+    parent: { table: files, fileId: id }
+    from_parent: { file_id: id }
+    key: [file_id, id]
+    params: { fields: "*", pageSize: 100, supportsAllDrives: true }
+    refused:
+      - { status_code: 403, content: insufficientFilePermissions }
+  comments:
+    path: /drive/v3/files/{fileId}/comments
+    parent: { table: files, fileId: id }
+    from_parent: { file_id: id }
+    key: [file_id, id]
+    params: { fields: "*", pageSize: 100, includeDeleted: true }
+  revisions:
+    path: /drive/v3/files/{fileId}/revisions
+    parent: { table: files, fileId: id }
+    from_parent: { file_id: id }
+    key: [file_id, id]
+    params: { fields: "*", pageSize: 1000 }
+    # Drive refuses the revisions of a file that keeps none, such as a folder.
+    refused:
+      - { status_code: 403, content: revisionsNotSupported }
+    columns:
+      last_modifying_user_id: lastModifyingUser.permissionId
+  access_proposals:
+    path: /drive/v3/files/{fileId}/accessproposals
+    parent: { table: files, fileId: id }
+    key: proposal_id
+    params: { fields: "*", pageSize: 100 }
+    refused:
+      - { status_code: 403, content: permission to list access proposals }
+  users:
+    item: User
+    embedded: [User]
+    key: permission_id
+  file_parents:
+    link: { table: files, array: parents, left: file_id, right: parent_id, to: files, labels: [file, parent] }
+  file_owners:
+    link: { table: files, array: owners, by: permissionId, left: file_id, right: user_id, to: users }
+
+# Tables that are defined below and are not collected.
+#
+# Each of the four is one request per file that a collection reads, which is every file for
+# the first one. A permission that is removed would keep its row. Who has access to a file
+# stays in the column `permissions` of `files`.
+#
+# As they are defined, the four cannot be collected: a list that is read per row needs a
+# parent that is a list itself, and `files` is taken out of the items of `file_changes` by a
+# function.
+skip: [permissions, comments, revisions, access_proposals]
+
+# The references that the description does not state. A reference that
+# `from_parent`, a `link` or a column of `users` implies is generated.
+references:
+  - table: files
+    label: drive
+    columns: [drive_id]
+    referenced_table: drives
+    referenced_columns: [id]
+  - table: files
+    label: shortcut_target
+    columns: [shortcut_target_id]
+    referenced_table: files
+    referenced_columns: [id]
+  - table: access_proposals
+    label: file
+    columns: [file_id]
+    referenced_table: files
+    referenced_columns: [id]

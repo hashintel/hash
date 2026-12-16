@@ -1,0 +1,82 @@
+case: A later collection writes a file that changed and a file that was trashed, each from its entry of the change log, and marks a file that was removed as deleted.
+
+clock: 1797350000
+select: [file_changes/files, file_changes/files/users, file_changes/files/file_parents, file_changes/files/file_owners]
+
+# `changed.json` holds the change log of the same Drive at a later time than `answers.json`:
+# after one file was renamed, one was moved to the trash, and one was deleted for good. A fourth
+# file was only opened in between, and the log has an entry for it as well.
+answers: changed.json
+
+# The token that the first collection kept: the `startPageToken` of `answers.json`.
+state:
+  fetched_file_changes:
+    token: "1555359"
+
+# The log is read with one request for each answer that it fills. An entry of the log holds
+# its file whole, so no file is read by its id, and none is listed.
+#
+# The renamed file and the trashed file are each one row of `files`, and the trashed one says
+# so in `trashed`. Their owners, folders and people are written as for a listed file. The
+# entry of the file that was deleted for good says `removed` and holds no file: it gives the
+# one row that marks the file as deleted, and no row of any other table.
+#
+# The tables are empty when the case starts. A row that marks a deletion then has nothing to
+# delete, and it is written as a row.
+#
+# The log fills one answer, which names no next part, so it is read in one request. It has 4
+# entries, each for another file: `files` gets a row for each. 3 of them hold a file: the
+# renamed one, the trashed one and the opened one. Each of the 3 has one owner and one folder.
+# The owner is the same person, who also changed each file last: `users` holds that person once.
+#
+# The token that is kept is the `newStartPageToken` of the answer.
+expect:
+  requests:
+    /drive/v3/changes: 1
+  rows:
+    files: 4
+    users: 1
+    file_parents: 3
+    file_owners: 3
+  state:
+    fetched_file_changes:
+      token: "1555383"
+  holds:
+    files:
+      # The file that was renamed.
+      - id: 1DMhe6TSUsANI8VveRunGcNMovUh4bSqu
+        trashed: false
+      # The file that was moved to the trash.
+      - id: 1aRTsE2SY_ACxySiPOspWcMY0dZXfCtX4
+        trashed: true
+      # The file that was deleted for good.
+      - id: 1b7h9CM1HdHyv_ZKEekvnPEd4tcl5QnIz
+        deleted: true
+      # The file that was only opened.
+      - id: 1Qxc0BGR56tRRpaFLPb3YJ39IWiy6M8dASy6BL8ykmQQ
+        trashed: false
+    file_owners:
+      - file_id: 1aRTsE2SY_ACxySiPOspWcMY0dZXfCtX4
+  lacks:
+    file_owners:
+      - file_id: 1b7h9CM1HdHyv_ZKEekvnPEd4tcl5QnIz
+
+# The same log is read once more, now into tables that hold rows. The row of the file that was
+# deleted for good is deleted, and the rows of the other three files stay. The 4 entries give 4
+# rows again, of which the one that marks the deletion is not held afterwards.
+again:
+  state:
+    fetched_file_changes:
+      token: "1555359"
+  expect:
+    rows:
+      files: 4
+    holds:
+      files:
+        - id: 1DMhe6TSUsANI8VveRunGcNMovUh4bSqu
+        - id: 1aRTsE2SY_ACxySiPOspWcMY0dZXfCtX4
+          trashed: true
+        - id: 1Qxc0BGR56tRRpaFLPb3YJ39IWiy6M8dASy6BL8ykmQQ
+    lacks:
+      files:
+        - id: 1b7h9CM1HdHyv_ZKEekvnPEd4tcl5QnIz
