@@ -35,6 +35,11 @@ export const featureFlags = [
    * Whether the AI-generated dashboards views are accessible
    */
   "dashboards",
+  /**
+   * Whether the user can connect Clay, under Settings > Integrations and with an API key of their own, for flow
+   * steps to look records up with
+   */
+  "clayIntegration",
 ] as const;
 
 export type FeatureFlag = (typeof featureFlags)[number];

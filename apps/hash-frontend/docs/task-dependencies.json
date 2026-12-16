@@ -40,6 +40,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "build:pyodide",
         "codegen"
       ],
       "env": [
@@ -74,6 +75,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -107,6 +109,7 @@
         "hash-crypto",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authentication",
         "hash-graph-authorization",
         "hash-graph-embeddings",
@@ -128,10 +131,20 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-basin",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr",
         "petrinaut-optimizer-core",
         "problematic",
         "type-system"
+      ]
+    },
+    "build:pyodide": {
+      "dependsOn": [
+        "@local/petrinaut-optimizer-core#build:pyodide"
+      ],
+      "affectedBy": [
+        "petrinaut-optimizer-core"
       ]
     },
     "codegen": {
@@ -151,6 +164,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -177,6 +191,7 @@
         "@local/hash-graph-sdk#build",
         "@local/hash-graph-store#build",
         "@local/hash-isomorphic-utils#build",
+        "build:pyodide",
         "codegen"
       ],
       "cache": false,
@@ -190,6 +205,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -227,6 +243,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -267,6 +284,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -304,6 +322,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -330,6 +349,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -360,6 +380,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",
@@ -404,6 +425,7 @@
         "hash-codegen",
         "hash-doc-mermaid",
         "hash-graph-api",
+        "hash-graph-audit",
         "hash-graph-authorization",
         "hash-graph-store",
         "hash-graph-temporal-versioning",

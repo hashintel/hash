@@ -2,6 +2,7 @@ use core::error::Error;
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::store::PrincipalStore as _;
 use hash_graph_store::{data_type::DataTypeStore as _, pool::StorePool as _};
 use hash_graph_test_data::seeding::{
@@ -148,22 +149,6 @@ impl PersistDataTypesStage {
             all_data_types.extend_from_slice(data_types);
         }
 
-        // Ensure DB and acquire fetching store
-        let pool = runner
-            .ensure_db()
-            .await
-            .change_context(DataTypeError::Persist)?;
-        let mut store = pool
-            .acquire(None)
-            .await
-            .change_context(DataTypeError::Persist)?;
-
-        // System machine for remote types
-        let machine_id = store
-            .get_or_create_system_machine("h")
-            .await
-            .change_context(DataTypeError::Persist)?;
-
         // Build web->user map from provided user resources
         let mut web_actor_by_web: HashMap<WebId, ActorId> = HashMap::new();
         for user_key in &self.inputs.web_to_user {
@@ -177,6 +162,23 @@ impl PersistDataTypesStage {
                 web_actor_by_web.insert(user.id.into(), user.id.into());
             }
         }
+
+        // Ensure DB and acquire fetching store
+        let pool = runner
+            .ensure_db()
+            .await
+            .change_context(DataTypeError::Persist)?;
+        let mut store = pool
+            .acquire()
+            .origin(Internal)
+            .await
+            .change_context(DataTypeError::Persist)?;
+
+        // System machine for remote types
+        let machine_id = store
+            .get_or_create_system_machine("h")
+            .await
+            .change_context(DataTypeError::Persist)?;
 
         // Partition by ownership only
         let mut local_by_web: HashMap<type_system::principal::actor_group::WebId, Vec<_>> =
@@ -202,8 +204,13 @@ impl PersistDataTypesStage {
             let actor_id = *web_actor_by_web
                 .get(&web_id)
                 .ok_or_else(|| Report::new(DataTypeError::MissingOwner { web_id }))?;
-            total_created += store
-                .create_data_types(actor_id, group)
+            total_created += pool
+                .acquire()
+                .actor(actor_id)
+                .origin(Internal)
+                .await
+                .change_context(DataTypeError::Persist)?
+                .create_data_types(group)
                 .await
                 .change_context(DataTypeError::Persist)?
                 .len();
@@ -211,8 +218,13 @@ impl PersistDataTypesStage {
 
         // Persist remotes as system machine
         if !remote_params.is_empty() {
-            total_created += store
-                .create_data_types(machine_id.into(), remote_params)
+            total_created += pool
+                .acquire()
+                .actor(ActorId::from(machine_id))
+                .origin(Internal)
+                .await
+                .change_context(DataTypeError::Persist)?
+                .create_data_types(remote_params)
                 .await
                 .change_context(DataTypeError::Persist)?
                 .len();

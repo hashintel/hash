@@ -10,7 +10,23 @@
         "codegen"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
+        "error-stack",
+        "error-stack-macros",
+        "harpc-types",
+        "harpc-wire-protocol",
+        "hash-codec",
+        "hash-codegen",
+        "hash-doc-mermaid",
+        "hash-graph-api",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros"
       ]
     },
     "build:reference": {
@@ -26,7 +42,23 @@
         "@local/hashql#build"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
+        "error-stack",
+        "error-stack-macros",
+        "harpc-types",
+        "harpc-wire-protocol",
+        "hash-codec",
+        "hash-codegen",
+        "hash-doc-mermaid",
+        "hash-graph-api",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros"
       ]
     },
     "codegen:dev": {
@@ -43,7 +75,23 @@
         "PORT"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
+        "error-stack",
+        "error-stack-macros",
+        "harpc-types",
+        "harpc-wire-protocol",
+        "hash-codec",
+        "hash-codegen",
+        "hash-doc-mermaid",
+        "hash-graph-api",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros"
       ]
     },
     "dev:reference": {
@@ -62,7 +110,23 @@
       ],
       "cache": false,
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
+        "error-stack",
+        "error-stack-macros",
+        "harpc-types",
+        "harpc-wire-protocol",
+        "hash-codec",
+        "hash-codegen",
+        "hash-doc-mermaid",
+        "hash-graph-api",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros"
       ]
     },
     "lint:oxlint": {
@@ -72,7 +136,23 @@
         "codegen"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
+        "error-stack",
+        "error-stack-macros",
+        "harpc-types",
+        "harpc-wire-protocol",
+        "hash-codec",
+        "hash-codegen",
+        "hash-doc-mermaid",
+        "hash-graph-api",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros"
       ]
     },
     "lint:tsc": {
@@ -80,7 +160,23 @@
         "build"
       ],
       "affectedBy": [
-        "@local/hashql"
+        "@local/hashql",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
+        "error-stack",
+        "error-stack-macros",
+        "harpc-types",
+        "harpc-wire-protocol",
+        "hash-codec",
+        "hash-codegen",
+        "hash-doc-mermaid",
+        "hash-graph-api",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros"
       ]
     },
     "test:integration": {

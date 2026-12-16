@@ -2,12 +2,14 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
+  addressNamesElement,
   arcDirections,
   brunchTools,
   foldCommits,
   generatedArcId,
   namesId,
   netElementKinds,
+  netElementLookupOf,
   traceLedger,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
@@ -26,7 +28,6 @@ import type {
   ArcElement,
   BrowserContext,
   LedgerTrace,
-  NetElementAddress,
   NetStructure,
 } from "@hashintel/brunch-agent";
 
@@ -82,11 +83,40 @@ const elements = (
   if (kind === "scenario") return definition.scenarios ?? [];
   if (kind === "metric") return definition.metrics ?? [];
   if (kind === "component") return definition.components ?? [];
-  return netsOf(definition).flatMap((net) => netElements(net, kind));
+  return netsOf(definition).flatMap((net) =>
+    netElements(definition, net, kind),
+  );
+};
+
+type Net = ReturnType<typeof netsOf>[number];
+
+/**
+ * What a fusion goes by, since it has no name of its own: the place of its net it holds, else its first port as
+ * `Instance.Port`, else its ID.
+ */
+const fusionName = (
+  definition: NetStructure,
+  net: Net,
+  fusion: NonNullable<Net["fusions"]>[number],
+): string => {
+  const hub =
+    fusion.members.find((member) => member.kind === "place") ??
+    fusion.members[0];
+  if (hub?.kind === "place") {
+    return net.places.find(({ id }) => id === hub.placeId)?.name ?? fusion.id;
+  }
+  const instance = (net.componentInstances ?? []).find(
+    ({ id }) => id === hub?.componentInstanceId,
+  );
+  const port = (definition.components ?? [])
+    .find(({ id }) => id === instance?.component.id)
+    ?.places.find(({ id }) => id === hub?.portPlaceId);
+  return instance && port ? `${instance.name}.${port.name}` : fusion.id;
 };
 
 const netElements = (
-  net: ReturnType<typeof netsOf>[number],
+  definition: NetStructure,
+  net: Net,
   kind: Exclude<Selector["kind"], "scenario" | "metric" | "component">,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
@@ -95,14 +125,13 @@ const netElements = (
   if (kind === "parameter") return net.parameters;
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];
-  if (kind === "fusion") return net.fusions ?? [];
+  if (kind === "fusion")
+    return (net.fusions ?? []).map((fusion) => ({
+      id: fusion.id,
+      name: fusionName(definition, net, fusion),
+    }));
   if (kind === "typeElement")
-    return net.types.flatMap((color) =>
-      color.elements.map((element) => ({
-        id: element.elementId,
-        name: element.name,
-      })),
-    );
+    return net.types.flatMap((color) => color.elements);
   kind satisfies "arc";
   // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
   return net.transitions.flatMap((transition) => {
@@ -147,12 +176,6 @@ const basisContent = (trace: LedgerTrace) => ({
   superseded: trace.superseded,
   turns: trace.turns,
 });
-
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
-const namesTarget =
-  (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
-  (address: NetElementAddress) =>
-    address.kind === kind && namesId(address.id, target.id);
 
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
@@ -200,11 +223,9 @@ export const queryBasis = (input: {
     };
   // A stored view can list its components under `subnets`, as a document
   // written with that key does: it is read the way a file is.
-  const candidates = latest
-    ? elements(
-        migrateLegacyComponentKeys(latest.definition),
-        input.query.kind,
-      ).filter(
+  const net = latest && migrateLegacyComponentKeys(latest.definition);
+  const candidates = net
+    ? elements(net, input.query.kind).filter(
         (element) =>
           namesId(input.query.id, element.id) ||
           (input.query.name !== undefined &&
@@ -217,7 +238,7 @@ export const queryBasis = (input: {
       )
     : [];
   const target = candidates.length === 1 ? candidates.at(0) : undefined;
-  if (!target)
+  if (!net || !target)
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
@@ -238,8 +259,16 @@ export const queryBasis = (input: {
     petrinautRevisionId: call.revisionAfter,
     ledgerRevision: ledgerRevisionAt(input.snapshot, call),
   }));
+  // A reflection joins the basis when the net's lookup finds the target for
+  // one of its addresses. An address carries only an ID, so where elements of
+  // two kinds share it, a reflection naming it is the basis of both.
+  const netElements = netElementLookupOf(net);
   const trace = traceLedger(foldCommits(input.snapshot).state, {
-    netElement: namesTarget(input.query.kind, target),
+    netElement: (address) =>
+      addressNamesElement(netElements, address, {
+        kind: input.query.kind,
+        id: target.id,
+      }),
   });
   const declared = trace.reflections.length > 0;
   return {
@@ -251,7 +280,7 @@ export const queryBasis = (input: {
       ? "Reflections name this element; the basis is what they rest on."
       : "No reflection names this element, so its basis was not recorded.",
     target,
-    readToolCallId: latest?.call.toolCallId,
+    readToolCallId: latest.call.toolCallId,
     basis: declared ? basisContent(trace) : undefined,
     changes,
   };

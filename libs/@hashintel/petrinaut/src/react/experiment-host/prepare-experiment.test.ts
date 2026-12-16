@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import {
   canonicalizePetrinautIds,
+  entityLabel,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
@@ -45,7 +46,7 @@ it.each(["simulate", "optimize"] as const)(
     expect(input.metricSpecs).toEqual([
       {
         id: toPetrinautId("metric__infected_fraction"),
-        label: sirDefinition.metrics![0]!.name,
+        label: entityLabel(sirDefinition.metrics![0]!),
         kind: "expression",
         code: sirDefinition.metrics![0]!.code,
         sampleRuns: "all",

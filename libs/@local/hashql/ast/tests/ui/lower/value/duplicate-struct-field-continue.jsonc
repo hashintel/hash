@@ -1,0 +1,11 @@
+//@ run: pass
+//@ description: Standalone value lowering strips duplicate struct fields in place while retaining the first entry.
+//@ suite#continue: true
+{
+  "#struct": {
+    "name": { "#literal": "Alice" },
+    "age": { "#literal": 30 },
+    "name": { "#literal": "Bob" }
+    //~^ ERROR[lowering::data-invariant::duplicate-struct-field] duplicate field `name`
+  }
+}

@@ -106,9 +106,19 @@ export const renderRunPacket = (packet: RunPacket): string => {
           share(summary.modelMs, summary.activeMs),
         ],
         [
-          "… before first output (hidden reasoning)",
+          "… before first output",
           seconds(summary.beforeOutputMs),
           share(summary.beforeOutputMs, summary.activeMs),
+        ],
+        [
+          "… … in reasoning blocks",
+          seconds(summary.reasoningBeforeOutputMs),
+          share(summary.reasoningBeforeOutputMs, summary.activeMs),
+        ],
+        [
+          `… … rest of the wait (first event, burst tool arguments: ${summary.burstArgumentChars === null ? "unknown" : `${summary.burstArgumentChars} chars`})`,
+          seconds(summary.restBeforeOutputMs),
+          share(summary.restBeforeOutputMs, summary.activeMs),
         ],
         [
           "… tool-argument streaming",
@@ -148,7 +158,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
     modelRequestsLine(summary),
     `- Skill activations: ${counted(summary.skillActivations) || "none"}; resource reads: ${summary.skillResourceReads}`,
     `- Skill reloads: ${summary.skillReloads} (${summary.skillReloadsAfterCompaction} after a compaction); compactions: ${summary.compactions}`,
-    `- Ledger: ${summary.ledgerCommits} commits (${summary.ledgerRefused} refused), ${summary.ledgerArgumentChars} argument chars`,
+    `- Ledger: ${summary.ledgerCommits} commits (${summary.ledgerRefused} refused), ${summary.ledgerArgumentChars} argument chars, ${summary.ledgerDroppedAddressKinds} address kinds dropped`,
     `- Tool calls of ${seconds(30_000)} or more (likely approval waits): ${summary.longToolCalls}`,
     `- Tokens: ${summary.usage.inputTokens} input, ${summary.usage.cacheReadTokens} cache read, ${summary.usage.cacheWriteTokens} cache write, ${summary.usage.outputTokens} output (${summary.usage.reasoningTokens} reasoning); USD ${summary.usage.costUsd.toFixed(2)}`,
   );
@@ -175,7 +185,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
         "First text",
         "Steps",
         "Retries",
-        "Before output",
+        "Before output (reasoning + rest)",
         "Args",
         "Tools",
         "Commit chars",
@@ -197,7 +207,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
                 (request) => request.retryOf !== null,
               ).length,
             ),
-        seconds(exchange.beforeOutputMs),
+        `${seconds(exchange.beforeOutputMs)} (${seconds(exchange.reasoningBeforeOutputMs)} + ${seconds(exchange.restBeforeOutputMs)})`,
         seconds(exchange.argumentStreamingMs),
         seconds(exchange.toolPhaseMs),
         String(exchange.ledger.argumentChars),

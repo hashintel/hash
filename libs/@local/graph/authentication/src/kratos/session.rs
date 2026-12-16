@@ -10,7 +10,7 @@ use hash_middleware::authentication::{
     provider::{AuthenticationProvider, Caller},
     request::AuthenticationError,
 };
-use http::{HeaderMap, header};
+use http::{HeaderMap, header, request::Parts};
 use moka::{Expiry, future::Cache as MokaCache};
 use opentelemetry::{
     KeyValue,
@@ -474,8 +474,9 @@ where
     #[tracing::instrument(level = "debug", skip_all, fields(whoami_url = %self.whoami_url))]
     async fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
+        let headers = &request.headers;
         let credential = match extract_session_credential(headers) {
             None => return ControlFlow::Continue(()),
             Some(Err(report)) => return ControlFlow::Break(Err(Arc::new(report))),
@@ -516,7 +517,7 @@ mod tests {
     use hash_crypto::Secret;
     use hash_middleware::authentication::{
         AuthenticationProblem, Challenge,
-        provider::{AuthenticationProvider as _, expect_rejection},
+        provider::{AuthenticationProvider as _, expect_rejection, request_parts},
         request::{ACTOR_ID_HEADER, AuthenticationError, AuthenticationErrorKind},
         service_secret::SERVICE_AUTH_SCHEME,
     };
@@ -886,8 +887,9 @@ mod tests {
         let actor_id = random_actor();
         let provider = provider_for(FakeSession::active_for(actor_id), known_user(actor_id)).await;
 
-        let authentication: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&session_token_header()).await;
+        let authentication: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&session_token_header()))
+            .await;
 
         assert_matches!(
             authentication,
@@ -913,7 +915,8 @@ mod tests {
             .expect("the cookie should be a valid header value"),
         );
 
-        let authentication: ControlFlow<Result<ActorId, _>> = provider.authenticate(&headers).await;
+        let authentication: ControlFlow<Result<ActorId, _>> =
+            provider.authenticate(&request_parts(&headers)).await;
 
         assert_matches!(
             authentication,
@@ -933,7 +936,8 @@ mod tests {
                 .expect("the token should be a valid header value"),
         );
 
-        let report = expect_rejection::<ActorId>(provider.authenticate(&headers).await);
+        let report =
+            expect_rejection::<ActorId>(provider.authenticate(&request_parts(&headers)).await);
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidSession,
@@ -992,8 +996,11 @@ mod tests {
     ) {
         let provider = provider_for(session, actors).await;
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert!(
             expected(report.current_context()),
             "the session should fail authentication, got {:?}",
@@ -1013,7 +1020,8 @@ mod tests {
                 .expect("the cookie should be a valid header value"),
         );
 
-        let decision: ControlFlow<Result<ActorId, _>> = provider.authenticate(&headers).await;
+        let decision: ControlFlow<Result<ActorId, _>> =
+            provider.authenticate(&request_parts(&headers)).await;
         assert_matches!(
             decision,
             ControlFlow::Continue(()),
@@ -1025,8 +1033,9 @@ mod tests {
     async fn requests_without_credentials_carry_no_session_credential() {
         let provider = provider_for(FakeSession::unprovisioned(), HashMap::new()).await;
 
-        let decision: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&HeaderMap::new()).await;
+        let decision: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&HeaderMap::new()))
+            .await;
         assert_matches!(
             decision,
             ControlFlow::Continue(()),
@@ -1051,8 +1060,11 @@ mod tests {
     async fn forbidden_session_fails_authentication() {
         let provider = provider_with_static_response(StatusCode::FORBIDDEN, "{}").await;
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidSession,
@@ -1071,8 +1083,11 @@ mod tests {
     async fn redirecting_provider_fails_verification() {
         let provider = provider_with_static_response(StatusCode::FOUND, "").await;
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::ProviderUnreachable,
@@ -1088,8 +1103,11 @@ mod tests {
     async fn rate_limited_provider_fails_verification() {
         let provider = provider_with_static_response(StatusCode::TOO_MANY_REQUESTS, "{}").await;
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::ProviderUnreachable,
@@ -1118,8 +1136,11 @@ mod tests {
             &noop_meter(),
         );
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::ProviderUnreachable,
@@ -1132,8 +1153,11 @@ mod tests {
         let provider =
             provider_with_static_response(StatusCode::OK, r#"{"identity-like": "body"}"#).await;
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidProviderResponse,
@@ -1176,7 +1200,8 @@ mod tests {
 
         let headers = with_delegation_pair(session_token_header(), random_actor());
 
-        let report = expect_rejection::<ActorId>(chain.authenticate(&headers).await);
+        let report =
+            expect_rejection::<ActorId>(chain.authenticate(&request_parts(&headers)).await);
 
         assert_matches!(
             report.current_context().kind(),
@@ -1202,7 +1227,8 @@ mod tests {
 
         let headers = with_delegation_pair(session_token_header(), random_actor());
 
-        let decision: ControlFlow<Result<ActorId, _>> = chain.authenticate(&headers).await;
+        let decision: ControlFlow<Result<ActorId, _>> =
+            chain.authenticate(&request_parts(&headers)).await;
         assert_matches!(
             decision,
             ControlFlow::Break(Ok(ActorId::User(user_id)))
@@ -1223,8 +1249,9 @@ mod tests {
         .await;
 
         for _ in 0..2 {
-            let authentication: ControlFlow<Result<ActorId, _>> =
-                provider.authenticate(&session_token_header()).await;
+            let authentication: ControlFlow<Result<ActorId, _>> = provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await;
             assert_matches!(
                 authentication,
                 ControlFlow::Break(Ok(_)),
@@ -1251,8 +1278,9 @@ mod tests {
         .await;
 
         for _ in 0..2 {
-            let authentication: ControlFlow<Result<ActorId, _>> =
-                provider.authenticate(&session_token_header()).await;
+            let authentication: ControlFlow<Result<ActorId, _>> = provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await;
             assert_matches!(
                 authentication,
                 ControlFlow::Break(Ok(_)),
@@ -1278,16 +1306,20 @@ mod tests {
         )
         .await;
 
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidSession,
             "the first request should carry the provider's failure"
         );
 
-        let authentication: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&session_token_header()).await;
+        let authentication: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&session_token_header()))
+            .await;
         assert_matches!(
             authentication,
             ControlFlow::Break(Ok(_)),
@@ -1316,16 +1348,18 @@ mod tests {
         )
         .await;
         for _ in 0..2 {
-            let first: ControlFlow<Result<ActorId, _>> =
-                provider.authenticate(&token_header("first-token")).await;
+            let first: ControlFlow<Result<ActorId, _>> = provider
+                .authenticate(&request_parts(&token_header("first-token")))
+                .await;
             assert_matches!(
                 first,
                 ControlFlow::Break(Ok(ActorId::User(user_id)))
                     if ActorEntityUuid::new(user_id) == first_actor,
                 "the first token should resolve to its own actor"
             );
-            let second: ControlFlow<Result<ActorId, _>> =
-                provider.authenticate(&token_header("second-token")).await;
+            let second: ControlFlow<Result<ActorId, _>> = provider
+                .authenticate(&request_parts(&token_header("second-token")))
+                .await;
             assert_matches!(
                 second,
                 ControlFlow::Break(Ok(ActorId::User(user_id)))
@@ -1356,8 +1390,9 @@ mod tests {
         let leader = tokio::spawn({
             let provider = Arc::clone(&provider);
             async move {
-                let authentication: ControlFlow<Result<ActorId, _>> =
-                    provider.authenticate(&session_token_header()).await;
+                let authentication: ControlFlow<Result<ActorId, _>> = provider
+                    .authenticate(&request_parts(&session_token_header()))
+                    .await;
                 authentication
             }
         });
@@ -1365,8 +1400,9 @@ mod tests {
         let waiter = tokio::spawn({
             let provider = Arc::clone(&provider);
             async move {
-                let authentication: ControlFlow<Result<ActorId, _>> =
-                    provider.authenticate(&session_token_header()).await;
+                let authentication: ControlFlow<Result<ActorId, _>> = provider
+                    .authenticate(&request_parts(&session_token_header()))
+                    .await;
                 authentication
             }
         });
@@ -1406,8 +1442,9 @@ mod tests {
         let leader = tokio::spawn({
             let provider = Arc::clone(&provider);
             async move {
-                let authentication: ControlFlow<Result<ActorId, _>> =
-                    provider.authenticate(&session_token_header()).await;
+                let authentication: ControlFlow<Result<ActorId, _>> = provider
+                    .authenticate(&request_parts(&session_token_header()))
+                    .await;
                 authentication
             }
         });
@@ -1415,8 +1452,9 @@ mod tests {
         let waiter = tokio::spawn({
             let provider = Arc::clone(&provider);
             async move {
-                let authentication: ControlFlow<Result<ActorId, _>> =
-                    provider.authenticate(&session_token_header()).await;
+                let authentication: ControlFlow<Result<ActorId, _>> = provider
+                    .authenticate(&request_parts(&session_token_header()))
+                    .await;
                 authentication
             }
         });
@@ -1461,10 +1499,12 @@ mod tests {
             }),
         )
         .await;
-        let _: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&token_header("first-token")).await;
-        let _: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&token_header("second-token")).await;
+        let _: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&token_header("first-token")))
+            .await;
+        let _: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&token_header("second-token")))
+            .await;
         provider
             .cache
             .as_ref()
@@ -1473,10 +1513,12 @@ mod tests {
             .run_pending_tasks()
             .await;
 
-        let _: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&token_header("first-token")).await;
-        let _: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&token_header("second-token")).await;
+        let _: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&token_header("first-token")))
+            .await;
+        let _: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&token_header("second-token")))
+            .await;
 
         assert!(
             verifications.load(Ordering::Relaxed) >= 3,
@@ -1495,8 +1537,9 @@ mod tests {
         )
         .await;
 
-        let by_token: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&session_token_header()).await;
+        let by_token: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&session_token_header()))
+            .await;
         assert_matches!(
             by_token,
             ControlFlow::Break(Ok(_)),
@@ -1510,7 +1553,8 @@ mod tests {
                 .parse()
                 .expect("the cookie should be a valid header value"),
         );
-        let by_cookie: ControlFlow<Result<ActorId, _>> = provider.authenticate(&headers).await;
+        let by_cookie: ControlFlow<Result<ActorId, _>> =
+            provider.authenticate(&request_parts(&headers)).await;
         assert_matches!(
             by_cookie,
             ControlFlow::Break(Ok(_)),
@@ -1538,8 +1582,9 @@ mod tests {
         )
         .await;
         let authenticate = || async {
-            let authentication: ControlFlow<Result<ActorId, _>> =
-                provider.authenticate(&session_token_header()).await;
+            let authentication: ControlFlow<Result<ActorId, _>> = provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await;
             assert_matches!(
                 authentication,
                 ControlFlow::Break(Ok(_)),
@@ -1588,8 +1633,9 @@ mod tests {
         )
         .await;
 
-        let authentication: ControlFlow<Result<ActorId, _>> =
-            provider.authenticate(&session_token_header()).await;
+        let authentication: ControlFlow<Result<ActorId, _>> = provider
+            .authenticate(&request_parts(&session_token_header()))
+            .await;
         assert_matches!(
             authentication,
             ControlFlow::Break(Ok(_)),
@@ -1601,8 +1647,11 @@ mod tests {
             OffsetDateTime::now_utc() > expires_at,
             "the second request should run after the session expired"
         );
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidSession,
@@ -1634,8 +1683,9 @@ mod tests {
         let first = tokio::spawn({
             let provider = Arc::clone(&provider);
             async move {
-                let authentication: ControlFlow<Result<ActorId, _>> =
-                    provider.authenticate(&session_token_header()).await;
+                let authentication: ControlFlow<Result<ActorId, _>> = provider
+                    .authenticate(&request_parts(&session_token_header()))
+                    .await;
                 authentication
             }
         });
@@ -1652,8 +1702,11 @@ mod tests {
             OffsetDateTime::now_utc() > expires_at,
             "the second request should run after the session expired"
         );
-        let report =
-            expect_rejection::<ActorId>(provider.authenticate(&session_token_header()).await);
+        let report = expect_rejection::<ActorId>(
+            provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await,
+        );
         assert_matches!(
             report.current_context().kind(),
             AuthenticationErrorKind::InvalidSession,
@@ -1818,8 +1871,9 @@ mod tests {
         .await;
 
         for _ in 0..2 {
-            let authentication: ControlFlow<Result<ActorId, _>> =
-                provider.authenticate(&session_token_header()).await;
+            let authentication: ControlFlow<Result<ActorId, _>> = provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await;
             assert_matches!(
                 authentication,
                 ControlFlow::Break(Ok(_)),
@@ -1854,8 +1908,9 @@ mod tests {
         // The entry count is eventually consistent and converges through cache activity.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
         loop {
-            let authentication: ControlFlow<Result<ActorId, _>> =
-                provider.authenticate(&session_token_header()).await;
+            let authentication: ControlFlow<Result<ActorId, _>> = provider
+                .authenticate(&request_parts(&session_token_header()))
+                .await;
             assert_matches!(
                 authentication,
                 ControlFlow::Break(Ok(_)),

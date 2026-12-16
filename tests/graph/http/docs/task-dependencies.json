@@ -32,6 +32,7 @@
         "hash-graph",
         "hash-graph-api",
         "hash-graph-atlas",
+        "hash-graph-audit",
         "hash-graph-authentication",
         "hash-graph-authorization",
         "hash-graph-embeddings",
@@ -53,6 +54,8 @@
         "hashql-hir",
         "hashql-macros",
         "hashql-mir",
+        "hashql-syntax-basin",
+        "hashql-syntax-core",
         "hashql-syntax-jexpr",
         "problematic",
         "type-system"

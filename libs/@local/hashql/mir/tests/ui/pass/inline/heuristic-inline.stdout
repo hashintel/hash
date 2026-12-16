@@ -10,7 +10,7 @@ fn {closure#7}(%0: ()) -> Boolean {
     }
 }
 
-thunk load_flag:0() -> () -> Boolean {
+thunk load_flag'0() -> () -> Boolean {
     let %0: () -> Boolean
     let %1: ()
 
@@ -30,14 +30,14 @@ fn {closure#10}(%0: ()) -> Boolean {
     let %5: Boolean
 
     bb0(): {
-        %1 = apply (load_flag:0 as FnPtr)
+        %1 = apply (load_flag'0 as FnPtr)
         %2 = apply %1.0 %1.1
 
         switchInt(%2) -> [0: bb2(), 1: bb1()]
     }
 
     bb1(): {
-        %4 = apply (load_flag:0 as FnPtr)
+        %4 = apply (load_flag'0 as FnPtr)
         %5 = apply %4.0 %4.1
 
         goto -> bb3(%5)
@@ -52,7 +52,7 @@ fn {closure#10}(%0: ()) -> Boolean {
     }
 }
 
-thunk use_flag:0() -> () -> Boolean {
+thunk use_flag'0() -> () -> Boolean {
     let %0: () -> Boolean
     let %1: ()
 
@@ -69,7 +69,7 @@ thunk use_flag:0() -> () -> Boolean {
     let %1: Boolean
 
     bb0(): {
-        %0 = apply (use_flag:0 as FnPtr)
+        %0 = apply (use_flag'0 as FnPtr)
         %1 = apply %0.0 %0.1
 
         return %1
@@ -88,7 +88,7 @@ fn {closure#7}(%0: ()) -> Boolean {
     }
 }
 
-thunk load_flag:0() -> () -> Boolean {
+thunk load_flag'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {
@@ -119,7 +119,7 @@ fn {closure#10}(%0: ()) -> Boolean {
     }
 }
 
-thunk use_flag:0() -> () -> Boolean {
+thunk use_flag'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {
@@ -151,7 +151,7 @@ fn {closure#7}(%0: ()) -> Boolean {
     }
 }
 
-thunk load_flag:0() -> () -> Boolean {
+thunk load_flag'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {
@@ -182,7 +182,7 @@ fn {closure#10}(%0: ()) -> Boolean {
     }
 }
 
-thunk use_flag:0() -> () -> Boolean {
+thunk use_flag'0() -> () -> Boolean {
     let %0: () -> Boolean
 
     bb0(): {

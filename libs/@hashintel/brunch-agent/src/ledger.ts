@@ -6,8 +6,10 @@
  */
 
 export {
+  droppedAddressKinds,
   ledgerAppendSchemaWith,
   ledgerAppendSchema,
+  readRecordedLedgerAppend,
   type LedgerAppend,
 } from "./ledger/append";
 export {

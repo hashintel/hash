@@ -43,10 +43,25 @@ const scenario: Scenario = {
   id: toPetrinautId("scenario__mixed"),
   name: "Mixed",
   scenarioParameters: [
-    { type: "boolean", identifier: "enabled", default: 1 },
-    { type: "real", identifier: "rate", default: 0.3 },
-    { type: "integer", identifier: "count", default: 5 },
-    { type: "ratio", identifier: "share", default: 0.25 },
+    {
+      id: "scenario-parameter-enabled",
+      type: "boolean",
+      name: "enabled",
+      default: 1,
+    },
+    { id: "scenario-parameter-rate", type: "real", name: "rate", default: 0.3 },
+    {
+      id: "scenario-parameter-count",
+      type: "integer",
+      name: "count",
+      default: 5,
+    },
+    {
+      id: "scenario-parameter-share",
+      type: "ratio",
+      name: "share",
+      default: 0.25,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -87,7 +102,12 @@ const sirScenario: Scenario = {
   ...sirOptimizationScenario,
   scenarioParameters: [
     ...sirOptimizationScenario.scenarioParameters,
-    { identifier: "vaccinated", type: "boolean", default: 1 },
+    {
+      id: "scenario-parameter-vaccinated",
+      name: "vaccinated",
+      type: "boolean",
+      default: 1,
+    },
   ],
 };
 

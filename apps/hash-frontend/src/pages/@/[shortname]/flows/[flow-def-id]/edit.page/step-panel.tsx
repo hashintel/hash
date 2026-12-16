@@ -8,7 +8,11 @@ import { getOutputsAvailableToFlow } from "@local/hash-isomorphic-utils/flows/va
 
 import { findStep } from "./shared/find-step";
 import { useItemNames } from "./shared/item-name";
-import { getOutputLabel } from "./shared/name-label";
+import {
+  getPickedProperty,
+  getStepOutputLabel,
+  usePropertyTitle,
+} from "./shared/picked-property";
 import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
@@ -23,6 +27,7 @@ import { AggregationField } from "./step-panel/aggregation-field";
 import { CategoriesField } from "./step-panel/categories-field";
 import { ClassifySubjectField } from "./step-panel/classify-subject-field";
 import { ConditionField } from "./step-panel/condition-field";
+import { EntityPropertyField } from "./step-panel/entity-property-field";
 import { EntityTypeField } from "./step-panel/entity-type-field";
 import {
   getFieldProblems,
@@ -71,7 +76,7 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
 
 /**
  * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
- * changes to them, or categories, a picker for entity types, otherwise a menu of values.
+ * changes to them, or categories, a picker for entity types or for one entity property, otherwise a menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -87,9 +92,11 @@ const getFieldFor = (input: InputDefinition) =>
             ? PropertyRowsField
             : takesOnly(input, "VersionedUrl") && input.array
               ? EntityTypeField
-              : takesOnly(input, "Category") && input.array
-                ? CategoriesField
-                : InputField;
+              : takesOnly(input, "EntityProperty")
+                ? EntityPropertyField
+                : takesOnly(input, "Category") && input.array
+                  ? CategoriesField
+                  : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -327,10 +334,28 @@ const SelectedStepPanel = ({
     };
   }, [actionDefinition, flowDefinition, step]);
 
+  /* Picking a property sets the step's type arguments, as Read entity's does, and names its output. */
+  const propertyInput = actionDefinition?.inputs.find((input) =>
+    takesOnly(input, "EntityProperty"),
+  );
+  const pickedProperty =
+    step.kind === "action" && propertyInput
+      ? getPickedProperty(step.inputs[propertyInput.name])
+      : null;
+  const propertyTitle = usePropertyTitle(pickedProperty);
+  const propertyTitles = useMemo(
+    () =>
+      pickedProperty && propertyTitle
+        ? new Map([[pickedProperty, propertyTitle]])
+        : undefined,
+    [pickedProperty, propertyTitle],
+  );
+
   const problems = problemsByStepId.get(step.stepId) ?? [];
   const { byInputName, stepProblems: otherProblems } = getFieldProblems(
     problems,
     actionDefinition?.inputs.map(({ name }) => name) ?? [],
+    propertyInput?.name,
   );
   const { listProblems, collectProblems, stepProblems } =
     getForEachFieldProblems(otherProblems);
@@ -466,13 +491,19 @@ const SelectedStepPanel = ({
                   output.outputName === outputName,
               );
 
+              /* An output whose kind the step gives, such as Read entity's, is named after the property it reads,
+                 which doesn't say its kind, so that's shown too. */
+              const output = actionDefinition?.outputs.find(
+                ({ name }) => name === outputName,
+              );
+              const kindGiven =
+                output !== undefined && "typeParameter" in output;
+
               return (
                 <OutputField
                   key={outputName}
-                  name={getOutputLabel(
-                    actionDefinition?.actionDefinitionId,
-                    outputName,
-                  )}
+                  name={getStepOutputLabel(step, outputName, propertyTitles)}
+                  showsKind={kindGiven}
                   shape={shapes.getStepOutputShape(step.stepId, outputName)}
                   valueUses={usesOf({
                     kind: "step-output",

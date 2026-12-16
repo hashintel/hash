@@ -6,7 +6,7 @@
  * @since 0.1.0
  * @module
  */
-import { Option, Result } from "effect";
+import { Option } from "effect";
 
 import * as Overflow from "../../internal/overflow.js";
 import * as Ident from "../Ident.js";
@@ -86,7 +86,7 @@ export const argument = (type: Defs.Type): Defs.GenericArgumentType => ({
 /**
  * Creates a named generic constraint: the `T: Integer` in `Foo<T: Integer>`.
  *
- * Returns `None` if `name` is not a valid identifier according to {@link Ident.decodeResult}. Without a bound, it compiles to the bare name, which HashQL parses as a generic argument. A declaration name such as `Pair<T>` reads that bare name as an unbounded parameter.
+ * Returns `None` if `name` is not a name, as {@link Ident.make} checks it. Without a bound, it compiles to the name alone, which HashQL parses as a generic argument. A declaration name such as `Pair<T>` reads that name as an unbounded parameter.
  *
  * @category Constructors
  * @since 0.1.0
@@ -97,7 +97,7 @@ export const bound = (
   type?: Defs.Type,
 ): Option.Option<Defs.GenericBoundType> =>
   Option.map(
-    Ident.decodeResult(name).pipe(Result.getSuccess),
+    Ident.makeOption({ value: name }),
     (ident): Defs.GenericBoundType => {
       if (type === undefined) {
         return { _tag: "GenericBound", name: ident };

@@ -28,11 +28,13 @@ import {
   hashProcessEditorId,
 } from "@hashintel/brunch-agent";
 
+import { installTrailingNetBlock } from "../../../server/trailing-net-block.ts";
 import {
   claimBrowserCall,
   failBrowserCall,
   settleBrowserCall,
 } from "../../../shared/conversation/browser-call-rendezvous.ts";
+import { netViews } from "../../../shared/conversation/net-freshness.ts";
 import { hashSaveUnconfirmedNote } from "./save-net.ts";
 
 // Only the Flue build packages skills; the save doesn't depend on their content.
@@ -82,8 +84,18 @@ beforeAll(async () => {
   vi.stubEnv("BRUNCH_CHAT_THINKING", "");
   const { HashAgent } = await import("../agent.ts");
   hashAgent = HashAgent;
-  const flue = await start({ agents: [HashAgent], providers: [faux.provider] });
-  stopRuntime = () => flue.stop();
+  const { wrap, stop: stopInstrument } = installTrailingNetBlock({
+    agentNames: new Set([HashAgent.agentName]),
+    tracker: netViews,
+  });
+  const flue = await start({
+    agents: [HashAgent],
+    providers: [wrap(faux.provider)],
+  });
+  stopRuntime = async () => {
+    await flue.stop();
+    await stopInstrument();
+  };
 });
 afterAll(async () => {
   await stopRuntime();

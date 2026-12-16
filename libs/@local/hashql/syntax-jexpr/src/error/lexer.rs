@@ -18,9 +18,9 @@ use super::{
     UnexpectedTokenContext, insert_range, suggest_similar,
 };
 use crate::{
-    span::Span,
+    Span,
     syntax_kind::SyntaxKind,
-    syntax_kind_set::{Conjunction, SyntaxKindSet},
+    syntax_kind_set::{self, Conjunction, SyntaxKindSet},
 };
 
 const INVALID_STRING: TerminalDiagnosticCategory = TerminalDiagnosticCategory {
@@ -182,7 +182,7 @@ pub(crate) fn invalid_token(
         GrammarKind::Expr => {
             "J-Expr uses JSON syntax, where identifiers and paths must be double-quoted strings"
         }
-        GrammarKind::Value => {
+        GrammarKind::Value | GrammarKind::Inputs => {
             "J-Expr uses JSON syntax, where strings and object keys must be double-quoted"
         }
     };
@@ -251,6 +251,8 @@ const EXPRESSION_HELP: &str =
 const VALUE_HELP: &str =
     r##"provide a J-Expr value such as `{"#literal": 42}`, `{"#struct": {}}`, or `{"#list": []}`"##;
 
+const INPUTS_HELP: &str = r##"provide a JSON object mapping input names to J-Expr values, such as `{}` or `{"limit": {"#literal": 10}}`"##;
+
 const MAX_UNCLOSED_LABELS: usize = 3;
 
 pub(crate) fn unexpected_eof<A: Allocator>(
@@ -262,7 +264,7 @@ pub(crate) fn unexpected_eof<A: Allocator>(
 ) -> LexerDiagnostic {
     match context {
         EofContext::Document => {
-            let label = if expected.is_empty() || expected.is_complete() {
+            let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
                 Cow::Borrowed("unexpected end of input")
             } else {
                 Cow::Owned(format!(
@@ -276,6 +278,7 @@ pub(crate) fn unexpected_eof<A: Allocator>(
             let help = match grammar {
                 GrammarKind::Expr => EXPRESSION_HELP,
                 GrammarKind::Value => VALUE_HELP,
+                GrammarKind::Inputs => INPUTS_HELP,
             };
             diagnostic.add_message(Message::help(help));
             diagnostic
@@ -290,7 +293,7 @@ pub(crate) fn unexpected_eof<A: Allocator>(
             diagnostic
         }
         EofContext::FieldValue { key, field } => {
-            let label = if expected.is_empty() || expected.is_complete() {
+            let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
                 Cow::Borrowed("unexpected end of input, expected a value")
             } else {
                 Cow::Owned(format!(
@@ -358,7 +361,7 @@ fn unexpected_token_general(
     expected: SyntaxKindSet,
     grammar: GrammarKind,
 ) -> LexerDiagnostic {
-    let label = if expected.is_empty() || expected.is_complete() {
+    let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
         format!("unexpected {found}")
     } else {
         format!(
@@ -380,18 +383,18 @@ fn unexpected_token_general(
         diagnostic.add_message(Message::note(
             "commas separate elements in arrays and entries in objects",
         ));
-    } else if expected.contains_closing_delimiter() {
+    } else if syntax_kind_set::contains_closing_delimiter(expected) {
         diagnostic.add_message(Message::help(
             "close the enclosing container or check for a missing separator",
         ));
     } else if expected.contains(SyntaxKind::String) && !expected.contains(SyntaxKind::Number) {
         // A string is the only primitive that is an expression by itself.
         diagnostic.add_message(Message::help(EXPRESSION_HELP));
-    } else if grammar == GrammarKind::Value
+    } else if matches!(grammar, GrammarKind::Value | GrammarKind::Inputs)
         && expected == SyntaxKindSet::from_kind(SyntaxKind::LBrace)
     {
         diagnostic.add_message(Message::help(VALUE_HELP));
-    } else if expected.contains_value() {
+    } else if syntax_kind_set::contains_value(expected) {
         diagnostic.add_message(Message::help(
             "provide a valid JSON value such as a string, number, boolean, `null`, object, or \
              array",
@@ -410,7 +413,7 @@ fn missing_field_value(
     key: TextRange,
     spans: &mut SpanTable<Span>,
 ) -> LexerDiagnostic {
-    let label = if expected.is_empty() || expected.is_complete() {
+    let label = if expected.is_empty() || syntax_kind_set::is_complete(expected) {
         format!("expected a value for this field, found {found}")
     } else {
         format!(
@@ -436,7 +439,7 @@ fn unexpected_bare_primitive(
 ) -> LexerDiagnostic {
     let expected_item = match grammar {
         GrammarKind::Expr => "an expression",
-        GrammarKind::Value => "a value",
+        GrammarKind::Value | GrammarKind::Inputs => "a value",
     };
 
     let mut diagnostic =
@@ -444,7 +447,9 @@ fn unexpected_bare_primitive(
             Label::new(span, format!("expected {expected_item}, found {found}")),
         );
     let suggestion = Suggestions::patch(Patch::new(span, format!("{{\"#literal\": {text}}}")));
-    let (help, note) = if grammar == GrammarKind::Value && found == SyntaxKind::String {
+    let (help, note) = if matches!(grammar, GrammarKind::Value | GrammarKind::Inputs)
+        && found == SyntaxKind::String
+    {
         (
             "wrap the string in a `#literal` object",
             "strings in J-Expr values must be wrapped in `{\"#literal\": ...}`; variable and path \
@@ -459,6 +464,34 @@ fn unexpected_bare_primitive(
 
     diagnostic.add_message(Message::help(help).with_suggestions(suggestion));
     diagnostic.add_message(Message::note(note));
+    diagnostic
+}
+
+fn unexpected_array_in_value(span: SpanId) -> LexerDiagnostic {
+    let mut diagnostic = Diagnostic::new(LexerDiagnosticCategory::UnexpectedToken, Critical::ERROR)
+        .primary(Label::new(span, "expected a value object, found an array"));
+
+    diagnostic.add_message(Message::help(
+        r##"use `{"#list": [...]}` for a list or `{"#tuple": [...]}` for a tuple"##,
+    ));
+    diagnostic.add_message(Message::note(
+        "function calls are not allowed in values; collections must use a `#list` or `#tuple` \
+         constructor",
+    ));
+    diagnostic
+}
+
+fn unexpected_inputs_root(span: SpanId, found: SyntaxKind) -> LexerDiagnostic {
+    let mut diagnostic = Diagnostic::new(LexerDiagnosticCategory::UnexpectedToken, Critical::ERROR)
+        .primary(Label::new(
+            span,
+            format!("expected an inputs object `{{`, found {found}"),
+        ));
+
+    diagnostic.add_message(Message::help(INPUTS_HELP));
+    diagnostic.add_message(Message::note(
+        "a J-Expr inputs document must be a JSON object mapping input names to J-Expr values",
+    ));
     diagnostic
 }
 
@@ -542,20 +575,8 @@ pub(crate) fn unexpected_token(
         UnexpectedTokenContext::BarePrimitive { text } => {
             unexpected_bare_primitive(span, found, text, grammar)
         }
-        UnexpectedTokenContext::ArrayInValue => {
-            let mut diagnostic =
-                Diagnostic::new(LexerDiagnosticCategory::UnexpectedToken, Critical::ERROR)
-                    .primary(Label::new(span, "expected a value object, found an array"));
-
-            diagnostic.add_message(Message::help(
-                r##"use `{"#list": [...]}` for a list or `{"#tuple": [...]}` for a tuple"##,
-            ));
-            diagnostic.add_message(Message::note(
-                "function calls are not allowed in values; collections must use a `#list` or \
-                 `#tuple` constructor",
-            ));
-            diagnostic
-        }
+        UnexpectedTokenContext::ArrayInValue => unexpected_array_in_value(span),
+        UnexpectedTokenContext::InputsRoot => unexpected_inputs_root(span, found),
         UnexpectedTokenContext::ObjectKey => {
             let mut diagnostic =
                 Diagnostic::new(LexerDiagnosticCategory::UnexpectedToken, Critical::ERROR).primary(

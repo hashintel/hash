@@ -20,6 +20,7 @@
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
         "@local/flue-aisdk-transport#build",
+        "build:pyodide",
         "codegen",
         "examples:generate"
       ],
@@ -28,6 +29,14 @@
         "VITE_BRUNCH_CHAT_ENDPOINT",
         "VITE_PETRINAUT_DEFAULT_ASSISTANT",
         "VITE_VERCEL_ENV"
+      ],
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
+    },
+    "build:pyodide": {
+      "dependsOn": [
+        "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -45,6 +54,7 @@
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
         "@local/flue-aisdk-transport#build",
+        "build:pyodide",
         "codegen",
         "examples:generate"
       ],

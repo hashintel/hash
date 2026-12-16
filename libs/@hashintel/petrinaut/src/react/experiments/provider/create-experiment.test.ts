@@ -84,9 +84,24 @@ const scenario: Scenario = {
   id: "scenario-swept",
   name: "Swept",
   scenarioParameters: [
-    { identifier: "transmission_rate", type: "real", default: 0.3 },
-    { identifier: "population", type: "integer", default: 1000 },
-    { identifier: "vaccinated", type: "boolean", default: 1 },
+    {
+      id: "scenario-parameter-transmission_rate",
+      name: "transmission_rate",
+      type: "real",
+      default: 0.3,
+    },
+    {
+      id: "scenario-parameter-population",
+      name: "population",
+      type: "integer",
+      default: 1000,
+    },
+    {
+      id: "scenario-parameter-vaccinated",
+      name: "vaccinated",
+      type: "boolean",
+      default: 1,
+    },
   ],
   parameterOverrides: {},
   initialState: { type: "per_place", content: {} },
@@ -127,8 +142,18 @@ describe("buildSweepAxes", () => {
     id: "scenario",
     name: "Scenario",
     scenarioParameters: [
-      { type: "real" as const, identifier: "beta", default: 0.5 },
-      { type: "integer" as const, identifier: "count", default: 10 },
+      {
+        id: "scenario-parameter-beta",
+        type: "real" as const,
+        name: "beta",
+        default: 0.5,
+      },
+      {
+        id: "scenario-parameter-count",
+        type: "integer" as const,
+        name: "count",
+        default: 10,
+      },
     ],
     parameterOverrides: {},
     initialState: { type: "per_place" as const, content: {} },
@@ -262,9 +287,7 @@ describe("compileExperimentScenario", () => {
       "adhoc_count_Queue",
     ]);
     expect(
-      compiled.scenario?.scenarioParameters.map(
-        (parameter) => parameter.identifier,
-      ),
+      compiled.scenario?.scenarioParameters.map((parameter) => parameter.name),
     ).toEqual(compiled.axes.map((axis) => axis.identifier));
   });
 

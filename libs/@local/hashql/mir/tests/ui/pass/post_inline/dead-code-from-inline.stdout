@@ -20,7 +20,7 @@ fn {closure#4}(%0: (), %1: Boolean) -> String {
     }
 }
 
-thunk select_branch:0() -> (Boolean) -> String {
+thunk select_branch'0() -> (Boolean) -> String {
     let %0: (Boolean) -> String
     let %1: ()
 
@@ -37,7 +37,7 @@ thunk select_branch:0() -> (Boolean) -> String {
     let %1: String
 
     bb0(): {
-        %0 = apply (select_branch:0 as FnPtr)
+        %0 = apply (select_branch'0 as FnPtr)
         %1 = apply %0.0 %0.1 true
 
         return %1
@@ -60,7 +60,7 @@ fn {closure#4}(%0: (), %1: Boolean) -> String {
     }
 }
 
-thunk select_branch:0() -> (Boolean) -> String {
+thunk select_branch'0() -> (Boolean) -> String {
     let %0: (Boolean) -> String
 
     bb0(): {
@@ -96,7 +96,7 @@ fn {closure#4}(%0: (), %1: Boolean) -> String {
     }
 }
 
-thunk select_branch:0() -> (Boolean) -> String {
+thunk select_branch'0() -> (Boolean) -> String {
     let %0: (Boolean) -> String
 
     bb0(): {
@@ -151,7 +151,7 @@ fn {closure#4}(%0: (), %1: Boolean) -> String {
     }
 }
 
-thunk select_branch:0() -> (Boolean) -> String {
+thunk select_branch'0() -> (Boolean) -> String {
     let %0: (Boolean) -> String
 
     bb0(): {

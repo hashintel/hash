@@ -1,7 +1,7 @@
 /**
  * HashQL paths with an optional root and generic arguments on each segment.
  *
- * Decode `module<T>::Item<U: Bound>` with {@link parse} for structured parser failures or {@link decodeResult} for schema issues. {@link compile} writes the supported syntax back, preserving identifier spelling and argument order. This module handles SDK syntax, not the complete HashQL language. Normalization, name resolution and language validation belong to the HashQL compiler.
+ * Decode `module<T>::Item<U: Bound>` with {@link parse} for structured parser failures or {@link decodeResult} for schema issues. {@link compile} writes the supported syntax back with every name between backticks, as <code>\`module\`\<\`T\`\>::\`Item\`\<\`U\`: \`Bound\`\></code>, preserving the spelling of each name and the argument order. This module handles SDK syntax, not the complete HashQL language. Normalization, name resolution and language validation belong to the HashQL compiler.
  *
  * @since 0.1.0
  * @module
@@ -189,7 +189,7 @@ export const makeOption: (
 /**
  * Parses a complete path with typed reasons and UTF-16 error offsets.
  *
- * The grammar admits ASCII spaces, tabs and line breaks around separators and generic delimiters. A plain relative path does not admit surrounding whitespace. A leading root or closing generic delimiter can consume it. Each generic list is nonempty and has no trailing comma. Type arguments support inference, paths, groups, tuples, structs, unions and intersections. Union has higher precedence than intersection. A struct whose field names repeat after decoding fails with {@link ParserError.DuplicateStructField}. Input nested deeper than the call stack allows fails with {@link ParserError.NestingTooDeep} at offset 0.
+ * The grammar admits ASCII spaces, tabs and line breaks around separators and generic delimiters. A plain relative path does not admit surrounding whitespace. A leading root or closing generic delimiter can consume it. Each generic list is nonempty and can end with a comma. A segment with a bare operator name takes no generic list, because `<` and `>` are operator characters. Between backticks the name takes one. Type arguments support inference, `!`, `?`, paths, groups, tuples, structs, unions and intersections. A type that mixes `|` and `&` at one level, such as `A | B & C`, fails with {@link ParserError.MixedTypeOperators} at the first operator that differs from the initial one, and parentheses group one side, as in `(A | B) & C`. A struct whose field names repeat after decoding fails with {@link ParserError.DuplicateStructField}. Input nested deeper than the call stack allows fails with {@link ParserError.NestingTooDeep} at offset 0.
  *
  * @example
  * ```ts
@@ -198,7 +198,10 @@ export const makeOption: (
  * import { JExpr } from "@local/hashql";
  *
  * const path = Result.getOrThrow(JExpr.Path.parse("::module<T>::Item<U: A | B>"));
- * assert.equal(JExpr.Path.compile(path), "::module<T>::Item<U: A | B>");
+ * assert.equal(
+ *   JExpr.Path.compile(path),
+ *   "::`module`<`T`>::`Item`<`U`: `A` | `B`>",
+ * );
  * assert.equal(path.segments[0].arguments.length, 1);
  * ```
  *

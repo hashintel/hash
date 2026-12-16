@@ -5,6 +5,7 @@
     "hash-codec",
     "hash-codegen",
     "hash-doc-mermaid",
+    "hash-graph-audit",
     "type-system"
   ],
   "tasks": {

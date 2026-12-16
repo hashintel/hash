@@ -40,14 +40,14 @@ export function getParameterValueError(
 }
 
 export function parseParameterValue(
-  parameter: Pick<Parameter, "type" | "variableName">,
+  parameter: Pick<Parameter, "type" | "name">,
   value: string,
 ): number | boolean {
   const error = getParameterValueError(parameter.type, value);
   if (error) {
     const prefix =
       parameter.type === "boolean" ? "Boolean parameter" : "Parameter";
-    throw new Error(`${prefix} "${parameter.variableName}" ${error}`);
+    throw new Error(`${prefix} "${parameter.name}" ${error}`);
   }
 
   return parameter.type === "boolean" ? value === "true" : Number(value);
@@ -58,17 +58,17 @@ export function parseParameterValue(
  * This can be used in non-React contexts or for testing.
  *
  * @param parameters - The list of parameters from the SDCPN definition
- * @returns A record mapping parameter variable names to their default values
+ * @returns A record mapping parameter names to their default values
  */
 export function deriveDefaultParameterValues(
   parameters: Parameter[],
 ): DefaultParameterValues {
-  // Variable names come from the net definition, so the record has no
+  // Parameter names come from the net definition, so the record has no
   // prototype: a name like "constructor" stays an ordinary own property.
   const parameterValues = createUserKeyedRecord<number | boolean>();
 
   for (const param of parameters) {
-    parameterValues[param.variableName] = parseParameterValue(
+    parameterValues[param.name] = parseParameterValue(
       param,
       param.defaultValue,
     );
@@ -90,11 +90,11 @@ export function mergeParameterValues(
   defaultValues: DefaultParameterValues,
   parameters: readonly Parameter[] = [],
 ): DefaultParameterValues {
-  // Keys are parameter variable names from the net definition plus arbitrary
+  // Keys are parameter names from the net definition plus arbitrary
   // keys from stored run inputs.
   const merged = cloneUserKeyedRecord(defaultValues);
   const parameterTypes = new Map(
-    parameters.map((parameter) => [parameter.variableName, parameter.type]),
+    parameters.map((parameter) => [parameter.name, parameter.type]),
   );
 
   // Override with SimulationStore values where they exist
@@ -104,7 +104,7 @@ export function mergeParameterValues(
       const type =
         parameterTypes.get(key) ??
         (typeof defaultValue === "boolean" ? "boolean" : "real");
-      merged[key] = parseParameterValue({ type, variableName: key }, value);
+      merged[key] = parseParameterValue({ type, name: key }, value);
     }
   }
 
@@ -113,7 +113,7 @@ export function mergeParameterValues(
 
 /**
  * Resolves the effective net parameter values for a run: parameter defaults
- * overridden by the run's (string) input values, keyed by variable name. This
+ * overridden by the run's (string) input values, keyed by name. This
  * mirrors how `buildSimulation` derives the parameters bound to dynamics,
  * lambdas and kernels, so metrics reading ambient `parameters.<name>` see the
  * same values. Returns `{}` when the parameters extension is disabled.

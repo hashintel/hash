@@ -205,6 +205,34 @@ describe("Brunch tool presentation", () => {
     ).toEqual({ title: "Could not record in the Ledger" });
   });
 
+  test("titles a recorded commit whose addresses carry a kind as recorded", () => {
+    expect(
+      resolveBrunchToolPresentation({
+        toolName: "ledger_commit",
+        state: "success",
+        input: {
+          entries: [
+            [
+              "reflection/create",
+              {
+                text: "The Queue place holds waiting cases.",
+                netElements: [{ kind: "place", id: "queue" }],
+                claims: ["c1"],
+              },
+            ],
+          ],
+        },
+        output: {
+          status: "recorded",
+          commitId: "ledger-1",
+          revision: 1,
+          ids: ["r1"],
+        },
+        error: undefined,
+      }),
+    ).toEqual({ title: "Recorded in the Ledger" });
+  });
+
   test("does not present unknown tools", () => {
     expect(
       resolveBrunchToolPresentation({

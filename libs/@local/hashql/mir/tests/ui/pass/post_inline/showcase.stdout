@@ -10,7 +10,7 @@ fn {closure#13}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_large:0() -> (Integer) -> Boolean {
+thunk is_large'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
     let %1: ()
 
@@ -32,7 +32,7 @@ fn {closure#14}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_small:0() -> (Integer) -> Boolean {
+thunk is_small'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
     let %1: ()
 
@@ -53,14 +53,14 @@ fn {closure#17}(%0: (), %1: Integer) -> String {
     let %7: String
 
     bb0(): {
-        %2 = apply (is_large:0 as FnPtr)
+        %2 = apply (is_large'0 as FnPtr)
         %3 = apply %2.0 %2.1 %1
 
         switchInt(%3) -> [0: bb1(), 1: bb4()]
     }
 
     bb1(): {
-        %5 = apply (is_small:0 as FnPtr)
+        %5 = apply (is_small'0 as FnPtr)
         %6 = apply %5.0 %5.1 %1
 
         switchInt(%6) -> [0: bb3(), 1: bb2()]
@@ -87,7 +87,7 @@ fn {closure#17}(%0: (), %1: Integer) -> String {
     }
 }
 
-thunk classify:0() -> (Integer) -> String {
+thunk classify'0() -> (Integer) -> String {
     let %0: (Integer) -> String
     let %1: ()
 
@@ -104,7 +104,7 @@ thunk classify:0() -> (Integer) -> String {
     let %1: String
 
     bb0(): {
-        %0 = apply (classify:0 as FnPtr)
+        %0 = apply (classify'0 as FnPtr)
         %1 = apply %0.0 %0.1 75
 
         return %1
@@ -123,7 +123,7 @@ fn {closure#13}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_large:0() -> (Integer) -> Boolean {
+thunk is_large'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -143,7 +143,7 @@ fn {closure#14}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_small:0() -> (Integer) -> Boolean {
+thunk is_small'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -179,7 +179,7 @@ fn {closure#17}(%0: (), %1: Integer) -> String {
     }
 }
 
-thunk classify:0() -> (Integer) -> String {
+thunk classify'0() -> (Integer) -> String {
     let %0: (Integer) -> String
 
     bb0(): {
@@ -211,7 +211,7 @@ fn {closure#13}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_large:0() -> (Integer) -> Boolean {
+thunk is_large'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -231,7 +231,7 @@ fn {closure#14}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_small:0() -> (Integer) -> Boolean {
+thunk is_small'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -267,7 +267,7 @@ fn {closure#17}(%0: (), %1: Integer) -> String {
     }
 }
 
-thunk classify:0() -> (Integer) -> String {
+thunk classify'0() -> (Integer) -> String {
     let %0: (Integer) -> String
 
     bb0(): {
@@ -329,7 +329,7 @@ fn {closure#13}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_large:0() -> (Integer) -> Boolean {
+thunk is_large'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -349,7 +349,7 @@ fn {closure#14}(%0: (), %1: Integer) -> Boolean {
     }
 }
 
-thunk is_small:0() -> (Integer) -> Boolean {
+thunk is_small'0() -> (Integer) -> Boolean {
     let %0: (Integer) -> Boolean
 
     bb0(): {
@@ -385,7 +385,7 @@ fn {closure#17}(%0: (), %1: Integer) -> String {
     }
 }
 
-thunk classify:0() -> (Integer) -> String {
+thunk classify'0() -> (Integer) -> String {
     let %0: (Integer) -> String
 
     bb0(): {
