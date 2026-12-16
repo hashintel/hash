@@ -80,7 +80,7 @@ export type EffectiveNetView =
   | { readonly state: "stale" | "none" };
 
 export type QueryBasisInput = {
-  /** The browser's settled net calls, in issue order (`netCalls`). */
+  /** The net calls the browser committed a result for, in issue order (`netCalls`). */
   readonly calls: readonly NetCall[];
   /** The Ledger's history now, with the USER's words on its turns. */
   readonly ledger: LedgerHistory;

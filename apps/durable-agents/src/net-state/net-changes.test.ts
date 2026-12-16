@@ -38,7 +38,7 @@ const applied = (
   callIndex,
 });
 
-test("net calls are in issue order, without records lacking a committed result or an issue position", () => {
+test("net calls are in issue order, without records lacking a result from the browser or an issue position", () => {
   const input = { id: "queue", name: "Queue" };
   const later = {
     ...applied(0, "later", "addPlace", input),

@@ -366,26 +366,20 @@ const nextHoldChange = (
   );
 
 /**
- * Whether `record` may still hold its turn as far as its tool task says: a
- * call held by its record (`heldUntil`), or delivered to its tool task
- * (`task`) whose result Pi Durable has not yet committed, which it does in
- * the commit that ends the task. Either holds only while the tool task is live:
- * Pi Durable runs no `cancel` for a call it ends with `restart_limit`, so a
- * call left `claimed`, `finished` or `failed` then would hold the turn until
- * it expires, or forever. A held call whose task this store does not hold
- * holds as its record says.
+ * Whether a call held by its record (`heldUntil`) still holds its turn as far
+ * as its tool task says: only while that task is live. Pi Durable runs no
+ * `cancel` for a call it ends with `restart_limit`, so a call left `claimed`,
+ * `finished` or `failed` then would hold the turn until it expires, or
+ * forever. A held call whose task this store does not hold holds as its
+ * record says.
  */
 const holdsWithLiveTool = async (
   harness: Harness,
   record: BrowserCallRecord,
-  now: number,
   context: Context,
 ) => {
-  const held = heldUntil(record, now) !== undefined;
-  if (!held && !isDelivered(record)) return false;
   const task = await harness.getTask(record.task as TaskId, context);
-  if (task === undefined) return held;
-  return !toolTaskEnded(task);
+  return task === undefined || !toolTaskEnded(task);
 };
 
 /**
@@ -395,12 +389,14 @@ const holdsWithLiveTool = async (
  * when a held outcome is on its way into the turn and ends its hold by
  * itself, soon, at no deadline.
  *
- * Only a call whose tool task is live holds the turn (`holdsWithLiveTool`):
- * by its record (`heldUntil`), or because its outcome was delivered to that
- * task and Pi Durable has not committed its result. Delivered calls
- * accumulate over a conversation's turns, so their tasks are read only when
- * no call holds the turn by its record, and then in one read of the live
- * tasks (`Harness.inspect`) rather than one per call.
+ * Only a call whose tool task is live holds the turn: by its record
+ * (`heldUntil`, checked against its task by `holdsWithLiveTool`), or because
+ * its outcome was delivered to that task and Pi Durable has not committed
+ * its result, which it does in the commit that ends the task. Delivered
+ * calls accumulate over a conversation's turns, so their tasks are read only
+ * when no call holds the turn by its record, and then in one inspection of
+ * the store's live tasks and submissions (`Harness.inspect`) rather than one
+ * task read per call.
  */
 export const turnHeldUntil = async (
   harness: Harness,
@@ -408,25 +404,21 @@ export const turnHeldUntil = async (
   now: number,
   context: Context,
 ): Promise<number | "settling" | undefined> => {
-  const withLiveTool = async (candidates: readonly BrowserCallRecord[]) => {
-    const holding = await Promise.all(
-      candidates.map((record) =>
-        holdsWithLiveTool(harness, record, now, context),
-      ),
-    );
-    return candidates.filter((_record, index) => holding[index]);
-  };
-  const held = await withLiveTool(
-    calls.filter((record) => heldUntil(record, now) !== undefined),
+  const heldByRecord = calls.filter(
+    (record) => heldUntil(record, now) !== undefined,
   );
+  const holding = await Promise.all(
+    heldByRecord.map((record) => holdsWithLiveTool(harness, record, context)),
+  );
+  const held = heldByRecord.filter((_record, index) => holding[index]);
   if (held.some((record) => heldUntil(record, now) === Infinity))
     return "settling";
   const until = nextHoldChange(held, now);
   if (until !== Infinity) return until;
   const delivered = calls.filter(isDelivered);
   if (delivered.length === 0) return undefined;
-  // One read of the live tasks: a task that ended, or that this store does not
-  // hold, is not among them.
+  // A task that ended, or that this store does not hold, is not among the
+  // live tasks.
   const { tasks } = await harness.inspect(context);
   const liveTools = new Set<number>(
     tasks.flatMap(({ record }) => (toolTaskEnded(record) ? [] : [record.id])),
