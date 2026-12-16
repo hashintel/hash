@@ -14,7 +14,7 @@ import {
 
 import {
   type BrowserCallRecord,
-  hasCommittedResult,
+  hasBrowserResult,
 } from "../browser-call/browser-call";
 
 import type { EntryId } from "@earendil-works/pi-durable";
@@ -36,8 +36,10 @@ export const issuedBefore = (
   (left.issuedEntry === right.issuedEntry && left.callIndex < right.callIndex);
 
 /**
- * The net calls the browser committed a result for, in issue order: an
- * aborted turn's result is never delivered, but the browser applied it. A
+ * The net calls the browser committed a result for, in issue order
+ * (`hasBrowserResult`): the browser applied it whether or not its tool
+ * collected it. An aborted turn's result is never delivered, and an
+ * answered call whose tool the restart limit ended stays `finished`. A
  * call recorded without its issue position, before positions were recorded,
  * is left out. Each call is under the tool of today that takes it, and in
  * that tool's keys: a conversation may have recorded it under older ones.
@@ -53,7 +55,7 @@ export const netCalls = (
         record.input,
       );
       if (
-        !hasCommittedResult(record) ||
+        !hasBrowserResult(record) ||
         !browserToolFacts(toolName).runsOnNet ||
         issuedEntry === undefined ||
         callIndex === undefined

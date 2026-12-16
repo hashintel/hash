@@ -46,6 +46,7 @@ import {
   claimLeaseMs,
   failBrowserCall,
   finishBrowserCall,
+  hasBrowserResult,
   hasCommittedFailure,
   hasCommittedResult,
   isAdmittable,
@@ -294,10 +295,13 @@ test.each(statuses)("%s falls in the categories its readers ask", (status) => {
     admittable: [isAdmittable(record, 0), isAdmittable(record, expiresAt)],
     held: [isHeld(record, 0), isHeld(record, expiresAt)],
     committedResult: hasCommittedResult(record),
+    browserResult: hasBrowserResult(record),
     committedFailure: hasCommittedFailure(record),
   }).toEqual({
     // `recordIn` sets no `failure`, so a discarded record here is a discarded result.
     committedResult: status === "settled" || status === "discarded",
+    browserResult:
+      status === "finished" || status === "settled" || status === "discarded",
     committedFailure: status === "failure-settled",
     awaiting: status === "pending" || status === "claimed",
     answeredUncollected: status === "finished" || status === "failed",

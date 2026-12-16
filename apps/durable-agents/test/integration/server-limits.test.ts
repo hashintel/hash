@@ -53,6 +53,7 @@ import {
   finishBrowserCall,
   setNetTitleTool,
 } from "../../src/browser-call/browser-call";
+import { netCalls } from "../../src/net-state/net-changes";
 import {
   conversationSchema,
   postgresConversationExists,
@@ -798,6 +799,20 @@ test.each(["claimed", "finished"] as const)(
           restarts: 1,
         },
       ]);
+      // The ended tool never collected the result, yet the browser applied
+      // it, so the basis query counts the change.
+      const calls =
+        (
+          await opened.harness.snapshot(
+            BrowserCallsDoc,
+            opened.root.id,
+            context,
+          )
+        )?.calls ?? {};
+      expect(calls[callId]?.status).toBe(status);
+      expect(netCalls(calls).map(({ toolCallId }) => toolCallId)).toEqual(
+        status === "finished" ? [callId] : [],
+      );
     } finally {
       await Promise.allSettled([first.close(), second.close()]);
       await dropSchemas([chatId]);

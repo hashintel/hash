@@ -22,7 +22,8 @@
  * - Aborted after the issue commit but before the park, or ended by Pi
  *   Durable's restart limit, the tool runs no `cancel`: a claim, start,
  *   renewal or outcome that finds its task ended or abort-marked records the
- *   call `stopped` in its own commit and is refused.
+ *   call `stopped` in its own commit and is refused. An answered call whose
+ *   tool the limit ended keeps its `finished` or `failed` status.
  *
  * Claiming has two forms. `claimBrowserCall` is the original single-shot
  * claim the proofs use. `claimBrowserCallAs` is the owner's claim rule: a
@@ -432,6 +433,14 @@ export const turnHeldUntil = async (
 export const hasCommittedResult = (record: BrowserCallRecord) =>
   record.status === "settled" ||
   (record.status === "discarded" && record.failure === undefined);
+
+/**
+ * A result the browser committed, whether or not its tool collected it: a
+ * committed result (`hasCommittedResult`), or one still `finished`, which a
+ * tool the restart limit ended never collects.
+ */
+export const hasBrowserResult = (record: BrowserCallRecord) =>
+  record.status === "finished" || hasCommittedResult(record);
 
 /**
  * A browser failure the turn received, or one kept when the turn was

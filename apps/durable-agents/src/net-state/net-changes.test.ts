@@ -110,3 +110,27 @@ test("a change the browser applied is attributed though its aborted turn never r
     }).map(({ toolCallId }) => toolCallId),
   ).toEqual(["applied"]);
 });
+
+test("a result the browser committed counts though its tool never collected it; a call without a result does not", () => {
+  const input = { id: "queue", name: "Queue" };
+  const record = (
+    callIndex: number,
+    status: BrowserCallRecord["status"],
+    failure?: BrowserCallRecord["failure"],
+  ): BrowserCallRecord => ({
+    ...applied(callIndex, status, "addPlace", input),
+    status,
+    ...(failure === undefined ? {} : { failure }),
+  });
+  expect(
+    netCalls({
+      finished: record(0, "finished"),
+      pending: record(1, "pending"),
+      claimed: record(2, "claimed"),
+      stopped: record(3, "stopped"),
+      expired: record(4, "expired"),
+      failed: record(5, "failed", "failed"),
+      "failure-settled": record(6, "failure-settled", "failed"),
+    }).map(({ toolCallId }) => toolCallId),
+  ).toEqual(["finished"]);
+});
