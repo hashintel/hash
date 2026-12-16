@@ -505,15 +505,12 @@ describe("runExperiment", () => {
     expect(harness.released).toBe(false);
 
     // The best point as a search trial left it: idle, at the trial's runs.
-    harness.experiments.set([
-      settledAt(harness, cell, {
-        sweep: {
-          ...settledAt(harness, cell).sweep!,
-          runsCompleted: 4,
-          runsSampled: 4,
-        },
-      }),
-    ]);
+    const trialCell: SweepVisitedCell = {
+      ...cell,
+      runsCompleted: 4,
+      sampleCounts: { [metricEntityId]: 4 },
+    };
+    harness.experiments.set([settledAt(harness, trialCell)]);
     await settleTurn();
     expect(settled).toBe(false);
 
