@@ -79,6 +79,13 @@ export const EditorNetView = ({
           flowDefinition={flowDefinition as FlowDefinition}
           flowDefinitionEntityId={flowDefinitionEntityId}
           framed={false}
+          renderControls={(netControls) => (
+            <NetSwitch
+              shape="net"
+              onShapeChange={onShapeChange}
+              netControls={netControls}
+            />
+          )}
         />
       ) : (
         <div className={centered}>
@@ -127,11 +134,8 @@ export const EditorNetView = ({
         </div>
       )}
       <CanvasNotices overNet={compilable}>{notices}</CanvasNotices>
-      <NetSwitch
-        shape="net"
-        overNet={compilable}
-        onShapeChange={onShapeChange}
-      />
+      {/* Over the net, the net draws it, with the way between its subnets. */}
+      {!compilable && <NetSwitch shape="net" onShapeChange={onShapeChange} />}
     </NetSwitchHost>
   );
 };
