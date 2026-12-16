@@ -816,6 +816,62 @@ describe("usePanelConversation's retry", () => {
     expect(result.current.panel.input).toBe("A new draft");
   });
 
+  // The refusal answers only the retry: the first attempt may have arrived.
+  test.each([429, 401])(
+    "a refused retrySend (%i) keeps the message unconfirmed and retryable",
+    async (status) => {
+      const sendMessages = vi
+        .fn<PetrinautAiTransport["sendMessages"]>()
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "ambiguous" }),
+        )
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "rejected", status }),
+        )
+        .mockImplementation(async () => replyStream("Got it."));
+      const { result } = renderConversation({
+        transport: { reconnectToStream: async () => null, sendMessages },
+      });
+      const userMessages = () =>
+        result.current.source
+          .getView()
+          .messages.filter((message) => message.role === "user");
+
+      act(() => {
+        result.current.source.actions.send({ text: "Maybe" });
+      });
+      await waitFor(() =>
+        expect(userMessages()).toMatchObject([{ sendState: "unconfirmed" }]),
+      );
+      const kept = userMessages()[0];
+      if (kept === undefined)
+        throw new Error("The failed send kept no message.");
+
+      act(() => {
+        result.current.source.actions.retrySend(kept.id);
+      });
+      await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(userMessages()).toMatchObject([
+          { id: kept.id, sendState: "unconfirmed" },
+        ]),
+      );
+
+      act(() => {
+        result.current.source.actions.retrySend(kept.id);
+      });
+      await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(3));
+      await waitFor(() =>
+        expect(lastMessageOf(result)).toMatchObject({
+          role: "assistant",
+          status: { type: "complete" },
+        }),
+      );
+      expect(userMessages()).toHaveLength(1);
+      expect(userMessages()[0]).not.toHaveProperty("sendState");
+    },
+  );
+
   test("retrySend sends nothing for a message that is not unconfirmed", async () => {
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
       replyStream("Got it."),
