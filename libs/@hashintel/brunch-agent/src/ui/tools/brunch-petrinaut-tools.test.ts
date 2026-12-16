@@ -51,11 +51,12 @@ const place = {
 const setup = (
   replay = EMPTY_CANONICAL_PETRINAUT_REPLAY,
   refusal: () => EditRefusal | null = () => null,
+  initial: SDCPN = emptyNet,
 ) => {
   const instance = createPetrinaut({
     document: createJsonDocHandle({
       id: "document",
-      initial: structuredClone(emptyNet),
+      initial: structuredClone(initial),
       capabilities: { disabledExtensions: [] },
     }),
   });
@@ -399,4 +400,88 @@ describe("a read of the net", () => {
   test("says nothing of imports where there are none", () => {
     expect(read([])).not.toHaveProperty("imports");
   });
+});
+
+/**
+ * Petrinaut converts an ID the model writes to a UUID, the same one every
+ * time, and refuses an action that gives an ID the document already holds to
+ * another object, of any kind and in any of its nets.
+ */
+describe("IDs the model writes", () => {
+  const transition = {
+    id: "queue",
+    name: "Serve",
+    inputArcs: [],
+    outputArcs: [],
+    lambdaType: "predicate",
+    lambdaCode: "",
+    transitionKernelCode: "",
+    x: 0,
+    y: 0,
+    targetComponentId: null,
+  };
+  const component = {
+    id: toPetrinautId("line"),
+    name: "Line",
+    places: [],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+  };
+
+  const sharing = (other: string) =>
+    `The ID \`${toPetrinautId("queue")}\` would name place \`Queue\` of the net and ${other}. Every object of a document has its own ID.`;
+
+  test.each([
+    [
+      "a transition",
+      "addTransition",
+      transition,
+      sharing("transition `Serve` of the net"),
+    ],
+    [
+      "a second place",
+      "addPlace",
+      { ...place, name: "Backlog" },
+      sharing("place `Backlog` of the net"),
+    ],
+    [
+      "a second place written with the UUID",
+      "addPlace",
+      { ...place, id: toPetrinautId("queue"), name: "Backlog" },
+      sharing("place `Backlog` of the net"),
+    ],
+    [
+      "a place of a component",
+      "addPlace",
+      { ...place, name: "Backlog", targetComponentId: component.id },
+      sharing("place `Backlog` of component Line"),
+    ],
+  ] as const)(
+    "%s written with the ID of a place is refused, and the place keeps it",
+    (_, toolName, input, refusal) => {
+      const { adapter, instance, tool, params } = setup(
+        EMPTY_CANONICAL_PETRINAUT_REPLAY,
+        () => null,
+        { ...emptyNet, components: [component] },
+      );
+      adapter.mapClientToolInput({
+        toolName: "addPlace",
+        toolCallId: "place",
+        input: place,
+      });
+      expect(
+        tool("addPlace").execute(params(place, "place")),
+      ).not.toMatchObject({ applied: false });
+      adapter.mapClientToolInput({ toolName, toolCallId: "second", input });
+      expect(() => tool(toolName).execute(params(input, "second"))).toThrow(
+        refusal,
+      );
+      const net = instance.handle.doc();
+      expect(net?.places.map(({ id }) => id)).toEqual([toPetrinautId("queue")]);
+      expect(net?.transitions).toEqual([]);
+      expect(net?.components?.[0]?.places).toEqual([]);
+    },
+  );
 });
