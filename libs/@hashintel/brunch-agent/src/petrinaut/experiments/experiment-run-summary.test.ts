@@ -273,6 +273,29 @@ describe("summariseRun", () => {
         return () => 0.002 + next();
       },
     ],
+    // A rise that ended before the last quarter shifts the quarter averages,
+    // but the last quarter itself stays flat.
+    [
+      "a rise to a plateau at t = 150",
+      "settled",
+      () => (time) => Math.min(time, 150),
+    ],
+    [
+      "a rise to a plateau at t = 150 under ±2 noise",
+      "settled",
+      () => {
+        const next = noise(2, 29);
+        return (time) => Math.min(time, 150) + next();
+      },
+    ],
+    [
+      "a rise to a plateau at t = 125 under ±2 noise",
+      "settled",
+      () => {
+        const next = noise(2, 31);
+        return (time) => Math.min(time, 125) + next();
+      },
+    ],
   ])("%s ends %s", (_name, ending, seriesOf) => {
     const summary = summariseRun(
       runOf([
@@ -326,10 +349,14 @@ describe("summariseRun", () => {
         integer: false,
       },
     ];
-    /** Points visited in this order, each with its objective mean. */
+    /**
+     * Points visited in this order, each with its objective mean; each point's
+     * objective is sampled over all its runs unless `sampledAt` says fewer.
+     */
     const studyOf = (
       objectives: readonly number[],
       runsAt: (index: number) => number = () => 50,
+      sampledAt: (index: number) => number = runsAt,
     ): RunSource => ({
       ...runOf([
         {
@@ -355,7 +382,7 @@ describe("summariseRun", () => {
           position: { population: index, ratio: 2 * index },
           runsCompleted: runsAt(index),
           means: { [infected]: objective, other: 1 },
-          sampleCounts: { [infected]: 50 },
+          sampleCounts: { [infected]: sampledAt(index), other: runsAt(index) },
         })),
       },
     });
@@ -438,6 +465,24 @@ describe("summariseRun", () => {
       expect(summary).toContain("| 1 | 800 | 0.0104 | 0.1 | 100 |");
       expect(summary).toContain("| 2 | 1200 | 0.014 | 0.2 | 8 |");
       expect(summary).toContain("| 12 | 2400 | 0.0248 | 0.95 | 8 |");
+    });
+
+    test("a point's runs are those sampled on its objective's last frame, not every run it completed", () => {
+      // The fourth visited point is the best: 100 runs, 63 still running at the end.
+      const summary = summariseRun(
+        studyOf(
+          objectives,
+          () => 100,
+          (index) => (index === 3 ? 63 : 100 - index),
+        ),
+        { ...minimise, runsPerStep: 100 },
+      );
+      expect(summary).toContain(
+        "Best: population 800, Infected ratio 0.0104, Infected 0.1 over 63 runs.",
+      );
+      expect(summary).toContain("| 1 | 800 | 0.0104 | 0.1 | 63 |");
+      expect(summary).toContain("| 2 | 1200 | 0.014 | 0.2 | 95 |");
+      expect(summary).toContain("| 12 | 2400 | 0.0248 | 0.95 | 89 |");
     });
 
     test("ten points or fewer are listed once each, best first; maximising ranks the highest first", () => {

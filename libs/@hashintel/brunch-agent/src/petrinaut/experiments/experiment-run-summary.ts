@@ -42,8 +42,11 @@ const listedPoints = 5;
  *   times the noise. The last test keeps a full wave, which a straight line
  *   fits with a steep slope, from reading as a trend. Or else the shift
  *   exceeds `shiftOverError` times its standard error and `trendFloor` of the
- *   whole range: the level is still moving, though noise hides it within one
- *   quarter.
+ *   whole range, and the last quarter's own line still moves that way at
+ *   `slopeOverShiftRate` or more of the rate the shift implies between the
+ *   quarters: the level is still moving, though noise hides it within one
+ *   quarter. A rise that ended before the last quarter shifts the averages
+ *   too, but leaves the last quarter's line flat.
  * - "settled": otherwise, when the mean stays within `settledShare` of its
  *   whole range over the quarter, or when its variation there is jagged: its
  *   variance about the quarter's average is under `swingOverNoise` times what
@@ -56,6 +59,7 @@ const listedPoints = 5;
 const trendOverNoise = 2;
 const trendFloor = 0.01;
 const shiftOverError = 3;
+const slopeOverShiftRate = 0.5;
 const settledShare = 0.1;
 const swingOverNoise = 4;
 
@@ -120,14 +124,15 @@ const averageOf = (values: readonly number[]): number =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /**
- * How far the last quarter's average lies from the quarter before's, and the
+ * How far the last quarter's average lies from the quarter before's, the
  * standard error of that difference from the noise about each quarter's own
- * line, or null when either quarter is too short to fit a line with noise left.
+ * line, and the rate the shift implies between the quarters' average times;
+ * or null when either quarter is too short to fit a line with noise left.
  */
 const shiftOf = (
   previous: readonly MeanAt[],
   last: readonly MeanAt[],
-): { shift: number; error: number } | null => {
+): { shift: number; error: number; rate: number } | null => {
   const previousLine = lineOf(previous);
   const lastLine = lineOf(last);
   const freedom = previous.length + last.length - 4;
@@ -135,11 +140,16 @@ const shiftOf = (
   const variance =
     (squaresAbout(previous, previousLine) + squaresAbout(last, lastLine)) /
     freedom;
+  const shift =
+    averageOf(last.map(({ mean }) => mean)) -
+    averageOf(previous.map(({ mean }) => mean));
   return {
-    shift:
-      averageOf(last.map(({ mean }) => mean)) -
-      averageOf(previous.map(({ mean }) => mean)),
+    shift,
     error: Math.sqrt(variance * (1 / previous.length + 1 / last.length)),
+    rate:
+      shift /
+      (averageOf(last.map(({ time }) => time)) -
+        averageOf(previous.map(({ time }) => time))),
   };
 };
 
@@ -177,7 +187,9 @@ const endingOf = (
   if (
     shifted !== null &&
     Math.abs(shifted.shift) > shiftOverError * shifted.error &&
-    Math.abs(shifted.shift) > trendFloor * range
+    Math.abs(shifted.shift) > trendFloor * range &&
+    line.slope * Math.sign(shifted.shift) >=
+      slopeOverShiftRate * Math.abs(shifted.rate)
   )
     return shifted.shift > 0 ? "still rising" : "still falling";
   const quarterMeans = lastQuarter.map(({ mean }) => mean);
@@ -274,14 +286,19 @@ type Optimisation = Extract<
   { mode: "optimize" }
 >;
 
-/** The distinct points an optimisation visited, best first; ties in visit order. */
+/**
+ * The distinct points an optimisation visited, best first; ties in visit
+ * order. A point's runs are those behind its objective value, on the last
+ * frame that carries samples, not every run it completed.
+ */
 const rankedPoints = (
   source: RunSource,
   { objectiveMetricId, direction }: Optimisation,
 ) => {
   const points = (source.sweep?.visited ?? []).flatMap((cell, visit) => {
     const value = cell.means[objectiveMetricId];
-    if (value === undefined) return [];
+    const runs = cell.sampleCounts[objectiveMetricId];
+    if (value === undefined || runs === undefined) return [];
     const parameters = source.parameterAxes.map((axis) => {
       const position = cell.position[axis.identifier];
       return position === undefined ? null : axisValueAt(axis, position);
@@ -291,7 +308,7 @@ const rankedPoints = (
         position: cell.position,
         parameters,
         value,
-        runs: cell.runsCompleted,
+        runs,
         visit,
       },
     ];
