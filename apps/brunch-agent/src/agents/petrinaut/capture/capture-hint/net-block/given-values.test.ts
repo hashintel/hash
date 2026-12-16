@@ -83,6 +83,34 @@ describe("readGivenValue", () => {
   });
 
   test.each([
+    ["50 an hour", 72, 180_000],
+    ["6 a day", 14_400, 518_400],
+    ["1.5 an hour", 2400, 5400],
+    ["14 an hour", 3600 / 14, 50_400],
+    ["50 per hour", 72, 180_000],
+    ["6 times a day", 14_400, 518_400],
+  ])(
+    "reads %s as a rate, the interval between included, not as a duration",
+    (quote, intervalSeconds, durationSeconds) => {
+      const [reading = []] = readings(quote) ?? [];
+      expect(reading).toContainEqual(expect.closeTo(intervalSeconds, 6));
+      expect(reading).not.toContainEqual(durationSeconds);
+    },
+  );
+
+  test.each([
+    ["half an hour", 1800],
+    ["half a day", 43_200],
+    ["0.5 an hour", 1800],
+  ])(
+    "reads %s, a fraction of one before an article, as a duration",
+    (quote, seconds) => {
+      const [reading = []] = readings(quote) ?? [];
+      expect(reading).toContain(seconds);
+    },
+  );
+
+  test.each([
     ["1%", [1, 0.01]],
     ["1 m", [1]],
     ["1 pallet", [1]],

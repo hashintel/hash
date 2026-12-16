@@ -71,9 +71,12 @@ const readNumber = (written: string): number | undefined => {
   return Number.isFinite(value) ? value : undefined;
 };
 
-/** A time unit right after a number, or after the other end of its range ("8–14 hours"). */
+/**
+ * A time unit right after a number, or after the other end of its range
+ * ("8–14 hours"), and any article before it ("half an hour", "50 an hour").
+ */
 const timeUnitAfter = new RegExp(
-  `^(?:\\s*(?:-|–|to|or)\\s*(?:\\d+(?:[.,]\\d+)*|${numberWordPattern}))?\\s*-?\\s*(?:an?\\s+)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|h|days?|nights?|mornings?|weeks?|months?|years?)\\b`,
+  `^(?:\\s*(?:-|–|to|or)\\s*(?:\\d+(?:[.,]\\d+)*|${numberWordPattern}))?\\s*-?\\s*(an?\\s+)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|h|days?|nights?|mornings?|weeks?|months?|years?)\\b`,
   "i",
 );
 const perUnit =
@@ -194,11 +197,14 @@ export const readGivenValue = (quote: string): GivenValue | undefined => {
   const percent = /%|percent/i.test(quote);
   const readings = numbers.map(({ value, end }) => {
     const following = quote.slice(end);
-    const unitWord = timeUnitAfter.exec(following)?.[1]?.toLowerCase();
-    const seconds = unitWord === undefined ? undefined : unitSeconds(unitWord);
-    // A unit right after the number makes a duration ("every 5 minutes");
-    // a unit after "per" or "an" makes a rate ("50 calls an hour").
-    if (seconds !== undefined)
+    const [, article, unitWord] = timeUnitAfter.exec(following) ?? [];
+    const seconds =
+      unitWord === undefined ? undefined : unitSeconds(unitWord.toLowerCase());
+    // A unit right after the number makes a duration ("every 5 minutes"),
+    // and so does one after an article when the number is a fraction of one
+    // ("half an hour"); a unit after "per", or after an article following
+    // any other number, makes a rate ("50 an hour", "50 calls an hour").
+    if (seconds !== undefined && (article === undefined || value < 1))
       return withReciprocals([value, ...inEveryTimeUnit(value * seconds)]);
     if (rateSeconds !== undefined)
       return withReciprocals([value, ...inEveryTimeUnit(rateSeconds / value)]);

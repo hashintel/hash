@@ -436,6 +436,29 @@ describe("values the net may not hold", () => {
     ]);
   });
 
+  test.each([
+    ["Calls come in at 50 an hour.", "72"],
+    ["Deliveries arrive 6 a day.", "14400"],
+  ])(
+    "a rate written with an article, %s, held as the interval between in a parameter a guard reads, is not listed",
+    (message, interval) => {
+      const result = block({
+        state: ledger({}),
+        net: {
+          ...emptyNet,
+          parameters: [parameter("interval", interval)],
+          transitions: [
+            transition("t1", "Arrive", {
+              lambdaCode: "return 1 / parameters.interval;",
+            }),
+          ],
+        },
+        message,
+      });
+      expect(renderNetBlock(result).split("\n").slice(1)).toEqual([]);
+    },
+  );
+
   test("a value held in a guard or a kernel is not listed", () => {
     const result = block({
       state: reservoir([
