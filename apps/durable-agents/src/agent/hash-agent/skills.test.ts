@@ -41,7 +41,7 @@ describe("HASH's skills", () => {
     expect(hashSkills.map(({ id }) => id)).toEqual([
       "skill:eliciting:17fa6b7ae9872d86",
       "skill:modelling:4babe090c27a1139",
-      "skill:petrinaut:d341cfd10d999513",
+      "skill:petrinaut:45981cebe3ebfb26",
       "skill:hash-graph:d0aee672e09c5792",
     ]);
   });
@@ -62,9 +62,9 @@ describe("HASH's skills", () => {
         "",
         "Supporting skill resources are available but are not loaded into context unless needed:",
         "<skill_resources>",
-        "- references/docs.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3Ad341cfd10d999513/references/docs.md",
-        "- references/examples.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3Ad341cfd10d999513/references/examples.md",
-        "- references/experiments.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3Ad341cfd10d999513/references/experiments.md",
+        "- references/docs.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3A45981cebe3ebfb26/references/docs.md",
+        "- references/examples.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3A45981cebe3ebfb26/references/examples.md",
+        "- references/experiments.md → read_skill_resource /.flue/packaged-skills/skill%3Apetrinaut%3A45981cebe3ebfb26/references/experiments.md",
         "</skill_resources>",
       ].join("\n"),
     );
