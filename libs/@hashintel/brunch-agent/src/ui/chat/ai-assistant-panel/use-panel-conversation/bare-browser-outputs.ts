@@ -9,8 +9,9 @@ type MessagePart = PetrinautAiMessage["parts"][number];
 const withBareOutput = (part: MessagePart): MessagePart => {
   if (!isToolUIPart(part) || part.state !== "output-available") return part;
   const output = browserToolOutput(part.output);
-  // An envelope holds the tool's own output, which is what the part's type
-  // declares; it is the envelope that the type misdescribes.
+  // The bare output is one of the shapes the part's type records, but across
+  // the union of tool parts the compiler cannot pair each part with its own
+  // output.
   return output === part.output ? part : ({ ...part, output } as MessagePart);
 };
 

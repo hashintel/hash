@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { browserToolOutput } from "../../../../client-tools/browser-tool-result";
 import {
   conversationViewOf,
   createConversationActions,
@@ -504,5 +505,43 @@ describe("the bridge's source", () => {
     store.publish();
     store.publish();
     expect(listener).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the chat's raw messages", () => {
+  test("types a raw browser tool output as the tool's own or the envelope, so a typed read unwraps it", () => {
+    const part: Extract<
+      PetrinautAiMessage["parts"][number],
+      { type: "tool-createExperiment" }
+    > = {
+      type: "tool-createExperiment",
+      toolCallId: "experiment-1",
+      state: "output-available",
+      input: {
+        name: "Population",
+        scenarioId: "scenario",
+        scenarioParameterValues: {},
+        runCount: 8,
+        seed: 1,
+        dt: 1,
+        maxTime: 10,
+        metricIds: ["count"],
+        execution: { mode: "simulate" },
+      },
+      output: {
+        brunchBrowserResult: true,
+        output: {
+          status: "complete",
+          experimentId: "experiment",
+          name: "Population",
+          runsCompleted: 8,
+          metrics: [],
+        },
+      },
+    };
+
+    // @ts-expect-error A raw output may be the envelope, which has no experimentId.
+    expect(part.output.experimentId).toBeUndefined();
+    expect(browserToolOutput(part.output).experimentId).toBe("experiment");
   });
 });

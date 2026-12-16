@@ -154,8 +154,9 @@ export type PetrinautAiAssistant = {
    * Pure presentation projection, for example host-owned voice captions.
    * Never changes transport input, tool execution, persisted history, or the
    * messages supplied to composer and Voice controls. Do not mutate the input.
-   * A browser tool's result arrives in the server's envelope: read its output
-   * with `browserToolOutput`, or the whole envelope with `browserToolEnvelopeOf`.
+   * A browser tool's output may be the server's envelope around it: read the
+   * tool's own output with `browserToolOutput`, or the envelope, when there is
+   * one, with `browserToolEnvelopeOf`.
    */
   mapMessagesForDisplay?: (
     messages: PetrinautAiMessage[],

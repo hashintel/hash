@@ -13,8 +13,6 @@ import {
   isFileUIPart,
   isTextUIPart,
   isToolUIPart,
-  type DynamicToolUIPart,
-  type ToolUIPart,
 } from "ai";
 
 import type {
@@ -31,7 +29,7 @@ import type {
 } from "../../../../client/conversation/conversation-view";
 import type { BrunchMutationApprovalCoordinator } from "../../../tools/brunch-mutation-approval";
 import type { approvalOptionsFor } from "../../../tools/brunch-mutation-approval/approval-policy";
-import type { PetrinautAiMessage, PetrinautAiUiTools } from "../types";
+import type { PetrinautAiMessage } from "../types";
 
 type ConversationNotice = ConversationView["notice"];
 
@@ -229,7 +227,7 @@ const awaitingConsentEntryOf = (
 };
 
 const callOf = (
-  part: ToolUIPart<PetrinautAiUiTools> | DynamicToolUIPart,
+  part: Extract<PetrinautAiMessage["parts"][number], { toolCallId: string }>,
   inputs: BridgeCallInputs,
 ): ConversationCall | undefined => {
   const toolName = getToolName(part);
