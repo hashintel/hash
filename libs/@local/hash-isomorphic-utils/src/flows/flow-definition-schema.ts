@@ -4,6 +4,7 @@ import { stepRunIdSeparator } from "./step-run-id.js";
 import { allPayloadKinds } from "./types.js";
 
 import type {
+  FallbackValueSource,
   FlowDefinition,
   StepDefinition,
   StepInputSource,
@@ -59,8 +60,31 @@ const propertyValueSourceShape = {
 
 const propertyPathSchema = z.array(z.string());
 
+const fallbackValueSourceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("flow-input"),
+    inputName: z.string(),
+    wrap: connectionOptionsShape.wrap,
+  }),
+  z.strictObject({
+    kind: z.literal("step-output"),
+    stepId: stepIdSchema,
+    outputName: z.string(),
+    wrap: connectionOptionsShape.wrap,
+  }),
+  z.strictObject({
+    kind: z.literal("item"),
+    wrap: connectionOptionsShape.wrap,
+  }),
+]) satisfies z.ZodType<FallbackValueSource>;
+
 const stepInputSourceSchema = z.discriminatedUnion("kind", [
   ...valueSourceSchema.options,
+  z.strictObject({
+    kind: z.literal("fallback"),
+    primary: fallbackValueSourceSchema,
+    fallback: fallbackValueSourceSchema,
+  }),
   z.strictObject({
     kind: z.literal("properties"),
     values: z.array(

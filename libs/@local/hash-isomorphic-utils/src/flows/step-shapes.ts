@@ -1,5 +1,9 @@
 import { actionDefinitions as defaultActionDefinitions } from "./action-definitions.js";
-import { getBuiltSourceShape } from "./built-sources.js";
+import {
+  getBuiltSourceShape,
+  getValueSources,
+  isBuiltSource,
+} from "./built-sources.js";
 import { getTypeArgument } from "./types.js";
 
 import type { ConnectionSource } from "./can-connect.js";
@@ -111,6 +115,10 @@ export const createStepShapeResolver = (
       case "properties":
       case "property-patches":
         return getBuiltSourceShape(source);
+
+      /* Its value's: the fallback replaces a missing one, so the input's kind is that of its value. */
+      case "fallback":
+        return getSourceShape(source.primary, scope);
     }
   };
 
@@ -221,7 +229,97 @@ export const createStepShapeResolver = (
     }
   };
 
-  return { getSourceShape, getInputKind, getStepOutputShape };
+  /** Steps being checked, so that a step that leads back to itself counts as never skipped. */
+  const checking = new Set<string>();
+  const skippable = new Map<string, boolean>();
+
+  /**
+   * Whether a value can be missing for a step that takes it: a flow input that may not be given, an output its action
+   * may not produce, or the output of a step a run may skip (see `mayBeSkipped`). A value whose step fails isn't
+   * missing, as the run fails.
+   */
+  const mayBeMissing = (source: StepInputSource, scope: string[]): boolean => {
+    switch (source.kind) {
+      case "flow-input":
+        return getSourceShape(source, scope)?.required === false;
+      case "step-output":
+        return (
+          getStepOutputShape(source.stepId, source.outputName)?.required ===
+            false ||
+          // eslint-disable-next-line @typescript-eslint/no-use-before-define -- the two resolve each other
+          mayBeSkipped(source.stepId)
+        );
+      case "fallback":
+        return (
+          mayBeMissing(source.primary, scope) &&
+          mayBeMissing(source.fallback, scope)
+        );
+      case "item":
+      case "constant":
+        return false;
+      case "properties":
+      case "property-patches":
+        return getValueSources(source).some((part) =>
+          mayBeMissing(part, scope),
+        );
+    }
+  };
+
+  /**
+   * Whether a run can skip a step, as the engine does: when it follows none of the lines into it, which a path can
+   * always not be, or when a value it needs may be missing and it's skipped without it.
+   */
+  const mayBeSkipped = (stepId: string): boolean => {
+    const known = skippable.get(stepId);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const entry = stepsById.get(stepId);
+
+    if (!entry || checking.has(stepId)) {
+      return false;
+    }
+
+    checking.add(stepId);
+
+    const { step, scope } = entry;
+    const { runAfter = [] } = step;
+
+    /* A value built from several needs every one of them, and a fallback skips the step once both values are missing. */
+    const skipsWithout = (source: StepInputSource, required: boolean) =>
+      isBuiltSource(source) || source.kind === "fallback"
+        ? mayBeMissing(source, scope)
+        : required &&
+          ((source.kind === "step-output" && mayBeSkipped(source.stepId)) ||
+            ("whenMissing" in source &&
+              source.whenMissing === "skip" &&
+              mayBeMissing(source, scope)));
+
+    const result =
+      (runAfter.length > 0 &&
+        runAfter.every(
+          (line) => line.outputName !== undefined || mayBeSkipped(line.stepId),
+        )) ||
+      (step.kind === "for-each"
+        ? step.over !== undefined && skipsWithout(step.over, true)
+        : Object.entries(step.inputs).some(([inputName, source]) =>
+            skipsWithout(
+              source,
+              getActionDefinition(step.actionDefinitionId)?.inputs.find(
+                ({ name }) => name === inputName,
+              )?.required ?? false,
+            ),
+          ));
+
+    checking.delete(stepId);
+    skippable.set(stepId, result);
+
+    return result;
+  };
+
+  return { getSourceShape, getInputKind, getStepOutputShape, mayBeMissing };
 };
 
 export type StepShapeResolver = ReturnType<typeof createStepShapeResolver>;

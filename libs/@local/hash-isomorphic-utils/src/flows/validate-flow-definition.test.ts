@@ -366,6 +366,169 @@ describe("validateFlowDefinition", () => {
     ]);
   });
 
+  describe("values with a fallback", () => {
+    const withInputs = {
+      ...baseDefinition,
+      inputs: [
+        ...baseDefinition.inputs,
+        { name: "backup", payloadKind: "Text", array: false, required: false },
+        { name: "count", payloadKind: "Number", array: false, required: true },
+      ],
+    } satisfies FlowDefinition;
+
+    /* Each definition leaves some of the flow's inputs unused, which is only a warning. */
+    const errorsOf = (flowDefinition: unknown) =>
+      diagnosticsOf(flowDefinition).filter(
+        ({ severity }) => severity === "error",
+      );
+
+    const sourceCode = (stepId: string) => ({
+      kind: "step-output",
+      stepId,
+      outputName: "sourceCode",
+    });
+
+    /* `fetch` takes its URL, or `context` for `answer`, from a's source code or else from `fallback`. */
+    const definitionWith = (
+      fallback: unknown,
+      {
+        inputName = "url",
+        primary = sourceCode("a"),
+      }: { inputName?: string; primary?: unknown } = {},
+    ) => ({
+      ...withInputs,
+      steps: [
+        answerStep("a"),
+        answerStep("b"),
+        inputName === "url"
+          ? {
+              kind: "action",
+              stepId: "fetch",
+              actionDefinitionId: "getFileFromUrl",
+              description: "",
+              inputs: { url: { kind: "fallback", primary, fallback } },
+            }
+          : answerStep("answer", {
+              question: { kind: "flow-input", inputName: "question" },
+              context: { kind: "fallback", primary, fallback },
+            }),
+      ],
+    });
+
+    it("accepts a fallback from another step or a flow input, either of which may be missing too", () => {
+      expect(errorsOf(definitionWith(sourceCode("b")))).toEqual([]);
+      expect(
+        errorsOf(definitionWith({ kind: "flow-input", inputName: "backup" })),
+      ).toEqual([]);
+    });
+
+    it("rejects a fallback of another kind, a fixed one, or one that can't be read here", () => {
+      const fetchPath = ["steps", 2, "inputs", "url"];
+
+      expect(
+        errorsOf(definitionWith({ kind: "flow-input", inputName: "count" })),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "kindMismatch",
+          path: [...fetchPath, "fallback"],
+        },
+      ]);
+      expect(
+        errorsOf(
+          definitionWith({
+            kind: "constant",
+            payload: { kind: "Text", value: "hash.ai" },
+          }),
+        ).map(({ code }) => code),
+      ).toEqual(["schema"]);
+      expect(errorsOf(definitionWith(sourceCode("later")))).toEqual([
+        {
+          severity: "error",
+          code: "unknownStep",
+          path: [...fetchPath, "fallback"],
+        },
+      ]);
+    });
+
+    it("rejects a fallback on an optional input, or for a value that's always there", () => {
+      expect(
+        errorsOf(definitionWith(sourceCode("b"), { inputName: "context" })),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidFallback",
+          path: ["steps", 2, "inputs", "context"],
+        },
+      ]);
+      expect(
+        errorsOf(
+          definitionWith(sourceCode("b"), {
+            primary: { kind: "flow-input", inputName: "question" },
+          }),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidFallback",
+          path: ["steps", 2, "inputs", "url", "fallback"],
+        },
+      ]);
+    });
+
+    it("accepts a fallback for a value that's always given, from a step a path not taken skips", () => {
+      const explanation = { ...sourceCode("a"), outputName: "explanation" };
+      const check = {
+        kind: "action",
+        stepId: "check",
+        actionDefinitionId: "if",
+        description: "",
+        inputs: {
+          value: { kind: "flow-input", inputName: "count" },
+          condition: {
+            kind: "constant",
+            payload: {
+              kind: "FilterCondition",
+              value: {
+                kind: "all",
+                conditions: [
+                  {
+                    kind: "condition",
+                    subject: { kind: "input", payloadKind: "Number" },
+                    operator: "greaterThan",
+                    value: { kind: "Number", value: 1 },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      };
+      const withAOn = (runAfter: unknown[]) => {
+        const definition = definitionWith(sourceCode("b"), {
+          primary: explanation,
+        });
+        const [a, ...rest] = definition.steps;
+
+        return {
+          ...definition,
+          steps: [check, { ...a, runAfter }, ...rest],
+        };
+      };
+
+      expect(
+        errorsOf(withAOn([{ stepId: "check", outputName: "true" }])),
+      ).toEqual([]);
+      expect(errorsOf(withAOn([{ stepId: "check" }]))).toEqual([
+        {
+          severity: "error",
+          code: "invalidFallback",
+          path: ["steps", 3, "inputs", "url", "fallback"],
+        },
+      ]);
+    });
+  });
+
   describe("for-each steps", () => {
     const forEachDefinition = (
       overrides: Partial<{

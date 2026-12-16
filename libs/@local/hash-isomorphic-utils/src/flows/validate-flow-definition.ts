@@ -71,7 +71,9 @@ export type FlowDefinitionDiagnosticCode =
   /** An input with a derived kind, given a value of a different kind from its kind source's. */
   | "kindMismatch"
   /** An input its action's own check rejects (see `ActionStepCheck`). */
-  | "invalidInput";
+  | "invalidInput"
+  /** A fallback (see `FallbackSource`) on an optional input, or for a value that's always present. */
+  | "invalidFallback";
 
 export type FlowDefinitionDiagnostic = {
   severity: "error" | "warning";
@@ -506,6 +508,42 @@ export const validateFlowDefinition = (
 
         return getBuiltSourceShape(source);
       }
+
+      /*
+       * Each value is checked against the input on its own (see `checkActionStep`). The input has the kind of its
+       * value, which its fallback must share.
+       */
+      case "fallback": {
+        const primaryShape = resolveSource({
+          source: source.primary,
+          consumer,
+          path: [...path, "primary"],
+        });
+        const fallbackShape = resolveSource({
+          source: source.fallback,
+          consumer,
+          path: [...path, "fallback"],
+        });
+
+        if (!primaryShape || !fallbackShape) {
+          return null;
+        }
+
+        if (
+          fallbackShape.payloadKind !== primaryShape.payloadKind ||
+          fallbackShape.array !== primaryShape.array ||
+          wrapOf(source.fallback) !== wrapOf(source.primary)
+        ) {
+          report(
+            "kindMismatch",
+            `A fallback must have the shape of the value it replaces (${primaryShape.payloadKind}${primaryShape.array ? " array" : ""}${wrapOf(source.primary) ? ", wrapped" : ""})`,
+            [...path, "fallback"],
+          );
+          return null;
+        }
+
+        return primaryShape;
+      }
     }
   };
 
@@ -687,19 +725,66 @@ export const validateFlowDefinition = (
         acceptedKinds = [kind];
       }
 
-      const check = canConnect({
-        source: sourceShape,
-        target: {
-          oneOfPayloadKinds: acceptedKinds,
-          array: target.array,
-          required: target.required,
-        },
-        wrap: wrapOf(source),
-        skipWhenMissing: skipsWhenMissing(source),
-      });
+      const connectionTarget = {
+        oneOfPayloadKinds: acceptedKinds,
+        array: target.array,
+        required: target.required,
+      };
 
-      if (!check.ok) {
-        report("incompatibleConnection", check.message, path);
+      if (source.kind !== "fallback") {
+        const check = canConnect({
+          source: sourceShape,
+          target: connectionTarget,
+          wrap: wrapOf(source),
+          skipWhenMissing: skipsWhenMissing(source),
+        });
+
+        if (!check.ok) {
+          report("incompatibleConnection", check.message, path);
+        }
+
+        continue;
+      }
+
+      if (!target.required) {
+        report(
+          "invalidFallback",
+          `Input "${inputName}" is optional, so it can't have a fallback: it has no value when its value is missing`,
+          path,
+        );
+        continue;
+      }
+
+      /* Both values feed the input, and either may be missing: the step is skipped when both are. */
+      for (const key of ["primary", "fallback"] as const) {
+        /* Any problem with the value itself was reported when the source was resolved above. */
+        const valueShape = shapes.getSourceShape(source[key], entry.scope);
+
+        if (!valueShape) {
+          continue;
+        }
+
+        if (
+          key === "primary" &&
+          !shapes.mayBeMissing(source.primary, entry.scope)
+        ) {
+          report(
+            "invalidFallback",
+            "A fallback is only used when its value is missing, and this one is always present",
+            [...path, "fallback"],
+          );
+        }
+
+        const check = canConnect({
+          source: valueShape,
+          target: connectionTarget,
+          wrap: wrapOf(source[key]),
+          skipWhenMissing: true,
+        });
+
+        if (!check.ok) {
+          report("incompatibleConnection", check.message, [...path, key]);
+        }
       }
     }
 
