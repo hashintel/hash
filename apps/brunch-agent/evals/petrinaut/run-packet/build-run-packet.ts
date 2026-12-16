@@ -4,6 +4,7 @@ import {
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
+import { reasoningMsWithin } from "../../../src/server/reasoning-ms-within.ts";
 import {
   requestedModelOf,
   turnErrorOf,
@@ -103,6 +104,12 @@ export interface PacketToolCall {
    */
   readonly firstDeltaMs: number | null;
   readonly lastDeltaMs: number | null;
+  /**
+   * Whether the first and last argument delta came under `burstMs` apart: the
+   * provider delivered the arguments in one burst, so the model generated
+   * them in the silence that the burst ends. Null without a chronology.
+   */
+  readonly argumentsInBurst: boolean | null;
   readonly executionMs: number | null;
   readonly isError: boolean | null;
 }
@@ -116,15 +123,33 @@ export interface PacketStep {
    */
   readonly durationMs: number;
   /**
-   * Request sent to the first reply text or tool-argument delta: hidden
-   * reasoning, time to first event and any reasoning summary. Tool-argument
-   * deltas count only when the chronology places them (see `firstDeltaMs`).
+   * Request sent to the first reply text or tool-argument delta: the wait
+   * before the person sees output. It holds the time inside reasoning blocks
+   * before that output, the time to the provider's first event, and, when the
+   * step's output opens with a burst of tool arguments, that burst's
+   * generation (see `burstArgumentChars`). Tool-argument deltas count as
+   * output only when the chronology places them (see `firstDeltaMs`).
    */
   readonly beforeOutputMs: number;
+  /** The part of `beforeOutputMs` spent inside reasoning blocks. */
+  readonly reasoningBeforeOutputMs: number;
+  /** `beforeOutputMs` less `reasoningBeforeOutputMs`. */
+  readonly restBeforeOutputMs: number;
+  /**
+   * Every reasoning block in the step, summed, including blocks after output
+   * began, measured by `reasoningMsWithin`.
+   */
   readonly reasoningSummaryMs: number;
   readonly textMs: number;
   /** First to last tool-argument delta; null without a server-log chronology. */
   readonly argumentStreamingMs: number | null;
+  /**
+   * Argument characters of the burst calls that open the step's output, so
+   * were generated inside `beforeOutputMs`; bursts after the first output are
+   * left out. Null without a server-log chronology, or when one holds a burst
+   * call but no turn start time to place it by.
+   */
+  readonly burstArgumentChars: number | null;
   /**
    * Message completed to tool results committed: execution, browser round
    * trips and approval waits. Tools never committed end where the message
@@ -171,7 +196,11 @@ export interface PacketExchange {
   readonly untilFirstTextMs: number | null;
   readonly modelMs: number;
   readonly beforeOutputMs: number;
+  readonly reasoningBeforeOutputMs: number;
+  readonly restBeforeOutputMs: number;
   readonly argumentStreamingMs: number | null;
+  /** The steps' `burstArgumentChars` summed, counting an unknown step as none. */
+  readonly burstArgumentChars: number | null;
   readonly textMs: number;
   readonly toolPhaseMs: number;
   readonly otherMs: number | null;
@@ -221,7 +250,7 @@ export interface Distribution {
 }
 
 export interface RunPacket {
-  readonly version: 3;
+  readonly version: 4;
   readonly label: string;
   readonly metadata: RunMetadata | null;
   readonly sources: {
@@ -260,7 +289,15 @@ export interface RunPacket {
     };
     readonly modelMs: number;
     readonly beforeOutputMs: number;
+    readonly reasoningBeforeOutputMs: number;
+    readonly restBeforeOutputMs: number;
     readonly argumentStreamingMs: number | null;
+    /**
+     * The exchanges' `burstArgumentChars` summed. Covers exchanges with a
+     * chronology line, as `argumentStreamingMs` does, and so counts a step
+     * whose own figure is unknown as none.
+     */
+    readonly burstArgumentChars: number | null;
     readonly textMs: number;
     readonly toolPhaseMs: number;
     readonly categories: Readonly<Record<ToolCategory, CategoryTotals>>;
@@ -290,6 +327,12 @@ export interface RunPacket {
 }
 
 const longToolCallMs = 30_000;
+
+/**
+ * Arguments whose first and last delta come closer than this arrived in one burst.
+ * A call's arguments either arrive at once or stream for hundreds of milliseconds, and few calls fall between.
+ */
+const burstMs = 50;
 
 const zeroUsage: Usage = {
   inputTokens: 0,
@@ -456,9 +499,15 @@ interface MutableStep {
   completedAt: number | null;
   toolsCommittedAt: number | null;
   firstTextAt: number | null;
-  reasoningSummaryMs: number;
+  /** Reasoning blocks in start order, with the block id that ends each. */
+  reasoningBlocks: {
+    readonly blockId: string;
+    readonly startedAt: number;
+    completedAt: number | null;
+  }[];
   textMs: number;
-  openBlocks: Map<string, number>;
+  /** Start times of text blocks not yet completed, by block id. */
+  openTextBlocks: Map<string, number>;
   toolCalls: MutableToolCall[];
   usage: Usage;
 }
@@ -507,29 +556,39 @@ const buildExchange = (
           completedAt: null,
           toolsCommittedAt: null,
           firstTextAt: null,
-          reasoningSummaryMs: 0,
+          reasoningBlocks: [],
           textMs: 0,
-          openBlocks: new Map(),
+          openTextBlocks: new Map(),
           toolCalls: [],
           usage: zeroUsage,
         });
         break;
       case "assistant_reasoning_started":
+        current?.reasoningBlocks.push({
+          blockId,
+          startedAt: event.at,
+          completedAt: null,
+        });
+        break;
+      case "assistant_reasoning_completed": {
+        const block = current?.reasoningBlocks.findLast(
+          (candidate) =>
+            candidate.blockId === blockId && candidate.completedAt === null,
+        );
+        if (block) block.completedAt = event.at;
+        break;
+      }
       case "assistant_text_started":
-        current?.openBlocks.set(blockId, event.at);
-        if (event.type === "assistant_text_started" && current) {
+        current?.openTextBlocks.set(blockId, event.at);
+        if (current) {
           current.firstTextAt ??= event.at;
           firstTextAt ??= event.at;
         }
         break;
-      case "assistant_reasoning_completed":
       case "assistant_text_completed": {
-        const startedAt = current?.openBlocks.get(blockId);
-        if (current && startedAt !== undefined) {
-          if (event.type === "assistant_text_completed")
-            current.textMs += event.at - startedAt;
-          else current.reasoningSummaryMs += event.at - startedAt;
-        }
+        const startedAt = current?.openTextBlocks.get(blockId);
+        if (current && startedAt !== undefined)
+          current.textMs += event.at - startedAt;
         break;
       }
       case "assistant_tool_call": {
@@ -620,6 +679,10 @@ const buildExchange = (
           streamed === undefined || turnStartOffsetMs === null
             ? null
             : turnStartOffsetMs + streamed.lastDeltaMs,
+        argumentsInBurst:
+          streamed === undefined
+            ? null
+            : streamed.lastDeltaMs - streamed.firstDeltaMs < burstMs,
         executionMs: call.executionMs,
         isError: call.isError,
       };
@@ -641,11 +704,23 @@ const buildExchange = (
         call.firstDeltaMs === null ? [] : [call.firstDeltaMs],
       ),
     ];
+    const beforeOutputMs = Math.min(durationMs, ...firstOutputOffsets);
+    const reasoningBeforeOutputMs = reasoningMsWithin(
+      step.reasoningBlocks,
+      step.requestStartAt,
+      step.requestStartAt + beforeOutputMs,
+    );
     return {
       turnId: step.turnId,
       durationMs,
-      beforeOutputMs: Math.min(durationMs, ...firstOutputOffsets),
-      reasoningSummaryMs: step.reasoningSummaryMs,
+      beforeOutputMs,
+      reasoningBeforeOutputMs,
+      restBeforeOutputMs: beforeOutputMs - reasoningBeforeOutputMs,
+      reasoningSummaryMs: reasoningMsWithin(
+        step.reasoningBlocks,
+        step.requestStartAt,
+        completedAt,
+      ),
       textMs: step.textMs,
       argumentStreamingMs:
         turn === undefined
@@ -654,6 +729,21 @@ const buildExchange = (
             ? 0
             : Math.max(...streamedCalls.map((call) => call.lastDeltaMs)) -
               Math.min(...streamedCalls.map((call) => call.firstDeltaMs)),
+      burstArgumentChars:
+        turn === undefined ||
+        (turnStartOffsetMs === null &&
+          toolCalls.some((call) => call.argumentsInBurst === true))
+          ? null
+          : toolCalls.reduce(
+              (total, call) =>
+                total +
+                (call.argumentsInBurst === true &&
+                call.firstDeltaMs !== null &&
+                call.firstDeltaMs <= beforeOutputMs
+                  ? call.argumentChars
+                  : 0),
+              0,
+            ),
       toolPhaseMs:
         cutOffIn === "message" || step.toolCalls.length === 0
           ? 0
@@ -752,8 +842,13 @@ const buildExchange = (
       firstTextAt === null ? null : firstTextAt - submission.acceptedAt,
     modelMs,
     beforeOutputMs: sum((step) => step.beforeOutputMs),
+    reasoningBeforeOutputMs: sum((step) => step.reasoningBeforeOutputMs),
+    restBeforeOutputMs: sum((step) => step.restBeforeOutputMs),
     argumentStreamingMs: chronology
       ? sum((step) => step.argumentStreamingMs ?? 0)
+      : null,
+    burstArgumentChars: chronology
+      ? sum((step) => step.burstArgumentChars ?? 0)
       : null,
     textMs: sum((step) => step.textMs),
     toolPhaseMs,
@@ -868,7 +963,7 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
   };
 
   return {
-    version: 3,
+    version: 4,
     label: input.label,
     metadata: input.metadata,
     sources: { chronology: hasChronology, skipped: input.skipped },
@@ -907,8 +1002,17 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       },
       modelMs: totalSettled((exchange) => exchange.modelMs),
       beforeOutputMs: totalSettled((exchange) => exchange.beforeOutputMs),
+      reasoningBeforeOutputMs: totalSettled(
+        (exchange) => exchange.reasoningBeforeOutputMs,
+      ),
+      restBeforeOutputMs: totalSettled(
+        (exchange) => exchange.restBeforeOutputMs,
+      ),
       argumentStreamingMs: hasChronology
         ? totalSettled((exchange) => exchange.argumentStreamingMs ?? 0)
+        : null,
+      burstArgumentChars: hasChronology
+        ? totalSettled((exchange) => exchange.burstArgumentChars ?? 0)
         : null,
       textMs: totalSettled((exchange) => exchange.textMs),
       toolPhaseMs: totalSettled((exchange) => exchange.toolPhaseMs),
