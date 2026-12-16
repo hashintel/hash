@@ -117,7 +117,7 @@ export const turnEndUnexplainedChanges = (
         parsed.output.output.unexplainedChanges !== undefined
         ? [
             {
-              list: parsed.output.output.unexplainedChanges,
+              lists: listsChange(parsed.output.output.unexplainedChanges),
               // What the receipt could have seen: the changes settled before it.
               saw: new Set(
                 placed
@@ -134,16 +134,14 @@ export const turnEndUnexplainedChanges = (
         : [];
     });
   });
-  const reported = turn.flatMap((message) => {
-    const list = signalUnexplainedChanges(message);
-    return list === undefined ? [] : [list];
-  });
+  const reported = listsChange(
+    turn.flatMap((message) => signalUnexplainedChanges(message) ?? []),
+  );
   const unlisted = unexplained.filter(
     (change) =>
-      !reported.some((list) => listsChange(list, change)) &&
+      !reported(change) &&
       !receipts.some(
-        ({ list, saw }) =>
-          saw.has(changeIdentity(change)) && listsChange(list, change),
+        ({ lists, saw }) => saw.has(changeIdentity(change)) && lists(change),
       ),
   );
   return unlisted.length === 0 ? undefined : unexplainedChangesOf(unlisted);

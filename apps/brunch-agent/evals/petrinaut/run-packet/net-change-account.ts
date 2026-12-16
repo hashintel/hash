@@ -11,7 +11,6 @@ import {
   turnIdsOf,
   type LedgerHistoryMessage,
   type RecordedNetChange,
-  type UnexplainedChanges,
 } from "@hashintel/brunch-agent";
 
 /** A history message as a run's snapshot stores it, with the submission it belongs to. */
@@ -83,7 +82,8 @@ interface PlacedList {
   readonly submissionId: string;
   readonly position: number;
   readonly from: "receipt" | "signal";
-  readonly list: UnexplainedChanges;
+  /** Whether the list holds a change, made once for the list. */
+  readonly lists: (change: RecordedNetChange) => boolean;
 }
 
 const elementKeyOf = (change: RecordedNetChange): string =>
@@ -119,7 +119,7 @@ export const netChangeAccountsOf = (
         submissionId: submission,
         position,
         from: "signal",
-        list: signalList,
+        lists: listsChange(signalList),
       });
     for (const part of message.parts) {
       position += 1;
@@ -137,7 +137,7 @@ export const netChangeAccountsOf = (
           submissionId: submission,
           position,
           from: "receipt",
-          list: commit.output.output.unexplainedChanges,
+          lists: listsChange(commit.output.output.unexplainedChanges),
         });
     }
     position += 1;
@@ -190,7 +190,7 @@ export const netChangeAccountsOf = (
         (list) =>
           list.from === from &&
           list.position > (positionOfCall.get(change.toolCallId) ?? Infinity) &&
-          listsChange(list.list, change),
+          list.lists(change),
       );
 
     const byElement = new Map<string, RecordedNetChange[]>();

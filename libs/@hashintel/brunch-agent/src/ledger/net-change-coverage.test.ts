@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { toPetrinautId } from "@hashintel/petrinaut-core";
+import { canonicalizeArcId, toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { generatedArcId } from "../petrinaut/net-element-ids";
 import {
@@ -451,13 +451,13 @@ test("a list that gives a parent only for the elements it counts covers those el
   });
   const list = unexplainedChangesOf([arc, size]);
   expect(list.every((entry) => !("change" in entry))).toBe(true);
-  expect(listsChange(list, arc)).toBe(true);
-  expect(listsChange(list, size)).toBe(true);
+  expect(listsChange(list)(arc)).toBe(true);
+  expect(listsChange(list)(size)).toBe(true);
   expect(
-    listsChange(list, changed(serve, "user-1", { change: "updated" })),
+    listsChange(list)(changed(serve, "user-1", { change: "updated" })),
   ).toBe(false);
   expect(
-    listsChange(list, changed(order, "user-1", { change: "updated" })),
+    listsChange(list)(changed(order, "user-1", { change: "updated" })),
   ).toBe(false);
 });
 
@@ -480,14 +480,95 @@ test("a list covers an arc or type element only by its ID in its parent's entry"
   const element = (id: string) =>
     changed({ kind: "typeElement", id }, "user-1", { parent: order });
   const list = unexplainedChangesOf([arc("queue"), element("size")]);
-  expect(listsChange(list, arc("queue"))).toBe(true);
-  expect(listsChange(list, arc("desk"))).toBe(false);
-  expect(listsChange(list, element("size"))).toBe(true);
-  expect(listsChange(list, element("weight"))).toBe(false);
+  expect(listsChange(list)(arc("queue"))).toBe(true);
+  expect(listsChange(list)(arc("desk"))).toBe(false);
+  expect(listsChange(list)(element("size"))).toBe(true);
+  expect(listsChange(list)(element("weight"))).toBe(false);
   const countsAlone: UnexplainedChanges = [
     { kind: "transition", id: "serve", arcs: 1 },
     { kind: "type", id: "order", typeElements: 1 },
   ];
-  expect(listsChange(countsAlone, arc("queue"))).toBe(false);
-  expect(listsChange(countsAlone, element("size"))).toBe(false);
+  expect(listsChange(countsAlone)(arc("queue"))).toBe(false);
+  expect(listsChange(countsAlone)(element("size"))).toBe(false);
+});
+
+test("a list covers a child given by any entry naming its parent, by IDs alone, never by a count alone", () => {
+  const serve = { kind: "transition", id: "serve" } as const;
+  const order = { kind: "type", id: "order" } as const;
+  const arc = (id: string) =>
+    changed({ kind: "arc", id }, "user-1", { parent: serve });
+  const element = (id: string) =>
+    changed({ kind: "typeElement", id }, "user-1", { parent: order });
+  const listed = listsChange([
+    { kind: "transition", id: "serve", arcs: 1, arcIds: ["queue-arc"] },
+    { kind: "transition", id: "serve", arcIds: ["desk-arc", "desk-arc"] },
+    { kind: "type", id: "order", typeElements: 1 },
+    {
+      kind: "type",
+      id: "order",
+      typeElementIds: ["size"],
+      arcIds: ["exit-arc"],
+    },
+  ]);
+  expect(listed(arc("queue-arc"))).toBe(true);
+  expect(listed(arc("desk-arc"))).toBe(true);
+  expect(listed(arc("exit-arc"))).toBe(false);
+  expect(listed(element("size"))).toBe(true);
+  expect(listed(element("weight"))).toBe(false);
+});
+
+test("a listed ID names an element as stored, by its converted ID, or by its arc ID with converted endpoints", () => {
+  const serve = { kind: "transition", id: toPetrinautId("serve") } as const;
+  const writtenArcId = generatedArcId({
+    transitionId: "serve",
+    arcDirection: "input",
+    placeId: "queue",
+  });
+  const listed = listsChange([
+    { kind: "place", id: "desk", change: "added" },
+    { kind: "place", id: "exit", change: "added" },
+    { kind: "transition", id: "serve", arcIds: [writtenArcId, "bin-arc"] },
+  ]);
+  expect(listed(changed({ kind: "place", id: "desk" }, "user-1"))).toBe(true);
+  expect(
+    listed(changed({ kind: "place", id: toPetrinautId("exit") }, "user-1")),
+  ).toBe(true);
+  expect(
+    listed(
+      changed({ kind: "arc", id: canonicalizeArcId(writtenArcId) }, "user-1", {
+        parent: serve,
+      }),
+    ),
+  ).toBe(true);
+  expect(
+    listed(
+      changed({ kind: "arc", id: toPetrinautId("bin-arc") }, "user-1", {
+        parent: serve,
+      }),
+    ),
+  ).toBe(true);
+  expect(listed(changed({ kind: "transition", id: "desk" }, "user-1"))).toBe(
+    false,
+  );
+});
+
+test("an entry naming an arc does not cover it when it sits on a transition, and a call entry covers only its own change", () => {
+  const serve = { kind: "transition", id: "serve" } as const;
+  const arc = { kind: "arc", id: "queue-arc" } as const;
+  const unestablished = (toolCallId: string): RecordedNetChange => ({
+    toolCallId,
+    operation: "addArc",
+    turn: turn("user-1"),
+  });
+  const listed = listsChange([
+    { kind: "arc", id: "queue-arc", change: "added" },
+    { operation: "addArc", toolCallId: "call-arc" },
+  ]);
+  expect(listed(changed(arc, "user-1", { parent: serve }))).toBe(false);
+  expect(listed(changed(arc, "user-1"))).toBe(true);
+  expect(listed(unestablished("call-arc"))).toBe(true);
+  expect(listed(unestablished("call-other"))).toBe(false);
+  expect(
+    listed(changed(arc, "user-1", { toolCallId: "call-arc", parent: serve })),
+  ).toBe(false);
 });

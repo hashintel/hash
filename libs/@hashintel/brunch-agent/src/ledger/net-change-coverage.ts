@@ -5,6 +5,8 @@
 
 import * as v from "valibot";
 
+import { canonicalizeArcId, toPetrinautId } from "@hashintel/petrinaut-core";
+
 import { namesId } from "../petrinaut/net-element-ids";
 import { netElementKinds } from "../petrinaut/petrinaut-tool-effects";
 import {
@@ -172,7 +174,8 @@ export const unexplainedChangesOf = (
   const elements = new Map<string, UnexplainedElement>();
   /** By parent key, then its count fields: the IDs of the elements counted there. */
   const counted = new Map<string, Map<CountFields, Set<string>>>();
-  const calls: v.InferOutput<typeof unexplainedCallSchema>[] = [];
+  /** By call ID. */
+  const calls = new Map<string, v.InferOutput<typeof unexplainedCallSchema>>();
   /** By element key: the first change the turn made to it. */
   const firstChanges = new Map<string, RecordedElementChange["change"]>();
   const listed = (
@@ -192,8 +195,8 @@ export const unexplainedChangesOf = (
   };
   for (const change of changes) {
     if (change.element === undefined) {
-      if (!calls.some(({ toolCallId }) => toolCallId === change.toolCallId))
-        calls.push({
+      if (!calls.has(change.toolCallId))
+        calls.set(change.toolCallId, {
           operation: change.operation,
           toolCallId: change.toolCallId,
         });
@@ -230,39 +233,70 @@ export const unexplainedChangesOf = (
       }
       return withCounts;
     }),
-    ...calls,
+    ...calls.values(),
   ];
 };
 
+/** The stored IDs a listed ID names, by `namesId`'s rule. */
+const storedFormsOf = (written: string): string[] => [
+  written,
+  toPetrinautId(written),
+  canonicalizeArcId(written),
+];
+
 /**
- * Whether an entry of a list stands for a change: by its element, its call,
- * or, for an element stored on a parent, the parent's entry when it gives the
- * element's ID; a count alone stands for no element. An entry stands for its
- * own element only when it gives that element's change: a parent listed only
- * for what is stored on it covers those elements, not a change to itself.
+ * Whether a list stands for a change, as a test made once for the list. An
+ * entry stands for a change by its element, its call, or, for an element
+ * stored on a parent, the parent's entry when it gives the element's ID; a
+ * count alone stands for no element. An entry stands for its own element only
+ * when it gives that element's change: a parent listed only for what is
+ * stored on it covers those elements, not a change to itself.
  */
 export const listsChange = (
   list: UnexplainedChanges,
-  change: RecordedNetChange,
-): boolean =>
-  list.some((entry) => {
-    if (!("kind" in entry))
-      return change.element === undefined
-        ? entry.toolCallId === change.toolCallId
-        : false;
-    const { element } = change;
-    if (element === undefined) return false;
-    const fields = countFieldsOf(element.kind);
-    if (fields !== undefined && change.parent !== undefined) {
-      return (
-        isSameElement(entry, change.parent) &&
-        (entry[fields.ids] ?? []).some((id) =>
-          isSameElement({ kind: element.kind, id }, element),
-        )
-      );
+): ((change: RecordedNetChange) => boolean) => {
+  // Indexed once, so matching many changes converts each listed ID once.
+  const calls = new Set<string>();
+  const changedElements = new Set<string>();
+  /** By a key for the parent and the field giving the IDs: the IDs stored on it that the list gives. */
+  const storedOnParents = new Map<string, Set<string>>();
+  const storedOnKey = (parentKey: string, fields: CountFields) =>
+    `${parentKey}\u0000${fields.ids}`;
+  for (const entry of list) {
+    if (!("kind" in entry)) {
+      calls.add(entry.toolCallId);
+      continue;
     }
-    return entry.change !== undefined && isSameElement(entry, element);
-  });
+    const entryKeys = new Set(
+      storedFormsOf(entry.id).map((id) => elementKey({ kind: entry.kind, id })),
+    );
+    if (entry.change !== undefined)
+      for (const key of entryKeys) changedElements.add(key);
+    for (const fields of [arcFields, typeElementFields]) {
+      const ids = entry[fields.ids];
+      if (ids === undefined) continue;
+      const storedIds = ids.flatMap((id) => storedFormsOf(id));
+      for (const entryKey of entryKeys) {
+        const key = storedOnKey(entryKey, fields);
+        const stored = storedOnParents.get(key) ?? new Set<string>();
+        for (const id of storedIds) stored.add(id);
+        storedOnParents.set(key, stored);
+      }
+    }
+  }
+  return (change) => {
+    const { element } = change;
+    if (element === undefined) return calls.has(change.toolCallId);
+    const fields = countFieldsOf(element.kind);
+    if (fields !== undefined && change.parent !== undefined)
+      return (
+        storedOnParents
+          .get(storedOnKey(elementKey(change.parent), fields))
+          ?.has(element.id) ?? false
+      );
+    return changedElements.has(elementKey(element));
+  };
+};
 
 /** History up to a tool call, without it or anything after it. */
 export const historyBeforeCall = (
