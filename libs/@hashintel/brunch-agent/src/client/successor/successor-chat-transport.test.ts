@@ -226,6 +226,35 @@ describe("sending a message", () => {
     expect(wire.requests.length).toBeLessThan(20);
   });
 
+  test("a refusal that follows a 503 leaves the message's admission unconfirmed", async () => {
+    const wire = fakeFetch(
+      // The server may have stored the message before answering this.
+      () =>
+        new Response("The server is busy; try again shortly.", {
+          status: 503,
+          headers: { "Retry-After": "0" },
+        }),
+      () =>
+        Response.json(
+          { error: "too many turns" },
+          { status: 429, headers: { "Retry-After": "30" } },
+        ),
+    );
+    const transport = createSuccessorChatTransport({
+      conversation: { ...conversation, fetch: wire.fetch },
+      binding,
+    });
+
+    await expect(
+      send(transport, [userMessage("u-1", "Hello.")]),
+    ).rejects.toMatchObject({
+      name: "FlueChatAdmissionError",
+      failure: { kind: "ambiguous" },
+      cause: { failure: { kind: "rejected", status: 429 } },
+    });
+    expect(wire.requests).toHaveLength(2);
+  });
+
   test("a lost connection leaves the message's admission unconfirmed", async () => {
     const wire = fakeFetch(() => {
       throw new TypeError("Failed to fetch");

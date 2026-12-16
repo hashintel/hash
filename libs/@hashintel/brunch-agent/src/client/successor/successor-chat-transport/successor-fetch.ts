@@ -38,7 +38,9 @@ const isAbortError = (error: unknown): boolean =>
  * again, unchanged, after its `Retry-After`: a resent message ID follows the
  * submission it first made, so a retry never admits it twice. Then, for a chat `POST`, a 4xx is a
  * `SuccessorChatRefusal`, and a lost connection, another failure or a server
- * that stays busy leaves the admission unconfirmed. A reconnect's `GET` to an
+ * that stays busy leaves the admission unconfirmed. So does a 4xx that follows
+ * a 503: the server may have stored the message before it answered 503, and
+ * the refusal is of the retry alone. A reconnect's `GET` to an
  * unknown conversation finds nothing to follow, as an idle one does, and one
  * the server stays too busy to follow is a `SuccessorReconnectBusy`.
  */
@@ -46,6 +48,7 @@ export const successorFetch =
   (fetch: typeof globalThis.fetch | undefined): typeof globalThis.fetch =>
   async (input, init) => {
     const sendsMessage = init?.method === "POST";
+    let answeredUnavailable = false;
     for (let attempt = 1; ; attempt += 1) {
       let response: Response;
       try {
@@ -63,6 +66,7 @@ export const successorFetch =
       const busy =
         response.status === 503 || (!sendsMessage && response.status === 429);
       if (busy && attempt < maxAttempts) {
+        answeredUnavailable = true;
         // eslint-disable-next-line no-await-in-loop
         await response.body?.cancel();
         // eslint-disable-next-line no-await-in-loop
@@ -80,8 +84,17 @@ export const successorFetch =
           : response;
       }
       if (response.status >= 400 && response.status < 500) {
-        // eslint-disable-next-line no-await-in-loop
-        throw new SuccessorChatRefusal(response.status, await response.text());
+        const refusal = new SuccessorChatRefusal(
+          response.status,
+          // eslint-disable-next-line no-await-in-loop
+          await response.text(),
+        );
+        throw answeredUnavailable
+          ? new FlueChatAdmissionError(
+              { kind: "ambiguous" },
+              { cause: refusal },
+            )
+          : refusal;
       }
       if (!response.ok) {
         throw new FlueChatAdmissionError(
