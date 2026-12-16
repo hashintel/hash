@@ -1,6 +1,8 @@
 /**
  * Reads people from Customer.io's App API, with the private key a user connected under Settings > Integrations.
  */
+import { randomInt } from "node:crypto";
+
 import { customerIoAppApiHosts } from "../customer-io-integration.js";
 
 import type { CustomerIoConnection } from "../customer-io-integration.js";
@@ -269,7 +271,7 @@ export const createCustomerIoClient = ({
       if (result.retryDelayMs === undefined || attempt >= maxAttempts) {
         throw result.error;
       }
-      await sleep(result.retryDelayMs + Math.random() * retryJitterMs);
+      await sleep(result.retryDelayMs + randomInt(retryJitterMs));
     }
   };
 
