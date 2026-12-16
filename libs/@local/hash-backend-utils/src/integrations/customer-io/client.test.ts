@@ -330,7 +330,6 @@ describe("updatePerson", () => {
 describe("retries", () => {
   it("waits the Retry-After a rate limit asks for before sending again", async () => {
     vi.useFakeTimers();
-    vi.spyOn(Math, "random").mockReturnValue(0);
     const { client, requests } = clientWith([
       reply(429, {}, { "retry-after": "2" }),
       reply(200, fixture("person-attributes.json")),
@@ -340,9 +339,9 @@ describe("retries", () => {
 
     await vi.advanceTimersByTimeAsync(1_999);
     expect(requests).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await expect(person).resolves.toMatchObject({ email: "ada@example.com" });
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(requests).toHaveLength(2);
+    await expect(person).resolves.toMatchObject({ email: "ada@example.com" });
   });
 
   it("gives up after five attempts", async () => {

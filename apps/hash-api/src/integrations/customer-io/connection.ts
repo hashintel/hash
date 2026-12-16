@@ -17,9 +17,12 @@ import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-id
 
 import { createEntity } from "../../graph/knowledge/primitive/entity";
 import { createUserSecret } from "../../graph/knowledge/system-types/user-secret";
+import { logger } from "../../logger";
 
+import type { User } from "../../graph/knowledge/system-types/user";
 import type { EntityUuid } from "@blockprotocol/type-system";
 import type { CustomerIoConnection } from "@local/hash-backend-utils/integrations/customer-io-integration";
+import type { RedisClient } from "@local/hash-backend-utils/redis";
 import type {
   ConnectCustomerIoRequest,
   ConnectCustomerIoResponse,
@@ -201,23 +204,70 @@ export const getCustomerIoConnectionSettings: RequestHandler<
   );
 };
 
+type ConnectionMutation = RequestHandler<
+  Record<string, never>,
+  ConnectCustomerIoResponse | DisconnectCustomerIoResponse,
+  Partial<ConnectCustomerIoRequest> | undefined
+>;
+
+/** Saves and removals share a Vault path across API instances. Keep the lease until the graph writes finish. */
+const withLock =
+  (
+    handler: (
+      req: Parameters<ConnectionMutation>[0],
+      res: Parameters<ConnectionMutation>[1],
+      user: User,
+    ) => Promise<void>,
+  ) =>
+  (redis: Pick<RedisClient, "set" | "eval">): ConnectionMutation =>
+  async (req, res) => {
+    if (!req.user) {
+      res.status(401).send(notAuthenticated);
+      return;
+    }
+
+    const key = `customer-io:connection-lock:${req.user.accountId}`;
+    const owner = generateUuid();
+    const leaseMs = 60_000;
+    const acquired = await redis.set(key, owner, {
+      condition: "NX",
+      expiration: { type: "PX", value: leaseMs },
+    });
+    if (!acquired) {
+      res.status(409).send({
+        error:
+          "Your Customer.io connection is being changed. Please try again.",
+      });
+      return;
+    }
+
+    // Redis deletes a key on PEXPIRE 0. Never renew or release a newer request's lease.
+    const setLease = (durationMs: number) =>
+      redis
+        .eval(
+          `if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) end`,
+          { keys: [key], arguments: [owner, String(durationMs)] },
+        )
+        .catch(() =>
+          logger.error("Could not update the Customer.io connection lock"),
+        );
+    const renew = setInterval(() => {
+      void setLease(leaseMs);
+    }, leaseMs / 3);
+    try {
+      await handler(req, res, req.user);
+    } finally {
+      clearInterval(renew);
+      await setLease(0);
+    }
+  };
+
 /**
  * Connects the user to Customer.io with their private key, replacing the connection they have. The key is checked
  * against Customer.io before anything is stored, so a key that fails the check leaves the previous connection as it
  * was. The key and its workspace are stored together in the user's Vault secret; only the workspace can be read back.
  */
-export const connectCustomerIo: RequestHandler<
-  Record<string, never>,
-  ConnectCustomerIoResponse,
-  Partial<ConnectCustomerIoRequest> | undefined
-> = async (req, res) => {
-  const { user } = req;
-
-  if (!user) {
-    res.status(401).send(notAuthenticated);
-    return;
-  }
-
+export const connectCustomerIo = withLock(async (req, res, user) => {
   if (!user.enabledFeatureFlags.includes("customerIoIntegration")) {
     res.status(403).send(featureNotEnabled);
     return;
@@ -311,24 +361,14 @@ export const connectCustomerIo: RequestHandler<
   });
 
   res.json({ connected: true });
-};
+});
 
 /**
  * Removes the user's connection to Customer.io and erases every version of their private key.
  *
  * Not gated by the feature flag, so that a user who has lost it can still erase the key they stored.
  */
-export const disconnectCustomerIo: RequestHandler<
-  Record<string, never>,
-  DisconnectCustomerIoResponse
-> = async (req, res) => {
-  const { user } = req;
-
-  if (!user) {
-    res.status(401).send(notAuthenticated);
-    return;
-  }
-
+export const disconnectCustomerIo = withLock(async (req, res, user) => {
   const { graphApi, provenance, vaultClient } = req.context;
 
   if (!vaultClient) {
@@ -398,4 +438,4 @@ export const disconnectCustomerIo: RequestHandler<
   );
 
   res.json({ connected: false });
-};
+});
