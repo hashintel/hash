@@ -138,7 +138,7 @@ export const RunView = ({
   }>({ visits: [], index: -1 });
   const [focusRequest, setFocusRequest] = useState<{
     stepId: string;
-    fromPanel: boolean;
+    navigation: "back" | "forward" | null;
   } | null>(null);
   /* The step a "Used in" entry in the selected step's panel highlights on the canvas. */
   const [highlightedStepId, setHighlightedStepId] = useState<string | null>(
@@ -336,7 +336,9 @@ export const RunView = ({
     if (scope.some((parentId) => collapsedStepIds.has(parentId))) {
       setCollapsedStepIds(collapsedStepIds.difference(new Set(scope)));
     }
-    setFocusRequest({ stepId, fromPanel });
+    const navigation =
+      visitIndex !== undefined && visitIndex > index ? "forward" : "back";
+    setFocusRequest({ stepId, navigation: fromPanel ? navigation : null });
   };
   const back = visits[index - 1];
   const forward = visits[index + 1];
@@ -402,7 +404,7 @@ export const RunView = ({
                     })
                   : null
               }
-              focusNavigation={focusRequest?.fromPanel ?? false}
+              focusNavigation={focusRequest?.navigation ?? null}
               onBack={
                 back === undefined
                   ? undefined

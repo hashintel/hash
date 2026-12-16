@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { Button, Tooltip } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -7,6 +7,7 @@ import { getStepName } from "../../shared/find-step";
 import { getStepDisplay } from "../../shared/step-display";
 import { StepIconTile } from "../../shared/step-icon-tile";
 
+import type { useStepPreview } from "./use-step-preview";
 import type { ValueUse } from "../../shared/value-uses";
 import type { StepDefinition } from "@local/hash-isomorphic-utils/flows/types";
 
@@ -63,23 +64,30 @@ const UseTile = ({ step }: { step: StepDefinition<string> }) => {
 export const OutputUses = ({
   valueUses,
   onSelectStep,
-  onHighlightStep,
+  onPreview,
 }: {
   valueUses: ValueUse[];
   onSelectStep: (stepId: string) => void;
-  /** `null` stops highlighting. */
-  onHighlightStep: (stepId: string | null) => void;
+  onPreview: ReturnType<typeof useStepPreview>;
 }) => {
   const [open, setOpen] = useState(false);
 
+  const id = useId();
+  const hover = `${id}-hover`;
+  const focus = `${id}-focus`;
+
   /* Closing an output can remove a reference without firing leave or blur. */
-  useEffect(() => () => onHighlightStep(null), [onHighlightStep]);
+  const clearPreview = useCallback(() => {
+    onPreview(hover, null);
+    onPreview(focus, null);
+  }, [onPreview, hover, focus]);
+  useEffect(() => clearPreview, [clearPreview]);
 
   const referenceProps = (stepId: string) => ({
-    onMouseEnter: () => onHighlightStep(stepId),
-    onMouseLeave: () => onHighlightStep(null),
-    onFocus: () => onHighlightStep(stepId),
-    onBlur: () => onHighlightStep(null),
+    onMouseEnter: () => onPreview(hover, stepId),
+    onMouseLeave: () => onPreview(hover, null),
+    onFocus: () => onPreview(focus, stepId),
+    onBlur: () => onPreview(focus, null),
     onClick: () => onSelectStep(stepId),
   });
 
@@ -97,7 +105,7 @@ export const OutputUses = ({
             iconPosition="right"
             aria-expanded={open}
             onClick={() => {
-              onHighlightStep(null);
+              clearPreview();
               setOpen(!open);
             }}
           >

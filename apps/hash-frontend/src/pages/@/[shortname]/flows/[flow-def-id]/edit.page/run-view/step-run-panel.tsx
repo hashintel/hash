@@ -31,6 +31,7 @@ import {
   getRunsOfStep,
   sortInputs,
 } from "./step-run-panel/step-runs";
+import { useStepPreview } from "./step-run-panel/use-step-preview";
 
 import type { StepRunMark } from "../shared/step-states";
 import type { ValueUse } from "../shared/value-uses";
@@ -235,7 +236,7 @@ export const StepRunPanel = ({
   /** The run's page outside the editor, where a person can answer a step's questions, once its path is known. */
   runPageHref: string | null;
   /** Keep focus in the new panel when the previous one initiated the visit. */
-  focusNavigation: boolean;
+  focusNavigation: "back" | "forward" | null;
   onBack: (() => void) | undefined;
   onForward: (() => void) | undefined;
   onSelectStep: (stepId: string) => void;
@@ -244,6 +245,8 @@ export const StepRunPanel = ({
   inert: boolean;
   onOpenValue: (view: OutputView, options?: { wide: boolean }) => void;
 }) => {
+  const preview = useStepPreview(onHighlightStep);
+  const focusForward = focusNavigation === "forward" ? !!onForward : !onBack;
   const runs = useMemo(() => getRunsOfStep(step, stepRuns), [step, stepRuns]);
   const perItem = inner || step.kind === "for-each";
   /* The first of its runs to ask, for a step that runs per item. */
@@ -387,7 +390,7 @@ export const StepRunPanel = ({
           iconName="arrowLeft"
           aria-label="Back"
           tooltip="Back"
-          autoFocus={focusNavigation && !!onBack}
+          autoFocus={!!focusNavigation && !focusForward}
           disabled={!onBack}
           onClick={onBack}
         />
@@ -397,7 +400,7 @@ export const StepRunPanel = ({
           iconName="arrowRight"
           aria-label="Forward"
           tooltip="Forward"
-          autoFocus={focusNavigation && !onBack}
+          autoFocus={!!focusNavigation && focusForward}
           disabled={!onForward}
           onClick={onForward}
         />
@@ -484,7 +487,7 @@ export const StepRunPanel = ({
                 <OutputUses
                   valueUses={getOutputUses(outputName)}
                   onSelectStep={onSelectStep}
-                  onHighlightStep={onHighlightStep}
+                  onPreview={preview}
                 />
               </OutputRow>
             ))}
