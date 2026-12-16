@@ -399,6 +399,30 @@ describe("values that may be missing", () => {
     expect(missing("rejoin", "matches")).toBe(false);
   });
 
+  it("propagates skips through reversed branches only after every incoming line is skipped", () => {
+    const after = (id: string, ...parents: string[]) => ({
+      ...step(id, "research"),
+      runAfter: parents.map((stepId) => ({ stepId })),
+    });
+    const reversed = flowWith([
+      after("join", "left", "right", "right"),
+      after("left", "branch"),
+      after("right", "branch"),
+      {
+        ...step("branch", "research"),
+        runAfter: [{ stepId: "start", outputName: "match" }],
+      },
+      step("start", "findOne"),
+    ]);
+    const resolver = createStepShapeResolver(reversed, testActionDefinitions);
+    expect(resolver.mayBeMissing(outputOf("branch", "entities"), "join")).toBe(
+      false,
+    );
+    expect(resolver.mayBeMissing(outputOf("left", "entities"), "join")).toBe(
+      true,
+    );
+  });
+
   it("leave out a skipped step's outputs for the steps a run skips with it", () => {
     /* Only reached through `onPath`: directly, further down, or inside a for-each step that is. */
     expect(missing("onPath", "matches", "afterPath")).toBe(false);

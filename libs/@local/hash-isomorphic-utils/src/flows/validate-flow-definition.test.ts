@@ -4,7 +4,11 @@ import { ftseInvestorsFlow } from "./definitions/ftse-investors-flow-definition.
 import { goalFlow } from "./definitions/goal-flow-definitions.js";
 import { noPersonIdentifierMessage } from "./enrich-person.js";
 import { linkEndsMessage, noEntityChangesMessage } from "./entity-steps.js";
-import { maxEntitiesPerStep } from "./limits.js";
+import {
+  maxEntitiesPerStep,
+  maxFlowSteps,
+  maxFlowConnections,
+} from "./limits.js";
 import {
   addStepIdsToDiagnostics,
   type FlowDefinitionDiagnostic,
@@ -52,6 +56,46 @@ describe("validateFlowDefinition", () => {
     for (const { flowDefinition } of [goalFlow, ftseInvestorsFlow]) {
       expect(validateFlowDefinition(flowDefinition).diagnostics).toEqual([]);
     }
+  });
+
+  it("counts steps across loops before validating any of them", () => {
+    const steps = Array.from({ length: maxFlowSteps }, (_, index) =>
+      answerStep(String(index)),
+    );
+    expect(
+      validateFlowDefinition({ ...baseDefinition, steps }).diagnostics,
+    ).toEqual([]);
+    const oversized = validateFlowDefinition({
+      ...baseDefinition,
+      steps: [{ kind: "for-each", stepId: "loop", description: "", steps }],
+    });
+    expect(oversized.flowDefinition).toBeNull();
+    expect(oversized.diagnostics).toMatchObject([
+      { code: "schema", message: expect.stringContaining("steps") },
+    ]);
+  });
+
+  it("counts repeated lines and both fallback sources towards the connection limit", () => {
+    const source = { kind: "flow-input", inputName: "question" };
+    const definition = {
+      ...baseDefinition,
+      steps: [
+        answerStep("first"),
+        {
+          ...answerStep("second", {
+            question: { kind: "fallback", primary: source, fallback: source },
+          }),
+          runAfter: Array.from({ length: maxFlowConnections - 3 }, () => ({
+            stepId: "first",
+          })),
+        },
+      ],
+    };
+    const result = validateFlowDefinition(definition);
+    expect(result.flowDefinition).toBeNull();
+    expect(result.diagnostics).toMatchObject([
+      { code: "schema", message: expect.stringContaining("connections") },
+    ]);
   });
 
   it("reports schema problems without running semantic checks", () => {

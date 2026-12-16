@@ -10,6 +10,7 @@ import {
 } from "./built-sources.js";
 import { type ConnectionSource, canConnect } from "./can-connect.js";
 import { flowDefinitionSchema } from "./flow-definition-schema.js";
+import { maxFlowConnections, maxFlowSteps } from "./limits.js";
 import { validatePayloadValue } from "./payload-schemas.js";
 import {
   type ActionDefinitions,
@@ -138,6 +139,56 @@ const findCycles = (dependencies: Map<string, Set<string>>): string[][] => {
 };
 
 /**
+ * Check the size before parsing recursive step schemas. Graph entities can bypass the save mutation.
+ * Leave malformed fields to the schema and count repeated lines and both sides of each fallback.
+ */
+const checkFlowSize = (input: unknown): string | null => {
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  const length = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+  if (!isRecord(input) || !Array.isArray(input.steps)) {
+    return null;
+  }
+
+  const tooManyConnections = `A flow can have at most ${maxFlowConnections} connections, including inputs and outputs`;
+  let connections = length(input.inputs) + length(input.outputs);
+  let stepCount = 0;
+  const groups: unknown[][] = [input.steps];
+  for (const steps of groups) {
+    stepCount += steps.length;
+    if (stepCount > maxFlowSteps) {
+      return `A flow can have at most ${maxFlowSteps} steps, including steps inside loops`;
+    }
+    for (const step of steps) {
+      if (!isRecord(step)) {
+        continue;
+      }
+      connections += length(step.runAfter);
+      if (Array.isArray(step.steps)) {
+        groups.push(step.steps);
+        connections += Number("over" in step) + Number("collect" in step);
+      }
+      if (isRecord(step.inputs)) {
+        for (const source of Object.values(step.inputs)) {
+          connections++;
+          if (isRecord(source)) {
+            connections +=
+              Number(source.kind === "fallback") +
+              length(source.values) +
+              length(source.patches);
+          }
+          if (connections > maxFlowConnections) {
+            return tooManyConnections;
+          }
+        }
+      }
+    }
+  }
+
+  return connections > maxFlowConnections ? tooManyConnections : null;
+};
+
+/**
  * Checks a flow definition from any source, reporting every problem found rather than stopping at the first,
  * each with a path that a UI can attach to a step or connection. A definition with warnings but no errors can
  * run.
@@ -151,6 +202,21 @@ export const validateFlowDefinition = (
 ): FlowDefinitionValidationResult => {
   const actionDefinitions: ActionDefinitions =
     options.actionDefinitions ?? defaultActionDefinitions;
+
+  const sizeError = checkFlowSize(input);
+  if (sizeError) {
+    return {
+      flowDefinition: null,
+      diagnostics: [
+        {
+          severity: "error",
+          code: "schema",
+          message: sizeError,
+          path: ["steps"],
+        },
+      ],
+    };
+  }
 
   const parsed = flowDefinitionSchema.safeParse(input);
 

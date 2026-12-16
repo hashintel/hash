@@ -234,38 +234,61 @@ export const createStepShapeResolver = (
   const skippable = new Map<string, boolean>();
   const skippedWith = new Map<string, ReadonlySet<string>>();
 
+  /* A skipped loop skips its children. Other steps wait for all incoming lines to be skipped. */
+  const dependents = new Map<
+    string,
+    { stepId: string; insideLoop: boolean }[]
+  >();
+  const addDependent = (
+    before: string,
+    stepId: string,
+    insideLoop: boolean,
+  ) => {
+    const list = dependents.get(before) ?? [];
+    list.push({ stepId, insideLoop });
+    dependents.set(before, list);
+  };
+
+  for (const [stepId, { step, scope }] of stepsById) {
+    const parent = scope.at(-1);
+    if (parent !== undefined) {
+      addDependent(parent, stepId, true);
+    }
+    for (const line of step.runAfter ?? []) {
+      addDependent(line.stepId, stepId, false);
+    }
+  }
+
   /**
-   * The steps a run always skips when it skips a step, whatever their inputs: the step itself, each step whose lines
-   * all come from those steps, as it follows none of them, and the steps inside a for-each step among them.
+   * Iterating the growing set visits each skipped step once, regardless of definition order.
+   * Each producer costs at most one pass over the lines and one cached entry per step.
    */
   const getStepsSkippedWith = (skippedStepId: string): ReadonlySet<string> => {
     const known = skippedWith.get(skippedStepId);
-
     if (known) {
       return known;
     }
 
     const skipped = new Set([skippedStepId]);
-    let sizeBefore = 0;
-
-    while (skipped.size > sizeBefore) {
-      sizeBefore = skipped.size;
-
-      for (const [stepId, { step, scope }] of stepsById) {
-        const { runAfter = [] } = step;
-
+    const skippedLines = new Map<string, number>();
+    for (const before of skipped) {
+      for (const { stepId, insideLoop } of dependents.get(before) ?? []) {
+        if (skipped.has(stepId)) {
+          continue;
+        }
+        const count = (skippedLines.get(stepId) ?? 0) + 1;
         if (
-          scope.some((forEachStepId) => skipped.has(forEachStepId)) ||
-          (runAfter.length > 0 &&
-            runAfter.every((line) => skipped.has(line.stepId)))
+          insideLoop ||
+          count === stepsById.get(stepId)?.step.runAfter?.length
         ) {
           skipped.add(stepId);
+        } else {
+          skippedLines.set(stepId, count);
         }
       }
     }
 
     skippedWith.set(skippedStepId, skipped);
-
     return skipped;
   };
 
