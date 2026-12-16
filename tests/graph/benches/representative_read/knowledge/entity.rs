@@ -42,30 +42,28 @@ pub fn bench_get_entity_by_id(
         |entity_uuid| async move {
             let response = store
                 .borrow_mut()
-                .query_entities(
-                    Some(actor_id),
-                    QueryEntitiesParams {
-                        filter: Filter::Equal(
-                            FilterExpression::Path {
-                                path: EntityQueryPath::Uuid,
-                            },
-                            FilterExpression::Parameter {
-                                parameter: Parameter::Uuid(entity_uuid.into()),
-                                convert: None,
-                            },
-                        ),
-                        temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                        sorting: EntityQuerySorting {
-                            paths: Vec::new(),
-                            cursor: None,
+                .acting_as(Some(actor_id))
+                .query_entities(QueryEntitiesParams {
+                    filter: Filter::Equal(
+                        FilterExpression::Path {
+                            path: EntityQueryPath::Uuid,
                         },
-                        limit: 1000,
-                        conversions: Vec::new(),
-                        include_entity_types: None,
-                        include_drafts: false,
-                        include_permissions: false,
+                        FilterExpression::Parameter {
+                            parameter: Parameter::Uuid(entity_uuid.into()),
+                            convert: None,
+                        },
+                    ),
+                    temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+                    sorting: EntityQuerySorting {
+                        paths: Vec::new(),
+                        cursor: None,
                     },
-                )
+                    limit: 1000,
+                    conversions: Vec::new(),
+                    include_entity_types: None,
+                    include_drafts: false,
+                    include_permissions: false,
+                })
                 .await
                 .expect("failed to read entity from store");
             assert_eq!(response.entities.len(), 1);
@@ -104,25 +102,23 @@ pub fn bench_query_entities_by_property(
             );
             let response = store
                 .borrow_mut()
-                .query_entity_subgraph(
-                    Some(actor_id),
-                    QueryEntitySubgraphParams::from_parts(
-                        QueryEntitiesParams {
-                            filter,
-                            temporal_axes: QueryTemporalAxesUnresolved::all(),
-                            sorting: EntityQuerySorting {
-                                paths: Vec::new(),
-                                cursor: None,
-                            },
-                            limit: 1000,
-                            conversions: Vec::new(),
-                            include_entity_types: None,
-                            include_drafts: false,
-                            include_permissions: false,
+                .acting_as(Some(actor_id))
+                .query_entity_subgraph(QueryEntitySubgraphParams::from_parts(
+                    QueryEntitiesParams {
+                        filter,
+                        temporal_axes: QueryTemporalAxesUnresolved::all(),
+                        sorting: EntityQuerySorting {
+                            paths: Vec::new(),
+                            cursor: None,
                         },
-                        traversal_params,
-                    ),
-                )
+                        limit: 1000,
+                        conversions: Vec::new(),
+                        include_entity_types: None,
+                        include_drafts: false,
+                        include_permissions: false,
+                    },
+                    traversal_params,
+                ))
                 .await
                 .expect("failed to read entity from store");
             assert_eq!(response.subgraph.roots.len(), 100);
@@ -164,25 +160,23 @@ pub fn bench_get_link_by_target_by_property(
             );
             let response = store
                 .borrow_mut()
-                .query_entity_subgraph(
-                    Some(actor_id),
-                    QueryEntitySubgraphParams::from_parts(
-                        QueryEntitiesParams {
-                            filter,
-                            temporal_axes: QueryTemporalAxesUnresolved::all(),
-                            sorting: EntityQuerySorting {
-                                paths: Vec::new(),
-                                cursor: None,
-                            },
-                            limit: 1000,
-                            conversions: Vec::new(),
-                            include_entity_types: None,
-                            include_drafts: false,
-                            include_permissions: false,
+                .acting_as(Some(actor_id))
+                .query_entity_subgraph(QueryEntitySubgraphParams::from_parts(
+                    QueryEntitiesParams {
+                        filter,
+                        temporal_axes: QueryTemporalAxesUnresolved::all(),
+                        sorting: EntityQuerySorting {
+                            paths: Vec::new(),
+                            cursor: None,
                         },
-                        traversal_params,
-                    ),
-                )
+                        limit: 1000,
+                        conversions: Vec::new(),
+                        include_entity_types: None,
+                        include_drafts: false,
+                        include_permissions: false,
+                    },
+                    traversal_params,
+                ))
                 .await
                 .expect("failed to read entity from store");
             assert_eq!(response.subgraph.roots.len(), 100);

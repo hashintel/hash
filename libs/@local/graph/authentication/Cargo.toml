@@ -10,6 +10,7 @@ authors.workspace = true
 # Public workspace dependencies
 error-stack              = { workspace = true, public = true }
 hash-graph-authorization = { workspace = true, public = true }
+hash-graph-audit         = { workspace = true, public = true }
 hash-graph-store         = { workspace = true, public = true }
 hash-middleware          = { workspace = true, public = true }
 hash-crypto              = { workspace = true, public = true }

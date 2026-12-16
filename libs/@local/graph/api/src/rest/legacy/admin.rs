@@ -35,21 +35,24 @@ use core::pin::Pin;
 
 #[cfg(feature = "unsafe-dev-endpoints")]
 use axum::routing::delete;
-use axum::{Extension, Json, Router, routing::post};
+use axum::{Extension, Json, Router, middleware, routing::post};
 use error_stack::Report;
 use hash_crypto::Secret;
 use hash_graph_postgres_store::store::PostgresStorePool;
+#[cfg(feature = "unsafe-dev-endpoints")]
+use hash_graph_store::pool::StorePool as _;
 use hash_graph_store::{
     entity::{DeleteEntitiesParams, DeletionSummary, EntityStore as _},
-    pool::StorePool as _,
     user_deletion::{self, UserDeletionError},
 };
 #[cfg(feature = "unsafe-dev-endpoints")]
 use hash_middleware::authentication::ServiceSecretLayer;
-use hash_middleware::authentication::{
-    AuthenticationLayer, Challenge, provider::AuthenticationProvider,
+use hash_middleware::{
+    authentication::{AuthenticationLayer, Challenge, provider::AuthenticationProvider},
+    rate_limit::ClientIpSource,
 };
 use hash_status::{Status, StatusCode};
+use opentelemetry::metrics::Meter;
 use serde::Deserialize as _;
 use type_system::principal::actor::{ActorId, UserId};
 use uuid::Uuid;
@@ -62,7 +65,12 @@ use crate::{
     email_subscription::MailchimpSubscriptionProvider,
     identity_provider::{EmailLookupError, KratosIdentityProvider},
     oauth_provider::HydraOAuthProvider,
-    rest::{authentication, probe, telemetry},
+    rest::{
+        authentication, probe,
+        request::{Capture, RequestMetrics, capture},
+        stores::{RequestStores, StoreAccess},
+        telemetry,
+    },
 };
 
 /// HTTP timeout for the Kratos admin client.
@@ -90,21 +98,18 @@ pub struct ExternalServicesConfig {
 pub fn routes<P>(
     store_pool: Arc<PostgresStorePool>,
     authentication_provider: Arc<P>,
-    #[cfg_attr(
-        not(feature = "unsafe-dev-endpoints"),
-        expect(
-            unused_variables,
-            clippy::needless_pass_by_value,
-            reason = "only the unsafe dev endpoints check the secret"
-        )
-    )]
     service_secret: Pin<Arc<Secret<str>>>,
-    authentication_metrics: Arc<authentication::AuthenticationMetrics>,
+    meter: &Meter,
     external_services: ExternalServicesConfig,
 ) -> Router
 where
     P: AuthenticationProvider<ActorId> + 'static,
 {
+    let authentication_metrics = Arc::new(authentication::AuthenticationMetrics::new(meter));
+
+    #[cfg(feature = "unsafe-dev-endpoints")]
+    let dev_pool = Arc::clone(&store_pool);
+
     let protected = Router::new()
         .route("/entities/delete", post(delete_entities))
         .route("/users/delete", post(delete_user));
@@ -116,19 +121,27 @@ where
 
     #[cfg(feature = "unsafe-dev-endpoints")]
     let secret_layer = ServiceSecretLayer {
-        service_secret,
+        service_secret: Pin::clone(&service_secret),
         metrics: Arc::clone(&authentication_metrics),
     };
+    let capture_state = Capture {
+        client_ip_source: ClientIpSource::ConnectInfo,
+        service_secret,
+        metrics: RequestMetrics::new(meter),
+    };
 
-    let router = probe::router().merge(protected.route_layer(AuthenticationLayer::<_, ActorId> {
-        provider: authentication_provider,
-        metrics: authentication_metrics,
-        bootstrap: None,
-        challenge: Challenge::Service,
-        caller: core::marker::PhantomData,
-    }));
+    let router = protected
+        .route_layer(AuthenticationLayer::<_, ActorId> {
+            provider: authentication_provider,
+            metrics: authentication_metrics,
+            bootstrap: None,
+            challenge: Challenge::Service,
+            caller: core::marker::PhantomData,
+        })
+        .with_state(StoreAccess::new(store_pool, None));
 
-    // Layering an empty router panics, so the group only exists with its routes.
+    // Layering an empty router panics, so the group only exists with its routes. Only these
+    // routes take the pool itself; every other route acquires through `RequestStores`.
     #[cfg(feature = "unsafe-dev-endpoints")]
     let router = router.merge(
         Router::new()
@@ -136,7 +149,8 @@ where
             .route("/data-types", delete(delete_data_types))
             .route("/property-types", delete(delete_property_types))
             .route("/entity-types", delete(delete_entity_types))
-            .route_layer(secret_layer),
+            .route_layer(secret_layer)
+            .layer(Extension(dev_pool)),
     );
 
     router
@@ -147,11 +161,12 @@ where
                 vec![],
             ))
         })
+        .layer(middleware::from_fn_with_state(capture_state, capture))
         .layer(telemetry::layer())
-        .layer(Extension(store_pool))
         .layer(Extension(Arc::new(external_services)))
         .layer(Extension(kratos))
         .layer(Extension(Arc::new(reqwest::Client::new())))
+        .merge(probe::router())
 }
 
 #[derive(Debug, derive_more::Display, derive_more::Error)]
@@ -170,7 +185,7 @@ async fn delete_accounts(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all accounts");
-    pool.acquire(None)
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_principals()
@@ -194,7 +209,7 @@ async fn delete_data_types(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all data types");
-    pool.acquire(None)
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_data_types()
@@ -218,7 +233,7 @@ async fn delete_property_types(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all property types");
-    pool.acquire(None)
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_property_types()
@@ -242,7 +257,7 @@ async fn delete_entity_types(
     pool: Extension<Arc<PostgresStorePool>>,
 ) -> Result<BoxedResponse, BoxedResponse> {
     tracing::info!("deleting all entity types");
-    pool.acquire(None)
+    pool.acquire()
         .await
         .map_err(report_to_response)?
         .delete_entity_types()
@@ -264,7 +279,7 @@ async fn delete_entity_types(
 /// [`EntityStore::delete_entities`]: hash_graph_store::entity::EntityStore::delete_entities
 async fn delete_entities(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    pool: Extension<Arc<PostgresStorePool>>,
+    stores: RequestStores<PostgresStorePool>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<DeletionSummary>, BoxedResponse> {
     // Deserialize into `Value` first so that `DeleteEntitiesParams` (which borrows via
@@ -274,10 +289,12 @@ async fn delete_entities(
         report_to_response(Report::new(error).attach(StatusCode::InvalidArgument))
     })?;
 
-    pool.acquire(None)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
-        .delete_entities(actor_id, params)
+        .delete_entities(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -292,13 +309,17 @@ enum DeleteUserRequest {
 
 async fn delete_user(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    pool: Extension<Arc<PostgresStorePool>>,
+    stores: RequestStores<PostgresStorePool>,
     external_services: Extension<Arc<ExternalServicesConfig>>,
     kratos: Extension<Arc<KratosIdentityProvider>>,
     http_client: Extension<Arc<reqwest::Client>>,
     Json(request): Json<DeleteUserRequest>,
 ) -> Result<BoxedResponse, BoxedResponse> {
-    let mut store = pool.acquire(None).await.map_err(report_to_response)?;
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
+        .await
+        .map_err(report_to_response)?;
 
     let (user_id, kratos_identity_id) = match request {
         DeleteUserRequest::ById { user_id } => (UserId::new(user_id), None),
@@ -350,7 +371,6 @@ async fn delete_user(
         kratos.as_ref(),
         &hydra,
         mailchimp.as_ref(),
-        actor_id,
         user_id,
         kratos_identity_id,
     )
@@ -384,4 +404,60 @@ async fn delete_user(
         Some(message.to_owned()),
         vec![outcome.report],
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::sync::Arc;
+
+    use axum::body::Body;
+    use hash_crypto::Secret;
+    use hash_middleware::authentication::provider::StaticAuthenticationProvider;
+    use http::{Request, StatusCode, header::CONTENT_TYPE};
+    use tower::ServiceExt as _;
+    use type_system::principal::actor::{ActorId, UserId};
+    use uuid::Uuid;
+
+    use super::{ExternalServicesConfig, routes};
+    use crate::rest::{request::REQUEST_ID, test_utils::unconnected_store};
+
+    /// A deletion reaches its handler with the client of the request captured, and the response
+    /// carries the ID of the request.
+    #[tokio::test]
+    async fn deletion_captures_the_client() {
+        let router = routes(
+            Arc::new(unconnected_store()),
+            Arc::new(StaticAuthenticationProvider::Verified(ActorId::User(
+                UserId::new(Uuid::nil()),
+            ))),
+            Secret::from_string(String::new()).to_arc(),
+            &opentelemetry::global::meter("test"),
+            ExternalServicesConfig {
+                kratos_admin_url: "http://localhost:1".parse().expect("the URL should parse"),
+                hydra_admin_url: "http://localhost:1".parse().expect("the URL should parse"),
+                mailchimp_api_key: None,
+                mailchimp_list_id: None,
+            },
+        );
+
+        let response = router
+            .oneshot(
+                Request::post("/entities/delete")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from("{}"))
+                    .expect("the request should build"),
+            )
+            .await
+            .expect("the router should respond");
+
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "the handler should reject the empty deletion instead of the request failing before it"
+        );
+        assert!(
+            response.headers().contains_key(&REQUEST_ID),
+            "the response should carry the ID of the request"
+        );
+    }
 }

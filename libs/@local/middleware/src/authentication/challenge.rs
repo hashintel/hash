@@ -102,6 +102,7 @@ const fn refuses_api_token(kind: &AuthenticationErrorKind) -> bool {
         | AuthenticationErrorKind::NotProvisioned { .. }
         | AuthenticationErrorKind::ActorNotFound { .. }
         | AuthenticationErrorKind::NotAUser { .. }
-        | AuthenticationErrorKind::StoreError => false,
+        | AuthenticationErrorKind::StoreError
+        | AuthenticationErrorKind::ClientNotCaptured => false,
     }
 }

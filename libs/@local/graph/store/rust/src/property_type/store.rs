@@ -3,6 +3,7 @@ use core::iter;
 use std::collections::HashSet;
 
 use error_stack::Report;
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual};
 use hash_graph_authorization::policies::action::ActionName;
 use hash_graph_temporal_versioning::{Timestamp, TransactionTime};
 use hash_graph_types::Embedding;
@@ -255,7 +256,7 @@ pub struct HasPermissionForPropertyTypesParams<'a> {
 }
 
 /// Describes the API of a store implementation for [`PropertyType`]s.
-pub trait PropertyTypeStore {
+pub trait PropertyTypeStore: Contextual {
     /// Creates a new [`PropertyType`].
     ///
     /// # Errors:
@@ -266,15 +267,15 @@ pub trait PropertyTypeStore {
     /// [`BaseUrl`]: type_system::ontology::BaseUrl
     fn create_property_type(
         &mut self,
-        actor_id: ActorId,
         params: CreatePropertyTypeParams,
     ) -> impl Future<Output = Result<PropertyTypeMetadata, Report<InsertionError>>> + Send
     where
+        Self::Context: CallerAttribution,
         Self: Send,
     {
         async move {
             Ok(self
-                .create_property_types(actor_id, iter::once(params))
+                .create_property_types(iter::once(params))
                 .await?
                 .pop()
                 .expect("created exactly one property type"))
@@ -291,41 +292,43 @@ pub trait PropertyTypeStore {
     /// [`BaseUrl`]: type_system::ontology::BaseUrl
     fn create_property_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> impl Future<Output = Result<Vec<PropertyTypeMetadata>, Report<InsertionError>>> + Send
     where
+        Self::Context: CallerAttribution,
         P: IntoIterator<Item = CreatePropertyTypeParams, IntoIter: Send> + Send;
 
     /// Count the number of [`PropertyType`]s specified by the [`CountPropertyTypesParams`].
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
     /// - if the underlying store fails to count the property types.
     fn count_property_types(
         &self,
-        actor_id: Option<ActorId>,
         params: CountPropertyTypesParams<'_>,
-    ) -> impl Future<Output = Result<usize, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<usize, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Get the [`Subgraph`] specified by the [`QueryPropertyTypeSubgraphParams`].
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
     /// - if the requested [`PropertyType`] doesn't exist.
     fn query_property_type_subgraph(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryPropertyTypeSubgraphParams<'_>,
-    ) -> impl Future<Output = Result<QueryPropertyTypeSubgraphResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<QueryPropertyTypeSubgraphResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Get the [`PropertyTypes`] specified by the [`QueryPropertyTypesParams`].
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
@@ -334,9 +337,10 @@ pub trait PropertyTypeStore {
     /// [`PropertyTypes`]: PropertyType
     fn query_property_types(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryPropertyTypesParams<'_>,
-    ) -> impl Future<Output = Result<QueryPropertyTypesResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<QueryPropertyTypesResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Update the definition of an existing [`PropertyType`].
     ///
@@ -345,15 +349,15 @@ pub trait PropertyTypeStore {
     /// - if the [`PropertyType`] doesn't exist.
     fn update_property_type(
         &mut self,
-        actor_id: ActorId,
         params: UpdatePropertyTypesParams,
     ) -> impl Future<Output = Result<PropertyTypeMetadata, Report<UpdateError>>> + Send
     where
+        Self::Context: CallerAttribution,
         Self: Send,
     {
         async move {
             Ok(self
-                .update_property_types(actor_id, iter::once(params))
+                .update_property_types(iter::once(params))
                 .await?
                 .pop()
                 .expect("created exactly one property type"))
@@ -367,10 +371,10 @@ pub trait PropertyTypeStore {
     /// - if the [`PropertyType`]s do not exist.
     fn update_property_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> impl Future<Output = Result<Vec<PropertyTypeMetadata>, Report<UpdateError>>> + Send
     where
+        Self::Context: CallerAttribution,
         P: IntoIterator<Item = UpdatePropertyTypesParams, IntoIter: Send> + Send;
 
     /// Archives the definition of an existing [`PropertyType`].
@@ -380,10 +384,11 @@ pub trait PropertyTypeStore {
     /// - if the [`PropertyType`] doesn't exist.
     fn archive_property_type(
         &mut self,
-        actor_id: ActorId,
 
         params: ArchivePropertyTypeParams<'_>,
-    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Restores the definition of an existing [`PropertyType`].
     ///
@@ -392,17 +397,19 @@ pub trait PropertyTypeStore {
     /// - if the [`PropertyType`] doesn't exist.
     fn unarchive_property_type(
         &mut self,
-        actor_id: ActorId,
 
         params: UnarchivePropertyTypeParams<'_>,
-    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     fn update_property_type_embeddings(
         &mut self,
-        actor_id: ActorId,
 
         params: UpdatePropertyTypeEmbeddingParams<'_>,
-    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Checks if the actor has permission for the given property types.
     ///
@@ -416,7 +423,8 @@ pub trait PropertyTypeStore {
     /// [`StoreError`]: CheckPermissionError::StoreError
     fn has_permission_for_property_types(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForPropertyTypesParams<'_>,
-    ) -> impl Future<Output = Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>> + Send;
+    ) -> impl Future<Output = Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 }

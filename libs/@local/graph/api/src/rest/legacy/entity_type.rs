@@ -20,7 +20,7 @@ use hash_graph_store::{
     account::AccountStore as _,
     entity_type::{
         ArchiveEntityTypeParams, CommonQueryEntityTypesParams, CreateEntityTypeParams,
-        EntityTypeQueryToken, EntityTypeResolveDefinitions, EntityTypeStore,
+        EntityTypeQueryToken, EntityTypeResolveDefinitions, EntityTypeStore as _,
         GetClosedMultiEntityTypesParams, GetClosedMultiEntityTypesResponse,
         HasPermissionForEntityTypesParams, IncludeEntityTypeOption,
         IncludeResolvedEntityTypeOption, QueryEntityTypeSubgraphParams, QueryEntityTypesParams,
@@ -33,7 +33,6 @@ use hash_graph_store::{
 };
 use hash_graph_types::{Embedding, ontology::EntityTypeEmbedding};
 use hash_map::HashMap;
-use hash_temporal_client::TemporalClient;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use type_system::{
@@ -49,12 +48,17 @@ use type_system::{
 use utoipa::{OpenApi, ToSchema};
 
 use super::status::{BoxedResponse, ErrorInfo, Status};
-use crate::rest::legacy::{
-    ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, RestApiStore, SearchRequestError,
-    json::Json,
-    resolve_limit, resolve_search_embedding,
-    status::{report_to_response, status_to_response},
-    utoipa_typedef::{ListOrValue, MaybeListOfEntityType, subgraph::Subgraph},
+use crate::rest::{
+    legacy::{
+        ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, RestApiStore,
+        SearchRequestError,
+        json::Json,
+        resolve_limit, resolve_search_embedding,
+        status::{report_to_response, status_to_response},
+        utoipa_typedef::{ListOrValue, MaybeListOfEntityType, subgraph::Subgraph},
+    },
+    request::CallerContext,
+    stores::{RequestStores, StoreAccess},
 };
 
 #[derive(OpenApi)]
@@ -109,10 +113,10 @@ pub(crate) struct EntityTypeResource;
 
 impl EntityTypeResource {
     /// Create routes for interacting with entity types.
-    pub(crate) fn routes<S>() -> Router
+    pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
     where
         S: StorePool + Send + Sync + 'static,
-        for<'pool> S::Store<'pool>: RestApiStore,
+        for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
     {
         // TODO: The URL format here is preliminary and will have to change.
         Router::new().nest(
@@ -156,19 +160,18 @@ impl EntityTypeResource {
 )]
 async fn has_permission_for_entity_types<S>(
     AuthenticatedActorId(actor): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<HasPermissionForEntityTypesParams<'static>>,
 ) -> Result<Json<HashSet<VersionedUrl>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: EntityTypeStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
-        .has_permission_for_entity_types(actor, params)
+        .has_permission_for_entity_types(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -201,8 +204,7 @@ struct CreateEntityTypeRequest {
 #[expect(clippy::too_many_lines)]
 async fn create_entity_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     domain_validator: Extension<DomainValidator>,
     body: Json<CreateEntityTypeRequest>,
     // TODO: We want to be able to return `Status` here we should try and create a general way to
@@ -210,33 +212,30 @@ async fn create_entity_type<S>(
 ) -> Result<Json<ListOrValue<EntityTypeMetadata>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'pool> S::Store<'pool>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(|report| {
-            tracing::error!(error=?report, "Could not acquire store");
-            status_to_response(Status::new(
-                hash_status::StatusCode::Internal,
-                Some(
-                    "Could not acquire store. This is an internal error, please report to the \
-                     developers of the HASH Graph with whatever information you can provide \
-                     including request details and logs."
-                        .to_owned(),
-                ),
-                vec![ErrorInfo::new(
-                    // TODO: add information from the report here
-                    //   see https://linear.app/hash/issue/H-3009
-                    HashMap::new(),
-                    // TODO: We should encapsulate these Reasons within the type system, perhaps
-                    //       requiring top level contexts to implement a trait
-                    //       `ErrorReason::to_reason` or perhaps as a big enum, or
-                    //       as an attachment
-                    "STORE_ACQUISITION_FAILURE".to_owned(),
-                )],
-            ))
-        })?;
+    let mut store = stores.acquire().actor(actor_id).await.map_err(|report| {
+        tracing::error!(error=?report, "Could not acquire store");
+        status_to_response(Status::new(
+            hash_status::StatusCode::Internal,
+            Some(
+                "Could not acquire store. This is an internal error, please report to the \
+                 developers of the HASH Graph with whatever information you can provide including \
+                 request details and logs."
+                    .to_owned(),
+            ),
+            vec![ErrorInfo::new(
+                // TODO: add information from the report here
+                //   see https://linear.app/hash/issue/H-3009
+                HashMap::new(),
+                // TODO: We should encapsulate these Reasons within the type system, perhaps
+                //       requiring top level contexts to implement a trait
+                //       `ErrorReason::to_reason` or perhaps as a big enum, or
+                //       as an attachment
+                "STORE_ACQUISITION_FAILURE".to_owned(),
+            )],
+        ))
+    })?;
 
     let Json(CreateEntityTypeRequest { schema, provenance }) = body;
 
@@ -276,7 +275,7 @@ where
             hash_map::Entry::Occupied(entry) => *entry.get(),
             hash_map::Entry::Vacant(entry) => {
                 let web_id = store
-                    .get_web_by_shortname(actor_id, shortname)
+                    .get_web_by_shortname(shortname)
                     .await
                     .map_err(report_to_response)?
                     .ok_or_else(|| {
@@ -300,65 +299,61 @@ where
         });
     }
 
-    let mut metadata = store
-        .create_entity_types(actor_id, params)
-        .await
-        .map_err(|report| {
-            if report.contains::<BaseUrlAlreadyExists>() {
-                tracing::warn!(error = ?report, "entity type already exists");
-                let metadata =
-                    report
-                        .request_ref::<BaseUrl>()
-                        .next()
-                        .map_or_else(HashMap::new, |base_url| {
-                            let base_url = base_url.to_string();
-                            HashMap::from([(
-                                "baseUrl".to_owned(),
-                                serde_json::to_value(base_url)
-                                    .expect("Could not serialize base url"),
-                            )])
-                        });
+    let mut metadata = store.create_entity_types(params).await.map_err(|report| {
+        if report.contains::<BaseUrlAlreadyExists>() {
+            tracing::warn!(error = ?report, "entity type already exists");
+            let metadata =
+                report
+                    .request_ref::<BaseUrl>()
+                    .next()
+                    .map_or_else(HashMap::new, |base_url| {
+                        let base_url = base_url.to_string();
+                        HashMap::from([(
+                            "baseUrl".to_owned(),
+                            serde_json::to_value(base_url).expect("Could not serialize base url"),
+                        )])
+                    });
 
-                return status_to_response(Status::new(
-                    hash_status::StatusCode::AlreadyExists,
-                    Some(
-                        "Could not create entity type as the base URI already existed, perhaps \
-                         you intended to call `updateEntityType` instead?"
-                            .to_owned(),
-                    ),
-                    vec![ErrorInfo::new(
-                        metadata,
-                        // TODO: We should encapsulate these Reasons within the type system,
-                        //       perhaps requiring top level contexts to implement a trait
-                        //       `ErrorReason::to_reason` or perhaps as a big enum, or as an
-                        // attachment
-                        "BASE_URI_ALREADY_EXISTS".to_owned(),
-                    )],
-                ));
-            }
-
-            if report.contains::<LinkToLinkConstraint>() {
-                return report_to_response(report);
-            }
-
-            // Insertion/update errors are considered internal server errors.
-            tracing::error!(error = ?report, "Could not create entity types");
-            status_to_response(Status::new(
-                hash_status::StatusCode::Internal,
+            return status_to_response(Status::new(
+                hash_status::StatusCode::AlreadyExists,
                 Some(
-                    "Internal error, please report to the developers of the HASH Graph with \
-                     whatever information you can provide including request details and logs."
+                    "Could not create entity type as the base URI already existed, perhaps you \
+                     intended to call `updateEntityType` instead?"
                         .to_owned(),
                 ),
                 vec![ErrorInfo::new(
-                    HashMap::new(),
-                    // TODO: We should encapsulate these Reasons within the type system, perhaps
-                    //       requiring top level contexts to implement a trait
-                    //       `ErrorReason::to_reason` or perhaps as a big enum, or as an attachment
-                    "INTERNAL".to_owned(),
+                    metadata,
+                    // TODO: We should encapsulate these Reasons within the type system,
+                    //       perhaps requiring top level contexts to implement a trait
+                    //       `ErrorReason::to_reason` or perhaps as a big enum, or as an
+                    // attachment
+                    "BASE_URI_ALREADY_EXISTS".to_owned(),
                 )],
-            ))
-        })?;
+            ));
+        }
+
+        if report.contains::<LinkToLinkConstraint>() {
+            return report_to_response(report);
+        }
+
+        // Insertion/update errors are considered internal server errors.
+        tracing::error!(error = ?report, "Could not create entity types");
+        status_to_response(Status::new(
+            hash_status::StatusCode::Internal,
+            Some(
+                "Internal error, please report to the developers of the HASH Graph with whatever \
+                 information you can provide including request details and logs."
+                    .to_owned(),
+            ),
+            vec![ErrorInfo::new(
+                HashMap::new(),
+                // TODO: We should encapsulate these Reasons within the type system, perhaps
+                //       requiring top level contexts to implement a trait
+                //       `ErrorReason::to_reason` or perhaps as a big enum, or as an attachment
+                "INTERNAL".to_owned(),
+            )],
+        ))
+    })?;
 
     if is_list {
         Ok(Json(ListOrValue::List(metadata)))
@@ -399,8 +394,7 @@ enum LoadExternalEntityTypeRequest {
 )]
 async fn load_external_entity_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     domain_validator: Extension<DomainValidator>,
     Json(request): Json<LoadExternalEntityTypeRequest>,
     // TODO: We want to be able to return `Status` here we should try and create a general way to
@@ -408,39 +402,35 @@ async fn load_external_entity_type<S>(
 ) -> Result<Json<EntityTypeMetadata>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'pool> S::Store<'pool>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
-        .await
-        .map_err(|report| {
-            tracing::error!(error=?report, "Could not acquire store");
-            status_to_response(Status::new(
-                hash_status::StatusCode::Internal,
-                Some(
-                    "Could not acquire store. This is an internal error, please report to the \
-                     developers of the HASH Graph with whatever information you can provide \
-                     including request details and logs."
-                        .to_owned(),
-                ),
-                vec![ErrorInfo::new(
-                    // TODO: add information from the report here
-                    //   see https://linear.app/hash/issue/H-3009
-                    HashMap::new(),
-                    // TODO: We should encapsulate these Reasons within the type system, perhaps
-                    //       requiring top level contexts to implement a trait
-                    //       `ErrorReason::to_reason` or perhaps as a big enum,
-                    //       or as an attachment
-                    "STORE_ACQUISITION_FAILURE".to_owned(),
-                )],
-            ))
-        })?;
+    let mut store = stores.acquire().actor(actor_id).await.map_err(|report| {
+        tracing::error!(error=?report, "Could not acquire store");
+        status_to_response(Status::new(
+            hash_status::StatusCode::Internal,
+            Some(
+                "Could not acquire store. This is an internal error, please report to the \
+                 developers of the HASH Graph with whatever information you can provide including \
+                 request details and logs."
+                    .to_owned(),
+            ),
+            vec![ErrorInfo::new(
+                // TODO: add information from the report here
+                //   see https://linear.app/hash/issue/H-3009
+                HashMap::new(),
+                // TODO: We should encapsulate these Reasons within the type system, perhaps
+                //       requiring top level contexts to implement a trait
+                //       `ErrorReason::to_reason` or perhaps as a big enum,
+                //       or as an attachment
+                "STORE_ACQUISITION_FAILURE".to_owned(),
+            )],
+        ))
+    })?;
 
     match request {
         LoadExternalEntityTypeRequest::Fetch { entity_type_id } => {
             let OntologyTypeMetadata::EntityType(metadata) = store
                 .load_external_type(
-                    actor_id,
                     &domain_validator,
                     OntologyTypeReference::EntityTypeReference((&entity_type_id).into()),
                 )
@@ -464,18 +454,15 @@ where
 
             Ok(Json(
                 store
-                    .create_entity_type(
-                        actor_id,
-                        CreateEntityTypeParams {
-                            schema: *schema,
-                            ownership: OntologyOwnership::Remote {
-                                fetched_at: OffsetDateTime::now_utc(),
-                            },
-                            conflict_behavior: ConflictBehavior::Fail,
-                            provenance: *provenance,
-                            fetched_from_origin: false,
+                    .create_entity_type(CreateEntityTypeParams {
+                        schema: *schema,
+                        ownership: OntologyOwnership::Remote {
+                            fetched_at: OffsetDateTime::now_utc(),
                         },
-                    )
+                        conflict_behavior: ConflictBehavior::Fail,
+                        provenance: *provenance,
+                        fetched_from_origin: false,
+                    })
                     .await
                     .map_err(report_to_response)?,
             ))
@@ -505,8 +492,7 @@ where
 )]
 async fn query_entity_types<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
@@ -532,13 +518,14 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     let response = store
-        .query_entity_types(actor_id, params)
+        .query_entity_types(params)
         .await
         .map_err(report_to_response)
         .map(Json);
@@ -621,8 +608,7 @@ impl SearchEntityTypesRequest {
 )]
 async fn search_entity_types<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     embedding_client: Extension<Option<Arc<OpenAiEmbeddingClient>>>,
     Extension(api_config): Extension<ApiConfig>,
     Json(request): Json<SearchEntityTypesRequest>,
@@ -635,13 +621,14 @@ where
         .await
         .map_err(report_to_response)?;
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .search_entity_types(actor_id, params)
+        .search_entity_types(params)
         .await
         .map(Json)
         .map_err(report_to_response)
@@ -670,8 +657,7 @@ where
 )]
 async fn get_closed_multi_entity_types<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
 ) -> Result<Json<GetClosedMultiEntityTypesResponse>, BoxedResponse>
@@ -683,8 +669,9 @@ where
         query_logger.capture(actor_id, OpenApiQuery::GetClosedMultiEntityTypes(&request));
     }
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -697,7 +684,6 @@ where
 
     let response = store
         .get_closed_multi_entity_types(
-            actor_id,
             params.entity_type_ids,
             params.temporal_axes,
             params.include_resolved,
@@ -750,8 +736,7 @@ struct QueryEntityTypeSubgraphResponse {
 )]
 async fn query_entity_type_subgraph<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
@@ -780,13 +765,14 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     let response = store
-        .query_entity_type_subgraph(actor_id, params)
+        .query_entity_type_subgraph(params)
         .await
         .map_err(report_to_response)
         .map(|response| {
@@ -831,8 +817,7 @@ struct UpdateEntityTypeRequest {
 )]
 async fn update_entity_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     body: Json<UpdateEntityTypeRequest>,
 ) -> Result<Json<EntityTypeMetadata>, BoxedResponse>
 where
@@ -852,19 +837,17 @@ where
 
     let entity_type = patch_id_and_parse(&type_to_update, schema).map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .update_entity_type(
-            actor_id,
-            UpdateEntityTypesParams {
-                schema: entity_type,
-                provenance,
-            },
-        )
+        .update_entity_type(UpdateEntityTypesParams {
+            schema: entity_type,
+            provenance,
+        })
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -888,15 +871,15 @@ where
 )]
 async fn update_entity_types<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     bodies: Json<Vec<UpdateEntityTypeRequest>>,
 ) -> Result<Json<Vec<EntityTypeMetadata>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -924,7 +907,7 @@ where
         )
         .collect::<Result<Vec<_>, BoxedResponse>>()?;
     store
-        .update_entity_types(actor_id, params)
+        .update_entity_types(params)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -947,8 +930,7 @@ where
 )]
 async fn update_entity_type_embeddings<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<(), BoxedResponse>
 where
@@ -960,13 +942,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .update_entity_type_embeddings(actor_id, params)
+        .update_entity_type_embeddings(params)
         .await
         .map_err(report_to_response)
 }
@@ -990,8 +973,7 @@ where
 )]
 async fn archive_entity_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<OntologyTemporalMetadata>, BoxedResponse>
 where
@@ -1003,13 +985,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .archive_entity_type(actor_id, params)
+        .archive_entity_type(params)
         .await
         .map_err(|mut report| {
             if report.contains::<OntologyVersionDoesNotExist>() {
@@ -1042,8 +1025,7 @@ where
 )]
 async fn unarchive_entity_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<OntologyTemporalMetadata>, BoxedResponse>
 where
@@ -1055,13 +1037,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .unarchive_entity_type(actor_id, params)
+        .unarchive_entity_type(params)
         .await
         .map_err(|mut report| {
             if report.contains::<OntologyVersionDoesNotExist>() {

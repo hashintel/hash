@@ -36,6 +36,11 @@
       "@dev/source": "./src/petrinaut/words.ts",
       "import": "./dist/words.js"
     },
+    "./testing/shared-id-net": {
+      "types": "./src/testing/shared-id-net.ts",
+      "@dev/source": "./src/testing/shared-id-net.ts",
+      "import": "./src/testing/shared-id-net.ts"
+    },
     "./testing/*": {
       "types": "./src/ui/testing/*.ts",
       "@dev/source": "./src/ui/testing/*.ts",
@@ -86,6 +91,7 @@
     "oxlint-tsgolint": "catalog:",
     "react": "19.2.6",
     "react-dom": "19.2.6",
+    "rolldown": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

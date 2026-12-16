@@ -6925,6 +6925,7 @@ __metadata:
     react-dom: "npm:19.2.6"
     react-icons: "npm:5.5.0"
     react-markdown: "npm:10.1.0"
+    rolldown: "catalog:"
     typescript: "catalog:"
     valibot: "npm:1.4.2"
     vite: "catalog:"
@@ -9507,6 +9508,8 @@ __metadata:
 "@local/petrinaut-optimizer-core@workspace:*, @local/petrinaut-optimizer-core@workspace:libs/@local/petrinaut-optimizer-core/typescript":
   version: 0.0.0-use.local
   resolution: "@local/petrinaut-optimizer-core@workspace:libs/@local/petrinaut-optimizer-core/typescript"
+  dependencies:
+    pyodide: "npm:314.0.6"
   languageName: unknown
   linkType: soft
 

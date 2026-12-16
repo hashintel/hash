@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::{FutureExt as _, Report, ResultExt as _, TryReportStreamExt as _};
 use futures::{StreamExt as _, TryStreamExt as _, stream};
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual as _, OriginAttribution};
 use hash_graph_authorization::policies::{
     Authorized, MergePolicies, PolicyComponents, PolicySet, Request, RequestContext, ResourceId,
     action::ActionName,
@@ -190,7 +191,7 @@ impl fmt::Display for JoinError {
 
 impl core::error::Error for JoinError {}
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -588,7 +589,10 @@ where
         params: &QueryEntitiesParams<'_>,
         temporal_axes: &QueryTemporalAxes,
         policy_components: &PolicyComponents,
-    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>> {
+    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
         let policy_filter = Filter::<Entity>::for_view_entity(policy_components);
 
         let should_apply_protection = self.should_apply_filter_protection(policy_components);
@@ -677,7 +681,6 @@ where
             closed_multi_entity_types: if params.include_entity_types.is_some() {
                 Some(
                     self.get_closed_multi_entity_types(
-                        policy_components.actor_id(),
                         entities
                             .iter()
                             .map(|entity| entity.metadata.entity_type_ids.clone()),
@@ -709,7 +712,6 @@ where
                         .collect::<Vec<_>>();
                     Some(
                         self.get_entity_type_resolve_definitions(
-                            policy_components.actor_id(),
                             &entity_type_uuids,
                             params.include_entity_types
                                 == Some(IncludeEntityTypeOption::ResolvedWithDataTypeChildren),
@@ -729,17 +731,19 @@ where
 
 /// Read implementations which run inside the snapshot-consistent read transaction begun by
 /// [`BeginReadOnlyTransaction::begin_read_only_transaction`].
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     async fn query_entities_impl(
         &self,
-        actor_id: Option<ActorId>,
         mut params: QueryEntitiesParams<'_>,
-    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>> {
-        let policy_components = PolicyComponents::builder(self, actor_id)
+    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
+        let policy_components = PolicyComponents::builder(self, self.context().actor().into())
             .with_action(ActionName::ViewEntity, MergePolicies::Yes)
             .await
             .change_context(QueryError)?;
@@ -803,16 +807,18 @@ where
         Ok(response)
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn query_entity_subgraph_impl(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryEntitySubgraphParams<'_>,
-    ) -> Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>> {
+    ) -> Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
         let actions = params.view_actions();
 
-        let policy_components = PolicyComponents::builder(self, actor_id)
+        let policy_components = PolicyComponents::builder(self, self.context().actor().into())
             .with_actions(actions, MergePolicies::Yes)
             .await
             .change_context(QueryError)?;
@@ -928,7 +934,6 @@ where
                 closed_multi_entity_types: if request.include_entity_types.is_some() {
                     Some(
                         self.get_closed_multi_entity_types(
-                            actor_id,
                             subgraph
                                 .vertices
                                 .entities
@@ -964,7 +969,6 @@ where
                             .collect::<Vec<_>>();
                         Some(
                             self.get_entity_type_resolve_definitions(
-                                actor_id,
                                 &entity_type_uuids,
                                 request.include_entity_types
                                     == Some(IncludeEntityTypeOption::ResolvedWithDataTypeChildren),
@@ -1017,7 +1021,7 @@ where
     }
 }
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -1178,19 +1182,22 @@ where
     }
 }
 
-impl<C, S> EntityStore for PostgresStore<C, S>
+impl<C, S, A: Send + Sync> EntityStore for PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
-    Self: BeginReadOnlyTransaction,
+    Self: BeginReadOnlyTransaction<A>,
 {
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     #[expect(clippy::too_many_lines)]
     async fn create_entities(
         &mut self,
-        actor_id: ActorId,
         params: Vec<CreateEntityParams>,
-    ) -> Result<Vec<Entity>, Report<EntityCreationError>> {
+    ) -> Result<Vec<Entity>, Report<EntityCreationError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let transaction_time = Timestamp::<TransactionTime>::now().remove_nanosecond();
         let mut entity_edition_ids = Vec::with_capacity(params.len());
 
@@ -1848,12 +1855,15 @@ where
     //   see https://linear.app/hash/issue/H-1449
     // TODO: Restrict non-draft links to non-draft entities
     //   see https://linear.app/hash/issue/H-1450
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     async fn validate_entities(
         &self,
-        actor_id: ActorId,
         params: Vec<ValidateEntityParams<'_>>,
-    ) -> Result<HashMap<usize, EntityValidationReport>, Report<QueryError>> {
+    ) -> Result<HashMap<usize, EntityValidationReport>, Report<QueryError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let actor_id = self.context().actor();
         let policy_components = PolicyComponents::builder(self, Some(actor_id))
             .with_actions(
                 [
@@ -1949,12 +1959,14 @@ where
         Ok(validation_reports)
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     async fn query_entities(
         &mut self,
-        actor_id: Option<ActorId>,
         params: QueryEntitiesParams<'_>,
-    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>> {
+    ) -> Result<QueryEntitiesResponse<'static>, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
         // An entity query consists of multiple statements: the entity read itself, the optional
         // entity-type resolution, and the permission checks on the returned entities. Under
         // `READ COMMITTED` each statement uses its own MVCC snapshot, so a write committing
@@ -1966,19 +1978,21 @@ where
             .await
             .change_context(QueryError)?;
 
-        let response = transaction.query_entities_impl(actor_id, params).await?;
+        let response = transaction.query_entities_impl(params).await?;
 
         transaction.commit().await.change_context(QueryError)?;
 
         Ok(response)
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     async fn search_entities(
         &mut self,
-        actor_id: ActorId,
         params: SearchEntitiesParams,
-    ) -> Result<SearchEntitiesResponse, Report<QueryError>> {
+    ) -> Result<SearchEntitiesResponse, Report<QueryError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         // The search issues several statements — one candidate read per policy branch, the
         // rerank, and the hydration. Under `READ COMMITTED` each would use its own MVCC
         // snapshot, so a write committing in between could rank an entity that the hydration no
@@ -1988,19 +2002,21 @@ where
             .await
             .change_context(QueryError)?;
 
-        let response = transaction.search_entities_impl(actor_id, params).await?;
+        let response = transaction.search_entities_impl(params).await?;
 
         transaction.commit().await.change_context(QueryError)?;
 
         Ok(response)
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     async fn query_entity_subgraph(
         &mut self,
-        actor_id: Option<ActorId>,
         params: QueryEntitySubgraphParams<'_>,
-    ) -> Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>> {
+    ) -> Result<QueryEntitySubgraphResponse<'static>, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
         // A subgraph read consists of multiple statements: the roots query, one recursive CTE
         // per traversal path, the permission filtering of the traversed edges, and the final
         // vertex read. Under `READ COMMITTED` each statement uses its own MVCC snapshot, so a
@@ -2013,9 +2029,7 @@ where
             .await
             .change_context(QueryError)?;
 
-        let response = transaction
-            .query_entity_subgraph_impl(actor_id, params)
-            .await?;
+        let response = transaction.query_entity_subgraph_impl(params).await?;
 
         transaction.commit().await.change_context(QueryError)?;
 
@@ -2025,9 +2039,11 @@ where
     #[tracing::instrument(level = "info", skip_all)]
     async fn query_entities_table(
         &mut self,
-        actor_id: ActorId,
         params: QueryEntitiesTableParams,
-    ) -> Result<QueryEntitiesTableResponse, Report<QueryError>> {
+    ) -> Result<QueryEntitiesTableResponse, Report<QueryError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
         // The summary defines the type universe the page query runs on. Reading
         // both in one `REPEATABLE READ, READ ONLY` transaction gives them a
         // shared snapshot, so the universe is exact for the page it fences.
@@ -2036,9 +2052,7 @@ where
             .await
             .change_context(QueryError)?;
 
-        let response = transaction
-            .query_entities_table_impl(actor_id, params)
-            .await?;
+        let response = transaction.query_entities_table_impl(params).await?;
 
         transaction.commit().await.change_context(QueryError)?;
 
@@ -2047,9 +2061,12 @@ where
 
     async fn summarize_entities(
         &self,
-        actor_id: ActorId,
         mut params: SummarizeEntitiesParams<'_>,
-    ) -> Result<SummarizeEntitiesResponse, Report<QueryError>> {
+    ) -> Result<SummarizeEntitiesResponse, Report<QueryError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let actor_id = self.context().actor();
         let policy_components = PolicyComponents::builder(self, Some(actor_id))
             .with_action(ActionName::ViewEntity, MergePolicies::Yes)
             .await
@@ -2133,11 +2150,13 @@ where
 
     async fn get_entity_by_id(
         &mut self,
-        actor_id: Option<ActorId>,
         entity_id: EntityId,
         transaction_time: Option<Timestamp<TransactionTime>>,
         decision_time: Option<Timestamp<DecisionTime>>,
-    ) -> Result<Option<Entity>, Report<QueryError>> {
+    ) -> Result<Option<Entity>, Report<QueryError>>
+    where
+        A: ActorAttribution,
+    {
         let params = QueryEntitiesParams {
             filter: Filter::for_entity_by_entity_id(entity_id),
             temporal_axes: QueryTemporalAxesUnresolved::TransactionTime {
@@ -2162,16 +2181,19 @@ where
             include_drafts: entity_id.draft_id.is_some(),
             include_permissions: false,
         };
-        let response = self.query_entities(actor_id, params).await?;
+        let response = self.query_entities(params).await?;
         Ok(response.entities.into_iter().next())
     }
 
-    #[tracing::instrument(level = "info", skip(self, params))]
+    #[tracing::instrument(level = "info", skip(self, params), fields(actor_id = ?self.context().actor()))]
     async fn patch_entities(
         &mut self,
-        actor_id: ActorId,
         params: Vec<PatchEntityParams>,
-    ) -> Result<Vec<Entity>, Report<UpdateError>> {
+    ) -> Result<Vec<Entity>, Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         let transaction_time = Timestamp::now().remove_nanosecond();
         let transaction = self.begin_transaction().await.change_context(UpdateError)?;
 
@@ -2247,12 +2269,15 @@ where
         Ok(patched_entities)
     }
 
-    #[tracing::instrument(level = "info", skip(self))]
+    #[tracing::instrument(level = "info", skip(self), fields(actor_id = ?self.context().actor()))]
     async fn delete_entities(
         &mut self,
-        actor_id: ActorId,
         params: DeleteEntitiesParams<'_>,
-    ) -> Result<DeletionSummary, Report<DeletionError>> {
+    ) -> Result<DeletionSummary, Report<DeletionError>>
+    where
+        A: CallerAttribution,
+    {
+        let actor_id = self.context().actor();
         // TODO: Authorization — check delete permission via PolicyComponents
 
         let mut transaction = self
@@ -2274,9 +2299,11 @@ where
     #[expect(clippy::too_many_lines)]
     async fn update_entity_embeddings(
         &mut self,
-        _: ActorId,
         params: UpdateEntityEmbeddingsParams<'_>,
-    ) -> Result<(), Report<UpdateError>> {
+    ) -> Result<(), Report<UpdateError>>
+    where
+        A: CallerAttribution,
+    {
         let mut properties = Vec::with_capacity(params.embeddings.len());
         let mut embeddings = Vec::with_capacity(params.embeddings.len());
         for embedding in params.embeddings {
@@ -2416,8 +2443,11 @@ where
         Ok(())
     }
 
-    async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>> {
-        // Delegates to the inherent method on `PostgresStore<C, S>`, so the rebuild is also
+    async fn reindex_entity_cache(&mut self) -> Result<(), Report<UpdateError>>
+    where
+        Self::Context: OriginAttribution,
+    {
+        // Delegates to the inherent method on `PostgresStore`, so the rebuild is also
         // reachable where the `EntityStore` impl — bounded on `BeginReadOnlyTransaction` — is
         // unavailable.
         self.reindex_entity_cache_impl().await
@@ -2425,10 +2455,13 @@ where
 
     async fn has_permission_for_entities(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForEntitiesParams<'_>,
-    ) -> Result<HashMap<EntityId, Vec<EntityEditionId>>, Report<CheckPermissionError>> {
-        // Delegates to the inherent method on `PostgresStore<C, S>`, so the permission check is
+    ) -> Result<HashMap<EntityId, Vec<EntityEditionId>>, Report<CheckPermissionError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let authenticated_actor = self.context().actor();
+        // Delegates to the inherent method on `PostgresStore`, so the permission check is
         // also reachable where the `EntityStore` impl — bounded on `BeginReadOnlyTransaction` —
         // is unavailable.
         self.has_permission_for_entities_impl(Some(authenticated_actor), params)
@@ -2436,12 +2469,15 @@ where
     }
 
     #[expect(clippy::too_many_lines)]
-    #[tracing::instrument(skip(self, params))]
+    #[tracing::instrument(skip(self, params), fields(actor_id = ?self.context().actor()))]
     async fn cluster_entities(
         &self,
-        actor_id: ActorId,
         params: ClusterEntitiesParams,
-    ) -> Result<ClusterEntitiesResponse, Report<ClusterError>> {
+    ) -> Result<ClusterEntitiesResponse, Report<ClusterError>>
+    where
+        A: ActorAttribution<Actor = ActorId>,
+    {
+        let actor_id = self.context().actor();
         const MAX_ALLOWED_DIM: u16 = 512;
         const MAX_ALLOWED_K: u16 = 64;
         const { assert!(Embedding::DIM <= u16::MAX as usize) };
@@ -2879,7 +2915,7 @@ struct EntityEditionInsert<'a, I> {
     provenance: &'a SqlEntityEditionProvenance,
 }
 
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {
