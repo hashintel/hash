@@ -1,0 +1,25 @@
+case: A collection that follows another reads the history from the position that the first one remembered, and nothing else.
+
+clock: 1797350000
+values: { userId: me }
+select: [message_ids/messages, message_ids/messages/message_labels]
+since: "2026-12-12T23:00:00Z"
+
+expect:
+  rows:
+    messages: 5
+  state:
+    fetched_message_ids:
+      position: "7626839"
+
+# The history holds no record since that position.
+again:
+  expect:
+    requests:
+      /gmail/v1/users/me/history: 1
+    rows:
+      messages: 0
+      message_labels: 0
+    state:
+      fetched_message_ids:
+        position: "7626839"
