@@ -6,8 +6,9 @@ The work ends at the tables. It transforms nothing and maps nothing to entities.
 
 Each vendor has a README that says what is collected, how changes are found and what is left out, and one generated page with a diagram of its tables and every column:
 
-| Vendor | API | Collects | About | Tables |
-| ------ | --- | -------- | ----- | ------ |
+| Vendor | API     | Collects    | About                              | Tables                                |
+| ------ | ------- | ----------- | ---------------------------------- | ------------------------------------- |
+| Linear | GraphQL | A workspace | [README](vendors/linear/README.md) | [tables.md](vendors/linear/tables.md) |
 
 ## What it guarantees
 
