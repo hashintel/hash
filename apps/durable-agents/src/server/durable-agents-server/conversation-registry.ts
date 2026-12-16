@@ -419,8 +419,11 @@ export const createConversationRegistry = (
     ) {
       const refused = await acquisition.admit?.(current);
       if (refused !== undefined) return { refused };
-      acquisition.onAdmitted?.();
-      return current;
+      // Admission reads too, so a close may have begun during it as well.
+      if (!isClosing()) {
+        acquisition.onAdmitted?.();
+        return current;
+      }
     }
     if (current !== undefined) {
       opened.delete(conversationId);
