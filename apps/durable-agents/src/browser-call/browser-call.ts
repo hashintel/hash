@@ -399,7 +399,8 @@ const holdsWithLiveTool = async (
  * by its record (`heldUntil`), or because its outcome was delivered to that
  * task and Pi Durable has not committed its result. Delivered calls
  * accumulate over a conversation's turns, so their tasks are read only when
- * no call holds the turn by its record.
+ * no call holds the turn by its record, and then in one read of the live
+ * tasks (`Harness.inspect`) rather than one per call.
  */
 export const turnHeldUntil = async (
   harness: Harness,
@@ -422,8 +423,17 @@ export const turnHeldUntil = async (
     return "settling";
   const until = nextHoldChange(held, now);
   if (until !== Infinity) return until;
-  const delivered = await withLiveTool(calls.filter(isDelivered));
-  return delivered.length > 0 ? "settling" : undefined;
+  const delivered = calls.filter(isDelivered);
+  if (delivered.length === 0) return undefined;
+  // One read of the live tasks: a task that ended, or that this store does not
+  // hold, is not among them.
+  const { tasks } = await harness.inspect(context);
+  const liveTools = new Set<number>(
+    tasks.flatMap(({ record }) => (toolTaskEnded(record) ? [] : [record.id])),
+  );
+  return delivered.some((record) => liveTools.has(record.task))
+    ? "settling"
+    : undefined;
 };
 
 /**

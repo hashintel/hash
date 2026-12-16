@@ -519,23 +519,38 @@ test("a discarded record with a failure is a committed failure, not a committed 
   ]);
 });
 
-test("a turn a live claim holds is answered without reading the tasks of calls delivered before it", async () => {
+test("a turn a live claim holds is answered from that claim's task alone, and delivered calls' tasks in one read of the live tasks", async () => {
   const reads: number[] = [];
-  // Only task 1, the claim's tool, is live.
+  let inspections = 0;
+  // Task 1, the claim's tool, sleeps; task 5 is completing and task 6
+  // abort-marked, both live to Pi Durable but unable to collect an outcome.
+  // Tasks 2 to 4 ended, so they are not live.
+  const live = [
+    { id: 1, abortRequested: false, state: { status: "sleeping" } },
+    { id: 5, abortRequested: false, state: { status: "completing" } },
+    { id: 6, abortRequested: true, state: { status: "sleeping" } },
+  ];
   const harness = {
     getTask: async (id: number) => {
       reads.push(id);
-      return {
-        abortRequested: false,
-        state: { status: id === 1 ? "sleeping" : "terminal" },
-      };
+      return (
+        live.find((task) => task.id === id) ?? {
+          abortRequested: false,
+          state: { status: "terminal" },
+        }
+      );
+    },
+    inspect: async () => {
+      inspections += 1;
+      return { tasks: live.map((record) => ({ record })) };
     },
   } as unknown as Harness;
-  const delivered = [2, 3, 4].map((task) => ({
+  const settledOn = (task: number) => ({
     ...recordIn("settled"),
     toolCallId: `delivered-${task}`,
     task,
-  }));
+  });
+  const delivered = [2, 3, 4].map(settledOn);
   expect(
     await turnHeldUntil(
       harness,
@@ -544,19 +559,26 @@ test("a turn a live claim holds is answered without reading the tasks of calls d
       context,
     ),
   ).toBe(expiresAt);
-  expect(reads).toEqual([1]);
+  expect([reads, inspections]).toEqual([[1], 0]);
 
-  // With no claim, a delivered call whose tool is live still holds the turn.
+  // With no claim, a delivered call whose tool is live still holds the turn,
+  // found in one read of the live tasks.
   reads.length = 0;
+  expect(
+    await turnHeldUntil(harness, [...delivered, settledOn(1)], 0, context),
+  ).toBe("settling");
+  expect([reads, inspections]).toEqual([[], 1]);
+
+  // A delivered call whose tool is completing or abort-marked does not.
   expect(
     await turnHeldUntil(
       harness,
-      [...delivered, { ...recordIn("settled"), task: 1 }],
+      [...delivered, settledOn(5), settledOn(6)],
       0,
       context,
     ),
-  ).toBe("settling");
-  expect(reads.toSorted((left, right) => left - right)).toEqual([1, 2, 3, 4]);
+  ).toBeUndefined();
+  expect([reads, inspections]).toEqual([[], 2]);
 });
 
 /** Whether `harness`'s `setNetTitle` call is parked: its tool task sleeps, holding no invocation. */
