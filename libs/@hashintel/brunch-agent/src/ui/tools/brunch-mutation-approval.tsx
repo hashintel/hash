@@ -286,6 +286,7 @@ type NetItems = Pick<
   | "types"
   | "differentialEquations"
   | "parameters"
+  | "visualizers"
   | "componentInstances"
   | "fusions"
 >;
@@ -300,6 +301,7 @@ const namedNetItemsOf = (
   ...net.types.flatMap(({ elements }) => elements),
   ...net.differentialEquations,
   ...net.parameters,
+  ...(net.visualizers ?? []),
   ...(net.componentInstances ?? []),
   // A fusion has no name of its own: it goes by the place that leads it.
   ...(net.fusions ?? []).map((fusion) => ({
@@ -449,6 +451,10 @@ const canonicalRemovalDescriptions = (
         `Replace fusion member — ${nameOf(fusionId)} / ${endpointName(member, nameOf)} with ${endpointName(replacement, nameOf)}`,
       ];
     }
+    case "removeNetVisualizer":
+      return [
+        `Remove visualizer — ${nameOf(mutationActionInputSchemas.removeNetVisualizer.parse(input).visualizerId)}`,
+      ];
     case "deleteItemsByIds":
       return mutationActionInputSchemas.deleteItemsByIds
         .parse(input)

@@ -25,6 +25,7 @@ import type {
   FusionMember,
   Import,
   InputArc,
+  NetVisualizer,
   OutputArc,
   Parameter,
   Place,
@@ -566,6 +567,27 @@ export const describeDisallowedComponentIconElement = (
 ): string =>
   `An icon cannot hold a \`${element}\` element: only ${componentIconElements.slice(0, -1).join(", ")} and ${componentIconElements.at(-1)}.`;
 
+export const netVisualizerSchema = z
+  .strictObject({
+    id: idSchema,
+    name: entityNameSchema("visualizer").meta({
+      description:
+        "PascalCase name of the visualizer (e.g. FleetMap), unique in its net and at most 32 characters. Put free text for readers in `title`.",
+    }),
+    title: titleSchema,
+    description: z.string().optional().meta({
+      description: "Optional summary of what the picture shows.",
+    }),
+    code: z.string().meta({
+      description:
+        "A JavaScript function body with JSX that returns one `<Visualizer.Svg>` picture of the whole state of the net. `places` is in scope, every place of the net by name with its `count` and its `tokens`, with `parameters`, `width` and `height`. No function wrapper or export is needed.",
+    }),
+  })
+  .meta({
+    description:
+      "A visualizer of a net: a picture of its whole state. A net keeps a list of them, and the first is the one drawn on the cards of a component's instances.",
+  }) satisfies z.ZodType<NetVisualizer>;
+
 export const componentSchema = z
   .strictObject({
     id: idSchema,
@@ -629,9 +651,9 @@ export const componentSchema = z
       description:
         "Fusions among this component's places and the ports of the instances inside it.",
     }),
-    visualizerCode: z.string().optional().meta({
+    visualizers: z.array(netVisualizerSchema).optional().meta({
       description:
-        "The component's visualizer: a JavaScript function body with JSX that returns one `<Visualizer.Svg>` picture of the state of one instance. `places` is in scope, every place of the component by name with its `count` and its `tokens`, with `parameters`, `width` and `height`. It is drawn on the cards of the component's instances.",
+        "The component's visualizers, pictures of the state of one instance. The first is drawn on the cards of the component's instances.",
     }),
   })
   .meta({

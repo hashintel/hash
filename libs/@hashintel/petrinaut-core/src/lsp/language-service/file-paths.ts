@@ -35,7 +35,7 @@ type FilePathParams = {
   "place-visualizer-defs": { placeId: string };
   "place-visualizer-code": { placeId: string };
   "net-visualizer-defs": { netId: string };
-  "net-visualizer-code": { netId: string };
+  "net-visualizer-code": { visualizerId: string };
   "differential-equation-defs": { id: string };
   "differential-equation-code": { id: string };
   "transition-lambda-defs": { transitionId: string };
@@ -97,8 +97,8 @@ export const getItemFilePath = <T extends SDCPNFileType>(
     }
 
     case "net-visualizer-code": {
-      const { netId } = params as FilePathParams["net-visualizer-code"];
-      return `/nets/${netId}/visualizer/code.jsx`;
+      const { visualizerId } = params as FilePathParams["net-visualizer-code"];
+      return `/net_visualizers/${visualizerId}/code.jsx`;
     }
 
     case "differential-equation-defs": {
@@ -217,8 +217,9 @@ export const parsePlaceVisualizerCodeFilePath = (
 };
 
 /**
- * The id a net goes by in the paths and URIs of its visualizer: this one for
- * the root net, its component id for a component. No entity id equals it.
+ * The id a net goes by in the path of the declarations its visualizers
+ * share: this one for the root net, its component id for a component. No
+ * entity id equals it.
  */
 export const ROOT_NET_ID = "root";
 
@@ -226,17 +227,17 @@ export const ROOT_NET_ID = "root";
 export const netVisualizerId = (componentId: string | null): string =>
   componentId ?? ROOT_NET_ID;
 
-const NET_VISUALIZER_CODE_PATH_RE = /^\/nets\/([^/]+)\/visualizer\/code\.jsx$/;
+const NET_VISUALIZER_CODE_PATH_RE = /^\/net_visualizers\/([^/]+)\/code\.jsx$/;
 
 /**
- * Inverse of `getItemFilePath("net-visualizer-code", ...)`: the net a
- * visualizer code file belongs to, or null for every other path.
+ * Inverse of `getItemFilePath("net-visualizer-code", ...)`: the visualizer
+ * a code file holds, or null for every other path.
  */
 export const parseNetVisualizerCodeFilePath = (
   filePath: string,
-): { netId: string } | null => {
+): { visualizerId: string } | null => {
   const match = NET_VISUALIZER_CODE_PATH_RE.exec(filePath);
-  return match ? { netId: match[1]! } : null;
+  return match ? { visualizerId: match[1]! } : null;
 };
 
 /** Whether a file holds visualizer code, a place's or a net's. */

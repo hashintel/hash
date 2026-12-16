@@ -514,47 +514,71 @@ describe("serializeSDCPN", () => {
     expect(document.components[1]!.implements).toEqual(["Component1"]);
   });
 
-  it("writes and reads the visualizer of the root net and of a component", () => {
+  it("writes and reads the visualizers of the root net and of a component", () => {
     const sdcpn = parseFixture();
     const component = sdcpn.components![0]!;
+    const rootVisualizers = [
+      {
+        id: toPetrinautId("overview"),
+        name: "Overview",
+        title: "The whole line",
+        code: "return <Visualizer.Svg />;",
+      },
+      {
+        id: toPetrinautId("queues"),
+        name: "Queues",
+        code: "return <Visualizer.Svg>2</Visualizer.Svg>;",
+      },
+    ];
+    const componentVisualizers = [
+      {
+        id: toPetrinautId("detail"),
+        name: "Detail",
+        code: "return <Visualizer.Svg>1</Visualizer.Svg>;",
+      },
+    ];
 
     const text = serializeSDCPN({
       petriNetDefinition: {
         ...sdcpn,
-        visualizerCode: "return <Visualizer.Svg />;",
-        components: [
-          {
-            ...component,
-            visualizerCode: "return <Visualizer.Svg>1</Visualizer.Svg>;",
-          },
-        ],
+        visualizers: rootVisualizers,
+        components: [{ ...component, visualizers: componentVisualizers }],
       },
       title: "Test Net",
       format: "json",
     });
     const document = JSON.parse(text) as {
+      visualizers: Record<string, unknown>[];
       components: Record<string, unknown>[];
     };
 
-    // After the places it reads, with the rest of the net's code.
+    // After the places they read, with the rest of the net's code.
     const keys = Object.keys(document);
-    expect(keys.indexOf("visualizerCode")).toBe(
-      keys.indexOf("transitions") + 1,
-    );
+    expect(keys.indexOf("visualizers")).toBe(keys.indexOf("transitions") + 1);
     const componentKeys = Object.keys(document.components[0]!);
-    expect(componentKeys.indexOf("visualizerCode")).toBe(
+    expect(componentKeys.indexOf("visualizers")).toBe(
       componentKeys.indexOf("transitions") + 1,
     );
+    // In the order the net lists them: the first is the one a card draws.
+    expect(document.visualizers.map(({ name }) => name)).toEqual([
+      "Overview",
+      "Queues",
+    ]);
 
     const parsed = parseSDCPNDocument(text);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.sdcpn.visualizerCode).toBe("return <Visualizer.Svg />;");
-    expect(parsed.sdcpn.components?.[0]?.visualizerCode).toBe(
-      "return <Visualizer.Svg>1</Visualizer.Svg>;",
-    );
-    // A net that has none carries no key for it.
-    expect(parseFixture()).not.toHaveProperty("visualizerCode");
+    expect(
+      parsed.sdcpn.visualizers?.map(({ id: _id, ...visualizer }) => visualizer),
+    ).toEqual(rootVisualizers.map(({ id: _id, ...visualizer }) => visualizer));
+    expect(
+      parsed.sdcpn.components?.[0]?.visualizers?.map(({ name, code }) => ({
+        name,
+        code,
+      })),
+    ).toEqual(componentVisualizers.map(({ name, code }) => ({ name, code })));
+    // A net that has none carries no key for the list.
+    expect(parseFixture()).not.toHaveProperty("visualizers");
   });
 
   it("reads the document's bindings and an instance's choice as references, converting their ids", () => {

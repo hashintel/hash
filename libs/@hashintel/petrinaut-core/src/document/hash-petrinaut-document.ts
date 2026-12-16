@@ -22,6 +22,7 @@ const fieldsByPart: Record<PetrinautNonSemanticPart, readonly string[]> = {
     "iconSvg",
     "displayColor",
     "visualizerCode",
+    "visualizers",
     "showAsInitialState",
   ],
   metadata: ["metadata"],

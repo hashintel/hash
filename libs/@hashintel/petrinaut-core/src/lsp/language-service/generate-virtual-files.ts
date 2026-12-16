@@ -699,8 +699,9 @@ export function generateVisualizerVirtualFiles(
     );
   }
 
-  // A net's own visualizer reads every place of that net by name, and the
-  // net's own parameters: a component's are not the root net's.
+  // The visualizers of a net read every place of that net by name, and the
+  // net's own parameters: a component's are not the root net's. They share
+  // one file of declarations.
   const visualizedNets = [
     { netId: netVisualizerId(null), net: sdcpn },
     ...(extensions.components ? (sdcpn.components ?? []) : []).map(
@@ -708,7 +709,7 @@ export function generateVisualizerVirtualFiles(
     ),
   ];
   for (const { netId, net } of visualizedNets) {
-    if (net.visualizerCode === undefined) {
+    if (!net.visualizers?.length) {
       continue;
     }
     const defsPath = getItemFilePath("net-visualizer-defs", { netId });
@@ -745,14 +746,18 @@ export function generateVisualizerVirtualFiles(
         `export type Visualization = (component: VisualizerComponent) => VisualizerComponent;`,
       ].join("\n"),
     });
-    files.set(
-      getItemFilePath("net-visualizer-code", { netId }),
-      visualizerCodeFile({
-        content: net.visualizerCode,
-        defsPath,
-        subject: "places",
-      }),
-    );
+    for (const visualizer of net.visualizers) {
+      files.set(
+        getItemFilePath("net-visualizer-code", {
+          visualizerId: visualizer.id,
+        }),
+        visualizerCodeFile({
+          content: visualizer.code,
+          defsPath,
+          subject: "places",
+        }),
+      );
+    }
   }
 
   return files;

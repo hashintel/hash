@@ -36,7 +36,7 @@ export function getDocumentUri(itemType: ItemType, itemId: string): string {
     case "place-visualizer":
       return `inmemory://sdcpn/places/${itemId}/visualizer.jsx`;
     case "net-visualizer":
-      return `inmemory://sdcpn/nets/${itemId}/visualizer.jsx`;
+      return `inmemory://sdcpn/net-visualizers/${itemId}.jsx`;
   }
 }
 
@@ -89,7 +89,7 @@ const DE_URI_RE = /^inmemory:\/\/sdcpn\/differential-equations\/([^/]+)\.ts$/;
 const PLACE_VISUALIZER_URI_RE =
   /^inmemory:\/\/sdcpn\/places\/([^/]+)\/visualizer\.jsx$/;
 const NET_VISUALIZER_URI_RE =
-  /^inmemory:\/\/sdcpn\/nets\/([^/]+)\/visualizer\.jsx$/;
+  /^inmemory:\/\/sdcpn\/net-visualizers\/([^/]+)\.jsx$/;
 
 const SCENARIO_PARAM_OVERRIDE_URI_RE =
   /^inmemory:\/\/sdcpn\/_temp\/scenarios\/([^/]+)\/param-overrides\/([^/]+)\.ts$/;
@@ -275,7 +275,7 @@ export function uriToFilePath(uri: string): string | null {
         });
       case "net-visualizer":
         return getItemFilePath("net-visualizer-code", {
-          netId: parsed.itemId,
+          visualizerId: parsed.itemId,
         });
     }
   }
@@ -332,7 +332,7 @@ export function filePathToUri(filePath: string): string | null {
 
   const netVisualizer = parseNetVisualizerCodeFilePath(filePath);
   if (netVisualizer) {
-    return getDocumentUri("net-visualizer", netVisualizer.netId);
+    return getDocumentUri("net-visualizer", netVisualizer.visualizerId);
   }
 
   // Scenario file paths

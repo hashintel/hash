@@ -13,6 +13,7 @@ import {
   fusionSchema,
   idSchema,
   inputArcSchema,
+  netVisualizerSchema,
   nodePositionCommitSchema,
   parameterObjectSchema,
   parameterSchema,
@@ -35,6 +36,7 @@ export {
   differentialEquationSchema,
   fusionSchema,
   idSchema,
+  netVisualizerSchema,
   nodePositionCommitSchema,
   parameterSchema,
   placeSchema,
@@ -110,6 +112,14 @@ export const scenarioUpdateSchema = simulationScenarioSchema
   .meta({
     description:
       "Fields to assign to an existing scenario. Omitted fields are left unchanged.",
+  });
+
+export const netVisualizerUpdateSchema = netVisualizerSchema
+  .omit({ id: true })
+  .partial()
+  .meta({
+    description:
+      "Fields to assign to an existing visualizer of a net. Omitted fields are left unchanged.",
   });
 
 export const metricUpdateSchema = simulationMetricSchema
@@ -617,18 +627,35 @@ export const mutationActionInputSchemas = {
       description:
         "Set or clear the document's default implementation for an interface.",
     }),
-  setNetVisualizer: z
+  addNetVisualizer: netVisualizerSchema
+    .extend({ targetComponentId: targetComponentIdSchema })
+    .meta({
+      description:
+        "Add a visualizer to a net, a picture of its whole state: the root net's, or a component's. It goes last in the net's list, and the first of a component's list is drawn on the cards of the component's instances.",
+    }),
+  updateNetVisualizer: z
     .strictObject({
-      visualizerCode: z.string().nullable().meta({
+      visualizerId: idSchema,
+      update: netVisualizerUpdateSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({ description: "Update fields on an existing visualizer of a net." }),
+  removeNetVisualizer: z
+    .strictObject({
+      visualizerId: idSchema,
+      targetComponentId: targetComponentIdSchema,
+    })
+    .meta({ description: "Remove a visualizer from a net." }),
+  moveNetVisualizer: z
+    .strictObject({
+      visualizerId: idSchema,
+      toIndex: z.number().int().nonnegative().meta({
         description:
-          "The visualizer's code, or null to remove it: a JavaScript function body with JSX that returns one `<Visualizer.Svg>`. `places` is in scope, every place of the net by name with its `count` and its `tokens`, with `parameters`, `width` and `height`.",
+          "Destination index for the visualizer within its net's list. Index 0 makes it the one drawn on the cards of a component's instances.",
       }),
       targetComponentId: targetComponentIdSchema,
     })
-    .meta({
-      description:
-        "Set or remove the visualizer of a net, a picture of its whole state: the root net's, or a component's, which is drawn on the cards of the component's instances.",
-    }),
+    .meta({ description: "Move a visualizer within its net's list." }),
   deleteItemsByIds: z
     .strictObject({
       items: z.array(itemTypeAndIdSchema).meta({

@@ -913,6 +913,7 @@ export {
   getLatestNetDefinitionToolName,
   getNetCompilationErrorsToolName,
   metricSchema,
+  netVisualizerSchema,
   parameterSchema,
   petrinautAiCapabilitySections,
   petrinautAiCommandTools,

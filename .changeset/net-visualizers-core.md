@@ -2,4 +2,4 @@
 "@hashintel/petrinaut-core": patch
 ---
 
-Nets and components take a visualizer that reads every place of the net.
+Nets and components take a list of visualizers that read every place of the net.
