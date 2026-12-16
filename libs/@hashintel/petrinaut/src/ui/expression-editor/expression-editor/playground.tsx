@@ -160,7 +160,8 @@ const labelOf = (node: ExpressionNode): string => {
     case "binary":
       return node.operator;
     case "call":
-      return node.callee;
+      // The bounds of a window are the first parts of the call.
+      return node.window ? `${node.callee}, over a window` : node.callee;
     case "access":
     case "path":
       return `.${node.attribute}`;
@@ -178,7 +179,7 @@ const partsOf = (node: ExpressionNode): ExpressionNode[] => {
     case "binary":
       return [node.left, node.right];
     case "call":
-      return node.args;
+      return [...(node.window?.bounds ?? []), ...node.args];
     case "access":
       return [node.target];
     case "group":

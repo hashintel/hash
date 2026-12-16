@@ -11,6 +11,7 @@ import {
   signatureOf,
   valuesOfModel,
   walkExpression,
+  windowBounds,
   writeName,
   type CallNode,
   type ExpressionAnalysis,
@@ -32,18 +33,32 @@ import type {
   CompletionResult,
 } from "@codemirror/autocomplete";
 
-/** The call the caret is in the arguments of, innermost, with the parameter the caret is on. */
+/** Whether a position is between an opening parenthesis or bracket and the one that closes it. */
+const isInside = (
+  position: number,
+  { from, to, closed }: { from: number; to: number; closed: boolean },
+): boolean => position >= from && position <= (closed ? to - 1 : to);
+
+/** What of a call the caret is on: a bound of its window, or one of its arguments. */
+type HintPart = { of: "window" | "arguments"; index: number };
+
+/**
+ * The call the caret is in the window or the arguments of, innermost, with
+ * the bound or the parameter the caret is on.
+ */
 const callAround = (
   analysis: ExpressionAnalysis,
   position: number,
-): { call: CallNode; argument: number; overTokens: boolean } | null => {
+): { call: CallNode; part: HintPart; overTokens: boolean } | null => {
+  const inWindow = ({ window }: CallNode): boolean =>
+    window !== undefined &&
+    isInside(position, { ...window, from: window.from + 1 });
   let found: CallNode | null = null;
   if (analysis.tree) {
     walkExpression(analysis.tree, (node) => {
       if (
         node.kind === "call" &&
-        position >= node.argsFrom &&
-        position <= (node.closed ? node.to - 1 : node.to)
+        (inWindow(node) || isInside(position, { ...node, from: node.argsFrom }))
       ) {
         // A call inside another is visited after it: the last one found wins.
         found = node;
@@ -55,9 +70,13 @@ const callAround = (
   if (call === null) {
     return null;
   }
+  const commasBefore = (separators: readonly number[]): number =>
+    separators.filter((comma) => comma < position).length;
   return {
     call,
-    argument: call.separators.filter((comma) => comma < position).length,
+    part: inWindow(call)
+      ? { of: "window", index: commasBefore(call.window?.separators ?? []) }
+      : { of: "arguments", index: commasBefore(call.separators) },
     overTokens: analysis.overTokens.includes(call.calleeSpan.from),
   };
 };
@@ -65,10 +84,14 @@ const callAround = (
 /** The height of the row under the field, with the gap above it. */
 const rowClearance = 26;
 
-/** A function as the hint writes it, with the parameter the caret is on marked. */
+/**
+ * A function as the hint writes it, with what the caret is on marked: a
+ * bound of the window or a parameter. A `?` follows a parameter that can be
+ * left out.
+ */
 const hintDom = (
   entry: ExpressionFunction,
-  argument: number,
+  part: HintPart,
   /** Whether the call is the form on a list of tokens. */
   overTokens: boolean,
   /** Whether the hint is its signature alone, on one line. */
@@ -84,20 +107,43 @@ const hintDom = (
   const names = [
     ...required.map((parameter) => parameter.name),
     ...(rest ? ["…"] : []),
-    ...optional.map((parameter) => `[${parameter.name}]`),
+    ...optional.map((parameter) => `${parameter.name}?`),
   ];
-  // Past the required ones every argument goes to the rest parameter.
-  const active = rest ? Math.min(argument, names.length - 1) : argument;
-  signature.append(`${entry.name}(`);
-  names.forEach((written, index) => {
-    const parameter = document.createElement("span");
-    parameter.textContent = written;
-    if (index === active) {
-      parameter.className = "cm-expression-hint-active";
-    }
-    signature.append(index === 0 ? "" : ", ", parameter);
-  });
-  signature.append(")");
+  /** A list of names between two delimiters, the one the caret is on marked. */
+  const appendList = (
+    [open, close]: [string, string],
+    written: readonly string[],
+    active: number | null,
+  ): void => {
+    signature.append(open);
+    written.forEach((name, index) => {
+      const named = document.createElement("span");
+      named.textContent = name;
+      if (index === active) {
+        named.className = "cm-expression-hint-active";
+      }
+      signature.append(index === 0 ? "" : ", ", named);
+    });
+    signature.append(close);
+  };
+  signature.append(entry.name);
+  if (entry.temporal) {
+    appendList(
+      ["[", "]"],
+      windowBounds,
+      part.of === "window" ? part.index : null,
+    );
+  }
+  appendList(
+    ["(", ")"],
+    names,
+    part.of !== "arguments"
+      ? null
+      : // Past the required ones every argument goes to the rest parameter.
+        rest
+        ? Math.min(part.index, names.length - 1)
+        : part.index,
+  );
   dom.append(signature);
   if (!compact) {
     const description = document.createElement("div");
@@ -135,7 +181,7 @@ export const argumentHint = showTooltip.compute(
       above: true,
       arrow: false,
       create: (view) => ({
-        dom: hintDom(entry, around.argument, around.overTokens, compact),
+        dom: hintDom(entry, around.part, around.overTokens, compact),
         // Above, the hint stands on the line of the call. Where there is no
         // room for that it goes under the field and the row below it, which
         // says what the text gives and stays readable.
@@ -159,14 +205,15 @@ export const argumentHint = showTooltip.compute(
 
 /**
  * A call, completed with its parentheses and the caret after the opening
- * one. Where a parenthesis already follows, only the name is written.
+ * one, or with the brackets of its window where `pair` is those. Where a
+ * parenthesis or a bracket already follows, only the name is written.
  */
 const applyCall =
-  (name: string) =>
+  (name: string, pair: "()" | "[]" = "()") =>
   (view: EditorView, _completion: Completion, from: number, to: number) => {
-    const opens = view.state.sliceDoc(to, to + 1) === "(";
+    const opens = ["(", "["].includes(view.state.sliceDoc(to, to + 1));
     view.dispatch({
-      changes: { from, to, insert: opens ? name : `${name}()` },
+      changes: { from, to, insert: opens ? name : `${name}${pair}` },
       selection: { anchor: from + name.length + 1 },
       userEvent: "input.complete",
     });
@@ -304,17 +351,24 @@ export const completeNames = (
       .filter(
         (candidate) => target.kind === "constraint" || !candidate.temporal,
       )
-      .map((candidate): Completion => {
+      .flatMap((candidate): Completion[] => {
         const { name } = candidate;
         const listOnly = candidate.required.length === 0;
-        return {
+        const option = (pair: "()" | "[]"): Completion => ({
           label: name,
-          apply: applyCall(name),
+          apply: applyCall(name, pair),
           type: `function ${candidate.group}`,
-          detail: signatureOf(candidate, listOnly).slice(name.length),
+          detail: signatureOf(candidate, listOnly, pair === "[]").slice(
+            name.length,
+          ),
           info: candidate.description,
           section: { name: "Functions", rank: 4 },
-        };
+        });
+        // A function that reads a run is offered twice: over the rest of the
+        // run, and over a window, which is written before the condition.
+        return candidate.temporal
+          ? [option("()"), option("[]")]
+          : [option("()")];
       }),
   ];
   return matching(from, options, typed);
