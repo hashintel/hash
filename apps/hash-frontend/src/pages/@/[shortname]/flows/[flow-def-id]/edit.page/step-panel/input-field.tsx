@@ -332,8 +332,10 @@ export const InputField = ({
       code === "missingInput" ? "Required" : message,
     );
 
-  const setSource = (next: StepInputSource | null) =>
+  const setSource = (next: StepInputSource | null) => {
+    setChoosingFallback(false);
     editor.setInputSource(stepId, input.name, next);
+  };
 
   const typedInKind: PayloadKind | null =
     typedConstant?.kind ?? (input.constantOnly || typing ? typedKind : null);
@@ -438,14 +440,11 @@ export const InputField = ({
     );
   }
 
-  const { item, flowInputs, earlierSteps } = getSourceOptions({
-    flowDefinition,
-    stepId,
-    target,
-    getItemName,
-    propertyTitles,
-  });
-  const forEachStepId = getForEachScope(flowDefinition.steps, stepId)?.at(-1);
+  const context = { flowDefinition, stepId, getItemName, propertyTitles };
+  const sources = getSourceOptions({ ...context, target });
+  const { item, flowInputs, earlierSteps } = sources;
+  const scope = getForEachScope(flowDefinition.steps, stepId) ?? [];
+  const forEachStepId = scope.at(-1);
   const pickedLabel =
     source &&
     getSourceLabel(
@@ -463,17 +462,12 @@ export const InputField = ({
   });
   const options = [...(item ? [item] : []), ...flowInputs, ...earlierSteps];
   const missable = target.required ? getMissableValue(source) : undefined;
-  const missableShape =
-    missable &&
-    options.find(
-      (option) => getSourceKey(option.source) === getSourceKey(missable),
-    )?.shape;
+  const shapes = missable && createStepShapeResolver(flowDefinition);
+  const missableShape = missable && shapes?.getSourceShape(missable, scope);
   const fallback = source?.kind === "fallback" ? source.fallback : undefined;
   /* A run can get to this step without the value: its step didn't give it, or was skipped where this one wasn't. */
   const mayBeMissing =
-    !!missable &&
-    !!missableShape &&
-    createStepShapeResolver(flowDefinition).mayBeMissing(missable, stepId);
+    !!missable && !!missableShape && shapes?.mayBeMissing(missable, stepId);
   /*
    * A required input chooses what happens without a value that may be missing. A fallback already picked always
    * shows, so that one a later change left unusable can be seen and removed.
@@ -567,10 +561,13 @@ export const InputField = ({
         : undefined,
       propertyTitles,
     );
-  /* A value that's gone has no shape for another to match. */
+  /* A wrapped value and its fallback are both picked as scalars, then wrapped for the list input. */
+  const candidates = missable.wrap
+    ? getSourceOptions({ ...context, target: { ...target, array: false } })
+    : sources;
   const fallbackOptions = missableShape
     ? getFallbackOptions({
-        options,
+        options: [...candidates.flowInputs, ...candidates.earlierSteps],
         value: missable,
         valueShape: missableShape,
       })
@@ -600,10 +597,10 @@ export const InputField = ({
             ]}
             value={fallback || choosingFallback ? "fallback" : "skip"}
             onChange={(choice) => {
-              setChoosingFallback(choice === "fallback");
-
               if (choice === "skip") {
                 setSource(withoutFallback);
+              } else {
+                setChoosingFallback(true);
               }
             }}
           />
@@ -627,10 +624,7 @@ export const InputField = ({
               }
               onAddFlowInput={() => {}}
               onType={() => {}}
-              onClear={() => {
-                setChoosingFallback(false);
-                setSource(withoutFallback);
-              }}
+              onClear={() => setSource(withoutFallback)}
             />
           )}
         </div>
