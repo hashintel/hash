@@ -12,7 +12,6 @@ import {
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
-  handHostToolResultMetadata,
   issuedCanonicalCallsFromHistory,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
   netReadOutput,
@@ -89,6 +88,7 @@ const setup = (
     experiments: api.experiments,
     readDiagnosticsContext: async () => "No diagnostics",
     signal: new AbortController().signal,
+    handResultMetadata: () => {},
   });
   const revision = () => {
     const definition = instance.handle.doc();
@@ -99,7 +99,7 @@ const setup = (
 };
 
 describe("canonical browser revision attribution", () => {
-  test("adds the fields a host tool handed its call to the revision fields, which keep their own values, once", () => {
+  test("adds the fields a host tool handed its call to the revision fields, which keep their own values", () => {
     const { adapter, tool, params } = setup();
     adapter.mapClientToolInput({
       toolName: "getLatestNetDefinition",
@@ -107,60 +107,50 @@ describe("canonical browser revision attribution", () => {
       input: {},
     });
     const output = tool("getLatestNetDefinition").execute(params({}, "handed"));
-    handHostToolResultMetadata("handed", {
-      run: { format: "test" },
-      documentRevision: { before: "forged" },
-      readBack: { forged: true },
-    });
-    const expected = {
+    expect(
+      adapter.clientToolResultMetadataFor("handed", output, {
+        run: { format: "test" },
+        documentRevision: { before: "forged" },
+        readBack: { forged: true },
+      }),
+    ).toEqual({
       documentRevision: { before: documentRevisionOf(emptyNet) },
       run: { format: "test" },
-    };
-    expect(adapter.clientToolResultMetadataFor("handed", output)).toEqual(
-      expected,
-    );
-    // Built once per call; the handed fields aren't kept for another builder.
-    expect(adapter.clientToolResultMetadataFor("handed", output)).toEqual(
-      expected,
-    );
-    const other = setup().adapter;
-    expect(
-      other.clientToolResultMetadataFor("handed", output),
-    ).not.toHaveProperty("run");
+    });
   });
-  test("the builder deletes a call's handed fields on every path", () => {
+  test("builds a call's metadata once, whatever fields a later build is handed", () => {
     const { adapter, tool, params } = setup();
-    /** Whether `toolCallId`'s handed fields are still waiting for a builder. */
-    const waiting = (toolCallId: string) =>
-      "run" in (setup().adapter.clientToolResultMetadataFor(toolCallId) ?? {});
-
-    // A call whose metadata is built.
     adapter.mapClientToolInput({
       toolName: "getLatestNetDefinition",
       toolCallId: "built",
       input: {},
     });
     const output = tool("getLatestNetDefinition").execute(params({}, "built"));
-    handHostToolResultMetadata("built", { run: { format: "test" } });
-    adapter.clientToolResultMetadataFor("built", output);
-    expect(waiting("built")).toBe(false);
-
-    // A call whose metadata was built already returns it as it was.
-    handHostToolResultMetadata("built", { run: { format: "late" } });
-    expect(adapter.clientToolResultMetadataFor("built", output)).toMatchObject({
+    const first = adapter.clientToolResultMetadataFor("built", output, {
       run: { format: "test" },
     });
-    expect(waiting("built")).toBe(false);
-
-    // A call whose tool records no revision builds no metadata.
+    expect(first).toMatchObject({ run: { format: "test" } });
+    expect(
+      adapter.clientToolResultMetadataFor("built", output, {
+        run: { format: "late" },
+      }),
+    ).toBe(first);
+    expect(adapter.clientToolResultMetadataFor("built", output)).toBe(first);
+  });
+  test("a call whose tool records no revision builds no metadata, whatever it was handed", () => {
+    const { adapter } = setup();
     adapter.mapClientToolInput({
       toolName: brunchTools.appSaveNet,
       toolCallId: "save",
       input: {},
     });
-    handHostToolResultMetadata("save", { run: { format: "test" } });
-    expect(adapter.clientToolResultMetadataFor("save", {})).toBeUndefined();
-    expect(waiting("save")).toBe(false);
+    expect(
+      adapter.clientToolResultMetadataFor(
+        "save",
+        {},
+        { run: { format: "test" } },
+      ),
+    ).toBeUndefined();
   });
   test("returns the canonical read unchanged with the revision it observed", () => {
     const { adapter, tool, params } = setup();

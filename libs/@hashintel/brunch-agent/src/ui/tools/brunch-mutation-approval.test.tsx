@@ -648,7 +648,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   });
   const runSave = (
     calls: ReturnType<typeof issuedCalls>["calls"],
-    execute: (issuedInput: unknown) => Promise<unknown>,
+    execute: (issuedInput: unknown) => Promise<{ readonly output: unknown }>,
     signal = new AbortController().signal,
   ) =>
     calls.run(
@@ -668,7 +668,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       saveInput,
       hostSave,
     );
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(hostSave.read).toHaveBeenCalledWith("web~net");
@@ -694,7 +694,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       saveState("A save of this net is already in progress."),
     );
     const request = vi.spyOn(coordinator, "request");
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
 
     await runSave(calls, execute);
     expect(request).not.toHaveBeenCalled();
@@ -721,7 +721,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       title: "Replenishment",
       stillDirty: false,
     };
-    const execute = vi.fn(async () => saved);
+    const execute = vi.fn(async () => ({ output: saved }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     coordinator.resolve("save-1", "allow");
@@ -746,7 +746,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     coordinator.resolve("remove-1", "always-allow");
     await expect(removal).resolves.toEqual({ decision: "allow" });
 
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(execute).not.toHaveBeenCalled();
@@ -770,7 +770,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       saveInput,
       saveState(),
     );
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     coordinator.close();
@@ -790,7 +790,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   test("a denied removal settles as not applied without running", async () => {
     const input = { placeId: "queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
-    const execute = vi.fn(async () => ({ applied: true }));
+    const execute = vi.fn(async () => ({ output: { applied: true } }));
     const run = calls.run(
       {
         toolCallId: "remove-1",
@@ -821,8 +821,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const input = { placeId: "queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
     const execute = vi.fn(async () => ({
-      applied: true,
-      title: "Removed place",
+      output: { applied: true, title: "Removed place" },
     }));
     const run = calls.run(
       {
@@ -857,7 +856,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         input,
         signal: new AbortController().signal,
       },
-      vi.fn(async () => ({ applied: true })),
+      vi.fn(async () => ({ output: { applied: true } })),
     );
     await vi.waitFor(() =>
       expect(denied.coordinator.hasPending("remove-1")).toBe(true),
@@ -875,7 +874,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         input,
         signal: new AbortController().signal,
       },
-      vi.fn(async () => ({ applied: true })),
+      vi.fn(async () => ({ output: { applied: true } })),
     );
     await vi.waitFor(() =>
       expect(allowed.coordinator.hasPending("remove-2")).toBe(true),
@@ -896,7 +895,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     "%s waits for approval, as taking the member out alone does",
     async (toolName, input) => {
       const { calls, coordinator } = issuedCalls(toolName, input);
-      const execute = vi.fn(async () => ({ applied: true }));
+      const execute = vi.fn(async () => ({ output: { applied: true } }));
       const run = calls.run(
         {
           toolCallId: "replace-1",
@@ -928,7 +927,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     };
     const { calls, coordinator } = issuedCalls("addPlace", input);
     const request = vi.spyOn(coordinator, "request");
-    const execute = vi.fn(async () => ({ applied: true }));
+    const execute = vi.fn(async () => ({ output: { applied: true } }));
 
     await calls.run(
       {
@@ -951,7 +950,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         undefined,
         netWith(wiredNet).get(),
       );
-      const execute = vi.fn(async () => ({ applied: true }));
+      const execute = vi.fn(async () => ({ output: { applied: true } }));
       const run = calls.run(
         {
           toolCallId: "update-1",
@@ -1035,7 +1034,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const input = { placeId: "queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
     const controller = new AbortController();
-    const execute = vi.fn(async () => ({ applied: true }));
+    const execute = vi.fn(async () => ({ output: { applied: true } }));
     const run = calls.run(
       {
         toolCallId: "remove-1",

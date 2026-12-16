@@ -25,10 +25,7 @@ import {
   executeSetNetTitle,
 } from "../chat/ai-assistant-panel";
 import { readUserGuidePage } from "../chat/docs/user-guide";
-import {
-  handHostToolResultMetadata,
-  netReadOutput,
-} from "./brunch-petrinaut-tools";
+import { netReadOutput } from "./brunch-petrinaut-tools";
 
 import type { StoredRunMetadata } from "../../petrinaut/experiments/stored-run-metadata";
 import type {
@@ -122,7 +119,7 @@ const createExperiment = async (
     document,
     experiments,
     signal,
-    toolCallId,
+    handResultMetadata,
   }: PetrinautAiAutomaticToolExecuteParams,
 ) => {
   const result = await runCheckedExperiment(
@@ -138,7 +135,7 @@ const createExperiment = async (
     .find(({ id }) => id === result.experimentId);
   if (!record) {
     const omitted: StoredRunMetadata = { runOmitted: "no-record" };
-    handHostToolResultMetadata(toolCallId, omitted);
+    handResultMetadata(omitted);
     return result;
   }
   // The run has finished, so a throw while summarising or packing it still
@@ -170,7 +167,7 @@ const createExperiment = async (
     );
     stored = { runOmitted: "failed" };
   }
-  handHostToolResultMetadata(toolCallId, stored);
+  handResultMetadata(stored);
   return { ...result, summary };
 };
 

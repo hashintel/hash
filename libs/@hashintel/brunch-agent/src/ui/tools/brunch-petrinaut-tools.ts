@@ -125,26 +125,6 @@ export const netReadOutput = ({
   };
 };
 
-/**
- * Fields host tools handed their calls' result metadata, keyed by tool call
- * id. Host tools are the page's, not one assistant's, so this lives beside
- * every set of canonical host tools rather than in one.
- */
-const handedMetadata = new Map<string, HostToolResultMetadata>();
-
-/**
- * Hands `fields` to the metadata of call `toolCallId`'s result, beside its
- * revision fields, which replace any field of theirs it names. A host tool
- * calls it before its result settles; the metadata builder takes and deletes
- * it on every path, a call whose metadata is already built included.
- */
-export const handHostToolResultMetadata = (
-  toolCallId: string,
-  fields: HostToolResultMetadata,
-): void => {
-  handedMetadata.set(toolCallId, fields);
-};
-
 /** Petrinaut executes canonical actions; the host records the content revision before each call, and after it when the call changed the document. */
 export const createCanonicalPetrinautHostTools = (
   input: CanonicalPetrinautHostToolsInput,
@@ -353,13 +333,16 @@ export const createCanonicalPetrinautHostTools = (
       stampBefore(toolCallId, input.handle);
       return rawInput;
     },
+    /**
+     * Builds the metadata of call `toolCallId`'s result, once: a later build
+     * returns the first. `handedFields`, which the call's tool handed its
+     * result, sit beside the revision fields, which replace any they name.
+     */
     clientToolResultMetadataFor: (
       toolCallId: string,
       _output?: unknown,
+      handedFields: HostToolResultMetadata = {},
     ): ClientToolResultMetadata | undefined => {
-      // Taken before any return, so no path leaves the call's entry behind.
-      const handedFields = handedMetadata.get(toolCallId) ?? {};
-      handedMetadata.delete(toolCallId);
       const existing = metadata.get(toolCallId);
       if (existing) return existing;
       // A handed `readBack` is dropped: the builder writes its own when the

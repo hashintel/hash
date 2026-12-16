@@ -40,6 +40,8 @@ import {
 } from "./brunch-petrinaut-tools";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
+
 await vi.hoisted(async () => {
   const { installPetrinautDomShims } =
     await import("../testing/petrinaut-jsdom");
@@ -120,6 +122,7 @@ const runHostTool = async (
     toolCallId,
     toolName,
   });
+  let handed: HostToolResultMetadata | undefined;
   const output = await Promise.resolve(
     tool.execute({
       input: tool.inputParser.parse(issued),
@@ -130,12 +133,15 @@ const runHostTool = async (
       readDiagnosticsContext: async () => "No diagnostics",
       toolCallId,
       signal: new AbortController().signal,
+      handResultMetadata: (fields) => {
+        handed = fields;
+      },
     }),
   );
   const records = api.experiments.records.get();
   return {
     output,
-    metadata: canonical.clientToolResultMetadataFor(toolCallId, output),
+    metadata: canonical.clientToolResultMetadataFor(toolCallId, output, handed),
     records,
   };
 };

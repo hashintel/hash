@@ -40,6 +40,7 @@ import {
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 import { documentRevisionOf } from "./shared/document-revision";
 
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
 import type { ExperimentRecord } from "../../petrinaut/experiments/experiment-run-source";
 import type { FlueClient } from "@flue/sdk";
 import type {
@@ -121,7 +122,7 @@ const binding = { conversationId: "conversation", documentId: "document" };
  * Runs one issued call as the page does, against a fresh editor holding
  * `initial`: claims it, admits it, starts it, runs the host tool, and settles
  * it. Returns what the browser posted as the call's result, or the failure it
- * reported.
+ * reported, and the metadata fields the tool handed its result.
  */
 const runIssuedCall = async (
   toolName: string,
@@ -193,6 +194,7 @@ const runIssuedCall = async (
   const definitionBefore = instance.handle.doc();
   if (!definitionBefore) throw new Error("The test document is unavailable.");
   const before = documentRevisionOf(definitionBefore);
+  let handed: HostToolResultMetadata | undefined;
   const settled = calls
     .run(
       {
@@ -201,8 +203,8 @@ const runIssuedCall = async (
         input,
         signal: new AbortController().signal,
       },
-      async (issued) =>
-        tool.execute({
+      async (issued) => {
+        const output = await tool.execute({
           input: tool.inputParser.parse(issued),
           edit,
           handle: instance.handle,
@@ -211,7 +213,12 @@ const runIssuedCall = async (
           experiments: api.experiments,
           toolCallId: "call",
           signal: new AbortController().signal,
-        }),
+          handResultMetadata: (fields) => {
+            handed = fields;
+          },
+        });
+        return handed === undefined ? { output } : { output, metadata: handed };
+      },
     )
     .then(
       () => undefined,
@@ -232,6 +239,7 @@ const runIssuedCall = async (
       result,
       failure,
       posted,
+      handed,
     };
   };
   return { outcome };
@@ -619,8 +627,9 @@ const runComplete = async (records: readonly ExperimentRecord[]) =>
   ).outcome();
 
 test("a complete run with no record has no summary, and its metadata says the copy is left out for want of one", async () => {
-  const { result, failure } = await runComplete([]);
+  const { result, failure, handed } = await runComplete([]);
   expect(failure).toBeUndefined();
+  expect(handed).toEqual({ runOmitted: "no-record" });
   expect(result?.output).toEqual(completeResult);
   expect(result?.metadata).not.toHaveProperty("run");
   expect(result?.metadata).toMatchObject({ runOmitted: "no-record" });
@@ -628,10 +637,11 @@ test("a complete run with no record has no summary, and its metadata says the co
 
 test("a complete run whose copy doesn't fit keeps its summary, and its metadata says the copy is left out for its size", async () => {
   // A name alone past the copy's 64 KB limit.
-  const { result, failure } = await runComplete([
+  const { result, failure, handed } = await runComplete([
     settledRecord("Q".repeat(70_000)),
   ]);
   expect(failure).toBeUndefined();
+  expect(handed).toEqual({ runOmitted: "too-large" });
   expect(result?.output).toMatchObject({
     ...completeResult,
     summary: expect.stringContaining("2 runs.") as unknown,
@@ -641,7 +651,12 @@ test("a complete run whose copy doesn't fit keeps its summary, and its metadata 
 });
 
 test("a complete run whose copy fits hands the copy and no omission", async () => {
-  const { result } = await runComplete([settledRecord("Queue study")]);
+  const { result, handed } = await runComplete([settledRecord("Queue study")]);
+  expect(handed).toEqual({
+    run: expect.objectContaining({
+      format: "brunch.petrinaut-run/1",
+    }) as unknown,
+  });
   expect(result?.metadata).toMatchObject({
     run: { format: "brunch.petrinaut-run/1" },
   });
@@ -688,10 +703,13 @@ test("a complete run whose packing throws keeps its summary, and its metadata sa
   vi.mocked(packRunWithin).mockImplementationOnce(() => {
     throw failure;
   });
-  const { result, failure: callFailure } = await runComplete([
-    settledRecord("Queue study"),
-  ]);
+  const {
+    result,
+    failure: callFailure,
+    handed,
+  } = await runComplete([settledRecord("Queue study")]);
   expect(callFailure).toBeUndefined();
+  expect(handed).toEqual({ runOmitted: "failed" });
   expect(result?.output).toMatchObject({
     ...completeResult,
     summary: expect.stringMatching(
@@ -713,7 +731,7 @@ test("a cancelled run's output is Petrinaut's result alone and its metadata hold
     metrics: [],
   };
   const runExperiment = vi.fn(async () => cancelled);
-  const { result, failure } = await (
+  const { result, failure, handed } = await (
     await runIssuedCall(
       "petrinaut_create_experiment",
       { editor_id: hashProcessEditorId, ...experimentRequest },
@@ -725,6 +743,7 @@ test("a cancelled run's output is Petrinaut's result alone and its metadata hold
   ).outcome();
   expect(failure).toBeUndefined();
   expect(result?.output).toEqual(cancelled);
+  expect(handed).toBeUndefined();
   expect(result?.metadata).not.toHaveProperty("run");
   expect(result?.metadata).toHaveProperty("documentRevision");
 });

@@ -1,3 +1,4 @@
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
 import type {
   PetrinautAiComposerControl,
   PetrinautAiInputMode,
@@ -107,7 +108,8 @@ export type PetrinautAiAssistant = {
     /**
      * Run one call at its turn in same-document order. The host decides
      * whether it may start, calls `execute` at most once with the input to
-     * run, and reports the resolved output or the failure itself. `signal`
+     * run, and reports the resolved output, with the metadata fields the tool
+     * handed its result, or the failure itself. `signal`
      * aborts on Stop. Later calls wait until this promise settles, except
      * behind an experiment, which yields once it has captured its source.
      */
@@ -118,7 +120,10 @@ export type PetrinautAiAssistant = {
         input: unknown;
         signal: AbortSignal;
       },
-      execute: (input: unknown) => Promise<unknown>,
+      execute: (input: unknown) => Promise<{
+        readonly output: unknown;
+        readonly metadata?: HostToolResultMetadata;
+      }>,
     ) => Promise<void>;
   };
   /** Host-owned dynamic tools executed automatically against the mounted editor. */
