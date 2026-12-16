@@ -24,6 +24,7 @@ yarn lint:format
 - Structure changed (new folder, moved module): also `yarn workspace @apps/petrinaut-docs lint:arch-docs`, and add the layer declaration the AGENTS.md architecture section calls for.
 - Arch-docs authored content or `content/diagrams/*.d2` changed: `lint:arch-docs` does not compile MDX or render D2. Run the site build once before pushing: `mise x -- yarn exec turbo run build --filter @apps/petrinaut-docs`. D2 labels containing `:` or `[` must be quoted.
 - Python changes in `libs/@local/petrinaut-optimizer-core/python` go through Turborepo: `turbo run test:unit lint:tach lint:deptry --filter petrinaut-optimizer-core --force`. Its `test:unit` is the CPython `uv run pytest` suite.
+- The in-browser optimizer in `libs/@local/petrinaut-optimizer-core/typescript` has TypeScript gates of its own: `turbo run build test:unit lint:tsc lint:eslint --filter @local/petrinaut-optimizer-core --force`. It inlines the Python sources, so a Python change runs them too.
 - Formatting is oxfmt via the yarn scripts; never run prettier directly. `yarn lint:format` prints its verdict before its final line, so check the exit code rather than the last line of output.
 
 ## Changesets
