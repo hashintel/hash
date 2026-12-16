@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { createAbortController } from "../../environment/environment";
+import { createAbortController } from "./environment";
 import { createOptimizationRunLog } from "./run-log";
 
-import type { PetrinautOptimizationEvent } from "../index";
+import type { PetrinautOptimizationEvent } from "@hashintel/petrinaut-core/optimization";
 
 const collect = async (
   iterable: AsyncIterable<PetrinautOptimizationEvent>,

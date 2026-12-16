@@ -1,6 +1,5 @@
 import { v4 as generateUuid } from "uuid";
 
-import { createAbortController } from "../../environment/environment";
 import {
   deriveOptimizationTrialSeeds,
   describeOptimization,
@@ -10,7 +9,9 @@ import {
   PETRINAUT_OPTIMIZATION_UNKNOWN_RUN_ERROR_CODE,
   parseOptimizationManifest,
   resolveTrialScenarioParameterValues,
-} from "../index";
+} from "@hashintel/petrinaut-core/optimization";
+
+import { createAbortController } from "./environment";
 import { optimizerPythonSources } from "./python-sources";
 import {
   createOptimizationRunLog,
@@ -23,18 +24,7 @@ import {
   type OptimizerWorkerLike,
 } from "./worker/create-optimizer-worker";
 
-import type {
-  AbortControllerLike,
-  AbortSignalLike,
-} from "../../environment/environment";
-import type {
-  PetrinautConnectedOptimization,
-  PetrinautConnectedOptimizationCapability,
-  PetrinautOptimizationChannel,
-  PetrinautOptimizationEvent,
-  PetrinautOptimizationManifest,
-  PetrinautOptimizationTrialConstraints,
-} from "../index";
+import type { AbortControllerLike, AbortSignalLike } from "./environment";
 import type {
   OptimizerEvaluateMessage,
   OptimizerExtendMessage,
@@ -42,6 +32,14 @@ import type {
   OptimizerToMainMessage,
   OptimizerToWorkerMessage,
 } from "./messages";
+import type {
+  PetrinautConnectedOptimization,
+  PetrinautConnectedOptimizationCapability,
+  PetrinautOptimizationChannel,
+  PetrinautOptimizationEvent,
+  PetrinautOptimizationManifest,
+  PetrinautOptimizationTrialConstraints,
+} from "@hashintel/petrinaut-core/optimization";
 
 export type CreateBrowserOptimizationOptions = {
   pyodide: {

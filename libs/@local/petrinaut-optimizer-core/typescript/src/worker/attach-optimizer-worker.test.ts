@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { attachOptimizerWorker } from "./attach-optimizer-worker";
 
-import type { WorkerThreadRuntime } from "../../../environment/environment";
-import type { PetrinautOptimizationDescribeResult } from "../../index";
+import type { WorkerThreadRuntime } from "../environment";
 import type {
   OptimizerStudySummary,
   OptimizerToMainMessage,
@@ -14,6 +13,7 @@ import type {
   OptimizerStudyCallbacks,
   OptimizerStudyRunner,
 } from "./study-runner";
+import type { PetrinautOptimizationDescribeResult } from "@hashintel/petrinaut-core/optimization";
 
 type FakeRuntime = WorkerThreadRuntime<
   OptimizerToWorkerMessage,
@@ -38,7 +38,6 @@ const createFakeRuntime = (): FakeRuntime => {
     onMessage(next) {
       listener = next;
     },
-    delay: () => Promise.resolve(),
     receive(message) {
       if (!listener) {
         throw new Error("the protocol registered no message listener");
