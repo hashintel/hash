@@ -1,0 +1,37 @@
+case: The first collection asks where the change log ends, reads every file, with its owners, its folder and the people it names, and keeps the token of the log.
+
+clock: 1797350000
+select:
+  [
+    file_changes/files,
+    file_changes/files/users,
+    file_changes/files/file_parents,
+    file_changes/files/file_owners,
+  ]
+
+# The answers were made smaller when they were recorded: each list holds its first 5 rows, and
+# no answer holds a text. Whether a list goes on is as Drive said.
+#
+# The token of the end of the change log is asked for in one request. The collection sends it
+# before it lists the files, so that a change during the listing is in the log that the next
+# collection reads. A case counts the requests and does not see their order.
+#
+# The list of files fills 13 answers, of which 65 files are kept. Nothing is asked for per
+# file.
+#
+# The 65 files have 65 owners and 57 parents between them. 12 people own, changed or shared a
+# file: `users` holds each once.
+#
+# The token that is kept is the `startPageToken` of the recorded answer.
+expect:
+  requests:
+    /drive/v3/changes/startPageToken: 1
+    /drive/v3/files: 13
+  rows:
+    files: 65
+    users: 12
+    file_parents: 57
+    file_owners: 65
+  state:
+    fetched_file_changes:
+      token: "1555359"

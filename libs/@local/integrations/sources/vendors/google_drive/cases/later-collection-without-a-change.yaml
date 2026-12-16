@@ -1,0 +1,30 @@
+case: A later collection of a Drive in which nothing changed reads the change log, and nothing else.
+
+clock: 1797350000
+select:
+  [
+    file_changes/files,
+    file_changes/files/users,
+    file_changes/files/file_parents,
+    file_changes/files/file_owners,
+  ]
+
+# The token that the first collection kept: the `startPageToken` of the recorded answer.
+state:
+  fetched_file_changes:
+    token: "1555359"
+
+# The change log of `answers.json` holds no entry since that token. The log is read in one
+# request. No file is listed, and no file is read by its id. The token that is kept is the
+# `newStartPageToken` that the log ends with, which is the same token.
+expect:
+  requests:
+    /drive/v3/changes: 1
+  rows:
+    files: 0
+    users: 0
+    file_parents: 0
+    file_owners: 0
+  state:
+    fetched_file_changes:
+      token: "1555359"

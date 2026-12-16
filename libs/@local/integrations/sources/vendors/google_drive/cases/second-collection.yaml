@@ -1,0 +1,28 @@
+case: A collection that follows another reads the change log from the token that the first one kept, and lists no file again.
+
+clock: 1797350000
+select: [file_changes/files]
+
+expect:
+  requests:
+    /drive/v3/changes/startPageToken: 1
+    /drive/v3/files: 13
+  rows:
+    files: 65
+  state:
+    fetched_file_changes:
+      token: "1555359"
+
+# The change log of `answers.json` was recorded right after the token, with nothing done in the
+# Drive in between: it holds no entry since that token. So the second collection reads the log,
+# in one request, and writes no row. It keeps the token that the log ends with, its
+# `newStartPageToken`, which is the token it started from: Drive gives an empty log no new one.
+again:
+  expect:
+    requests:
+      /drive/v3/changes: 1
+    rows:
+      files: 0
+    state:
+      fetched_file_changes:
+        token: "1555359"
