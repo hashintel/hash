@@ -42,11 +42,12 @@ const listedPoints = 5;
  *   times the noise. The last test keeps a full wave, which a straight line
  *   fits with a steep slope, from reading as a trend. Or else the shift
  *   exceeds `shiftOverError` times its standard error and `trendFloor` of the
- *   whole range, and the last quarter's own line still moves that way at
- *   `slopeOverShiftRate` or more of the rate the shift implies between the
- *   quarters: the level is still moving, though noise hides it within one
- *   quarter. A rise that ended before the last quarter shifts the averages
- *   too, but leaves the last quarter's line flat.
+ *   whole range: the level is still moving, though noise hides it within one
+ *   quarter. The shift is the evidence of movement, so only a clear contrary
+ *   sign overrides it: the last quarter's own line falling short of the rate
+ *   the shift implies between the quarters by more than `shortfallOverError`
+ *   times that shortfall's standard error, as a rise that ended before the
+ *   last quarter leaves it.
  * - "settled": otherwise, when the mean stays within `settledShare` of its
  *   whole range over the quarter, or when its variation there is jagged: its
  *   variance about the quarter's average is under `swingOverNoise` times what
@@ -59,7 +60,7 @@ const listedPoints = 5;
 const trendOverNoise = 2;
 const trendFloor = 0.01;
 const shiftOverError = 3;
-const slopeOverShiftRate = 0.5;
+const shortfallOverError = 3;
 const settledShare = 0.1;
 const swingOverNoise = 4;
 
@@ -90,10 +91,13 @@ const frameNear = (
     undefined,
   );
 
-/** The least-squares line of the means over time. */
+/**
+ * The least-squares line of the means over time, with its spread: the sum of
+ * squared distances of the times from their average.
+ */
 const lineOf = (
   points: readonly MeanAt[],
-): { slope: number; intercept: number } | null => {
+): { slope: number; intercept: number; spread: number } | null => {
   if (points.length < 2) return null;
   const meanTime =
     points.reduce((sum, { time }) => sum + time, 0) / points.length;
@@ -107,7 +111,7 @@ const lineOf = (
   }
   if (variance === 0) return null;
   const slope = covariance / variance;
-  return { slope, intercept: meanMean - slope * meanTime };
+  return { slope, intercept: meanMean - slope * meanTime, spread: variance };
 };
 
 /** The sum of squared distances of the means from `line`. */
@@ -124,15 +128,21 @@ const averageOf = (values: readonly number[]): number =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /**
- * How far the last quarter's average lies from the quarter before's, the
- * standard error of that difference from the noise about each quarter's own
- * line, and the rate the shift implies between the quarters' average times;
- * or null when either quarter is too short to fit a line with noise left.
+ * How far the last quarter's average lies from the quarter before's, and how
+ * far the last quarter's own slope falls short, in the shift's direction, of
+ * the rate the shift implies between the quarters' average times; each with
+ * its standard error from the noise about each quarter's own line. Null when
+ * either quarter is too short to fit a line with noise left.
  */
 const shiftOf = (
   previous: readonly MeanAt[],
   last: readonly MeanAt[],
-): { shift: number; error: number; rate: number } | null => {
+): {
+  shift: number;
+  error: number;
+  shortfall: number;
+  shortfallError: number;
+} | null => {
   const previousLine = lineOf(previous);
   const lastLine = lineOf(last);
   const freedom = previous.length + last.length - 4;
@@ -143,13 +153,18 @@ const shiftOf = (
   const shift =
     averageOf(last.map(({ mean }) => mean)) -
     averageOf(previous.map(({ mean }) => mean));
+  const error = Math.sqrt(variance * (1 / previous.length + 1 / last.length));
+  const between =
+    averageOf(last.map(({ time }) => time)) -
+    averageOf(previous.map(({ time }) => time));
   return {
     shift,
-    error: Math.sqrt(variance * (1 / previous.length + 1 / last.length)),
-    rate:
-      shift /
-      (averageOf(last.map(({ time }) => time)) -
-        averageOf(previous.map(({ time }) => time))),
+    error,
+    shortfall: Math.sign(shift) * (shift / between - lastLine.slope),
+    // The slope is independent of the last quarter's average, so of the shift.
+    shortfallError: Math.sqrt(
+      (error / between) ** 2 + variance / lastLine.spread,
+    ),
   };
 };
 
@@ -188,8 +203,7 @@ const endingOf = (
     shifted !== null &&
     Math.abs(shifted.shift) > shiftOverError * shifted.error &&
     Math.abs(shifted.shift) > trendFloor * range &&
-    line.slope * Math.sign(shifted.shift) >=
-      slopeOverShiftRate * Math.abs(shifted.rate)
+    shifted.shortfall <= shortfallOverError * shifted.shortfallError
   )
     return shifted.shift > 0 ? "still rising" : "still falling";
   const quarterMeans = lastQuarter.map(({ mean }) => mean);
@@ -362,7 +376,7 @@ const optimisationLines = (
       .join(", ");
   lines.push(
     "",
-    `Best: ${named(best)}, ${objective} ${format(best.value)} over ${best.runs} runs.`,
+    `Best: ${named(best)}, ${objective} ${format(best.value)} from the ${best.runs} runs sampled at its last frame.`,
   );
   const row = (point: RankedPoint, rank: number) =>
     `| ${[
@@ -374,7 +388,7 @@ const optimisationLines = (
   const names = source.parameterAxes.map(axisName);
   const header = [
     "",
-    `| rank | ${names.join(" | ")} | ${objective} | runs |`,
+    `| rank | ${names.join(" | ")} | ${objective} | runs at last frame |`,
     `| --- | ${names.map(() => "---").join(" | ")} | --- | --- |`,
   ];
   if (ranked.length <= 2 * listedPoints) {

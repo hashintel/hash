@@ -231,24 +231,83 @@ describe("summariseRun", () => {
     };
   };
 
-  // Noise must not hide a trend, a swing or a late step.
+  /** The word a series over `longTimes` ends with. */
+  const endingOf = (meanAt: (time: number) => number) =>
+    summariseRun(
+      runOf([
+        {
+          id: "metric",
+          label: "Metric",
+          frames: distributionMetric("metric", meanAt, longTimes),
+        },
+      ]),
+      simulate,
+    )
+      .split("\n")[2]
+      ?.split("; ")
+      .at(-1);
+
+  /**
+   * How many of fifty seeded series end with `ending`, each `meanAt` under
+   * noise in [−half, half).
+   */
+  const countEnding = (
+    ending: string,
+    meanAt: (time: number) => number,
+    half: number,
+  ) =>
+    Array.from({ length: 50 }, (_, seed) => {
+      const next = noise(half, seed + 1);
+      return endingOf((time) => meanAt(time) + next());
+    }).filter((word) => word === `${ending}.`).length;
+
+  // A slow trend under noise is read from the shift between the last two
+  // quarters, and noise in the last quarter's own line must not overturn it.
+  // It still can't show through all noise: under ±5 about one series in
+  // fourteen reads settled.
+  test.each<[string, string, number, number, (time: number) => number]>([
+    ["a slow rise", "still rising", 2.5, 50, (time) => 10 + 0.05 * time],
+    ["a slow rise", "still rising", 5, 40, (time) => 10 + 0.05 * time],
+    ["a slow fall", "still falling", 5, 40, (time) => 10 - 0.05 * time],
+    // A rise that ended before the last quarter shifts the quarter averages,
+    // but leaves the last quarter's own line far flatter than that shift.
+    [
+      "a rise to a plateau at t = 150",
+      "settled",
+      2,
+      50,
+      (time) => Math.min(time, 150),
+    ],
+    [
+      "a rise to a plateau at t = 150",
+      "settled",
+      5,
+      50,
+      (time) => Math.min(time, 150),
+    ],
+    [
+      "a rise to a plateau at t = 125",
+      "settled",
+      2,
+      50,
+      (time) => Math.min(time, 125),
+    ],
+    [
+      "a rise to a plateau at t = 130",
+      "settled",
+      5,
+      48,
+      (time) => Math.min(time, 130),
+    ],
+  ])(
+    "%s ends %s under ±%s noise on at least %i of fifty seeds",
+    (_name, ending, half, atLeast, meanAt) => {
+      expect(countEnding(ending, meanAt, half)).toBeGreaterThanOrEqual(atLeast);
+    },
+  );
+
+  // Noise must not hide a swing or a late step.
   test.each<[string, string, () => (time: number) => number]>([
-    [
-      "a slow rise under ±2.5 noise",
-      "still rising",
-      () => {
-        const next = noise(2.5, 7);
-        return (time) => 10 + 0.05 * time + next();
-      },
-    ],
-    [
-      "a slow rise under ±5 noise",
-      "still rising",
-      () => {
-        const next = noise(5, 11);
-        return (time) => 10 + 0.05 * time + next();
-      },
-    ],
     [
       "a sine of period 50 under ±2 noise",
       "fluctuates",
@@ -273,28 +332,10 @@ describe("summariseRun", () => {
         return () => 0.002 + next();
       },
     ],
-    // A rise that ended before the last quarter shifts the quarter averages,
-    // but the last quarter itself stays flat.
     [
       "a rise to a plateau at t = 150",
       "settled",
       () => (time) => Math.min(time, 150),
-    ],
-    [
-      "a rise to a plateau at t = 150 under ±2 noise",
-      "settled",
-      () => {
-        const next = noise(2, 29);
-        return (time) => Math.min(time, 150) + next();
-      },
-    ],
-    [
-      "a rise to a plateau at t = 125 under ±2 noise",
-      "settled",
-      () => {
-        const next = noise(2, 31);
-        return (time) => Math.min(time, 125) + next();
-      },
     ],
   ])("%s ends %s", (_name, ending, seriesOf) => {
     const summary = summariseRun(
@@ -409,9 +450,9 @@ describe("summariseRun", () => {
         [
           "**Optimisation**: minimise Infected over population 200–5000 (whole numbers), Infected ratio 0.005–0.05; 12 distinct points tried.",
           "",
-          "Best: population 800, Infected ratio 0.0104, Infected 0.1 over 50 runs.",
+          "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 50 runs sampled at its last frame.",
           "",
-          "| rank | population | Infected ratio | Infected | runs |",
+          "| rank | population | Infected ratio | Infected | runs at last frame |",
           "| --- | --- | --- | --- | --- |",
           "| 1 | 800 | 0.0104 | 0.1 | 50 |",
           "| 2 | 1200 | 0.014 | 0.2 | 50 |",
@@ -460,7 +501,7 @@ describe("summariseRun", () => {
         "**Study**, 8 runs per point searched; the series below are the best point's, over 100 runs.",
       );
       expect(summary).toContain(
-        "Best: population 800, Infected ratio 0.0104, Infected 0.1 over 100 runs.",
+        "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 100 runs sampled at its last frame.",
       );
       expect(summary).toContain("| 1 | 800 | 0.0104 | 0.1 | 100 |");
       expect(summary).toContain("| 2 | 1200 | 0.014 | 0.2 | 8 |");
@@ -478,7 +519,7 @@ describe("summariseRun", () => {
         { ...minimise, runsPerStep: 100 },
       );
       expect(summary).toContain(
-        "Best: population 800, Infected ratio 0.0104, Infected 0.1 over 63 runs.",
+        "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 63 runs sampled at its last frame.",
       );
       expect(summary).toContain("| 1 | 800 | 0.0104 | 0.1 | 63 |");
       expect(summary).toContain("| 2 | 1200 | 0.014 | 0.2 | 95 |");
@@ -492,7 +533,7 @@ describe("summariseRun", () => {
       });
       expect(summary).toContain("4 distinct points tried.");
       expect(summary).toContain(
-        "Best: population 200, Infected ratio 0.005, Infected 0.9 over 50 runs.",
+        "Best: population 200, Infected ratio 0.005, Infected 0.9 from the 50 runs sampled at its last frame.",
       );
       expect(summary).not.toContain("| … |");
       expect(
