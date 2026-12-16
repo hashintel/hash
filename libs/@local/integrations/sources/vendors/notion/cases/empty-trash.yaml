@@ -1,0 +1,25 @@
+case: An empty trash writes no row and leaves its cursor where it was.
+
+clock: 1797264162
+select: [trashed_pages]
+
+state:
+  fetched_trashed_pages:
+    incremental:
+      last_edited_time:
+        initial_value: "1970-01-01T00:00:00.000Z"
+        last_value: "2026-06-01T00:00:00.000Z"
+        unique_hashes: []
+
+# The search for the pages in the trash returns none, so the state stays as it was.
+expect:
+  requests:
+    /v1/search: 1
+  rows:
+    trashed_pages: 0
+  state:
+    fetched_trashed_pages:
+      incremental:
+        last_edited_time:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          last_value: "2026-06-01T00:00:00.000Z"

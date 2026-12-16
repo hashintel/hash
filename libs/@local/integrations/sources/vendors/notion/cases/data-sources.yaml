@@ -1,0 +1,41 @@
+case: Data sources and their databases are read in full by every collection.
+
+clock: 1797264162
+select: [data_sources, data_sources/databases]
+
+# Search lists 2 data sources in one answer, each of a database of its own. A database is asked
+# for by the id that its data source names. Neither list has a cursor, so no state is kept, and
+# a collection is the same whatever came before.
+expect:
+  requests:
+    /v1/search: 1
+    /v1/databases/1bd689d2-84a6-8095-ab29-c039ace5f06f: 1
+    /v1/databases/20f689d2-84a6-8090-bec0-ee10ba5d57eb: 1
+  rows:
+    data_sources: 2
+    databases: 2
+  state:
+    fetched_data_sources: null
+    fetched_databases: null
+  holds:
+    data_sources:
+      - {
+          id: 1bd689d2-84a6-8029-a608-000b076154f6,
+          database_id: 1bd689d2-84a6-8095-ab29-c039ace5f06f,
+        }
+      - {
+          id: 20f689d2-84a6-8027-bcf5-000b18045c32,
+          database_id: 20f689d2-84a6-8090-bec0-ee10ba5d57eb,
+        }
+    # One database is at the top of the workspace, the other inside a page.
+    databases:
+      - {
+          id: 1bd689d2-84a6-8095-ab29-c039ace5f06f,
+          parent_type: workspace,
+          parent_page_id: null,
+        }
+      - {
+          id: 20f689d2-84a6-8090-bec0-ee10ba5d57eb,
+          parent_type: page_id,
+          parent_page_id: 20f689d2-84a6-800d-93e5-c70fbe790dd0,
+        }
