@@ -34,7 +34,8 @@ const listedPoints = 5;
  * least-squares line through it. Its trend is how far the line moves there;
  * its noise is the standard deviation of the means about the line. Its shift
  * is how far the last quarter's average lies from the quarter before's; the
- * shift's standard error comes from the noise about each quarter's own line.
+ * shift's standard error comes from the noise about each quarter's own line,
+ * pooled, and the last quarter's slope's from the noise about its line alone.
  *
  * - "still rising" or "still falling": the trend exceeds `trendOverNoise`
  *   times the noise and `trendFloor` of the mean's whole range, and the mean
@@ -130,9 +131,18 @@ const averageOf = (values: readonly number[]): number =>
 /**
  * How far the last quarter's average lies from the quarter before's, and how
  * far the last quarter's own slope falls short, in the shift's direction, of
- * the rate the shift implies between the quarters' average times; each with
- * its standard error from the noise about each quarter's own line. Null when
- * either quarter is too short to fit a line with noise left.
+ * the rate the shift implies between the quarters' average times.
+ *
+ * The shift's standard error rests on the noise about both quarters' own
+ * lines, pooled. The shortfall's adds the slope's, which rests on the noise
+ * about the last quarter's line alone: the quarter before may hold a bend a
+ * line can't follow, such as the end of a rise, and that misfit is not noise
+ * in the last quarter's slope.
+ *
+ * Null when the quarter before has fewer than two means or the last fewer
+ * than three: two means fit their line exactly and leave no noise to judge
+ * the last quarter's slope by. The trend over that quarter still reads its
+ * ending.
  */
 const shiftOf = (
   previous: readonly MeanAt[],
@@ -145,11 +155,12 @@ const shiftOf = (
 } | null => {
   const previousLine = lineOf(previous);
   const lastLine = lineOf(last);
-  const freedom = previous.length + last.length - 4;
-  if (previousLine === null || lastLine === null || freedom <= 0) return null;
+  if (previousLine === null || lastLine === null || last.length < 3)
+    return null;
+  const lastSquares = squaresAbout(last, lastLine);
   const variance =
-    (squaresAbout(previous, previousLine) + squaresAbout(last, lastLine)) /
-    freedom;
+    (squaresAbout(previous, previousLine) + lastSquares) /
+    (previous.length + last.length - 4);
   const shift =
     averageOf(last.map(({ mean }) => mean)) -
     averageOf(previous.map(({ mean }) => mean));
@@ -163,7 +174,8 @@ const shiftOf = (
     shortfall: Math.sign(shift) * (shift / between - lastLine.slope),
     // The slope is independent of the last quarter's average, so of the shift.
     shortfallError: Math.sqrt(
-      (error / between) ** 2 + variance / lastLine.spread,
+      (error / between) ** 2 +
+        lastSquares / (last.length - 2) / lastLine.spread,
     ),
   };
 };
@@ -376,7 +388,7 @@ const optimisationLines = (
       .join(", ");
   lines.push(
     "",
-    `Best: ${named(best)}, ${objective} ${format(best.value)} from the ${best.runs} runs sampled at its last frame.`,
+    `Best: ${named(best)}, ${objective} ${format(best.value)} from the ${best.runs} runs at the last frame with samples of ${objective}.`,
   );
   const row = (point: RankedPoint, rank: number) =>
     `| ${[
@@ -388,7 +400,7 @@ const optimisationLines = (
   const names = source.parameterAxes.map(axisName);
   const header = [
     "",
-    `| rank | ${names.join(" | ")} | ${objective} | runs at last frame |`,
+    `| rank | ${names.join(" | ")} | ${objective} | runs at last sampled frame |`,
     `| --- | ${names.map(() => "---").join(" | ")} | --- | --- |`,
   ];
   if (ranked.length <= 2 * listedPoints) {

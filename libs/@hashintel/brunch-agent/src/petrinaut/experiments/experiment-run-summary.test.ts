@@ -299,6 +299,22 @@ describe("summariseRun", () => {
       48,
       (time) => Math.min(time, 130),
     ],
+    // A knee in the quarter before the last is a misfit there, not noise in
+    // the last quarter's own line.
+    [
+      "a rise to a plateau at t = 115",
+      "settled",
+      1,
+      50,
+      (time) => Math.min(time, 115),
+    ],
+    [
+      "a rise to a plateau at t = 120",
+      "settled",
+      2,
+      50,
+      (time) => Math.min(time, 120),
+    ],
   ])(
     "%s ends %s under ±%s noise on at least %i of fifty seeds",
     (_name, ending, half, atLeast, meanAt) => {
@@ -336,6 +352,11 @@ describe("summariseRun", () => {
       "a rise to a plateau at t = 150",
       "settled",
       () => (time) => Math.min(time, 150),
+    ],
+    [
+      "a rise to a plateau at t = 115",
+      "settled",
+      () => (time) => Math.min(time, 115),
     ],
   ])("%s ends %s", (_name, ending, seriesOf) => {
     const summary = summariseRun(
@@ -450,9 +471,9 @@ describe("summariseRun", () => {
         [
           "**Optimisation**: minimise Infected over population 200–5000 (whole numbers), Infected ratio 0.005–0.05; 12 distinct points tried.",
           "",
-          "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 50 runs sampled at its last frame.",
+          "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 50 runs at the last frame with samples of Infected.",
           "",
-          "| rank | population | Infected ratio | Infected | runs at last frame |",
+          "| rank | population | Infected ratio | Infected | runs at last sampled frame |",
           "| --- | --- | --- | --- | --- |",
           "| 1 | 800 | 0.0104 | 0.1 | 50 |",
           "| 2 | 1200 | 0.014 | 0.2 | 50 |",
@@ -501,14 +522,14 @@ describe("summariseRun", () => {
         "**Study**, 8 runs per point searched; the series below are the best point's, over 100 runs.",
       );
       expect(summary).toContain(
-        "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 100 runs sampled at its last frame.",
+        "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 100 runs at the last frame with samples of Infected.",
       );
       expect(summary).toContain("| 1 | 800 | 0.0104 | 0.1 | 100 |");
       expect(summary).toContain("| 2 | 1200 | 0.014 | 0.2 | 8 |");
       expect(summary).toContain("| 12 | 2400 | 0.0248 | 0.95 | 8 |");
     });
 
-    test("a point's runs are those sampled on its objective's last frame, not every run it completed", () => {
+    test("a point's runs are those on the last frame with samples of its objective, not every run it completed", () => {
       // The fourth visited point is the best: 100 runs, 63 still running at the end.
       const summary = summariseRun(
         studyOf(
@@ -519,7 +540,7 @@ describe("summariseRun", () => {
         { ...minimise, runsPerStep: 100 },
       );
       expect(summary).toContain(
-        "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 63 runs sampled at its last frame.",
+        "Best: population 800, Infected ratio 0.0104, Infected 0.1 from the 63 runs at the last frame with samples of Infected.",
       );
       expect(summary).toContain("| 1 | 800 | 0.0104 | 0.1 | 63 |");
       expect(summary).toContain("| 2 | 1200 | 0.014 | 0.2 | 95 |");
@@ -533,7 +554,7 @@ describe("summariseRun", () => {
       });
       expect(summary).toContain("4 distinct points tried.");
       expect(summary).toContain(
-        "Best: population 200, Infected ratio 0.005, Infected 0.9 from the 50 runs sampled at its last frame.",
+        "Best: population 200, Infected ratio 0.005, Infected 0.9 from the 50 runs at the last frame with samples of Infected.",
       );
       expect(summary).not.toContain("| … |");
       expect(
