@@ -7,6 +7,7 @@
     "@hashintel/petrinaut-core",
     "@hashintel/refractive",
     "@local/brand-fonts",
+    "@local/petrinaut-optimizer-core",
     "@local/tsconfig"
   ],
   "tasks": {
@@ -16,7 +17,8 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build"
+        "@hashintel/refractive#build",
+        "@local/petrinaut-optimizer-core#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -38,6 +40,7 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
+        "@local/petrinaut-optimizer-core#build",
         "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "affectedBy": [
@@ -51,6 +54,7 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
+        "@local/petrinaut-optimizer-core#build",
         "@local/petrinaut-optimizer-core#build:pyodide"
       ],
       "cache": false,
@@ -66,7 +70,8 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
-        "@local/eslint#build"
+        "@local/eslint#build",
+        "@local/petrinaut-optimizer-core#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -79,7 +84,8 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
         "@hashintel/refractive#build",
-        "@local/eslint#build"
+        "@local/eslint#build",
+        "@local/petrinaut-optimizer-core#build"
       ],
       "env": [
         "CHECK_TEMPORARILY_DISABLED_RULES"
@@ -94,7 +100,8 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build"
+        "@hashintel/refractive#build",
+        "@local/petrinaut-optimizer-core#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -106,7 +113,8 @@
         "@hashintel/ds-components#codegen",
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut-core#build",
-        "@hashintel/refractive#build"
+        "@hashintel/refractive#build",
+        "@local/petrinaut-optimizer-core#build"
       ],
       "env": [
         "TEST_COVERAGE"
