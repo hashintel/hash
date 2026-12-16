@@ -30,6 +30,9 @@ const sendResults = (
   )
     return;
   const followUpMessageId = latest?.followUpMessageId ?? generateId();
+  // A refusal proves non-delivery only when no earlier send of this summary
+  // may have delivered it.
+  const mayHaveArrived = latest?.followUp === "unconfirmed";
   drafts.update(draft.toolCallId, { followUp: "pending", followUpMessageId });
   void submitText({
     id: followUpMessageId,
@@ -38,14 +41,19 @@ const sendResults = (
     text: `The experiment I chose to run has finished. Interpret these results and suggest the next decision; do not start another run.\n\n${JSON.stringify(draft.run.result)}`,
   }).then(
     () => drafts.update(draft.toolCallId, { followUp: "sent" }),
-    (error: unknown) =>
+    (error: unknown) => {
+      const outcome =
+        error instanceof FlueChatAdmissionError
+          ? admissionOutcome(error.failure)
+          : undefined;
       drafts.update(draft.toolCallId, {
         followUp:
-          error instanceof FlueChatAdmissionError &&
-          admissionOutcome(error.failure) === "maybe-admitted"
+          outcome === "maybe-admitted" ||
+          (outcome === "not-admitted" && mayHaveArrived)
             ? "unconfirmed"
             : "failed",
-      }),
+      });
+    },
   );
 };
 
