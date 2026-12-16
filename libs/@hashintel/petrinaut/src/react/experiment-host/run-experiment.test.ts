@@ -504,6 +504,19 @@ describe("runExperiment", () => {
     expect(settled).toBe(false);
     expect(harness.released).toBe(false);
 
+    // The best point as a search trial left it: idle, at the trial's runs.
+    harness.experiments.set([
+      settledAt(harness, cell, {
+        sweep: {
+          ...settledAt(harness, cell).sweep!,
+          runsCompleted: 4,
+          runsSampled: 4,
+        },
+      }),
+    ]);
+    await settleTurn();
+    expect(settled).toBe(false);
+
     // The best point, still computing its last runs.
     harness.experiments.set([
       settledAt(harness, cell, {
@@ -547,8 +560,8 @@ describe("runExperiment", () => {
     };
     harness.refinement.resolve(cell);
     await settleTurn();
-    // A trial that failed at another point leaves an error on the record
-    // until the best point's record replaces it.
+    // With an optimizer that carries on past a failed trial, that trial's
+    // error stays on the record until the best point's record replaces it.
     harness.experiments.set([
       { ...harness.record, status: "error", error: "A trial's runs failed" },
     ]);

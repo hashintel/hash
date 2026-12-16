@@ -290,8 +290,8 @@ export const runExperiment = async (
       // The sweep resolves the point before the record that shows it is
       // published. Return once the record is the point's settled one, so a
       // host reading it reads the point's frames at its full run count. An
-      // error counts only at the point: until the point's record arrives, the
-      // record can still show a failed trial at another point.
+      // error counts only at the point, for an optimizer that carries on past
+      // a failed trial and leaves that trial's error on the record.
       const pointKey = sweepSelectionKey(experiment.parameterAxes, point);
       const refined = await waitForRecord(
         dependencies.experiments,
