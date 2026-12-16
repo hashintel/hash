@@ -4,6 +4,7 @@ import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { useIsSelected } from "../../../../../../../react/state/editor-context";
+import { ConstraintVerdictMark } from "./constraint-verdict-mark";
 import { entityIcons } from "./entity-groups";
 import { EntityRowMenu } from "./entity-row-menu";
 
@@ -136,6 +137,16 @@ const codeNameStyle = css({
   fontFamily: "mono",
 });
 
+/**
+ * What a row shows after the name, for the entities that have a state to
+ * show. Each reads its own state, so a change renders that mark alone.
+ */
+const rowMarks: Partial<
+  Record<EntityItem["type"], ComponentType<{ id: string }>>
+> = {
+  constraint: ConstraintVerdictMark,
+};
+
 /** An entity's row sits one level below its group's header. */
 const entityIndent = { paddingLeft: 20 };
 
@@ -190,6 +201,7 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
 }) => {
   const selected = useIsSelected(id);
   const TypeIcon = entityIcons[type];
+  const Mark = rowMarks[type];
 
   return (
     <div
@@ -220,6 +232,7 @@ const EntityRowBody: React.FC<EntityRowProps> = ({
           </>
         )}
       </div>
+      {Mark ? <Mark id={id} /> : null}
       {menuMounted ? (
         <RowAction>
           <EntityRowMenu id={id} type={type} />

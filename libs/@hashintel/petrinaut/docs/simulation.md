@@ -272,6 +272,27 @@ The **Timeline** tab appears in the bottom panel during and after simulation. It
 
 - **Series selector** -- the strip below the chart lists the traces currently shown. Hover a trace and click the eye icon that replaces its colour swatch to hide it; the trace stays in place, struck through, until the pointer leaves the selector, so you can hide several traces in a row or click again to undo a change. Hidden traces are managed from the dropdown: click the **N/M shown** badge (or anywhere else in the selector) to open the full list for searching, which is also where traces that don't fit in the strip live. The badge shows how many traces are currently shown, and your selection is kept while you switch tabs. Use **Select All** or **Unselect All** for bulk changes, or choose **Only** on a trace row to focus the chart on that one series. Y axis is automatically scaled to the maximum value.
 
+## Constraints on a run
+
+A Quick simulation judges every [constraint](drawing-a-net.md#properties-panel) of the net while the run is computed. Each row of the **Constraints** group in the Entities tree ends with a mark, and hovering the mark gives the verdict in words:
+
+| Mark                     | What the run says                                   |
+| ------------------------ | --------------------------------------------------- |
+| Green circle with a tick | The constraint holds on the run.                    |
+| Red circle with a cross  | It does not hold.                                   |
+| Empty circle             | The run has not settled it yet.                     |
+| Orange triangle          | The run does not judge it. The hover text says why. |
+
+Select a constraint and the row under its **Condition** says the same, such as `Does not hold on this run, first at 15.300 seconds`. The time is the first instant that settled it: where an `ALWAYS` over the run first fails, or where an `EVENTUALLY` over the run first holds. A constraint of another form gives no time.
+
+- **The verdict is on the run as computed**, which is a little ahead of the time the canvas shows. Scrub the [Timeline](#timeline) to the time given to see the state that decided it.
+- **A condition on one instant**, such as `Queue <= 10`, is judged at every instant of the run, as if it stood inside an `ALWAYS`.
+- **An `ALWAYS` over the run fails at its first failing instant and holds only once the run has ended.** A run with no end time ends only at a [deadlock](#deadlock), so set **End at fixed time** to see one hold.
+- **A constraint with a window**, such as `EVENTUALLY[0, 10](Sold >= 5)`, is settled once the run covers the window.
+- **A Stochastic simulation judges no constraint.** It shows no marks.
+
+Resetting the simulation removes the marks.
+
 ## Viewing state during simulation
 
 Select a place during simulation to see its current token values in the properties panel. For typed places, individual token dimension values are displayed.

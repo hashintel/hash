@@ -22,6 +22,8 @@ const valueStyle = css({
   color: "neutral.s120",
   '&[data-holds="true"]': { color: "green.s100" },
   '&[data-holds="false"]': { color: "red.s90" },
+  '&[data-verdict="holds"]': { color: "green.s100" },
+  '&[data-verdict="fails"]': { color: "red.s90" },
 });
 
 const fixStyle = css({
@@ -36,6 +38,19 @@ const fixStyle = css({
   _hover: { backgroundColor: "neutral.a20" },
 });
 
+/** What a run says of a constraint, in the words of who has the run. */
+export type ExpressionVerdict = {
+  /**
+   * `open` while the run has not settled the constraint, and `unjudged`
+   * where it gives no verdict at all.
+   */
+  state: "holds" | "fails" | "open" | "unjudged";
+  /** The verdict in a word or two: "Holds". */
+  lead: string;
+  /** What follows it in the sentence: "on this run". */
+  rest: string;
+};
+
 /** What the row under the field says, by what the text is. */
 export type ExpressionResult =
   | { kind: "empty"; target: "metric" | "constraint" }
@@ -46,7 +61,9 @@ export type ExpressionResult =
   /** A constraint judged on one instant, or on a run where one is given. */
   | { kind: "condition"; holds: boolean | null; on: string }
   /** A constraint that reads a run, with no run to judge it on. */
-  | { kind: "awaitsRun"; horizon: number | null };
+  | { kind: "awaitsRun"; horizon: number | null }
+  /** A constraint as a run judged it, as far as the run has gone. */
+  | { kind: "verdict"; verdict: ExpressionVerdict };
 
 const emptyHints = {
   metric: "Type a name or a function. Ctrl+Space lists them.",
@@ -131,6 +148,15 @@ const ResultText: React.FC<{
           ? "Reads to the end of it."
           : `Reads ${formatNumber(result.horizon)} time units ahead.`
       }`;
+    case "verdict":
+      return (
+        <>
+          <span className={valueStyle} data-verdict={result.verdict.state}>
+            {result.verdict.lead}
+          </span>
+          <span>{result.verdict.rest}</span>
+        </>
+      );
   }
 };
 
@@ -149,7 +175,8 @@ export const ResultRow: React.FC<{
     <Row
       id={id}
       tone={error ? "error" : undefined}
-      role={error ? "status" : undefined}
+      // A verdict changes while the run goes on, and is said when it does.
+      role={error || result.kind === "verdict" ? "status" : undefined}
     >
       <ResultText result={result} onFix={onFix} />
     </Row>

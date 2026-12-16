@@ -14,7 +14,10 @@ import {
   useSettled,
   type ExpressionRun,
 } from "./expression-editor/result";
-import { ResultRow } from "./expression-editor/result-row";
+import {
+  ResultRow,
+  type ExpressionVerdict,
+} from "./expression-editor/result-row";
 import { setContext } from "./expression-editor/state";
 
 import type { ExpressionAssistant } from "./expression-editor/assistant";
@@ -54,6 +57,12 @@ export const ExpressionEditor: React.FC<{
   valueContext: string;
   /** A run to judge a constraint on. Without one, a constraint that reads a run is only checked. */
   run?: ExpressionRun;
+  /**
+   * What a run already says of the constraint, in the caller's words. The
+   * row shows it in place of what the text alone gives, while the text
+   * checks.
+   */
+  verdict?: ExpressionVerdict;
   readOnly?: boolean;
   label: string;
   /**
@@ -69,6 +78,7 @@ export const ExpressionEditor: React.FC<{
   target,
   valueContext,
   run,
+  verdict,
   readOnly = false,
   label,
   assistant,
@@ -225,6 +235,7 @@ export const ExpressionEditor: React.FC<{
             target,
             valueContext,
             run,
+            verdict,
             // A field that is left is judged at once: only writing waits.
             errorsShown: !focused || settledText === value,
             typingAt,
