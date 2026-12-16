@@ -9,10 +9,14 @@ use core::time::Duration;
 #[cfg(feature = "postgres")]
 use bytes::BytesMut;
 use error_stack::Report;
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 #[cfg(feature = "postgres")]
 use postgres_types::{FromSql, IsNull, ToSql, Type};
 use time::OffsetDateTime;
-use type_system::principal::{actor::UserId, actor_group::WebId};
+use type_system::principal::{
+    actor::{ActorId, UserId},
+    actor_group::WebId,
+};
 use uuid::Uuid;
 
 /// The identifier of an API token.
@@ -371,7 +375,7 @@ impl From<ApiTokenVerificationError> for ApiTokenAuthenticationError {
 }
 
 /// Records, lists, authenticates and revokes API tokens.
-pub trait ApiTokenStore {
+pub trait ApiTokenStore: Contextual {
     /// Records the API token `params` describes.
     ///
     /// # Errors
@@ -381,7 +385,9 @@ pub trait ApiTokenStore {
     fn create_api_token(
         &mut self,
         params: CreateApiTokenParams,
-    ) -> impl Future<Output = Result<ApiTokenMetadata, Report<ApiTokenInsertionError>>> + Send;
+    ) -> impl Future<Output = Result<ApiTokenMetadata, Report<ApiTokenInsertionError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Returns the API tokens of `web_id`, newest first, expired and revoked ones included.
     ///
@@ -391,7 +397,9 @@ pub trait ApiTokenStore {
     fn list_api_tokens(
         &self,
         web_id: WebId,
-    ) -> impl Future<Output = Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>>> + Send;
+    ) -> impl Future<Output = Result<Vec<ApiTokenMetadata>, Report<ApiTokenRetrievalError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Revokes the API token `token_id` of `web_id`.
     ///
@@ -408,7 +416,9 @@ pub trait ApiTokenStore {
         &mut self,
         web_id: WebId,
         token_id: ApiTokenId,
-    ) -> impl Future<Output = Result<(), Report<ApiTokenRevocationError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<ApiTokenRevocationError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Revokes the API tokens of `web_id` that are not revoked yet, and returns how many it
     /// revoked.
@@ -421,7 +431,9 @@ pub trait ApiTokenStore {
     fn revoke_web_api_tokens(
         &mut self,
         web_id: WebId,
-    ) -> impl Future<Output = Result<u64, Report<WebApiTokenRevocationError>>> + Send;
+    ) -> impl Future<Output = Result<u64, Report<WebApiTokenRevocationError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Authenticates the API token `token_id` and returns the user it acts as.
     ///
@@ -445,7 +457,8 @@ pub trait ApiTokenStore {
         verify: F,
     ) -> impl Future<Output = Result<UserId, Report<ApiTokenAuthenticationError>>> + Send
     where
-        F: FnOnce(&ApiTokenCredential) -> Result<(), ApiTokenVerificationError> + Send;
+        F: FnOnce(&ApiTokenCredential) -> Result<(), ApiTokenVerificationError> + Send,
+        Self::Context: OriginAttribution;
 }
 
 #[cfg(test)]

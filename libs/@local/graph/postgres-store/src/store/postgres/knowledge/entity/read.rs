@@ -112,7 +112,7 @@ pub struct EntityTraversalResult {
     pub edge_hops: Vec<EdgeHopMetadata>,
 }
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,

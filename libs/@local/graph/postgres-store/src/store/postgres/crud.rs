@@ -61,7 +61,7 @@ where
     }
 }
 
-impl<Cl, R, S, St> ReadPaginated<R, S> for PostgresStore<Cl, St>
+impl<Cl, R, S, St, A: Send + Sync> ReadPaginated<R, S> for PostgresStore<Cl, St, A>
 where
     Cl: AsClient,
     St: TransactionState,
@@ -135,7 +135,7 @@ where
     }
 }
 
-impl<Cl, R, St> Read<R> for PostgresStore<Cl, St>
+impl<Cl, R, St, A: Send + Sync> Read<R> for PostgresStore<Cl, St, A>
 where
     Cl: AsClient,
     St: TransactionState,

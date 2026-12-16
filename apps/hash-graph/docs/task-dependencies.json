@@ -9,6 +9,7 @@
     "hash-doc-mermaid",
     "hash-graph-api",
     "hash-graph-atlas",
+    "hash-graph-audit",
     "hash-graph-authorization",
     "hash-graph-embeddings",
     "hash-graph-postgres-store",
