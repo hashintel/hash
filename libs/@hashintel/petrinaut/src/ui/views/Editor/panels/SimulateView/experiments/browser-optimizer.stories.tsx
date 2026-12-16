@@ -1,9 +1,9 @@
-import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
 import {
   sirModel,
   supplyChainProfit,
   vaccinationCampaign,
 } from "@hashintel/petrinaut-core/examples";
+import { createBrowserOptimization } from "@local/petrinaut-optimizer-core";
 
 import {
   AutoSweepStudy,

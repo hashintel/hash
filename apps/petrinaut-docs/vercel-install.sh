@@ -17,9 +17,8 @@ eval "$(mise activate bash --shims)"
 # during install. That leaves out the Rust toolchain, wasm target, wasm-pack,
 # binaryen and protoc that the other Vercel apps here install.
 # The token encoding playground imports the built `@hashintel/petrinaut-core`,
-# so that package's build and the build of its dependency
-# `@local/petrinaut-optimizer-core` run first. Both are Vite and Node scripts,
-# so they add nothing to the list.
+# so that package's build runs first. It is a Vite build, so it adds nothing to
+# the list.
 #
 # `d2` renders the architecture diagrams. Without it `canRenderDiagrams` returns
 # false and the bundle omits every diagram, exiting 0, so dropping `d2` here

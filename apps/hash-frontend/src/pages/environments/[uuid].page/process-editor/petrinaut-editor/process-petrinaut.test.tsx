@@ -12,7 +12,7 @@ import { ProcessPetrinaut } from "./process-petrinaut";
 import type { EntityId } from "@blockprotocol/type-system";
 import type * as BrunchUi from "@hashintel/brunch-agent/ui";
 import type { ErrorTracker } from "@hashintel/petrinaut";
-import type * as BrowserOptimization from "@hashintel/petrinaut-core/browser-optimization";
+import type * as BrowserOptimization from "@local/petrinaut-optimizer-core";
 
 vi.hoisted(() => {
   window.matchMedia = (media) => ({
@@ -83,21 +83,18 @@ const optimizationOptions = vi.hoisted(
   >[0][] => [],
 );
 
-vi.mock(
-  "@hashintel/petrinaut-core/browser-optimization",
-  async (importOriginal) => {
-    const original = await importOriginal<typeof BrowserOptimization>();
-    return {
-      ...original,
-      createBrowserOptimization: (
-        options: Parameters<typeof original.createBrowserOptimization>[0],
-      ) => {
-        optimizationOptions.push(options);
-        return original.createBrowserOptimization(options);
-      },
-    };
-  },
-);
+vi.mock("@local/petrinaut-optimizer-core", async (importOriginal) => {
+  const original = await importOriginal<typeof BrowserOptimization>();
+  return {
+    ...original,
+    createBrowserOptimization: (
+      options: Parameters<typeof original.createBrowserOptimization>[0],
+    ) => {
+      optimizationOptions.push(options);
+      return original.createBrowserOptimization(options);
+    },
+  };
+});
 
 vi.mock("./process-petrinaut/brunch-hash-graph-reads", () => ({
   useBrunchHashGraphReadTools: () => hashGraphReadTools,

@@ -4,10 +4,21 @@
     "manifest": {
       "dependsOn": ["^manifest", "petrinaut-optimizer-core#manifest"]
     },
+    // The bundle inlines the Python sources, which it reads from `../python`.
     "build": {
-      "dependsOn": ["petrinaut-optimizer-core#manifest"],
+      "dependsOn": ["^build", "petrinaut-optimizer-core#manifest"],
       "inputs": ["$TURBO_DEFAULT$", "../python/src/**"],
       "outputs": ["dist/**"]
+    },
+    // The tests read the same Python sources, and the Pyodide study test loads
+    // the optimizer's packages from the built bundle.
+    "test:unit": {
+      "dependsOn": [
+        "^build",
+        "petrinaut-optimizer-core#manifest",
+        "build:pyodide"
+      ],
+      "inputs": ["$TURBO_DEFAULT$", "../python/src/**"]
     },
     // The bundle's bytes are decided by the script and its locked dependencies, the
     // committed wheel pins and the npm `pyodide` version (in `package.json` and the
