@@ -1,0 +1,42 @@
+case: A later collection asks each list for the rows that changed since its cursor.
+
+clock: 1797350000
+select: [issues, comments]
+
+# The issues were collected last on 15 December at 04:00, the comments on 14 December at noon.
+state:
+  issues:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-01T00:00:00.000Z"
+        last_value: "2026-12-15T04:00:00.000Z"
+        unique_hashes: []
+  comments:
+    incremental:
+      updated_at:
+        initial_value: "1970-01-01T00:00:00.000Z"
+        last_value: "2026-12-14T12:00:00.000Z"
+        unique_hashes: []
+
+# Linear is asked for the issues and for the comments with a change at or after those times.
+# Each list fits one answer: 4 issues, and the first 5 comments. The workspace holds more than
+# a thousand of each, and none of the others is asked for.
+expect:
+  requests:
+    /graphql: 2
+  rows:
+    issues: 4
+    comments: 5
+  state:
+    issues:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          start_value: "2026-12-15T04:00:00.000Z"
+          last_value: "2026-12-15T08:53:41.648Z"
+    comments:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          start_value: "2026-12-14T12:00:00.000Z"
+          last_value: "2026-12-15T08:04:33.169Z"

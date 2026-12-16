@@ -1,0 +1,40 @@
+case: The first collection reads every table by itself, answer by answer, with the newest change first.
+
+clock: 1797350000
+select: [teams, customers, cycles]
+
+# The answers were made smaller when they were recorded: each holds the first 5 rows of the 250
+# that Linear was asked for, and no text. Whether a list goes on is as Linear said.
+#
+#   teams      one answer, 5 rows
+#   customers  one answer, 4 rows
+#   cycles     three answers, 5 rows each
+#
+# Every list is asked for in the order of change. The times of the rows of an answer fall, so
+# the first row is the newest, and the cursor of a table is at the time of its first row.
+expect:
+  requests:
+    /graphql: 5
+  rows:
+    teams: 5
+    customers: 4
+    cycles: 15
+  state:
+    teams:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          start_value: "1970-01-01T00:00:00.000Z"
+          last_value: "2026-12-14T09:29:43.522Z"
+    customers:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          start_value: "1970-01-01T00:00:00.000Z"
+          last_value: "2026-11-26T11:56:46.940Z"
+    cycles:
+      incremental:
+        updated_at:
+          initial_value: "1970-01-01T00:00:00.000Z"
+          start_value: "1970-01-01T00:00:00.000Z"
+          last_value: "2026-12-15T00:31:50.921Z"
