@@ -1,6 +1,6 @@
 # `petrinaut-optimizer-core`
 
-The Optuna study logic behind Petrinaut's in-browser optimizer, as one pure-Python package (`petrinaut_optimizer_core`) with a single runtime dependency, Optuna. The browser runtime in `@hashintel/petrinaut-core` loads it under Pyodide in a web worker: it writes these sources into Pyodide's filesystem, calls `pyodide_entry.py`, and evaluates each trial through the editor's parameter sweep. The pytest suite runs the same modules under CPython.
+The Optuna study logic behind Petrinaut's in-browser optimizer, as one pure-Python package (`petrinaut_optimizer_core`) with a single runtime dependency, Optuna. The browser runtime in `@local/petrinaut-optimizer-core`, the TypeScript package beside this one, loads it under Pyodide in a web worker: it writes these sources into Pyodide's filesystem, calls `pyodide_entry.py`, and evaluates each trial through the editor's parameter sweep. The pytest suite runs the same modules under CPython.
 
 Because it loads under Pyodide, the package stays pure Python over Optuna: threads, the event loop, files and the network belong to the host. `pyodide_entry.py` holds the functions the browser runtime calls. `pyodide-requirements.txt` pins the wheels the browser loads. A test asserts its Optuna pin equals the version the tests run against.
 
