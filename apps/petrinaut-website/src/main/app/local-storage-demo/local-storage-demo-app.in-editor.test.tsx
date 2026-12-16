@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { Repo } from "@automerge/automerge-repo/slim";
 import { FlueApiError, type FlueClient } from "@flue/sdk";
 import {
   act,
@@ -78,10 +79,28 @@ vi.mock("@hashintel/petrinaut/ui", async (importOriginal) => {
   };
 });
 
-beforeAll(preloadMonaco, 30_000);
+// Each test has a repo of its own, kept in memory.
+const testRepo = vi.hoisted(() => ({ current: undefined as Repo | undefined }));
+vi.mock("./documents/automerge/tab-repo", () => ({
+  tabRepo: async () => {
+    testRepo.current ??= new Repo();
+    return testRepo.current;
+  },
+}));
+
+beforeAll(async () => {
+  // The editor shows once Automerge has loaded: load it before any test waits.
+  await Promise.all([
+    preloadMonaco(),
+    import("./documents/automerge/automerge"),
+  ]);
+}, 30_000);
 // Keep the platform shims until the environment is disposed: the language
 // server starts lazily and can finish loading after the editor unmounts.
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  testRepo.current = undefined;
+});
 
 // The panel drops a definitely refused message, so tests that read the sent
 // prompt on screen fail admission ambiguously instead.
@@ -322,11 +341,11 @@ const sendFirstPrompt = async (text: string) => {
  * composer's control, where Brunch offers it.
  */
 const startVoiceInPanel = async () => {
-  await act(async () =>
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show AI assistant" }),
-    ),
-  );
+  // Found outside `act`, which holds back the render that shows the editor.
+  const showAssistant = await screen.findByRole("button", {
+    name: "Show AI assistant",
+  });
+  await act(async () => fireEvent.click(showAssistant));
   const panel = await screen.findByRole("complementary", {
     name: "AI assistant",
   });

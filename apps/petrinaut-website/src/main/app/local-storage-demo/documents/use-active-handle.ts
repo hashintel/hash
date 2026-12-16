@@ -1,138 +1,96 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
-import {
-  createJsonDocHandle,
-  type PetrinautDocHandle,
-  type PetrinautHandleCapabilities,
-} from "@hashintel/petrinaut-core";
-
+import type { DocumentRecord, DocumentRepository } from "./document-repository";
 import type {
-  DocumentRecord,
-  DocumentRepository,
-  RecordRevisionId,
-} from "./document-repository";
+  PetrinautDocHandle,
+  PetrinautHandleCapabilities,
+} from "@hashintel/petrinaut-core";
 
 const DEMO_CAPABILITIES = {
   disabledExtensions: [],
 } satisfies PetrinautHandleCapabilities;
 
+/** Automerge and its WebAssembly load with the first net that is opened. */
+const openNetHandle = async (document: DocumentRecord) => {
+  const netDocuments = await import("./automerge/net-documents");
+  return netDocuments.openNetHandle({
+    id: document.documentId,
+    definition: document.definition,
+    capabilities: DEMO_CAPABILITIES,
+  });
+};
+
 type ActiveHandle = {
   handle: PetrinautDocHandle;
   document: DocumentRecord;
-  /**
-   * Every record revision minted for this handle's changes (plus the one it
-   * opened at). A repository revision outside this set was written by someone
-   * else — another tab, typically — and the handle must be recreated from it
-   * rather than keep chaining edits from a predecessor the repository no
-   * longer holds.
-   */
-  emittedRevisionIds: Set<RecordRevisionId>;
-  /** Predecessor named by this handle's next write; kept on the handle because the persistence effect re-subscribes. */
-  latestRevisionId: { current: RecordRevisionId };
 };
-
-type PersistFailure = {
-  /** The handle whose change was refused; it is replaced, not kept. */
-  handle: PetrinautDocHandle;
-  documentId: DocumentRecord["documentId"];
-  error: Error;
-};
-
-const createActiveHandle = (document: DocumentRecord): ActiveHandle => ({
-  handle: createJsonDocHandle({
-    id: document.documentId,
-    initial: document.definition,
-    capabilities: DEMO_CAPABILITIES,
-  }),
-  document,
-  emittedRevisionIds: new Set([document.revisionId]),
-  latestRevisionId: { current: document.revisionId },
-});
 
 /**
- * The live, editable handle of the open document, and the message to show
- * when the repository refused to save its last change.
+ * The live, editable handle of the open document, once its Automerge document
+ * is open, and the reason when it could not be opened.
  */
 export const useActiveHandle = (
   repository: DocumentRepository,
 ): {
   activeHandle: ActiveHandle | null;
-  unsavedChangeMessage: string | null;
+  openError: string | null;
 } => {
-  const currentDocument = repository.current;
-  const [storedHandle, setStoredHandle] = useState<ActiveHandle | null>(null);
-  // The most recent change the repository refused to persist, if any. It is
-  // about the open document: cleared once a later change to that document
-  // lands, or when another document is opened in its place.
-  const [persistFailure, setPersistFailure] = useState<PersistFailure | null>(
-    null,
-  );
+  const documentId = repository.current?.documentId;
+  const [opened, setOpened] = useState<ActiveHandle | null>(null);
+  const [failure, setFailure] = useState<{
+    documentId: string;
+    message: string;
+  } | null>(null);
+  const readDocument = useEffectEvent(() => repository.current);
+  const markEdited = useEffectEvent(repository.actions.markEdited);
 
-  // The handle follows the repository: it is recreated from the repository's
-  // record whenever the two diverge — another document is open, the record
-  // shows a revision not minted for this handle's changes (another tab wrote
-  // it), or the repository refused one of this handle's changes, after which
-  // every further change from it would be refused too, because each names the
-  // rejected revision as predecessor. It is decided during render, not in an
-  // effect, so no render pairs the open document with another document's
-  // handle.
-  const activeHandle =
-    currentDocument === null
-      ? null
-      : storedHandle?.document.documentId === currentDocument.documentId &&
-          storedHandle.emittedRevisionIds.has(currentDocument.revisionId) &&
-          persistFailure?.handle !== storedHandle.handle
-        ? storedHandle
-        : createActiveHandle(currentDocument);
-  if (activeHandle !== storedHandle) setStoredHandle(activeHandle);
-  if (
-    persistFailure !== null &&
-    currentDocument !== null &&
-    persistFailure.documentId !== currentDocument.documentId
-  )
-    setPersistFailure(null);
-
-  // Saving the handle's changes subscribes to it, so it stays an effect: the
-  // subscription must end with its handle, and render may create handles that
-  // React discards.
+  // Opening reads the browser's database, and the open handle listens to the
+  // Automerge document until it is closed.
   useEffect(() => {
-    if (!activeHandle) {
+    const document = readDocument();
+    if (document === null) {
       return;
     }
-
-    const { document, emittedRevisionIds, handle, latestRevisionId } =
-      activeHandle;
-    return handle.subscribe((event) => {
-      const previousRevisionId = latestRevisionId.current;
-      const revisionId = crypto.randomUUID();
-      latestRevisionId.current = revisionId;
-      emittedRevisionIds.add(revisionId);
-      repository
-        .persistRevision({
+    let closed = false;
+    let close = () => {};
+    openNetHandle(document)
+      .then((net) => {
+        if (closed) {
+          net.close();
+          return;
+        }
+        const stopMarking = net.handle.subscribe((event) => {
+          if (event.source !== "remote") {
+            markEdited(document.documentId);
+          }
+        });
+        close = () => {
+          stopMarking();
+          net.close();
+          setOpened((current) =>
+            current?.handle === net.handle ? null : current,
+          );
+        };
+        setOpened({ handle: net.handle, document });
+        setFailure(null);
+      })
+      .catch((error: unknown) =>
+        setFailure({
           documentId: document.documentId,
-          definition: event.next,
-          previousRevisionId,
-          revisionId,
-        })
-        .then(
-          () =>
-            setPersistFailure((failure) =>
-              failure?.documentId === document.documentId ? null : failure,
-            ),
-          (error: unknown) =>
-            setPersistFailure({
-              handle,
-              documentId: document.documentId,
-              error: error instanceof Error ? error : new Error(String(error)),
-            }),
-        );
-    });
-  }, [activeHandle, repository]);
-  const unsavedChangeMessage =
-    persistFailure !== null &&
-    persistFailure.documentId === currentDocument?.documentId
-      ? persistFailure.error.message
-      : null;
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    return () => {
+      closed = true;
+      close();
+    };
+  }, [documentId]);
 
-  return { activeHandle, unsavedChangeMessage };
+  return {
+    activeHandle: opened?.document.documentId === documentId ? opened : null,
+    openError:
+      failure !== null && failure.documentId === documentId
+        ? failure.message
+        : null,
+  };
 };
