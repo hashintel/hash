@@ -101,6 +101,7 @@ const netElements = (
     }));
   if (kind === "typeElement")
     return net.types.flatMap((color) => color.elements);
+  if (kind === "visualizer") return net.visualizers ?? [];
   kind satisfies "arc";
   // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
   return net.transitions.flatMap((transition) => {
