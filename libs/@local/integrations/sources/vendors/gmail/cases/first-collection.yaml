@@ -1,0 +1,38 @@
+case: The first collection reads the id of every message since its start date, each of those messages, and the labels.
+
+clock: 1797350000
+values: { userId: me }
+select: [labels, message_ids/messages, message_ids/messages/message_labels]
+since: "2026-12-13"
+
+# The answers were made smaller when they were recorded: the list of ids holds its first 5, and
+# no answer holds a text.
+#
+# The position of the mailbox's history is read before the ids, so that a change during the
+# reading is in the next history. Each of the 5 messages is read by its id. Three of them have
+# 3 labels, one has 1 and one has none, which is 10 rows of labels of messages. The mailbox has
+# 21 labels.
+expect:
+  requests:
+    /gmail/v1/users/me/labels: 1
+    /gmail/v1/users/me/profile: 1
+    /gmail/v1/users/me/messages: 1
+    /gmail/v1/users/me/messages/1cd6973cc44362a5: 1
+    /gmail/v1/users/me/messages/1a278e5fd7b51510: 1
+    /gmail/v1/users/me/messages/1a278ca725ed56b9: 1
+    /gmail/v1/users/me/messages/1a2781f76620ea75: 1
+    /gmail/v1/users/me/messages/1a277e17ec8de9d0: 1
+  rows:
+    labels: 21
+    messages: 5
+    message_labels: 10
+  state:
+    fetched_message_ids:
+      position: "7626839"
+  holds:
+    message_labels:
+      - { message_id: 1a278e5fd7b51510, label_id: SENT }
+      - { message_id: 1a277e17ec8de9d0, label_id: UNREAD }
+  lacks:
+    message_labels:
+      - { message_id: 1cd6973cc44362a5 }

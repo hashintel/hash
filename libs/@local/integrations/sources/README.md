@@ -10,6 +10,7 @@ Each vendor has a README that says what is collected, how changes are found and 
 | ------------ | ------- | -------------------------------------------------------- | ---------------------------------------- | ------------------------------------------- |
 | Linear       | GraphQL | A workspace                                              | [README](vendors/linear/README.md)       | [tables.md](vendors/linear/tables.md)       |
 | GitHub       | REST    | A repository and its organization                        | [README](vendors/github/README.md)       | [tables.md](vendors/github/tables.md)       |
+| Gmail        | REST    | The metadata of a mailbox, without the body of a message | [README](vendors/gmail/README.md)        | [tables.md](vendors/gmail/tables.md)        |
 
 ## What it guarantees
 
