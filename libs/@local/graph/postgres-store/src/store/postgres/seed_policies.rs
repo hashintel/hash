@@ -103,6 +103,10 @@ static HAS_AGENT_CONVERSATION_FOCUS: LazyLock<EntityTypeConfig> = LazyLock::new(
     EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/has-agent-conversation-focus/")
 });
 
+static GRAPH_SUBSCRIPTION: LazyLock<EntityTypeConfig> = LazyLock::new(|| {
+    EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/graph-subscription/")
+});
+
 static SYNC_LINEAR_DATA_WITH: LazyLock<EntityTypeConfig> = LazyLock::new(|| {
     EntityTypeConfig::new("https://hash.ai/@h/types/entity-type/sync-linear-data-with/")
 });
@@ -234,6 +238,30 @@ fn system_actor_create_prospective_user_entity_policies(
     })
 }
 
+/// Graph subscriptions, of every subtype. Default web policies keep each one private to the member
+/// that created it, and let administrators view, update and archive every one in their web.
+fn subscription_types() -> impl Iterator<Item = EntityResourceFilter> {
+    iter::once(GRAPH_SUBSCRIPTION.entity_is_of_base_type())
+}
+
+fn system_actor_graph_subscription_policies(
+    system_machine_actor: MachineId,
+) -> impl Iterator<Item = PolicyCreationParams> {
+    iter::once(PolicyCreationParams {
+        name: Some("system-machine-graph-subscription".to_owned()),
+        effect: Effect::Permit,
+        principal: Some(PrincipalConstraint::Actor {
+            actor: ActorId::Machine(system_machine_actor),
+        }),
+        actions: vec![ActionName::ViewEntity, ActionName::UpdateEntity],
+        resource: Some(ResourceConstraint::Entity(EntityResourceConstraint::Any {
+            filter: EntityResourceFilter::Any {
+                filters: subscription_types().collect(),
+            },
+        })),
+    })
+}
+
 pub(crate) fn system_actor_policies(
     system_machine_actor: MachineId,
 ) -> impl Iterator<Item = PolicyCreationParams> {
@@ -243,6 +271,9 @@ pub(crate) fn system_actor_policies(
             system_machine_actor,
         ))
         .chain(system_actor_create_prospective_user_entity_policies(
+            system_machine_actor,
+        ))
+        .chain(system_actor_graph_subscription_policies(
             system_machine_actor,
         ))
         .chain(iter::once(system_actor_meta_policy(system_machine_actor)))
@@ -628,8 +659,8 @@ fn web_create_entity_policies(role: &WebRole) -> impl Iterator<Item = PolicyCrea
     })
 }
 
-/// Types that default web policies keep private to the principal that created them, across both
-/// members and administrators.
+/// Types that default web policies keep private to the principal that created them, from members
+/// and administrators alike.
 fn creator_private_types() -> impl Iterator<Item = EntityResourceFilter> {
     [
         AGENT_CONVERSATION.entity_is_of_base_type(),
@@ -694,10 +725,11 @@ fn private_to_creator(
     }
 }
 
-/// Matches entities of none of the `excluded` types. Entities of a [`creator_private_types`] type
-/// match only for their creator.
+/// Matches entities of none of the `excluded` types. Entities of a `creator_private` type match
+/// only for their creator.
 fn all_except_and_creator_private(
     excluded: impl IntoIterator<Item = EntityResourceFilter>,
+    creator_private: impl IntoIterator<Item = EntityResourceFilter>,
 ) -> EntityResourceFilter {
     EntityResourceFilter::All {
         filters: vec![
@@ -706,7 +738,7 @@ fn all_except_and_creator_private(
                     filters: excluded.into_iter().collect(),
                 }),
             },
-            private_to_creator(creator_private_types()),
+            private_to_creator(creator_private),
         ],
     }
 }
@@ -725,7 +757,9 @@ fn web_view_entity_policies(role: &WebRole) -> impl Iterator<Item = PolicyCreati
             filter: match role.name {
                 RoleName::Administrator => private_to_creator(creator_private_types()),
                 RoleName::Member => private_to_creator(
-                    iter::once(USER_SECRET.entity_is_of_base_type()).chain(creator_private_types()),
+                    iter::once(USER_SECRET.entity_is_of_base_type())
+                        .chain(creator_private_types())
+                        .chain(subscription_types()),
                 ),
             },
         })),
@@ -746,11 +780,13 @@ fn web_update_entity_policies(role: &WebRole) -> impl Iterator<Item = PolicyCrea
             filter: match role.name {
                 RoleName::Administrator => all_except_and_creator_private(
                     system_managed_types().chain(notification_types()),
+                    creator_private_types(),
                 ),
                 RoleName::Member => all_except_and_creator_private(
                     system_managed_types()
                         .chain(notification_types())
                         .chain(member_excluded_types()),
+                    creator_private_types().chain(subscription_types()),
                 ),
             },
         })),
@@ -791,9 +827,11 @@ fn web_archive_entity_policies(role: &WebRole) -> impl Iterator<Item = PolicyCre
             filter: match role.name {
                 RoleName::Administrator => all_except_and_creator_private(
                     system_managed_types().chain(iter::once(ORGANIZATION.entity_is_of_base_type())),
+                    creator_private_types(),
                 ),
                 RoleName::Member => all_except_and_creator_private(
                     system_managed_types().chain(member_excluded_types()),
+                    creator_private_types().chain(subscription_types()),
                 ),
             },
         })),
