@@ -4,7 +4,6 @@ import {
   browserToolFacts,
   brunchSignals,
   netResultView,
-  type NetResultView,
   parsePetrinautUserMessageBody,
   petrinautContextualUserMessageBody,
   withoutLedgerCommentsVersionLoad,
@@ -18,6 +17,7 @@ import type {
 } from "@flue/runtime";
 import type {
   BrowserToolEnvelope,
+  NetResultView,
   NetStructure,
 } from "@hashintel/brunch-agent";
 
