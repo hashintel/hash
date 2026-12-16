@@ -106,9 +106,19 @@ export const renderRunPacket = (packet: RunPacket): string => {
           share(summary.modelMs, summary.activeMs),
         ],
         [
-          "… before first output (hidden reasoning)",
+          "… before first output",
           seconds(summary.beforeOutputMs),
           share(summary.beforeOutputMs, summary.activeMs),
+        ],
+        [
+          "… … in reasoning blocks",
+          seconds(summary.reasoningBeforeOutputMs),
+          share(summary.reasoningBeforeOutputMs, summary.activeMs),
+        ],
+        [
+          `… … rest of the wait (first event, burst tool arguments: ${summary.burstArgumentChars === null ? "unknown" : `${summary.burstArgumentChars} chars`})`,
+          seconds(summary.restBeforeOutputMs),
+          share(summary.restBeforeOutputMs, summary.activeMs),
         ],
         [
           "… tool-argument streaming",
@@ -176,7 +186,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
         "First text",
         "Steps",
         "Retries",
-        "Before output",
+        "Before output (reasoning + rest)",
         "Args",
         "Tools",
         "Commit chars",
@@ -198,7 +208,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
                 (request) => request.retryOf !== null,
               ).length,
             ),
-        seconds(exchange.beforeOutputMs),
+        `${seconds(exchange.beforeOutputMs)} (${seconds(exchange.reasoningBeforeOutputMs)} + ${seconds(exchange.restBeforeOutputMs)})`,
         seconds(exchange.argumentStreamingMs),
         seconds(exchange.toolPhaseMs),
         String(exchange.ledger.argumentChars),
