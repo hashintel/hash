@@ -1,4 +1,4 @@
-import { castDraft, produce } from "immer";
+import { produce } from "immer";
 import { useCallback, useMemo } from "react";
 
 import {
@@ -26,7 +26,6 @@ export interface LocalDocumentRepositoryAdapter {
 const toDocumentRecord = (stored: SDCPNInLocalStorage): DocumentRecord => {
   return {
     documentId: stored.id,
-    revisionId: stored.revisionId ?? crypto.randomUUID(),
     title: stored.title,
     definition: stored.sdcpn,
     lastUpdated: stored.lastUpdated,
@@ -98,63 +97,22 @@ export const useLocalDocumentRepository = (input: {
     [setStoredSDCPNs],
   );
 
-  const rename = useCallback(
-    ({
-      documentId,
-      title,
-    }: {
-      readonly documentId: string;
-      readonly title: string;
-    }) => {
-      setStoredSDCPNs((previous) => {
-        const stored = previous[documentId];
-        if (stored === undefined) return previous;
-        return produce(previous, (draft) => {
+  const edit = useCallback(
+    (documentId: string, title?: string) => {
+      setStoredSDCPNs((previous) =>
+        produce(previous, (draft) => {
           const document = draft[documentId];
           if (document === undefined) return;
-          document.title = title;
+          document.title = title ?? document.title;
           document.lastUpdated = new Date().toISOString();
-        });
-      });
+        }),
+      );
     },
     [setStoredSDCPNs],
   );
-
-  const persistRevision: DocumentRepository["persistRevision"] = useCallback(
-    async (change) => {
-      // The predecessor is checked against the very store the
-      // write lands in: `setStoredSDCPNs` re-reads storage when another tab
-      // has written since this tab last did, so a check made outside the
-      // updater could pass on a revision the store no longer holds and then
-      // overwrite the other tab's work.
-      const refusal: { error: Error | null } = { error: null };
-      setStoredSDCPNs((previous) => {
-        const stored = previous[change.documentId];
-        if (stored === undefined) {
-          refusal.error = new Error(
-            `Local document ${change.documentId} is not available.`,
-          );
-          return previous;
-        }
-        if (stored.revisionId !== change.previousRevisionId) {
-          refusal.error = new Error(
-            `Local document ${change.documentId} revision does not follow its predecessor.`,
-          );
-          return previous;
-        }
-        const next: SDCPNInLocalStorage = {
-          ...stored,
-          revisionId: change.revisionId,
-          sdcpn: change.definition,
-          lastUpdated: new Date().toISOString(),
-        };
-        return produce(previous, (draft) => {
-          draft[change.documentId] = castDraft(next);
-        });
-      });
-      if (refusal.error !== null) throw refusal.error;
-    },
-    [setStoredSDCPNs],
+  const rename = useCallback<DocumentRepository["actions"]["rename"]>(
+    ({ documentId, title }) => edit(documentId, title),
+    [edit],
   );
 
   const repository = useMemo<DocumentRepository>(
@@ -163,10 +121,9 @@ export const useLocalDocumentRepository = (input: {
       current,
       status: storageReady ? { state: "ready" } : { state: "loading" },
       open,
-      actions: { create, rename },
-      persistRevision,
+      actions: { create, rename, markEdited: edit },
     }),
-    [create, current, open, persistRevision, records, rename, storageReady],
+    [create, current, edit, open, records, rename, storageReady],
   );
 
   return { repository, storedDocuments: storedSDCPNs, updateStoredDocuments };

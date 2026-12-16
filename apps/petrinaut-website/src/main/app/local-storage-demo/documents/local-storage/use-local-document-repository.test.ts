@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { toPetrinautId } from "@hashintel/petrinaut-core";
@@ -67,7 +67,7 @@ const savedDocument = (id: string, lastUpdated: string) => ({
 });
 
 describe("useLocalDocumentRepository", () => {
-  test("persists an identity-explicit revision and rename", async () => {
+  test("renames a document, and records when it was last changed", () => {
     stubStorage({
       [documentId]: {
         id: documentId,
@@ -81,28 +81,14 @@ describe("useLocalDocumentRepository", () => {
       useLocalDocumentRepository({ documentId, onOpen: vi.fn() }),
     );
 
-    await act(async () => {
-      await result.current.repository.persistRevision({
-        documentId: documentId,
-        definition: emptyDefinition,
-        previousRevisionId: "revision-1",
-        revisionId: "revision-2",
-      });
-    });
+    act(() => result.current.repository.actions.markEdited(documentId));
+    const edited = result.current.repository.current?.lastUpdated;
     act(() => {
-      result.current.repository.actions.rename({
-        documentId: documentId,
-        title: "After",
-      });
+      result.current.repository.actions.rename({ documentId, title: "After" });
     });
 
-    await waitFor(() => {
-      expect(result.current.repository.current).toMatchObject({
-        documentId: documentId,
-        revisionId: "revision-2",
-        title: "After",
-      });
-    });
+    expect(edited).not.toBe(new Date(0).toISOString());
+    expect(result.current.repository.current?.title).toBe("After");
   });
 
   test("creates a document without opening it", () => {
@@ -241,98 +227,6 @@ describe("useLocalDocumentRepository", () => {
     act(() => result.current.repository.open(retainedId));
 
     expect(onOpen).not.toHaveBeenCalled();
-  });
-
-  test("rejects a revision that does not follow its predecessor", async () => {
-    stubStorage({
-      [documentId]: {
-        id: documentId,
-        revisionId: "revision-1",
-        title: "Before",
-        sdcpn: emptyDefinition,
-        lastUpdated: new Date(0).toISOString(),
-      },
-    });
-    const { result } = renderHook(() =>
-      useLocalDocumentRepository({ documentId, onOpen: vi.fn() }),
-    );
-
-    await expect(
-      result.current.repository.persistRevision({
-        documentId: documentId,
-        definition: emptyDefinition,
-        previousRevisionId: "stale-revision",
-        revisionId: "revision-2",
-      }),
-    ).rejects.toThrow("revision does not follow its predecessor");
-  });
-
-  test("refuses to overwrite a revision another tab stored before its storage event arrives", async () => {
-    const stored = (revisionId: string, title: string) => ({
-      [documentId]: {
-        id: documentId,
-        revisionId,
-        title,
-        sdcpn: emptyDefinition,
-        lastUpdated: new Date(0).toISOString(),
-      },
-    });
-    const storage = stubStorage(stored("revision-1", "Mine"));
-    const { result } = renderHook(() =>
-      useLocalDocumentRepository({ documentId, onOpen: vi.fn() }),
-    );
-    await waitFor(() =>
-      expect(result.current.repository.current?.revisionId).toBe("revision-1"),
-    );
-    // Another tab writes revision-2; this tab's `storage` event has not run.
-    storage.setItem(
-      "petrinaut-sdcpn",
-      JSON.stringify(stored("revision-2", "Other tab")),
-    );
-
-    await expect(
-      result.current.repository.persistRevision({
-        documentId: documentId,
-        definition: emptyDefinition,
-        previousRevisionId: "revision-1",
-        revisionId: "revision-3",
-      }),
-    ).rejects.toThrow("revision does not follow its predecessor");
-    const saved: unknown = JSON.parse(
-      storage.getItem("petrinaut-sdcpn") ?? "{}",
-    );
-    expect(saved).toMatchObject({
-      [documentId]: { revisionId: "revision-2", title: "Other tab" },
-    });
-  });
-
-  test("writes an accepted revision to storage before persistRevision resolves", () => {
-    const storage = stubStorage({
-      [documentId]: {
-        id: documentId,
-        revisionId: "revision-1",
-        title: "Before",
-        sdcpn: emptyDefinition,
-        lastUpdated: new Date(0).toISOString(),
-      },
-    });
-    const { result } = renderHook(() =>
-      useLocalDocumentRepository({ documentId, onOpen: vi.fn() }),
-    );
-
-    // Brunch reports a call's `after` revision as soon as the call returns,
-    // so the write lands synchronously inside the change.
-    act(() => {
-      void result.current.repository.persistRevision({
-        documentId,
-        definition: emptyDefinition,
-        previousRevisionId: "revision-1",
-        revisionId: "revision-2",
-      });
-      expect(
-        JSON.parse(storage.getItem("petrinaut-sdcpn") ?? "{}"),
-      ).toMatchObject({ [documentId]: { revisionId: "revision-2" } });
-    });
   });
 });
 

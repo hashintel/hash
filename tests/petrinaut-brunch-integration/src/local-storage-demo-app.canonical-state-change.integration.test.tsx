@@ -17,6 +17,10 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { loadBuiltBrunchApplication } from "@apps/brunch-agent/testing/load-built-application";
 import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/app/local-storage-demo/assistant-selection";
+import {
+  forgetTabRepo,
+  tabRepo,
+} from "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo";
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
 import {
@@ -83,6 +87,13 @@ vi.mock(
   }),
 );
 
+// jsdom has no IndexedDB: the open net's Automerge repo is kept in memory.
+vi.mock(
+  "@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/tab-repo",
+  () =>
+    import("@apps/petrinaut-website/src/main/app/local-storage-demo/documents/automerge/testing/memory-tab-repo"),
+);
+
 const originalFetch = globalThis.fetch;
 beforeAll(async () => {
   await preloadMonaco();
@@ -103,6 +114,7 @@ beforeAll(async () => {
 }, 30_000);
 afterEach(() => {
   cleanup();
+  forgetTabRepo();
   fixture.handle = null;
   localStorage.clear();
 });
@@ -342,22 +354,14 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
     expect(new Set(changes.map(({ revision }) => revision)).size).toBe(6);
     const lastRevision = changes.at(-1)?.revision;
     if (!lastRevision) throw new Error("The final change had no revision");
+    // The open net is kept in its Automerge document, not in local storage.
+    const [netDocument] = Object.values((await tabRepo()).handles);
+    if (!netDocument) throw new Error("The net has no Automerge document");
     await waitFor(() => {
-      const stored = JSON.parse(
-        localStorage.getItem("petrinaut-sdcpn") ?? "{}",
-      ) as Record<
-        string,
-        {
-          revisionId: string;
-          sdcpn: SDCPN;
-        }
-      >;
-      const record = stored[documentId];
-      if (!record) throw new Error("The document record was not persisted");
-      expect(record.revisionId).not.toBe(initialRevisionId);
-      expect(documentRevisionOf(record.sdcpn)).toBe(lastRevision);
-      expect(record.sdcpn.scenarios ?? []).toEqual([]);
-      expect(record.sdcpn.metrics ?? []).toEqual([]);
+      const stored = JSON.parse(JSON.stringify(netDocument.doc())) as SDCPN;
+      expect(documentRevisionOf(stored)).toBe(lastRevision);
+      expect(stored.scenarios ?? []).toEqual([]);
+      expect(stored.metrics ?? []).toEqual([]);
     });
     unsubscribe();
   } finally {

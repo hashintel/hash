@@ -1,14 +1,11 @@
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
-/** Identifies one write of a stored record; each write names its predecessor. */
-export type RecordRevisionId = string;
-
 export interface DocumentRecord {
   readonly documentId: string;
-  readonly revisionId: RecordRevisionId;
   readonly title: string;
+  /** The net as first stored. Its later changes are in its Automerge document. */
   readonly definition: SDCPN;
-  /** ISO timestamp of the last write, when the source records one. */
+  /** ISO timestamp of the last change, when the source records one. */
   readonly lastUpdated?: string;
 }
 
@@ -30,13 +27,9 @@ export interface DocumentRepository {
       readonly documentId: string;
       readonly title: string;
     }) => void;
+    /** Records that the document was changed just now. */
+    readonly markEdited: (documentId: string) => void;
   };
-  persistRevision(change: {
-    readonly documentId: string;
-    readonly definition: SDCPN;
-    readonly previousRevisionId: RecordRevisionId;
-    readonly revisionId: RecordRevisionId;
-  }): Promise<void>;
 }
 
 /** Host-level coordinator over the local document repository. */

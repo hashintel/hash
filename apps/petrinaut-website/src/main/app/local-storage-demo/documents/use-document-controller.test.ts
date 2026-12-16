@@ -10,7 +10,6 @@ import type { DocumentRecord, DocumentRepository } from "./document-repository";
 
 const record: DocumentRecord = {
   documentId: "local-document",
-  revisionId: "local-revision",
   title: "Local",
   definition: {
     places: [],
@@ -35,8 +34,7 @@ beforeEach(() => {
       current: record,
       status: { state: "ready" },
       open,
-      actions: { create, rename: vi.fn() },
-      persistRevision: vi.fn(async () => undefined),
+      actions: { create, rename: vi.fn(), markEdited: vi.fn() },
     } satisfies DocumentRepository,
     storedDocuments: {},
     updateStoredDocuments: vi.fn(),
