@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Selection of a source file</title>
+    <style>
+      :root {
+        --page: #f6f5f1;
+        --panel: #ffffff;
+        --text: #1f1f1d;
+        --muted: #6f6e69;
+        --line: #dcdad2;
+        --accent: #1d6f5c;
+        --accent-soft: #e2f1ec;
+        --warn: #8a5a0b;
+        --warn-soft: #f8edd6;
+        --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #191918;
+          --panel: #232321;
+          --text: #ecebe6;
+          --muted: #a09f98;
+          --line: #3a3936;
+          --accent: #6fcdb3;
+          --accent-soft: #1f3a33;
+          --warn: #e9be6b;
+          --warn-soft: #3b3018;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--text);
+        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+      }
+      h1 {
+        font-size: 22px;
+        font-weight: 600;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin: 0 0 10px;
+      }
+      p {
+        margin: 0 0 12px;
+      }
+      .lede {
+        color: var(--muted);
+        max-width: 70ch;
+        margin-bottom: 20px;
+      }
+      .drop {
+        border: 1.5px dashed var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        padding: 22px;
+        text-align: center;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .drop.over {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--text);
+      }
+      .drop strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .error {
+        color: var(--warn);
+        background: var(--warn-soft);
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin-top: 12px;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        margin: 20px 0 14px;
+      }
+      select,
+      button {
+        font: inherit;
+        color: inherit;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 7px 12px;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.on {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .grow {
+        flex: 1;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      @media (max-width: 820px) {
+        .columns {
+          grid-template-columns: 1fr;
+        }
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 16px 18px;
+      }
+      .tree {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .node {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        padding: 3px 0;
+      }
+      .node label {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .node input {
+        margin: 0;
+        accent-color: var(--accent);
+        transform: translateY(2px);
+      }
+      .node .name {
+        font-family: var(--mono);
+        font-size: 14px;
+      }
+      .node .how {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .node .box {
+        width: 13px;
+        display: inline-block;
+      }
+      .node.plain .name {
+        color: var(--muted);
+      }
+      .badge {
+        font-size: 12px;
+        border-radius: 999px;
+        padding: 1px 8px;
+        color: var(--warn);
+        background: var(--warn-soft);
+        white-space: nowrap;
+      }
+      pre {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 13.5px;
+        line-height: 1.55;
+        white-space: pre;
+        overflow-x: auto;
+        max-height: 420px;
+        overflow-y: auto;
+      }
+      dl {
+        margin: 16px 0 0;
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 6px 14px;
+        font-size: 14px;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .empty {
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Selection of a source file</h1>
+      <p class="lede">
+        Drop one or more source files, tick what should be stored, and copy the selection file. A tick
+        means the rows are stored. Whatever sits above a ticked node is fetched, and is stored only
+        when it is ticked too. Nothing leaves this page.
+      </p>
+
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose source files">
+        <strong>Drop source files here</strong>, such as <code>source.v1.yaml</code>, or click to choose
+        them.
+        <input type="file" id="files" accept=".yaml,.yml,.json" multiple hidden />
+      </div>
+      <div class="error" id="error" role="alert" hidden></div>
+
+      <div id="work" hidden>
+        <div class="bar">
+          <label for="source">Source file</label>
+          <select id="source"></select>
+          <span class="grow"></span>
+          <button type="button" id="all">Tick everything</button>
+          <button type="button" id="none">Clear</button>
+        </div>
+
+        <div class="columns">
+          <section class="panel" aria-labelledby="tree-title">
+            <h2 id="tree-title">What can be stored</h2>
+            <ul class="tree" id="tree"></ul>
+          </section>
+
+          <section class="panel" aria-labelledby="file-title">
+            <div class="bar" style="margin: 0 0 12px">
+              <h2 id="file-title" style="margin: 0">Selection file</h2>
+              <span class="grow"></span>
+              <button type="button" id="as-yaml" class="on">YAML</button>
+              <button type="button" id="as-json">JSON</button>
+              <button type="button" id="copy">Copy</button>
+            </div>
+            <pre id="output"></pre>
+            <dl>
+              <dt>Stored</dt>
+              <dd id="stored"></dd>
+              <dt>Fetched, not stored</dt>
+              <dd id="fetched"></dd>
+              <dt>Lists read</dt>
+              <dd id="lists"></dd>
+            </dl>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <script id="logic">
+      // The tree and the plan below follow `common/selection.py`. That module, and not this page,
+      // decides whether a selection file is valid.
+
+      /** Return one value of a YAML file: a quoted or plain string, a number, a boolean or null. */
+      function scalarOf(text) {
+        if (text.startsWith("'")) return text.slice(1, -1).replaceAll("''", "'");
+        if (text.startsWith('"')) return JSON.parse(text);
+        if (text === "[]") return [];
+        if (text === "{}") return {};
+        if (text === "true" || text === "false") return text === "true";
+        if (text === "null" || text === "~") return null;
+        if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+        if (/^[|>\[{&*!]/.test(text)) throw new Error(`this page cannot read the YAML value ${text}`);
+        return text;
+      }
+
+      /**
+       * Read the YAML that the generate step writes: nested mappings and lists, one entry per
+       * line, without anchors, tags or text over several lines. Anything else is refused.
+       */
+      function readYaml(text) {
+        const lines = [];
+        for (const raw of text.split("\n")) {
+          const content = raw.trim();
+          if (content === "" || content.startsWith("#")) continue;
+          lines.push({ indent: raw.length - raw.trimStart().length, content });
+        }
+        let at = 0;
+        const pairOf = (content) => {
+          const found = /^([^\s'"][^:]*):(?: (.*))?$/.exec(content);
+          if (!found) throw new Error(`this page cannot read the YAML line "${content}"`);
+          return [found[1], found[2]];
+        };
+        const block = (indent) => {
+          if (lines[at].content.startsWith("- ")) {
+            const items = [];
+            while (at < lines.length && lines[at].indent === indent && lines[at].content.startsWith("- ")) {
+              const rest = lines[at].content.slice(2);
+              if (/^[^\s'"][^:]*:( |$)/.test(rest)) {
+                // The item is a mapping that starts on the line of its dash.
+                lines[at] = { indent: indent + 2, content: rest };
+                items.push(block(indent + 2));
+              } else {
+                at += 1;
+                items.push(scalarOf(rest));
+              }
+            }
+            return items;
+          }
+          const mapping = {};
+          while (at < lines.length && lines[at].indent === indent && !lines[at].content.startsWith("- ")) {
+            const [key, value] = pairOf(lines[at].content);
+            at += 1;
+            if (value !== undefined && value !== "") mapping[key] = scalarOf(value);
+            else if (at < lines.length && lines[at].indent > indent) mapping[key] = block(lines[at].indent);
+            else mapping[key] = null;
+          }
+          return mapping;
+        };
+        return lines.length ? block(lines[0].indent) : null;
+      }
+
+      /** Read a source file from its text, which is JSON or YAML. */
+      function readSource(text) {
+        return text.trimStart().startsWith("{") ? JSON.parse(text) : readYaml(text);
+      }
+
+      /** Return the nodes of a source file, each after the node it sits below. */
+      function nodesOf(spec) {
+        const tables = new Map(spec.resources.map((table) => [table.name, table]));
+        const per = new Map();
+        const inside = new Map();
+        const add = (map, key, value) => map.set(key, [...(map.get(key) ?? []), value]);
+        for (const [name, table] of tables) {
+          const carriers = (table["x-embedded"] ?? []).map((place) => place.table);
+          if (table["x-link"]) carriers.push(table["x-link"].table);
+          for (const carrier of new Set(carriers)) add(inside, carrier, name);
+          if (table["x-parent-table"]) add(per, table["x-parent-table"], name);
+        }
+        const below = new Set([...per.values(), ...inside.values()].flat());
+        const found = [];
+        const descend = (name, path, how) => {
+          found.push({ path, table: name, how, stored: "columns" in tables.get(name) });
+          for (const child of inside.get(name) ?? []) {
+            found.push({ path: `${path}/${child}`, table: child, how: "inside", stored: true });
+          }
+          for (const child of per.get(name) ?? []) descend(child, `${path}/${child}`, "per");
+        };
+        for (const name of tables.keys()) if (!below.has(name)) descend(name, name, "list");
+        return found;
+      }
+
+      /** Return what the ticked paths collect: the tables stored and the lists read. */
+      function planOf(nodes, ticked) {
+        const stored = new Set();
+        const own = new Set();
+        const lists = new Set();
+        for (const node of nodes) {
+          if (!ticked.has(node.path)) continue;
+          const above = node.path.split("/").slice(0, -1);
+          stored.add(node.table);
+          above.forEach((name) => lists.add(name));
+          if (node.how !== "inside") {
+            own.add(node.table);
+            lists.add(node.table);
+          }
+        }
+        const fetchedOnly = [...lists].filter((name) => !own.has(name));
+        return { stored: [...stored], fetchedOnly, lists: [...lists] };
+      }
+
+      function selectionOf(entry) {
+        const select = entry.nodes.filter((node) => entry.ticked.has(node.path)).map((node) => node.path);
+        return { source: entry.name, version: entry.version, select };
+      }
+
+      function textOf(selection, format) {
+        if (format === "json") return JSON.stringify(selection, null, 2);
+        const lines = [`source: ${selection.source}`, `version: ${selection.version}`];
+        if (selection.select.length === 0) return [...lines, "select: []"].join("\n");
+        return [...lines, "select:", ...selection.select.map((path) => `  - ${path}`)].join("\n");
+      }
+
+    </script>
+    <script>
+      /** The loaded source files, by their label, each with its nodes and its ticked paths. */
+      const sources = new Map();
+      let format = "yaml";
+
+      const byId = (id) => document.getElementById(id);
+
+      function current() {
+        return sources.get(byId("source").value);
+      }
+
+      function render() {
+        const entry = current();
+        byId("work").hidden = !entry;
+        if (!entry) return;
+        const plan = planOf(entry.nodes, entry.ticked);
+        const fetchedOnly = new Set(plan.fetchedOnly);
+
+        const tree = byId("tree");
+        tree.replaceChildren();
+        for (const node of entry.nodes) {
+          const parts = node.path.split("/");
+          const item = document.createElement("li");
+          item.className = node.stored ? "node" : "node plain";
+          item.style.paddingLeft = `${(parts.length - 1) * 22}px`;
+
+          const name = document.createElement("span");
+          name.className = "name";
+          name.textContent = node.table;
+          const how = document.createElement("span");
+          how.className = "how";
+          const above = parts[parts.length - 2];
+          how.textContent = !node.stored
+            ? "a list only, not a table"
+            : node.how === "inside"
+              ? `inside ${above}`
+              : node.how === "per"
+                ? `per row of ${above}`
+                : "";
+
+          if (node.stored) {
+            const label = document.createElement("label");
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = entry.ticked.has(node.path);
+            box.dataset.path = node.path;
+            box.addEventListener("change", () => {
+              if (box.checked) entry.ticked.add(node.path);
+              else entry.ticked.delete(node.path);
+              render();
+            });
+            label.append(box, name);
+            item.append(label, how);
+          } else {
+            const gap = document.createElement("span");
+            gap.className = "box";
+            item.append(gap, name, how);
+          }
+          if (node.how !== "inside" && fetchedOnly.has(node.table) && !entry.ticked.has(node.path)) {
+            const badge = document.createElement("span");
+            badge.className = "badge";
+            badge.textContent = "fetched, not stored";
+            item.append(badge);
+          }
+          tree.append(item);
+        }
+
+        byId("output").textContent = textOf(selectionOf(entry), format);
+        const listed = (names) => (names.length ? names.join(", ") : "none");
+        byId("stored").textContent = listed(plan.stored);
+        byId("fetched").textContent = listed(plan.fetchedOnly);
+        const all = entry.nodes.filter((node) => node.how !== "inside").length;
+        byId("lists").textContent = `${plan.lists.length} of ${all}`;
+        byId("as-yaml").classList.toggle("on", format === "yaml");
+        byId("as-json").classList.toggle("on", format === "json");
+      }
+
+      function showError(message) {
+        byId("error").textContent = message;
+        byId("error").hidden = !message;
+      }
+
+      /** Add a source file from its text. Returns the label it is listed under. */
+      function addSource(text, fileName) {
+        const spec = readSource(text);
+        const isSource = spec && typeof spec.name === "string" && Array.isArray(spec.resources);
+        if (!isSource || spec["x-version"] === undefined) {
+          throw new Error(`${fileName} is not a source file: it needs a name, an x-version and resources.`);
+        }
+        const nodes = nodesOf(spec);
+        const label = `${spec.name} v${spec["x-version"]}`;
+        const ticked = new Set(nodes.filter((node) => node.stored).map((node) => node.path));
+        sources.set(label, { name: spec.name, version: spec["x-version"], nodes, ticked });
+        return label;
+      }
+
+      async function addFiles(files) {
+        showError("");
+        let last = null;
+        for (const file of files) {
+          try {
+            last = addSource(await file.text(), file.name);
+          } catch (error) {
+            showError(error.message);
+          }
+        }
+        const picker = byId("source");
+        picker.replaceChildren(...[...sources.keys()].sort().map((label) => new Option(label, label)));
+        if (last) picker.value = last;
+        render();
+      }
+
+      const drop = byId("drop");
+      drop.addEventListener("click", () => byId("files").click());
+      drop.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") byId("files").click();
+      });
+      byId("files").addEventListener("change", (event) => addFiles(event.target.files));
+      for (const type of ["dragenter", "dragover"]) {
+        drop.addEventListener(type, (event) => {
+          event.preventDefault();
+          drop.classList.add("over");
+        });
+      }
+      for (const type of ["dragleave", "drop"]) {
+        drop.addEventListener(type, (event) => {
+          event.preventDefault();
+          drop.classList.remove("over");
+        });
+      }
+      drop.addEventListener("drop", (event) => addFiles(event.dataTransfer.files));
+      window.addEventListener("dragover", (event) => event.preventDefault());
+      window.addEventListener("drop", (event) => event.preventDefault());
+
+      byId("source").addEventListener("change", render);
+      byId("all").addEventListener("click", () => {
+        const entry = current();
+        entry.ticked = new Set(entry.nodes.filter((node) => node.stored).map((node) => node.path));
+        render();
+      });
+      byId("none").addEventListener("click", () => {
+        current().ticked = new Set();
+        render();
+      });
+      byId("as-yaml").addEventListener("click", () => {
+        format = "yaml";
+        render();
+      });
+      byId("as-json").addEventListener("click", () => {
+        format = "json";
+        render();
+      });
+      byId("copy").addEventListener("click", async () => {
+        const button = byId("copy");
+        try {
+          await navigator.clipboard.writeText(byId("output").textContent);
+          button.textContent = "Copied";
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents(byId("output"));
+          const marked = window.getSelection();
+          marked.removeAllRanges();
+          marked.addRange(range);
+          button.textContent = "Marked: press copy";
+        }
+        setTimeout(() => (button.textContent = "Copy"), 1600);
+      });
+    </script>
+  </body>
+</html>

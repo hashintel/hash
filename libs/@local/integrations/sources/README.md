@@ -121,6 +121,50 @@ Three settings of `connection` name an answer of the vendor, by its status code 
 
 `kinds/rest/vendor.schema.yaml` has every setting with the kind of its value and an example.
 
+## Selecting what to collect
+
+A tenant does not have to collect everything. A selection says which rows are stored.
+
+```sh
+uv run sources.py tree github
+```
+
+This prints the tree of a source file. A table sits at the top when it has its own list, below the table it is read per row of, or below the table whose rows it arrives inside:
+
+```text
+issues
+  issues/users                    inside the rows of the table above
+  issues/issue_labels             inside the rows of the table above
+pull_requests
+  pull_requests/pull_request_reviews   per row of the table above
+```
+
+- **A selection ticks nodes of that tree,** each by its path.
+- **A tick means the rows are stored.**
+- **Whatever sits above a ticked node is fetched,** because it has to be. It is stored only when it is ticked too.
+- **A reference never changes what is fetched.** The id is always in the row. The row it points at is stored only when its node is ticked.
+- **`users` has one node below every table that carries users.** Each is a separate choice, and all of them write into the one `users` table.
+
+A selection file names the vendor, the version of the source file, and the paths. YAML and JSON are both read:
+
+```yaml
+source: github
+version: 1
+select:
+  - issues
+  - issues/users
+  - pull_requests/pull_request_reviews
+```
+
+Here pull requests are fetched and not stored, because the reviews hang off them.
+
+```sh
+uv run sources.py run github --secret-from GITHUB_TOKEN --selection my-selection.yaml
+uv run sources.py run github --secret-from GITHUB_TOKEN --select issues,issues/users
+```
+
+A path that is not in the tree is refused. Without a selection, everything is collected. [`selection.html`](selection.html) is a page to make a selection file by ticking boxes. Open it in a browser, drop source files onto it, and copy the result as YAML or JSON. It works in memory and loads nothing from the network.
+
 ## References
 
 A reference says that a column of one table holds the key of a row of another table: `issues.assignee_id` holds a `users.id`. Later joins are built from references.
