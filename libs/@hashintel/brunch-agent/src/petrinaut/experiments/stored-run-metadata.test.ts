@@ -41,6 +41,7 @@ const storedCopyV1: unknown = {
     metricSpecs: [
       { id: "queue", label: "Queue length" },
       { id: "wait", label: "Wait", runOutput: { type: "distribution" } },
+      { id: "served", label: "Served", runOutput: { type: "distribution" } },
     ],
     parameterAxes: [
       {
@@ -72,9 +73,9 @@ const storedCopyV1: unknown = {
       maxPoints: 100,
       bins: 40,
       significantDigits: 4,
-      packedBytes: 1329,
-      sourceFrames: { queue: 2, wait: 2 },
-      binning: { queue: "scalar", wait: "kept" },
+      packedBytes: 1606,
+      sourceFrames: { queue: 2, wait: 2, served: 2 },
+      binning: { queue: "scalar", wait: "kept", served: "kept" },
     },
     metrics: [
       {
@@ -87,7 +88,7 @@ const storedCopyV1: unknown = {
         outputType: "scalar",
         value: [0, 2.5],
         frameValue: [0, 2.5],
-        timeValue: [null, null],
+        timeValue: [null, 2],
         runAggregate: {
           count: [3, 3],
           sum: [0, 7.5],
@@ -111,6 +112,20 @@ const storedCopyV1: unknown = {
         counts: [
           [3, 0, 0],
           [1, 0, 2],
+        ],
+      },
+      {
+        id: "served",
+        label: "Served",
+        frameNumber: [0, 1],
+        time: [0, 0.5],
+        runSampleCount: [3, 3],
+        timeSampleCount: [1, 1],
+        outputType: "distribution",
+        binValues: [1, 3],
+        counts: [
+          [2, 1],
+          [0, 3],
         ],
       },
     ],
@@ -141,7 +156,7 @@ const storedCopyV1Frames: readonly MetricFrame[] = [
     time: 0.5,
     value: 2.5,
     frameValue: 2.5,
-    timeValue: null,
+    timeValue: 2,
     runSampleCount: 3,
     timeSampleCount: 1,
     runAggregate: { count: 3, sum: 7.5, min: 1, max: 4, last: 2.5 },
@@ -179,6 +194,35 @@ const storedCopyV1Frames: readonly MetricFrame[] = [
     runSampleCount: 3,
     timeSampleCount: 1,
   },
+  {
+    metricId: "served",
+    label: "Served",
+    outputType: "distribution",
+    frameNumber: 0,
+    time: 0,
+    bins: [
+      [1, 2],
+      [3, 1],
+    ],
+    value: null,
+    frameValue: null,
+    timeValue: null,
+    runSampleCount: 3,
+    timeSampleCount: 1,
+  },
+  {
+    metricId: "served",
+    label: "Served",
+    outputType: "distribution",
+    frameNumber: 1,
+    time: 0.5,
+    bins: [[3, 3]],
+    value: null,
+    frameValue: null,
+    timeValue: null,
+    runSampleCount: 3,
+    timeSampleCount: 1,
+  },
 ];
 
 const storedCopyV1Run: StoredRun = {
@@ -192,6 +236,7 @@ const storedCopyV1Run: StoredRun = {
   metricSpecs: [
     { id: "queue", label: "Queue length" },
     { id: "wait", label: "Wait", runOutput: { type: "distribution" } },
+    { id: "served", label: "Served", runOutput: { type: "distribution" } },
   ],
   metricFrames: storedCopyV1Frames,
   parameterAxes: [
@@ -224,9 +269,9 @@ const storedCopyV1Run: StoredRun = {
     maxPoints: 100,
     bins: 40,
     significantDigits: 4,
-    packedBytes: 1329,
-    sourceFrames: { queue: 2, wait: 2 },
-    binning: { queue: "scalar", wait: "kept" },
+    packedBytes: 1606,
+    sourceFrames: { queue: 2, wait: 2, served: 2 },
+    binning: { queue: "scalar", wait: "kept", served: "kept" },
   },
 };
 
