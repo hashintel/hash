@@ -3,7 +3,9 @@
  * HASH's `petrinaut_create_experiment` against a real mounted editor: a real
  * experiment runs through the host tool, its output carries the run's
  * summary, and the call's result metadata, built as the page builds it for
- * every browser tool, carries the run's reduced copy.
+ * every browser tool, carries the run's reduced copy. An optimisation runs
+ * with a fake optimizer that proposes fixed values through the editor's real
+ * trial channel; everything else is the editor's own.
  */
 import { cleanup, render, waitFor } from "@testing-library/react";
 import * as v from "valibot";
@@ -17,7 +19,14 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
+import {
+  type PetrinautConnectedOptimization,
+  type PetrinautOptimizationEvent,
+  type PetrinautOptimizationInput,
+  resolveTrialScenarioParameterValues,
+} from "@hashintel/petrinaut-core/optimization";
 import { createInProcessMonteCarloWorker } from "@hashintel/petrinaut-core/workers/monte-carlo";
+import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
 import { Petrinaut } from "@hashintel/petrinaut/ui";
 import {
   definePetrinautPlugin,
@@ -27,7 +36,10 @@ import {
 import { browserToolResultSchema } from "../../client-tools/browser-tool-result";
 import { roundTo } from "../../petrinaut/experiments/experiment-run-source";
 import { summariseRun } from "../../petrinaut/experiments/experiment-run-summary";
-import { expandRun } from "../../petrinaut/experiments/stored-experiment-run";
+import {
+  expandRun,
+  packRunWithin,
+} from "../../petrinaut/experiments/stored-experiment-run";
 import { parseStoredRunMetadata } from "../../petrinaut/experiments/stored-run-metadata";
 import {
   InProcessLspWorker,
@@ -68,10 +80,13 @@ type EditorApi = PluginApi<typeof EditorPlugin>;
 
 /**
  * Mounts the editor over `net`, its experiments computed on the calling
- * thread, and resolves with the plugin's api and the document handle.
+ * thread, and resolves with the plugin's api and the document handle. With an
+ * `optimizer`, the editor runs optimisations with it, as HASH's process editor
+ * mounts one.
  */
 const mountEditor = async (
   net: SDCPN,
+  optimizer?: PetrinautConnectedOptimization,
 ): Promise<{ api: EditorApi; handle: PetrinautDocHandle }> => {
   let api: EditorApi | undefined;
   const plugin = EditorPlugin((pluginApi) => {
@@ -79,12 +94,21 @@ const mountEditor = async (
     return {};
   });
   const handle = createJsonDocHandle({ initial: structuredClone(net) });
-  render(
+  const editor = (
     <Petrinaut
       handle={handle}
       plugins={[plugin]}
       monteCarloWorkerFactory={createInProcessMonteCarloWorker}
-    />,
+    />
+  );
+  render(
+    optimizer ? (
+      <PetrinautOptimizationContext value={optimizer}>
+        {editor}
+      </PetrinautOptimizationContext>
+    ) : (
+      editor
+    ),
   );
   return waitFor(() => {
     if (!api || api.document.net.get().places.length === 0)
@@ -160,7 +184,7 @@ const sirRun = {
 
 test("a settled SIR run's output carries its summary, and its call's metadata carries the run's reduced copy", async () => {
   const editor = await mountEditor(sirModel.petriNetDefinition);
-  // The editor mounts no optimizer here, so only a plain run can be shown.
+  // Without an optimizer the editor can run only plain experiments.
   expect(editor.api.experiments.optimizationUnavailableReason).not.toBeNull();
 
   const { output, metadata, records } = await runHostTool(
@@ -224,6 +248,202 @@ test("a settled SIR run's output carries its summary, and its call's metadata ca
     metadata,
   });
 }, 60_000);
+
+/**
+ * An optimizer that proposes `values` for `parameter` in order, one trial
+ * each, through the editor's trial channel, and reports the lowest objective
+ * as the best.
+ */
+const fixedValuesOptimizer = (
+  parameter: string,
+  values: readonly number[],
+): PetrinautConnectedOptimization => ({
+  kind: "connected",
+  connect: (channel) => {
+    const manifests = new Map<string, PetrinautOptimizationInput>();
+    return {
+      createOptimizationRun: (manifest) => {
+        const runId = `run-${manifests.size}`;
+        manifests.set(runId, manifest);
+        return Promise.resolve({ runId });
+      },
+      async *attachOptimizationRun(runId, options) {
+        const manifest = manifests.get(runId);
+        if (!manifest) throw new Error(`No run ${runId} was created.`);
+        let seq = 0;
+        let best: {
+          trial: number;
+          parameters: Record<string, number>;
+          objective: number;
+        } | null = null;
+        for (const [trial, value] of values.entries()) {
+          const suggestedValues = { [parameter]: value };
+          // oxlint-disable-next-line no-await-in-loop -- one trial at a time, as the optimizer proposes them.
+          const outcome = await channel.evaluateTrial({
+            runId,
+            trial,
+            manifest,
+            suggestedValues,
+            scenarioParameterValues: resolveTrialScenarioParameterValues(
+              manifest,
+              suggestedValues,
+            ),
+            seeds: [1, 2, 3],
+            signal: options?.signal ?? new AbortController().signal,
+          });
+          seq += 1;
+          if (
+            outcome.kind === "objective" &&
+            (!best || outcome.objective < best.objective)
+          )
+            best = {
+              trial,
+              parameters: suggestedValues,
+              objective: outcome.objective,
+            };
+          const event: PetrinautOptimizationEvent = {
+            type: "trial",
+            trial,
+            parameters: suggestedValues,
+            objective: outcome.kind === "objective" ? outcome.objective : null,
+            state: outcome.kind === "objective" ? "complete" : "pruned",
+            best: null,
+            seq,
+          };
+          yield event;
+        }
+        seq += 1;
+        const complete: PetrinautOptimizationEvent = {
+          type: "complete",
+          requestedTrials: values.length,
+          completedTrials: values.length,
+          prunedTrials: 0,
+          failedTrials: 0,
+          best,
+          resumable: true,
+          seq,
+        };
+        yield complete;
+      },
+      cancelOptimizationRun: () => Promise.resolve(),
+      extendOptimizationRun: () => Promise.resolve(),
+      releaseOptimizationRun: () => Promise.resolve(),
+      dispose: () => {},
+    };
+  },
+});
+
+type ExperimentRecord = ReturnType<
+  EditorApi["experiments"]["records"]["get"]
+>[number];
+
+/**
+ * Whether `record` is the settled record of an optimisation's best point: its
+ * sweep computes nothing, it is selected at one point with `runs` finished
+ * runs, and that point's objective is `objectiveValue`.
+ */
+const isSettledAtBest = (
+  record: ExperimentRecord,
+  objectiveMetricId: string,
+  objectiveValue: number,
+  runs: number,
+): boolean => {
+  const sweep = record.sweep;
+  if (!sweep || sweep.computing || sweep.runsCompleted !== runs) return false;
+  const selected = sweep.visited.find((cell) =>
+    record.parameterAxes.every(({ identifier }) => {
+      const range = sweep.selection[identifier];
+      return (
+        range !== undefined &&
+        range.from === range.to &&
+        cell.position[identifier] === range.from
+      );
+    }),
+  );
+  return selected?.means[objectiveMetricId] === objectiveValue;
+};
+
+// The best point is the second trial's, so the sweep is not left there, and
+// with fewer runs per step than the run count it is refined after the search.
+test.each([
+  { variant: "already at the run count", runCount: 10, runsPerStep: 10 },
+  { variant: "refined to the run count", runCount: 30, runsPerStep: 5 },
+])(
+  "an optimisation whose best point is $variant hands back the settled record of that point",
+  async ({ runCount, runsPerStep }) => {
+    const editor = await mountEditor(
+      sirModel.petriNetDefinition,
+      fixedValuesOptimizer("infected_ratio", [0.05, 0.01, 0.09, 0.03]),
+    );
+    const execution = {
+      mode: "optimize",
+      objectiveMetricId: "metric__infected_fraction",
+      direction: "minimize",
+      steps: 4,
+      runsPerStep,
+    } as const;
+
+    const { output, metadata } = await runHostTool(
+      editor,
+      "petrinaut_create_experiment",
+      {
+        ...sirRun,
+        name: "Search",
+        runCount,
+        scenarioParameterValues: {
+          infected_ratio: { mode: "range", min: 0.01, max: 0.1 },
+        },
+        execution,
+      },
+      "optimise-call",
+    );
+
+    const { summary, ...result } = output as PetrinautExperimentResult & {
+      summary: string;
+    };
+    expect(result).toMatchObject({
+      status: "complete",
+      runsCompleted: runCount,
+      optimization: { parameters: { infected_ratio: 0.01 } },
+    });
+    const objectiveMetricId = result.metrics[0]?.id;
+    const objectiveValue = result.optimization?.objectiveValue;
+    if (objectiveMetricId === undefined || typeof objectiveValue !== "number")
+      throw new Error("The optimisation reports no objective value.");
+
+    // The record as it stands once the editor has published the best point.
+    const settled = await waitFor(() => {
+      const record = editor.api.experiments.records
+        .get()
+        .find(({ id }) => id === result.experimentId);
+      if (
+        !record ||
+        !isSettledAtBest(record, objectiveMetricId, objectiveValue, runCount)
+      )
+        throw new Error("The best point's record has not settled yet.");
+      return record;
+    });
+
+    // The model reads the best point's series at the result's run count.
+    expect(summary).toBe(
+      summariseRun(settled, { ...execution, objectiveMetricId }),
+    );
+    expect(summary).toContain("the series below are the best point's");
+    expect(summary).toContain(`(distribution, ${runCount} runs, t 0–20)`);
+    expect(summary).toContain(`→ ${roundTo(objectiveValue, 4)},`);
+
+    // The stored copy is the settled record's.
+    const stored = parseStoredRunMetadata(metadata);
+    if (!stored || !("run" in stored))
+      throw new Error("The call's metadata holds no copy of the run.");
+    expect(stored.run).toEqual(packRunWithin(settled).packed);
+    expect(expandRun(stored.run).sweep).toMatchObject({
+      computing: false,
+      runsCompleted: runCount,
+    });
+  },
+  120_000,
+);
 
 test("another tool's call gets the metadata it got before", async () => {
   const editor = await mountEditor(sirModel.petriNetDefinition);
