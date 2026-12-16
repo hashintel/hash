@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 from common import source_file
-from common.vendor import VENDORS
+from common.vendor import folder_of, vendor_names
 
 PAGE = "tables.md"
 
@@ -191,13 +191,9 @@ def page_of(source_path: Path) -> str:
 
 def main(arguments: argparse.Namespace) -> None:
     """Write the page of the vendor that `arguments` names, or of every vendor."""
-    names = (
-        [arguments.vendor]
-        if arguments.vendor
-        else sorted(path.parent.name for path in VENDORS.glob("*/vendor.yaml"))
-    )
+    names = [arguments.vendor] if arguments.vendor else vendor_names()
     for name in names:
-        folder = VENDORS / name
+        folder = folder_of(name)
         source_path = source_file.source_path(folder)
         text = page_of(source_path)
         current = (folder / PAGE).read_text() if (folder / PAGE).exists() else None

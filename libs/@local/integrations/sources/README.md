@@ -279,7 +279,7 @@ A REST table is filled in one of three ways, and the source file states which. T
 
 ```text
 sources.py      the one command: pin, inventory, generate, check, tables, run, compare, cases, test
-tests/          the checks that need no key, as tests for CI
+tests/          the checks that need no key, as tests for CI, and the made-up vendor `example`
 compare.yaml    the tenant that each vendor is compared with
 common/         the same for every source
 kinds/          one folder per kind of API, each with the same five parts

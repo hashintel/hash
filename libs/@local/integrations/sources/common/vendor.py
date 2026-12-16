@@ -13,7 +13,22 @@ from jsonschema import Draft202012Validator
 from common import source_file
 
 VENDORS = Path(__file__).resolve().parents[1] / "vendors"
+# The made-up vendor that the shared code is checked against is a vendor of the tests.
+TESTS = Path(__file__).resolve().parents[1] / "tests"
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
+
+
+def folder_of(name: str) -> Path:
+    """Return the folder of the vendor `name`: in `vendors`, or in `tests` for a made-up one."""
+    tested = TESTS / name
+    return tested if (tested / "vendor.yaml").exists() else VENDORS / name
+
+
+def vendor_names() -> list[str]:
+    """Return the name of every vendor, the made-up ones of the tests among them."""
+    return sorted(
+        path.parent.name for root in (VENDORS, TESTS) for path in root.glob("*/vendor.yaml")
+    )
 
 
 def merged(held: dict, change: dict) -> dict:
@@ -47,7 +62,7 @@ class Vendor:
     @classmethod
     def load(cls, name: str) -> Vendor:
         """Return the vendor `name`, and refuse a `vendor.yaml` that does not fit its schema."""
-        folder = VENDORS / name
+        folder = folder_of(name)
         settings = yaml.safe_load((folder / "vendor.yaml").read_text())
         # The schema of the vendor's kind of API lists every setting and the kind of its value.
         schema = yaml.safe_load(
