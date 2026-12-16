@@ -1,0 +1,11 @@
+name: directory
+version: "1.0.0"
+profile: hash_graph
+info_schema:
+  version: 1
+models:
+  directory:
+    +materialized: table
+    outputs:
+      +schema: gold
+      +tags: [gold]

@@ -6856,9 +6856,15 @@ dependencies = [
  "clap",
  "clap_complete",
  "hash-doc-mermaid",
+ "hash-middleware",
  "hash-telemetry",
  "mimalloc",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
  "tokio",
+ "type-system",
+ "uuid",
 ]
 
 [[package]]

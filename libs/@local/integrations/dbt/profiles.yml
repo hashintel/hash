@@ -1,0 +1,31 @@
+hash_verify:
+  target: metadata
+  outputs:
+    metadata:
+      type: duckdb
+      path: ":memory:"
+      threads: 1
+
+hash_graph:
+  target: local
+  outputs:
+    local: &lake
+      type: duckdb
+      path: "ducklake:{{ env_var('HASH_DBT_CATALOG', 'graph.ducklake') }}"
+      database: graph
+      schema: silver
+      # Serialize table swaps in the single-file DuckLake catalog.
+      threads: 1
+      extensions: [ducklake]
+    minio:
+      <<: *lake
+      extensions: [httpfs, ducklake]
+      secrets:
+        - type: s3
+          key_id: "{{ env_var('DBT_ENV_SECRET_S3_KEY', '') }}"
+          secret: "{{ env_var('DBT_ENV_SECRET_S3_SECRET', '') }}"
+          endpoint: "{{ env_var('HASH_MINIO_ENDPOINT', '127.0.0.1:9000') }}"
+          url_style: path
+          use_ssl: false
+          region: us-east-1
+          scope: "s3://hash-integrations/"
