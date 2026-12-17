@@ -58,17 +58,24 @@ export type ConversationNotice = {
 
 /**
  * A Stop the record has not confirmed, and the cohort it ends: the
- * submission running when it was asked for, if any, and this page's sends
+ * submissions known unsettled when it was asked for, and this page's sends
  * still being admitted then. `leave` when the page asked for it on its way
- * out rather than the person; a send from this page withdraws that one. It
- * goes out once, keyed to the first of `submissionIds`, when none of its
- * sends is pending and it knows a submission; with neither left, it ends.
+ * out rather than the person, and then only this page's own submissions; a
+ * send from this page withdraws that one. It goes out once, keyed to the
+ * first of `submissionIds` left, when none of its sends is pending and it
+ * knows a submission; with neither left, it ends.
  */
 export type ConversationStop = {
   /**
+   * This Stop's own, never reused: the backend's answer to it carries this,
+   * so the answer to an earlier Stop, withdrawn or ended, changes nothing of
+   * a later one, however their submissions overlap.
+   */
+  readonly id: number;
+  /**
    * The cohort's submissions not yet settled, in the order the Stop learned
-   * them: the one running when it was asked for, then each that a send it
-   * awaits was admitted as. Empty while it knows none.
+   * them: those known unsettled when it was asked for, then each that a send
+   * it awaits was admitted as. Empty while it knows none.
    */
   readonly submissionIds: readonly string[];
   /**
@@ -95,6 +102,8 @@ export type ConversationState<Context = unknown> = {
   /** Browser calls this page has started, by `toolCallId`. */
   readonly calls: ReadonlyMap<string, StartedCall>;
   readonly stop: ConversationStop | undefined;
+  /** The `id` of the latest Stop asked for; the next one takes the one after. */
+  readonly lastStopId: number;
   readonly notice: ConversationNotice | undefined;
 };
 
@@ -126,15 +135,15 @@ export type ConversationEvent<Context = unknown> =
     }
   /** The person stops the running reply, whichever page started it. */
   | { readonly type: "stopRequested" }
-  /** The backend's answer to a `stop` command. */
+  /** The backend's answer to the `stop` command of the Stop `stopId`. */
   | {
       readonly type: "stopAnswered";
-      readonly submissionId: string;
+      readonly stopId: number;
       readonly result: ConversationStopResult;
     }
   | {
       readonly type: "stopFailed";
-      readonly submissionId: string;
+      readonly stopId: number;
       readonly error: unknown;
     }
   /** The page's session ends: its calls end, and its own running reply is stopped. */
@@ -161,9 +170,13 @@ export type ConversationCommand<Context = unknown> =
        */
       readonly reportsError?: true;
     }
-  /** Asks the server to stop `submissionId`, unless the Stop is withdrawn before it goes out. */
+  /**
+   * Asks the server to stop `submissionId` for the Stop `stopId`, unless that
+   * Stop is withdrawn or ended before it goes out.
+   */
   | {
       readonly type: "stop";
+      readonly stopId: number;
       readonly submissionId: string;
       readonly reason: ConversationStop["reason"];
     }
@@ -182,6 +195,7 @@ export const initialConversationState: ConversationState<never> = {
   submissionsStartedHere: new Set(),
   calls: new Map(),
   stop: undefined,
+  lastStopId: 0,
   notice: undefined,
 };
 
@@ -457,51 +471,64 @@ const releaseAwaitedStop = <Context>(
         state: { ...step.state, stop: released },
         commands: [
           ...step.commands,
-          { type: "stop", submissionId, reason: released.reason },
+          {
+            type: "stop",
+            stopId: released.id,
+            submissionId,
+            reason: released.reason,
+          },
         ],
       };
 };
 
 /**
- * The submission a pressed Stop ends: the first the record shows running,
- * whichever page started it, or else this page's admitted one the record does
- * not show yet. Keying it to the first relies on Flue's abort, which ends the
- * whole conversation's work, so any later queued submission ends too; a
- * backend that stops one submission at a time needs this revisited.
+ * The submissions a pressed Stop ends: each the record shows running,
+ * whichever page started it, then each of this page's admitted ones the
+ * record does not show yet. Its one request is keyed to the first left; that
+ * relies on Flue's abort, which ends the whole conversation's work, so the
+ * rest end too; a backend that stops one submission at a time needs this
+ * revisited.
  */
-const stopTargetOf = (state: ConversationState<unknown>) => {
+const stopTargetsOf = (state: ConversationState<unknown>) => {
   const settled = settledSubmissionsOf(state);
-  return (
-    firstRunningSubmissionOf(state) ??
-    state.sends.find(
-      (send) =>
-        send.state === "admitted" &&
-        send.submissionId !== undefined &&
-        !settled.has(send.submissionId),
-    )?.submissionId
+  const targets = new Set(
+    (state.observation.record?.messages ?? []).flatMap(({ submissionId }) =>
+      submissionId === undefined || settled.has(submissionId)
+        ? []
+        : [submissionId],
+    ),
+  );
+  for (const send of state.sends) {
+    if (
+      send.state === "admitted" &&
+      send.submissionId !== undefined &&
+      !settled.has(send.submissionId)
+    ) {
+      targets.add(send.submissionId);
+    }
+  }
+  return [...targets];
+};
+
+/**
+ * The submissions leaving ends: only the running ones this page started.
+ * Another page's reply runs on.
+ */
+const leaveTargetsOf = (state: ConversationState<unknown>) => {
+  const settled = settledSubmissionsOf(state);
+  return [...state.submissionsStartedHere].filter(
+    (submissionId) => !settled.has(submissionId),
   );
 };
 
 /**
- * The submission leaving ends: only a running one this page started. Another
- * page's reply runs on.
- */
-const leaveTargetOf = (state: ConversationState<unknown>) => {
-  const settled = settledSubmissionsOf(state);
-  for (const submissionId of state.submissionsStartedHere) {
-    if (!settled.has(submissionId)) return submissionId;
-  }
-  return undefined;
-};
-
-/**
  * Whether the person may stop now: the record shows a running submission,
- * whoever started it, or this page's send is being admitted, and no Stop is
- * already waiting for the record.
+ * whoever started it, or this page's send is being admitted or admitted and
+ * not settled, and no Stop is already waiting for the record.
  */
 export const mayStop = (state: ConversationState<unknown>): boolean =>
   state.stop?.state !== "requested" &&
-  (stopTargetOf(state) !== undefined || state.sends.some(isBeingAdmitted));
+  (stopTargetsOf(state).length > 0 || state.sends.some(isBeingAdmitted));
 
 /** Ends each started call `which` picks that has not finished, aborting it. */
 const endCalls = <Context>(
@@ -521,33 +548,36 @@ const endCalls = <Context>(
 };
 
 /**
- * Records a Stop of `submissionId`, if any, and of the sends in `awaited`.
- * The submission's started calls end at once; the server is asked to stop it
- * unless the Stop awaits a send (`releaseAwaitedStop` asks once none is).
+ * Records a new Stop of `submissionIds` and of the sends in `awaited`, or
+ * nothing when both are empty. The submissions' started calls end at once;
+ * the server is asked to stop the first unless the Stop awaits a send
+ * (`releaseAwaitedStop` asks once none is).
  */
 const requestStop = <Context>(
   state: ConversationState<Context>,
-  submissionId: string | undefined,
+  submissionIds: readonly string[],
   reason: ConversationStop["reason"],
   awaited: readonly string[],
 ): ConversationStep<Context> => {
+  const [submissionId] = submissionIds;
+  if (submissionId === undefined && awaited.length === 0) {
+    return { state, commands: [] };
+  }
+  const id = state.lastStopId + 1;
   const stop = stopAwaiting(
-    {
-      submissionIds: submissionId === undefined ? [] : [submissionId],
-      reason,
-      state: "requested",
-    },
+    { id, submissionIds, reason, state: "requested" },
     awaited,
   );
-  if (submissionId === undefined) {
-    return { state: { ...state, stop }, commands: [] };
-  }
-  const ended = endCalls(state, (call) => call.submissionId === submissionId);
+  const cohort = new Set(submissionIds);
+  const ended = endCalls(state, (call) => cohort.has(call.submissionId));
   return {
-    state: { ...ended.state, stop },
+    state: { ...ended.state, stop, lastStopId: id },
     commands:
-      stop.awaiting === undefined
-        ? [...ended.commands, { type: "stop", submissionId, reason }]
+      submissionId !== undefined && stop.awaiting === undefined
+        ? [
+            ...ended.commands,
+            { type: "stop", stopId: id, submissionId, reason },
+          ]
         : ended.commands,
   };
 };
@@ -782,33 +812,39 @@ const reduceEvent = <Context>(
     }
     case "stopRequested": {
       if (state.stop?.state === "requested") return { state, commands: [] };
-      const awaited = sendsBeingAdmitted(state);
-      const submissionId = stopTargetOf(state);
-      return submissionId === undefined && awaited.length === 0
-        ? { state, commands: [] }
-        : requestStop(state, submissionId, "user", awaited);
+      return requestStop(
+        state,
+        stopTargetsOf(state),
+        "user",
+        sendsBeingAdmitted(state),
+      );
     }
     case "stopAnswered":
       // The server had nothing running to stop: no Stop stays pending, even
-      // before the record shows the settlement.
+      // before the record shows the settlement. An answer to an earlier
+      // Stop, withdrawn or ended, changes nothing.
       return event.result === "already-settled" &&
-        state.stop?.submissionIds.includes(event.submissionId) === true
+        state.stop?.id === event.stopId
         ? { state: { ...state, stop: undefined }, commands: [] }
         : { state, commands: [] };
     case "stopFailed": {
+      // Always reported; only the pending Stop it answers is marked failed
+      // and shown, never a later Stop that replaced it.
       const { stop } = state;
-      return {
-        state: {
-          ...state,
-          stop:
-            stop?.submissionIds.includes(event.submissionId) === true &&
-            stop.state === "requested"
-              ? { ...stop, state: "failed" }
-              : stop,
-          notice: noticeFor(stopNotices.failed),
-        },
-        commands: [{ type: "report", error: event.error }],
+      const report: ConversationCommand<Context> = {
+        type: "report",
+        error: event.error,
       };
+      return stop?.id === event.stopId && stop.state === "requested"
+        ? {
+            state: {
+              ...state,
+              stop: { ...stop, state: "failed" },
+              notice: noticeFor(stopNotices.failed),
+            },
+            commands: [report],
+          }
+        : { state, commands: [report] };
     }
     case "pageLeft": {
       const ended = endCalls(state, () => true);
@@ -818,10 +854,12 @@ const reduceEvent = <Context>(
       // a pending Stop of another page's submission would leave this page's
       // own reply running.
       if (state.stop?.state === "requested") return ended;
-      const awaited = sendsBeingAdmitted(state);
-      const submissionId = leaveTargetOf(state);
-      if (submissionId === undefined && awaited.length === 0) return ended;
-      const step = requestStop(ended.state, submissionId, "leave", awaited);
+      const step = requestStop(
+        ended.state,
+        leaveTargetsOf(state),
+        "leave",
+        sendsBeingAdmitted(state),
+      );
       return {
         state: step.state,
         commands: [...ended.commands, ...step.commands],

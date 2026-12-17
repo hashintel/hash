@@ -71,6 +71,7 @@ test("Stop is not offered while one waits for the record, which shows it pending
   const view = selectConversationStateView({
     ...withRecord([]),
     stop: {
+      id: 1,
       submissionIds: ["submission-9"],
       reason: "user",
       state: "requested",
@@ -83,7 +84,12 @@ test("Stop is not offered while one waits for the record, which shows it pending
 test("a failed Stop is not pending, and Stop is offered again", () => {
   const view = selectConversationStateView({
     ...withRecord([]),
-    stop: { submissionIds: ["submission-9"], reason: "user", state: "failed" },
+    stop: {
+      id: 1,
+      submissionIds: ["submission-9"],
+      reason: "user",
+      state: "failed",
+    },
   });
   expect(view).toMatchObject({ mayStop: true, stopPending: false });
 });

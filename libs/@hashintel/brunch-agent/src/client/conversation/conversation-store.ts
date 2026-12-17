@@ -66,9 +66,9 @@ export type ConversationStore<Context = unknown> = {
    * it was asked for still takes their answers (and the automatic repeat
    * after a lost answer), which the backend's `submit` gives without the
    * observation. A send of that cohort not admitted drops out alone; once
-   * none is pending, the Stop goes out once if the cohort holds a submission
-   * (the one running when it was asked for, or one its sends were admitted
-   * as), unless no longer wanted, and ends otherwise. After that, nothing
+   * none is pending, the Stop goes out once if the cohort holds an unsettled
+   * submission (one known unsettled when it was asked for, or one its sends
+   * were admitted as), unless no longer wanted, and ends otherwise. After that, nothing
    * more is taken in. What that course reports, a failed Stop included,
    * still reaches `report`.
    */
@@ -149,22 +149,21 @@ export const createConversationStore = <Context>({
         return;
       case "stop": {
         // Emitted only once no send the Stop waits for is pending. Still
-        // wanted while the state holds this same Stop: a send of this page
-        // after a leave withdraws it, and a settlement clears it.
-        const pending = state.stop;
-        const { submissionId } = command;
-        backend
-          .stop(submissionId, { stillWanted: () => state.stop === pending })
-          .then(
-            (result) =>
-              dispatch({ type: "stopAnswered", submissionId, result }),
-            (error: unknown) => {
-              // A closed store takes in no more events, but the host still
-              // hears that the Stop did not reach the server.
-              if (closed) report(error);
-              else dispatch({ type: "stopFailed", submissionId, error });
-            },
-          );
+        // wanted while this same Stop, by its id, is pending, whichever of
+        // its submissions has settled since: a send of this page after a
+        // leave withdraws it, and the settlement of its last clears it.
+        const { stopId, submissionId } = command;
+        const stillWanted = () =>
+          state.stop?.id === stopId && state.stop.state === "requested";
+        backend.stop(submissionId, { stillWanted }).then(
+          (result) => dispatch({ type: "stopAnswered", stopId, result }),
+          (error: unknown) => {
+            // A closed store takes in no more events, but the host still
+            // hears that the Stop did not reach the server.
+            if (closed) report(error);
+            else dispatch({ type: "stopFailed", stopId, error });
+          },
+        );
         return;
       }
       case "restoreDraft":

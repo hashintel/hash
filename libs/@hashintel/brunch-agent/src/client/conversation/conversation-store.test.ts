@@ -188,7 +188,7 @@ test("a Stop the backend answers already-settled leaves nothing pending", async 
   await settle();
   expect(events.at(-1)).toEqual({
     type: "stopAnswered",
-    submissionId: "submission-1",
+    stopId: 1,
     result: "already-settled",
   });
   expect(store.getState().stop).toBeUndefined();

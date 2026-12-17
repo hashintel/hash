@@ -43,10 +43,12 @@ export type ConversationBackend<Context = unknown> = {
    * before the request, says the Stop's reason is gone. The store calls it at
    * most once per Stop, only once every send of this page pending when the
    * Stop was asked for (or the page left) is answered, its automatic repeat
-   * included, and keyed to a submission of that cohort: the one running then,
-   * or one those sends were admitted as. A send of the cohort that is not
-   * admitted leaves it without ending the Stop, which ends only when the
-   * cohort holds no submission. So the backend waits for no send itself; a
+   * included, and keyed to a submission of that cohort not yet settled: one
+   * known unsettled then (on leaving, only this page's own), or one those
+   * sends were admitted as. A send of the cohort that is not admitted, or a
+   * submission of it that settles, leaves it without ending the Stop, which
+   * ends only when the cohort holds neither a pending send nor an unsettled
+   * submission. So the backend waits for no send itself; a
    * send made after the Stop, a retry included, does not hold it back. A
    * server whose stop reaches the whole conversation may end such a later
    * send's work too.

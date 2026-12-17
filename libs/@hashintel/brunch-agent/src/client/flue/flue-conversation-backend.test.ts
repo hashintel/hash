@@ -2,6 +2,7 @@ import { FlueApiError } from "@flue/sdk";
 import { describe, expect, test, vi } from "vitest";
 
 import { createConversationStore } from "../conversation/conversation-store";
+import { mayStop, stopNotices } from "../conversation/reduce-conversation";
 import { ConversationSendRefusal } from "../conversation/send-refusal";
 import { createFlueConversationBackend } from "./flue-conversation-backend";
 
@@ -606,5 +607,205 @@ test.each([
     );
     store.close();
     backend.close();
+  },
+);
+
+// A Stop is one logical Stop, whichever of its submissions settles first.
+
+/** Holds each abort until the test answers it, in the order they went out. */
+const heldAborts = ({ abort }: HeldStore) => {
+  const answers: PromiseWithResolvers<{ aborted: boolean }>[] = [];
+  abort.mockImplementation(() => {
+    const answer = Promise.withResolvers<{ aborted: boolean }>();
+    answers.push(answer);
+    return answer.promise;
+  });
+  return answers;
+};
+
+/** A record showing only this page's own `submissionId`, running. */
+const ownReplyRunning = (submissionId: string): FlueConversationState => ({
+  conversationId: "conversation-1",
+  messages: [
+    {
+      id: `user-${submissionId}`,
+      role: "user",
+      purpose: "user",
+      display: "visible",
+      submissionId,
+      parts: [{ type: "text", text: "Read the net.", state: "done" }],
+    },
+  ],
+  settlements: [],
+});
+
+const abortFailure = () => new FlueApiError(500, "Unavailable");
+
+const abortAnswers = [
+  ["rejects", "failed"],
+  ["answers it had nothing to stop", "cleared"],
+] as const;
+
+describe.each([
+  [
+    "already admitted",
+    async (held: HeldSends, { store, show }: HeldStore) => {
+      store.dispatch(sendText("page-1"));
+      held.attempt(0).resolve(admittedAs("submission-1"));
+      await settle();
+      show(anotherReplyRunning);
+      store.dispatch({ type: "stopRequested" });
+    },
+  ],
+  [
+    "still pending",
+    async (held: HeldSends, { store, show }: HeldStore) => {
+      store.dispatch(sendText("page-1"));
+      show(anotherReplyRunning);
+      store.dispatch({ type: "stopRequested" });
+      held.attempt(0).resolve(admittedAs("submission-1"));
+      await settle();
+    },
+  ],
+] as const)(
+  "a pressed Stop over another page's reply and this page's send %s",
+  (_case, pressStop) => {
+    test.each(abortAnswers)(
+      "stays the same Stop when the reply its abort was keyed to settles first, and the abort %s",
+      async (_answer, outcome) => {
+        const held = heldSends();
+        const setup = storeOn(held.send);
+        const { store, abort, show, backend, report } = setup;
+        const aborts = heldAborts(setup);
+        await pressStop(held, setup);
+        expect(abort).toHaveBeenCalledOnce();
+
+        // The other page's reply settles while this page's runs on.
+        show(anotherReplySettled);
+        expect(store.getState().stop).toMatchObject({
+          submissionIds: ["submission-1"],
+          state: "requested",
+        });
+
+        const failure = abortFailure();
+        if (outcome === "failed") aborts[0]?.reject(failure);
+        else aborts[0]?.resolve({ aborted: false });
+        await settle();
+        if (outcome === "failed") {
+          expect(store.getState().stop).toMatchObject({ state: "failed" });
+          expect(store.getState().notice).toEqual(stopNotices.failed);
+          expect(report).toHaveBeenCalledWith(failure);
+        } else {
+          expect(store.getState().stop).toBeUndefined();
+        }
+        // This page's reply still runs: Stop is offered again.
+        expect(mayStop(store.getState())).toBe(true);
+        expect(abort).toHaveBeenCalledOnce();
+        store.close();
+        backend.close();
+      },
+    );
+  },
+);
+
+test.each(abortAnswers)(
+  "a leave Stop withdrawn by a retry does not touch the Stop pressed next when its late abort %s",
+  async (_answer, outcome) => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort, show, backend, report } = setup;
+    const aborts = heldAborts(setup);
+    // One send unconfirmed, a second admitted and running.
+    store.dispatch(sendText("page-0"));
+    await loseBothAnswers(held, 0);
+    store.dispatch(sendText("page-1"));
+    held.attempt(2).resolve(admittedAs("submission-1"));
+    await settle();
+    show(ownReplyRunning("submission-1"));
+
+    store.dispatch({ type: "pageLeft" });
+    expect(abort).toHaveBeenCalledOnce();
+    // The retry withdraws the leave's Stop; the person then presses Stop.
+    store.dispatch({ type: "sendRetried", messageId: "page-0" });
+    expect(store.getState().stop).toBeUndefined();
+    store.dispatch({ type: "stopRequested" });
+    held.attempt(3).resolve(admittedAs("submission-2"));
+    await settle();
+    expect(abort).toHaveBeenCalledTimes(2);
+    const replacement = store.getState().stop;
+    expect(replacement).toMatchObject({ reason: "user", state: "requested" });
+
+    const late = abortFailure();
+    if (outcome === "failed") aborts[0]?.reject(late);
+    else aborts[0]?.resolve({ aborted: false });
+    await settle();
+    expect(store.getState().stop).toBe(replacement);
+    expect(store.getState().notice).toBeUndefined();
+    if (outcome === "failed") expect(report).toHaveBeenCalledWith(late);
+
+    // The replacement's own failure still counts.
+    const current = abortFailure();
+    aborts[1]?.reject(current);
+    await settle();
+    expect(store.getState().stop).toMatchObject({
+      reason: "user",
+      state: "failed",
+    });
+    expect(store.getState().notice).toEqual(stopNotices.failed);
+    expect(report).toHaveBeenCalledWith(current);
+    expect(abort).toHaveBeenCalledTimes(2);
+    store.close();
+    backend.close();
+  },
+);
+
+describe.each([
+  ["a pressed Stop", { type: "stopRequested" }],
+  ["leaving", { type: "pageLeft" }],
+] as const)(
+  "%s, with two of this page's sends admitted and a third pending",
+  (_case, press) => {
+    test("aborts once for the second when the first settles and the third loses both answers", async () => {
+      const held = heldSends();
+      const setup = storeOn(held.send);
+      const { store, abort, show, backend } = setup;
+      // Three sends unconfirmed, then each retried: the first two retries
+      // admitted, the third still pending.
+      store.dispatch(sendText("page-0"));
+      await loseBothAnswers(held, 0);
+      store.dispatch(sendText("page-1"));
+      await loseBothAnswers(held, 2);
+      store.dispatch(sendText("page-2"));
+      await loseBothAnswers(held, 4);
+      store.dispatch({ type: "sendRetried", messageId: "page-0" });
+      held.attempt(6).resolve(admittedAs("submission-a"));
+      await settle();
+      store.dispatch({ type: "sendRetried", messageId: "page-1" });
+      held.attempt(7).resolve(admittedAs("submission-b"));
+      await settle();
+      store.dispatch({ type: "sendRetried", messageId: "page-2" });
+
+      store.dispatch(press);
+      expect(abort).not.toHaveBeenCalled();
+      show({
+        conversationId: "conversation-1",
+        messages: [],
+        settlements: [
+          {
+            submissionId: "submission-a",
+            outcome: "completed",
+            timestamp: "t",
+          },
+        ],
+      });
+      await loseBothAnswers(held, 8);
+      expect(abort).toHaveBeenCalledOnce();
+      expect(store.getState().stop).toMatchObject({
+        submissionIds: ["submission-b"],
+        state: "requested",
+      });
+      store.close();
+      backend.close();
+    });
   },
 );
