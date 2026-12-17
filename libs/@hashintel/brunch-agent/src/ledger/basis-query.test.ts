@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { expect, test } from "vitest";
 
 import {
+  basisDeclaredThroughParentReason,
   basisQueryReasons,
   queryBasisToolDescription,
   vBasisQueryInput,
@@ -20,6 +21,9 @@ test("the basis query's description and reasons are pinned", () => {
       "stale-read": "The net changed after the latest net view without a subsequent read-back; read it again, then query.",
     }
   `);
+  expect(basisDeclaredThroughParentReason).toMatchInlineSnapshot(
+    `"No reflection names this element itself; reflections name the element Petrinaut stores it on (namedThrough), which names it. The basis is what they rest on."`,
+  );
 });
 
 test("the basis query takes one element by its selector", () => {
