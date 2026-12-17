@@ -725,9 +725,8 @@ describe("Thread", () => {
     ).toEqual(["Reading the net.", "work", "Two exits."]);
   });
 
-  test("draws a reply's calls and data parts through the components the runtime has for them", () => {
+  test("draws a reply's calls through the toolkit's components", () => {
     const ToolBlock = () => <div data-registered="tool">registered tool</div>;
-    const DataBlock = () => <div data-registered="data">registered data</div>;
     const { source } = settableSource(
       viewOf([
         user("u1", "Go"),
@@ -740,10 +739,6 @@ describe("Thread", () => {
             input: {},
             output: { ok: true },
           },
-          {
-            type: "data-voiceAgentWrapUp",
-            data: { text: "Wrapped up", state: "done" },
-          },
           { type: "text", text: "Two exits.", state: "done" },
         ]),
       ]),
@@ -751,10 +746,7 @@ describe("Thread", () => {
     const { container } = render(
       <ConversationRuntimeProvider
         source={source}
-        blocks={[
-          { kind: "tool", toolName: "read_net", render: ToolBlock },
-          { kind: "data", name: "voiceAgentWrapUp", render: DataBlock },
-        ]}
+        toolkit={{ read_net: { type: "backend", render: ToolBlock } }}
       >
         <Thread />
       </ConversationRuntimeProvider>,
@@ -762,7 +754,6 @@ describe("Thread", () => {
     expect(
       container.querySelector("[data-work-details] [data-registered=tool]"),
     ).not.toBeNull();
-    expect(container.querySelector("[data-registered=data]")).not.toBeNull();
     expect(container.querySelector('[data-answer="brunch"]')?.textContent).toBe(
       "Two exits.",
     );

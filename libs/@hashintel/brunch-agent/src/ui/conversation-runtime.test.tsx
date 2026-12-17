@@ -4,7 +4,6 @@ import {
   ThreadPrimitive,
   useAui,
   useAuiState,
-  type DataMessagePartComponent,
   type RespondToToolApprovalOptions,
   type ThreadMessage,
   type Toolkit,
@@ -12,7 +11,6 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -127,7 +125,7 @@ test("wires the source's view and actions into the runtime", async () => {
   render(
     <ConversationRuntimeProvider
       source={source}
-      blocks={[{ kind: "tool", toolName: "setNetTitle", render: ApprovalCard }]}
+      toolkit={{ setNetTitle: { type: "backend", render: ApprovalCard } }}
     >
       <Reader read={onRead} />
       <ThreadPrimitive.Messages
@@ -239,9 +237,7 @@ test("an approval without an option id falls back to allow-once or reject-once",
   render(
     <ConversationRuntimeProvider
       source={source}
-      blocks={[
-        { kind: "tool", toolName: "setNetTitle", render: BareApprovalCard },
-      ]}
+      toolkit={{ setNetTitle: { type: "backend", render: BareApprovalCard } }}
     >
       <ThreadPrimitive.Messages
         components={{ AssistantMessage: Message, UserMessage: Message }}
@@ -312,13 +308,9 @@ const answer = async (
   render(
     <ConversationRuntimeProvider
       source={source}
-      blocks={[
-        {
-          kind: "tool",
-          toolName: "setNetTitle",
-          render: answerCard(response, onError),
-        },
-      ]}
+      toolkit={{
+        setNetTitle: { type: "backend", render: answerCard(response, onError) },
+      }}
     >
       <ThreadPrimitive.Messages
         components={{ AssistantMessage: Message, UserMessage: Message }}
@@ -523,13 +515,12 @@ describe("an approval answer is taken only where the thread shows one pending", 
     render(
       <ConversationRuntimeProvider
         source={source}
-        blocks={[
-          {
-            kind: "tool",
-            toolName: "setNetTitle",
+        toolkit={{
+          setNetTitle: {
+            type: "backend",
             render: answerCard({ approved: true }, onError),
           },
-        ]}
+        }}
       >
         <Reader read={(message) => seen.push(message)} />
         <ThreadPrimitive.Messages
@@ -787,52 +778,6 @@ test("a view change keeps an unchanged message's thread message and converts a c
   });
 });
 
-const ChartBlock: DataMessagePartComponent = ({ data }) => {
-  const [clicks, setClicks] = useState(0);
-  return (
-    <button type="button" onClick={() => setClicks(clicks + 1)}>
-      {`${JSON.stringify(data)} clicked ${clicks}`}
-    </button>
-  );
-};
-
-test("a data block renders its part, updates with it and keeps its mount", () => {
-  const chartMessage = (points: number[]): ConversationMessage => ({
-    id: "a1",
-    role: "assistant",
-    status: { type: "running" },
-    parts: [{ type: "data-chart", id: "c1", data: { points } }],
-  });
-  const { source, setView } = settableSource({
-    ...view,
-    messages: [chartMessage([1])],
-    calls: {},
-  });
-
-  render(
-    <ConversationRuntimeProvider
-      source={source}
-      blocks={[{ kind: "data", name: "chart", render: ChartBlock }]}
-    >
-      <ThreadPrimitive.Messages
-        components={{ AssistantMessage: Message, UserMessage: Message }}
-      />
-    </ConversationRuntimeProvider>,
-  );
-
-  act(() => {
-    screen.getByRole("button", { name: '{"points":[1]} clicked 0' }).click();
-  });
-  screen.getByRole("button", { name: '{"points":[1]} clicked 1' });
-
-  act(() => {
-    setView({ ...view, messages: [chartMessage([1, 2])], calls: {} });
-  });
-  expect(
-    screen.getByRole("button", { name: '{"points":[1,2]} clicked 1' }),
-  ).toBeDefined();
-});
-
 describe("a toolkit", () => {
   const decisionView: ConversationView = {
     ...view,
@@ -913,21 +858,5 @@ describe("a toolkit", () => {
     expect(auis.at(-1)?.modelContext().getModelContext().tools).toEqual({
       decide: { type: "backend" },
     });
-  });
-
-  test("leaves a block registered for a name the toolkit has no entry for", () => {
-    const Block: ToolCallMessagePartComponent = () => <span>block drawn</span>;
-    render(
-      <ConversationRuntimeProvider
-        source={fixedSource()}
-        toolkit={toolkit}
-        blocks={[{ kind: "tool", toolName: "setNetTitle", render: Block }]}
-      >
-        <ThreadPrimitive.Messages
-          components={{ AssistantMessage: Message, UserMessage: Message }}
-        />
-      </ConversationRuntimeProvider>,
-    );
-    expect(screen.getByText("block drawn")).toBeDefined();
   });
 });

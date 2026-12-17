@@ -2,8 +2,6 @@ import {
   AssistantRuntimeProvider,
   AuiConfig,
   Tools,
-  useAssistantDataUI,
-  useAssistantToolUI,
   useAuiState,
   useExternalStoreRuntime,
   type AssistantRuntime,
@@ -35,7 +33,6 @@ import type {
   ConversationSource,
   ConversationView,
 } from "../client/conversation/conversation-view";
-import type { ConversationBlock } from "./conversation-runtime/conversation-block";
 
 export { latestReplyOf } from "./conversation-runtime/latest-reply";
 export { promptToResend } from "./conversation-runtime/prompt-to-resend";
@@ -134,26 +131,6 @@ const toApprovalResponse = (
   return { toolCallId: call.toolCallId, kind };
 };
 
-const ToolBlock = ({
-  block,
-}: {
-  block: Extract<ConversationBlock, { kind: "tool" }>;
-}) => {
-  useAssistantToolUI({ toolName: block.toolName, render: block.render });
-  return null;
-};
-
-const DataBlock = ({
-  block,
-}: {
-  block: Extract<ConversationBlock, { kind: "data" }>;
-}) => {
-  useAssistantDataUI({ name: block.name, render: block.render });
-  return null;
-};
-
-const noBlocks: readonly ConversationBlock[] = [];
-
 /**
  * Stable across renders: assistant-ui drops its conversion cache whenever
  * `convertMessage` changes identity.
@@ -168,7 +145,6 @@ export type ResendPrompt = (message: { readonly text: string }) => void;
 
 export type ConversationRuntimeProviderProps = {
   readonly source: ConversationSource;
-  readonly blocks?: readonly ConversationBlock[];
   /**
    * Sends a prompt again as a new message, for Retry: assistant-ui's reload of
    * an answer resends the prompt `promptToResend` finds before it. Without it
@@ -191,7 +167,6 @@ export type ConversationRuntimeProviderProps = {
 
 export const ConversationRuntimeProvider = ({
   source,
-  blocks = noBlocks,
   resendPrompt,
   suggestions,
   toolkit,
@@ -278,13 +253,6 @@ export const ConversationRuntimeProvider = ({
   }, [runtime]);
   return (
     <AssistantRuntimeProvider runtime={runtime} config={config}>
-      {blocks.map((block) =>
-        block.kind === "tool" ? (
-          <ToolBlock key={`tool:${block.toolName}`} block={block} />
-        ) : (
-          <DataBlock key={`data:${block.name}`} block={block} />
-        ),
-      )}
       {children}
     </AssistantRuntimeProvider>
   );
