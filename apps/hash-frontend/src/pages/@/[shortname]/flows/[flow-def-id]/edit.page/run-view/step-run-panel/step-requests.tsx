@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Button, Form, RadioGroup, TextArea } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
+import { canAnswerInputRequest } from "@local/hash-isomorphic-utils/flows/can-answer-input-request";
 import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 import { submitExternalInputResponseMutation } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
@@ -11,7 +12,7 @@ import { useAuthenticatedUser } from "../../../../../../../shared/auth-info-cont
 import { RunGlyph } from "../../shared/run-marks";
 import { formatRunTime } from "../../shared/run-times";
 import { PanelSection } from "../../shared/side-panel";
-import { canAnswer } from "../run-requests";
+import { getFirstExpiry } from "../run-requests";
 
 import type {
   SubmitExternalInputResponseMutation,
@@ -293,13 +294,15 @@ export const OpenRequests = ({
 }) => {
   const { authenticatedUser } = useAuthenticatedUser();
 
+  const now = new Date();
   const waitingOn = [
     ...new Set(requests.flatMap(({ assignees }) => assignees ?? [])),
   ].map(nameOf);
   /* The first to ask, for a step that runs per item. */
   const [askedAt] = requests.map(({ raisedAt }) => raisedAt).toSorted();
+  const expiry = getFirstExpiry(requests, now);
   const answerable = requests.filter((request) =>
-    canAnswer(request, authenticatedUser.accountId),
+    canAnswerInputRequest(request, authenticatedUser.accountId),
   );
 
   return (
@@ -324,7 +327,17 @@ export const OpenRequests = ({
             <>
               <dt className={factName}>Asked</dt>
               <dd className={factValue}>
-                {formatRunTime(new Date(askedAt), new Date())}
+                {formatRunTime(new Date(askedAt), now)}
+              </dd>
+            </>
+          )}
+          {expiry && (
+            <>
+              <dt className={factName}>
+                {expiry.expired ? "Expired" : "Expires"}
+              </dt>
+              <dd className={factValue}>
+                {formatRunTime(expiry.expiresAt, now)}
               </dd>
             </>
           )}

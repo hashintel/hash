@@ -1077,6 +1077,55 @@ describe("buildFlowRunEvents", () => {
         { kind: "stepGaveUp", stepRun: ask, reason: "timedOut" },
       ]);
     });
+
+    it("closes and times out each item whose request expired, when they expire together", () => {
+      const events = buildFlowRunEvents(
+        loadFixture("decision-for-each-expired").history,
+      );
+
+      expect(
+        events.flatMap((event): unknown[][] =>
+          event.kind === "inputClosed"
+            ? [[event.kind, event.requestStepRun, event.reason]]
+            : event.kind === "stepGaveUp"
+              ? [[event.kind, event.stepRun, event.reason]]
+              : [],
+        ),
+      ).toStrictEqual(
+        [1, 2, 0].flatMap((itemIndex) => [
+          ["inputClosed", stepRun("ask", itemIndex), "expired"],
+          ["stepGaveUp", stepRun("ask", itemIndex), "timedOut"],
+        ]),
+      );
+      expect(
+        getOpenInputRequests(
+          events.filter(({ kind }) => kind !== "runFinished"),
+        ),
+      ).toStrictEqual([]);
+    });
+
+    /* Repeating the earlier closures in each update would grow the history with the square of the closures. */
+    it("finds each closure in the history once", () => {
+      const recordedClosures = loadFixture(
+        "decision-for-each-expired",
+      ).history.flatMap((event) => {
+        const payload =
+          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
+            ?.closedInputRequest;
+
+        return payload?.data
+          ? [JSON.parse(new TextDecoder().decode(payload.data)) as unknown]
+          : [];
+      });
+
+      expect(recordedClosures).toStrictEqual(
+        ["ask~1", "ask~2", "ask~0"].map((requestId) => ({
+          requestId,
+          reason: "expired",
+          closedAt: expect.any(String) as string,
+        })),
+      );
+    });
   });
 
   it("reports each progress log, with the attempt that logged it", () => {

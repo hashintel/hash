@@ -3,9 +3,9 @@
     {
       "stepId": "ask",
       "stepType": "askAPersonAction",
-      "startedAt": "2026-12-11T16:17:48.698Z",
-      "scheduledAt": "2026-12-11T16:17:45.636Z",
-      "closedAt": "2026-12-11T16:17:48.704Z",
+      "startedAt": "2026-12-17T22:33:44.490Z",
+      "scheduledAt": "2026-12-17T22:33:41.451Z",
+      "closedAt": "2026-12-17T22:33:44.496Z",
       "inputs": [
         {
           "inputName": "question",
@@ -19,7 +19,7 @@
         {
           "type": "ActivityFailed",
           "stepId": "ask",
-          "recordedAt": "2026-12-11T16:17:48.704Z",
+          "recordedAt": "2026-12-17T22:33:44.496Z",
           "retrying": false,
           "message": "Failure on attempt 3"
         }
@@ -51,11 +51,11 @@
         ]
       },
       "assignees": ["00000000-0000-4000-8000-0000000000a1"],
-      "expiresAt": "2026-12-11T16:19:45.653Z",
-      "raisedAt": "2026-12-11T16:17:45.655Z",
+      "expiresAt": "2026-12-17T22:35:41.453Z",
+      "raisedAt": "2026-12-17T22:33:41.454Z",
       "closed": {
         "reason": "stepFailed",
-        "closedAt": "2026-12-11T16:17:48.705Z"
+        "closedAt": "2026-12-17T22:33:44.497Z"
       }
     }
   ]
