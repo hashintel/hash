@@ -99,6 +99,8 @@ mise --version           # ≥ 2026.10.17
    mise trust && mise install
    ```
 
+   We recommend setting `mise settings paranoid=config` globally, so that `mise` still asks before trusting the configuration of a checkout you haven't reviewed, such as a pull request from someone else.
+
 3. Install JavaScript dependencies:
 
    ```sh
