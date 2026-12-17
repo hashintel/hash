@@ -18,9 +18,23 @@ export type PendingLiveToolInput = LiveToolInput & {
  * What the live channel has said so far, reduced to the input still worth
  * showing. Each value is replaced, never mutated, so an unchanged state keeps
  * its identity.
+ *
+ * A call's input is gathered only from its start on the submission's current
+ * connection. The server numbers events per conversation, not per submission,
+ * keeps only a window of them for a replay, and may number again from zero
+ * once it forgets a conversation, so neither a jump in sequence nor a
+ * sequence taken on an earlier connection shows what a submission's stream
+ * missed. What one connection gives is a gapless tail of the submission's
+ * events: a replay of what the server kept, then each later event, until the
+ * connection ends. So a call whose start the connection gave has every delta
+ * since, and a delta for a call it never started is dropped, its input not
+ * shown until the record holds the call.
  */
 export type LiveToolInputs = {
-  /** The last sequence taken from each submission's stream; a replay at or below it is dropped. */
+  /**
+   * The last sequence taken from each submission's current connection; a
+   * later event on it at or below that is dropped.
+   */
   readonly lastSequences: ReadonlyMap<string, number>;
   /** Input not yet held by the record, by `toolCallId`, in the order it started. */
   readonly pending: ReadonlyMap<string, PendingLiveToolInput>;
@@ -28,7 +42,7 @@ export type LiveToolInputs = {
   readonly admitted: ReadonlySet<string>;
   /**
    * Turns the server finished, as `submissionId` and `turnId` keys, each with
-   * the sequence its `turn-finished` event took.
+   * the sequence its `turn-finished` event took on the current connection.
    */
   readonly finishedTurns: ReadonlyMap<string, number>;
   readonly finishedSubmissions: ReadonlySet<string>;
@@ -53,6 +67,10 @@ export const emptyLiveToolInputs: LiveToolInputs = {
 const turnKey = (submissionId: string, turnId: string) =>
   JSON.stringify([submissionId, turnId]);
 
+/** Whether a `turnKey` names a turn of `submissionId`. */
+const isTurnOf = (key: string, submissionId: string) =>
+  key.startsWith(`${JSON.stringify([submissionId]).slice(0, -1)},`);
+
 const withoutPending = (
   pending: ReadonlyMap<string, PendingLiveToolInput>,
   drop: (input: PendingLiveToolInput) => boolean,
@@ -62,9 +80,47 @@ const withoutPending = (
 };
 
 /**
- * Takes one event from a submission's live stream. A finished turn keeps the
- * input it left: the live stream and the record arrive separately, so the
- * record may not hold the turn's calls yet. `admitLiveToolInputs` drops it.
+ * Starts a new connection to `submissionId`'s live stream, before its first
+ * event: what an earlier connection gathered for the submission is dropped,
+ * since nothing shows which of its events the new one's replay still holds.
+ * The record's calls and the finished submissions stay.
+ */
+export const beginLiveToolConnection = (
+  inputs: LiveToolInputs,
+  submissionId: string,
+): LiveToolInputs => {
+  const pending = withoutPending(
+    inputs.pending,
+    (input) => input.submissionId === submissionId,
+  );
+  const finishedTurns = [...inputs.finishedTurns].filter(
+    ([key]) => !isTurnOf(key, submissionId),
+  );
+  if (
+    pending === inputs.pending &&
+    finishedTurns.length === inputs.finishedTurns.size &&
+    !inputs.lastSequences.has(submissionId)
+  ) {
+    return inputs;
+  }
+  const lastSequences = new Map(inputs.lastSequences);
+  lastSequences.delete(submissionId);
+  return {
+    ...inputs,
+    lastSequences,
+    pending,
+    finishedTurns:
+      finishedTurns.length === inputs.finishedTurns.size
+        ? inputs.finishedTurns
+        : new Map(finishedTurns),
+  };
+};
+
+/**
+ * Takes one event from a submission's current live connection. A finished
+ * turn keeps the input it left: the live stream and the record arrive
+ * separately, so the record may not hold the turn's calls yet.
+ * `admitLiveToolInputs` drops it.
  */
 export const acceptLiveToolEvent = (
   inputs: LiveToolInputs,
@@ -131,6 +187,8 @@ export const acceptLiveToolEvent = (
       }
       const existing = inputs.pending.get(event.toolCallId);
       if (
+        // The connection never gave this call's start.
+        (event.kind === "tool-input-delta" && existing === undefined) ||
         inputs.finishedTurns.has(turnKey(event.submissionId, event.turnId)) ||
         (existing !== undefined &&
           (existing.turnId !== event.turnId ||

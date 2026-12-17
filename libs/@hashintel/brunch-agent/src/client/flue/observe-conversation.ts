@@ -3,6 +3,7 @@ import { parsePartialJson } from "ai";
 import {
   acceptLiveToolEvent,
   admitLiveToolInputs,
+  beginLiveToolConnection,
   emptyLiveToolInputs,
   projectLiveConversation,
   readLiveToolStream,
@@ -77,6 +78,13 @@ export const observeConversation = ({
     string,
     { readonly stop: AbortController; delivered: boolean }
   >();
+  /**
+   * The highest sequence any of a submission's streams has given, by
+   * `submissionId`: what decides whether a stream gave something new, and so
+   * is reopened at once when it ends. It shows nothing about which events a
+   * stream missed, and the input shown is gathered without it.
+   */
+  const takenSequences = new Map<string, number>();
   /** Each call's input as last parsed, by `toolCallId`. */
   const parsedInputs = new Map<
     string,
@@ -135,9 +143,13 @@ export const observeConversation = ({
     });
   };
 
-  const acceptLive = (event: LiveToolEvent) => {
+  /** Takes `event`, starting a new connection's input first when it is the connection's first event. */
+  const acceptLive = (event: LiveToolEvent, firstOnConnection: boolean) => {
+    const connected = firstOnConnection
+      ? beginLiveToolConnection(liveInputs, event.submissionId)
+      : liveInputs;
     const next = admitLiveToolInputs(
-      acceptLiveToolEvent(liveInputs, event),
+      acceptLiveToolEvent(connected, event),
       recordFactsOf(observation.getSnapshot().conversation),
     );
     if (next === liveInputs) return;
@@ -148,10 +160,13 @@ export const observeConversation = ({
   /**
    * Opens `submissionId`'s live stream; `reopen` runs when the stream ends
    * or fails after it gave an event the observation had not taken before.
+   * The input an earlier stream gathered stays shown until this one gives its
+   * first event, and from then on only what this one starts.
    */
   const openLiveStream = (submissionId: string, reopen: () => void) => {
     const stream = { stop: new AbortController(), delivered: false };
     liveStreams.set(submissionId, stream);
+    let firstOnConnection = true;
     const ended = () => {
       if (stream.stop.signal.aborted) return;
       liveStreams.delete(submissionId);
@@ -160,9 +175,11 @@ export const observeConversation = ({
     readLiveToolStream({
       conversationUrl: client.url,
       onEvent: (event) => {
-        const before = liveInputs.lastSequences.get(submissionId);
-        acceptLive(event);
-        if (liveInputs.lastSequences.get(submissionId) !== before) {
+        acceptLive(event, firstOnConnection);
+        firstOnConnection = false;
+        const taken = takenSequences.get(submissionId);
+        if (taken === undefined || event.sequence > taken) {
+          takenSequences.set(submissionId, event.sequence);
           stream.delivered = true;
         }
       },
@@ -183,7 +200,7 @@ export const observeConversation = ({
    * that ends or fails while its submission is unsettled is reopened at once
    * when it gave a new event since it opened, and otherwise at the next
    * change to the observation: a reopened stream replays what the server
-   * kept, and the replay is dropped by sequence.
+   * kept, from which the input is gathered again.
    */
   const openLiveStreams = (state: FlueConversationState | undefined) => {
     const settled = recordFactsOf(state).settledSubmissionIds;

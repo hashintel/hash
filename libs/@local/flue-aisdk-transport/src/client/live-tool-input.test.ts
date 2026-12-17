@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
   acceptLiveToolEvent,
   admitLiveToolInputs,
+  beginLiveToolConnection,
   emptyLiveToolInputs,
 } from "./live-tool-input";
 
@@ -31,11 +32,12 @@ const delta = (
   toolCallId: string,
   inputTextDelta: string,
   turnId = "turn-1",
+  submissionId = "submission-1",
 ): LiveToolEvent => ({
   ...correlation,
   kind: "tool-input-delta",
   sequence,
-  submissionId: "submission-1",
+  submissionId,
   turnId,
   toolCallId,
   toolName: "readNetOutline",
@@ -176,4 +178,75 @@ test("keeps its identity when the record changes nothing", () => {
     settledSubmissionIds: new Set<string>(),
   };
   expect(admitLiveToolInputs(streaming, facts)).toBe(streaming);
+});
+
+test("shows no input for a call whose start the connection never gave, and shows a call it starts later", () => {
+  // A first attach mid-call: the server no longer keeps the call's start.
+  const attached = accept([
+    delta(40, "call-1", '"Queue"}'),
+    delta(41, "call-1", "]"),
+  ]);
+  expect(inputTexts(attached)).toEqual({});
+  expect(
+    inputTexts(
+      accept([start(42, "call-2"), delta(43, "call-2", "{")], attached),
+    ),
+  ).toEqual({ "call-2": "{" });
+});
+
+test("a new connection whose replay misses a call's start hides that call's input rather than joining it to the old prefix", () => {
+  const first = accept([start(0, "call-1"), delta(1, "call-1", '{"name":')]);
+  // The replay lost the start and the delta after the old prefix.
+  const reconnected = accept(
+    [delta(9, "call-1", "}")],
+    beginLiveToolConnection(first, "submission-1"),
+  );
+  expect(inputTexts(reconnected)).toEqual({});
+});
+
+test("a new connection whose replay covers a call rebuilds its input exactly, whatever sequences the earlier connection took", () => {
+  const first = accept([start(7, "call-1"), delta(8, "call-1", '{"name":')]);
+  const replay = [
+    start(0, "call-1"),
+    delta(1, "call-1", '{"name":'),
+    delta(2, "call-1", '"Queue"}'),
+  ];
+  // The server's counter started again, below what the first connection took.
+  expect(
+    inputTexts(accept(replay, beginLiveToolConnection(first, "submission-1"))),
+  ).toEqual({ "call-1": '{"name":"Queue"}' });
+  // The same sequences as before replay in full, not after the old prefix.
+  expect(
+    inputTexts(
+      accept(
+        [
+          start(7, "call-1"),
+          delta(8, "call-1", '{"name":'),
+          delta(9, "call-1", '"Queue"}'),
+        ],
+        beginLiveToolConnection(first, "submission-1"),
+      ),
+    ),
+  ).toEqual({ "call-1": '{"name":"Queue"}' });
+});
+
+test("a new connection drops only its own submission's input, keeps the record's calls admitted, and changes nothing when there is nothing to drop", () => {
+  const streaming = admitLiveToolInputs(
+    accept([
+      start(0, "call-1"),
+      delta(1, "call-1", "{"),
+      start(2, "call-2", "turn-1", "submission-2"),
+      delta(3, "call-2", "[", "turn-1", "submission-2"),
+      start(4, "held"),
+    ]),
+    holding("held"),
+  );
+  const reconnected = beginLiveToolConnection(streaming, "submission-1");
+  expect(inputTexts(reconnected)).toEqual({ "call-2": "[" });
+  expect(
+    inputTexts(accept([start(0, "held"), delta(1, "held", "{")], reconnected)),
+  ).toEqual({ "call-2": "[" });
+  expect(beginLiveToolConnection(reconnected, "submission-1")).toBe(
+    reconnected,
+  );
 });

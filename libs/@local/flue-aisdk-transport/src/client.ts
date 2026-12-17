@@ -30,6 +30,7 @@ export type {
 export {
   acceptLiveToolEvent,
   admitLiveToolInputs,
+  beginLiveToolConnection,
   emptyLiveToolInputs,
 } from "./client/live-tool-input";
 export type { LiveToolInputs } from "./client/live-tool-input";
