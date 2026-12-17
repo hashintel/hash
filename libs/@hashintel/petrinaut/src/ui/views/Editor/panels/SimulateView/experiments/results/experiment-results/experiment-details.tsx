@@ -19,7 +19,7 @@ const bodyStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "3",
-  fontSize: "xs",
+  textStyle: "xs",
 });
 
 const listStyle = css({
@@ -59,7 +59,7 @@ export const ExperimentDetails = ({
       <Button
         ref={triggerRef}
         variant="ghost"
-        size="xs"
+        size="sm"
         aria-label="Experiment details"
         aria-haspopup="dialog"
         aria-expanded={open}

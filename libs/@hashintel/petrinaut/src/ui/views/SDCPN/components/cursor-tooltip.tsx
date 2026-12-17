@@ -16,7 +16,7 @@ const tooltipStyle = css({
   borderRadius: "md",
   backgroundColor: "neutral.s120",
   color: "neutral.s00",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   whiteSpace: "nowrap",
   opacity: "[0.9]",

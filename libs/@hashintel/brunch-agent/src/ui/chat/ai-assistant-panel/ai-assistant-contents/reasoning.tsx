@@ -5,8 +5,8 @@ import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { collapsibleContentStyle } from "./shared/collapsible-content-style";
+import { Markdown } from "./shared/markdown";
 import { markdownStyle } from "./shared/markdown-style";
-import { ModelMarkdown } from "./shared/model-markdown";
 import { StreamingEllipsis } from "./shared/streaming-ellipsis";
 
 import type { PetrinautReasoningMetadata } from "../types";
@@ -33,7 +33,7 @@ const reasoningHeaderStyle = css({
   padding: "[2px 6px 2px 2px]",
   borderRadius: "md",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   _hover: { color: "neutral.s90", backgroundColor: "neutral.a20" },
   _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
   "&[data-state=closed] svg[data-chevron]": { transform: "[rotate(90deg)]" },
@@ -251,7 +251,7 @@ export const AiAssistantReasoning = ({
           {body ? (
             <div className={markdownStyle}>
               {heading && <strong>{heading}</strong>}
-              <ModelMarkdown>{body}</ModelMarkdown>
+              <Markdown isStreaming={isStreaming}>{body}</Markdown>
             </div>
           ) : isStreaming ? (
             <div

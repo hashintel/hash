@@ -45,20 +45,20 @@ const colorDotStyle = css({
 });
 
 const confirmTextStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
 });
 
 const confirmListStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
   paddingLeft: "[20px]",
 });
 
 const confirmHintStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
@@ -185,7 +185,7 @@ export const DiffEqMainContent: React.FC = () => {
           }
         />
 
-        <Form.Field label="Associated Type" size="sm">
+        <Form.Field label="Associated Type" size="md">
           <PropertyValue text={equationType?.name}>
             <Tooltip
               content={UI_MESSAGES.READ_ONLY_MODE}
@@ -204,7 +204,7 @@ export const DiffEqMainContent: React.FC = () => {
                   text: type.name,
                 }))}
                 placeholder="Select a type"
-                size="sm"
+                size="md"
                 renderItem={(value) => {
                   const type = types.find((tp) => tp.id === value);
                   return (
@@ -222,7 +222,7 @@ export const DiffEqMainContent: React.FC = () => {
           </PropertyValue>
         </Form.Field>
 
-        <Form.Field label="Tokens" size="sm">
+        <Form.Field label="Tokens" size="md">
           <PropertyValue text={tokenCountLabel(differentialEquation.arity)}>
             <Tooltip
               content={UI_MESSAGES.READ_ONLY_MODE}
@@ -234,7 +234,7 @@ export const DiffEqMainContent: React.FC = () => {
                 value={String(differentialEquation.arity)}
                 onChange={handleArityChange}
                 items={arityItems(differentialEquation.arity)}
-                size="sm"
+                size="md"
               />
             </Tooltip>
           </PropertyValue>
@@ -276,7 +276,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="subtle"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   onClick={cancelTypeChange}
                 >
                   Cancel
@@ -284,7 +284,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="solid"
                   tone="brand"
-                  size="sm"
+                  size="md"
                   onClick={confirmTypeChange}
                 >
                   Change Type

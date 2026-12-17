@@ -61,28 +61,28 @@ const helpTooltipItems: TabItem[] = [
   {
     id: "overview",
     children: (
-      <>
+      <span>
         Overview
-        <HelpTooltip content="A summary of the web's activity" />
-      </>
+        <HelpTooltip align="center" content="A summary of the web's activity" />
+      </span>
     ),
   },
   {
     id: "entities",
     children: (
-      <>
+      <span>
         Entities
-        <HelpTooltip content="Every entity in this web" />
-      </>
+        <HelpTooltip align="center" content="Every entity in this web" />
+      </span>
     ),
   },
   {
     id: "history",
     children: (
-      <>
+      <span>
         History
-        <HelpTooltip content="Changes made over time" />
-      </>
+        <HelpTooltip align="center" content="Changes made over time" />
+      </span>
     ),
   },
 ];
@@ -220,13 +220,13 @@ const examples: Example[] = [
 ];
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
 });
 
 const labelClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -298,7 +298,7 @@ const ContentTabs = ({
         actions={withActions ? exampleActions(actionsSize) : undefined}
       />
       <Tabs.TabContent
-        className={css({ fontSize: "[14px]" })}
+        className={css({ textStyle: "sm" })}
         items={items.map((item) => ({
           id: item.id,
           children: `Panel content for “${item.id}”.`,

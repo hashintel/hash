@@ -3,8 +3,6 @@
  * @role Composes the shared canvas and inspectors into a compact read-only embed
  */
 
-import "@fontsource-variable/inter";
-import "@fontsource-variable/inter-tight";
 import "@fontsource-variable/jetbrains-mono";
 import "@xyflow/react/dist/style.css";
 import "../index.css";
@@ -112,7 +110,7 @@ const previewTitleStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.fg.heading",
 });
@@ -317,7 +315,7 @@ export const PetrinautPreview: FunctionComponent<PetrinautPreviewProps> = ({
               <Button
                 href={fullViewUrl}
                 target="_blank"
-                size="xs"
+                size="sm"
                 variant="ghost"
                 suffix={<Icon name="externalLink" size="xs" />}
                 tooltip="Open this model at full size in a new tab"

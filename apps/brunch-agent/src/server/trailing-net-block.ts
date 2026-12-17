@@ -198,7 +198,11 @@ export const createTrailingNetBlock = ({
     }
   };
 
-  /** Wrap the raw provider, inside every other wrapper, so a retried request carries the block again. */
+  /**
+   * Wrap the provider inside every wrapper that can retry a request, so a
+   * retried request carries the block again. A wrapper that rewrites what the
+   * model is sent goes inside this one, so the block is rewritten with the rest.
+   */
   const wrap = (provider: Provider): Provider => ({
     ...provider,
     streamSimple: (model, context, options) => {
