@@ -37,10 +37,6 @@ A prototype of a code input that is not Monaco. `ExpressionEditor` is a short te
 
 **The hint and the list each have a side.** The argument hint stands above the line of the call and the completion list opens below the caret. While the text is typed or the list is open the hint is its signature alone, on one line. It adds what the function does on arriving in a call: after picking the function from the list, or moving the caret into it. Where there is no room above, the hint goes under the result row, and it hides while the list is open on the side it is on.
 
-**The field can be asked in words.** Given an assistant, the field shows a button at its end that turns it into a request: one line of words, with the expression it holds below. Enter gives the request and the expression to `assistExpression` of Core. While it runs the row says which attempt failed the check and why. The expression that passes replaces the text as one edit, so undo brings the old text back. One that never passes, or a request the assistant says cannot be written, changes nothing and says so. Enter with no words asks for a fix of an expression that does not check. Esc goes back to the text.
-
-**The assistant is given, not built in.** `ExpressionEditor` takes who writes as a prop: a function that reaches a model, or the reason there is none. `expression-editor/assistant.ts` has the one this prototype uses, Claude Opus through the Anthropic API, called from the page with a key the user gives. It loads the SDK on the first request.
-
 **Leaving the field formats the text.** A text that parses and was edited in the field is rewritten with its spaces set and its functions in capitals, as a spreadsheet does on Enter. A field only looked at changes nothing.
 
 **The field is built on CodeMirror.** `expression-editor/extensions.ts` lists its extensions. `state.ts` holds the model and target, the analysis and the name being typed; `decorations.ts` the chips as atomic ranges, the function nodes and the marks; `completion.ts` the completion source and the argument hint; `theme.ts` the look.

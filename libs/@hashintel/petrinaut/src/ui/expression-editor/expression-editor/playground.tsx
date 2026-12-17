@@ -17,7 +17,6 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { ExpressionEditor } from "../expression-editor";
-import { anthropicAssistant, type ExpressionAssistant } from "./assistant";
 
 /** The counts of each place at each sample of a run. */
 export type PlaygroundRun = {
@@ -74,17 +73,6 @@ const rowStyle = css({
   fontSize: "xs",
 });
 
-const inputStyle = css({
-  paddingX: "2",
-  paddingY: "1",
-  borderRadius: "md",
-  borderWidth: "[1px]",
-  borderColor: "neutral.a40",
-  fontSize: "xs",
-  fontFamily: "mono",
-  backgroundColor: "neutral.s00",
-});
-
 const mutedStyle = css({ fontSize: "xs", color: "neutral.s100" });
 
 const codeStyle = css({
@@ -98,25 +86,6 @@ const codeStyle = css({
   whiteSpace: "pre-wrap",
   wordBreak: "break-word",
 });
-
-/** Where the bench keeps the key of the Anthropic API, in this browser. */
-const keyStorage = "petrinaut:expression-bench:anthropic-api-key";
-
-const readStoredKey = (): string => {
-  try {
-    return localStorage.getItem(keyStorage) ?? "";
-  } catch {
-    return "";
-  }
-};
-
-const storeKey = (key: string): void => {
-  try {
-    localStorage.setItem(keyStorage, key);
-  } catch {
-    // The key then lasts as long as the page.
-  }
-};
 
 /** The names an expression can read, each with what it stands for. */
 const namesOf = (
@@ -233,21 +202,9 @@ export const ExpressionPlayground: React.FC<{
   kind: ExpressionTarget["kind"];
   preset: PlaygroundPreset;
   readOnly?: boolean;
-  /**
-   * Who writes the expression from a request in words. Claude, with the key
-   * typed on the left, where it is not given.
-   */
-  assistant?: ExpressionAssistant;
-}> = ({ kind, preset, readOnly = false, assistant: givenAssistant }) => {
-  const [apiKey, setApiKey] = useState(readStoredKey);
+}> = ({ kind, preset, readOnly = false }) => {
   const { model } = preset;
   const [text, setText] = useState(preset.expression);
-  const assistant =
-    givenAssistant ??
-    anthropicAssistant(
-      apiKey,
-      "Type an Anthropic API key under Assistant, on the left, to have Claude write the expression.",
-    );
   const target: ExpressionTarget =
     kind === "metric"
       ? { kind: "metric", self: preset.self }
@@ -258,28 +215,6 @@ export const ExpressionPlayground: React.FC<{
   return (
     <div className={layoutStyle}>
       <div className={columnStyle}>
-        {givenAssistant ? null : (
-          <div className={panelStyle}>
-            <span className={headingStyle}>Assistant</span>
-            <input
-              className={inputStyle}
-              type="password"
-              autoComplete="off"
-              aria-label="Anthropic API key"
-              placeholder="Anthropic API key: sk-ant-…"
-              value={apiKey}
-              onChange={(event) => {
-                setApiKey(event.target.value);
-                storeKey(event.target.value);
-              }}
-            />
-            <span className={mutedStyle}>
-              The button at the end of the field asks Claude Opus to write the
-              expression. The key is kept in this browser and sent to the
-              Anthropic API, with the names on this page.
-            </span>
-          </div>
-        )}
         <span className={headingStyle}>The model the editor reads</span>
         {namesOf(model).map(({ title, names }) => (
           <div key={title} className={panelStyle}>
@@ -313,7 +248,6 @@ export const ExpressionPlayground: React.FC<{
               : undefined
           }
           readOnly={readOnly}
-          assistant={assistant}
         />
         <div className={panelStyle}>
           <span className={headingStyle}>What the text becomes</span>

@@ -75,7 +75,6 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.129.0",
     "@ark-ui/react": "5.40.0",
     "@codemirror/autocomplete": "6.20.3",
     "@codemirror/commands": "6.10.4",

@@ -7144,7 +7144,6 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@hashintel/petrinaut@workspace:libs/@hashintel/petrinaut"
   dependencies:
-    "@anthropic-ai/sdk": "npm:0.129.0"
     "@ark-ui/react": "npm:5.40.0"
     "@codemirror/autocomplete": "npm:6.20.3"
     "@codemirror/commands": "npm:6.10.4"
