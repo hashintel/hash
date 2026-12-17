@@ -8,9 +8,11 @@ import {
   useState,
 } from "react";
 
+import { extractWebIdFromEntityId } from "@blockprotocol/type-system";
 import { brunchRoutes } from "@hashintel/brunch-agent";
 import {
   BrunchAssistantContext,
+  type BrunchBackend,
   type BrunchConversationPointer,
   type BrunchHostSave,
   type BrunchOpenDocument,
@@ -29,8 +31,8 @@ import {
 import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
 import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
 
-import { brunchAgentOrigin } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";
+import { selectBrunchServer } from "./brunch-server";
 import { useBrunchHashGraphReadTools } from "./process-petrinaut/brunch-hash-graph-reads";
 import { topBarPlugin } from "./process-petrinaut/top-bar-plugin";
 
@@ -57,11 +59,22 @@ const browserOptimization = createBrowserOptimization({
 const editorPlugins = [topBarPlugin];
 const editorPluginsWithBrunch = [topBarPlugin, brunchPlugin];
 
-/** Brunch's HASH agent, which the page calls directly. */
-const brunchChatEndpoint = (origin: string) =>
-  `${origin}${brunchRoutes.agents}/${brunchRoutes.hashAgent}`;
+/**
+ * Brunch's HASH agent on Brunch's server; on the durable agents server, its
+ * base, which the assistant extends.
+ */
+const brunchChatEndpoint = ({
+  kind,
+  origin,
+}: {
+  kind: BrunchBackend["kind"];
+  origin: string;
+}) =>
+  kind === "successor"
+    ? origin
+    : `${origin}${brunchRoutes.agents}/${brunchRoutes.hashAgent}`;
 
-/** Returns `{ actorKey }` for the signed-in account. */
+/** Returns `{ actorKey }` for the signed-in account, on either server. */
 const brunchIdentityEndpoint = (origin: string) =>
   `${origin}${brunchRoutes.hashIdentity}`;
 
@@ -89,30 +102,35 @@ const noNetSwitchingError = () => {
 };
 
 /**
- * Brunch's origin and the signed-in account's actor key, from Brunch, or
- * `null` while it loads, when nobody with a completed signup is signed in,
- * when this deployment has no Brunch, when Brunch declines the session, or
- * when the request failed; only a failure is reported. Requested again
- * whenever the signed-in account changes.
+ * The assistant's server and the signed-in account's actor key, from that
+ * server, or `null` while it loads, when nobody with a completed signup is
+ * signed in, when this deployment has no server for it, when the server
+ * declines the session, when the request failed, or when the server names an
+ * actor other than the signed-in account; only a failure or a mismatch is
+ * reported. Requested again whenever the signed-in account changes.
  */
 const useBrunchConnection = (): {
+  readonly kind: BrunchBackend["kind"];
   readonly origin: string;
   readonly actorKey: string;
 } | null => {
   const { authenticatedUser } = useAuthInfo();
-  const origin = brunchAgentOrigin;
+  const server = selectBrunchServer();
+  const kind = server?.kind ?? null;
+  const origin = server?.origin ?? null;
   const accountId = authenticatedUser?.accountSignupComplete
     ? authenticatedUser.accountId
     : null;
   const { captureException } = use(ErrorTrackerContext);
   const [identity, setIdentity] = useState<{
+    kind: BrunchBackend["kind"];
     origin: string;
     accountId: UserId;
     actorKey: string;
   } | null>(null);
 
   useEffect(() => {
-    if (origin === null || accountId === null) {
+    if (kind === null || origin === null || accountId === null) {
       return;
     }
     const controller = new AbortController();
@@ -138,7 +156,14 @@ const useBrunchConnection = (): {
           throw new Error("The Brunch identity response has no actor key");
         }
         const { actorKey } = body;
-        setIdentity({ origin, accountId, actorKey });
+        // The graph tools act as the signed-in account, so the conversation
+        // must be that account's too.
+        if (actorKey !== `hash:${accountId}`) {
+          throw new Error(
+            "The Brunch identity does not match the signed-in HASH account",
+          );
+        }
+        setIdentity({ kind, origin, accountId, actorKey });
       } catch (error) {
         if (!controller.signal.aborted) {
           captureException(error, { source: "brunch.identity" });
@@ -146,9 +171,10 @@ const useBrunchConnection = (): {
       }
     })();
     return () => controller.abort();
-  }, [origin, accountId, captureException]);
+  }, [kind, origin, accountId, captureException]);
 
   return identity !== null &&
+    identity.kind === kind &&
     identity.origin === origin &&
     identity.accountId === accountId
     ? identity
@@ -168,6 +194,7 @@ const useBrunchConnection = (): {
 const BrunchSession = memo(
   ({
     actorKey,
+    backend,
     chatEndpoint,
     openDocument,
     conversationPointer,
@@ -178,7 +205,12 @@ const BrunchSession = memo(
     onChange,
   }: {
     actorKey: string;
-    /** Brunch's HASH agent. */
+    /**
+     * The server the conversation runs on, chosen by the page before the
+     * assistant reports it, so anything keyed on the server reads it here.
+     */
+    backend: BrunchBackend;
+    /** Brunch's HASH agent, or the durable agents server's base. */
     chatEndpoint: string;
     openDocument: BrunchOpenDocument;
     /** The open net's conversation with Brunch. */
@@ -212,6 +244,7 @@ const BrunchSession = memo(
       hostTools,
       hostSave,
       ...(versionLoad === undefined ? {} : { versionLoad }),
+      backend,
     });
 
     useLayoutEffect(() => {
@@ -287,16 +320,31 @@ export const ProcessPetrinaut = ({
     () => (readonly ? null : { documentId: entityId, editor }),
     [entityId, readonly, editor],
   );
+  // On the durable agents server, the conversation belongs to the process's
+  // web, never the active workspace.
+  const brunchKind = brunch?.kind ?? null;
+  const brunchBackend = useMemo<BrunchBackend | null>(() => {
+    if (brunchKind === null) {
+      return null;
+    }
+    return brunchKind === "successor"
+      ? { kind: "successor", web: extractWebIdFromEntityId(entityId) }
+      : { kind: "flue" };
+  }, [brunchKind, entityId]);
 
   const brunchAvailable =
-    brunch !== null && openDocument !== null && conversationPointer !== null;
+    brunch !== null &&
+    brunchBackend !== null &&
+    openDocument !== null &&
+    conversationPointer !== null;
 
   return (
     <>
       {brunchAvailable && (
         <BrunchSession
           actorKey={brunch.actorKey}
-          chatEndpoint={brunchChatEndpoint(brunch.origin)}
+          backend={brunchBackend}
+          chatEndpoint={brunchChatEndpoint(brunch)}
           openDocument={openDocument}
           conversationPointer={conversationPointer}
           shown={brunchShown}

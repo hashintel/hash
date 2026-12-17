@@ -207,6 +207,63 @@ test("a Harness whose close begins while its ownership check is in flight is reo
   }
 });
 
+test("a Harness whose close begins while a request's admission is in flight is reopened, not handed out", async () => {
+  const admissionStarted = Promise.withResolvers<void>();
+  const releaseAdmission = Promise.withResolvers<void>();
+  let opens = 0;
+  let admitted = 0;
+  const { models, model } = scriptedModel([]);
+  const conversations = createConversationRegistry(
+    {
+      now: Date.now,
+      openStorage: async (_conversationId, storageOptions) => {
+        if (storageOptions?.readOnly !== true) opens += 1;
+        return Object.assign(new MemoryStorage(), {
+          isOwner: async () => true,
+        });
+      },
+      storageExists: async () => opens > 0,
+      createRegistry: () => createRegistry(),
+      models,
+      agent: { model },
+    },
+    {
+      maxTurns: 8,
+      crashLoopRestarts: Infinity,
+      requestSlots: createRequestSlots(1),
+    },
+    context,
+  );
+  try {
+    const first = await conversations.create(chatId);
+    const acquiring = conversations.create<string>(
+      chatId,
+      {},
+      {
+        admit: async () => {
+          admissionStarted.resolve();
+          await releaseAdmission.promise;
+          return undefined;
+        },
+        onAdmitted: () => {
+          admitted += 1;
+        },
+      },
+    );
+    await admissionStarted.promise;
+    await first.harness.close(context);
+    releaseAdmission.resolve();
+
+    const second = await acquiring;
+    if ("refused" in second) throw new Error("The request was refused.");
+    expect(second.harness).not.toBe(first.harness);
+    expect(opens).toBe(2);
+    expect(admitted).toBe(1);
+  } finally {
+    await conversations.close();
+  }
+});
+
 test("a stored extension list without the gate keeps exactly its extensions, plus the gate", async () => {
   const storage = Object.assign(new MemoryStorage(), {
     isOwner: async () => true,
@@ -331,8 +388,10 @@ test("a crash-loop abort is reported even when the rest of the open fails", asyn
   );
   try {
     await expect(
-      conversations.acquire(chatId, () => {
-        throw new Error("recovery failed");
+      conversations.acquire(chatId, {
+        onRecoveringInput: () => {
+          throw new Error("recovery failed");
+        },
       }),
     ).rejects.toThrow("recovery failed");
     expect(crashLoops).toEqual([

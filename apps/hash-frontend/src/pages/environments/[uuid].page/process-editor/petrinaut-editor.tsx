@@ -19,10 +19,13 @@ import {
   type SDCPN,
 } from "@hashintel/petrinaut";
 
-import { brunchAgentOrigin } from "../../../../lib/public-env";
 import { usePetrinautStylesheet } from "../../../../shared/use-petrinaut-stylesheet";
 import { useAuthInfo } from "../../../shared/auth-info-context";
 import { createAgentSave } from "./petrinaut-editor/agent-save";
+import {
+  brunchAgentIds,
+  selectBrunchServer,
+} from "./petrinaut-editor/brunch-server";
 import { ProcessPetrinaut } from "./petrinaut-editor/process-petrinaut";
 import {
   agentSaveRefusal,
@@ -40,14 +43,6 @@ import type {
   ReadBrunchDocumentSaveState,
   VersionLoad,
 } from "@hashintel/brunch-agent/ui";
-
-/**
- * Names Brunch's HASH agent on the `Agent Conversation` entities it keeps.
- * It is stored on those entities, so it must not change: a new value would
- * orphan every conversation recorded under the old one. It is fixed here
- * rather than built from Brunch's routes for that reason.
- */
-const brunchAgentId = "brunch/hash";
 
 /**
  * Which net the editor holds: an unsaved draft (with the example it was
@@ -416,17 +411,19 @@ export const PetrinautEditor = ({
   }, []);
 
   const { authenticatedUser } = useAuthInfo();
+  const brunchServer = selectBrunchServer();
   /**
-   * The open net's conversation with Brunch. It is read only where Brunch
-   * may be offered: on a net the user may edit, signed in, with Brunch
-   * deployed. A save tells it when a draft's net exists.
+   * The open net's conversation with Brunch, under the agent of the server
+   * the assistant runs on. It is read only where Brunch may be offered: on a
+   * net the user may edit, signed in, with a server for Brunch deployed. A
+   * save tells it when a draft's net exists.
    */
   const { conversationPointer, subjectSaved } = useAgentConversation({
-    agentId: brunchAgentId,
+    agentId: brunchAgentIds[brunchServer?.kind ?? "flue"],
     subjectEntityId: session?.mode.entityId ?? null,
     enabled:
       !readonly &&
-      brunchAgentOrigin !== null &&
+      brunchServer !== null &&
       authenticatedUser?.accountSignupComplete === true,
     isSaved: isNetSaved,
     captureException: errorTracker.captureException,

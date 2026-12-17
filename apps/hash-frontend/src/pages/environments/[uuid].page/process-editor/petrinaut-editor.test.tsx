@@ -46,6 +46,8 @@ const observed = vi.hoisted(() => ({
   brunchFailure: null as null | { error: Error; source: string },
   /** The HASH graph reads the page gives Brunch. */
   hashGraphReadTools: [{ toolName: "hash_query_entities" }],
+  /** What each render asked `useAgentConversation` for. */
+  conversationInputs: [] as { agentId: string; enabled: boolean }[],
   /** Calls to `useAgentConversation`'s `subjectSaved` callback. */
   subjectSaved:
     vi.fn<
@@ -155,15 +157,42 @@ vi.mock("./petrinaut-editor/use-agent-conversation", () => {
     conversationPointer: conversation,
     subjectSaved: observed.subjectSaved,
   };
-  return { useAgentConversation: () => conversationRead };
+  return {
+    useAgentConversation: ({
+      agentId,
+      enabled,
+    }: {
+      agentId: string;
+      enabled: boolean;
+    }) => {
+      observed.conversationInputs.push({ agentId, enabled });
+      return conversationRead;
+    },
+  };
 });
 
 vi.mock("./petrinaut-editor/process-petrinaut/top-bar-plugin", () => ({
   topBarPlugin: { id: "top-bar" },
 }));
 
+/** The assistant servers this deployment names, which a test can change. */
+const deployment = vi.hoisted(
+  (): {
+    brunchAgentOrigin: string | null;
+    durableAgentsOrigin: string | null;
+  } => ({
+    brunchAgentOrigin: "https://brunch.test",
+    durableAgentsOrigin: null,
+  }),
+);
+
 vi.mock("../../../../lib/public-env", () => ({
-  brunchAgentOrigin: "https://brunch.test",
+  get brunchAgentOrigin() {
+    return deployment.brunchAgentOrigin;
+  },
+  get durableAgentsOrigin() {
+    return deployment.durableAgentsOrigin;
+  },
 }));
 
 vi.mock("../../../shared/auth-info-context", () => ({
@@ -245,6 +274,9 @@ beforeEach(() => {
   observed.petrinautFailure = null;
   observed.brunchFailure = null;
   observed.subjectSaved.mockClear();
+  observed.conversationInputs.length = 0;
+  deployment.brunchAgentOrigin = "https://brunch.test";
+  deployment.durableAgentsOrigin = null;
   identityRequests.length = 0;
   sentry.captureException.mockClear();
   onDirtyChange.mockClear();
@@ -348,6 +380,56 @@ test("Brunch's runner gets the handle the editor shows, a new one on every load,
   ).not.toContain(false);
   expect(identityRequests).toHaveLength(1);
 });
+
+test("with only the durable agents server named, the editor reads the open net's conversation and offers Brunch on that server", async () => {
+  deployment.brunchAgentOrigin = null;
+  deployment.durableAgentsOrigin = "https://durable.test";
+  renderEditor({ load: savedLoad() });
+
+  await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
+  expect(observed.conversationInputs.at(-1)).toMatchObject({ enabled: true });
+  expect(lastBrunchInput()).toMatchObject({
+    chatEndpoint: "https://durable.test",
+    backend: { kind: "successor" },
+  });
+});
+
+test.each([
+  {
+    deployed: "only Brunch's server",
+    brunchOrigin: "https://brunch.test",
+    durableOrigin: null,
+    agentId: "brunch/hash",
+  },
+  {
+    deployed: "only the durable agents server",
+    brunchOrigin: null,
+    durableOrigin: "https://durable.test",
+    agentId: "durable-agents/hash",
+  },
+  {
+    deployed: "both servers",
+    brunchOrigin: "https://brunch.test",
+    durableOrigin: "https://durable.test",
+    agentId: "durable-agents/hash",
+  },
+])(
+  "with $deployed named, the conversation is kept under $agentId, the agent of the server Brunch runs on",
+  async ({ brunchOrigin, durableOrigin, agentId }) => {
+    deployment.brunchAgentOrigin = brunchOrigin;
+    deployment.durableAgentsOrigin = durableOrigin;
+    renderEditor({ load: savedLoad() });
+
+    await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
+    expect(observed.conversationInputs.at(-1)).toEqual({
+      agentId,
+      enabled: true,
+    });
+    expect(lastBrunchInput()?.backend?.kind).toBe(
+      durableOrigin === null ? "flue" : "successor",
+    );
+  },
+);
 
 test("losing edit permission makes the open net readonly without reloading it", async () => {
   const load = savedLoad();

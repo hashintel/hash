@@ -69,6 +69,7 @@ const agentConversationTypeId =
   "https://hash.ai/@h/types/entity-type/agent-conversation/v/1";
 const conversationIdUrl =
   "https://hash.ai/@h/types/property-type/conversation-id/";
+const agentIdUrl = "https://hash.ai/@h/types/property-type/agent-id/";
 const focusTypeId =
   "https://hash.ai/@h/types/entity-type/has-agent-conversation-focus/v/1";
 
@@ -270,8 +271,24 @@ vi.mock("../../../shared/layout", () => ({
   getLayoutWithSidebar: (page: ReactNode) => page,
 }));
 
+/** The assistant servers this deployment names, which a test can change. */
+const deployment = vi.hoisted(
+  (): {
+    brunchAgentOrigin: string | null;
+    durableAgentsOrigin: string | null;
+  } => ({
+    brunchAgentOrigin: "https://brunch.test",
+    durableAgentsOrigin: null,
+  }),
+);
+
 vi.mock("../../../lib/public-env", () => ({
-  brunchAgentOrigin: "https://brunch.test",
+  get brunchAgentOrigin() {
+    return deployment.brunchAgentOrigin;
+  },
+  get durableAgentsOrigin() {
+    return deployment.durableAgentsOrigin;
+  },
 }));
 
 vi.mock("../../shared/auth-info-context", () => ({
@@ -953,6 +970,8 @@ beforeEach(() => {
   graph.hiddenEntityIds.clear();
   graph.editableAfterWrite = null;
   graph.realConversations = false;
+  deployment.brunchAgentOrigin = "https://brunch.test";
+  deployment.durableAgentsOrigin = null;
   graph.conversations.length = 0;
   graph.conversationLinks.length = 0;
   graph.writes.length = 0;
@@ -2068,6 +2087,62 @@ test("a net the user may not edit reads no conversation", async () => {
     [...graph.cache.keys()].filter((key) => key.startsWith("conversations:")),
   ).toHaveLength(1);
 });
+
+test("with only the durable agents server named, the open net's conversation is read and Brunch gets past connecting", async () => {
+  deployment.brunchAgentOrigin = null;
+  deployment.durableAgentsOrigin = "https://durable.test";
+  graph.realConversations = true;
+  await renderRoute(`/environments/${uuidA}`);
+
+  expect(
+    [...graph.cache.keys()].filter((key) => key.startsWith("conversations:")),
+  ).toHaveLength(1);
+  // Read, with none recorded: Brunch's session starts the first one.
+  expect(conversationPointer().conversationId).toBeNull();
+});
+
+test.each([
+  {
+    deployed: "only the durable agents server",
+    brunchOrigin: null,
+    otherAgentId: "brunch/hash",
+  },
+  {
+    deployed: "both servers",
+    brunchOrigin: "https://brunch.test",
+    otherAgentId: "brunch/hash",
+  },
+])(
+  "with $deployed named, the open net's conversation is read and recorded under the durable agents server's agent, never another's",
+  async ({ brunchOrigin, otherAgentId }) => {
+    deployment.brunchAgentOrigin = brunchOrigin;
+    deployment.durableAgentsOrigin = "https://durable.test";
+    graph.realConversations = true;
+    // A conversation another server keeps on the same net.
+    graph.conversations.push({
+      entityId: `${webId}~flue-conversation` as EntityId,
+      properties: {
+        [conversationIdUrl]: "flue-conversation",
+        [agentIdUrl]: otherAgentId,
+      },
+      createdById: "alice-account",
+      createdAt: "2026-10-24T00:00:00.000Z",
+    });
+    graph.conversationLinks.push({
+      leftEntityId: `${webId}~flue-conversation` as EntityId,
+      rightEntityId: netAId,
+    });
+    await renderRoute(`/environments/${uuidA}`);
+
+    expect(conversationPointer().conversationId).toBeNull();
+    act(() => conversationPointer().start("durable-conversation"));
+    await settle();
+
+    expect(
+      graph.conversations.map(({ properties }) => properties[agentIdUrl]),
+    ).toEqual([otherAgentId, "durable-agents/hash"]);
+  },
+);
 
 test("a draft saved after the user switches workspace is created in the draft's web", async () => {
   await renderRoute(draftUrl);

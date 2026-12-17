@@ -1089,6 +1089,67 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(transport.sendMessages).toHaveBeenCalledOnce();
   });
 
+  test("resumes a conversation's running turn once, over its history's copy, when it first follows the host's messages", async () => {
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: vi.fn(async () =>
+        streamChunks([
+          { type: "start", messageId: "running-answer" },
+          ...textChunks("resumed", "Resumed whole reply"),
+          { type: "finish", finishReason: "stop" },
+        ]),
+      ),
+      sendMessages: vi.fn(),
+    };
+    const followMessages = { canReplace: () => true, resumeOnOpen: true };
+    const history: PetrinautAiMessage[] = [
+      {
+        id: "running-question",
+        role: "user",
+        parts: [{ type: "text", text: "Model a dryer." }],
+      },
+      {
+        id: "running-answer",
+        role: "assistant",
+        parts: [{ type: "text", text: "Resumed wh" }],
+      },
+    ];
+    const { rerenderPanel } = renderTestPanel({
+      aiAssistant: { conversationId: "resume-one", transport, followMessages },
+    });
+    await act(async () => {});
+    expect(transport.reconnectToStream).not.toHaveBeenCalled();
+
+    rerenderPanel({
+      conversationId: "resume-one",
+      transport,
+      followMessages,
+      messages: history,
+    });
+
+    await screen.findByText("Resumed whole reply");
+    expect(screen.queryByText("Resumed wh")).toBeNull();
+    expect(screen.getByText("Model a dryer.")).not.toBeNull();
+    expect(transport.reconnectToStream).toHaveBeenCalledOnce();
+    rerenderPanel({
+      conversationId: "resume-one",
+      transport,
+      followMessages,
+      messages: [...history],
+    });
+    await act(async () => {});
+    expect(transport.reconnectToStream).toHaveBeenCalledOnce();
+
+    rerenderPanel({
+      conversationId: "resume-two",
+      transport,
+      followMessages: { canReplace: () => true },
+      messages: [],
+    });
+    await act(async () => {});
+    expect(transport.reconnectToStream).toHaveBeenCalledOnce();
+    expect(transport.sendMessages).not.toHaveBeenCalled();
+  });
+
   test("following does not replace a locally streaming response even when the host offers a snapshot", async () => {
     let controller: ReadableStreamDefaultController<UIMessageChunk> | undefined;
     let eligible = true;
@@ -4057,6 +4118,74 @@ describe("AiAssistantPanel composer submissions", () => {
       ),
     );
     expect(sendMessages).toHaveBeenCalledOnce();
+  });
+
+  test("never runs an in-band browser call whose host goes on to execute it after Stop", async () => {
+    const hostAutomatic = vi.fn(() => ({ ran: true }));
+    const executions: Promise<unknown>[] = [];
+    const run = vi.fn<
+      NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
+    >(
+      ({ signal }, execute) =>
+        new Promise((resolve) => {
+          // A host whose start was acknowledged just before Stop landed.
+          signal.addEventListener(
+            "abort",
+            () => {
+              executions.push(
+                execute({}).catch((error: unknown) => error as Error),
+              );
+              resolve();
+            },
+            { once: true },
+          );
+        }),
+    );
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async ({ abortSignal }) =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start-step" });
+            controller.enqueue({
+              type: "tool-input-available",
+              dynamic: true,
+              toolCallId: "stopped-call",
+              toolName: "hostAutomatic",
+              input: {},
+            });
+            abortSignal?.addEventListener("abort", () =>
+              controller.error(new DOMException("Aborted", "AbortError")),
+            );
+          },
+        }),
+    );
+    renderTestPanel({
+      aiAssistant: {
+        transport: { reconnectToStream: async () => null, sendMessages },
+        automaticTools: [
+          {
+            toolName: "hostAutomatic",
+            inputParser: { parse: (raw: unknown) => raw },
+            outputParser: { parse: (raw: unknown) => raw },
+            execute: hostAutomatic,
+          },
+        ],
+        inBandBrowserTools: {
+          has: (toolName) => toolName === "hostAutomatic",
+          run,
+        },
+      },
+      initialMessage: "Run the host tool",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+
+    await waitFor(() => expect(run).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
+
+    expect(await screen.findByText("Response stopped")).not.toBeNull();
+    await waitFor(() => expect(executions).toHaveLength(1));
+    expect(await executions[0]).toBeInstanceOf(Error);
+    expect(hostAutomatic).not.toHaveBeenCalled();
   });
 
   test("runs an in-band browser call only at its document-lane turn, so Stop aborts a queued call before it starts", async () => {
