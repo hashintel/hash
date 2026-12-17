@@ -377,8 +377,11 @@ covers why that is hard over a synced store.
 ## Mount the editor
 
 ```tsx
-import { Petrinaut } from "@hashintel/petrinaut";
+import { menuPlugin, Petrinaut } from "@hashintel/petrinaut";
 import { useEffect, useMemo } from "react";
+
+// The menu button, with Export, Layout, User settings and Docs.
+const editorPlugins = [menuPlugin];
 
 export function WorkflowEditor({
   graph,
@@ -406,6 +409,7 @@ export function WorkflowEditor({
       title={graph.title}
       setTitle={(title) => onGraphChange({ ...graph, title })}
       hideNetManagementControls="except-title"
+      plugins={editorPlugins}
     />
   );
 }
@@ -414,23 +418,27 @@ export function WorkflowEditor({
 The document carries no title; `title` and `setTitle` are host state. The
 full prop list, from `petrinaut/src/ui/petrinaut.tsx`:
 
-| Prop                                                                          | Purpose                                                                                                                                  |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `handle`                                                                      | The document handle. Required; all other props are optional.                                                                             |
-| `title`, `setTitle`                                                           | Host-owned title shown in the top bar.                                                                                                   |
-| `readonly`                                                                    | Disables editing. ORed with `capabilities.readonly` from the handle.                                                                     |
-| `hideNetManagementControls`                                                   | `"except-title"` hides the net-management menu items (New, Open, Import, Load example); `"all"` also hides the title.                    |
-| `existingNets`, `createNewNet`, `loadPetriNet`                                | Multi-net management hooks backing the burger menu. Omit them when the host owns navigation.                                             |
-| `navigation`                                                                  | Host-controlled, router-neutral app location. Omitted: Petrinaut keeps its location internally. See Router integration.                  |
-| `presentationProfile`                                                         | `"editor"` (default) or `"review"`, which keeps the full editor but suppresses authoring actions, for read-only example routes.          |
-| `slots`                                                                       | `settingsLabs`: host content rendered after the built-in groups in the Labs settings section.                                            |
-| `eventSimulationWorkerFactory`, `monteCarloWorkerFactory`, `lspWorkerFactory` | Worker construction for hosts consuming the published dist, typically via the bundler's `?worker` import. Omitted: inlined-blob workers. |
-| `plugins`                                                                     | Plugins that add buttons, top-bar items, commands, settings and UI. Define each at module scope.                                         |
-| `resolveImport`, `libraries`                                                  | The libraries of components the host offers, and how each import of a document is resolved. See Libraries and imports.                   |
-| `rules`                                                                       | What the host lets the editor do: `{ edit: "compose" }` keeps it to placing and wiring the components of `libraries`. See Rules.         |
+| Prop                                                                          | Purpose                                                                                                                                          |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `handle`                                                                      | The document handle. Required; all other props are optional.                                                                                     |
+| `title`, `setTitle`                                                           | Host-owned title shown in the top bar.                                                                                                           |
+| `readonly`                                                                    | Disables editing. ORed with `capabilities.readonly` from the handle.                                                                             |
+| `hideNetManagementControls`                                                   | `"except-title"` removes the "Start a blank net" command; `"all"` also hides the title.                                                          |
+| `existingNets`, `createNewNet`, `loadPetriNet`                                | The host's nets and how it creates or opens one. Plugins reach them through `api.nets`. Omit them when the host owns navigation.                 |
+| `navigation`                                                                  | Host-controlled, router-neutral app location. Omitted: Petrinaut keeps its location internally. See Router integration.                          |
+| `presentationProfile`                                                         | `"editor"` (default) or `"review"`, which keeps the full editor but suppresses authoring actions, for read-only example routes.                  |
+| `slots`                                                                       | `settingsLabs`: host content rendered after the built-in groups in the Labs settings section.                                                    |
+| `eventSimulationWorkerFactory`, `monteCarloWorkerFactory`, `lspWorkerFactory` | Worker construction for hosts consuming the published dist, typically via the bundler's `?worker` import. Omitted: inlined-blob workers.         |
+| `plugins`                                                                     | Plugins that add buttons, top-bar items, menu items, commands, settings and UI. Pass `menuPlugin` to show the menu. Define each at module scope. |
+| `resolveImport`, `libraries`                                                  | The libraries of components the host offers, and how each import of a document is resolved. See Libraries and imports.                           |
+| `rules`                                                                       | What the host lets the editor do: `{ edit: "compose" }` keeps it to placing and wiring the components of `libraries`. See Rules.                 |
 
 A plugin declares what it adds in a manifest and returns it from a hook the
 editor runs per document; see [Plugins](doc:ui.plugins/overview).
+The menu is one of them: `menuPlugin`, exported from `@hashintel/petrinaut`,
+adds the menu button with Export, Layout, User settings and Docs, and lists
+the items other plugins declare. An editor whose host does not pass it has no
+menu.
 Wrap `<Petrinaut>` in `ErrorTrackerContext` (exported from
 `@hashintel/petrinaut`) to receive plugin failures and `api.errors.capture`
 calls; without it they are dropped.

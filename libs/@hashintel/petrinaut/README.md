@@ -9,7 +9,7 @@ Currently **under development** and not ready for usage.
 The visual editor is exposed as a React component:
 
 ```tsx
-import { Petrinaut } from "@hashintel/petrinaut";
+import { menuPlugin, Petrinaut } from "@hashintel/petrinaut";
 import {
   createJsonDocHandle,
   generatePetrinautId,
@@ -21,9 +21,14 @@ const handle = createJsonDocHandle({
 });
 
 export function App() {
-  return <Petrinaut handle={handle} title="My net" />;
+  return <Petrinaut handle={handle} title="My net" plugins={[menuPlugin]} />;
 }
 ```
+
+`menuPlugin` adds the menu button to the top bar, with **Export**, **Layout**,
+**User settings** and **Docs**. The editor does not add it by itself: leave it
+out for an editor without a menu. A host adds its own items to the menu, such
+as the ones that open or create a net, [from a plugin](#plugins).
 
 For host applications that own their Petri net data, implement a
 `PetrinautDocHandle` adapter and pass it to `<Petrinaut />`. The integration
@@ -36,9 +41,10 @@ Pass `title` to show a document title in the top bar. The title is read-only
 unless the host also supplies `setTitle`; when supplied, Petrinaut calls it
 with edits from the title field.
 
-Use `hideNetManagementControls="except-title"` to hide the document-management
-menu items while keeping the title visible, or `"all"` to hide the title and
-those menu items.
+Use `hideNetManagementControls="except-title"` to keep the title visible
+without the editor's "Start a blank net" command, or `"all"` to hide the title
+too. The menu's items for nets come from plugins, so a host that wants none
+passes no plugin that declares them.
 
 ### Presentation profiles
 
@@ -112,8 +118,8 @@ docs:
 
 ## Plugins
 
-A plugin adds buttons, top-bar items, commands, settings and UI to the
-editor. Its manifest declares what it adds and which editor state it reads or
+A plugin adds buttons, top-bar items, menu items, commands, settings and UI to
+the editor. Its manifest declares what it adds and which editor state it reads or
 changes; its hook receives `api` and returns the contributions:
 
 ```tsx
