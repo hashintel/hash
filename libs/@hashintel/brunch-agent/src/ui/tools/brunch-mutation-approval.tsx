@@ -609,7 +609,7 @@ export const createBrunchMutationApprovalWidget = (
             <li key={description}>{description}</li>
           ))}
         </ul>
-        <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
+        <p className={css({ textStyle: "xs", color: "neutral.s90" })}>
           Associated arcs or references may also be removed. Always allow
           applies to destructive edits in this conversation only, until you
           leave or reload.
@@ -660,7 +660,7 @@ export const createBrunchSaveApprovalWidget = (
           )}
         </p>
         {lastSavedTime !== null && (
-          <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
+          <p className={css({ textStyle: "xs", color: "neutral.s90" })}>
             Last saved {new Date(lastSavedTime).toLocaleString()}
           </p>
         )}

@@ -5,17 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
   brunchTools,
+  commitToolDescription,
+  compileToolDescription,
+  offerAnswersToolDescription,
   petrinautContextualUserMessageBody,
+  queryBasisToolDescription,
   sdcpnInitialDataSchema,
 } from "@hashintel/brunch-agent";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
-
-import {
-  commitToolDescription,
-  compileToolDescription,
-} from "../shared/ledger-tools.ts";
-import { offerAnswersToolDescription } from "../shared/offer-answers.ts";
-import { queryBasisToolDescription } from "../shared/query-basis.ts";
 
 const mounted = vi.hoisted(() => ({
   initialData: undefined as unknown,
@@ -33,6 +30,7 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     mounted.contextProjections += 1;
   },
   useAgentStart: () => {},
+  useAgentFinish: () => {},
   useInitialData: () => mounted.initialData,
   useDelivery: () => ({ kind: "user", body: mounted.body }),
   useInstruction: (instruction: string) =>

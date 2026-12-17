@@ -130,7 +130,7 @@ const loadingStyle = css({
   width: "full",
   color: "fg.muted",
   bg: "bg.subtle",
-  fontSize: "base",
+  textStyle: "base",
   opacity: "[0.3]",
 });
 
@@ -144,7 +144,7 @@ const singleLineLoadingStyle = css({
   width: "full",
   paddingLeft: "[12px]",
   color: "neutral.s80",
-  fontSize: "sm",
+  textStyle: "sm",
   opacity: "[0.3]",
 });
 

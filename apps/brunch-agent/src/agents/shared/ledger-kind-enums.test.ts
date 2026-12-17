@@ -8,20 +8,23 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   brunchTools,
+  commitToolDescription,
   entityKindStages,
   foldCommits,
   type LedgerAppend,
   type LedgerHistory,
   type LedgerHistoryMessage,
-  netElementKinds,
   prepareAppend,
   projectLedger,
   renderLedgerMarkdown,
   claimSchema,
+  droppedAddressKinds,
   entitySchema,
   entityKindSchema,
   ledgerAppendSchema,
+  ledgerAppendSchemaWith,
   originSchema,
+  originSchemaWith,
   reflectionSchema,
   statusSchema,
 } from "@hashintel/brunch-agent";
@@ -32,9 +35,11 @@ import {
   selectChatThinking,
 } from "../../shared/chat-model.ts";
 import {
-  commitToolDescription,
   createLedgerCommitTool,
   createLedgerCompileTool,
+  createLedgerTools,
+  droppedKindsNote,
+  ledgerCommitInputSchemaWith,
 } from "./ledger-tools.ts";
 
 type Batch = LedgerAppend["entries"];
@@ -86,13 +91,27 @@ const log = () => ({
   error: vi.fn<FlueLogger["error"]>(),
 });
 
+/** Validates a call's arguments as Flue does before the tool runs, with the input's own validator. */
+const validated = async <Output>(
+  input: { readonly "~standard": v.StandardProps<unknown, Output> },
+  value: unknown,
+): Promise<Output> => {
+  const result = await input["~standard"].validate(value);
+  if (result.issues) throw new Error(JSON.stringify(result.issues));
+  return result.value;
+};
+
 /** A pass-through durable-step surface; nothing is recorded in tests. */
 const step: ToolStep = {
   do: async (_name, fn) => await fn(),
 };
 
-/** Runs the real commit tool as the next call after the settled batches. */
-const runCommit = async (prior: readonly Batch[], entries: Batch) => {
+/**
+ * Runs the real commit tool as the next call after the settled batches, with
+ * `entries` as the model wrote them: history records them unread, and the
+ * tool runs on what its input makes of them.
+ */
+const runCommit = async (prior: readonly Batch[], entries: unknown) => {
   const settled = settledHistory(prior);
   const toolCallId = `commit-${prior.length + 1}`;
   const history: LedgerHistory = {
@@ -102,13 +121,13 @@ const runCommit = async (prior: readonly Batch[], entries: Batch) => {
       {
         id: `response-${prior.length + 1}`,
         role: "assistant",
-        parts: [commitPart(toolCallId, entries)],
+        parts: [{ ...commitPart(toolCallId, []), input: { entries } }],
       },
     ],
   };
   const tool = createLedgerCommitTool(async () => history);
   const result = await tool.run({
-    data: v.parse(tool.input, { entries }),
+    data: await validated(tool.input, { entries }),
     toolCallId,
     log: log(),
     step,
@@ -147,7 +166,7 @@ test("one mixed append batch yields queue-aligned IDs and resolved references", 
       "reflection/create",
       {
         text: "The place represents available dryer capacity.",
-        netElements: [{ kind: "place", id: "p-dryer" }],
+        netElements: [{ id: "p-dryer" }],
         entities: ["$0"],
         claims: ["$1"],
       },
@@ -575,7 +594,7 @@ test("only a recorded commit that sets endTurn in a turn that has replied ends t
     };
     const tool = createLedgerCommitTool(async () => history);
     const result = await tool.run({
-      data: v.parse(tool.input, {
+      data: await validated(tool.input, {
         entries: batch,
         ...(endTurn === undefined ? {} : { endTurn }),
       }),
@@ -1328,7 +1347,9 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
                     netElements: {
                       type: "array",
                       items: {
-                        properties: { kind: { enum: netElementKinds } },
+                        properties: { id: { type: "string" } },
+                        required: ["id"],
+                        additionalProperties: false,
                       },
                     },
                     claims: { type: "array" },
@@ -1367,10 +1388,414 @@ test("Flue's tool schema carries entity kind, origin and status descriptions", (
   });
 });
 
+/** The value at a path through nested objects and arrays, if there is one. */
+const valueAt = (value: unknown, path: readonly (string | number)[]) =>
+  path.reduce<unknown>(
+    (current, key) =>
+      typeof current === "object" && current !== null
+        ? Object.entries(current).find(([name]) => name === String(key))?.[1]
+        : undefined,
+    value,
+  );
+
+test("Flue's tool schema asks for a reflection's net elements by ID, not kind", () => {
+  const variants = valueAt(flueParameters(ledgerAppendSchema), [
+    "properties",
+    "entries",
+    "items",
+    "anyOf",
+  ]);
+  const routes: readonly unknown[] = Array.isArray(variants) ? variants : [];
+  const reflection = routes.find(
+    (variant) =>
+      valueAt(variant, ["items", 0, "const"]) === "reflection/create",
+  );
+  const address = valueAt(reflection, [
+    "items",
+    1,
+    "properties",
+    "netElements",
+    "items",
+    "properties",
+  ]);
+  expect(address).toBeDefined();
+  expect(Object.keys(address ?? {})).toEqual(["id"]);
+});
+
+test("the commit tool shows the model the schema Flue showed for it, which has no kind", () => {
+  const input = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  });
+  expect(
+    input["~standard"].jsonSchema.input({ target: "draft-2020-12" }),
+  ).toEqual(flueParameters(ledgerAppendSchema));
+  const hashAppendSchema = ledgerAppendSchemaWith({
+    origin: originSchemaWith({ evidencedDescription: "Shared material." }),
+  });
+  expect(
+    JSON.stringify(
+      ledgerCommitInputSchemaWith({ appendSchema: hashAppendSchema })[
+        "~standard"
+      ].jsonSchema.input({ target: "draft-2020-12" }),
+    ),
+  ).toBe(JSON.stringify(flueParameters(hashAppendSchema)));
+  expect(JSON.stringify(flueParameters(ledgerAppendSchema))).not.toMatch(
+    /"kind":\{"enum":\["place"/u,
+  );
+});
+
+test("the model is shown each resolves field's description and no pattern for a comment ID", () => {
+  const found: unknown[] = [];
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+    } else if (typeof node === "object" && node !== null) {
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "resolves") found.push(value);
+        visit(value);
+      }
+    }
+  };
+  visit(
+    ledgerCommitInputSchemaWith({ appendSchema: ledgerAppendSchema })[
+      "~standard"
+    ].jsonSchema.input({ target: "draft-2020-12" }),
+  );
+  expect(found).toHaveLength(5);
+  for (const resolves of found)
+    expect(resolves).toEqual({
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Exact IDs of the USER's Ledger comments this entry addresses. Copy each ID exactly as the comment shows it; do not assign one. Resolve a comment with the entry that acts on it; a comment you answer with a question stays open until the USER replies.",
+    });
+});
+
+test("every mount of the commit tool with one append schema gets the same input", () => {
+  const readHistory = async (): Promise<LedgerHistory> => ({ messages: [] });
+  const otherSchema = ledgerAppendSchemaWith({ origin: originSchema });
+  const [first] = createLedgerTools(readHistory);
+  const [second] = createLedgerTools(readHistory, ledgerAppendSchema);
+  const [other] = createLedgerTools(readHistory, otherSchema);
+  const [otherAgain] = createLedgerTools(readHistory, otherSchema);
+  expect(second?.input).toBe(first?.input);
+  expect(otherAgain?.input).toBe(other?.input);
+  expect(other?.input).not.toBe(first?.input);
+});
+
+test("the commit tool refuses arguments the Ledger could not rebuild from history", async () => {
+  const input = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  });
+  const trucks = (name: unknown) => [
+    [
+      "entity/create",
+      { name, kind: "resource", origin: "stated", status: "confirmed" },
+    ],
+  ];
+  const cases = [
+    {
+      label: 'endTurn as the string "true"',
+      raw: { entries: trucks("Trucks"), endTurn: "true" },
+      cleaned: trucks("Trucks"),
+    },
+    {
+      label: "endTurn as null",
+      raw: { entries: trucks("Trucks"), endTurn: null },
+      cleaned: trucks("Trucks"),
+    },
+    {
+      label: "an entity name as a number",
+      raw: { entries: trucks(42), endTurn: true },
+      cleaned: trucks("42"),
+    },
+  ];
+  const validations = await Promise.all(
+    cases.map(({ raw }) => Promise.resolve(input["~standard"].validate(raw))),
+  );
+  for (const [index, { label, raw, cleaned }] of cases.entries()) {
+    expect(validations[index]?.issues, label).toBeDefined();
+
+    // Had the call been cleaned into a valid one and recorded, history would
+    // still keep the raw arguments beside the receipt, and the fold reads those.
+    const history = settledHistory([toBatch(cleaned)]);
+    const part = history.messages[1]?.parts[0] as MutableToolPart | undefined;
+    if (part === undefined) throw new Error("Missing fabricated commit part");
+    expect(part.output, label).toMatchObject({ status: "recorded" });
+    expect(foldCommits(history).rejected, label).toEqual([]);
+    part.input = raw;
+    const folded = foldCommits(history);
+    expect(folded.rejected, label).toEqual(["commit-1"]);
+    expect(folded.state.entities, label).toEqual([]);
+  }
+});
+
+/** The refusal text Flue builds from a native input's issues. */
+const refusalOf = async (
+  input: ReturnType<typeof ledgerCommitInputSchemaWith>,
+  value: unknown,
+) => {
+  const result = await input["~standard"].validate(value);
+  return (result.issues ?? [])
+    .map(({ message, path }) => {
+      const keys = (path ?? []).map((segment) =>
+        typeof segment === "object" ? String(segment.key) : String(segment),
+      );
+      return keys.length > 0 ? `${message} (at ${keys.join(".")})` : message;
+    })
+    .join("; ");
+};
+
+describe("a refused commit names the field that is wrong", () => {
+  const input = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  });
+
+  test("an entity whose origin is null", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        ["entity/create", { name: "Trucks", kind: "thing", origin: null }],
+      ],
+    });
+    expect(refusal).toMatch(
+      /Invalid type: Expected \("assumed" \| "inferred" \| "evidenced" \| "stated"\) but received null \(at entries\.0\.1\.origin\)/u,
+    );
+    expect(refusal).not.toMatch(/Expected Array but received Array/u);
+    expect(refusal).not.toMatch(/entity\\\/update|claim\/create|"text"/u);
+  });
+
+  test("a claim whose entities are null, after a valid entry", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        [
+          "entity/create",
+          {
+            name: "Trucks",
+            kind: "resource",
+            origin: "stated",
+            status: "confirmed",
+          },
+        ],
+        ["claim/create", { text: "Trucks load at night.", entities: null }],
+      ],
+    });
+    expect(refusal).toMatch(
+      /Invalid type: Expected Array but received null \(at entries\.1\.1\.entities\)/u,
+    );
+    expect(refusal).not.toMatch(/entries\.0/u);
+    expect(refusal).not.toMatch(/"entity\/create"|"reflection\/create"/u);
+  });
+
+  test("a reflection whose net element ID is a number", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        [
+          "reflection/create",
+          { text: "Dryer capacity.", netElements: [{ id: 3 }] },
+        ],
+      ],
+    });
+    expect(refusal).toMatch(/\(at entries\.0\.1\.netElements\.0\.id\)/u);
+    expect(refusal).not.toMatch(/"entity\/create"|"claim\/create"/u);
+  });
+
+  test("an entry whose route is not a known route names each route it could be", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [["entity/creat", { name: "Trucks" }]],
+    });
+    expect(refusal).toMatch(
+      /Invalid type: Expected "entity\/create" but received "entity\/creat" \(at entries\.0\.0\)/u,
+    );
+    expect(refusal).toMatch(/Expected "obligation\/create"/u);
+    expect(refusal).not.toMatch(/entries\.0\.1/u);
+  });
+
+  test("the HASH agent's append schema refuses the same way", async () => {
+    const hashInput = ledgerCommitInputSchemaWith({
+      appendSchema: ledgerAppendSchemaWith({
+        origin: originSchemaWith({ evidencedDescription: "Shared material." }),
+      }),
+    });
+    const refusal = await refusalOf(hashInput, {
+      entries: [
+        ["entity/create", { name: "Trucks", kind: "thing", origin: null }],
+      ],
+    });
+    expect(refusal).toMatch(/but received null \(at entries\.0\.1\.origin\)/u);
+    expect(refusal).not.toMatch(/claim\/create/u);
+  });
+
+  test("a comment ID that is not one names the field and says what a comment ID is", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        [
+          "entity/create",
+          { name: "Trucks", kind: "resource", resolves: ["x1"] },
+        ],
+      ],
+    });
+    expect(refusal).toBe(
+      `Invalid comment ID: Expected the ID of one of the USER's Ledger comments, copied exactly as the comment shows it, but received "x1" (at entries.0.1.resolves.0)`,
+    );
+  });
+
+  test("refusals of the call itself keep their text", async () => {
+    const trucks = [
+      "entity/create",
+      {
+        name: "Trucks",
+        kind: "resource",
+        origin: "stated",
+        status: "confirmed",
+      },
+    ];
+    expect(await refusalOf(input, { entries: [trucks], endTurn: "true" })).toBe(
+      'Invalid type: Expected boolean but received "true" (at endTurn)',
+    );
+    expect(await refusalOf(input, {})).toBe(
+      'Invalid key: Expected "entries" but received undefined (at entries)',
+    );
+    expect(await refusalOf(input, { entries: "none" })).toBe(
+      'Invalid type: Expected Array but received "none" (at entries)',
+    );
+    expect(await refusalOf(input, { entries: [null] })).toBe(
+      "Invalid type: Expected Array but received null (at entries.0)",
+    );
+  });
+});
+
+/** A batch whose reflection names the dryer place with each address given. */
+const dryerReflection = (netElements: unknown[]) => [
+  [
+    "entity/create",
+    {
+      name: "Available dryer",
+      kind: "resource",
+      origin: "stated",
+      status: "confirmed",
+    },
+  ],
+  [
+    "reflection/create",
+    {
+      text: "The place represents available dryer capacity.",
+      netElements,
+      entities: ["$0"],
+    },
+  ],
+];
+
+describe("a kind the model sends on a net element address", () => {
+  test("is dropped: the commit records the same IDs and records as one without", async () => {
+    const plain = await runCommit([], dryerReflection([{ id: "p-dryer" }]));
+    for (const kind of ["place", "transition", "banana"]) {
+      const kinded = await runCommit(
+        [],
+        dryerReflection([{ kind, id: "p-dryer" }]),
+      );
+      expect(kinded, kind).toEqual({
+        ...plain,
+        notes: [droppedKindsNote(1)],
+      });
+    }
+    expect(plain).not.toHaveProperty("notes");
+  });
+
+  test("is noted on the receipt with how many addresses carried one", async () => {
+    const receipt = await runCommit(
+      [],
+      dryerReflection([
+        { kind: "place", id: "p-dryer" },
+        { kind: "transition", id: "t-dry" },
+        { id: "t-load" },
+      ]),
+    );
+    expect(receipt).toMatchObject({
+      status: "recorded",
+      notes: [droppedKindsNote(2)],
+    });
+    expect(droppedKindsNote(2)).toBe(
+      "Ignored the kind on 2 net element addresses: an address names its element by ID alone, so give only the ID.",
+    );
+  });
+
+  test("is counted in the model's raw reply, as the live probe counts it", () => {
+    expect(
+      droppedAddressKinds({
+        entries: dryerReflection([
+          { kind: "place", id: "p-dryer" },
+          { id: "t-load" },
+        ]),
+      }),
+    ).toBe(1);
+    expect(
+      droppedAddressKinds({ entries: dryerReflection([{ id: "p-dryer" }]) }),
+    ).toBe(0);
+  });
+
+  test("folds the same live and replayed", async () => {
+    const commit = async (entries: unknown) => {
+      const output = await runCommit([], entries);
+      const history: LedgerHistory = {
+        messages: [
+          { id: "turn-1", role: "user", parts: [] },
+          {
+            id: "response-1",
+            role: "assistant",
+            parts: [
+              {
+                ...commitPart("commit-1", []),
+                input: { entries },
+                state: "output-available",
+                output,
+              },
+            ],
+          },
+        ],
+      };
+      return foldCommits(history);
+    };
+    const plain = await commit(dryerReflection([{ id: "p-dryer" }]));
+    const kinded = await commit(
+      dryerReflection([{ kind: "place", id: "p-dryer" }]),
+    );
+    expect(kinded.rejected).toEqual([]);
+    expect(kinded.state).toEqual(plain.state);
+    expect(kinded.state.reflections[0]?.netElements).toEqual([
+      { id: "p-dryer" },
+    ]);
+  });
+
+  test("an address without an ID is refused as before", async () => {
+    const input = ledgerCommitInputSchemaWith({
+      appendSchema: ledgerAppendSchema,
+    });
+    for (const address of [{ kind: "place" }, { id: "" }, {}]) {
+      const result = await input["~standard"].validate({
+        entries: dryerReflection([address]),
+      });
+      expect(result.issues, JSON.stringify(address)).toBeDefined();
+    }
+    expect(
+      v.safeParse(ledgerAppendSchema, {
+        entries: dryerReflection([{ kind: "place", id: "p-dryer" }]),
+      }).success,
+    ).toBe(false);
+  });
+});
+
 const live = process.env.BRUNCH_LIVE_MODEL_TESTS === "1";
 
 describe.skipIf(!live).concurrent("kind enums with a live model", () => {
-  /** Sends one message with the commit tool; fails unless the call parses. */
+  const commitInput = ledgerCommitInputSchemaWith({
+    appendSchema: ledgerAppendSchema,
+  });
+  /**
+   * Sends one message with the commit tool; fails unless the call parses and
+   * names each net element by ID alone. The tool drops a kind written on an
+   * address, but the model is shown a schema without one, so a kind here is
+   * drift from what it was shown.
+   */
   const append = async (
     message: string,
     {
@@ -1400,7 +1825,9 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
         {
           name: brunchTools.ledgerCommit,
           description: commitToolDescription,
-          parameters: flueParameters(ledgerAppendSchema),
+          parameters: commitInput["~standard"].jsonSchema.input({
+            target: "draft-2020-12",
+          }),
         },
       ],
     };
@@ -1417,7 +1844,11 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
         `No ${brunchTools.ledgerCommit} call: ${response.stopReason}`,
       );
     expect(call.name).toBe(brunchTools.ledgerCommit);
-    const recorded = v.parse(ledgerAppendSchema, call.arguments);
+    expect(
+      droppedAddressKinds(call.arguments),
+      "net element addresses written with a kind",
+    ).toBe(0);
+    const recorded = await validated(commitInput, call.arguments);
     if (prior.length === 0)
       for (const [route] of recorded.entries)
         expect(route).not.toMatch(/\/update\//);
@@ -1593,7 +2024,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
           `name Available dryer, and one capacity token. ` +
           `This change addresses the USER's dryer-capacity assertion. ` +
           `In the same ledger_commit call, record at least one reflection that ` +
-          `references the created place in netElements by kind and ID, ` +
+          `references the created place in netElements by ID, ` +
           `links the addressed claims and the dryer entity with $index references, ` +
           `and explains the representation. ` +
           `Batch hold/release wiring has not been added; note that consequential omission in reflection text.`,
@@ -1612,9 +2043,7 @@ describe.skipIf(!live).concurrent("kind enums with a live model", () => {
     );
     expect(dryer).toBeDefined();
     const placeReflections = recorded.reflections.filter((reflection) =>
-      (reflection.netElements ?? []).some(
-        ({ kind, id }) => kind === "place" && id === placeId,
-      ),
+      (reflection.netElements ?? []).some(({ id }) => id === placeId),
     );
     expect(placeReflections).not.toHaveLength(0);
     expect(

@@ -12,6 +12,7 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { netDetailSchema } from "../../hash/petrinaut-tools";
+import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
 import {
   applyPetrinautAiCommand,
   executePetrinautAiMutation,
@@ -129,8 +130,12 @@ const standIns: Partial<
       },
       applyAutoLayout: document.edit.applyAutoLayout,
     }),
-  petrinaut_create_experiment: (input, { experiments, signal }) =>
-    experiments.run(petrinautExperimentRequestSchema.parse(input), { signal }),
+  petrinaut_create_experiment: (input, { document, experiments, signal }) =>
+    runCheckedExperiment(
+      { document, experiments },
+      petrinautExperimentRequestSchema.parse(input),
+      { signal },
+    ),
   // The page `readPetrinautDoc` reads: Brunch's own for its assistant.
   petrinaut_read_guide: (input) =>
     readUserGuidePage(readPetrinautDocToolInputSchema.parse(input).doc),
