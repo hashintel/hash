@@ -393,6 +393,11 @@ try {
       ],
       { kind: "user", body: messageWith({ remaining: 3 }) },
     );
+    assert.equal(
+      next.requests.length,
+      1,
+      "A later response counts its own commit.",
+    );
     const [nextRequest] = next.requests;
     assert.ok(nextRequest);
     assert.ok(nextRequest.system.includes("remaining: 3"));
