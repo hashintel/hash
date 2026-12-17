@@ -13,7 +13,7 @@ import {
   type ExpressionTarget,
 } from "@hashintel/petrinaut-core";
 
-import { ExpressionEditor } from "./expression-editor";
+import { ExpressionEditor, type ExpressionVerdict } from "./expression-editor";
 
 import type { ExpressionAssistant } from "./assistant";
 
@@ -177,9 +177,11 @@ export const ExpressionPlayground: React.FC<{
   kind: ExpressionTarget["kind"];
   preset: PlaygroundPreset;
   readOnly?: boolean;
+  /** What a run says of the constraint, for the row under the field to show. */
+  verdict?: ExpressionVerdict;
   /** Who writes the expression from a request in words. Without one the field offers no request. */
   assistant?: ExpressionAssistant;
-}> = ({ kind, preset, readOnly = false, assistant }) => {
+}> = ({ kind, preset, readOnly = false, verdict, assistant }) => {
   const { model } = preset;
   const [text, setText] = useState(preset.expression);
   const target: ExpressionTarget =
@@ -218,6 +220,7 @@ export const ExpressionPlayground: React.FC<{
           model={model}
           target={target}
           valueContext="the counts on the left"
+          verdict={verdict}
           readOnly={readOnly}
           assistant={assistant}
         />
