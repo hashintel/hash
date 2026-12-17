@@ -405,7 +405,9 @@ describe("a read of the net", () => {
 /**
  * Petrinaut converts an ID the model writes to a UUID, the same one every
  * time, and refuses an action that gives an ID the document already holds to
- * another object, of any kind and in any of its nets.
+ * another object, of any kind and in any of its nets. Brunch refuses an add
+ * whose own ID the net already holds before Petrinaut sees it, and answers
+ * with a reason that names the stored ID.
  */
 describe("IDs the model writes", () => {
   const transition = {
@@ -430,37 +432,22 @@ describe("IDs the model writes", () => {
     parameters: [],
   };
 
-  const sharing = (other: string) =>
-    `The ID \`${toPetrinautId("queue")}\` would name place \`Queue\` of the net and ${other}. Every object of a document has its own ID.`;
-
   test.each([
-    [
-      "a transition",
-      "addTransition",
-      transition,
-      sharing("transition `Serve` of the net"),
-    ],
-    [
-      "a second place",
-      "addPlace",
-      { ...place, name: "Backlog" },
-      sharing("place `Backlog` of the net"),
-    ],
+    ["a transition", "addTransition", transition],
+    ["a second place", "addPlace", { ...place, name: "Backlog" }],
     [
       "a second place written with the UUID",
       "addPlace",
       { ...place, id: toPetrinautId("queue"), name: "Backlog" },
-      sharing("place `Backlog` of the net"),
     ],
     [
       "a place of a component",
       "addPlace",
       { ...place, name: "Backlog", targetComponentId: component.id },
-      sharing("place `Backlog` of component Line"),
     ],
   ] as const)(
-    "%s written with the ID of a place is refused, and the place keeps it",
-    (_, toolName, input, refusal) => {
+    "%s written with the ID of a place is refused by Brunch, and the place keeps it",
+    (_, toolName, input) => {
       const { adapter, instance, tool, params } = setup(
         EMPTY_CANONICAL_PETRINAUT_REPLAY,
         () => null,
@@ -475,9 +462,10 @@ describe("IDs the model writes", () => {
         tool("addPlace").execute(params(place, "place")),
       ).not.toMatchObject({ applied: false });
       adapter.mapClientToolInput({ toolName, toolCallId: "second", input });
-      expect(() => tool(toolName).execute(params(input, "second"))).toThrow(
-        refusal,
-      );
+      expect(tool(toolName).execute(params(input, "second"))).toEqual({
+        applied: false,
+        reason: `Not added: the ID "${toPetrinautId("queue")}" already belongs to a place. Give the new element a different ID.`,
+      });
       const net = instance.handle.doc();
       expect(net?.places.map(({ id }) => id)).toEqual([toPetrinautId("queue")]);
       expect(net?.transitions).toEqual([]);
