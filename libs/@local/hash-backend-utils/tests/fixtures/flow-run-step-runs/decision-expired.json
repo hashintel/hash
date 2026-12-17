@@ -3,9 +3,9 @@
     {
       "stepId": "ask",
       "stepType": "askAPersonAction",
-      "startedAt": "2026-12-11T15:37:45.973Z",
-      "scheduledAt": "2026-12-11T15:37:45.969Z",
-      "closedAt": "2026-12-11T15:37:48.988Z",
+      "startedAt": "2026-12-17T22:33:29.187Z",
+      "scheduledAt": "2026-12-17T22:33:29.182Z",
+      "closedAt": "2026-12-17T22:33:32.199Z",
       "inputs": [
         {
           "inputName": "question",
@@ -43,11 +43,11 @@
         ]
       },
       "assignees": ["00000000-0000-4000-8000-0000000000a1"],
-      "expiresAt": "2026-12-11T15:37:48.975Z",
-      "raisedAt": "2026-12-11T15:37:45.975Z",
+      "expiresAt": "2026-12-17T22:33:32.188Z",
+      "raisedAt": "2026-12-17T22:33:29.188Z",
       "closed": {
         "reason": "expired",
-        "closedAt": "2026-12-11T15:37:48.988Z"
+        "closedAt": "2026-12-17T22:33:32.199Z"
       }
     }
   ]
