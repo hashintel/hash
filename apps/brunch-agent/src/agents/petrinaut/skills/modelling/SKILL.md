@@ -21,7 +21,7 @@ The Ledger drives the net up a ladder, rung by rung, over what it confirms:
 
 1. each system-stage entity the purpose depends on has a net element, or a reflection saying why not;
 2. each value a current claim gives for such an entity sits in a guard, kernel, rate, equation, metric or initial state, directly or as a parameter one of those reads; a description or an unread parameter does not hold it;
-3. each lever is a parameter that a guard, kernel, rate, equation or metric reads;
+3. each lever is a parameter that a guard, kernel, rate, equation, metric or initial state reads;
 4. each metric, target and threshold is a metric that reads the net's state;
 5. transitions whose behaviour needs firing or kernel code carry it, and initial state is set so a run can start.
 

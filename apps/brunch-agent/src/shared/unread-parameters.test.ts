@@ -133,7 +133,7 @@ test("a parameter read only in a metric, an equation, a kernel or a scenario is 
   expect(unread).toEqual(["unread"]);
 });
 
-test("a component's code reads its own parameters, not the root net's", () => {
+test("a component's code and an instance's values read no root parameter", () => {
   expect(
     unreadParametersOf(
       net({
@@ -161,7 +161,7 @@ test("a component's code reads its own parameters, not the root net's", () => {
         ],
       }),
     ),
-  ).toEqual(["rate"]);
+  ).toEqual(["rate", "capacity"]);
 });
 
 test("a read-back missing a code field reads as having none", () => {

@@ -33,7 +33,8 @@ const stringsIn = (value: unknown): string[] => {
 /**
  * Every code and expression string that can read the root net's parameters.
  * Code inside component definitions reads the component's own parameters, so
- * it is left out; an instance's parameter values are root expressions.
+ * it is left out, as are an instance's parameter values: Petrinaut reads each
+ * as a literal number or boolean, not as an expression.
  */
 const rootCodeOf = (net: NetStructure): string[] =>
   stringsIn([
@@ -42,9 +43,6 @@ const rootCodeOf = (net: NetStructure): string[] =>
       transition.transitionKernelCode,
     ]),
     ...recordsOf(net.differentialEquations).map((equation) => equation.code),
-    ...recordsOf(net.componentInstances).map(
-      (instance) => instance.parameterValues,
-    ),
     ...recordsOf(net.metrics).map((metric) => metric.code),
     ...recordsOf(net.scenarios).map((scenario) => [
       scenario.parameterOverrides,
