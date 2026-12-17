@@ -72,7 +72,10 @@ const jsxRuntimeTypes = [
   `  interface IntrinsicElements {`,
   ...Object.entries(SCENE_ELEMENT_ATTRIBUTES).map(
     ([tag, attributes]) =>
-      `    ${tag}: { key?: string | number; ${Object.entries(attributes)
+      // A key takes a token's UUID, a `bigint`, as React's own `Key` does.
+      `    ${tag}: { key?: string | number | bigint; ${Object.entries(
+        attributes,
+      )
         .map(([name, kind]) => `${name}?: SceneAttributeValues["${kind}"]`)
         .join(
           "; ",

@@ -37,6 +37,7 @@ it("keeps one function to read frames while playback moves", async () => {
     time: 0,
     speed: 1,
     mode: "computeBuffer",
+    seeks: 0,
   });
   const Wrapper = ({ children }: { children: ReactNode }) => (
     <SimulationContext

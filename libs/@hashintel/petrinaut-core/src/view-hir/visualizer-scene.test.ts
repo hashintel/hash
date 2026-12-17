@@ -282,6 +282,59 @@ describe("a visualizer that returns a scene", () => {
       "`position` of `<box>` takes three numbers",
     );
   });
+
+  it("carries an element's key as text, and none where the code gives none", () => {
+    const lowered = lowerVisualizerToHir(
+      `return (
+        <Visualizer.Scene>
+          <box />
+          {places.Boxes.tokens.map((box) => (
+            <group key={box.id}>
+              <box key="body" />
+              <label key={1}>{box.weight}</label>
+            </group>
+          ))}
+        </Visualizer.Scene>
+      );`,
+      {
+        surface: "visualizer",
+        subject: "net",
+        parameters: [],
+        places: [
+          {
+            name: "Boxes",
+            elements: [
+              { name: "id", type: "uuid" },
+              { name: "weight", type: "real" },
+            ],
+          },
+        ],
+      },
+    );
+    if (!lowered.ok) {
+      throw new Error(lowered.diagnostics.map((item) => item.message).join());
+    }
+    const places: Record<string, ViewPlaces[string]> = createUserKeyedRecord();
+    // A UUID is a `bigint` in a visualizer's code.
+    places.Boxes = { count: 1, tokens: [{ id: 2n ** 100n + 7n, weight: 3 }] };
+    const picture = interpretViewHir(lowered.view, {
+      places,
+      parameters: {},
+      width: 200,
+      height: 124,
+    });
+    const { nodes } = readVisualizerScene(picture as ViewElementValue);
+
+    expect(nodes[0]).not.toHaveProperty("key");
+    expect(nodes[1]).toMatchObject({
+      kind: "group",
+      key: "1267650600228229401496703205383",
+      children: [
+        { kind: "box", key: "body" },
+        { kind: "label", key: "1", text: "3" },
+      ],
+    });
+  });
 });
 
 describe("isSceneModelUrl", () => {

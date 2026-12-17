@@ -19,6 +19,13 @@ export type EventPlaybackSnapshot = {
   time: number;
   speed: PlaybackSpeed;
   mode: PlayMode;
+  /**
+   * How many times the view was put at a time rather than played to it: by
+   * `setTime` and by `stop`, never by `tick`. A reader that keeps the count
+   * it last saw can tell a frame the view jumped to from one it played to,
+   * and show the first with no movement from the frame before.
+   */
+  seeks: number;
 };
 
 export type EventTickInput = {
@@ -76,6 +83,7 @@ const DEFAULT_SNAPSHOT: EventPlaybackSnapshot = {
   time: 0,
   speed: 1,
   mode: "computeBuffer",
+  seeks: 0,
 };
 
 export function createEventPlayback(
@@ -114,7 +122,12 @@ export function createEventPlayback(
         return;
       }
       lastTickTime = null;
-      update((prev) => ({ ...prev, playState: "Stopped", time: 0 }));
+      update((prev) => ({
+        ...prev,
+        playState: "Stopped",
+        time: 0,
+        seeks: prev.seeks + 1,
+      }));
     },
 
     setTime(time, coveredTime) {
@@ -122,7 +135,7 @@ export function createEventPlayback(
         return;
       }
       const clamped = Math.max(0, Math.min(time, coveredTime));
-      update((prev) => ({ ...prev, time: clamped }));
+      update((prev) => ({ ...prev, time: clamped, seeks: prev.seeks + 1 }));
     },
 
     setSpeed(speed) {

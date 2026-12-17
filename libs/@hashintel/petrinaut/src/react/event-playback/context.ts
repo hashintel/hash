@@ -62,6 +62,7 @@ const STOPPED_SNAPSHOT: EventPlaybackSnapshot = {
   time: 0,
   speed: 1,
   mode: "computeBuffer",
+  seeks: 0,
 };
 
 const DEFAULT_CONTEXT_VALUE: EventPlaybackContextValue = {
