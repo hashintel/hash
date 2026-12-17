@@ -11,7 +11,6 @@ export { planetsAndSatellites } from "./planets-and-satellites";
 export { sirModel } from "./sir-model";
 export { sirMassActionModel } from "./sir-mass-action";
 export { cafeQueue } from "./cafe-queue";
-export { bakeryCounter } from "./bakery-counter";
 export { dronePatrol } from "./drone-patrol";
 export { supplyChainWithDisruption } from "./supply-chain-with-disruption";
 export { supplyChainProfit } from "./supply-chain-profit";

@@ -67,18 +67,6 @@ A small service system: customers arrive, wait, are served by a limited staff po
 
 **Suggested initial state:** pick **Morning Rush** and create an experiment measuring **Waiting** — flip the interval toggle on `arrival_rate` and `service_rate` (**Sweep** with the optimizer off, so the surface is yours to explore) and watch the queue-explosion boundary appear on the surface plot.
 
-## Bakery Counter
-
-A bakery counter: loaves are baked onto a shelf, customers arrive and queue, and a sale takes one loaf and one customer. Built to follow **constraints on a run**: every place starts empty, so it needs no scenario, and most of its seven constraints are settled within a minute of simulated time.
-
-**Demonstrates:**
-
-- **[Constraints judged on a run](simulation.md#constraints-on-a-run)**: an `ALWAYS` and an `EVENTUALLY` over the whole run, each with a window, one inside the other in `ALWAYS(EVENTUALLY[0, 4](Queue = 0))`, and one that reads a metric in `ALWAYS[10, 40](ServiceLevel >= 0.75)`.
-- **Metrics written as expressions**: `RATIO(Sold, Sold + Queue, 1)` and `6 - Shelf`.
-- Source transitions with rate parameters (`bake_rate`, `arrival_rate`, `sell_rate`).
-
-**Suggested initial state:** leave every place empty and press **Play**. Watch the marks in the **Constraints** group: the tenth loaf is always sold, and the shelf overfills sooner or later, because baking is a little faster than arrivals. Chart the **Shelf room** metric in the Timeline to see `ShelfHasRoom` fail where the metric drops below zero.
-
 ## Drone Patrol
 
 A typed fleet of drones cycling between the hangar and the air: launch, drain battery while airborne, return, recharge. Built to exercise the **GPU backend's typed-token path out of the box** — kernels, continuous dynamics, and token-reading rates all compile to the shader.

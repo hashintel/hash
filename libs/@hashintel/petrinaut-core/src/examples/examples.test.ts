@@ -8,7 +8,6 @@ import {
 } from "../lsp/language-service/language-servers";
 import { checkEntityNames } from "../validation/check-entity-names";
 import {
-  bakeryCounter,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
@@ -26,7 +25,6 @@ import {
 } from "./index";
 
 const EXAMPLES = [
-  bakeryCounter,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,

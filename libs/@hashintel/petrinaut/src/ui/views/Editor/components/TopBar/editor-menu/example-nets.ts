@@ -1,5 +1,4 @@
 import {
-  bakeryCounter,
   bicycleAssembly,
   cafeQueue,
   deploymentPipelineSDCPN,
@@ -34,7 +33,6 @@ export const exampleNets: {
     net: sirMassActionModel,
   },
   { id: "cafe-queue", label: "Café Queue", net: cafeQueue },
-  { id: "bakery-counter", label: "Bakery Counter", net: bakeryCounter },
   { id: "drone-patrol", label: "Drone Patrol", net: dronePatrol },
   {
     id: "deployment-pipeline",

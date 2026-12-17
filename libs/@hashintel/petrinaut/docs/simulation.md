@@ -291,7 +291,7 @@ Select a constraint and the row under its **Condition** says the same, such as `
 - **A constraint with a window**, such as `EVENTUALLY[0, 10](Sold >= 5)`, is settled once the run covers the window.
 - **A Stochastic simulation judges no constraint.** It shows no marks. Select a constraint and the row under its **Condition** says why, such as `Not judged by this simulation. JS fixed step judges constraints on a single run only.`
 
-Resetting the simulation removes the marks. The [Bakery Counter](examples.md#bakery-counter) example has seven constraints to try this on.
+Resetting the simulation removes the marks.
 
 ## Viewing state during simulation
 
