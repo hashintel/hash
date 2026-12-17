@@ -8,7 +8,8 @@
  * transition the first signal listed with another arc. Every continuation the
  * signal starts, alone or beside the commit check's in one finish, still reads
  * the allowance and selection the person's message carried. The HASH agent, reached as HASH's
- * page reaches it with a stand-in for hash-api, appends the same signal.
+ * page reaches it with a stand-in for hash-api, appends the same signal, and
+ * its continuation still reads the allowance the person's message carried.
  * Prints the facts the test checks.
  */
 import assert from "node:assert/strict";
@@ -939,6 +940,132 @@ try {
     4,
     "A reply after the signal ends the turn; the check does not run again.",
   );
+
+  // The HASH agent with the person's interview allowance: its signal's
+  // continuation takes a tool step before the reply that ends the turn, and
+  // every request still reads the allowance. It passes no selection.
+  const hashAloneIdentity = {
+    actorKey: `hash:${hashWebId}`,
+    conversationId: `unexplained-hash-alone-${crypto.randomUUID()}`,
+  };
+  const hashAloneTarget: BrowserTarget = {
+    url: `http://brunch.local${brunchRoutes.agents}/${brunchRoutes.hashAgent}/${flueConversationId(hashAloneIdentity)}`,
+    headers: {
+      ...agentOwnershipHeaders(hashAloneIdentity),
+      cookie: "ory_kratos_session=unexplained-session",
+    },
+    binding: {
+      conversationId: hashAloneIdentity.conversationId,
+      documentId: "X",
+    },
+  };
+  const hashAloneClient = createFlueClient({
+    url: hashAloneTarget.url,
+    headers: hashAloneTarget.headers,
+    fetch: routerFetch,
+  });
+  const hashReadNet = (callId: string) =>
+    fauxAssistantMessage(
+      [
+        fauxToolCall(
+          "petrinaut_get_net",
+          { editor_id: hashProcessEditorId, detail: "structure" },
+          { id: callId },
+        ),
+      ],
+      { stopReason: "toolUse" },
+    );
+  const hashAloneRequests = recordingRequests([
+    () => hashReadNet("hash-alone-read"),
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            "petrinaut_create_place",
+            {
+              editor_id: hashProcessEditorId,
+              id: "queue",
+              name: "Queue",
+              colorId: null,
+              dynamicsEnabled: false,
+              x: 0,
+              y: 0,
+            },
+            { id: "hash-alone-add-queue" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () => fauxAssistantMessage([fauxText("I added a Queue place.")]),
+    () => hashReadNet("hash-alone-reread"),
+    () => fauxAssistantMessage([fauxText("Nothing more to add.")]),
+  ]);
+  const hashAloneAdmission = await hashAloneClient.send({
+    initialData: { binding: hashAloneTarget.binding },
+    message: { kind: "user", body: contextualBody("Cases wait in a queue.") },
+  });
+  await settle(
+    "hash-alone-read",
+    () => ({
+      output: { title: "Net", definition: net([]) },
+      metadata: { documentRevision: { before: "revision-1" } },
+    }),
+    hashAloneTarget,
+  );
+  await settle(
+    "hash-alone-add-queue",
+    () => ({
+      output: { title: "Added place Queue", applied: true },
+      metadata: {
+        documentRevision: { before: "revision-1", after: "revision-2" },
+        readBack: net([queue]),
+      },
+    }),
+    hashAloneTarget,
+  );
+  await settle(
+    "hash-alone-reread",
+    () => ({
+      output: { title: "Net", definition: net([queue]) },
+      metadata: { documentRevision: { before: "revision-2" } },
+    }),
+    hashAloneTarget,
+  );
+  await hashAloneClient.wait(hashAloneAdmission);
+  const hashAloneHistory = await hashAloneClient.history();
+  const hashAloneFacts = {
+    modelCalls: hashAloneRequests.length,
+    signalTags: signalTagsOf(hashAloneHistory.messages),
+    allowanceByRequest: hashAloneRequests.map(
+      ({ system }) =>
+        system.includes(allowanceInstruction) &&
+        system.includes("remaining: 4"),
+    ),
+    settlements: hashAloneHistory.settlements.map(({ outcome }) => outcome),
+  };
+  process.stdout.write(
+    `UNEXPLAINED_HASH_ALONE_FACTS ${JSON.stringify(hashAloneFacts)}\n`,
+  );
+  assert.deepEqual(
+    hashAloneFacts.signalTags,
+    [brunchSignals.unexplainedChanges],
+    "The HASH agent appends the end-of-turn signal once.",
+  );
+  assert.equal(
+    hashAloneFacts.modelCalls,
+    5,
+    "One continuation with a tool step, then the end.",
+  );
+  assert(
+    hashAloneRequests[3]?.context.includes(brunchSignals.unexplainedChanges),
+    "The continuation reads the signal.",
+  );
+  assert.deepEqual(
+    hashAloneFacts.allowanceByRequest,
+    [true, true, true, true, true],
+    "Every request, the continuation's included, reads the allowance.",
+  );
+  assert.deepEqual(hashAloneFacts.settlements, ["completed"]);
   process.stdout.write("UNEXPLAINED_PASS\n");
 } finally {
   hashApi.close();

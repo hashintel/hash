@@ -21,6 +21,7 @@ import { createFlueClient } from "@flue/sdk";
 
 import {
   browserToolFacts,
+  brunchSignals,
   canonicalContent,
   hashNoNetViewRefusal,
   parsePetrinautUserMessageBody,
@@ -45,6 +46,7 @@ import {
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
 import { useTurnEndCheck } from "../shared/turn-end-check.ts";
+import { useTurnSubmissionContext } from "../shared/turn-submission-context.ts";
 import { useGuidance } from "./guidance.ts";
 import { createHashPetrinautSaveTool } from "./petrinaut/save-net.ts";
 import { withPetrinautVersionLoadNotes } from "./petrinaut/version-load-note.ts";
@@ -55,6 +57,12 @@ import type { BrowserToolExecutor } from "../../shared/conversation/browser-tool
 
 const chatModelSpecifier = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
+
+// The commit check isn't mounted here, so only the end-of-turn signal
+// continues the person's turn.
+const continuingSignalTypes = new Set<string>([
+  brunchSignals.unexplainedChanges,
+]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -68,18 +76,23 @@ const chatModelOptions = {
 
 export const HashAgent = ({ id }: AgentProps): string => {
   const initialData = useInitialData<SdcpnInitialData>();
-  // Initial data is fixed when the conversation is created; the current user
-  // delivery carries the changing host context. An absent or malformed
-  // allowance means Off, and absent or malformed words an empty snapshot. A
-  // signal delivery, such as a turn of Ledger comments, carries neither: it
-  // sits outside the interview, and the kept words still apply.
+  // Initial data is fixed when the conversation is created; the person's
+  // message carries the changing host context, kept for the signal that
+  // continues its turn. An absent or malformed allowance means Off, and absent
+  // or malformed words an empty snapshot. Another signal delivery, such as a
+  // turn of Ledger comments, carries neither: it sits outside the interview,
+  // and the kept words still apply.
   const delivery = useDelivery();
-  const submitted =
-    delivery.kind === "user"
-      ? readPetrinautSubmissionContext(
-          parsePetrinautUserMessageBody(delivery.body),
-        )
-      : undefined;
+  const submitted = useTurnSubmissionContext({
+    delivery,
+    incoming:
+      delivery.kind === "user"
+        ? readPetrinautSubmissionContext(
+            parsePetrinautUserMessageBody(delivery.body),
+          )
+        : undefined,
+    continuingSignalTypes,
+  });
   const words = useWords(submitted?.words);
   // A turn sent after the user loaded another saved version tells the model
   // which one, once, where it happened.
