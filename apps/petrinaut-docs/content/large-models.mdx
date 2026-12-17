@@ -119,6 +119,18 @@ failures appear past that point, and most are silent.
   Draco". A file with KTX2 textures from gltfpack is refused as Meshopt,
   since it uses both. With three's decoders given to the loader, all load.
 
+:::danger[Instanced copies are not drawn]
+A file that uses `EXT_mesh_gpu_instancing` passes the viewer's checks and
+draws one copy of each mesh, with no message.
+Tracked in [FE-2520](https://linear.app/hash/issue/FE-2520).
+:::
+
+:::danger[A model under rotated nodes is measured too large]
+`size` and the automatic camera fit the box the viewer measures, so such a
+model is drawn smaller than asked for and from further away.
+Tracked in [FE-2521](https://linear.app/hash/issue/FE-2521).
+:::
+
 Three things a prepared file may use load in the viewer as it ships: WebP
 textures (`EXT_texture_webp`), quantized vertices (`KHR_mesh_quantization`)
 and texture transforms (`KHR_texture_transform`).
@@ -251,6 +263,13 @@ run. Its event listeners and `Object3D.remove`, which the same teardown
 calls, took another 3.0 s. `renderBufferDirect`, which issues the draws,
 took 0.08 s of its own. A renderer that kept its meshes between frames would
 not run that teardown.
+
+:::danger[Draw time grows with the square of the draw calls]
+The viewer rebuilds and disposes of every mesh on every frame. A scene that
+draws on every animation frame, as one that moves its shapes does, reaches
+this limit sooner.
+Tracked in [FE-2522](https://linear.app/hash/issue/FE-2522).
+:::
 
 Triangles cost little on this machine once a model is on the graphics card.
 Copies of one model are one draw call for each of its meshes, however many
