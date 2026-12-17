@@ -12,7 +12,7 @@ const colorSwatchStyle = css({
 });
 
 const colorCodeStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontFamily: "mono",
 });
 

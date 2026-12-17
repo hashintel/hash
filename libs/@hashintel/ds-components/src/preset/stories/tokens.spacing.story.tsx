@@ -62,7 +62,7 @@ const DensityColumn = ({ density }: { density: Density }) => (
         textStyle: "xs",
         fontWeight: "semibold",
         textTransform: "uppercase",
-        letterSpacing: "[0.05em]",
+        letterSpacing: "smallCaps",
         fontFamily: "mono",
         mb: "3",
         ps: "[32px]",

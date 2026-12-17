@@ -59,7 +59,7 @@ const sectionClass = css({
 });
 
 const sectionHeadingClass = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   fontWeight: "semibold",
   color: "neutral.s100",
 });
@@ -92,7 +92,7 @@ const exampleClass = css({
 });
 
 const labelClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 

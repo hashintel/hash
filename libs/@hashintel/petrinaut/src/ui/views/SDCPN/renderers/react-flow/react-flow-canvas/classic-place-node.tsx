@@ -44,7 +44,7 @@ const placeRowStyle = css({
 });
 
 const portCaptionStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xxs",
   fontWeight: "medium",
   lineHeight: "[1]",
   "--node-text": "var(--colors-neutral-s90)",
@@ -58,7 +58,7 @@ const placeLabelStyle = css({
 
 const dynamicsIconStyle = css({
   color: "blue.s110",
-  fontSize: "lg",
+  textStyle: "lg",
 });
 
 const tokenCountBadgeStyle = css({
@@ -69,7 +69,7 @@ const tokenCountBadgeStyle = css({
   minWidth: "[22px]",
   borderRadius: "[9px]",
   padding: "[0 6px]",
-  fontSize: "sm",
+  textStyle: "sm",
   "--node-text": "var(--colors-neutral-s00)",
   "--node-fill": "black",
   color: "[var(--node-text)]",

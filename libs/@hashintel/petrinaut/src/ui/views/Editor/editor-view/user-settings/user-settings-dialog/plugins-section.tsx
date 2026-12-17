@@ -25,14 +25,14 @@ const tableHeaderStyle = css({
   paddingY: "1.5",
   background: "neutral.s10",
   borderBottom: "[1px solid {colors.neutral.s40}]",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.fg.subtle",
 });
 
 const emptyStyle = css({
   marginTop: "3",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.fg.heading",
 });
 

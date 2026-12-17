@@ -7,8 +7,7 @@ import type { DocChangeEvent, PetrinautPatch } from "../../../plugin";
 
 const listStyle = css({
   fontFamily: "mono",
-  fontSize: "xs",
-  lineHeight: "[18px]",
+  textStyle: "xs",
   color: "neutral.s120",
 });
 
@@ -50,7 +49,7 @@ const opStyle = cva({
 /** Under the path, a little smaller. */
 const valueStyle = css({
   gridColumn: "2",
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s90",
 });
 

@@ -120,7 +120,7 @@ const headerLeftStyle = css({
 
 const titleStyle = css({
   fontWeight: "semibold",
-  fontSize: "sm",
+  textStyle: "sm",
   lineHeight: "[14px]",
   color: "neutral.fg.body",
 });

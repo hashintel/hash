@@ -20,9 +20,8 @@ import { usePlacePropertiesContext } from "../../context";
 
 const messageStyle = css({
   padding: "[12px]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.muted",
-  lineHeight: "[1.5]",
 });
 
 const headerActionsStyle = css({

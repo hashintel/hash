@@ -57,7 +57,7 @@ const scrollStyle = css({
 const stepHintStyle = css({
   display: "block",
   height: "[16px]",
-  fontSize: "xs",
+  textStyle: "xs",
   lineHeight: "[16px]",
   color: "neutral.s80",
 });
@@ -106,9 +106,8 @@ const infeasibleTextStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[18px]",
   color: "neutral.s70",
 });
 
