@@ -70,7 +70,6 @@ export const setInputRequestHandlers = ({
       closed?: ClosedInputRequest;
     }
   >();
-  const closedInputRequests: ClosedInputRequest[] = [];
 
   let savingOpenInputRequests = Promise.resolve();
   let openInputRequestsSaveQueued = false;
@@ -182,7 +181,11 @@ export const setInputRequestHandlers = ({
     return inputRequestRecord.response ?? null;
   });
 
-  /** Stops waiting for an answer to a request that hasn't had one, and records that in the run's memo. */
+  /**
+   * Stops waiting for an answer to a request that hasn't had one, and records that in the run's memo. Each update holds
+   * only this closure, replacing the one before: the run's history keeps every update, so repeating the earlier ones
+   * would grow it quadratically.
+   */
   const closeRequest = (
     requestId: string,
     reason: ClosedInputRequest["reason"],
@@ -202,8 +205,7 @@ export const setInputRequestHandlers = ({
       reason,
       closedAt: new Date().toISOString(),
     };
-    closedInputRequests.push(inputRequestRecord.closed);
-    upsertMemo({ closedInputRequests });
+    upsertMemo({ closedInputRequest: inputRequestRecord.closed });
     saveOpenInputRequests();
   };
 

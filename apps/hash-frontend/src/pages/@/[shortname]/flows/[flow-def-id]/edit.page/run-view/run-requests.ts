@@ -7,7 +7,6 @@ import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 import { isAnsweredByPerson } from "../shared/run-state";
 
 import type { PersonRequestType } from "../shared/run-state";
-import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
 import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/types";
 
@@ -56,10 +55,18 @@ export const getRequestsOfStep = (
     );
 
 /**
- * Whether the account can answer the request, as the API decides: one with assignees takes answers only from them, and
- * one without from anyone who can see the run, except a decision, which then takes none.
+ * When the first of the requests to expire does, for a step that runs per item, and whether that has passed: a request
+ * stays open until the run closes it. `null` if none expires.
  */
-export const canAnswer = (
-  { type, assignees }: Pick<RunRequest, "type" | "assignees">,
-  accountId: ActorEntityUuid,
-) => (assignees ? assignees.includes(accountId) : type !== "decision");
+export const getFirstExpiry = (
+  requests: Pick<RunRequest, "expiresAt">[],
+  now: Date,
+): { expiresAt: Date; expired: boolean } | null => {
+  const [expiresAt] = requests
+    .flatMap((request) =>
+      request.expiresAt ? [new Date(request.expiresAt)] : [],
+    )
+    .toSorted((left, right) => left.getTime() - right.getTime());
+
+  return expiresAt ? { expiresAt, expired: expiresAt <= now } : null;
+};
