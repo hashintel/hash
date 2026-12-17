@@ -22,7 +22,6 @@ import {
 import type {
   ApprovalOptionKind,
   ConversationActions,
-  ConversationMessage,
   ConversationSource,
   ConversationView,
 } from "../client/conversation/conversation-view";
