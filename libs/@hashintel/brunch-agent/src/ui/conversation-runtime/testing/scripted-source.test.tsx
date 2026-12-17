@@ -1,9 +1,5 @@
 /** @vitest-environment jsdom */
-import {
-  MessagePrimitive,
-  ThreadPrimitive,
-  type ToolCallMessagePartComponent,
-} from "@assistant-ui/react";
+import { ThreadPrimitive } from "@assistant-ui/react";
 import {
   act,
   cleanup,
@@ -14,12 +10,22 @@ import {
 import { createRef } from "react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import { brunchTools } from "@hashintel/brunch-agent";
+
+import {
+  ToolCallRow,
+  ToolCallRowSettingsContext,
+} from "../../chat/ai-assistant-panel/ai-assistant-contents/tool-call-row";
+import { useBrunchThreadRuntime } from "../../chat/ai-assistant-panel/brunch-thread-runtime";
+import { InteractiveToolsContext } from "../../chat/ai-assistant-panel/interactive-tools/toolkit";
 import { Composer } from "../../chat/composer";
 import { Thread } from "../../chat/thread";
+import { ConversationRuntimeProvider } from "../../conversation-runtime";
 import {
-  ConversationRuntimeProvider,
-  useConversationExtras,
-} from "../../conversation-runtime";
+  type BrunchHostSave,
+  useBrunchMutationApprovalTools,
+} from "../../tools/brunch-mutation-approval";
+import { resolveBrunchToolPresentation } from "../../tools/brunch-tool-presentation";
 import { emptyThread, finishedReply } from "./fixed-views";
 import {
   anotherPagesTurn,
@@ -496,9 +502,17 @@ describe("played through the real thread and composer", () => {
 
   test("a closing commit in its own step says what runs under the answer, with Copy", () => {
     mount(closingCommitInNextStep);
-    const tail = () =>
-      transcript().querySelector("[data-answer-tail] [role=status]")
-        ?.textContent;
+    // The one element that says the reply works: the indicator under the
+    // answer, or the header of the work fold the commit runs in.
+    const tail = () => {
+      const statuses = [
+        ...transcript().querySelectorAll(
+          '[data-work-status="streaming"] [data-label], [role=status]',
+        ),
+      ];
+      expect(statuses.length).toBeLessThanOrEqual(1);
+      return statuses[0]?.textContent;
+    };
     advance(120 * 25 + 400);
     expect(tail()).toBe("Working…");
     expect(button("Copy answer")).not.toBeNull();
@@ -512,75 +526,90 @@ describe("played through the real thread and composer", () => {
 });
 
 /**
- * A stand-in card registered for the tool, as a host registers its own:
- * it shows the call's status and answers through the part's documented
- * `respondToApproval`. Not a production card.
+ * What the host's own Save would do: a net never saved, which nothing
+ * refuses. Brunch's save card reads only this.
  */
-const ConsentCard: ToolCallMessagePartComponent = ({
-  toolCallId,
-  result,
-  respondToApproval,
-}) => {
-  const status = useConversationExtras(
-    (extras) => extras.calls[toolCallId]?.status,
-  );
+const hostSave: BrunchHostSave = {
+  read: () => ({ title: "Bakery", lastSavedTime: null, refusal: null }),
+  save: () => Promise.reject(new Error("The test runs no save.")),
+};
+
+/**
+ * The thread as the panel registers its tools: the host's approval tools,
+ * built as `useBrunchAssistant` builds them, drawn through the panel's
+ * interactive-tool toolkit, with Brunch's ordinary row for every other call.
+ */
+const ToolkitChat = ({ source }: { readonly source: ConversationSource }) => {
+  const interactiveTools = useBrunchMutationApprovalTools(hostSave);
+  const threadRuntime = useBrunchThreadRuntime({ interactiveTools });
   return (
-    <div>
-      <span role="status">{`${status ?? "no call"}: ${JSON.stringify(result ?? null)}`}</span>
-      <button
-        type="button"
-        onClick={() => {
-          void respondToApproval({ approved: true, optionId: "allow-once" });
-        }}
-      >
-        Allow
-      </button>
-    </div>
+    <ConversationRuntimeProvider source={source} {...threadRuntime}>
+      <InteractiveToolsContext value={interactiveTools}>
+        <ToolCallRowSettingsContext
+          value={{ resolveToolPresentation: resolveBrunchToolPresentation }}
+        >
+          <ThreadPrimitive.Root>
+            <Thread ToolFallback={ToolCallRow} />
+          </ThreadPrimitive.Root>
+        </ToolCallRowSettingsContext>
+      </InteractiveToolsContext>
+    </ConversationRuntimeProvider>
   );
 };
 
-test("an approval answered at the tool part plays the browser call from consent to its result", async () => {
+test("an approval answered at the toolkit's card plays the browser call from consent to its result", async () => {
   vi.useFakeTimers();
-  const question = said("u1", "Rename the net to Bakery.");
+  const question = said("u1", "Save the net.");
   const callPart = {
-    type: "tool-setNetTitle",
+    type: "dynamic-tool",
+    toolName: brunchTools.appSaveNet,
     toolCallId: "t1",
     state: "input-available",
-    input: { title: "Bakery" },
-  } as const;
+    input: { documentId: "net-1" },
+  } as const satisfies ConversationAssistantMessage["parts"][number];
   const turn = (
     part: ConversationAssistantMessage["parts"][number],
     calls: ConversationView["calls"],
-    status: ConversationAssistantMessage["status"] = { type: "running" },
   ): ConversationView => ({
     ...atRest,
-    isRunning: status.type === "running",
-    mayStop: status.type === "running",
+    isRunning: true,
+    mayStop: true,
     calls,
     messages: [
       question,
-      { id: "a1", role: "assistant", status, parts: [part] },
+      {
+        id: "a1",
+        role: "assistant",
+        status: { type: "running" },
+        parts: [part],
+      },
     ],
   });
+  const saved = {
+    status: "saved",
+    decisionTime: null,
+    title: "Bakery",
+    stillDirty: false,
+  };
   const respondToApproval = vi.fn(
     ({ toolCallId }: { readonly toolCallId: string }) => [
       {
         after: 0,
-        view: turn(callPart, { [toolCallId]: { status: "waiting" } }),
+        view: turn(callPart, {
+          [toolCallId]: { status: "waiting", approved: true },
+        }),
       },
       {
         after: 300,
-        view: turn(callPart, { [toolCallId]: { status: "running" } }),
+        view: turn(callPart, {
+          [toolCallId]: { status: "running", approved: true },
+        }),
       },
       {
         after: 300,
         view: turn(
-          {
-            ...callPart,
-            state: "output-available",
-            output: { applied: true, title: "Renamed the net to Bakery" },
-          },
-          { [toolCallId]: { status: "done" } },
+          { ...callPart, state: "output-available", output: saved },
+          { [toolCallId]: { status: "done", approved: true } },
         ),
       },
     ],
@@ -594,36 +623,43 @@ test("an approval answered at the tool part plays the browser call from consent 
     }),
     on: { respondToApproval },
   });
-  const Message = () => <MessagePrimitive.Parts />;
-  render(
-    <ConversationRuntimeProvider
-      source={source}
-      blocks={[{ kind: "tool", toolName: "setNetTitle", render: ConsentCard }]}
-    >
-      <ThreadPrimitive.Messages
-        components={{ AssistantMessage: Message, UserMessage: Message }}
-      />
-    </ConversationRuntimeProvider>,
-  );
-  const status = () => screen.getByRole("status").textContent;
-  expect(status()).toBe("awaiting-consent: null");
+  render(<ToolkitChat source={source} />);
+  const card = () =>
+    screen.queryByRole("region", { name: "Approve saving the net" });
+  const row = () => document.querySelector("[data-tool-status]");
+  const callStatus = () => source.getView().calls.t1?.status;
+
+  // The save offers Allow and Deny, never Always allow.
+  expect(card()?.textContent).toContain("Save ‘Bakery’?");
+  expect(screen.getByRole("button", { name: "Deny" })).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+  expect(row()).toBeNull();
 
   await act(async () => {
     screen.getByRole("button", { name: "Allow" }).click();
   });
+  expect(respondToApproval).toHaveBeenCalledOnce();
   expect(respondToApproval).toHaveBeenCalledWith(
     { toolCallId: "t1", kind: "allow-once" },
     expect.objectContaining({ pending: [] }),
   );
-  expect(status()).toBe("waiting: null");
+  // Answered, the call leaves its card for Brunch's ordinary row.
+  expect(callStatus()).toBe("waiting");
+  expect(card()).toBeNull();
+  expect(row()?.getAttribute("data-tool-status")).toBe("pending");
+
   act(() => {
     vi.advanceTimersByTime(300);
   });
-  expect(status()).toBe("running: null");
+  expect(callStatus()).toBe("running");
+  expect(card()).toBeNull();
+  expect(row()?.getAttribute("data-tool-status")).toBe("pending");
+
   act(() => {
     vi.advanceTimersByTime(300);
   });
-  expect(status()).toBe(
-    'done: {"applied":true,"title":"Renamed the net to Bakery"}',
-  );
+  expect(callStatus()).toBe("done");
+  expect(card()).toBeNull();
+  expect(row()?.getAttribute("data-tool-status")).toBe("ok");
+  expect(row()?.closest("button")?.textContent).toContain("Saved the net");
 });

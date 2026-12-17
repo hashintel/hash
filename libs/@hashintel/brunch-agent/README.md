@@ -119,7 +119,7 @@ const Played = ({ script }: { readonly script: ScriptedConversation }) => {
 export const SendAndReply: Story = () => <Played script={sendAndReply} />;
 ```
 
-There is no approval story: Brunch has no approval card that renders without the editor yet, and the sandbox doesn't stand one in. `scripted-source.test.tsx` checks the approval branch through the provider with a test card instead.
+There is no approval story yet: the stories mount the thread without the panel's tool registration, so a tool call draws its work fold and the count of its calls ("Used 1 tool") but no row of its own (as in the turn with no reply and the closing commit), and an approval card has nothing to draw it. `scripted-source.test.tsx` checks the approval branch through the panel's interactive-tool toolkit instead: Brunch's save card, registered as `useBrunchThreadRuntime` registers the host's tools, answers Allow, and the script plays the call on to its result.
 
 Stories and fixtures make no requests and replace no component. They aren't exported or built into `dist`, but Panda scans every file under `src/ui/`, so a story lays itself out with inline `style` rather than `css()`, and a fixture uses no `css()`, whose classes would reach `panda.buildinfo.json`.
 
