@@ -237,7 +237,11 @@
       }
     },
     {
-      "files": ["benchmarks/monaco-performance/*.mjs", "scripts/*.mjs"],
+      "files": [
+        "benchmarks/monaco-performance/*.mjs",
+        "benchmarks/large-models/**/*.mjs",
+        "scripts/*.mjs"
+      ],
       "rules": {
         "@typescript-eslint/no-unsafe-assignment": "off",
         "@typescript-eslint/no-unsafe-call": "off",

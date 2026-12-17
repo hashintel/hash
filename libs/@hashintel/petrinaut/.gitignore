@@ -3,3 +3,8 @@
 
 # PandaCSS
 styled-system
+
+# Large-model harness: its build, the models it measures and its reports
+benchmarks/large-models/output
+benchmarks/large-models/models
+benchmarks/large-models/results
