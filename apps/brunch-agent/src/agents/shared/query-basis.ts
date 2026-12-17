@@ -2,20 +2,22 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
-  arcDirections,
+  basisDeclaredThroughParentReason,
+  basisQueryReasons,
   brunchTools,
   foldCommits,
   fusionName,
   generatedArcId,
   isSameElement,
   namesId,
-  netElementKinds,
   netElementParentIn,
   parentChainOf,
+  queryBasisToolDescription,
   recordedNetChanges,
   traceLedger,
   turnIdsOf,
   unexplainedChangesTo,
+  vBasisQueryInput,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
@@ -29,48 +31,13 @@ import {
 import type { FlueConversationSnapshot } from "@flue/sdk";
 import type {
   ArcElement,
+  BasisQuerySelector,
   BrowserContext,
   LedgerTrace,
   NetElement,
   NetStructure,
   RecordedNetChange,
 } from "@hashintel/brunch-agent";
-
-export const queryBasisToolDescription =
-  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the recorded changes to the element: what each did to it (added, updated or removed), its document and Ledger revisions, and the turn it was made in. Under changesWithoutReasoning it lists those changes no reflection explains, made after the reflections it returns: say that the element was changed again in answer to the USER's words, quoting the opening of that turn, and that no reasoning was recorded for that change. A basis-recorded disposition means no reflection names the element but you changed it: say what was changed and in answer to which of the USER's words, quoting the opening of that turn, say plainly that no reasoning was recorded for it, and offer none of your own. A basis-absent disposition means no reflection names the element and you did not change it in this conversation: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
-
-const elementSchema = v.object({
-  selector: v.pipe(
-    v.object({
-      kind: v.picklist(netElementKinds),
-      name: v.optional(
-        v.pipe(
-          v.string(),
-          v.description("The element's recorded name, unique within its kind."),
-        ),
-      ),
-      id: v.optional(v.pipe(v.string(), v.description("The element's ID."))),
-      transitionId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its transition's ID.")),
-      ),
-      arcDirection: v.optional(
-        v.pipe(
-          v.picklist(arcDirections),
-          v.description(
-            "For an arc: its direction relative to the transition.",
-          ),
-        ),
-      ),
-      placeId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its place's ID.")),
-      ),
-    }),
-    v.description(
-      "One element by kind and its name or ID; an arc by transitionId, arcDirection and placeId.",
-    ),
-  ),
-});
-type Selector = v.InferOutput<typeof elementSchema>["selector"];
 
 /** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
 interface ElementCandidate {
@@ -87,7 +54,7 @@ const netsOf = (definition: NetStructure) => [
 
 const elements = (
   definition: NetStructure,
-  kind: Selector["kind"],
+  kind: BasisQuerySelector["kind"],
 ): ElementCandidate[] => {
   if (kind === "scenario") return definition.scenarios ?? [];
   if (kind === "metric") return definition.metrics ?? [];
@@ -102,7 +69,10 @@ type Net = ReturnType<typeof netsOf>[number];
 const netElements = (
   definition: NetStructure,
   net: Net,
-  kind: Exclude<Selector["kind"], "scenario" | "metric" | "component">,
+  kind: Exclude<
+    BasisQuerySelector["kind"],
+    "scenario" | "metric" | "component"
+  >,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
   if (kind === "transition") return net.transitions;
@@ -216,31 +186,28 @@ const undeclaredOutcome = (
   if (declared === "itself")
     return {
       disposition: "basis-declared" as const,
-      reason: "Reflections name this element; the basis is what they rest on.",
+      reason: basisQueryReasons["basis-declared"],
     };
   if (declared === "through-parent")
     return {
       disposition: "basis-declared" as const,
-      reason:
-        "No reflection names this element itself; reflections name the element Petrinaut stores it on (namedThrough), which names it. The basis is what they rest on.",
+      reason: basisDeclaredThroughParentReason,
     };
   if (changes.length > 0)
     return {
       disposition: "basis-recorded" as const,
-      reason:
-        "No reflection names this element; its recorded changes say what Brunch changed and in which turn, not why.",
+      reason: basisQueryReasons["basis-recorded"],
     };
   return {
     disposition: "basis-absent" as const,
-    reason:
-      "No reflection names this element, and Brunch did not change it in this conversation, so its basis was not recorded.",
+    reason: basisQueryReasons["basis-absent"],
   };
 };
 
 export const queryBasis = (input: {
   snapshot: FlueConversationSnapshot;
   browser: BrowserContext;
-  query: Selector;
+  query: BasisQuerySelector;
 }) => {
   // The latest read, or the latest change carrying its read-back; a change
   // after it carried none.
@@ -259,8 +226,7 @@ export const queryBasis = (input: {
     return {
       binding: input.browser.binding,
       disposition: "stale-read" as const,
-      reason:
-        "The net changed after the latest net view without a subsequent read-back; read it again, then query.",
+      reason: basisQueryReasons["stale-read"],
       target: undefined,
       readToolCallId: view.toolCallId,
       basis: undefined,
@@ -287,8 +253,7 @@ export const queryBasis = (input: {
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
-      reason:
-        "The named element is absent or ambiguous in the latest net view.",
+      reason: basisQueryReasons["not-found"],
       target,
       readToolCallId: latest?.call.toolCallId,
       basis: undefined,
@@ -384,7 +349,7 @@ export const createQueryBasisTool = (options: {
   defineTool({
     name: options.name ?? brunchTools.queryBasis,
     description: queryBasisToolDescription,
-    input: elementSchema,
+    input: vBasisQueryInput,
     output: v.custom<ReturnType<typeof queryBasis>>(() => true),
     async run({ data }) {
       return {
