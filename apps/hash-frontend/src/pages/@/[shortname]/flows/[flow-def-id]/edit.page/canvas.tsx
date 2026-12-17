@@ -1221,7 +1221,10 @@ const FlowCanvas = ({
         {/* Outside the right-click menu, whose Ark context would otherwise make
             the toolbar's menus its submenus: they open sideways and close as
             soon as the pointer leaves the trigger. */}
-        <Panel position="bottom-center">
+        <Panel
+          position="bottom-center"
+          style={{ left: `calc(50% - ${coveredRight / 2}px)` }}
+        >
           <CanvasToolbar
             tool={tool}
             onToolChange={setTool}

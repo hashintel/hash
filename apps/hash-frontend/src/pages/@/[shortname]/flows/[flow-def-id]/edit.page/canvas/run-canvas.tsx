@@ -358,7 +358,10 @@ const FlowRunCanvas = ({
           <Background variant={BackgroundVariant.Dots} />
           <FlowMiniMap coveredRight={coveredRight} />
         </ReactFlow>
-        <Panel position="bottom-center">
+        <Panel
+          position="bottom-center"
+          style={{ left: `calc(50% - ${coveredRight / 2}px)` }}
+        >
           <CanvasToolbar
             tool={tool}
             onToolChange={setTool}
