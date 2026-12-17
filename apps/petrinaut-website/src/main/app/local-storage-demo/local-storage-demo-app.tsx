@@ -1,6 +1,6 @@
 /**
  * @layerRoot website.local-storage-demo
- * @role Editable demo shell: nets in local storage, one live document handle
+ * @role Editable demo shell: nets listed in local storage, the open one a live Automerge document
  */
 
 import { useMemo, useState } from "react";
@@ -78,10 +78,9 @@ const editorPlugins = (brunchFirst: boolean) => {
 /**
  * Local-storage demo shell for Petrinaut.
  *
- * Local storage is the persistence layer for saved nets, while the active
- * Petrinaut document handle owns the currently open net's live editable state.
- * Switching files replaces the active handle instead of keeping handles alive
- * for background nets.
+ * Local storage lists the saved nets and holds each one as first stored. The
+ * open net is an Automerge document, kept in IndexedDB and shared live with
+ * this browser's other tabs; the active Petrinaut document handle edits it.
  */
 export const LocalStorageDemoApp = ({
   netId,
@@ -152,7 +151,7 @@ export const LocalStorageDemoApp = ({
   const currentDocument = repository.current;
   const currentNetId = currentDocument?.documentId ?? null;
 
-  const { activeHandle, unsavedChangeMessage } = useActiveHandle(repository);
+  const { activeHandle, openError } = useActiveHandle(repository);
   // Brunch connects only while the editor shows it on the open net's handle.
   // Brunch reports `api.document.id`, which the editor takes from that
   // handle's `id`; were the two to differ, Brunch would never connect.
@@ -196,7 +195,6 @@ export const LocalStorageDemoApp = ({
   const loadPetriNet = (petriNetId: string) => {
     repository.open(petriNetId);
   };
-  const notice = unsavedChangeMessage ?? createRefusal;
 
   const renameCurrentDocument = repository.actions.rename;
   const setTitle =
@@ -255,11 +253,14 @@ export const LocalStorageDemoApp = ({
     );
   }
 
+  if (openError !== null) {
+    return <StatusPage title="Couldn't open this document" body={openError} />;
+  }
+
   if (
     repository.status.state === "loading" ||
     currentDocument === null ||
-    !activeHandle ||
-    activeHandle.document.documentId !== currentDocument.documentId
+    activeHandle === null
   ) {
     return <p>Loading document…</p>;
   }
@@ -272,7 +273,9 @@ export const LocalStorageDemoApp = ({
         width: "100vw",
       }}
     >
-      {notice !== null ? <UnsavedChangeNotice message={notice} /> : null}
+      {createRefusal !== null ? (
+        <UnsavedChangeNotice message={createRefusal} />
+      ) : null}
       <CommandRegistryProvider>
         {/* Brunch's plugin renders its chat from this, inside the editor. */}
         <BrunchAssistantContext

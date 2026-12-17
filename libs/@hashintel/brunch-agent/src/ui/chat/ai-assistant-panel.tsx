@@ -597,6 +597,12 @@ interface AiAssistantPanelProps {
   onInitialMessageConsumed?: () => void;
 }
 
+const turnGroupSeparator = ":";
+
+/** The history group of one turn of a conversation: its edits undo together. */
+const generateTurnGroup = (conversationId: string, generation: number) =>
+  `${conversationId}${turnGroupSeparator}${generation}`;
+
 const ConversationAiAssistantPanel = ({
   aiAssistant,
   api,
@@ -611,6 +617,18 @@ const ConversationAiAssistantPanel = ({
   // The plugin `api` replaces the editor contexts the built-in panel read:
   // edits refuse while the editor is read-only, as the built-in guards did.
   const { document, experiments } = api;
+  /** The document, with its edits recorded as one tool call's in a turn. */
+  const assistantDocument = (
+    conversationId: string,
+    generation: number,
+    toolCallId: string,
+  ): typeof document => ({
+    ...document,
+    edit: document.editAs({
+      assistant: { conversationId, toolCallId },
+      group: generateTurnGroup(conversationId, generation),
+    }),
+  });
   const experimentControllersRef = useRef(new Map<string, AbortController>());
   const [experimentStates, setExperimentStates] = useState<
     Record<
@@ -1036,6 +1054,11 @@ const ConversationAiAssistantPanel = ({
             generation,
             executionConversationId,
           );
+    const toolDocument = assistantDocument(
+      executionConversationId,
+      generation,
+      toolCall.toolCallId,
+    );
 
     if (toolCall.dynamic) {
       const automaticTool = aiAssistant.automaticTools?.find(
@@ -1075,8 +1098,8 @@ const ConversationAiAssistantPanel = ({
           output = automaticTool.outputParser.parse(
             await automaticTool.execute({
               input: toolInput,
-              edit: document.edit,
-              document,
+              edit: toolDocument.edit,
+              document: toolDocument,
               experiments,
               handle,
               readDiagnosticsContext,
@@ -1260,7 +1283,7 @@ const ConversationAiAssistantPanel = ({
 
       const output = await applyPetrinautAiCommand({
         aiToolCall,
-        applyAutoLayout: document.edit.applyAutoLayout,
+        applyAutoLayout: toolDocument.edit.applyAutoLayout,
       });
       await addAutomaticToolOutput({
         tool: toolName,
@@ -1281,7 +1304,7 @@ const ConversationAiAssistantPanel = ({
 
     const output = applyPetrinautAiMutation({
       aiToolCall,
-      document,
+      document: toolDocument,
       toolCallId: toolCall.toolCallId,
       executeMutation: aiAssistant.executeMutation,
     });
@@ -2687,19 +2710,25 @@ const ConversationAiAssistantPanel = ({
           return;
         }
 
-        void document.edit.applyAutoLayout().then((result) => {
-          safelyAddToolOutput(addToolOutput, {
-            tool: toolName,
-            toolCallId,
-            output: result.applied
-              ? toPetrinautAiToolOutput(
-                  summarizeApplyAutoLayout({
-                    commitCount: result.value.commitCount,
-                  }),
-                )
-              : toBlockedOutput(result.reason),
+        void assistantDocument(
+          conversationId,
+          submissionGenerationRef.current,
+          toolCallId,
+        )
+          .edit.applyAutoLayout()
+          .then((result) => {
+            safelyAddToolOutput(addToolOutput, {
+              tool: toolName,
+              toolCallId,
+              output: result.applied
+                ? toPetrinautAiToolOutput(
+                    summarizeApplyAutoLayout({
+                      commitCount: result.value.commitCount,
+                    }),
+                  )
+                : toBlockedOutput(result.reason),
+            });
           });
-        });
       }}
       onHostTabSelectedChange={setHostTabSelected}
       onSelectToolTarget={revealInEditor}

@@ -8,14 +8,13 @@ import {
 import { readBrowserStorage, writeBrowserStorage } from "./browser-storage";
 import { usePersistedState } from "./use-persisted-state";
 
-import type { RecordRevisionId } from "./documents/document-repository";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 const rootLocalStorageKey = "petrinaut-sdcpn";
 
 export type SDCPNInLocalStorage = {
-  /** The last write to this record; the next write must name it as predecessor. */
-  revisionId?: RecordRevisionId;
+  /** Names a write of this record, for versions of the editor that chain them. */
+  revisionId?: string;
   id: string;
   lastUpdated: string; // ISO timestamp
   sdcpn: SDCPN;
