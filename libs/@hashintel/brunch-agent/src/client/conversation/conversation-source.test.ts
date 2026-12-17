@@ -412,3 +412,41 @@ test("a notice names its source as the panel's notices do, and dismissing it cle
   source.actions.dismissNotice();
   expect(source.getView().notice).toBeUndefined();
 });
+
+test("each failure shows a notice of its own, which keeps its object until the next failure", () => {
+  const { store, source, observe } = sourceWith();
+  const running = (text: string) =>
+    observed(
+      [
+        ...firstTurn,
+        userMessage("user-2", "submission-2", "Again."),
+        replyMessage("reply-2", "submission-2", [
+          { type: "text", text, state: "streaming" },
+        ]),
+      ],
+      ["submission-0"],
+    );
+  observe(running("Wor"));
+
+  source.actions.send({ text: "Once." });
+  const firstState = store.getState().notice;
+  const first = source.getView().notice;
+  expect(first).toEqual({
+    source: "ai-assistant.send",
+    message: "A reply is still running. Send the message once it has finished.",
+  });
+
+  // The reply streams on: the notice it shows is the same one.
+  observe(running("Working"));
+  expect(store.getState().notice).toBe(firstState);
+  expect(source.getView().notice).toBe(first);
+
+  source.actions.send({ text: "Twice." });
+  const second = source.getView().notice;
+  expect(second).toEqual(first);
+  expect(store.getState().notice).not.toBe(firstState);
+  expect(second).not.toBe(first);
+
+  observe(running("Working on it"));
+  expect(source.getView().notice).toBe(second);
+});

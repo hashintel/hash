@@ -8,7 +8,10 @@ import type {
   ConversationSource,
   ConversationView,
 } from "./conversation-view";
-import type { ConversationTools } from "./reduce-conversation";
+import type {
+  ConversationState,
+  ConversationTools,
+} from "./reduce-conversation";
 
 /** Where `notice.source` says a notice came from, as the panel's own notices name it. */
 const noticeSourcePrefix = "ai-assistant";
@@ -89,6 +92,12 @@ export const createConversationSource = <Context>(
     return call;
   };
 
+  /** The state's notice the view's notice was made from. */
+  let noticeShown: {
+    from: ConversationState["notice"];
+    notice: ConversationView["notice"];
+  } = { from: undefined, notice: undefined };
+
   const select = (previous: ConversationView | undefined): ConversationView => {
     const selected = selectConversationStateView(
       store.getState(),
@@ -99,23 +108,24 @@ export const createConversationSource = <Context>(
     for (const [toolCallId, call] of Object.entries(selected.calls)) {
       calls[toolCallId] = callEntryOf(call);
     }
-    const notice =
-      selected.notice === undefined
-        ? undefined
-        : {
-            source: `${noticeSourcePrefix}.${selected.notice.source}`,
-            message: selected.notice.message,
-          };
+    // One view notice per notice in the state: a repeated failure is a new
+    // notice there, and so here.
+    if (selected.notice !== noticeShown.from) {
+      noticeShown = {
+        from: selected.notice,
+        notice:
+          selected.notice === undefined
+            ? undefined
+            : {
+                source: `${noticeSourcePrefix}.${selected.notice.source}`,
+                message: selected.notice.message,
+              },
+      };
+    }
     const candidate: ConversationView = {
       ...selected,
       calls,
-      notice:
-        previous?.notice !== undefined &&
-        notice !== undefined &&
-        previous.notice.source === notice.source &&
-        previous.notice.message === notice.message
-          ? previous.notice
-          : notice,
+      notice: noticeShown.notice,
     };
     return previous !== undefined && sameView(previous, candidate)
       ? previous

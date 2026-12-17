@@ -194,6 +194,21 @@ export const stopNotices = {
   },
 } as const satisfies Record<string, ConversationNotice>;
 
+/**
+ * A notice for one failure: an object of its own, so a failure that repeats
+ * an earlier one still shows as new while each notice keeps its object until
+ * the next failure replaces it.
+ */
+const noticeFor = (notice: ConversationNotice): ConversationNotice => ({
+  ...notice,
+});
+
+/** Whether `notice` is one `noticeFor` made from `kind`. */
+const isNoticeOf = (
+  notice: ConversationNotice | undefined,
+  kind: ConversationNotice,
+): boolean => notice?.source === kind.source && notice.message === kind.message;
+
 const finished: ReadonlySet<StartedCallStatus> = new Set([
   "done",
   "failed",
@@ -543,7 +558,7 @@ export const reduceConversation = <Context>(
     case "sendRequested": {
       if (replyRunning(state)) {
         return {
-          state: { ...state, notice: sendNotices.replyRunning },
+          state: { ...state, notice: noticeFor(sendNotices.replyRunning) },
           commands: [{ type: "restoreDraft", text: event.text }],
         };
       }
@@ -575,7 +590,7 @@ export const reduceConversation = <Context>(
       }));
       // The retried send the notice was about has arrived.
       const notice =
-        state.notice === sendNotices.mayNotBeSent &&
+        isNoticeOf(state.notice, sendNotices.mayNotBeSent) &&
         wasRetried &&
         !admitted.sends.some((send) => send.state === "unconfirmed")
           ? undefined
@@ -638,7 +653,7 @@ export const reduceConversation = <Context>(
             ...state,
             sends: state.sends.filter((entry) => entry !== send),
             stop: withoutStopWaitingOn(state.stop, send.messageId),
-            notice: sendNotices.notAdmitted,
+            notice: noticeFor(sendNotices.notAdmitted),
           },
           commands: [
             { type: "restoreDraft", text: send.text },
@@ -671,7 +686,7 @@ export const reduceConversation = <Context>(
           ...stopped.state,
           notice:
             event.reason === "not-admitted"
-              ? sendNotices.mayNotBeSent
+              ? noticeFor(sendNotices.mayNotBeSent)
               : state.notice,
         },
         commands: [...stopped.commands, { type: "report", error: event.error }],
@@ -725,7 +740,7 @@ export const reduceConversation = <Context>(
             stop.state === "requested"
               ? { ...stop, state: "failed" }
               : stop,
-          notice: stopNotices.failed,
+          notice: noticeFor(stopNotices.failed),
         },
         commands: [{ type: "report", error: event.error }],
       };
