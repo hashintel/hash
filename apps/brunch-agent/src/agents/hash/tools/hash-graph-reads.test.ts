@@ -605,12 +605,13 @@ test("at traversalDepth 0 a link's unread end the page marks external still carr
     1,
   );
 
+  // The page marks only an end it didn't return, so a returned end comes
+  // unmarked and is shown without the mark or the note.
   const returnedEnd = {
     ...link,
     linkData: {
       leftEntityId: person.entityId,
       rightEntityId: net.entityId,
-      rightEntityExternal: true as const,
     },
   };
   const text = hashEntityReadForModel(read([returnedEnd, net]), [], {

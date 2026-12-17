@@ -1153,10 +1153,9 @@ const renderHashEntityRead = (
   const linked = entities.filter(({ matched }) => !matched).length;
   const traversedSources = traversedSourceIds(entities, traversalDepth);
   const endpointMissingNote = unreadEndpointNote({ includeDrafts });
-  // An endpoint the read didn't return carries the external mark whatever the
-  // traversal depth: its id is printed, and the model may read it next.
-  const isUnreadExternal = (entityId: string, external: true | undefined) =>
-    external === true && !readBaseIds.has(hashBaseEntityId(entityId));
+  // The page marks an endpoint external only when it didn't return it and its
+  // id names a web outside the user's, so the mark is shown as given, whatever
+  // the traversal depth: its id is printed, and the model may read it next.
   const renderEndpoint = (
     entityId: string,
     endpointsTraversed: boolean,
@@ -1167,17 +1166,13 @@ const renderHashEntityRead = (
       ...(endpointsTraversed && !readBaseIds.has(hashBaseEntityId(entityId))
         ? [endpointMissingNote]
         : []),
-      ...(isUnreadExternal(entityId, external) ? ["(external web)"] : []),
+      ...(external === true ? ["(external web)"] : []),
     ].join(" ");
   const anyExternal = entities.some(
     ({ external, linkData }) =>
       external === true ||
-      (linkData !== undefined &&
-        (isUnreadExternal(linkData.leftEntityId, linkData.leftEntityExternal) ||
-          isUnreadExternal(
-            linkData.rightEntityId,
-            linkData.rightEntityExternal,
-          ))),
+      linkData?.leftEntityExternal === true ||
+      linkData?.rightEntityExternal === true,
   );
   const anyLabelClipped = entities.some(({ label }) => isLongLabel(label));
 

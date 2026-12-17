@@ -884,8 +884,9 @@ const hashEntitySchema = v.object({
       /**
        * Set when the link's left (or right) entity was not returned and the
        * web its id names is neither the user's own nor one of their
-       * organizations'; the page decides, since it knows the user's webs.
-       * Absent from pages that predate it.
+       * organizations'; the page alone decides, since it knows the user's webs
+       * and what it returned, and the agent shows the mark as given. Absent
+       * from pages that predate it.
        */
       leftEntityExternal: v.optional(v.literal(true)),
       rightEntityExternal: v.optional(v.literal(true)),
