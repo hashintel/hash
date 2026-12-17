@@ -31,7 +31,7 @@ scenario MorningRush {
 }
 ```
 
-This layer is experimental. The package publishes it as `@hashintel/petrinaut-core/dsl`. The main entry does not export it, and no other layer of Core imports it.
+This layer is experimental. The package publishes it as `@hashintel/petrinaut-core/dsl`. The main entry does not export it, and no other layer of Core imports it. The `/dsl` page of the website is its one reader.
 
 ## One rule
 
