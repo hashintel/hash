@@ -1209,3 +1209,79 @@ test.each([
     expect(abort).toHaveBeenCalledTimes(retried ? 2 : 1);
   },
 );
+
+// A retry the server admits as the submission a Stop was answered had
+// nothing running: leaving takes that answer as said of the retry too.
+
+describe("a send unconfirmed, its submission shown running and answered with nothing running, then retried", () => {
+  test.each([
+    ["the same submission, before the leave", "submission-a", "before", 1],
+    ["the same submission, after the leave", "submission-a", "after", 1],
+    ["a new submission, before the leave", "submission-b", "before", 2],
+    ["a new submission, after the leave", "submission-b", "after", 2],
+  ] as const)(
+    "is stopped on leaving only when admitted as %s",
+    async (_case, retriedAs, order, aborts) => {
+      const held = heldSends();
+      const setup = storeOn(held.send);
+      const { store, abort, show } = setup;
+      const answers = heldAborts(setup);
+      store.dispatch(sendText("page-0"));
+      await loseBothAnswers(held, 0);
+      // The record shows the lost send's submission running.
+      show(ownReplyRunning("submission-a"));
+      store.dispatch({ type: "stopRequested" });
+      expect(abort).toHaveBeenCalledOnce();
+      answers[0]?.resolve({ aborted: false });
+      await settle();
+      expect(store.getState().stop).toBeUndefined();
+
+      store.dispatch({ type: "sendRetried", messageId: "page-0" });
+      const admit = async () => {
+        held
+          .attempt(2)
+          .resolve({ ...admittedAs(retriedAs), deduplicated: true });
+        await settle();
+      };
+      if (order === "before") await admit();
+      leave(setup);
+      if (order === "after") await admit();
+      await settle();
+      expect(abort).toHaveBeenCalledTimes(aborts);
+      if (aborts === 1) expect(store.getState().stop).toBeUndefined();
+      else {
+        expect(store.getState().stop).toMatchObject({
+          submissionIds: [retriedAs],
+          reason: "leave",
+        });
+      }
+    },
+  );
+
+  test("is still stopped when the person presses Stop again, whatever it is admitted as", async () => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort, show, backend } = setup;
+    const answers = heldAborts(setup);
+    store.dispatch(sendText("page-0"));
+    await loseBothAnswers(held, 0);
+    show(ownReplyRunning("submission-a"));
+    store.dispatch({ type: "stopRequested" });
+    answers[0]?.resolve({ aborted: false });
+    await settle();
+
+    store.dispatch({ type: "sendRetried", messageId: "page-0" });
+    store.dispatch({ type: "stopRequested" });
+    held
+      .attempt(2)
+      .resolve({ ...admittedAs("submission-a"), deduplicated: true });
+    await settle();
+    expect(abort).toHaveBeenCalledTimes(2);
+    expect(store.getState().stop).toMatchObject({
+      submissionIds: ["submission-a"],
+      reason: "user",
+    });
+    store.close();
+    backend.close();
+  });
+});

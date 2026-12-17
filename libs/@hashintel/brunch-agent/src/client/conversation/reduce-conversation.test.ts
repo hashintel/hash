@@ -1413,3 +1413,77 @@ test("only a pending Stop's answer that nothing was running keeps leaving off it
     state: "requested",
   });
 });
+
+test.each([
+  ["is not admitted", undefined],
+  ["is admitted as a new submission", "submission-b"],
+] as const)(
+  "leaving does not ask to stop a submission of its cohort answered with nothing running before its Stop goes out, when the last send it awaits %s",
+  (_case, lastAdmittedAs) => {
+    // `page-0` and `page-1` unconfirmed; `submission-a` shown running and
+    // Stop pressed; both retried after the press; the page left, and
+    // `page-0` admitted as `submission-a` while the leave awaits `page-1`.
+    const pending = run([
+      { type: "sendRequested", messageId: "page-0", text: "Add a place." },
+      { type: "sendRefused", messageId: "page-0", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "page-0", reason: "unconfirmed" },
+      { type: "sendRequested", messageId: "page-1", text: "Add an arc." },
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "page-1", reason: "unconfirmed" },
+      observed([userMessage("user-a", "submission-a")]),
+      { type: "stopRequested" },
+      { type: "sendRetried", messageId: "page-0" },
+      { type: "sendRetried", messageId: "page-1" },
+      { type: "pageLeft" },
+      {
+        type: "sendAdmitted",
+        messageId: "page-0",
+        submissionId: "submission-a",
+      },
+    ]);
+    expect(pending.state.stop).toEqual({
+      id: 2,
+      submissionIds: ["submission-a"],
+      awaiting: ["page-1"],
+      reason: "leave",
+      state: "requested",
+    });
+
+    // The pressed Stop is answered with nothing running, then `page-1` is answered.
+    const last = run(
+      [
+        { type: "stopAnswered", stopId: 1, result: "already-settled" },
+        lastAdmittedAs === undefined
+          ? {
+              type: "sendRefused",
+              messageId: "page-1",
+              reason: "not-admitted",
+            }
+          : {
+              type: "sendAdmitted",
+              messageId: "page-1",
+              submissionId: lastAdmittedAs,
+            },
+      ],
+      pending.state,
+    );
+    const stops = last.commands.filter(({ type }) => type === "stop");
+    if (lastAdmittedAs === undefined) {
+      expect(stops).toEqual([]);
+      expect(last.state.stop).toBeUndefined();
+    } else {
+      expect(stops).toEqual([
+        {
+          type: "stop",
+          stopId: 2,
+          submissionId: lastAdmittedAs,
+          reason: "leave",
+        },
+      ]);
+      expect(last.state.stop).toMatchObject({
+        submissionIds: [lastAdmittedAs],
+        reason: "leave",
+      });
+    }
+  },
+);

@@ -61,11 +61,13 @@ export type ConversationNotice = {
  * submissions known unsettled when it was asked for, and this page's sends
  * still being admitted then. `leave` when the page asked for it on its way
  * out rather than the person, and then only this page's own submissions; a
- * send from this page withdraws that one. It goes out once, keyed to the
- * first of `submissionIds` left, when none of its sends is pending and it
- * knows a submission; with neither left, it ends. Leaving while the person's
- * Stop is pending asks for a Stop of its own only for this page's work that
- * one does not hold, a retry made after it included (`overtakenStop`).
+ * send from this page withdraws that one, and it never ends a submission a
+ * Stop's answer said was not running (`answeredNotRunning`). It goes out
+ * once, keyed to the first of `submissionIds` left that it may end, when
+ * none of its sends is pending and it knows one; with neither left, it
+ * ends. Leaving while the person's Stop is pending asks for a Stop of its
+ * own only for this page's work that one does not hold, a retry made after
+ * it included (`overtakenStop`).
  */
 export type ConversationStop = {
   /**
@@ -115,8 +117,9 @@ export type ConversationState<Context = unknown> = {
   /**
    * The submissions of a Stop the server answered with nothing running, so
    * that leaving does not ask again for what is known to have ended before
-   * the record shows it settled. Each is dropped once the record shows it
-   * settled. A Stop that failed adds none.
+   * the record shows it settled, though a send leaving awaits is admitted
+   * as one of them (a retry the server deduplicates). Each is dropped once
+   * the record shows it settled. A Stop that failed adds none.
    */
   readonly answeredNotRunning: ReadonlySet<string>;
   /** The `id` of the latest Stop asked for; the next one takes the one after. */
@@ -506,10 +509,28 @@ const stopAwaiting = (
 };
 
 /**
+ * Of `submissionIds`, those a Stop for `reason` may end. The person's Stop
+ * may end any; leaving ends none a Stop's answer said were not running,
+ * whether it knew the submission when it was asked for or learned it after,
+ * from a send it awaited.
+ */
+const stoppableFor = (
+  state: ConversationState<unknown>,
+  reason: ConversationStop["reason"],
+  submissionIds: readonly string[],
+): readonly string[] =>
+  reason === "leave"
+    ? submissionIds.filter(
+        (submissionId) => !state.answeredNotRunning.has(submissionId),
+      )
+    : submissionIds;
+
+/**
  * Drops each send a pending Stop awaits that has been answered since. Once
- * none is left, the Stop goes out keyed to its first submission, or ends
- * when it knows none: no send of its cohort was admitted. Each Stop held
- * goes out on its own cohort alone.
+ * none is left, the Stop goes out keyed to its first submission it may end
+ * (`stoppableFor`), or ends when it has none: no send of its cohort was
+ * admitted, or leaving was told that each it learned was not running. Each
+ * Stop held goes out on its own cohort alone.
  */
 const releaseAwaitedStop = <Context>(
   step: ConversationStep<Context>,
@@ -520,8 +541,13 @@ const releaseAwaitedStop = <Context>(
     const awaited = stillAdmitting(step.state, stop.awaiting);
     if (awaited.length === stop.awaiting.length) return stop;
     const released = stopAwaiting(stop, awaited);
-    const [submissionId] = released.submissionIds;
     if (awaited.length > 0 || released.state !== "requested") return released;
+    const submissionIds = stoppableFor(
+      step.state,
+      released.reason,
+      released.submissionIds,
+    );
+    const [submissionId] = submissionIds;
     if (submissionId === undefined) return undefined;
     commands.push({
       type: "stop",
@@ -529,7 +555,7 @@ const releaseAwaitedStop = <Context>(
       submissionId,
       reason: released.reason,
     });
-    return released;
+    return { ...released, submissionIds };
   });
   return state === step.state ? step : { state, commands };
 };
@@ -564,15 +590,17 @@ const stopTargetsOf = (state: ConversationState<unknown>) => {
 };
 
 /**
- * The submissions leaving ends: only the running ones this page started,
- * less those a Stop's answer said were not running. Another page's reply
- * runs on.
+ * The submissions leaving ends: only the running ones this page started that
+ * it may end (`stoppableFor`). Another page's reply runs on.
  */
 const leaveTargetsOf = (state: ConversationState<unknown>) => {
   const settled = settledSubmissionsOf(state);
-  return [...state.submissionsStartedHere].filter(
-    (submissionId) =>
-      !settled.has(submissionId) && !state.answeredNotRunning.has(submissionId),
+  return stoppableFor(
+    state,
+    "leave",
+    [...state.submissionsStartedHere].filter(
+      (submissionId) => !settled.has(submissionId),
+    ),
   );
 };
 
