@@ -2288,40 +2288,6 @@ describe("AiAssistantContents", () => {
     expect(screen.getByText("Waiting for your decision")).not.toBeNull();
   });
 
-  test("waits for the person's decision on a call whose approval is pending", () => {
-    render(
-      <AiAssistantContents
-        messages={
-          [
-            {
-              id: "user",
-              role: "user",
-              parts: [{ type: "text", text: "Remove the queue" }],
-            },
-            {
-              id: "assistant",
-              role: "assistant",
-              parts: [
-                {
-                  type: "dynamic-tool",
-                  toolName: "removeQueue",
-                  toolCallId: "needs-approval",
-                  state: "approval-requested",
-                  input: {},
-                  approval: { id: "approval-1" },
-                },
-              ],
-            },
-          ] as PetrinautAiMessage[]
-        }
-        onStop={noop}
-        onSubmit={noop}
-        status="ready"
-      />,
-    );
-    expect(screen.getByText("Waiting for your decision")).not.toBeNull();
-  });
-
   test.each(["Chat", "AI assistant"])(
     "enables the %s Send only for trimmed input",
     (primaryLabel) => {

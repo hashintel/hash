@@ -73,46 +73,28 @@ export const hasPendingApproval = ({
   approval.approved === undefined &&
   approval.resolution === undefined;
 
-/**
- * A settled call's result. A denied call's result is its reason as text, the
- * shape an errored call's has, where upstream's adapter gives `{ error }`.
- */
+/** A settled call's result. */
 const settlementOf = (part: ToolPart) => {
   switch (part.state) {
     case "output-available":
       return resultOf(part.output);
     case "output-error":
       return { result: part.errorText, isError: true };
-    case "output-denied":
-      return {
-        result: part.approval.reason ?? "Tool approval denied",
-        isError: true,
-      };
     default:
       return undefined;
   }
 };
 
 /**
- * The part's own approval wins, taken as assistant-ui's AI SDK v6 adapter takes
- * it. Otherwise the call's entry speaks: a browser call held for the person's
- * consent is pending while its message runs and it has no result, the one
- * approval that does not originate on the part; an entry that says how the
- * person answered gives a settled one.
+ * A call's approval, from its entry: a browser call held for the person's
+ * consent is pending while its message runs and it has no result; an entry
+ * that says how the person answered gives a settled one.
  */
 const approvalOf = (
   message: ConversationAssistantMessage,
   part: ToolPart,
   call: ConversationCall | undefined,
 ): ThreadApproval | undefined => {
-  if (part.approval !== undefined) {
-    const { id, approved, reason } = part.approval;
-    return {
-      id,
-      ...(approved === undefined ? {} : { approved }),
-      ...(reason === undefined ? {} : { reason }),
-    };
-  }
   if (call === undefined) {
     return undefined;
   }

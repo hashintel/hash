@@ -1761,9 +1761,7 @@ export const usePanelConversation = ({
       for (const part of message.parts) {
         if (
           !isToolUIPart(part) ||
-          (part.state !== "output-available" &&
-            part.state !== "output-error" &&
-            part.state !== "output-denied")
+          (part.state !== "output-available" && part.state !== "output-error")
         )
           continue;
         const controller = unstarted.get(part.toolCallId);

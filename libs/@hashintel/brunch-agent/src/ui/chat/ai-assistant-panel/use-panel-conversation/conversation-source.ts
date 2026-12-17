@@ -327,7 +327,6 @@ const callOf = (
     case "output-available":
       return callEntries.done;
     case "output-error":
-    case "output-denied":
       return callEntries.failed;
     case "input-streaming":
       return undefined;

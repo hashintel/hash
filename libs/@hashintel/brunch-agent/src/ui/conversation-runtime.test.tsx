@@ -594,58 +594,6 @@ describe("an approval answer is taken only where the thread shows one pending", 
     },
   );
 
-  test("an answer to a part's own approval reaches the source under the call's id, as a plain decision", async () => {
-    const [message] = view.messages;
-    const [part] = message?.parts ?? [];
-    if (message?.role !== "assistant" || part?.type !== "tool-setNetTitle") {
-      throw new Error("expected the fixture's assistant message and tool part");
-    }
-    const source = fixedSource({
-      ...view,
-      messages: [
-        {
-          ...message,
-          parts: [
-            {
-              type: part.type,
-              toolCallId: "t1",
-              state: "approval-requested",
-              input: { title: "Net" },
-              approval: { id: "ap1" },
-            },
-          ],
-        },
-      ],
-      calls: {},
-    });
-    const onError = vi.fn<(message: string) => void>();
-    render(
-      <ConversationRuntimeProvider
-        source={source}
-        blocks={[
-          {
-            kind: "tool",
-            toolName: "setNetTitle",
-            render: answerCard({ approved: true }, onError),
-          },
-        ]}
-      >
-        <ThreadPrimitive.Messages
-          components={{ AssistantMessage: Message, UserMessage: Message }}
-        />
-      </ConversationRuntimeProvider>,
-    );
-
-    await act(async () => {
-      screen.getByRole("button", { name: "Answer" }).click();
-    });
-    expect(onError).not.toHaveBeenCalled();
-    expect(source.actions.respondToApproval).toHaveBeenCalledWith({
-      toolCallId: "t1",
-      kind: "allow-once",
-    });
-  });
-
   test("an answer for a hidden tool's approval is refused, as the thread shows no such call", async () => {
     const { respondToApproval, onError } = await answerThroughThread(
       view,
