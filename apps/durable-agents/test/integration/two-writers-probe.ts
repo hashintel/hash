@@ -5,7 +5,7 @@
  * ownership, and the previous owner's next commit fails its Session.
  *
  * Harness A takes one input; the model calls the waiting `setNetTitle`, so
- * A's `pi.tool` task is running. Harness B then opens the same schema
+ * A's `pi.tool` task parks. Harness B then opens the same schema
  * writable on its own pool and resumes, as a second server would after a
  * routing mistake or a failover that did not stop A. The browser finishes
  * the call through B. Then A and B each take one more input at once. Both
@@ -129,8 +129,7 @@ const main = async () => {
     await until(async () =>
       (await a.harness.inspect(context)).tasks.some(
         ({ record }) =>
-          record.kind === "brunch.browser-call.doorbell" &&
-          record.state.status === "sleeping",
+          record.kind === "pi.tool" && record.state.status === "sleeping",
       ),
     );
     show("A, call parked: live tasks", await liveTasks(a.harness));

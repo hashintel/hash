@@ -19,10 +19,7 @@ import {
   type Submission,
 } from "@earendil-works/pi-durable";
 
-import {
-  crashLoopErrorText,
-  stoppedByCrashLoop,
-} from "./shared/crash-loop-entry";
+import { crashEndingErrorText, endedByCrashes } from "./shared/crash-ending";
 import { isInputEntry } from "./shared/input-entry";
 import {
   createViewProjector,
@@ -65,8 +62,13 @@ const entriesBetween = async (
   return entries;
 };
 
-/** Replay the failed input's committed response, including abort cleanup, without a live watch or browser work. */
-export const replayCrashLoop = async (
+/**
+ * Replay the committed response of an input whose run crashes ended
+ * (`endedByCrashes`), ending in its `error` chunk, without a live watch or
+ * browser work; `undefined` unless `failedRun` is still the newest run to
+ * have failed, and failed so.
+ */
+export const replayCrashEnding = async (
   root: Conversation,
   submission: Submission,
   failedRun: RunFailure["taskId"],
@@ -77,7 +79,7 @@ export const replayCrashLoop = async (
   if (
     record.type !== "input" ||
     record.status !== "unanswered" ||
-    record.reason !== "aborted" ||
+    !endedByCrashes(record.reason) ||
     record.entry === undefined
   )
     return undefined;
@@ -97,9 +99,6 @@ export const replayCrashLoop = async (
     { after: input, through: last, endsAtInput: false },
     context,
   );
-  // The marker classifies the failure, but Pi can commit partial output
-  // and tool results after it while aborting the run.
-  if (!stoppedByCrashLoop(entries, record.id)) return undefined;
   const projected = projectResponseEntries(input, entries, {
     ...options,
     clientToolNames: new Set(),
@@ -107,7 +106,7 @@ export const replayCrashLoop = async (
   return new ReadableStream<UIMessageChunk>({
     start(controller) {
       for (const chunk of projected.chunks) controller.enqueue(chunk);
-      controller.enqueue({ type: "error", errorText: crashLoopErrorText });
+      controller.enqueue({ type: "error", errorText: crashEndingErrorText });
       controller.close();
     },
   });

@@ -42,6 +42,7 @@ import {
   createHashBrowserToolsExtension,
   hashBrowserToolDefinitions,
 } from "../../../browser-call/hash-browser-tools";
+import { crashEndingErrorText } from "../shared/crash-ending";
 import { createViewProjector, projectResponseEntries } from "./view-projector";
 
 import type { JsonValue } from "@earendil-works/chord/json";
@@ -516,6 +517,44 @@ test.each([
     expect(chunks.filter(({ type }) => type === "error")).toEqual([
       { type: "error", errorText },
     ]);
+  },
+);
+
+test.each(["restart_limit", "interrupted"] as const)(
+  "a run crashes ended (%s) settles its input with an error, not a stop's abort",
+  (reason) => {
+    const submission = {
+      id: 7 as SubmissionId,
+      conversationId,
+      type: "input",
+      status: "unanswered",
+      reason,
+      detail: "The generation was interrupted once in its request phase",
+      entry: entryId(1),
+    } satisfies SubmissionRecord;
+    const chunks: UIMessageChunk[] = [];
+    const projector = createViewProjector(
+      { clientToolNames: new Set() },
+      (chunk) => chunks.push(chunk),
+    );
+    projector.accept({
+      submission,
+      view: {
+        conversation: { id: conversationId },
+        entries: [input(1)],
+        docs: {
+          "pi.live": {
+            runFailure: { taskId: 9, inputs: [submission.id], reason },
+          },
+        },
+      },
+    });
+    expect(projector.isFinished()).toBe(true);
+    expect(chunks.at(-1)).toEqual({
+      type: "error",
+      errorText: crashEndingErrorText,
+    });
+    expect(chunks.map(({ type }) => type)).not.toContain("abort");
   },
 );
 

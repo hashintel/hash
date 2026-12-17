@@ -6,7 +6,8 @@
  * a SQLite file, parks at one of four points and is SIGKILLed there:
  *
  * (i)   the round is terminal, before the prune write;
- * (ii)  the prune write is admitted, before the boundary placed it;
+ * (ii)  the prune write is admitted, in the commit that completes the
+ *       pruning task, before the boundary placed it;
  * (iii) a threshold compaction's head is placed, before the first request is
  *       prepared (the section is parked mid-render, inside `prepare`);
  * (iv)  a threshold compaction is summarizing.
@@ -85,7 +86,7 @@ const parkedShape: Record<
 > = {
   // c0's and c1's requests answered; c1's round terminal; no write yet.
   terminal: { requests: 2, summaries: 0, submissions: 0 },
-  // The same, with c1's prune write admitted (queued).
+  // The same, with c1's prune write admitted in the commit that completed its pruning task.
   admitted: { requests: 2, summaries: 0, submissions: 1 },
   // The whole history (three requests) and the summary; the run's request not yet prepared.
   head: { requests: 3, summaries: 1, submissions: 1 },
@@ -107,9 +108,9 @@ const recoveryShape: Record<KillPoint, Record<string, unknown>> = {
   admitted: {
     head: null,
     summaries: 0,
-    hookCalls: 1,
-    submissions: 1,
-    reusedChildSubmission: true,
+    hookCalls: 0,
+    submissions: 0,
+    reusedChildSubmission: false,
   },
   head: {
     head: threshold,
@@ -160,8 +161,9 @@ describe.each(["postgres", "sqlite"] as const)(
             compaction.enabled = false;
             const root = await probe.harness.root(context);
             const { head } = await root.context(context);
-            // (i)/(ii): recovery reran the tools phase, so afterTools ran again for c1's round, once, and
-            // (ii)'s write deduplicated to the child's submission. (iii)/(iv): the hook ran in the child;
+            // (i): recovery reran the tools phase, so afterTools asked for c1's pruning task again, which
+            // ran once. (ii): the write and the task's completion were one commit, so recovery only places
+            // the boundary and the task never reruns. (iii)/(iv): the task ran in the child;
             // (iv) summarizes again here, (iii) placed its head before the kill.
             expect({
               head: CompactionEntry.is(head) ? head.data : null,

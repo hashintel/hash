@@ -177,7 +177,7 @@ export const reportHandEdit = async (
         (await unreadReports(tx, conversationId)) >= maxUnreadHandEditReports
       )
         return { status: "too-many-unread" };
-      return conversation.submit(tx, write);
+      return conversation.admit(tx, write);
     },
     context,
   );

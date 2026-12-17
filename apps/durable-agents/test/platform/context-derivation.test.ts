@@ -94,7 +94,10 @@ const summaryHook = defineExtension({
   name: "probe.summary",
   hooks: [
     hook(CompactionTask, {
-      beforeCompact: () => ({ summary: "We talked about the net." }),
+      beforeCompact: () => ({
+        kind: "summary",
+        summary: "We talked about the net.",
+      }),
     }),
   ],
 });
