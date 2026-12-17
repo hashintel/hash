@@ -18,7 +18,7 @@ import type { ReactNode, Ref } from "react";
 
 /** Where the editor renders a plugin button. */
 export type PluginButtonPlace =
-  /** The left part of the top bar, after the menu button and before the title. */
+  /** The left part of the top bar, after the sidebar button and before the title. */
   | "top-bar-start"
   /** The right end of the top bar, after the built-in buttons. */
   | "top-bar-end"
@@ -97,6 +97,13 @@ export const pluginBottomPanelViewId = (
 ): PluginBottomPanelTab => `${pluginId}.${key}`;
 
 /**
+ * The id of a declared menu item: the plugin's id, a dot, the key. Item keys
+ * contain no dot, so the id names one item.
+ */
+export const pluginMenuItemId = (pluginId: string, key: string): string =>
+  `${pluginId}.${key}`;
+
+/**
  * The keys of the commands a manifest declares, or `never`. A conditional
  * type rather than `keyof NonNullable<M["commands"]>`: `keyof never` is every
  * key, which would let a plugin without commands name any `command`.
@@ -139,6 +146,12 @@ export interface PluginTopBarItemSpec {
   readonly place: PluginTopBarPlace;
 }
 
+/** An item of the menu the plugin declares; what it does comes from the hook under the same key. */
+export interface PluginMenuItemSpec {
+  /** The item's text. */
+  readonly label: string;
+}
+
 /** A tab in the bottom panel the plugin declares; what it shows comes from the hook under the same key. */
 export interface PluginBottomPanelViewSpec {
   /** The tab's title. */
@@ -179,6 +192,11 @@ export interface PetrinautPluginManifest {
   readonly buttons?: Readonly<Record<string, PluginButtonSpec>>;
   /** Content in the top bar; the hook returns each item's node under the same key. */
   readonly topBarItems?: Readonly<Record<string, PluginTopBarItemSpec>>;
+  /**
+   * Items of the menu, which the Menu plugin shows before its own; the hook
+   * returns what each one does under the same key.
+   */
+  readonly menuItems?: Readonly<Record<string, PluginMenuItemSpec>>;
   /**
    * Tabs in the bottom panel, after the editor's own; the hook returns what
    * each one shows under the same key.
@@ -293,6 +311,32 @@ export type PluginButton<CommandKey extends string = string> =
         }
     );
 
+/** One row of the submenu a declared menu item opens. */
+export interface PluginMenuSubItem {
+  /** Unique among the rows of its submenu. */
+  readonly id: string;
+  readonly label: string;
+  /** Quiet text at the end of the row, such as when a net last changed. */
+  readonly detail?: string;
+  readonly run: () => void;
+}
+
+/**
+ * What a declared menu item does; its label comes from the manifest. It runs
+ * an action or opens a submenu.
+ */
+export type PluginMenuItem = {
+  /** The menu lists the item while `true`; defaults to `true`. */
+  readonly when?: boolean;
+} & (
+  | { readonly run: () => void; readonly items?: never }
+  | {
+      /** The submenu's rows. The menu leaves out an item that has none. */
+      readonly items: readonly PluginMenuSubItem[];
+      readonly run?: never;
+    }
+);
+
 /** What a declared bottom panel view shows; its title and tooltip come from the manifest. */
 export interface PluginBottomPanelView {
   /** Fills the panel behind the plugin's error boundary while the tab is the active one. */
@@ -356,6 +400,9 @@ interface ContributionTable<M extends PetrinautPluginManifest> {
   topBarItems: {
     readonly [K in keyof NonNullable<M["topBarItems"]>]: ReactNode;
   };
+  menuItems: {
+    readonly [K in keyof NonNullable<M["menuItems"]>]: PluginMenuItem;
+  };
   bottomPanelViews: {
     readonly [
       K in keyof NonNullable<M["bottomPanelViews"]>
@@ -413,6 +460,7 @@ export interface AnyPluginContributions {
   readonly commands?: Readonly<Record<string, PluginCommand>>;
   readonly buttons?: Readonly<Record<string, PluginButton>>;
   readonly topBarItems?: Readonly<Record<string, ReactNode>>;
+  readonly menuItems?: Readonly<Record<string, PluginMenuItem>>;
   readonly bottomPanelViews?: Readonly<Record<string, PluginBottomPanelView>>;
   readonly readOnlyAction?: PluginReadOnlyAction;
   readonly provides?: unknown;
@@ -531,6 +579,7 @@ type ManifestChecks<M> = RejectUnknownKeys<M, keyof PetrinautPluginManifest> &
     ? { readonly id: never }
     : unknown) &
   RejectDottedKeys<M, "commands"> &
+  RejectDottedKeys<M, "menuItems"> &
   RejectDottedKeys<M, "bottomPanelViews"> &
   (M extends { readonly access: infer A }
     ? { readonly access: RejectUnknownKeys<A, keyof PluginAccess> }
@@ -545,6 +594,7 @@ type ManifestChecks<M> = RejectUnknownKeys<M, keyof PetrinautPluginManifest> &
     : unknown) &
   EntryChecks<M, "buttons", keyof PluginButtonSpec> &
   EntryChecks<M, "topBarItems", keyof PluginTopBarItemSpec> &
+  EntryChecks<M, "menuItems", keyof PluginMenuItemSpec> &
   EntryChecks<M, "bottomPanelViews", keyof PluginBottomPanelViewSpec>;
 
 /** A plugin's implementation, whatever its manifest. */
@@ -556,6 +606,7 @@ let nextSerial = 0;
 const assertValidManifest = ({
   id,
   commands,
+  menuItems,
   bottomPanelViews,
   settings,
 }: PetrinautPluginManifest) => {
@@ -566,6 +617,7 @@ const assertValidManifest = ({
   }
   for (const [kind, specs] of [
     ["command", commands],
+    ["menu item", menuItems],
     ["bottom panel view", bottomPanelViews],
   ] as const) {
     for (const key of Object.keys(specs ?? {})) {
