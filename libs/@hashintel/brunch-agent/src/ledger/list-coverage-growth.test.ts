@@ -14,10 +14,8 @@ import {
   unexplainedChangesMessage,
 } from "./turn-end-check";
 
-import type {
-  RecordedNetChange,
-  RecordedNetElement,
-} from "../petrinaut/recorded-net-changes";
+import type { NetElement } from "../petrinaut/net-element-lookup";
+import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
 
 const conversions = vi.hoisted(() => ({ count: 0 }));
 
@@ -50,7 +48,7 @@ const counted = <Result>(run: () => Result) => {
 const indices = (size: number) => Array.from({ length: size }, (_, i) => i);
 
 const changed = (
-  element: RecordedNetElement,
+  element: NetElement,
   extra: Partial<RecordedNetChange> = {},
 ): RecordedNetChange => ({
   element,
@@ -75,7 +73,7 @@ const order = { kind: "type", id: "order", name: "Order" } as const;
 
 /** Changes the list covers, and one under the same parent it does not. */
 const childrenOf = (
-  parent: RecordedNetElement,
+  parent: NetElement,
   kind: "arc" | "typeElement",
   size: number,
 ) => {

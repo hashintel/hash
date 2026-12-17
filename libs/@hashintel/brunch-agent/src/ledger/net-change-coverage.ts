@@ -5,9 +5,7 @@
 
 import * as v from "valibot";
 
-import { canonicalizeArcId, toPetrinautId } from "@hashintel/petrinaut-core";
-
-import { namesId } from "../petrinaut/net-element-ids";
+import { namesId, storedIdForms } from "../petrinaut/net-element-ids";
 import { netElementKinds } from "../petrinaut/petrinaut-tool-effects";
 import {
   isSameElement,
@@ -16,23 +14,13 @@ import {
   recordedNetChanges,
   type RecordedElementChange,
   type RecordedNetChange,
-  type RecordedNetElement,
   type RecordedUnestablishedChange,
 } from "../petrinaut/recorded-net-changes";
 import { turnIdsOf } from "./turns";
 
+import type { NetElement } from "../petrinaut/net-element-lookup";
 import type { LedgerHistory } from "./commits";
-import type { NetElementAddress } from "./construction/reflections";
 import type { ReflectionRecord } from "./projection/records";
-
-/**
- * Whether a reflection's address names an element: the one place an address,
- * as the model wrote it, is compared with an element as the document stores it.
- */
-export const reflectionNamesElement = (
-  address: NetElementAddress,
-  element: RecordedNetElement,
-): boolean => address.kind === element.kind && namesId(address.id, element.id);
 
 export interface NetChangeCoverage {
   readonly named: readonly RecordedNetChange[];
@@ -41,10 +29,13 @@ export interface NetChangeCoverage {
 
 /**
  * Split changes into those a reflection names and those none does. A
- * reflection recorded in the change's turn or a later one names it when it
- * names the element or any parent along the chain Petrinaut stores it on: an
- * arc's transition, a type element's type, the component either sits in. A
- * change with no established element is unexplained.
+ * reflection recorded in the change's turn or a later one names it when one of
+ * its addresses names the ID of the element or of any parent along the chain
+ * Petrinaut stores it on: an arc's transition, a type element's type, the
+ * component either sits in. An address carries only an ID, so where elements
+ * of two kinds share it, the reflection names changes to both; the changes
+ * keep their own kind, so no net is needed and a removed element is matched
+ * too. A change with no established element is unexplained.
  */
 export const netChangeCoverage = (input: {
   readonly changes: readonly RecordedNetChange[];
@@ -65,7 +56,7 @@ export const netChangeCoverage = (input: {
         positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
           changedIn &&
         (reflection.netElements ?? []).some((address) =>
-          via.some((candidate) => reflectionNamesElement(address, candidate)),
+          via.some((candidate) => namesId(address.id, candidate.id)),
         ),
     );
   };
@@ -82,7 +73,7 @@ export const netChangeCoverage = (input: {
  * no recorded reasoning.
  */
 export const unexplainedChangesTo = (input: {
-  readonly element: RecordedNetElement;
+  readonly element: NetElement;
   readonly changes: readonly RecordedNetChange[];
   readonly reflections: readonly ReflectionRecord[];
   /** Turn IDs in conversation order. */
@@ -136,7 +127,7 @@ export type UnexplainedChanges = v.InferOutput<typeof unexplainedChangesSchema>;
 
 type UnexplainedElement = v.InferOutput<typeof unexplainedElementSchema>;
 
-const elementKey = ({ kind, id }: RecordedNetElement) => `${kind}\u0000${id}`;
+const elementKey = ({ kind, id }: NetElement) => `${kind}\u0000${id}`;
 
 const arcFields = { count: "arcs", ids: "arcIds" } as const;
 const typeElementFields = {
@@ -146,9 +137,7 @@ const typeElementFields = {
 type CountFields = typeof arcFields | typeof typeElementFields;
 
 /** The fields of its parent's entry that count an element stored on a parent and give its ID. */
-const countFieldsOf = (
-  kind: RecordedNetElement["kind"],
-): CountFields | undefined =>
+const countFieldsOf = (kind: NetElement["kind"]): CountFields | undefined =>
   kind === "arc"
     ? arcFields
     : kind === "typeElement"
@@ -179,15 +168,15 @@ export const unexplainedChangesOf = (
   /** By element key: the first change the turn made to it. */
   const firstChanges = new Map<string, RecordedElementChange["change"]>();
   const listed = (
-    address: RecordedNetElement,
+    element: NetElement,
     name: string | undefined,
   ): UnexplainedElement => {
-    const key = elementKey(address);
+    const key = elementKey(element);
     const existing = elements.get(key);
     if (existing !== undefined) return existing;
     const created: UnexplainedElement = {
-      kind: address.kind,
-      id: address.id,
+      kind: element.kind,
+      id: element.id,
       ...(name === undefined ? {} : { name }),
     };
     elements.set(key, created);
@@ -237,13 +226,6 @@ export const unexplainedChangesOf = (
   ];
 };
 
-/** The stored IDs a listed ID names, by `namesId`'s rule. */
-const storedFormsOf = (written: string): string[] => [
-  written,
-  toPetrinautId(written),
-  canonicalizeArcId(written),
-];
-
 /**
  * Whether a list stands for a change, as a test made once for the list. An
  * entry stands for a change by its element, its call, or, for an element
@@ -268,14 +250,18 @@ export const listsChange = (
       continue;
     }
     const entryKeys = new Set(
-      storedFormsOf(entry.id).map((id) => elementKey({ kind: entry.kind, id })),
+      [...storedIdForms(entry.id)].map((id) =>
+        elementKey({ kind: entry.kind, id }),
+      ),
     );
     if (entry.change !== undefined)
       for (const key of entryKeys) changedElements.add(key);
     for (const fields of [arcFields, typeElementFields]) {
       const ids = entry[fields.ids];
       if (ids === undefined) continue;
-      const storedIds = ids.flatMap((id) => storedFormsOf(id));
+      const storedIds = new Set<string>();
+      for (const id of ids)
+        for (const form of storedIdForms(id)) storedIds.add(form);
       for (const entryKey of entryKeys) {
         const key = storedOnKey(entryKey, fields);
         const stored = storedOnParents.get(key) ?? new Set<string>();

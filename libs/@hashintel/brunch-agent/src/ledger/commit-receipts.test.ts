@@ -116,7 +116,7 @@ test("a receipt lists the elements its turn changed that no reflection names, ar
               "reflection/create",
               {
                 text: "Customers wait in one queue.",
-                netElements: [{ kind: "place", id: "queue" }],
+                netElements: [{ id: "queue" }],
                 entities: ["$0"],
               },
             ],
@@ -131,7 +131,7 @@ test("a receipt lists the elements its turn changed that no reflection names, ar
         "reflection/create",
         {
           text: "Customers wait in one queue.",
-          netElements: [{ kind: "place", id: "queue" }],
+          netElements: [{ id: "queue" }],
           entities: ["$0"],
         },
       ],
@@ -179,7 +179,7 @@ test("a receipt has no field when its turn's changes are all named", () => {
       "reflection/create",
       {
         text: "One queue.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
       },
     ],
   ];
@@ -340,7 +340,7 @@ test("a receipt lists an edit that moved no revision, such as to a description, 
       "reflection/create",
       {
         text: "The queue holds the cases waiting.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
       },
     ],
   ];
@@ -450,4 +450,42 @@ test("the fold holds the records of a commit recorded when its turn's net change
   expect(
     state.entities.map(({ address, name }) => ({ address, name })),
   ).toEqual([{ address: "e1", name: "Queue" }]);
+});
+
+test("a receipt lists neither change when a reflection names an ID a place and a type share", () => {
+  const withQueueType = {
+    ...netWith(["queue"]),
+    types: [
+      {
+        id: "queue",
+        name: "Order",
+        iconSlug: "circle",
+        displayColor: "#000",
+        elements: [],
+      },
+    ],
+  };
+  const entries = [
+    [
+      "reflection/create",
+      { text: "The queue and its orders.", netElements: [{ id: "queue" }] },
+    ],
+  ];
+  const output = prepareAppend({
+    history: {
+      messages: [
+        userTurn("user-1", "Customers queue with orders."),
+        assistantTurn("assistant-1", [
+          netRead("read", "r1", netWith([])),
+          netChange("queue", "addPlace", "r1", "r2", netWith(["queue"])),
+          netChange("queue-type", "addType", "r2", "r3", withQueueType),
+          pendingCommit("ledger-1", entries),
+        ]),
+      ],
+    },
+    toolCallId: "ledger-1",
+    entries: entriesOf(entries),
+  });
+  expect(output.status).toBe("recorded");
+  expect(output).not.toHaveProperty("unexplainedChanges");
 });

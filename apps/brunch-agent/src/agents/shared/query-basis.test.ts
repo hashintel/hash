@@ -385,7 +385,7 @@ test("query_basis reports no change without reasoning when a reflection of the c
         "reflection/create",
         {
           text: "The queue holds waiting cases, as the person calls them.",
-          netElements: [{ kind: "place", id: "queue" }],
+          netElements: [{ id: "queue" }],
           claims: ["c1"],
         },
       ],
@@ -431,7 +431,7 @@ test("query_basis reports no change without reasoning for an arc changed later w
           "reflection/create",
           {
             text: "Serving takes from the queue.",
-            netElements: [{ kind: "transition", id: "serve" }],
+            netElements: [{ id: "serve" }],
             claims: ["c1"],
           },
         ],
@@ -620,10 +620,7 @@ test("query_basis answers for an arc or a type element from a reflection that na
         "reflection/create",
         {
           text: "Serving takes from the queue; orders carry a size.",
-          netElements: [
-            { kind: "transition", id: "serve" },
-            { kind: "type", id: "order" },
-          ],
+          netElements: [{ id: "serve" }, { id: "order" }],
           claims: ["c1"],
         },
       ],
@@ -1249,3 +1246,61 @@ test.each([
     ).toMatchObject({ disposition: "basis-absent" });
   },
 );
+
+test("query_basis explains both changes when a reflection names an ID a place and a type share", () => {
+  const orderType = {
+    id: "queue",
+    name: "Order",
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: [],
+  };
+  const withType = { ...definition, types: [orderType] };
+  const addType = {
+    type: "dynamic-tool",
+    toolName: "addType",
+    toolCallId: "add-type",
+    state: "output-available",
+    input: {},
+    output: {
+      brunchBrowserResult: true,
+      output: { applied: true },
+      metadata: {
+        documentRevision: { before: "revision-2", after: "revision-3" },
+        readBack: withType,
+      },
+    },
+  };
+  const history = {
+    ...snapshot,
+    messages: [
+      user,
+      {
+        ...assistant,
+        parts: [
+          emptyRead,
+          commit,
+          add,
+          read,
+          addType,
+          queueReflection,
+          readAt("read-shared", "revision-3", withType),
+        ],
+      },
+    ],
+  } as FlueConversationSnapshot;
+
+  for (const kind of ["place", "type"] as const) {
+    const answer = queryBasis({
+      snapshot: history,
+      browser,
+      query: { kind, id: "queue" },
+    });
+    expect(answer, kind).toMatchObject({
+      disposition: "basis-declared",
+      basis: { reflections: [{ id: "r1" }] },
+      changes: [{ change: "added" }],
+    });
+    expect(answer, kind).not.toHaveProperty("changesWithoutReasoning");
+  }
+});

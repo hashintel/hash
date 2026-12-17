@@ -11,12 +11,13 @@ import {
 } from "../../testing/shared-id-net";
 import { reflectionsNotInNet } from "./brunch-ledger-open-net";
 import {
+  canvasSelectionBasis,
   namesSelectionItem,
   netElementSelectionItems,
   reflectionSelection,
-  traceCanvasSelection,
 } from "./brunch-ledger-selection";
 
+import type { RecordedNetChange } from "@hashintel/brunch-agent";
 import type { SelectionItem } from "@hashintel/petrinaut-core";
 
 const netElements = netElementLookupOf(sharedIdNet);
@@ -78,6 +79,16 @@ const ledger = foldCommits({
   ],
 }).state;
 
+/** The Ledger behind a selection of the shared-ID net, with no recorded changes. */
+const traceOf = (selection: SelectionItem[]) =>
+  canvasSelectionBasis({
+    ledger,
+    selection,
+    changes: [],
+    turns: [],
+    net: sharedIdNet,
+  })?.trace;
+
 const reflection = (address: string) => {
   const found = ledger.reflections.find(
     (candidate) => candidate.address === address,
@@ -122,22 +133,94 @@ test("selecting either element holding a shared ID traces back to the reflection
     const item = asItem(element);
     expect(namesSelectionItem(netElements, { id: sharedId }, item)).toBe(true);
     expect(
-      traceCanvasSelection(ledger, [item], netElements)?.reflections.map(
-        ({ address }) => address,
-      ),
+      traceOf([item])?.reflections.map(({ address }) => address),
       element.kind,
     ).toEqual(["r1"]);
   }
   expect(
-    traceCanvasSelection(
-      ledger,
-      [{ type: "transition", id: toPetrinautId("serve") }],
-      netElements,
-    )?.reflections.map(({ address }) => address),
+    traceOf([
+      { type: "transition", id: toPetrinautId("serve") },
+    ])?.reflections.map(({ address }) => address),
   ).toEqual(["r2"]);
-  expect(traceCanvasSelection(ledger, [], netElements)).toBeUndefined();
+  expect(
+    canvasSelectionBasis({
+      ledger,
+      selection: [],
+      changes: [],
+      turns: [],
+      net: sharedIdNet,
+    }),
+  ).toBeUndefined();
 });
 
 test("a reflection is marked as not in the net when any element it names is missing", () => {
   expect([...reflectionsNotInNet(ledger, netElements)]).toEqual(["r2"]);
+});
+
+test("the basis of a place and a type holding one ID is the reflection naming that ID, which explains the changes to both", () => {
+  const storedId = toPetrinautId(sharedId);
+  const turnLedger = foldCommits({
+    messages: [
+      {
+        id: "user-1",
+        role: "user",
+        purpose: "user",
+        parts: [{ type: "text", text: "Cases queue with an order." }],
+      },
+      {
+        id: "assistant-1",
+        role: "assistant",
+        purpose: "assistant",
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "ledger_commit",
+            toolCallId: "ledger-1",
+            state: "output-available",
+            input: {
+              entries: [
+                [
+                  "reflection/create",
+                  {
+                    text: "The queue and its order share a name.",
+                    netElements: [{ id: sharedId }],
+                  },
+                ],
+              ],
+            },
+            output: {
+              status: "recorded",
+              commitId: "ledger-1",
+              revision: 1,
+              ids: ["r1"],
+            },
+          },
+        ],
+      },
+    ],
+  }).state;
+  const turn = { id: "user-1", excerpt: "Cases queue with an order." };
+  const added = (kind: "place" | "type"): RecordedNetChange => ({
+    element: { kind, id: storedId },
+    change: "added",
+    toolCallId: `add-${kind}`,
+    operation: kind === "place" ? "addPlace" : "addType",
+    revision: "r2",
+    turn,
+  });
+  const basis = canvasSelectionBasis({
+    ledger: turnLedger,
+    selection: [
+      { type: "place", id: storedId },
+      { type: "type", id: storedId },
+    ],
+    changes: [added("place"), added("type")],
+    turns: ["user-1"],
+  });
+  expect(basis?.trace?.reflections.map(({ address }) => address)).toEqual([
+    "r1",
+  ]);
+  expect(basis?.namedThrough.size).toBe(0);
+  expect(basis?.changedIn).toEqual([]);
+  expect(basis?.changedAgainIn).toEqual([]);
 });

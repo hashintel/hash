@@ -114,7 +114,7 @@ const assistant = (
   parts,
 });
 
-const reflectionOf = (ids: { kind: string; id: string }[]) => [
+const reflectionOf = (ids: { id: string }[]) => [
   "reflection/create",
   { text: "Why.", netElements: ids },
 ];
@@ -191,10 +191,7 @@ let messages: RunHistoryMessage[] = [
   ]),
 ];
 messages = withCommit(messages, "commit-1", [
-  reflectionOf([
-    { kind: "place", id: "queue" },
-    { kind: "transition", id: "serve" },
-  ]),
+  reflectionOf([{ id: "queue" }, { id: "serve" }]),
 ]);
 // 2: desk, changed twice, listed in the receipt and named in exchange 4.
 messages = [
@@ -251,9 +248,7 @@ messages = [
   user("user-4", "sub-4"),
   assistant("assistant-4", "sub-4", [read("r5", withLobby)]),
 ];
-messages = withCommit(messages, "commit-4", [
-  reflectionOf([{ kind: "place", id: "desk" }]),
-]);
+messages = withCommit(messages, "commit-4", [reflectionOf([{ id: "desk" }])]);
 messages = messages.map((message) =>
   message.id === "assistant-4"
     ? {
@@ -376,7 +371,6 @@ test("an arc added under a transition after the signal's one arc there was named
     [
       reflectionOf([
         {
-          kind: "arc",
           id: generatedArcId({
             transitionId: "serve",
             arcDirection: "input",

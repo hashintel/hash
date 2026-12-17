@@ -2,9 +2,10 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { BrunchLedgerPane } from "./brunch-ledger-pane";
+import { BrunchLedgerPane, type LedgerCanvas } from "./brunch-ledger-pane";
 
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
+import type { SDCPN } from "@hashintel/petrinaut-core";
 
 const derivations = vi.hoisted(() => ({ count: 0 }));
 
@@ -31,6 +32,13 @@ const net = (places: { id: string; name: string }[]) => ({
   parameters: [],
   differentialEquations: [],
 });
+
+/** The canvas beside the pane, one object for every render so only history changes. */
+const canvas: LedgerCanvas = {
+  net: net([]) as unknown as SDCPN,
+  selection: [],
+  select: () => {},
+};
 
 const history = (parts: readonly unknown[]): LedgerHistoryMessage[] => [
   {
@@ -61,13 +69,14 @@ const settledChange = {
 test("a reply streaming text into history derives the recorded changes once, and again when a result settles", () => {
   const reply = "I added a queue where cases wait.".split(" ");
   const { rerender } = render(
-    <BrunchLedgerPane messages={history([settledChange])} />,
+    <BrunchLedgerPane canvas={canvas} messages={history([settledChange])} />,
   );
   const afterFirst = derivations.count;
   // Each streamed delta gives a new history array, as the conversation's observation does.
   for (const [index] of reply.entries())
     rerender(
       <BrunchLedgerPane
+        canvas={canvas}
         messages={history([
           settledChange,
           {
@@ -82,6 +91,7 @@ test("a reply streaming text into history derives the recorded changes once, and
   expect(derivations.count).toBe(1);
   rerender(
     <BrunchLedgerPane
+      canvas={canvas}
       messages={history([
         settledChange,
         { type: "text", text: reply.join(" "), state: "done" },
@@ -111,13 +121,20 @@ test("a history whose recorded changes cannot be derived logs the failure once, 
   try {
     const before = derivations.count;
     const { rerender } = render(
-      <BrunchLedgerPane messages={history([unreadNet, settledChange])} />,
-    );
-    rerender(
-      <BrunchLedgerPane messages={history([unreadNet, settledChange])} />,
+      <BrunchLedgerPane
+        canvas={canvas}
+        messages={history([unreadNet, settledChange])}
+      />,
     );
     rerender(
       <BrunchLedgerPane
+        canvas={canvas}
+        messages={history([unreadNet, settledChange])}
+      />,
+    );
+    rerender(
+      <BrunchLedgerPane
+        canvas={canvas}
         messages={history([
           unreadNet,
           settledChange,
@@ -129,6 +146,7 @@ test("a history whose recorded changes cannot be derived logs the failure once, 
     expect(consoleError).toHaveBeenCalledTimes(1);
     rerender(
       <BrunchLedgerPane
+        canvas={canvas}
         messages={history([
           unreadNet,
           settledChange,

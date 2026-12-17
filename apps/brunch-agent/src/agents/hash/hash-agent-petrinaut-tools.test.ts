@@ -315,9 +315,6 @@ const changeTwiceAfterRead = async () => {
     hashProcessEditorId,
     async ({ instanceId, binding }) => {
       const issued = await claimed(instanceId, "p1", binding);
-      // No reflection names the new place, so the end of the turn reports it
-      // and the model replies once more.
-      steps.push(() => fauxAssistantMessage([fauxText("Noted.")]));
       expect(
         settleBrowserCall({
           agentName: hashAgent.agentName,
@@ -336,10 +333,15 @@ const changeTwiceAfterRead = async () => {
       ).toBe("settled");
       // The model changes the net again against the view it was shown.
       secondChange = await claimed(instanceId, "p2", binding);
-      steps.push((context) => {
-        finalRequest = context.messages;
-        return fauxAssistantMessage([fauxText("Done.")]);
-      });
+      steps.push(
+        (context) => {
+          finalRequest = context.messages;
+          return fauxAssistantMessage([fauxText("Done.")]);
+        },
+        // No reflection names the new places, so the end of the turn reports
+        // them and the model replies once more.
+        () => fauxAssistantMessage([fauxText("Noted.")]),
+      );
       expect(
         settleBrowserCall({
           agentName: hashAgent.agentName,
@@ -454,6 +456,9 @@ test("the next submission's first request carries the block rebuilt from history
     hashProcessEditorId,
     async ({ instanceId: id, binding }) => {
       const issued = await claimed(id, "p1", binding);
+      // No reflection names the new place, so the end of the turn reports it
+      // and the model replies once more.
+      steps.push(() => fauxAssistantMessage([fauxText("Noted.")]));
       expect(
         settleBrowserCall({
           agentName: hashAgent.agentName,
@@ -495,6 +500,8 @@ test("the next submission's first request carries the block rebuilt from history
       );
     },
     () => fauxAssistantMessage([fauxText("Done.")]),
+    // The buffer is unexplained too, so this turn's end reports it.
+    () => fauxAssistantMessage([fauxText("Noted.")]),
   );
   const router = createAgentRouter(hashAgent);
   const client = createFlueClient({

@@ -32,7 +32,6 @@ export {
 export {
   listsChange,
   netChangeCoverage,
-  reflectionNamesElement,
   turnUnexplainedChanges,
   unexplainedChangesSchema,
   unexplainedChangesTo,

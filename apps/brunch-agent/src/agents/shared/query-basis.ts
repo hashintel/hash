@@ -31,9 +31,9 @@ import type {
   ArcElement,
   BrowserContext,
   LedgerTrace,
+  NetElement,
   NetStructure,
   RecordedNetChange,
-  RecordedNetElement,
 } from "@hashintel/brunch-agent";
 
 export const queryBasisToolDescription =
@@ -184,7 +184,7 @@ const ledgerRevisionAt = (
  */
 const recordedChangesOf = (
   snapshot: FlueConversationSnapshot,
-  target: RecordedNetElement,
+  target: NetElement,
   recorded: readonly RecordedNetChange[] = recordedNetChanges(snapshot),
 ) => {
   const calls = netCalls(snapshot);

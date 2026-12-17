@@ -117,7 +117,6 @@ export {
   type NetElementParent,
   type RecordedElementChange,
   type RecordedNetChange,
-  type RecordedNetElement,
   type RecordedUnestablishedChange,
 } from "./petrinaut/recorded-net-changes";
 export {

@@ -462,7 +462,7 @@ test("an arc added under a transition after the report's one arc there was named
         "reflection/create",
         {
           text: "Customers are served from the queue.",
-          netElements: [{ kind: "arc", id: arcIdFrom("queue") }],
+          netElements: [{ id: arcIdFrom("queue") }],
           entities: ["$0"],
         },
       ],
@@ -719,7 +719,7 @@ test("a type the report listed only for its elements, changed itself after it, i
 });
 
 /** A commit made at the start of the turn, holding a reflection that names the given elements. */
-const reflectionFirst = (netElements: { kind: string; id: string }[]) =>
+const reflectionFirst = (netElements: { id: string }[]) =>
   recordedCommit([...opening, assistant("assistant-1", [])], "ledger-1", [
     entity,
     [
@@ -733,7 +733,7 @@ const reflectionFirst = (netElements: { kind: string; id: string }[]) =>
   ]);
 
 test("a turn whose commit holds a reflection naming the element it changed gives nothing", () => {
-  const commit = reflectionFirst([{ kind: "place", id: "queue" }]);
+  const commit = reflectionFirst([{ id: "queue" }]);
   expect(commit.output).toMatchObject({ status: "recorded" });
   expect(
     turnEndUnexplainedChanges({
@@ -746,7 +746,7 @@ test("a turn whose commit holds a reflection naming the element it changed gives
 });
 
 test("a turn whose reflection names a transition gives nothing for the arcs it changed under it", () => {
-  const commit = reflectionFirst([{ kind: "transition", id: "serve" }]);
+  const commit = reflectionFirst([{ id: "serve" }]);
   expect(commit.output).toMatchObject({ status: "recorded" });
   expect(
     turnEndUnexplainedChanges({
@@ -759,7 +759,7 @@ test("a turn whose reflection names a transition gives nothing for the arcs it c
 });
 
 test("a turn that changed two elements, one named by a reflection, gives only the other", () => {
-  const commit = reflectionFirst([{ kind: "place", id: "queue" }]);
+  const commit = reflectionFirst([{ id: "queue" }]);
   expect(commit.output).toMatchObject({ status: "recorded" });
   expect(
     turnEndUnexplainedChanges({
@@ -966,4 +966,62 @@ test("a type element added by a call that ran beside a commit is reported, thoug
       typeElementIds: ["weight"],
     },
   ]);
+});
+
+/** The queue place beside an Order type holding the same ID. */
+const withQueueType = {
+  ...netWith([{ id: "queue" }]),
+  types: [
+    {
+      id: "queue",
+      name: "Order",
+      iconSlug: "circle",
+      displayColor: "#000",
+      elements: [],
+    },
+  ],
+};
+const placeAndType = [
+  netRead("r1", netWith([])),
+  netChange("queue", "addPlace", "r1", "r2", netWith([{ id: "queue" }])),
+  netChange("queue-type", "addType", "r2", "r3", withQueueType),
+];
+
+test("a turn whose reflection names an ID a place and a type share gives nothing for either", () => {
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", placeAndType)],
+    }),
+  ).toEqual([
+    { kind: "place", id: "queue", name: "queue", change: "added" },
+    { kind: "type", id: "queue", name: "Order", change: "added" },
+  ]);
+  const commit = reflectionFirst([{ id: "queue" }]);
+  expect(commit.output).toMatchObject({ status: "recorded" });
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [
+        ...opening,
+        assistant("assistant-1", [commit, ...placeAndType]),
+      ],
+    }),
+  ).toBeUndefined();
+});
+
+test("a turn whose reflection names an element it removed gives nothing, though no net holds the element", () => {
+  const removal = [
+    netRead("r1", netWith([{ id: "queue" }])),
+    netChange("drop-queue", "removePlace", "r1", "r2", netWith([])),
+  ];
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", removal)],
+    }),
+  ).toEqual([{ kind: "place", id: "queue", name: "queue", change: "removed" }]);
+  const commit = reflectionFirst([{ id: "queue" }]);
+  expect(
+    turnEndUnexplainedChanges({
+      messages: [...opening, assistant("assistant-1", [commit, ...removal])],
+    }),
+  ).toBeUndefined();
 });

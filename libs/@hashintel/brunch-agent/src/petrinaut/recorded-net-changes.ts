@@ -43,25 +43,20 @@ import { readRecordedCall, recordedCanonicalCallsOf } from "./recorded-calls";
 import type { LedgerHistory } from "../ledger/commits";
 import type { Turn } from "../ledger/projection/records";
 import type { CanonicalPetrinautCall } from "./browser-executed-tools";
+import type { NetElement } from "./net-element-lookup";
 import type { NetElementKind } from "./petrinaut-tool-effects";
 
 export const recordedChangeKinds = ["added", "updated", "removed"] as const;
 
 export type RecordedChangeKind = (typeof recordedChangeKinds)[number];
 
-/** A net element as the document stores it: its kind and stored ID. */
-export interface RecordedNetElement {
-  readonly kind: NetElementKind;
-  readonly id: string;
-}
-
 /**
  * Whether two elements as recorded or stored are one: the same kind and ID.
  * A list of unexplained changes is matched against a change this way.
  */
 export const isSameElement = (
-  listed: RecordedNetElement,
-  element: RecordedNetElement,
+  listed: NetElement,
+  element: NetElement,
 ): boolean => listed.kind === element.kind && namesId(listed.id, element.id);
 
 /**
@@ -69,7 +64,7 @@ export const isSameElement = (
  * element's type, or the component an element sits in. It has its own parent
  * in turn when it sits in a component.
  */
-export type NetElementParent = RecordedNetElement & {
+export type NetElementParent = NetElement & {
   readonly name?: string;
   readonly parent?: NetElementParent;
 };
@@ -96,7 +91,7 @@ interface RecordedCall {
 /** One element a net change added, updated or removed, as history records it. */
 export interface RecordedElementChange extends RecordedCall {
   /** The element by kind and stored ID; an arc by its generated ID. */
-  readonly element: RecordedNetElement;
+  readonly element: NetElement;
   /** The element's name when the change was made, or before it was removed. */
   readonly name?: string;
   readonly parent?: NetElementParent;
@@ -120,7 +115,7 @@ export type RecordedNetChange =
 
 /** One element of a net as the comparison sees it. */
 interface ComparedElement {
-  readonly element: RecordedNetElement;
+  readonly element: NetElement;
   readonly name?: string;
   readonly parent?: NetElementParent;
   /** What a change to the element changes; positions and other presentation are not part of it. */
@@ -129,7 +124,7 @@ interface ComparedElement {
 
 type NetLike = NetStructure | NonNullable<NetStructure["components"]>[number];
 
-const keyOf = ({ kind, id }: RecordedNetElement) => `${kind}\u0000${id}`;
+const keyOf = ({ kind, id }: NetElement) => `${kind}\u0000${id}`;
 
 /**
  * Fields the document revision leaves out that the structure projection
@@ -538,7 +533,7 @@ const targetedChangeOf = (
  */
 export const netElementParentIn = (
   definition: unknown,
-  element: RecordedNetElement,
+  element: NetElement,
 ): NetElementParent | undefined =>
   elementsOf(structureOf(definition)).get(keyOf(element))?.parent;
 

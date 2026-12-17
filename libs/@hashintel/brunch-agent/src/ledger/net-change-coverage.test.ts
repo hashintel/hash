@@ -6,23 +6,22 @@ import { generatedArcId } from "../petrinaut/net-element-ids";
 import {
   listsChange,
   netChangeCoverage,
+  turnUnexplainedAmong,
   turnUnexplainedChanges,
   unexplainedChangesOf,
   unexplainedChangesTo,
   type UnexplainedChanges,
 } from "./net-change-coverage";
 
-import type {
-  RecordedNetChange,
-  RecordedNetElement,
-} from "../petrinaut/recorded-net-changes";
+import type { NetElement } from "../petrinaut/net-element-lookup";
+import type { RecordedNetChange } from "../petrinaut/recorded-net-changes";
 import type { NetElementAddress } from "./construction/reflections";
 import type { ReflectionRecord } from "./projection/records";
 
 const turns = ["user-1", "user-2", "user-3"];
 const turn = (id: string) => ({ id, excerpt: id });
 const changed = (
-  element: RecordedNetElement,
+  element: NetElement,
   turnId: string,
   extra: Partial<RecordedNetChange> = {},
 ): RecordedNetChange => ({
@@ -34,13 +33,14 @@ const changed = (
   turn: turn(turnId),
   ...extra,
 });
+/** A reflection naming the elements given, by their IDs alone, as an address holds them. */
 const reflection = (
   turnId: string,
-  netElements: NetElementAddress[],
+  named: readonly { readonly id: string }[],
 ): ReflectionRecord => ({
   address: `r-${turnId}`,
   text: "Why.",
-  netElements,
+  netElements: named.map(({ id }): NetElementAddress => ({ id })),
   turn: turnId,
 });
 const namedIds = (
@@ -100,9 +100,9 @@ test("a reflection naming a type names its type elements", () => {
   });
   expect(namedIds([size], [reflection("user-1", [order])])).toEqual(["size"]);
   // A reflection naming another type names none of this type's elements.
-  expect(
-    namedIds([size], [reflection("user-1", [{ kind: "type", id: "other" }])]),
-  ).toEqual([]);
+  expect(namedIds([size], [reflection("user-1", [{ id: "other" }])])).toEqual(
+    [],
+  );
 });
 
 test("a reflection naming a component names a place inside it, which the list gives as its own entry", () => {
@@ -133,10 +133,10 @@ test("an arc inside a component is named through its transition or the component
     "user-1",
     { parent: { ...file, parent: desk } },
   );
-  for (const named of [arc.element, file, desk])
-    expect(
-      namedIds([arc], [reflection("user-1", [named as NetElementAddress])]),
-    ).toEqual([arc.element?.id]);
+  for (const named of [arc.element, file, desk].flatMap((item) => item ?? []))
+    expect(namedIds([arc], [reflection("user-1", [named])])).toEqual([
+      arc.element?.id,
+    ]);
   expect(namedIds([arc], [reflection("user-1", [queue])])).toEqual([]);
   expect(unexplainedChangesOf([arc])).toEqual([
     {
@@ -571,4 +571,34 @@ test("an entry naming an arc does not cover it when it sits on a transition, and
   expect(
     listed(changed(arc, "user-1", { toolCallId: "call-arc", parent: serve })),
   ).toBe(false);
+});
+
+test("a reflection naming an ID a place and a type share names the changes to both", () => {
+  const place = { kind: "place", id: "queue" } as const;
+  const type = { kind: "type", id: "queue" } as const;
+  expect(
+    namedIds(
+      [changed(place, "user-1"), changed(type, "user-1")],
+      [reflection("user-1", [{ id: "queue" }])],
+    ),
+  ).toEqual(["queue", "queue"]);
+  expect(
+    turnUnexplainedAmong({
+      changes: [changed(place, "user-1"), changed(type, "user-1")],
+      reflections: [reflection("user-1", [{ id: "queue" }])],
+      turnId: "user-1",
+      turns,
+    }),
+  ).toEqual([]);
+});
+
+test("a reflection in the turn that removed an element, naming its ID, explains the removal with no net to find it in", () => {
+  const removed = changed(queue, "user-2", { change: "removed" });
+  const coverage = netChangeCoverage({
+    changes: [removed],
+    reflections: [reflection("user-2", [{ id: "queue" }])],
+    turns,
+  });
+  expect(coverage.named).toEqual([removed]);
+  expect(coverage.unexplained).toEqual([]);
 });

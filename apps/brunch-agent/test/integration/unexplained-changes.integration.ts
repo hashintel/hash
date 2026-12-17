@@ -194,7 +194,7 @@ try {
                   "reflection/create",
                   {
                     text: "The Queue place holds the cases waiting.",
-                    netElements: [{ kind: "place", id: queue.id }],
+                    netElements: [{ id: queue.id }],
                   },
                 ],
               ],

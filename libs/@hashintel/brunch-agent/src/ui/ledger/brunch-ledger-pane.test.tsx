@@ -328,7 +328,7 @@ test("offers no selection for a reflection whose element the open net lacks", as
     />,
   );
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(
@@ -535,7 +535,7 @@ test("renders a history recorded with kinded addresses with all of its records",
   );
 
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(document.querySelector('[data-ledger-address="r1"]')).not.toBeNull(),
@@ -991,7 +991,7 @@ const netOnly = [
           "reflection/create",
           {
             text: "The Overflow place holds what the reservoir sheds.",
-            netElements: [{ kind: "place", id: "overflow" }],
+            netElements: [{ id: "overflow" }],
           },
         ],
       ],
@@ -1251,7 +1251,7 @@ const serveReflected = [
           "reflection/create",
           {
             text: "One Serve transition stands for the single clerk.",
-            netElements: [{ kind: "transition", id: "serve" }],
+            netElements: [{ id: "serve" }],
           },
         ],
       ],
@@ -1316,7 +1316,7 @@ test("explains a selected element inside a component through the reflection nami
             "reflection/create",
             {
               text: "Each desk keeps its own tray of waiting forms.",
-              netElements: [{ kind: "component", id: "desk" }],
+              netElements: [{ id: "desk" }],
             },
           ],
         ],
@@ -1395,7 +1395,7 @@ const serveReflectedThenReweighted = (reflectedAgain: boolean) => [
                 "reflection/create",
                 {
                   text: "Serve takes two customers because the clerk batches them.",
-                  netElements: [{ kind: "transition", id: "serve" }],
+                  netElements: [{ id: "serve" }],
                 },
               ],
             ],
@@ -1454,7 +1454,7 @@ const queueReflectedThenRenamed = (renamed: boolean) => [
           "reflection/create",
           {
             text: "One Queue place holds every waiting customer.",
-            netElements: [{ kind: "place", id: "queue" }],
+            netElements: [{ id: "queue" }],
           },
         ],
       ],

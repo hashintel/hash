@@ -134,7 +134,7 @@ test("reflections placed under no entity, claim or met obligation are listed on 
       {
         address: "r99",
         text: "The Queue place holds callers on hold.",
-        netElements: [{ kind: "place", id: "queue" }],
+        netElements: [{ id: "queue" }],
         turn: "msg-05",
       },
     ],
