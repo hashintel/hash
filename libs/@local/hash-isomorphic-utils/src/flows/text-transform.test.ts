@@ -7,6 +7,12 @@ describe("transformText", () => {
     ["ka@hash.ai", "hash.ai"],
     [" Ka@HASH.ai \n", "hash.ai"],
     ["ada@mail.eu.example.com", "mail.eu.example.com"],
+    ["Ka <ka@HASH.ai>", "hash.ai"],
+    ['"Lovelace, Ada" <ada@mail.example.co.uk>', "mail.example.co.uk"],
+    ["<ka@hash.ai>", "hash.ai"],
+    ["  Ka  <  ka@hash.ai >\n", "hash.ai"],
+    ["mailto:ka@hash.ai", "hash.ai"],
+    ["MAILTO:ka@Mail.HASH.ai?subject=Hello", "mail.hash.ai"],
   ])("gives the lowercase domain of %j", (text, domain) => {
     expect(transformText(text, { operation: "extractEmailDomain" })).toBe(
       domain,
@@ -14,14 +20,25 @@ describe("transformText", () => {
   });
 
   /* What counts as one email address is `validateEmailAddress`'s to test. */
-  it.each(["hello", "Ka <ka@hash.ai>"])(
-    "gives no domain for %j, which isn't one email address",
-    (text) => {
-      expect(
-        transformText(text, { operation: "extractEmailDomain" }),
-      ).toBeUndefined();
-    },
-  );
+  it.each([
+    "hello",
+    "ka@localhost",
+    "Ka <ka@hash>",
+    "Ka <not an address>",
+    "<>",
+    "<ka@hash.ai",
+    "Ka <ka@hash.ai> and more",
+    "mailto:",
+    "ka@hash.ai, ada@example.com",
+    "Ka <ka@hash.ai>, Ada <ada@example.com>",
+    "<ka@hash.ai> <ada@example.com>",
+    "mailto:ka@hash.ai,ada@example.com",
+    "Bcc <ka@hash.ai\r\nBcc: ada@example.com>",
+  ])("gives no domain for %j, which isn't one email address", (text) => {
+    expect(
+      transformText(text, { operation: "extractEmailDomain" }),
+    ).toBeUndefined();
+  });
 
   it("keeps the first or last part around every occurrence of a literal separator", () => {
     const text = "a.b|c.d|e";

@@ -133,7 +133,7 @@ export const scenario = defineScenario({
   runs: [
     {
       flow: leadFlow,
-      inputs: { email: { kind: "Text", value: "Ka <ka@hash.ai>" } },
+      inputs: { email: { kind: "Text", value: "ka@hash.ai, ada@example.com" } },
       expect: {
         steps: {
           domain: { absentOutputs: ["result"] },
