@@ -149,7 +149,7 @@ const computeLoop = async (loop: number): Promise<void> => {
         break;
       }
       if (monitors) {
-        monitors.observe();
+        monitors.observe(result.event?.kind === "firing");
         if (result.completion !== null) {
           monitors.finish(result.completion);
         }

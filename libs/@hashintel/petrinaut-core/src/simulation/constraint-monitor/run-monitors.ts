@@ -56,10 +56,16 @@ export type RunConstraintMonitors = {
   /**
    * Gives the monitors the state the run stands at. Called once the run has
    * advanced, whatever the advance was.
+   *
+   * `fired` says whether a transition fired in that advance. Where none
+   * did, a constraint that only a firing can change is not read again: its
+   * comparisons have the values they had. Left out, every constraint is
+   * read.
    */
-  observe(): void;
+  observe(fired?: boolean): void;
   /** The run has ended where it stands, for this reason. */
   finish(reason: SimulationCompletionReason): void;
+  /** What the run says of each constraint, as far as it has gone. */
   read(): ConstraintRunResults;
 };
 
@@ -69,9 +75,18 @@ export type MonitoredRun = {
   readonly time: number;
 };
 
+/** The monitor of one constraint. Each `time` is where the run stands. */
 type Entry = {
   id: string;
+  /**
+   * True where a comparison reads a value that moves between two firings.
+   * Where none does, the constraint changes only when a transition fires.
+   */
+  moves: boolean;
+  /** Reads the comparisons off the frame and gives them to the monitor. */
   observe(time: number, frame: HirMetricFrame): void;
+  /** The comparisons still have the values last read: only time went on. */
+  hold(time: number): void;
   finish(time: number, forEver: boolean): void;
   read(): ConstraintRunResult;
 };
@@ -82,7 +97,14 @@ const unjudged = (
   reason: string,
 ): Entry => {
   const result: ConstraintRunResult = { status: "unjudged", code, reason };
-  return { id, observe() {}, finish() {}, read: () => result };
+  return {
+    id,
+    moves: false,
+    observe() {},
+    hold() {},
+    finish() {},
+    read: () => result,
+  };
 };
 
 const createEntry = (
@@ -120,6 +142,7 @@ const createEntry = (
   const approximate = artifact.atoms.some(
     (atom) => atom.shape === "continuous",
   );
+  /** The margins of the comparisons, as last read. */
   const margins = new Float64Array(atoms.length);
   /** Set once a comparison had no value: the run then says nothing of the constraint. */
   let failure: string | null = null;
@@ -138,6 +161,7 @@ const createEntry = (
 
   return {
     id,
+    moves: approximate,
     observe: (time, frame) =>
       guarded(time, () => {
         for (let index = 0; index < atoms.length; index += 1) {
@@ -146,6 +170,7 @@ const createEntry = (
         }
         monitor.observe(time, margins);
       }),
+    hold: (time) => guarded(time, () => monitor.observe(time, margins)),
     finish: (time, forEver) =>
       guarded(time, () => monitor.finish(time, forEver)),
     read: () =>
@@ -162,8 +187,10 @@ const createEntry = (
  *
  * The run is observed where it stands after each advance, and a value holds
  * from one observation to the next. For a state that changes only when a
- * transition fires that is the run itself. A value that moves between events
- * is held too, and the result says so.
+ * transition fires that is the run itself, so a constraint that reads
+ * nothing else is read after the firings alone. A value that moves between
+ * events is read at every advance and held in between, and the result says
+ * so.
  *
  * A run that ends in a deadlock keeps its last state for all time, so every
  * instant of it is judged. A run stopped at its end time is cut there, and an
@@ -190,22 +217,47 @@ export const createRunConstraintMonitors = (args: {
   // One view of the run's buffers for every observation: a comparison is
   // read where the run stands, and reading it builds nothing.
   const frame = createMonteCarloRunFrameView(position.run);
-  const observe = (): void => {
+  // A constraint with a value that moves between firings is read at every
+  // advance. The others are steady from one firing to the next: they are
+  // read after a firing, and an advance with none leaves them as they are.
+  const moving = entries.filter((entry) => entry.moves);
+  const steady = entries.filter((entry) => !entry.moves);
+  /** True while the run has gone on since the steady constraints were last read. */
+  let behind = false;
+  /**
+   * Tells the steady constraints how far the run went. An observation that
+   * repeats the one before only says that time went on, so each verdict is
+   * then the one it would be, had its monitor been given every advance.
+   */
+  const catchUp = (): void => {
+    if (behind) {
+      behind = false;
+      const { time } = position;
+      for (const entry of steady) {
+        entry.hold(time);
+      }
+    }
+  };
+
+  const observe = (fired = true): void => {
     const { time } = position;
-    for (const entry of entries) {
+    for (const entry of fired ? entries : moving) {
       entry.observe(time, frame);
     }
+    behind = !fired;
   };
   observe();
 
   return {
     observe,
     finish(reason) {
+      catchUp();
       for (const entry of entries) {
         entry.finish(position.time, reason === "deadlock");
       }
     },
     read() {
+      catchUp();
       const results = createUserKeyedRecord<ConstraintRunResult>();
       for (const entry of entries) {
         results[entry.id] = entry.read();

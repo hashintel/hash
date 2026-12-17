@@ -48,8 +48,8 @@ of the loop.
 before `complete`. `init` builds the monitors with the stepper, and the first
 `constraints` comes between the initial `events` and `ready`. The monitors of
 [`core.simulation.constraint-monitor`](layer:core.simulation.constraint-monitor)
-read the run after each advance of its stepper, so a result covers the run as
-far as `coveredTime`. A net with no constraint to judge sends none: one whose
+are told of each advance of its stepper, so a result covers the run as far as
+`coveredTime`. A net with no constraint to judge sends none: one whose
 `hirArtifacts` carry no `constraints`, or whose constraints have no text.
 
 An event is a `TraceEvent` of `../trace.ts`: its index, its time, its kind

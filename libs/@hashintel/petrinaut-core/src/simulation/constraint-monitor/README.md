@@ -88,7 +88,9 @@ A window keeps only the points that can still be its least or greatest value, ea
 
 `compileHirArtifacts` compiles each comparison of a constraint as the metric that gives its margin and puts them, with the formula, in `HirArtifacts.constraints`. A constraint that does not compile is no failure of the net. It carries the reason, the run reports it as `unjudged`, and everything else runs.
 
-The event simulation worker builds the monitors of the net when a run starts, lets them read the run after each advance of its stepper, and ends them with the reason the run ended for. What they say goes to the host in `constraints` messages and is read from `EventSimulation.constraints`, by constraint id. A single run of either JavaScript simulator is judged this way, since both run in that worker.
+The event simulation worker builds the monitors of the net when a run starts, tells them of each advance of its stepper, and ends them with the reason the run ended for. What they say goes to the host in `constraints` messages and is read from `EventSimulation.constraints`, by constraint id. A single run of either JavaScript simulator is judged this way, since both run in that worker.
+
+`createRunConstraintMonitors` reads a comparison where the run stands, through one view of the run's buffers, so an observation builds nothing. `observe(fired)` takes whether a transition fired in the advance. A constraint whose comparisons change only when a transition fires is read after the firings alone. An advance that fired nothing leaves its monitor as it is, and the monitor is told how far the run went before a result is read or the run ends. An observation that repeats the one before only says that time went on, so the verdict is the one the monitor would give had it been given every advance. A constraint with a value that moves between two firings is read at every advance.
 
 A comparison with no value at some instant, as `Shipped / Ordered < 1` has where nothing is ordered, ends the judging of that constraint: the result is `unjudged`, with the comparison's error and the time.
 

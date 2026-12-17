@@ -57,6 +57,115 @@ const shipping = (constraints: ModelConstraint[]): SDCPN => ({
   constraints,
 });
 
+/** A token whose `x` grows at 1 per second, until `Cross` takes it at 0.55. */
+const rising = (constraints: ModelConstraint[]): SDCPN => ({
+  places: [
+    {
+      id: "cell",
+      name: "Cell",
+      colorId: "real",
+      dynamicsEnabled: true,
+      dynamics: [{ differentialEquationId: "move" }],
+      x: 0,
+      y: 0,
+    },
+    {
+      id: "done",
+      name: "Done",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    },
+  ],
+  transitions: [
+    {
+      id: "cross",
+      name: "Cross",
+      inputArcs: [{ placeId: "cell", weight: 1, type: "standard" }],
+      outputArcs: [{ placeId: "done", weight: 1 }],
+      lambdaType: "predicate",
+      lambdaCode: "export default Lambda((input) => input.Cell[0].x >= 0.55);",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    },
+  ],
+  types: [
+    {
+      id: "real",
+      name: "Real",
+      iconSlug: "circle",
+      displayColor: "#000",
+      elements: [{ id: "x", name: "x", type: "real" }],
+    },
+  ],
+  differentialEquations: [
+    {
+      id: "move",
+      name: "Move",
+      colorId: "real",
+      arity: 1,
+      code: "export default Dynamics((token) => ({ x: 1 }));",
+    },
+  ],
+  parameters: [],
+  constraints,
+});
+
+type RunOptions = {
+  maxTime: number | null;
+  seed?: number;
+  initialMarking?: Parameters<typeof createRunStepper>[1]["initialMarking"];
+  /**
+   * Whether the monitors are told which advances fired a transition, as
+   * the worker tells them. They read every constraint at each advance
+   * otherwise.
+   */
+  told?: boolean;
+};
+
+/** Starts a run of the adaptive simulator, with the monitors of its net. */
+const start = (sdcpn: SDCPN, options: RunOptions) => {
+  const { artifacts, failures } = compileHirArtifacts(sdcpn);
+  expect(failures).toEqual([]);
+  const stepper = createRunStepper(
+    { id: "js-adaptive", parameters: { tolerance: 1e-6 } },
+    {
+      sdcpn,
+      hirArtifacts: artifacts,
+      initialMarking: options.initialMarking ?? { stock: 3 },
+      parameterValues: {},
+      seed: options.seed ?? 7,
+      maxTime: options.maxTime,
+    },
+  );
+  /** How often the monitors asked the run for the frame it stands at. */
+  const frameReads = { count: 0 };
+  const monitors = createRunConstraintMonitors({
+    position: {
+      run: new Proxy(stepper.run, {
+        get(target, key, receiver) {
+          if (key === "currentFrame") {
+            frameReads.count += 1;
+          }
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      }),
+      get time() {
+        return stepper.time;
+      },
+    },
+    constraints: sdcpn.constraints,
+    artifacts: artifacts.constraints,
+    places: sdcpn.places,
+  });
+  if (!monitors) {
+    throw new Error("The net has no constraint to judge");
+  }
+  return { stepper, monitors, frameReads };
+};
+
 type RunOutcome = {
   results: ConstraintRunResults;
   /** The time and the stock after each advance, the start included. */
@@ -65,34 +174,10 @@ type RunOutcome = {
   endTime: number;
 };
 
-const run = (
-  sdcpn: SDCPN,
-  options: { maxTime: number | null; seed?: number },
-): RunOutcome => {
-  const { artifacts, failures } = compileHirArtifacts(sdcpn);
-  expect(failures).toEqual([]);
-  const stepper = createRunStepper(
-    { id: "js-adaptive", parameters: { tolerance: 1e-6 } },
-    {
-      sdcpn,
-      hirArtifacts: artifacts,
-      initialMarking: { stock: 3 },
-      parameterValues: {},
-      seed: options.seed ?? 7,
-      maxTime: options.maxTime,
-    },
-  );
-  const monitors = createRunConstraintMonitors({
-    position: stepper,
-    constraints: sdcpn.constraints,
-    artifacts: artifacts.constraints,
-    places: sdcpn.places,
-  });
-  if (!monitors) {
-    throw new Error("The net has no constraint to judge");
-  }
+const run = (sdcpn: SDCPN, options: RunOptions): RunOutcome => {
+  const { stepper, monitors } = start(sdcpn, options);
   const stockIndex =
-    stepper.run.simulation.frameLayout.placeIndexById.get("stock")!;
+    stepper.run.simulation.frameLayout.placeIndexById.get("stock") ?? 0;
   const stockNow = (): [number, number] => [
     stepper.time,
     stepper.run.currentFrame.placeCounts[stockIndex]!,
@@ -103,7 +188,11 @@ const run = (
     if (advance.error !== null) {
       throw new Error(advance.error);
     }
-    monitors.observe();
+    if (options.told ?? true) {
+      monitors.observe(advance.kind === "firing");
+    } else {
+      monitors.observe();
+    }
     stock.push(stockNow());
     if (advance.completion !== null) {
       monitors.finish(advance.completion);
@@ -178,9 +267,13 @@ describe("createRunConstraintMonitors", () => {
             constraint(`C${index}`, expression),
           ),
         );
+        // Every other seed leaves the monitors untold of which advances
+        // fired: they then read every constraint at each advance.
+        const told = seed % 2 === 1;
         const { results, stock, completion, endTime } = run(sdcpn, {
           maxTime,
           seed,
+          told,
         });
         const artifacts = compileHirArtifacts(sdcpn).artifacts.constraints!;
         for (const [index, expression] of expressions.entries()) {
@@ -224,7 +317,7 @@ describe("createRunConstraintMonitors", () => {
             completion === "deadlock" ? Number.POSITIVE_INFINITY : endTime,
           );
           const result = results[`constraint-C${index}`]!;
-          const label = `${expression}, seed ${seed}, end ${maxTime}`;
+          const label = `${expression}, seed ${seed}, end ${maxTime}, told ${told}`;
           if (result.status !== "monitored") {
             throw new Error(`${label}: ${result.reason}`);
           }
@@ -238,6 +331,111 @@ describe("createRunConstraintMonitors", () => {
         }
       }
     }
+  });
+
+  it("says the same at any moment, told or not which advances fired", () => {
+    const sdcpn = shipping([
+      constraint("StartsFull", "ALWAYS[0, 0.3](Stock >= 3)"),
+      constraint("SoonShipped", "EVENTUALLY[0, 0.5](Stock < 3)"),
+      constraint("KeepsShipping", "ALWAYS(EVENTUALLY[0, 1.5](Stock < 3))"),
+      constraint(
+        "Either",
+        "ALWAYS[0.2, 0.6](Stock = 3) or EVENTUALLY[1, 2](Stock = 0)",
+      ),
+      constraint("NotYet", "not EVENTUALLY[0, 0.25](Stock <= 2)"),
+      constraint("SoldOut", "EVENTUALLY(Stock = 0)"),
+      constraint("NeverEmpty", "ALWAYS(Stock > 0)"),
+    ]);
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      for (const maxTime of [null, 0.45, 2]) {
+        // Read after every advance, then after every third one: the monitors
+        // that were told then go through several advances with no word.
+        for (const readEvery of [1, 3]) {
+          const told = start(sdcpn, { maxTime, seed });
+          const untold = start(sdcpn, { maxTime, seed });
+          expect(told.monitors.read()).toEqual(untold.monitors.read());
+          for (let advances = 1; ; advances += 1) {
+            const advance = told.stepper.advance();
+            expect(untold.stepper.advance()).toEqual(advance);
+            expect(advance.error).toBeNull();
+            told.monitors.observe(advance.kind === "firing");
+            untold.monitors.observe();
+            const over = advance.completion !== null;
+            if (over) {
+              told.monitors.finish(advance.completion!);
+              untold.monitors.finish(advance.completion!);
+            }
+            if (over || advances % readEvery === 0) {
+              expect(
+                told.monitors.read(),
+                `seed ${seed}, end ${maxTime}, time ${advance.time}`,
+              ).toEqual(untold.monitors.read());
+            }
+            if (over) {
+              break;
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("reads a constraint that only a firing changes at the firings alone", () => {
+    const sdcpn = shipping([
+      constraint("SoldOut", "EVENTUALLY(Stock = 0)"),
+      constraint("StartsFull", "ALWAYS[0, 0.3](Stock >= 3)"),
+    ]);
+    const told = start(sdcpn, { maxTime: null });
+    const untold = start(sdcpn, { maxTime: null });
+    const atStart = told.frameReads.count;
+    expect(untold.frameReads.count).toBe(atStart);
+    let advances = 0;
+    let firings = 0;
+    for (;;) {
+      const advance = told.stepper.advance();
+      untold.stepper.advance();
+      advances += 1;
+      firings += advance.kind === "firing" ? 1 : 0;
+      told.monitors.observe(advance.kind === "firing");
+      untold.monitors.observe();
+      if (advance.completion !== null) {
+        break;
+      }
+    }
+    expect(firings).toBe(3);
+    expect(advances).toBeGreaterThan(firings);
+    // The same reads at each advance that is read, and fewer of those.
+    const perAdvance = (untold.frameReads.count - atStart) / advances;
+    expect(perAdvance).toBeGreaterThan(0);
+    expect(told.frameReads.count - atStart).toBe(perAdvance * firings);
+    // Reading the results reads nothing of the run.
+    expect(told.monitors.read()).toEqual(untold.monitors.read());
+    expect(told.frameReads.count - atStart).toBe(perAdvance * firings);
+  });
+
+  it("reads a value that moves between firings at every advance", () => {
+    const { results, completion } = run(
+      rising([
+        constraint("Reached", "EVENTUALLY(MAX(Cell, .x, 0) >= 0.35)"),
+        constraint("Crossed", "EVENTUALLY[0, 1](Done = 1)"),
+      ]),
+      { maxTime: null, initialMarking: { cell: [{ x: 0 }], done: 0 } },
+    );
+    expect(completion).toBe("deadlock");
+    // `x` passes 0.35 while nothing fires, and the token is gone once
+    // something does: only a monitor that reads between the firings sees it.
+    const reached = results["constraint-Reached"]!;
+    if (reached.status !== "monitored") {
+      throw new Error(reached.reason);
+    }
+    expect(reached.approximate).toBe(true);
+    expect(reached.verdict.holds).toBe(true);
+    expect(reached.verdict.at).toBeCloseTo(0.4);
+    expect(results["constraint-Crossed"]).toMatchObject({
+      status: "monitored",
+      approximate: false,
+      verdict: { holds: true },
+    });
   });
 
   it("judges a run cut at its end time only where it covers what is read", () => {
