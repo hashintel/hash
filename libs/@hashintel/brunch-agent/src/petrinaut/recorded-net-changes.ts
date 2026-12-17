@@ -55,13 +55,29 @@ export const recordedChangeKinds = ["added", "updated", "removed"] as const;
 export type RecordedChangeKind = (typeof recordedChangeKinds)[number];
 
 /**
- * Whether two elements as recorded or stored are one: the same kind and ID.
- * A list of unexplained changes is matched against a change this way.
+ * A net element, with the type it belongs to when it is a type element: a
+ * type element's ID is its own only among its type's elements, so two types
+ * can each hold an element with one ID.
+ */
+export type ScopedNetElement = NetElement & { readonly typeId?: string };
+
+/**
+ * Whether two elements as recorded or stored are one: the same kind and ID,
+ * and for a listed type element given with its type, an element stored on
+ * that type. `parent` is what `element` is stored on, when that is known. A
+ * list of unexplained changes is matched against a change this way.
  */
 export const isSameElement = (
-  listed: NetElement,
+  listed: ScopedNetElement,
   element: NetElement,
-): boolean => listed.kind === element.kind && namesId(listed.id, element.id);
+  parent?: NetElementParent,
+): boolean =>
+  listed.kind === element.kind &&
+  namesId(listed.id, element.id) &&
+  (listed.kind !== "typeElement" ||
+    listed.typeId === undefined ||
+    parent === undefined ||
+    namesId(listed.typeId, parent.id));
 
 /**
  * The element Petrinaut stores an element on: an arc's transition, a type
@@ -128,7 +144,17 @@ interface ComparedElement {
 
 type NetLike = NetStructure | NonNullable<NetStructure["components"]>[number];
 
-const keyOf = ({ kind, id }: NetElement) => `${kind}\u0000${id}`;
+/**
+ * An element's identity in one net: its kind and ID, and for a type element
+ * the type it is stored on, as two types can each hold an element with one ID.
+ */
+const keyOf = ({
+  element: { kind, id },
+  parent,
+}: Pick<ComparedElement, "element" | "parent">) =>
+  kind === "typeElement"
+    ? `${kind}\u0000${parent?.id ?? ""}\u0000${id}`
+    : `${kind}\u0000${id}`;
 
 /**
  * Fields the document revision leaves out that the structure projection
@@ -295,7 +321,7 @@ const netElementsIn = (
   }),
 ];
 
-/** Every element the document holds, in the root net and in each component, by kind and ID. */
+/** Every element the document holds, in the root net and in each component, by `keyOf`. */
 const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
   const all = [
     ...netElementsIn(net, net),
@@ -312,7 +338,7 @@ const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
       }),
     ),
   ];
-  return new Map(all.map((entry) => [keyOf(entry.element), entry]));
+  return new Map(all.map((entry) => [keyOf(entry), entry]));
 };
 
 /**
@@ -432,10 +458,14 @@ const revealTargetSchema = v.union([
   }),
 ]);
 
-/** An element by its kind and its ID as a result or a call wrote it. */
+/**
+ * An element by its kind and its ID as a result or a call wrote it, and for a
+ * type element the type the call names it in.
+ */
 interface WrittenElement {
   readonly kind: string;
   readonly id: string;
+  readonly typeId?: string;
 }
 
 /** The element an applied result shows the user: selected on the canvas, or open in the simulate view. */
@@ -569,7 +599,8 @@ const callTypeElementOf = (
     const id =
       input.elementId ??
       (isRecord(input.element) ? input.element.id : undefined);
-    if (typeof id === "string") return { kind: "typeElement", id };
+    if (typeof id === "string")
+      return { kind: "typeElement", id, typeId: input.typeId };
   }
   return undefined;
 };
@@ -587,12 +618,12 @@ const targetedChangeOf = (
 ): ElementChange | undefined => {
   const kind = targets.find((target) => target === written.kind);
   if (kind === undefined) return undefined;
+  const scoped = { ...written, kind };
   const found =
     view === undefined
       ? undefined
-      : [...elementsOf(view.net).values()].find(
-          ({ element }) =>
-            element.kind === kind && namesId(written.id, element.id),
+      : [...elementsOf(view.net).values()].find(({ element, parent }) =>
+          isSameElement(scoped, element, parent),
         );
   return entry(
     found ?? {
@@ -604,6 +635,14 @@ const targetedChangeOf = (
             ? canonicalizeArcId(written.id)
             : toPetrinautId(written.id),
       },
+      ...(kind === "typeElement" && written.typeId !== undefined
+        ? {
+            parent: {
+              kind: "type" as const,
+              id: toPetrinautId(written.typeId),
+            },
+          }
+        : {}),
     },
     "updated",
   );
@@ -634,13 +673,21 @@ const definitionElementsOf = (
 /**
  * The parent Petrinaut stores an element on in a net, with its own parents;
  * absent for an element of the root net that sits on nothing, or one the net
- * doesn't hold.
+ * doesn't hold. A type element given without its type has a parent only when
+ * one type holds its ID.
  */
 export const netElementParentIn = (
   definition: unknown,
-  element: NetElement,
-): NetElementParent | undefined =>
-  definitionElementsOf(definition).get(keyOf(element))?.parent;
+  element: ScopedNetElement,
+): NetElementParent | undefined => {
+  const elements = definitionElementsOf(definition);
+  if (element.kind !== "typeElement")
+    return elements.get(keyOf({ element }))?.parent;
+  const [found, ...others] = [...elements.values()].filter((candidate) =>
+    isSameElement(element, candidate.element, candidate.parent),
+  );
+  return others.length === 0 ? found?.parent : undefined;
+};
 
 /** A recorded change with where its result sits in history. */
 export interface PlacedNetChange {
@@ -769,10 +816,9 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
         // change they leave out.
         const target = targetedChange(startedFrom);
         const shown = compared.some(
-          ({ element }) =>
-            written !== undefined &&
-            element.kind === written.kind &&
-            namesId(written.id, element.id),
+          ({ element, parent }) =>
+            written?.kind === element.kind &&
+            isSameElement({ ...written, kind: element.kind }, element, parent),
         );
         if (target !== undefined && !shown) record({ ...call, ...target });
       }

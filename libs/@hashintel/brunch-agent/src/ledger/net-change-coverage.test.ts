@@ -431,6 +431,24 @@ test("the changes a basis answer reports as carrying no reasoning are the elemen
   ).toEqual([]);
 });
 
+test("the changes to a type element are those to it in its own type, not to an element of another type holding its ID", () => {
+  const size = { kind: "typeElement", id: "size" } as const;
+  const inType = (typeId: string, turnId: string) =>
+    changed(size, turnId, {
+      toolCallId: `call-${typeId}`,
+      parent: { kind: "type", id: typeId },
+    });
+  const changes = [inType("order", "user-1"), inType("package", "user-1")];
+  expect(
+    unexplainedChangesTo({
+      element: { ...size, typeId: "order" },
+      changes,
+      reflections: [],
+      turns,
+    }).map(({ toolCallId }) => toolCallId),
+  ).toEqual(["call-order"]);
+});
+
 test("a list that gives a parent only for the elements it counts covers those elements, not a change to the parent", () => {
   const serve = { kind: "transition", id: "serve", name: "Serve" } as const;
   const order = { kind: "type", id: "order", name: "Order" } as const;

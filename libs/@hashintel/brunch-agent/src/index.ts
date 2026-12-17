@@ -144,6 +144,7 @@ export {
   type RecordedElementChange,
   type RecordedNetChange,
   type RecordedUnestablishedChange,
+  type ScopedNetElement,
 } from "./petrinaut/recorded-net-changes";
 export {
   arcDirections,

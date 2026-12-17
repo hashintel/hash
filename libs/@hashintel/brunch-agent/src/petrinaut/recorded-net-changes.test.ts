@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
+import { netChangeCoverage } from "../ledger/net-change-coverage";
 import { generatedArcId } from "./net-element-ids";
 import { projectNetDefinition } from "./net-readers";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./recorded-net-changes";
 
 import type { LedgerHistoryMessage } from "../ledger/commits";
+import type { ReflectionRecord } from "../ledger/projection/records";
 
 const place = (id: string, name: string, extra: object = {}) => ({
   id,
@@ -619,6 +621,108 @@ test.for([
     ).toEqual(expected);
   },
 );
+
+/** Package, a second type whose elements may share IDs with Order's. */
+const storedPackage = (
+  elements: readonly string[],
+  elementType: string = "real",
+) => ({
+  ...storedOrder(elements, elementType),
+  id: toPetrinautId("package"),
+  name: "Package",
+});
+
+test.for([
+  [
+    "updateTypeElement",
+    { typeId: "order", elementId: "size", update: { type: "integer" } },
+    {
+      before: [storedOrder(["size"]), storedPackage(["size"])],
+      after: [storedOrder(["size"], "integer"), storedPackage(["size"])],
+    },
+    [["typeElement", stored.size, stored.order, "updated"]],
+  ],
+  [
+    "addTypeElement",
+    {
+      typeId: "package",
+      element: { id: "size", name: "size", type: "real" },
+    },
+    {
+      before: [storedOrder(["size"]), storedPackage([])],
+      after: [storedOrder(["size"]), storedPackage(["size"])],
+    },
+    [["typeElement", stored.size, toPetrinautId("package"), "added"]],
+  ],
+] as const)(
+  "a %s to one of two types holding an element ID is recorded under the type it changed",
+  ([toolName, input, types, expected]) => {
+    expect(
+      single(toolName, input, {
+        before: net({ types: types.before }),
+        after: net({ types: types.after }),
+      }),
+    ).toEqual(expected);
+  },
+);
+
+test("a type element is stored on its own type when another type holds its ID, and a reflection naming the other type does not explain its change", () => {
+  const before = net({
+    types: [storedOrder(["size"]), storedPackage(["size"])],
+  });
+  const after = net({
+    types: [storedOrder(["size"], "integer"), storedPackage(["size"])],
+  });
+  expect(
+    netElementParentIn(after, {
+      kind: "typeElement",
+      id: stored.size,
+      typeId: stored.order,
+    }),
+  ).toMatchObject({ kind: "type", id: stored.order });
+  expect(
+    netElementParentIn(after, {
+      kind: "typeElement",
+      id: stored.size,
+      typeId: toPetrinautId("package"),
+    }),
+  ).toMatchObject({ kind: "type", id: toPetrinautId("package") });
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Count sizes."),
+      assistant("assistant-1", [
+        read("read", "r1", before),
+        change(
+          "change",
+          "updateTypeElement",
+          { typeId: "order", elementId: "size", update: { type: "integer" } },
+          { before: "r1", after: "r2" },
+          after,
+        ),
+      ]),
+    ],
+  });
+  const reflection = (id: string): ReflectionRecord => ({
+    address: `reflection-${id}`,
+    text: `About ${id}.`,
+    netElements: [{ id }],
+    turn: "user-1",
+  });
+  expect(
+    netChangeCoverage({
+      changes,
+      reflections: [reflection("package")],
+      turns: ["user-1"],
+    }).named,
+  ).toEqual([]);
+  expect(
+    netChangeCoverage({
+      changes,
+      reflections: [reflection("order")],
+      turns: ["user-1"],
+    }).named,
+  ).toEqual(changes);
+});
 
 test("the parents of a net's elements are indexed once per definition object", () => {
   let reads = 0;

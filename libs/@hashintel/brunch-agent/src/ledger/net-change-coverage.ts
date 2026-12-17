@@ -15,6 +15,7 @@ import {
   type RecordedElementChange,
   type RecordedNetChange,
   type RecordedUnestablishedChange,
+  type ScopedNetElement,
 } from "../petrinaut/recorded-net-changes";
 import { turnIdsOf } from "./turns";
 
@@ -70,10 +71,11 @@ export const netChangeCoverage = (input: {
 /**
  * The changes to one element that no reflection names by coverage's rule:
  * what a basis answer showing earlier reflections for it reports as carrying
- * no recorded reasoning.
+ * no recorded reasoning. A type element given with its type is the one stored
+ * on that type.
  */
 export const unexplainedChangesTo = (input: {
-  readonly element: NetElement;
+  readonly element: ScopedNetElement;
   readonly changes: readonly RecordedNetChange[];
   readonly reflections: readonly ReflectionRecord[];
   /** Turn IDs in conversation order. */
@@ -83,7 +85,7 @@ export const unexplainedChangesTo = (input: {
     changes: input.changes.filter(
       (change) =>
         change.element !== undefined &&
-        isSameElement(change.element, input.element),
+        isSameElement(input.element, change.element, change.parent),
     ),
     reflections: input.reflections,
     turns: input.turns,

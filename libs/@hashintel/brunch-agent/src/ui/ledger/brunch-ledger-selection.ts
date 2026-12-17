@@ -89,7 +89,11 @@ export const canvasSelectionBasis = (input: {
     input.changes.filter(
       (change): change is RecordedElementChange =>
         change.element !== undefined &&
-        isSameElement(change.element, { kind: item.type, id: item.id }),
+        isSameElement(
+          { kind: item.type, id: item.id },
+          change.element,
+          change.parent,
+        ),
     );
 
   const direct: SelectionItem[] = [];

@@ -34,9 +34,9 @@ import type {
   BasisQuerySelector,
   BrowserContext,
   LedgerTrace,
-  NetElement,
   NetStructure,
   RecordedNetChange,
+  ScopedNetElement,
 } from "@hashintel/brunch-agent";
 
 /** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
@@ -44,6 +44,8 @@ interface ElementCandidate {
   readonly id: string;
   readonly name: string;
   readonly arc?: ArcElement;
+  /** For a type element: its type, among whose elements its ID is its own. */
+  readonly typeId?: string;
 }
 
 /** The root net and each component: places, transitions and their other items can sit in either. */
@@ -86,7 +88,9 @@ const netElements = (
       name: fusionName(definition, net, fusion),
     }));
   if (kind === "typeElement")
-    return net.types.flatMap((color) => color.elements);
+    return net.types.flatMap((color) =>
+      color.elements.map((element) => ({ ...element, typeId: color.id })),
+    );
   kind satisfies "arc";
   // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
   return net.transitions.flatMap((transition) => {
@@ -154,12 +158,15 @@ const ledgerRevisionAt = (
  */
 const recordedChangesOf = (
   snapshot: FlueConversationSnapshot,
-  target: NetElement,
+  target: ScopedNetElement,
   recorded: readonly RecordedNetChange[] = recordedNetChanges(snapshot),
 ) => {
   const calls = netCalls(snapshot);
   return recorded.flatMap((change) => {
-    if (change.element === undefined || !isSameElement(target, change.element))
+    if (
+      change.element === undefined ||
+      !isSameElement(target, change.element, change.parent)
+    )
       return [];
     const call = calls.find(
       ({ toolCallId }) => toolCallId === change.toolCallId,
@@ -259,7 +266,11 @@ export const queryBasis = (input: {
       basis: undefined,
       changes: [],
     };
-  const element = { kind: input.query.kind, id: target.id };
+  const element: ScopedNetElement = {
+    kind: input.query.kind,
+    id: target.id,
+    ...(target.typeId === undefined ? {} : { typeId: target.typeId }),
+  };
   const recorded = recordedNetChanges(input.snapshot);
   const changes = recordedChangesOf(input.snapshot, element, recorded);
   const state = foldCommits(input.snapshot).state;
@@ -275,12 +286,7 @@ export const queryBasis = (input: {
   const through =
     own.reflections.length > 0
       ? undefined
-      : parentChainOf(
-          netElementParentIn(latest.definition, {
-            kind: input.query.kind,
-            id: target.id,
-          }),
-        )
+      : parentChainOf(netElementParentIn(latest.definition, element))
           .map((parent) => ({
             parent,
             trace: traceLedger(state, {
