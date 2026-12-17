@@ -24,7 +24,12 @@ const isRecord = (value: unknown): value is Raw =>
 /** What references call each object of one namespace, and what they call it after the conversion. */
 type Keys = ReadonlyMap<string, string>;
 
-/** The collections of a net whose objects share its namespace, with the kind of each. */
+/**
+ * The collections of a net whose objects a reference is looked for among,
+ * with the kind of each. The constraints of a net are not one of them:
+ * nothing in a file refers to a constraint, so the name of one takes no
+ * reference from the place or the parameter that has the same name.
+ */
 const netCollections = [
   ["places", "place"],
   ["componentInstances", "componentInstance"],
@@ -386,6 +391,7 @@ const convertNet = (
     ),
   );
   convert("metrics", "metric");
+  convert("constraints", "constraint");
   convert("scenarios", "scenario", (scenario) =>
     convertScenario(scenario, own.keys, direction),
   );

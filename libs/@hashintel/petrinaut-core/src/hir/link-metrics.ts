@@ -69,7 +69,10 @@ const resolveMetric = (
       return { ok: false, message: `Unknown metric \`${name}\`.` };
     }
     if (metric.code.trim() === "") {
-      return { ok: false, message: `Metric \`${name}\` has no code yet.` };
+      return {
+        ok: false,
+        message: `Metric \`${name}\` has no code, or an expression that does not check.`,
+      };
     }
     const lowered = lowerTypeScriptToHir(metric.code, "metric");
     const diagnostics = lowered.ok

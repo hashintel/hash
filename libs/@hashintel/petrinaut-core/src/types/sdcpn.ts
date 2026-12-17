@@ -395,22 +395,59 @@ export type Scenario = {
       };
 };
 
-/**
- * A metric is a user-authored function that takes the current simulation state
- * (places with token counts and, for colored places, named token attributes)
- * and returns a single number to be plotted over time on the timeline chart.
- */
-export type Metric = {
+/** What every metric has, whatever it is written in. */
+type MetricFields = {
   id: ID;
   name: string;
   title?: string;
   description?: string;
+};
+
+/**
+ * A metric written in the expression language: one formula over the places,
+ * parameters and other metrics of the root net that gives a number at one
+ * instant of a run.
+ */
+export type ExpressionMetric = MetricFields & {
+  /** The formula, as text of the expression language. Empty until one is written. */
+  expression: string;
+  code?: never;
+};
+
+/**
+ * A metric written in TypeScript, as nets held them before metrics were
+ * expressions. It runs like any other and is read by its name.
+ */
+export type TypeScriptMetric = MetricFields & {
   /**
    * Function body invoked with `state` in scope. Must `return` a number.
    * `state.places.<Name>` exposes `count` and a typed `tokens` array per
    * place; the body is compiled through the HIR (`buildMetricContext`).
    */
   code: string;
+  expression?: never;
+};
+
+/**
+ * A metric gives one number from the state of a run, plotted over time on
+ * the timeline chart. It holds an expression, or TypeScript where the net was
+ * written before metrics were expressions.
+ */
+export type Metric = ExpressionMetric | TypeScriptMetric;
+
+/**
+ * A constraint is a condition the model is meant to keep, written in the
+ * expression language over the places, parameters and metrics of the root
+ * net. It holds at one instant, or reads a whole run through `ALWAYS` and
+ * `EVENTUALLY`.
+ */
+export type ModelConstraint = {
+  id: ID;
+  name: string;
+  title?: string;
+  description?: string;
+  /** The condition, as text of the expression language. */
+  expression: string;
 };
 
 /**
@@ -509,6 +546,11 @@ export type SDCPN = {
   parameters: Parameter[];
   scenarios?: Scenario[];
   metrics?: Metric[];
+  /**
+   * Conditions the model is meant to keep. Absent in a net that never had
+   * one, and an empty list in a net whose last one was removed.
+   */
+  constraints?: ModelConstraint[];
   /** The libraries the document's instances and bindings take components from. */
   imports?: Import[];
   components?: Component[];

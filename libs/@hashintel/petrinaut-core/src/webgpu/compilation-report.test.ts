@@ -5,6 +5,7 @@ import { dronePatrol } from "../examples/drone-patrol";
 import * as allExamples from "../examples/index";
 import { probabilisticSatellitesSDCPN } from "../examples/satellites-launcher";
 import { sirModel } from "../examples/sir-model";
+import { metricTextOf } from "../expression/metric-source";
 import { compileHirArtifacts } from "../hir";
 import {
   analyzeCompilation,
@@ -38,7 +39,7 @@ function modelMetricSpec(
     kind: "expression",
     id: metric.id,
     label: metric.name,
-    code: metric.code,
+    code: metricTextOf(metric),
     artifact,
   };
 }

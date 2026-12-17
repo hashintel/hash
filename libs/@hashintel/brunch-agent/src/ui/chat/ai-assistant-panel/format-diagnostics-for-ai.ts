@@ -51,6 +51,22 @@ const getDiagnosticEntityLabel = (uri: DocumentUri, definition: SDCPN) => {
     return `Differential Equation: ${differentialEquation?.name ?? parsed.itemId}`;
   }
 
+  if (parsed.itemType === "metric") {
+    const metric = definition.metrics?.find(
+      (item) => item.id === parsed.itemId,
+    );
+
+    return `Metric: ${metric?.name ?? parsed.itemId}`;
+  }
+
+  if (parsed.itemType === "constraint") {
+    const constraint = definition.constraints?.find(
+      (item) => item.id === parsed.itemId,
+    );
+
+    return `Constraint: ${constraint?.name ?? parsed.itemId}`;
+  }
+
   const transition = definition.transitions.find(
     (item) => item.id === parsed.itemId,
   );

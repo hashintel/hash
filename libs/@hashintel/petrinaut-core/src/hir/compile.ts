@@ -16,6 +16,12 @@
  * simulation worker bundles; those only need `instantiate.ts`.
  */
 import {
+  analyzeExpression,
+  expressionModelOfNet,
+  metricBodiesOf,
+  metricExpressionOf,
+} from "../expression";
+import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   getTransitionLogicAvailability,
   sanitizeSDCPNForExtensions,
@@ -115,6 +121,11 @@ export function lowerAndCheck(
  * Items whose code cannot be lowered, fails the schema typecheck, or does
  * not scalarize to a buffer program are reported in `failures` (mirrored by
  * the LSP as error diagnostics); such items cannot simulate.
+ *
+ * A metric written as an expression compiles from the body its text lowers
+ * to. One whose text does not check gets no artifact and is reported in
+ * `failures` with what its text does not check for, and the rest of the net
+ * compiles.
  */
 export type CompileHirArtifactsOptions = {
   /**
@@ -302,13 +313,35 @@ export function compileHirArtifacts(
 
   // Metrics live on the root net only and see every root place by name.
   const metricContext = buildMetricContext(sanitized, extensions);
-  for (const metric of sanitized.metrics ?? []) {
-    if (metric.code.trim() === "") {
-      // Empty drafts get no artifact; running them reports a missing-artifact
-      // error, but they must not block the rest of the net from compiling.
+  const metricBodies = metricBodiesOf(sanitized);
+  for (const [index, metric] of (sanitized.metrics ?? []).entries()) {
+    const body = metricBodies[index] ?? "";
+    if (body.trim() === "") {
+      // Empty drafts get no artifact; running them reports a
+      // missing-artifact error, but they must not block the rest of the net
+      // from compiling. An expression that does not check has no body
+      // either, and is reported as code that does not compile is, with spans
+      // in its own text.
+      const text = metricExpressionOf(metric) ?? "";
+      if (text.trim() !== "") {
+        failures.push({
+          itemId: metric.id,
+          itemType: "metric",
+          diagnostics: analyzeExpression(
+            text,
+            expressionModelOfNet(sanitized),
+            { kind: "metric", self: metric.name },
+          ).diagnostics.map(({ message, from, to }) => ({
+            code: "expression:does-not-check",
+            message,
+            severity: "error",
+            span: { start: from, length: to - from },
+          })),
+        });
+      }
       continue;
     }
-    const item = lowerAndCheck(metric.code, "metric", metricContext);
+    const item = lowerAndCheck(body, "metric", metricContext);
     if (!item.ok) {
       failures.push({
         itemId: metric.id,

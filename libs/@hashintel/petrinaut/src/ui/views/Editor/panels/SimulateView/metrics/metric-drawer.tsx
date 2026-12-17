@@ -11,6 +11,7 @@ import { useStore } from "@tanstack/react-form";
 import { use } from "react";
 
 import { Button, Drawer } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
 import {
   entityLabel,
   generatePetrinautId,
@@ -22,6 +23,7 @@ import {
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import { usePetrinautMutations } from "../../../../../../react/editing/use-petrinaut-mutations";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
+import { Section, SectionList } from "../../../../../shared/section";
 import { DrawerErrorDisplay } from "../shared/drawer-error-display";
 import { MetricFormBody } from "./metric-form";
 import { summarizeMetricLspErrors, validateMetricCompiles } from "./metric-lsp";
@@ -109,12 +111,65 @@ const MetricDrawerFooter = ({
   );
 };
 
+const expressionStyle = css({
+  display: "block",
+  fontFamily: "mono",
+  textStyle: "sm",
+  whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
+});
+
 /**
- * The drawer a metric is authored in. With a `metric` it edits that metric
- * and can delete it; without one it creates a metric. A caller that swaps
- * the metric in place keys the drawer on the metric's id.
+ * A metric that holds an expression, shown as written. The form writes
+ * TypeScript, so it opens on no such metric: saving it would put code where
+ * the expression is.
  */
-export const MetricDrawer = ({
+const ExpressionMetricDrawer = ({
+  metric,
+  expression,
+  onClose,
+}: {
+  metric: Metric;
+  expression: string;
+  onClose: () => void;
+}) => {
+  const { removeMetric } = usePetrinautMutations();
+
+  return (
+    <Drawer showBackdrop={false} onClose={onClose} swapKey="metric">
+      <Drawer.Header title={entityLabel(metric)} />
+      <Drawer.Body>
+        <SectionList>
+          <Section title="Expression" collapsible defaultOpen>
+            <code className={expressionStyle}>{expression}</code>
+          </Section>
+        </SectionList>
+      </Drawer.Body>
+      <Drawer.Footer
+        actions={
+          <>
+            <Button
+              variant="subtle"
+              tone="error"
+              size="md"
+              onClick={() => {
+                removeMetric({ metricId: metric.id });
+                onClose();
+              }}
+            >
+              Delete
+            </Button>
+            <Button variant="subtle" tone="neutral" size="md" onClick={onClose}>
+              Close
+            </Button>
+          </>
+        }
+      />
+    </Drawer>
+  );
+};
+
+const TypeScriptMetricDrawer = ({
   metric,
   onClose,
 }: {
@@ -142,7 +197,7 @@ export const MetricDrawer = ({
           name: metric.name,
           title: metric.title ?? "",
           description: metric.description ?? "",
-          code: metric.code,
+          code: metric.code ?? "",
         }
       : emptyMetricFormState,
     (value, reset) => {
@@ -153,10 +208,10 @@ export const MetricDrawer = ({
         return;
       }
       if (metric) {
-        const { name, title, description, code } = result.data;
+        const { name, title, description } = result.data;
         updateMetric({
           metricId: metric.id,
-          update: { name, title, description, code },
+          update: { name, title, description, code: value.code },
         });
         onClose();
       } else {
@@ -223,3 +278,26 @@ export const MetricDrawer = ({
     </Drawer>
   );
 };
+
+/**
+ * The drawer a metric is authored in. With a `metric` it edits that metric
+ * and can delete it; without one it creates a metric. A metric that holds an
+ * expression is shown as written. A caller that swaps the metric in place
+ * keys the drawer on the metric's id.
+ */
+export const MetricDrawer = ({
+  metric,
+  onClose,
+}: {
+  metric?: Metric;
+  onClose: () => void;
+}) =>
+  metric?.expression === undefined ? (
+    <TypeScriptMetricDrawer metric={metric} onClose={onClose} />
+  ) : (
+    <ExpressionMetricDrawer
+      metric={metric}
+      expression={metric.expression}
+      onClose={onClose}
+    />
+  );

@@ -223,4 +223,23 @@ describe("MetricDrawer", () => {
     });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it("shows a metric that holds an expression as written, and deletes it", () => {
+    const load: Metric = {
+      id: generatePetrinautId(),
+      name: "Load",
+      expression: "Queue * 2",
+    };
+    const { onClose } = renderDrawer(load);
+
+    expect(screen.getByText("Queue * 2")).toBeDefined();
+    expect(screen.queryByLabelText("Metric code")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Save$/ })).toBeNull();
+
+    fireEvent.click(button(/Delete$/));
+    expect(mutations.removeMetric).toHaveBeenCalledExactlyOnceWith({
+      metricId: load.id,
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

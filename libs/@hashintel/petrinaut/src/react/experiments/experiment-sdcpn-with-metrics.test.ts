@@ -4,6 +4,7 @@ import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 import { compileHirArtifacts } from "@hashintel/petrinaut-core/hir";
 
 import { experimentSdcpnWithMetrics } from "./experiment-sdcpn-with-metrics";
+import { modelMetricCode } from "./model-metric-code";
 
 import type { ExperimentMetricSpecInput } from "./context";
 import type { Metric, SDCPN } from "@hashintel/petrinaut-core";
@@ -118,6 +119,40 @@ describe("experimentSdcpnWithMetrics", () => {
         code: "return state.places.Queue.count + state.places.Done.count;",
       },
     ]);
+  });
+
+  it("compiles a metric written as an expression from the code of the spec that carries its id", () => {
+    const written: Metric = {
+      id: "waiting",
+      name: "Waiting",
+      title: "Waiting customers",
+      expression: "Queue",
+    };
+    const net = { ...queueNet, metrics: [queueLength, written] };
+    const sdcpn = experimentSdcpnWithMetrics(net, [
+      expressionSpec(written.id, "Waiting", modelMetricCode(net, written.id)),
+    ]);
+
+    expect(sdcpn.metrics).toEqual([
+      queueLength,
+      {
+        id: "waiting",
+        name: "Waiting",
+        title: "Waiting customers",
+        code: 'return state.places["Queue"].count;',
+      },
+    ]);
+    expect(sdcpn.metrics?.[1]).not.toHaveProperty("expression");
+  });
+
+  it("gives no code for a metric the model does not hold, nor for an expression that does not check", () => {
+    const net: SDCPN = {
+      ...queueNet,
+      metrics: [{ id: "draft", name: "Draft", expression: "Queue +" }],
+    };
+    expect(modelMetricCode(net, "draft")).toBe("");
+    expect(modelMetricCode(net, "missing")).toBe("");
+    expect(modelMetricCode(queueNet, queueLength.id)).toBe(queueLength.code);
   });
 
   it("adds nothing for a spec that is no expression", () => {
