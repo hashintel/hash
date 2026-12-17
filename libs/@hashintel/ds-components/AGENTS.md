@@ -163,6 +163,46 @@ The steps the components use for each role:
 
 `s10` is the lightest tint of an accent palette. The soft variants of Banner, Toast, Chip and InlineHighlight and the subtle Button rest on it. A bordered container holding neutral text takes `white` and carries its tone in the border.
 
+### Appearance Variants (`ghost`, `outline`, `soft`, `defined`, `solid`)
+
+Every palette carries five appearance variants, listed here from the lowest emphasis to the highest. The same five exist at the root referencing `neutral` (`soft.bg`, `solid.fg.hover`, …). Each variant has a background (`bg`), a border (`bd`) and a text (`fg`) color:
+
+```
+{ghost,outline,soft,defined,solid}.{bg,bd,fg}.{hover,active}
+```
+
+The bare name is the resting state (`blue.soft.bg`); `hover` and `active` nest under it (`blue.soft.bg.hover`).
+
+| Variant   | At rest, in an accent palette                                         |
+| --------- | --------------------------------------------------------------------- |
+| `ghost`   | No fill and no border. On hover it has the colors `soft` has at rest. |
+| `outline` | `white` fill, `a40` border                                            |
+| `soft`    | `s10` fill, `a30` border                                              |
+| `defined` | `s20` fill, `a40` border                                              |
+| `solid`   | `s50` fill (yellow: `s30`), border of the same color                  |
+
+Hover and press each move the fill and the border one step toward the ink. Text is `s60` at rest. On hover and press, and in every state of `solid`, it is the `fg` of the step that fills that state.
+
+`neutral` follows the same pattern on its own steps: `soft` rests on `s15` and `defined` on `s30`, text is `s80` and then `s90`, and `solid` rests on `s90` and lightens to `s80` and `s70`.
+
+A recipe reads all three colors of a state from the variant it renders:
+
+```ts
+css({
+  colorPalette: "blue",
+  backgroundColor: "colorPalette.soft.bg",
+  borderColor: "colorPalette.soft.bd",
+  color: "colorPalette.soft.fg",
+  _hover: {
+    backgroundColor: "colorPalette.soft.bg.hover",
+    borderColor: "colorPalette.soft.bd.hover",
+    color: "colorPalette.soft.fg.hover",
+  },
+});
+```
+
+`createSemanticSet` in `src/preset/tokens/utils.ts` builds the variants and the semantic sets below.
+
 ### Semantic Sets (`bg.*`, `bgSolid.*`, `fg.*`, `bd.*`)
 
 Every palette carries a semantic set (`blue.fg.link`, `red.bd.solid`, …), and the same set exists at the root referencing `neutral` (`fg.muted`, `bg.surface`, …). The structure is built by `createSemanticSet` in `src/preset/tokens/utils.ts`.

@@ -9,6 +9,105 @@ export type PaletteKind = "normal" | "bright" | "neutral";
 type Step = { value: string };
 
 const transparent: Step = { value: "transparent" };
+const white: Step = { value: "{colors.white}" };
+
+const states = (rest: Step, hover: Step, active: Step) => ({
+  DEFAULT: rest,
+  hover,
+  active,
+});
+
+/**
+ * The appearance variants of the neutral palette. The scale is compressed near
+ * the surface, so soft rests on `s15` and defined on `s30`. The solid fill is
+ * the ink itself, and lightens on hover and press.
+ */
+const createNeutralVariants = (ps: (step: string) => Step) => {
+  const ink = states(ps("s80"), ps("s90"), ps("s90"));
+  const solidFill = states(ps("s90"), ps("s80"), ps("s70"));
+
+  return {
+    ghost: {
+      bg: states(transparent, ps("a15"), ps("a20")),
+      bd: states(transparent, ps("a30"), ps("a40")),
+      fg: ink,
+    },
+    outline: {
+      bg: states(white, ps("s15"), ps("s20")),
+      bd: states(ps("a40"), ps("a50"), ps("a60")),
+      fg: ink,
+    },
+    soft: {
+      bg: states(ps("s15"), ps("s20"), ps("s30")),
+      bd: states(ps("a30"), ps("a40"), ps("a50")),
+      fg: ink,
+    },
+    defined: {
+      bg: states(ps("s30"), ps("s40"), ps("s50")),
+      bd: states(ps("a40"), ps("a50"), ps("a60")),
+      fg: ink,
+    },
+    solid: {
+      bg: solidFill,
+      bd: solidFill,
+      fg: states(white, white, white),
+    },
+  };
+};
+
+/**
+ * The appearance variants of an accent palette. Hover and press each move the
+ * fill and the border one step toward the ink. Ghost has no fill or border at
+ * rest. On hover it takes the fill and border soft has at rest, as alpha steps
+ * so that it can sit on any surface.
+ *
+ * Text is `s60` at rest. On hover and press, and in every state of solid, it
+ * is the `fg` of the step that fills that state.
+ */
+const createAccentVariants = (
+  ps: (step: string) => Step,
+  solidSteps: { rest: string; hover: string; active: string },
+) => {
+  const textOn = (hoverFill: string, activeFill: string) =>
+    states(ps("s60"), ps(`${hoverFill}.fg`), ps(`${activeFill}.fg`));
+  const solidFill = states(
+    ps(solidSteps.rest),
+    ps(solidSteps.hover),
+    ps(solidSteps.active),
+  );
+
+  return {
+    ghost: {
+      bg: states(transparent, ps("a10"), ps("a20")),
+      bd: states(transparent, ps("a30"), ps("a40")),
+      fg: textOn("s10", "s20"),
+    },
+    outline: {
+      bg: states(white, ps("s10"), ps("s20")),
+      bd: states(ps("a40"), ps("a50"), ps("a60")),
+      fg: textOn("s10", "s20"),
+    },
+    soft: {
+      bg: states(ps("s10"), ps("s20"), ps("s30")),
+      bd: states(ps("a30"), ps("a40"), ps("a50")),
+      fg: textOn("s20", "s30"),
+    },
+    defined: {
+      bg: states(ps("s20"), ps("s30"), ps("s40")),
+      bd: states(ps("a40"), ps("a50"), ps("a60")),
+      fg: textOn("s30", "s40"),
+    },
+    solid: {
+      bg: solidFill,
+      bd: solidFill,
+      fg: states(
+        ps(`${solidSteps.rest}.fg`),
+        ps(`${solidSteps.hover}.fg`),
+        ps(`${solidSteps.active}.fg`),
+      ),
+    },
+  };
+};
 
 /**
  * The neutral scale has five steps lighter than `s40`, so each background tier
@@ -249,8 +348,12 @@ const createAccentSet = (
 };
 
 /**
- * Creates the bg/fg/bd semantic structure referencing a specific palette.
+ * Creates the semantic structure referencing a specific palette.
  * The palette must be a valid token path like "colors.blue" or "colors.neutral".
+ *
+ * ghost, outline, soft, defined, solid — the appearance variants, lowest
+ *       emphasis first. Each has a `bg`, a `bd` and an `fg` color, and each of
+ *       those a resting, a `hover` and an `active` state.
  *
  * bg — alpha-based layers from transparent (min) through surface/subtle/shaded
  *       up to opaque solid; provides hover/active/disabled for each.
@@ -268,19 +371,33 @@ export function createSemanticSet(
 
   switch (kind) {
     case "neutral":
-      return createNeutralSet(ps);
+      return { ...createNeutralVariants(ps), ...createNeutralSet(ps) };
     case "bright":
-      return createAccentSet(ps, {
-        rest: "s30",
-        pressed: "s40",
-        disabled: "s20",
-      });
+      return {
+        ...createAccentVariants(ps, {
+          rest: "s30",
+          hover: "s40",
+          active: "s50",
+        }),
+        ...createAccentSet(ps, {
+          rest: "s30",
+          pressed: "s40",
+          disabled: "s20",
+        }),
+      };
     case "normal":
-      return createAccentSet(ps, {
-        rest: "s50",
-        pressed: "s60",
-        disabled: "s30",
-      });
+      return {
+        ...createAccentVariants(ps, {
+          rest: "s50",
+          hover: "s60",
+          active: "s70",
+        }),
+        ...createAccentSet(ps, {
+          rest: "s50",
+          pressed: "s60",
+          disabled: "s30",
+        }),
+      };
   }
 }
 
