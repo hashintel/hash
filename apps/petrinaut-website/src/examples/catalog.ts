@@ -46,6 +46,7 @@ const modelFileLoaders: Record<
   "gases-3-cpn": () => import("./models/gases-3-cpn.json"),
   "gases-4-dcpn": () => import("./models/gases-4-dcpn.json"),
   "inventory-purchasing": () => import("./models/inventory-purchasing.json"),
+  "satellite-launcher-3d": () => import("./models/satellite-launcher-3d.json"),
   "semiconductor-fab-drift": () =>
     import("./models/semiconductor-fab-drift.json"),
   "truck-fleet-predictive-maintenance": () =>
@@ -69,6 +70,8 @@ const runtimeLoaders: Record<ExampleSlug, () => Promise<{ default: unknown }>> =
       import("./generated/probabilistic-satellite-launcher.json"),
     "production-with-machine-failure": () =>
       import("./generated/production-with-machine-failure.json"),
+    "satellite-launcher-3d": () =>
+      import("./generated/satellite-launcher-3d.json"),
     "satellites-with-attraction": () =>
       import("./generated/satellites-with-attraction.json"),
     "semiconductor-fab-drift": () =>

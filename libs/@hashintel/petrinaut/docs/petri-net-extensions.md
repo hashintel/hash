@@ -272,6 +272,8 @@ return (
 
 The net stores the URL and not the model, so a model adds one line to the file whatever its size.
 
+On the Petrinaut website, **Load example** in the menu has **Satellite Launcher in 3D**, a net whose scenes draw models the site serves.
+
 - A URL is written out in full, as a string: an `http(s)` address, a path on the site that serves Petrinaut, or a `data:` URL that holds the file. It cannot be computed from a token or a parameter. The `name` of a `<model>` can be, so a token can choose among the models declared: `name={truck.loaded ? "FullTruck" : "EmptyTruck"}`.
 - `size` scales the model so that its longest side has that length, centres it, and stands it on its position. Without `size` the model keeps the units and the origin of its file.
 - A file on the site that serves Petrinaut, or inside a `data:` URL, loads at once. A file on another site loads after you press **Load models from** that site on the scene, in a place's window or in the net's open visualizer. Loading it tells that site this net was opened, so Petrinaut asks once for each site, and again after the page reloads. Until a model has loaded, a pale box stands in for it.
