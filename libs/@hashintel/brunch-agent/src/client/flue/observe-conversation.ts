@@ -59,23 +59,26 @@ const recordFactsOf = (state: FlueConversationState | undefined) => ({
 });
 
 /**
- * Takes `event` into its submission's `taken` events, and says whether no
- * stream gave it before: whether one taken has the same content, sequence
- * included.
+ * Takes `event` into its submission's `taken` events as the one a stream gave
+ * last, and says whether no stream gave it before: whether one taken has the
+ * same content, sequence included.
  *
  * A connection replays the events the server keeps of the conversation for
  * the submission, at most `liveToolRetainedEvents` of them, and that window
  * only moves forward until the server forgets the conversation and numbers
- * from zero. Each event `taken` holds came after every one it dropped, so the
- * newest `liveToolRetainedEvents` it holds include each event a replay can
- * give again. An event that differs from all of them, as after the server
+ * from zero. `taken` holds events in the order streams last gave them, and
+ * drops the one given longest ago: an event given again is not new, but is
+ * as recent as the window that gave it, so the newest
+ * `liveToolRetainedEvents` it holds include each event a replay can give
+ * again. An event that differs from all of them, as after the server
  * numbered again even at a sequence and call taken before, is new.
  */
 const takeEvent = (taken: Set<string>, event: LiveToolEvent): boolean => {
   // `parseLiveToolEvent` writes an event's fields in one order.
   const content = JSON.stringify(event);
-  if (taken.has(content)) return false;
+  const given = taken.delete(content);
   taken.add(content);
+  if (given) return false;
   if (taken.size > liveToolRetainedEvents) {
     for (const oldest of taken) {
       taken.delete(oldest);
@@ -107,8 +110,8 @@ export const observeConversation = ({
     { readonly stop: AbortController; delivered: boolean }
   >();
   /**
-   * By `submissionId`, the newest `liveToolRetainedEvents` distinct events its
-   * streams gave, kept until the record shows it settled: what decides whether
+   * By `submissionId`, the `liveToolRetainedEvents` distinct events its
+   * streams gave most recently, kept until the record shows it settled: what decides whether
    * a stream gave something new, and so is reopened at once when it ends. It
    * shows nothing about which events a stream missed, and the input shown is
    * gathered without it.

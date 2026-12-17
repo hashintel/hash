@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
 
+import { liveToolRetainedEvents } from "@local/flue-aisdk-transport";
+
 import { observeConversation } from "./observe-conversation";
 
 import type {
@@ -453,5 +455,47 @@ test("a stream that gives a call's events again at the same sequences but with o
   await idle();
   expect(channel.requests).toHaveLength(4);
   expect(inputText()).toEqual([""]);
+  observation.close();
+});
+
+test("an event a replay gives again counts as given last, so a full window's replay after the server numbered again is not new", async () => {
+  const { observation, show, channel } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  // A whole window: the call's start, then deltas to the window's end.
+  const first = requestAt(channel, 0);
+  first.send(inputStart(0));
+  for (let sequence = 1; sequence < liveToolRetainedEvents; sequence++) {
+    first.send(inputDelta(sequence, "a"));
+  }
+  await idle();
+  first.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+
+  // The server forgot the conversation: the same start, then another delta.
+  const second = requestAt(channel, 1);
+  second.send(inputStart(0));
+  second.send(inputDelta(1, "b"));
+  await idle();
+  second.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(3));
+
+  const third = requestAt(channel, 2);
+  third.send(inputStart(0));
+  third.send(inputDelta(1, "b"));
+  await idle();
+  third.cut();
+  await idle();
+  expect(channel.requests).toHaveLength(3);
+
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(4));
+  // A replay cut short after its first event.
+  const fourth = requestAt(channel, 3);
+  fourth.send(inputStart(0));
+  await idle();
+  fourth.cut();
+  await idle();
+  expect(channel.requests).toHaveLength(4);
   observation.close();
 });
