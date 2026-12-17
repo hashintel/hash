@@ -134,6 +134,61 @@ describe("formatDiagnosticsForAi", () => {
     );
   });
 
+  test("names the metric and the constraint a diagnostic belongs to", () => {
+    const withMetricAndConstraint: SDCPN = {
+      ...definition,
+      metrics: [{ id: "metric__infected", name: "Infected", code: "" }],
+      constraints: [
+        {
+          id: "constraint__contained",
+          name: "Contained",
+          expression: "Infected",
+        },
+      ],
+    };
+    const atStart = {
+      start: { line: 0, character: 0 },
+      end: { line: 0, character: 1 },
+    };
+    const atEnd = {
+      start: { line: 0, character: 8 },
+      end: { line: 0, character: 9 },
+    };
+    const notACondition = diagnostic(
+      "A constraint is a condition: compare this number, as in > 0.",
+      { range: atEnd },
+    );
+    const diagnosticsByUri = new Map<string, Diagnostic[]>([
+      [
+        "inmemory://sdcpn/metrics/metric__infected/expression",
+        [diagnostic("The metric needs an expression.", { range: atStart })],
+      ],
+      [
+        "inmemory://sdcpn/constraints/constraint__contained/expression",
+        [notACondition],
+      ],
+      // A constraint the document does not hold is named by its id.
+      [
+        "inmemory://sdcpn/constraints/constraint__removed/expression",
+        [notACondition],
+      ],
+    ]);
+
+    expect(
+      formatDiagnosticsForAi({
+        definition: withMetricAndConstraint,
+        diagnosticsByUri,
+      }),
+    ).toBe(
+      [
+        "Current TypeScript diagnostics (3 issues):",
+        "- Metric: Infected: error at Ln 1, Col 1: The metric needs an expression.",
+        "- Constraint: Contained: error at Ln 1, Col 9: A constraint is a condition: compare this number, as in > 0.",
+        "- Constraint: constraint__removed: error at Ln 1, Col 9: A constraint is a condition: compare this number, as in > 0.",
+      ].join("\n"),
+    );
+  });
+
   test("limits long diagnostics lists", () => {
     const diagnosticsByUri = new Map<string, Diagnostic[]>([
       [

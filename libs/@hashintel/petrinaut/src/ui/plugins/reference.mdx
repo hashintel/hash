@@ -135,10 +135,14 @@ described in [AI-created experiments](doc:react.experiment-host/ai-created-exper
 
 `diagnostics` holds `{ byUri, total, errorCount }`; `byUri` is a `Map` from
 document URI to LSP `Diagnostic[]`. `parseDocumentUri(uri)` returns `{ itemType, itemId }`, where
-`itemType` is `transition-lambda`, `transition-kernel` or
-`differential-equation`. It returns `null` for the URI of an open editor
-session, such as a scenario or metric editor, and `total` and `errorCount`
-count those sessions too. The store lags `net` by a worker round trip.
+`itemType` is `transition-lambda`, `transition-kernel`,
+`differential-equation`, `place-visualizer`, `metric` or `constraint`: the
+last two are a metric and a constraint of the net. It returns `null` for the
+URI of an open editor session, such as a scenario or metric editor, and
+`total` and `errorCount` count those sessions too. `errorCount` counts the
+errors that keep a run from starting: it leaves out those of a place
+visualizer and of a metric or a constraint of the net, which `byUri` and
+`total` still hold. The store lags `net` by a worker round trip.
 
 `diagnose()` resolves to the diagnostics of the net it checked, and that net
 as `net`: `net !== document.net.get()` afterwards means the document changed

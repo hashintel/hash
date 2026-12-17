@@ -6,6 +6,7 @@ import {
   tankLibrary,
 } from "../composition/libraries.test-helpers";
 import { toPetrinautId } from "../document/petrinaut-id";
+import { writeMetricExpression } from "../expression/metric-code";
 import { createJsonDocHandle } from "../handle";
 import { createPetrinaut } from "../instance/instance";
 import {
@@ -778,6 +779,111 @@ describe("Petrinaut core actions", () => {
     expect(definition.differentialEquations).toEqual([]);
     expect(definition.places[0]!.colorId).toBeNull();
     expect(definition.places[0]!.dynamics).toEqual([]);
+  });
+
+  test("deleteItemsByIds removes a metric from the document, whichever net it aims at", () => {
+    const instance = createInstance();
+    instance.mutations.addComponent({
+      id: "component-reusable",
+      name: "ReusableComponent",
+      places: [],
+      transitions: [],
+      types: [],
+      differentialEquations: [],
+      parameters: [],
+      componentInstances: [],
+    });
+    instance.mutations.addMetric({
+      id: "metric-kept",
+      name: "Kept",
+      code: "return 0;",
+    });
+    instance.mutations.addMetric({
+      id: "metric-deleted",
+      name: "Deleted",
+      code: "return 1;",
+    });
+
+    instance.mutations.deleteItemsByIds({
+      items: [{ type: "metric", id: "metric-deleted" }],
+      targetComponentId: "component-reusable",
+    });
+
+    expect(
+      instance.definition.get().metrics?.map((metric) => metric.name),
+    ).toEqual(["Kept"]);
+  });
+
+  test("names a constraint as the root net names its objects, and carries a rename into its expression", () => {
+    const instance = createInstance();
+    instance.mutations.addPlace({
+      id: "place-queue",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    instance.mutations.addMetric({
+      id: "metric-length",
+      name: "LineLength",
+      code: "// expression: Queue.count\nreturn 0;",
+    });
+    instance.mutations.addConstraint({
+      id: "constraint-short",
+      name: "ShortQueue",
+      expression: "Queue.count <= 10 AND LineLength < 20",
+    });
+
+    // A name another object of the root net has, and one not in PascalCase.
+    expect(() =>
+      instance.mutations.addConstraint({
+        id: "constraint-taken",
+        name: "Queue",
+        expression: "",
+      }),
+    ).toThrow("`Queue` would name a place and a constraint of the net.");
+    expect(() =>
+      instance.mutations.addConstraint({
+        id: "constraint-cased",
+        name: "short_queue",
+        expression: "",
+      }),
+    ).toThrow();
+    expect(() =>
+      instance.mutations.updateConstraint({
+        constraintId: "constraint-short",
+        update: { name: "LineLength" },
+      }),
+    ).toThrow("`LineLength` would name a metric and a constraint of the net.");
+
+    instance.mutations.updatePlace({
+      placeId: "place-queue",
+      update: { name: "Line" },
+    });
+    instance.mutations.updateMetric({
+      metricId: "metric-length",
+      update: { name: "Waiting" },
+    });
+    instance.mutations.updateConstraint({
+      constraintId: "constraint-short",
+      update: { name: "ShortLine", title: "The line stays short" },
+    });
+
+    const definition = instance.definition.get();
+    expect(definition.metrics?.[0]?.code).toBe(
+      '// expression: Line.count\nreturn state.places["Line"].count;',
+    );
+    expect(definition.constraints).toMatchObject([
+      {
+        name: "ShortLine",
+        title: "The line stays short",
+        expression: "Line.count <= 10 AND Waiting < 20",
+      },
+    ]);
+
+    instance.mutations.removeConstraint({ constraintId: "constraint-short" });
+    expect(instance.definition.get().constraints).toEqual([]);
   });
 
   test("composes further equations into a place and validates their colour", () => {
@@ -1795,6 +1901,136 @@ describe("Petrinaut core actions", () => {
       });
 
       expect(codeOf(instance)).toEqual(written);
+    });
+  });
+
+  describe("a metric written as an expression", () => {
+    const counter: SDCPN = {
+      ...emptySDCPN,
+      places: [
+        {
+          id: "place-queue",
+          name: "Queue",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+      metrics: [
+        {
+          id: "metric-load",
+          name: "Load",
+          code: writeMetricExpression("Queue * rate", null, ""),
+        },
+      ],
+    };
+    const loadWritten =
+      '// expression: Queue * rate\nreturn (state.places["Queue"].count * parameters.rate);';
+    const codeOf = (instance: ReturnType<typeof createInstance>, id: string) =>
+      instance.definition
+        .get()
+        .metrics?.find((metric) => metric.id === idOf(id))?.code;
+
+    test("gets its body when the parameter it reads is added and named", () => {
+      const instance = createInstance(counter);
+      instance.mutations.addParameter({
+        id: "parameter-1",
+        name: "param1",
+        type: "real",
+        defaultValue: "2",
+      });
+      expect(codeOf(instance, "metric-load")).toBe(
+        "// expression: Queue * rate\nreturn 0;",
+      );
+
+      instance.mutations.updateParameter({
+        parameterId: "parameter-1",
+        update: { name: "rate" },
+      });
+      expect(codeOf(instance, "metric-load")).toBe(loadWritten);
+    });
+
+    test("gets its body when the parameter it reads is added under its name", () => {
+      const instance = createInstance(counter);
+      instance.mutations.addParameter({
+        id: "parameter-1",
+        name: "rate",
+        type: "real",
+        defaultValue: "2",
+      });
+      expect(codeOf(instance, "metric-load")).toBe(loadWritten);
+    });
+
+    /** The patches of the edits made after the call. */
+    const patchesOf = (instance: ReturnType<typeof createInstance>) => {
+      const patches: unknown[] = [];
+      instance.handle.subscribe((event) =>
+        patches.push(...(event.patches ?? [])),
+      );
+      return patches;
+    };
+    const addDouble = (instance: ReturnType<typeof createInstance>) =>
+      instance.mutations.addMetric({
+        id: "metric-double",
+        name: "Double",
+        code: writeMetricExpression("Load * 2", null, ""),
+      });
+    const writeLoad = (instance: ReturnType<typeof createInstance>) =>
+      instance.mutations.updateMetric({
+        metricId: "metric-load",
+        update: {
+          code: writeMetricExpression(
+            "Queue + 1",
+            null,
+            codeOf(instance, "metric-load")!,
+          ),
+        },
+      });
+    const loadEdited = {
+      op: "replace",
+      path: ["metrics", 0, "code"],
+      value:
+        '// expression: Queue + 1\nreturn (state.places["Queue"].count + 1);',
+    };
+
+    test("gets its body from an update that gives its text alone, and so does a metric that waited for it to check", () => {
+      const instance = createInstance(counter);
+      addDouble(instance);
+      expect(codeOf(instance, "metric-double")).toBe(
+        "// expression: Load * 2\nreturn 0;",
+      );
+      const patches = patchesOf(instance);
+
+      writeLoad(instance);
+
+      expect(patches).toEqual([
+        loadEdited,
+        {
+          op: "replace",
+          path: ["metrics", 1, "code"],
+          value: '// expression: Load * 2\nreturn (metrics["Load"] * 2);',
+        },
+      ]);
+    });
+
+    test("is the one metric an update of its text writes, whatever reads it", () => {
+      const instance = createInstance(counter);
+      instance.mutations.addParameter({
+        id: "parameter-1",
+        name: "rate",
+        type: "real",
+        defaultValue: "2",
+      });
+      addDouble(instance);
+      expect(codeOf(instance, "metric-double")).toBe(
+        '// expression: Load * 2\nreturn (metrics["Load"] * 2);',
+      );
+      const patches = patchesOf(instance);
+
+      writeLoad(instance);
+
+      expect(patches).toEqual([loadEdited]);
     });
   });
 

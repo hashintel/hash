@@ -48,6 +48,7 @@ const elements = (
 ): ElementCandidate[] => {
   if (kind === "scenario") return definition.scenarios ?? [];
   if (kind === "metric") return definition.metrics ?? [];
+  if (kind === "constraint") return definition.constraints ?? [];
   if (kind === "component") return definition.components ?? [];
   return netsOf(definition).flatMap((net) =>
     netElements(definition, net, kind),
@@ -85,7 +86,7 @@ const netElements = (
   net: Net,
   kind: Exclude<
     BasisQuerySelector["kind"],
-    "scenario" | "metric" | "component"
+    "scenario" | "metric" | "constraint" | "component"
   >,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
