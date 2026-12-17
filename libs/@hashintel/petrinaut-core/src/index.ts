@@ -639,14 +639,9 @@ export {
   SOLVER_ERROR_DIAGNOSTIC,
 } from "./simulation/event-trace";
 export type {
-  ConstraintRunResult,
-  ConstraintRunResults,
-  ConstraintUnjudged,
-  ConstraintVerdict,
   EventSimulation,
   EventSimulationEvent,
   EventTraceSummary,
-  MarginBounds,
   TraceEvent,
   TraceEventKind,
 } from "./simulation/event-trace";
@@ -654,7 +649,6 @@ export type {
 // --- Simulators (experimental): core.simulators ---
 export {
   assessSimulator,
-  constraintsUnjudgedBy,
   createExperimentReader,
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
@@ -689,7 +683,6 @@ export type {
   SimulatorParameterSpec,
   SimulatorParameterSpecs,
   SimulatorParameterValues,
-  SimulatorProduct,
   SimulatorProducts,
   SimulatorRegistration,
   SimulatorSelectionOutcome,

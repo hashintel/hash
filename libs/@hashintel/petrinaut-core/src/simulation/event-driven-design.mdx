@@ -749,8 +749,6 @@ type SimulatorManifest = {
   /** Flat and keyed: number, integer, boolean or enum, each with a default. */
   parameters: SimulatorParameterSpecs;
   produces: { run: boolean; experiment: boolean };
-  /** Which of the two judge the constraints of the net. Left out: neither. */
-  judgesConstraints?: { run: boolean; experiment: boolean };
   /** The number parameter an experiment is sampled at, when there is one. */
   samplePeriodParameter?: string;
 };

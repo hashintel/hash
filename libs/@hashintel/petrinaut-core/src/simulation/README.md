@@ -17,15 +17,14 @@ experiment have a runtime each.
 
 ## What a run is built from
 
-| Part                               | Where                                         | What it holds                                                                                                                                                              |
-| ---------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The contract                       | `api.ts`                                      | The types a host sees whichever runtime computes: `SimulationState`, `InitialMarking`, `SimulationFrameReader`, `SimulationTransport`, `WorkerFactory`.                    |
-| The transport                      | `worker-transport.ts`                         | Wraps a worker factory in a `SimulationTransport` that queues messages until the worker has booted.                                                                        |
-| What a run says of its constraints | `constraint-results.ts`                       | The verdict of a run on each constraint of its net with the margin, or the reason there is none. Every product of a simulator that judges constraints answers these types. |
-| Token values                       | [`../tokens/`](layer:core.tokens)             | What a token attribute is in a document, in memory and packed in a buffer.                                                                                                 |
-| The engine                         | [`engine/`](layer:core.simulation.engine)     | `buildSimulation`, which every runtime calls to compile a net with its HIR artifacts, and `computeNextFrame`, the step of the compiled model.                              |
-| Frames                             | [`frames/`](layer:core.simulation.frames)     | The layout of a frame buffer and the readers a host inspects one with. [Memory model](doc:core.simulation.frames/memory-model) has the format.                             |
-| Steppers                           | [`steppers/`](layer:core.simulation.steppers) | How a run gets from one time to the next: a fixed step, an untimed step, or an error-controlled solver.                                                                    |
+| Part          | Where                                         | What it holds                                                                                                                                           |
+| ------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The contract  | `api.ts`                                      | The types a host sees whichever runtime computes: `SimulationState`, `InitialMarking`, `SimulationFrameReader`, `SimulationTransport`, `WorkerFactory`. |
+| The transport | `worker-transport.ts`                         | Wraps a worker factory in a `SimulationTransport` that queues messages until the worker has booted.                                                     |
+| Token values  | [`../tokens/`](layer:core.tokens)             | What a token attribute is in a document, in memory and packed in a buffer.                                                                              |
+| The engine    | [`engine/`](layer:core.simulation.engine)     | `buildSimulation`, which every runtime calls to compile a net with its HIR artifacts, and `computeNextFrame`, the step of the compiled model.           |
+| Frames        | [`frames/`](layer:core.simulation.frames)     | The layout of a frame buffer and the readers a host inspects one with. [Memory model](doc:core.simulation.frames/memory-model) has the format.          |
+| Steppers      | [`steppers/`](layer:core.simulation.steppers) | How a run gets from one time to the next: a fixed step, an untimed step, or an error-controlled solver.                                                 |
 
 `sdcpn-item-error.ts` holds the error that names the item of the net it
 blames, which a runtime passes on as `itemId`.

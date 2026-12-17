@@ -10,7 +10,6 @@ import type { ExperimentRunPlan } from "../experiments/experiment-request";
 import type { PetrinautExtensionSettings } from "../extensions/extensions";
 import type { HirArtifacts } from "../hir-runtime";
 import type { InitialMarking } from "../simulation/api";
-import type { ConstraintUnjudged } from "../simulation/constraint-results";
 import type { EventSimulation } from "../simulation/event-trace";
 import type { MonteCarloMetricSpec } from "../simulation/monte-carlo/metrics/types";
 import type { MonteCarloExperiment } from "../simulation/monte-carlo/runtime/experiment";
@@ -109,9 +108,6 @@ export type SimulatorProducts = {
   readonly experiment: boolean;
 };
 
-/** One of the two things a simulator computes. */
-export type SimulatorProduct = keyof SimulatorProducts;
-
 /**
  * What a picker shows. Everything here is plain data, so listing simulators
  * loads none of them.
@@ -126,12 +122,6 @@ export type SimulatorManifest<
   readonly description: string;
   readonly parameters: Specs;
   readonly produces: SimulatorProducts;
-  /**
-   * Which of its products say what they find of each constraint of the net.
-   * A product left false computes the net and judges none of them. Left out,
-   * the simulator judges none.
-   */
-  readonly judgesConstraints?: SimulatorProducts;
   /**
    * The key of the number parameter an experiment of this simulator is
    * sampled at, for a simulator that steps and samples on one time step.
@@ -153,17 +143,11 @@ export type SimulatorRegistration<
   Specs extends SimulatorParameterSpecs = SimulatorParameterSpecs,
 > = SimulatorManifest<Specs> & SimulatorImplementation<Specs>;
 
-const productNames = {
-  run: "a single run",
-  experiment: "an experiment",
-} as const satisfies Record<SimulatorProduct, string>;
-
 /**
  * Declares a simulator. The manifest comes first, so the implementation's
  * requests are typed by the parameters it declares. Throws when an enum
- * parameter defaults to a value outside its options, when the sample period
- * is not one of the number parameters, or when it says it judges constraints
- * on a product it does not compute.
+ * parameter defaults to a value outside its options, or when the sample
+ * period is not one of the number parameters.
  */
 export const defineSimulator = <const Specs extends SimulatorParameterSpecs>(
   manifest: SimulatorManifest<Specs>,
@@ -188,40 +172,7 @@ export const defineSimulator = <const Specs extends SimulatorParameterSpecs>(
       `Simulator "${manifest.id}" samples at "${samplePeriodParameter}", which is not one of its number parameters`,
     );
   }
-  for (const product of ["run", "experiment"] as const) {
-    if (manifest.judgesConstraints?.[product] && !manifest.produces[product]) {
-      throw new Error(
-        `Simulator "${manifest.id}" judges constraints on ${productNames[product]}, which it does not compute`,
-      );
-    }
-  }
   return { ...manifest, ...implementation };
-};
-
-/**
- * Why a product of a simulator gives no verdict on a constraint, or null
- * where it judges them. Read off the manifest alone, so a picker or a script
- * asks nothing of a simulator it has not loaded.
- *
- * A product that judges still leaves a constraint without a verdict where
- * that constraint cannot be judged. The run says so constraint by
- * constraint, with one of the other codes of {@link ConstraintUnjudged}.
- */
-export const constraintsUnjudgedBy = (
-  manifest: Pick<SimulatorManifest, "label" | "judgesConstraints">,
-  product: SimulatorProduct,
-): ConstraintUnjudged | null => {
-  const judges = manifest.judgesConstraints;
-  if (judges?.[product]) {
-    return null;
-  }
-  const other = product === "run" ? "experiment" : "run";
-  return {
-    code: "simulator",
-    reason: judges?.[other]
-      ? `${manifest.label} judges constraints on ${productNames[other]} only.`
-      : `${manifest.label} does not judge constraints.`,
-  };
 };
 
 /** A request before a simulator's parameters are resolved into it. */
