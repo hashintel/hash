@@ -62,7 +62,8 @@ export type ConversationNotice = {
  * still being admitted then. `leave` when the page asked for it on its way
  * out rather than the person, and then only this page's own submissions; a
  * send from this page withdraws that one, and it never ends a submission a
- * Stop's answer said was not running (`answeredNotRunning`). It goes out
+ * Stop's answer said was not running (`answeredNotRunning`) or that the
+ * person's pending Stop holds, even one a retry is admitted as. It goes out
  * once, keyed to the first of `submissionIds` left that it may end, when
  * none of its sends is pending and it knows one; with neither left, it
  * ends. Leaving while the person's Stop is pending asks for a Stop of its
@@ -510,20 +511,28 @@ const stopAwaiting = (
 
 /**
  * Of `submissionIds`, those a Stop for `reason` may end. The person's Stop
- * may end any; leaving ends none a Stop's answer said were not running,
- * whether it knew the submission when it was asked for or learned it after,
- * from a send it awaited.
+ * may end any. Leaving ends none that a Stop's answer said were not running,
+ * nor any the person's pending Stop holds, whose own abort ends it however
+ * it is answered: whether leaving knew the submission when it was asked for
+ * or learned it after, from a send it awaited, even once the page has
+ * closed and takes in no more answers.
  */
 const stoppableFor = (
   state: ConversationState<unknown>,
   reason: ConversationStop["reason"],
   submissionIds: readonly string[],
-): readonly string[] =>
-  reason === "leave"
-    ? submissionIds.filter(
-        (submissionId) => !state.answeredNotRunning.has(submissionId),
-      )
-    : submissionIds;
+): readonly string[] => {
+  if (reason === "user") return submissionIds;
+  const pressed = new Set(
+    pendingStopsOf(state).flatMap((stop) =>
+      stop.reason === "user" ? stop.submissionIds : [],
+    ),
+  );
+  return submissionIds.filter(
+    (submissionId) =>
+      !state.answeredNotRunning.has(submissionId) && !pressed.has(submissionId),
+  );
+};
 
 /**
  * Drops each send a pending Stop awaits that has been answered since. Once
@@ -967,8 +976,9 @@ const reduceEvent = <Context>(
       // as it holds it: its submissions, and those its pending sends are
       // admitted as. Leaving is an action of its own: it asks for a Stop only
       // of this page's work that one does not hold (a retry made after the
-      // press, say), beside it, so neither waits for the other's sends and
-      // each goes out at most once. With none, the leave changes nothing.
+      // press, say, unless it is admitted as a submission the press holds:
+      // `stoppableFor`), beside it, so neither waits for the other's sends
+      // and each goes out at most once. With none, the leave changes nothing.
       // This relies on Flue's abort, which ends the whole conversation's
       // work: a backend that stops one submission at a time needs this
       // revisited, as a pending Stop of another page's submission would
@@ -976,10 +986,7 @@ const reduceEvent = <Context>(
       const pressed = stop?.state === "requested" ? stop : undefined;
       const step = requestStop(
         ended.state,
-        leaveTargetsOf(state).filter(
-          (submissionId) =>
-            pressed?.submissionIds.includes(submissionId) !== true,
-        ),
+        leaveTargetsOf(state),
         "leave",
         sendsBeingAdmitted(state).filter(
           (messageId) => pressed?.awaiting?.includes(messageId) !== true,

@@ -1285,3 +1285,82 @@ describe("a send unconfirmed, its submission shown running and answered with not
     backend.close();
   });
 });
+
+// Leaving with the person's Stop of a submission still pending, a retry made
+// after the press then admitted as that same submission: the pressed Stop
+// holds it, whatever its abort's answer, unless that answer was a failure the
+// page took in before it left.
+
+describe("a send unconfirmed and its submission shown running when Stop is pressed, then retried and the page left", () => {
+  test.each([
+    [
+      "answered with nothing running after the store closed",
+      "submission-a",
+      1,
+      "after",
+      false,
+    ],
+    [
+      "answered with nothing running after the store closed",
+      "submission-b",
+      2,
+      "after",
+      false,
+    ],
+    [
+      "answered as stopping before the leave",
+      "submission-a",
+      1,
+      "before",
+      true,
+    ],
+    [
+      "answered as stopping before the leave",
+      "submission-b",
+      2,
+      "before",
+      true,
+    ],
+    ["still in flight", "submission-a", 1, "never", true],
+    ["still in flight", "submission-b", 2, "never", true],
+    ["failed before the leave", "submission-a", 2, "before", "failed"],
+    ["failed before the leave", "submission-b", 2, "before", "failed"],
+    ["failed after the store closed", "submission-a", 2, "after", "failed"],
+    ["failed after the store closed", "submission-b", 2, "after", "failed"],
+  ] as const)(
+    "with the pressed abort %s, a retry admitted as %s makes %i aborts in all",
+    async (_case, retriedAs, aborts, when, answer) => {
+      const held = heldSends();
+      const setup = storeOn(held.send);
+      const { store, abort, show, report } = setup;
+      const answers = heldAborts(setup);
+      store.dispatch(sendText("page-0"));
+      await loseBothAnswers(held, 0);
+      show(ownReplyRunning("submission-a"));
+      store.dispatch({ type: "stopRequested" });
+      expect(abort).toHaveBeenCalledOnce();
+      store.dispatch({ type: "sendRetried", messageId: "page-0" });
+
+      const failure = abortFailure();
+      const deliver = async () => {
+        if (answer === "failed") answers[0]?.reject(failure);
+        else answers[0]?.resolve({ aborted: answer });
+        await settle();
+      };
+      if (when === "before") await deliver();
+      leave(setup);
+      if (when === "after") await deliver();
+      held.attempt(2).resolve({
+        ...admittedAs(retriedAs),
+        deduplicated: retriedAs === "submission-a",
+      });
+      await settle();
+      await settle();
+      expect(abort).toHaveBeenCalledTimes(aborts);
+      // The host hears of a failed abort once, before or after the close.
+      expect(
+        report.mock.calls.filter(([error]) => error === failure),
+      ).toHaveLength(answer === "failed" ? 1 : 0);
+    },
+  );
+});

@@ -71,9 +71,11 @@ export type ConversationStore<Context = unknown> = {
    * observation. A send of that cohort not admitted drops out alone; once
    * none is pending, the Stop goes out once if the cohort holds an unsettled
    * submission (one known unsettled when it was asked for, or one its sends
-   * were admitted as), unless no longer wanted, and ends otherwise. After that, nothing
-   * more is taken in. What that course reports, a failed Stop included,
-   * still reaches `report`.
+   * were admitted as), unless no longer wanted, and ends otherwise. While
+   * the leave's Stop still awaits a send, the failure of the person's Stop
+   * beside it is taken in too, so the leave ends what that one held. After
+   * that, nothing more is taken in. What that course reports, a failed Stop
+   * included, still reaches `report`.
    */
   readonly close: () => void;
 };
@@ -99,14 +101,23 @@ export const createConversationStore = <Context>({
   let closed = false;
 
   // After `close`, only the answers to a send a pending Stop awaits (one of
-  // its cohort, with its automatic repeat) are taken in, and only what
-  // finishes that Stop goes out, or is reported.
+  // its cohort, with its automatic repeat) are taken in, and the failure of
+  // another pending Stop's abort while one still awaits a send, as leaving
+  // ends what the person's Stop holds only once that one has failed
+  // (`stoppableFor`). Only what finishes that Stop goes out, or is reported.
   const finishingStop = (event: ConversationEvent<Context>) => {
+    const pending = pendingStopsOf(state);
+    if (event.type === "stopFailed") {
+      return (
+        pending.some(({ id }) => id === event.stopId) &&
+        pending.some(({ awaiting }) => awaiting !== undefined)
+      );
+    }
     if (event.type !== "sendAdmitted" && event.type !== "sendRefused") {
       return false;
     }
     const { messageId } = event;
-    return pendingStopsOf(state).some(
+    return pending.some(
       ({ awaiting }) => awaiting?.includes(messageId) === true,
     );
   };
@@ -160,10 +171,12 @@ export const createConversationStore = <Context>({
         backend.stop(submissionId, { stillWanted }).then(
           (result) => dispatch({ type: "stopAnswered", stopId, result }),
           (error: unknown) => {
-            // A closed store takes in no more events, but the host still
-            // hears that the Stop did not reach the server.
-            if (closed) report(error);
-            else dispatch({ type: "stopFailed", stopId, error });
+            // A closed store takes in a failure only while it finishes a
+            // Stop, but the host always hears that a Stop did not reach the
+            // server: once, from the transition when it is taken in.
+            const failed = { type: "stopFailed", stopId, error } as const;
+            if (closed && !finishingStop(failed)) report(error);
+            else dispatch(failed);
           },
         );
         return;
