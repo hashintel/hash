@@ -1,7 +1,5 @@
 import {
-  ConstraintIcon,
   DifferentialEquationIcon,
-  MetricIcon,
   ParameterIcon,
   PlaceIcon,
   TokenTypeIcon,
@@ -10,8 +8,6 @@ import {
 
 import type { ActiveNetDefinition } from "../../../../../../../react/document/active-net-context";
 import type {
-  Metric,
-  ModelConstraint,
   PetrinautExtensionSettings,
   SelectionItem,
 } from "@hashintel/petrinaut-core";
@@ -20,14 +16,7 @@ import type { ComponentType } from "react";
 /** An entity of a net as the sidebar lists it: a row of the tree, a result of the search. */
 export interface EntityItem {
   id: string;
-  type:
-    | "place"
-    | "transition"
-    | "type"
-    | "differentialEquation"
-    | "parameter"
-    | "metric"
-    | "constraint";
+  type: "place" | "transition" | "type" | "differentialEquation" | "parameter";
   /** The name code reads the entity by. */
   name: string;
   /** The wording a row shows above the name, for an entity that has one. */
@@ -39,9 +28,7 @@ export type EntityGroupId =
   | "group-nodes"
   | "group-types"
   | "group-equations"
-  | "group-parameters"
-  | "group-metrics"
-  | "group-constraints";
+  | "group-parameters";
 
 /** A collapsible header row of the tree with the entities below it. */
 export interface EntityGroup {
@@ -63,8 +50,6 @@ export const entityIcons: Record<
   type: TokenTypeIcon,
   differentialEquation: DifferentialEquationIcon,
   parameter: ParameterIcon,
-  metric: MetricIcon,
-  constraint: ConstraintIcon,
 };
 
 export const selectionItemOf = ({ type, id }: EntityItem): SelectionItem => ({
@@ -98,9 +83,7 @@ const titleOf = ({ title }: { title?: string }): { title?: string } =>
 
 /**
  * The entities of a net in the order the sidebar lists them, under the groups
- * the document's extensions allow. Metrics and constraints belong to the
- * document and not to a net: the caller passes them where the net shown is
- * the root net, and leaves them out inside a component.
+ * the document's extensions allow.
  */
 export const entityGroups = (
   {
@@ -114,8 +97,6 @@ export const entityGroups = (
     "places" | "transitions" | "types" | "differentialEquations" | "parameters"
   >,
   extensions: PetrinautExtensionSettings,
-  metrics?: readonly Metric[],
-  constraints?: readonly ModelConstraint[],
 ): EntityGroup[] => [
   {
     id: "group-nodes",
@@ -178,36 +159,6 @@ export const entityGroups = (
             type: "parameter" as const,
             name: parameter.name,
             ...titleOf(parameter),
-          })),
-        },
-      ]
-    : []),
-  ...(metrics
-    ? [
-        {
-          id: "group-metrics" as const,
-          name: "Metrics",
-          emptyGroupMessage: "No metrics",
-          children: metrics.map((metric) => ({
-            id: metric.id,
-            type: "metric" as const,
-            name: metric.name,
-            ...titleOf(metric),
-          })),
-        },
-      ]
-    : []),
-  ...(constraints
-    ? [
-        {
-          id: "group-constraints" as const,
-          name: "Constraints",
-          emptyGroupMessage: "No constraints",
-          children: constraints.map((constraint) => ({
-            id: constraint.id,
-            type: "constraint" as const,
-            name: constraint.name,
-            ...titleOf(constraint),
           })),
         },
       ]

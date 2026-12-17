@@ -13,16 +13,6 @@ A prototype of a code input that is not Monaco. `ExpressionEditor` is a short te
 
 `metric-editor.stories.tsx` and `constraint-editor.stories.tsx` show the editor beside the model it reads, with what the text becomes. The constraint stories compute a sample run from that model, so a constraint that reads a run has one to be judged on.
 
-`use-net-expression-model.ts` gives the model of the open net with the values of the initial marking, and `use-expression-assistant.ts` the assistant the settings' key gives.
-
-## In the editor
-
-A metric and a constraint are written in this field: in the properties panel, and for a metric in the drawer of the Simulate view too.
-
-- **A metric keeps its expression in its code**, as Core's `metricCodesAfterEdit` writes it: an edit rewrites the body of the metric and of each metric that reads it.
-- **A constraint keeps its text.** The document holds the condition as it is written.
-- **A metric written in TypeScript is shown and not edited.** Its panel shows the code read-only, and it can still be deleted.
-
 ## Rules
 
 **The text is the value.** Chips, marks, the hint and the result row are all computed from the text, the model and the target by `analyzeExpression` of Core. Nothing else is stored.

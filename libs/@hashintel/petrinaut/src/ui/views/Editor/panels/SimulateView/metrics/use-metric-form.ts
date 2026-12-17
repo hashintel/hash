@@ -29,9 +29,9 @@ export const buildMetricFromFormState = (
   code: state.code,
 });
 
-/** A metric with nothing written computes nothing. */
+/** Empty code could never compile to a runnable program. */
 const validateMetricCode = (code: string): string | undefined =>
-  code.trim() === "" ? "The metric needs an expression." : undefined;
+  code.trim() === "" ? "Metric code is required." : undefined;
 
 export const useMetricForm = (
   defaultValues: MetricFormState,

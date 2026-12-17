@@ -10,20 +10,17 @@ import { ActiveNetContext } from "../document/active-net-context";
 import { SDCPNContext } from "../document/sdcpn-context";
 import { SimulationContext } from "../simulation/context";
 
-/**
- * An entity whose name code reads, and the name it has now: one of the open
- * net, or a metric of the document.
- */
+/** An entity of the open net whose name code reads, and the name it has now. */
 export type RenamedEntity = {
-  kind: "place" | "parameter" | "componentInstance" | "metric";
+  kind: "place" | "parameter" | "componentInstance";
   id: string;
   name: string;
 };
 
 /**
- * What renaming an entity to a draft would do to the code of the document,
- * before the rename is made: how many pieces of code and expressions would
- * be rewritten, and the code that would be left reading the name it has now.
+ * What renaming an entity of the open net to a draft would do to the code of
+ * the document, before the rename is made: how many pieces of code would be
+ * rewritten, and the code that would be left reading the name it has now.
  * Null for a draft the entity cannot take, and for the name it has.
  *
  * The expressions of the inline scenario a run is set up with follow a
@@ -41,11 +38,7 @@ export const useNameChangeEffects = (): ((
   const { adHocScenario } = use(SimulationContext);
 
   return ({ kind, id, name }, draft) => {
-    // A metric belongs to the document, whichever net is open.
-    const site =
-      kind === "metric"
-        ? ({ kind } as const)
-        : ({ kind, componentId: activeComponentId } as const);
+    const site = { kind, componentId: activeComponentId };
     const result = validateEntityNameAt(petriNetDefinition, site, draft, id);
     if (!result.valid || result.name === name) {
       return null;

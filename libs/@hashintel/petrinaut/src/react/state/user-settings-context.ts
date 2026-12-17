@@ -50,13 +50,6 @@ export type UserSettings = {
   partialSelection: boolean;
   enableNetComponents: boolean;
   /**
-   * A key of the Anthropic API, for the assistant that writes a metric
-   * expression from a request in words. Empty where there is none. It is
-   * kept in this browser with the other settings and sent to the Anthropic
-   * API only. A prototype.
-   */
-  anthropicApiKey: string;
-  /**
    * Shows the Compilation tab in the bottom panel, which reports how the net's
    * user code lowered to HIR and what the GPU backend can take.
    *
@@ -97,7 +90,6 @@ const plainSettingKeys = [
   "highlightOnHover",
   "partialSelection",
   "enableNetComponents",
-  "anthropicApiKey",
   "showCompilationOutput",
 ] as const satisfies (keyof UserSettings)[];
 
@@ -152,7 +144,6 @@ export const defaultUserSettings: UserSettings = {
   highlightOnHover: true,
   partialSelection: true,
   enableNetComponents: false,
-  anthropicApiKey: "",
   showCompilationOutput: false,
   disabledPluginIds: [],
   assistantPluginId: null,

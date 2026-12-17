@@ -16,7 +16,7 @@ import { useEditorActions, useEditorState } from "./editor-context";
  */
 export function useSelectionCleanup() {
   const { activeNet } = use(ActiveNetContext);
-  const { extensions, petriNetDefinition } = use(SDCPNContext);
+  const { extensions } = use(SDCPNContext);
   const selection = useEditorState((editor) => editor.selection);
   const { setSelection } = useEditorActions();
 
@@ -73,13 +73,6 @@ export function useSelectionCleanup() {
     for (const fusion of activeNet.fusions) {
       validIds.add(fusion.id);
     }
-    // Metrics belong to the document, so they stay valid in every net.
-    for (const metric of petriNetDefinition.metrics ?? []) {
-      validIds.add(metric.id);
-    }
-    for (const constraint of petriNetDefinition.constraints ?? []) {
-      validIds.add(constraint.id);
-    }
 
     // Check if any selected ID is stale
     let hasStale = false;
@@ -104,12 +97,5 @@ export function useSelectionCleanup() {
         { cause: "normalization" },
       );
     }
-  }, [
-    activeNet,
-    extensions,
-    petriNetDefinition.metrics,
-    petriNetDefinition.constraints,
-    selection,
-    setSelection,
-  ]);
+  }, [activeNet, extensions, selection, setSelection]);
 }
