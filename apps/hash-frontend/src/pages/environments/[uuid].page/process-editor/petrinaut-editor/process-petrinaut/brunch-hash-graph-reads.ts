@@ -11,7 +11,6 @@ import {
   extractBaseUrl,
   extractDraftIdFromEntityId,
   extractWebIdFromEntityId,
-  isOwnedOntologyElementMetadata,
 } from "@blockprotocol/type-system";
 import {
   brunchTools,
@@ -1136,13 +1135,10 @@ export const hashEntityTypeReadRequest = (
  * Each returned type with its properties (keyed by base URL and listed by it, carrying title
  * and description/units where resolved), its links, and, when more follow,
  * either `cursor`, the token `issueCursor` gives for the graph's cursor, or,
- * for a latest-only read, which can't page (H-1442), `hasMore: true`. A type is marked
- * `external` unless its metadata places it in one of `ownWebIds`: a type in
- * any other web (HASH's shared webs included) or fetched from outside HASH is.
+ * for a latest-only read, which can't page (H-1442), `hasMore: true`.
  */
 const hashEntityTypeReadResult = (
   response: QueryEntityTypesQuery,
-  ownWebIds: ReadonlySet<WebId>,
   {
     latestOnly,
     issueCursor,
@@ -1178,18 +1174,14 @@ const hashEntityTypeReadResult = (
     types: entityTypes.length,
   });
   const projected: HashEntityTypeReadResult["entityTypes"] = [];
-  for (const { schema, metadata } of entityTypes) {
+  for (const { schema } of entityTypes) {
     const closed = closedById.get(schema.$id);
     const properties = closed?.properties ?? schema.properties;
     const links = closed?.links ?? schema.links ?? {};
-    const own =
-      isOwnedOntologyElementMetadata(metadata) &&
-      ownWebIds.has(metadata.webId as WebId);
     const projectedType: HashEntityTypeReadResult["entityTypes"][number] = {
       entityTypeId: schema.$id,
       title: schema.title,
       description: schema.description,
-      ...(own ? {} : { external: true as const }),
       properties: [],
       links: [],
     };
@@ -1256,8 +1248,7 @@ export type QueryEntityTypes = (
 
 /**
  * Brunch's HASH entity type read, run in the page, unscoped (most types live
- * in HASH's shared webs) but marking types outside the webs of the user
- * signed in when it runs external. One call reads one page, from the input's
+ * in HASH's shared webs). One call reads one page, from the input's
  * cursor if it has one: a token this tool issued and still remembers (the
  * last `hashReadMaxCursors`), standing for the graph's cursor, which
  * stays in the page. An input the agent's contract doesn't allow rejects; a
@@ -1268,7 +1259,6 @@ export type QueryEntityTypes = (
  */
 export const createHashEntityTypeReadTool = (
   queryEntityTypes: QueryEntityTypes,
-  currentUser: () => HashWebReadUser | undefined,
 ): PetrinautAiAutomaticTool => {
   const cursors = createHashReadCursorStore<VersionedUrl>();
   return {
@@ -1302,7 +1292,6 @@ export const createHashEntityTypeReadTool = (
         > => {
           const result = hashEntityTypeReadResult(
             await queryEntityTypes(request, signal),
-            ownWebIdsOf(currentUser()),
             {
               latestOnly: hashEntityTypeReadLatestOnly(typeInput),
               issueCursor: (after) =>
@@ -1761,7 +1750,6 @@ export const useBrunchHashGraphReadTools =
                 context: { fetchOptions: { signal } },
               })
             ).data,
-          () => userRef.current,
         ),
         createHashWebReadTool(() => userRef.current),
         createHashEntityCountTool(

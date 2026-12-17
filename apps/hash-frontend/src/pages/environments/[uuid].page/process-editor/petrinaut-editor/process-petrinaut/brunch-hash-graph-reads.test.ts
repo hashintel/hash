@@ -54,7 +54,6 @@ const orgWebId = "00000000-0000-4000-8000-000000000002";
 const hashWebId = "00000000-0000-4000-8000-000000000003";
 const strangerWebId = "00000000-0000-4000-8000-000000000004";
 const hWebId = "00000000-0000-4000-8000-000000000005";
-const bobWebId = "00000000-0000-4000-8000-000000000006";
 const acmeWebId = "00000000-0000-4000-8000-000000000007";
 const partnerWebId = "00000000-0000-4000-8000-000000000008";
 /** A web id with hex letters, so its upper-case spelling differs. */
@@ -2483,10 +2482,7 @@ test("the type read runs the request it built and returns each type closed, with
   const query = vi.fn<QueryEntityTypes>(() => Promise.resolve(typesResponse));
   const input = { webIds: [aliceWebId] };
 
-  const output = await runTool(
-    createHashEntityTypeReadTool(query, () => reader),
-    input,
-  );
+  const output = await runTool(createHashEntityTypeReadTool(query), input);
 
   expect(query).toHaveBeenCalledWith(
     hashEntityTypeReadRequest(input),
@@ -2557,9 +2553,8 @@ test("identical type reads give identical results whatever order the graph deliv
   };
   const read = (reversed: boolean) =>
     runTool(
-      createHashEntityTypeReadTool(
-        () => Promise.resolve(deliveredWith(reversed)),
-        () => reader,
+      createHashEntityTypeReadTool(() =>
+        Promise.resolve(deliveredWith(reversed)),
       ),
       {},
     );
@@ -2595,10 +2590,7 @@ test("latest-version type reads report hasMore without a broken cursor, allVersi
 
   // Latest-only reads report hasMore: true and NEVER emit a broken cursor (H-1442).
   const latestResult = await runTool(
-    createHashEntityTypeReadTool(
-      () => Promise.resolve(withCursor),
-      () => reader,
-    ),
+    createHashEntityTypeReadTool(() => Promise.resolve(withCursor)),
     {},
   );
   expect(latestResult).toMatchObject({ hasMore: true });
@@ -2607,10 +2599,7 @@ test("latest-version type reads report hasMore without a broken cursor, allVersi
   // allVersions: true gives an opaque token for the next page, never the
   // graph's cursor.
   const paged = (await runTool(
-    createHashEntityTypeReadTool(
-      () => Promise.resolve(withCursor),
-      () => reader,
-    ),
+    createHashEntityTypeReadTool(() => Promise.resolve(withCursor)),
     { allVersions: true },
   )) as HashEntityTypeReadResult;
   expect(paged.cursor).toMatch(/^c_/u);
@@ -2618,10 +2607,7 @@ test("latest-version type reads report hasMore without a broken cursor, allVersi
 
   await expect(
     runTool(
-      createHashEntityTypeReadTool(
-        () => Promise.resolve(typesResponse),
-        () => reader,
-      ),
+      createHashEntityTypeReadTool(() => Promise.resolve(typesResponse)),
       { allVersions: true },
     ),
   ).resolves.not.toHaveProperty("cursor");
@@ -2636,13 +2622,10 @@ test("latest-version type reads report hasMore without a broken cursor, allVersi
     `c_${crypto.randomUUID()}`,
   ]) {
     await expect(
-      runTool(
-        createHashEntityTypeReadTool(query, () => reader),
-        {
-          allVersions: true,
-          cursor: badCursor,
-        },
-      ),
+      runTool(createHashEntityTypeReadTool(query), {
+        allVersions: true,
+        cursor: badCursor,
+      }),
     ).resolves.toEqual(malformedCursor);
   }
   expect(query).not.toHaveBeenCalled();
@@ -2658,7 +2641,7 @@ test("a type-read cursor passes the graph's cursor it stands for to the next pag
     .fn<QueryEntityTypes>()
     .mockResolvedValueOnce(typesPageEndingAt(typeUrl("supplier")))
     .mockResolvedValueOnce(typesResponse);
-  const tool = createHashEntityTypeReadTool(query, () => reader);
+  const tool = createHashEntityTypeReadTool(query);
   const input = { allVersions: true, limit: 1 };
   const page1 = (await runTool(tool, input)) as HashEntityTypeReadResult;
   const page2 = await runTool(tool, { ...input, cursor: page1.cursor });
@@ -2719,7 +2702,7 @@ test.each(
     const query = vi
       .fn<QueryEntityTypes>()
       .mockResolvedValueOnce(typesPageEndingAt(typeUrl("supplier")));
-    const tool = createHashEntityTypeReadTool(query, () => reader);
+    const tool = createHashEntityTypeReadTool(query);
     // Exact versioned ids page without allVersions, so it can change too.
     const page1Input = {
       entityTypeIds: [typeUrl("supplier")],
@@ -2747,7 +2730,7 @@ test.each([...hashEntityTypeReadPageFields])(
     const query = vi.fn<QueryEntityTypes>(() =>
       Promise.resolve(typesPageEndingAt(typeUrl("supplier"))),
     );
-    const tool = createHashEntityTypeReadTool(query, () => reader);
+    const tool = createHashEntityTypeReadTool(query);
     const page1 = (await runTool(tool, {
       titles: ["Supplier", "Customer"],
       allVersions: true,
@@ -2764,9 +2747,8 @@ test.each([...hashEntityTypeReadPageFields])(
 );
 
 test("a failed type query settles the read with its message", async () => {
-  const tool = createHashEntityTypeReadTool(
-    () => Promise.reject(new Error("Response not successful: GraphQL error")),
-    () => reader,
+  const tool = createHashEntityTypeReadTool(() =>
+    Promise.reject(new Error("Response not successful: GraphQL error")),
   );
   await expect(runTool(tool, {})).resolves.toEqual({
     error: "Response not successful: GraphQL error",
@@ -2776,62 +2758,9 @@ test("a failed type query settles the read with its message", async () => {
 test("a type read input the agent's contract doesn't allow is refused before any query", async () => {
   const query = vi.fn<QueryEntityTypes>(() => Promise.resolve(typesResponse));
   await expect(
-    runTool(
-      createHashEntityTypeReadTool(query, () => reader),
-      { webIds: aliceWebId },
-    ),
+    runTool(createHashEntityTypeReadTool(query), { webIds: aliceWebId }),
   ).rejects.toThrow();
   expect(query).not.toHaveBeenCalled();
-});
-
-test("the type read marks each type outside the reader's own and org webs external, by its metadata, and all of them with no user signed in", async () => {
-  const typeIn = (name: string, metadata: Record<string, unknown>) => ({
-    schema: { $id: typeUrl(name), title: name, properties: {}, links: {} },
-    metadata,
-  });
-  const webTypesResponse = {
-    queryEntityTypes: {
-      entityTypes: [
-        typeIn("own", { webId: aliceWebId }),
-        typeIn("org", { webId: orgWebId }),
-        typeIn("shared", { webId: hWebId }),
-        typeIn("other-user", { webId: bobWebId }),
-        typeIn("fetched", { fetchedAt: "2026-01-01T00:00:00.000Z" }),
-      ],
-      closedEntityTypes: [],
-      definitions: { dataTypes: {}, propertyTypes: {}, entityTypes: {} },
-    },
-  } as unknown as QueryEntityTypesQuery;
-  const externalById = async (user: HashWebReadUser | undefined) => {
-    const output = (await runTool(
-      createHashEntityTypeReadTool(
-        () => Promise.resolve(webTypesResponse),
-        () => user,
-      ),
-      {},
-    )) as { entityTypes: { entityTypeId: string; external?: true }[] };
-    return Object.fromEntries(
-      output.entityTypes.map(({ entityTypeId, external }) => [
-        entityTypeId,
-        external,
-      ]),
-    );
-  };
-
-  await expect(externalById(reader)).resolves.toEqual({
-    [typeUrl("own")]: undefined,
-    [typeUrl("org")]: undefined,
-    [typeUrl("shared")]: true,
-    [typeUrl("other-user")]: true,
-    [typeUrl("fetched")]: true,
-  });
-  await expect(externalById(undefined)).resolves.toEqual({
-    [typeUrl("own")]: true,
-    [typeUrl("org")]: true,
-    [typeUrl("shared")]: true,
-    [typeUrl("other-user")]: true,
-    [typeUrl("fetched")]: true,
-  });
 });
 
 const alice: HashWebReadUser = {
@@ -4273,52 +4202,50 @@ test("an entity type read is returned at and one byte under the 12 MiB wire limi
   const sensorTypeId = "https://hash.ai/@alice/types/entity-type/sensor/v/1";
   const read = (description: string) =>
     runTool(
-      createHashEntityTypeReadTool(
-        () =>
-          Promise.resolve({
-            queryEntityTypes: {
-              entityTypes: [
-                {
-                  schema: {
-                    $id: sensorTypeId,
-                    title: "Sensor",
-                    description,
-                    properties: {
-                      [unitUrl]: { $ref: `${unitUrl}v/1` },
-                      [readingUrl]: { items: { $ref: `${readingUrl}v/2` } },
-                    },
-                    links: {
-                      [measuresTypeId]: {
-                        items: { oneOf: [{ $ref: gaugeTypeId }] },
-                      },
+      createHashEntityTypeReadTool(() =>
+        Promise.resolve({
+          queryEntityTypes: {
+            entityTypes: [
+              {
+                schema: {
+                  $id: sensorTypeId,
+                  title: "Sensor",
+                  description,
+                  properties: {
+                    [unitUrl]: { $ref: `${unitUrl}v/1` },
+                    [readingUrl]: { items: { $ref: `${readingUrl}v/2` } },
+                  },
+                  links: {
+                    [measuresTypeId]: {
+                      items: { oneOf: [{ $ref: gaugeTypeId }] },
                     },
                   },
-                  metadata: { webId: aliceWebId },
                 },
-                {
-                  // No description, so the result leaves it out.
-                  schema: { $id: gaugeTypeId, title: "Gauge", properties: {} },
-                  metadata: { webId: hWebId },
-                },
-              ],
-              closedEntityTypes: [],
-              definitions: {
-                dataTypes: {},
-                entityTypes: {
-                  [measuresTypeId]: { title: "Measures" },
-                },
-                propertyTypes: {
-                  // No description, so the result leaves it out.
-                  [`${unitUrl}v/1`]: { title: "Unit" },
-                  [`${readingUrl}v/2`]: {
-                    title: "Reading",
-                    description: 'A value it "read", in °C.',
-                  },
+                metadata: { webId: aliceWebId },
+              },
+              {
+                // No description, so the result leaves it out.
+                schema: { $id: gaugeTypeId, title: "Gauge", properties: {} },
+                metadata: { webId: hWebId },
+              },
+            ],
+            closedEntityTypes: [],
+            definitions: {
+              dataTypes: {},
+              entityTypes: {
+                [measuresTypeId]: { title: "Measures" },
+              },
+              propertyTypes: {
+                // No description, so the result leaves it out.
+                [`${unitUrl}v/1`]: { title: "Unit" },
+                [`${readingUrl}v/2`]: {
+                  title: "Reading",
+                  description: 'A value it "read", in °C.',
                 },
               },
             },
-          } as unknown as QueryEntityTypesQuery),
-        () => reader,
+          },
+        } as unknown as QueryEntityTypesQuery),
       ),
       {},
     );
@@ -4372,10 +4299,7 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
     },
   } as unknown as QueryEntityTypesQuery;
   const typeOutput = await runTool(
-    createHashEntityTypeReadTool(
-      () => Promise.resolve(hugeTypeResponse),
-      () => reader,
-    ),
+    createHashEntityTypeReadTool(() => Promise.resolve(hugeTypeResponse)),
     {},
   );
   expect(typeOutput).toEqual({
@@ -4420,9 +4344,8 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
   const stringifySpy = vi.spyOn(JSON, "stringify");
   try {
     const repeatedOutput = await runTool(
-      createHashEntityTypeReadTool(
-        () => Promise.resolve(repeatedTypesResponse),
-        () => reader,
+      createHashEntityTypeReadTool(() =>
+        Promise.resolve(repeatedTypesResponse),
       ),
       {},
     );

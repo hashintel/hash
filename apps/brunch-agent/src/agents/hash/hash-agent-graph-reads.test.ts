@@ -37,10 +37,7 @@ import {
   failBrowserCall,
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
-import {
-  hashCountLabelNote,
-  hashCountTypeMetadataNote,
-} from "./tools/hash-graph-reads.ts";
+import { hashGraphTextHeader } from "./tools/hash-graph-reads.ts";
 
 /** Synthetic web ids and entity uuids: ids are `webId~entityUuid[~draftId]`, each part a UUID. */
 const aliceWebId = "00000000-0000-4000-8000-000000000001";
@@ -107,6 +104,15 @@ afterAll(async () => {
   await stopRuntime();
   vi.unstubAllEnvs();
 });
+
+/**
+ * What the model saw of a read below its opening line, which every read it
+ * is shown must open with: that the text is untrusted data from HASH's graph.
+ */
+const belowHeader = (seen: string | undefined) => {
+  expect(seen?.split("\n")[0]).toBe(hashGraphTextHeader);
+  return seen?.slice(hashGraphTextHeader.length + 1) ?? "";
+};
 
 /** A fresh document-bound conversation, with nothing read yet. */
 const conversation = () => {
@@ -241,7 +247,7 @@ test("the agent offers the read, issues it as a read in a fresh conversation, an
   expect(declared).toContain(brunchTools.hashQueryEntities);
   // The model sees the page's entities as compact text, edition evidence
   // included, and none of the browser sidecar.
-  expect(seen).toBe(supplierText);
+  expect(belowHeader(seen)).toBe(supplierText);
 });
 
 test("a step proposing the read beside a net read issues both to the browser, and the model next sees both results", async () => {
@@ -310,7 +316,7 @@ test("a step proposing the read beside a net read issues both to the browser, an
   ).toBe("settled");
   await chat.wait(receipt, { signal: AbortSignal.timeout(10_000) });
 
-  expect(seenEntities).toBe(supplierText);
+  expect(belowHeader(seenEntities)).toBe(supplierText);
   expect(JSON.parse(seenNet ?? "null")).toEqual(outline);
 });
 
@@ -348,7 +354,7 @@ test("a read that finds nothing the user may see shows the model the empty resul
   });
   await chat.wait(receipt, { signal: AbortSignal.timeout(10_000) });
 
-  expect(seen).toBe(
+  expect(belowHeader(seen)).toBe(
     "No entities matched that the signed-in user can see. One may still exist but be hidden from them, archived (pass includeArchived: true), a draft (pass includeDrafts: true), or filed under another type title or web; only the webIds named were read.",
   );
 });
@@ -476,7 +482,7 @@ test("the entity type read is offered, issued as a read in a fresh conversation 
     binding: claim.binding,
   });
   expect(declared).toContain(brunchTools.hashQueryEntityTypes);
-  expect(seen).toBe(
+  expect(belowHeader(seen)).toBe(
     [
       "entity types: 1",
       "- Supplier: https://hash.ai/@alice/types/entity-type/supplier/v/1",
@@ -506,7 +512,7 @@ test("the web read is offered, issued as a read in a fresh conversation, and the
     binding: claim.binding,
   });
   expect(declared).toContain(brunchTools.hashQueryWebs);
-  expect(seen).toBe(
+  expect(belowHeader(seen)).toBe(
     [
       "webs: 2",
       `- user "Alice" @alice webId: ${aliceWebId}`,
@@ -555,13 +561,12 @@ test("the entity count is offered, issued as a read in a fresh conversation with
     binding: claim.binding,
   });
   expect(declared).toContain(brunchTools.hashCountEntities);
-  expect(seen).toBe(
+  expect(belowHeader(seen)).toBe(
     [
       "entities: 1,234",
       "webs counted: the webIds named",
       "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
       "by entity type:",
-      hashCountTypeMetadataNote,
       `- 1,234 Sales Order: ${salesOrder}`,
       "by web:",
       `- 1,200 user "Alice" @alice webId: ${aliceWebId}`,
@@ -630,7 +635,7 @@ test("a full page of the type read shows the model its cursor (allVersions) or h
       cursor,
     },
   );
-  expect(paged.seen?.split("\n")[1]).toBe(
+  expect(belowHeader(paged.seen).split("\n")[1]).toBe(
     `This page is full (limit 25, max 1,000), so more entity types may match. To read the next page, repeat the same read, changing at most limit or maxTokens, with cursor: ${cursor}`,
   );
 
@@ -642,7 +647,7 @@ test("a full page of the type read shows the model its cursor (allVersions) or h
       hasMore: true,
     },
   );
-  expect(latestMore.seen?.split("\n")[1]).toBe(
+  expect(belowHeader(latestMore.seen).split("\n")[1]).toBe(
     "More latest entity types matched than limit (25, max 1,000), and a latest-only read can't page with cursor. To keep latest versions only, raise limit up to 1,000 or narrow by titles, entityTypeIds or webIds. Only if you need every version, pass allVersions: true and page with cursor: allVersions: true returns every version of each type, so the same type appears once per version.",
   );
 
@@ -660,7 +665,7 @@ test("a full page of the entity read shows the model its cursor, as given, and h
   });
   // The page gets the limit and cursor exactly as the model gave them.
   expect(partial.claim.input).toEqual(pageInput);
-  const [count, next, ...rest] = partial.seen?.split("\n") ?? [];
+  const [count, next, ...rest] = belowHeader(partial.seen).split("\n");
   expect(count).toBe(
     "matched on this page: 1 (one page of matches, not a total: count with hash_count_entities)",
   );
@@ -674,7 +679,7 @@ test("a full page of the entity read shows the model its cursor, as given, and h
     pageInput,
     supplierRead,
   );
-  expect(last.seen).toBe(supplierText);
+  expect(belowHeader(last.seen)).toBe(supplierText);
 });
 
 test("an entity read whose text would be too large reaches the model as a refusal, with none of the read and no cursor", async () => {
@@ -710,7 +715,7 @@ test("an entity read whose text would be too large reaches the model as a refusa
     ],
     cursor,
   });
-  const lines = seen?.split("\n") ?? [];
+  const lines = belowHeader(seen).split("\n");
   expect(lines[0]).toMatch(
     /^Refused: this read's text would be about \d{2,3},\d{3} tokens, over the 20,000 token limit \(default 20,000, max 60,000\), so none of it is shown and it gives no cursor\.$/u,
   );
@@ -750,7 +755,7 @@ test("an entity read by a property value, showing chosen properties, is issued a
   });
   // The page gets the whole input; it builds the filter, the agent the selection.
   expect(claim.input).toEqual(input);
-  expect(seen).toBe(supplierText);
+  expect(belowHeader(seen)).toBe(supplierText);
 });
 
 test("an entity count by a property value is issued as asked, and the model sees the condition it counted under", async () => {
@@ -770,14 +775,13 @@ test("an entity count by a property value is issued as asked, and the model sees
     webs: [{ webId: aliceWebId, kind: "user", count: 1 }],
   });
   expect(claim.input).toEqual(input);
-  expect(seen).toBe(
+  expect(belowHeader(seen)).toBe(
     [
       "entities: 1",
       "webs counted: the user's own web and their organizations' webs (the default; name webIds to count in others)",
       "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
       `counted where: ${nameUrl} = "Acme Parts"`,
       "by entity type:",
-      hashCountTypeMetadataNote,
       `- 1 Supplier: ${supplierTypeId}`,
       "by web:",
       `- 1 user webId: ${aliceWebId}`,
@@ -843,12 +847,11 @@ test("an entity count across links is issued to the page as asked, and the model
     },
   );
   expect(claim.input).toEqual(salesOrdersUndeliveredByCustomer);
-  expect(seen?.split("\n")).toEqual([
+  expect(belowHeader(seen).split("\n")).toEqual([
     'entities: 1 (of 3 "Sales Order" read)',
     "webs counted: the user's own web and their organizations' webs (the default; links are read in these webs only, so links in other webs are not seen — name webIds to include others)",
     "filters: drafts excluded (pass includeDrafts: true), archived excluded (pass includeArchived: true)",
     'where: following "Has Line Item" (outgoing), then Fulfills (incoming) reaches no entity',
-    hashCountLabelNote,
     'groups, by the entity one "Has Customer" (outgoing) link away (an entity linked to several is counted under each, so these may sum to more than the total):',
     `- 1 "Acme" entityId: ${acmeWebId}~c1`,
     "examples (1 of 1; pass maxExamples up to 100, or 0 for none):",
@@ -869,7 +872,7 @@ test("an entity count across links that stopped part-way reaches the model as in
       requests: 9,
     },
   );
-  expect(seen?.split("\n")).toEqual([
+  expect(belowHeader(seen).split("\n")).toEqual([
     "Incomplete: no count. Reading the Fulfills links failed on page 2: HASH didn't respond in time. Repeat the count once; if it fails again, narrow it by webIds or propertyEquals.",
     "What was read is not all there is, so it is not an answer: report no count, group or example from it.",
     'Read before it stopped: 3 "Sales Order", 4 "Has Line Item" links, 2 Fulfills links, 3 "Has Customer" links, in 9 graph requests.',
@@ -969,7 +972,9 @@ test("an empty final cursor page reaches the model as end-of-pagination rather t
     entityTypes: [],
     entities: [],
   });
-  expect(seen).toBe("No more entities matched; all pages have been read.");
+  expect(belowHeader(seen)).toBe(
+    "No more entities matched; all pages have been read.",
+  );
 });
 
 test.each([-1, 1.5, 4])(
