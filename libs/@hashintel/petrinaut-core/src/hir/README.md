@@ -36,22 +36,23 @@ and they differ in whether the importer loads the TypeScript compiler.
 | `src/hir-runtime.ts`, published as `…/hir-runtime`         | No                 | The simulation runtimes, the experiment backends and the WebGPU backend                      |
 
 `lower-typescript.ts` and `user-code-form.ts` import the compiler.
-`compile.ts`, `classify-net.ts`, `lint.ts`, `print.ts` and `scenario.ts` reach
-it through `lower-typescript.ts`. Code that ships in the main entry, a
-simulation worker or the WebGPU entry imports none of these files at run time:
-it takes a type from them with `import type`, and everything else from
-`hir-runtime.ts` or from a compiler-free file of this folder by its path.
-`scripts/check-browser-safe-entries.mjs` holds this after a build: it fails
-when the built `index`, `webgpu` or `hir-runtime` entry reaches the compiler.
+`compile.ts`, `classify-net.ts`, `link-metrics.ts`, `lint.ts`, `print.ts` and
+`scenario.ts` reach it through `lower-typescript.ts`. Code that ships in the
+main entry, a simulation worker or the WebGPU entry imports none of these
+files at run time: it takes a type from them with `import type`, and
+everything else from `hir-runtime.ts` or from a compiler-free file of this
+folder by its path. `scripts/check-browser-safe-entries.mjs` holds this after
+a build: it fails when the built `index`, `webgpu` or `hir-runtime` entry
+reaches the compiler.
 
 No file gathers the imports that other blocks of Core make by path:
 
-| Importer                                             | Files it imports                                                                                                                                                                                     |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The constraints, the view HIR and the scenarios      | `hir.ts`, `hir-schema.ts`, `surface-context.ts`, `lower-typescript.ts`, `typecheck.ts`, `interpret.ts`, `instantiate.ts`, `emit-buffer-js.ts`, `metric-shape.ts`, `user-code-form.ts`, `scenario.ts` |
-| The language service, with its client and its worker | `compile.ts`, `classify-net.ts`, `metric-shape.ts`, `surface-context.ts`                                                                                                                             |
-| The WebGPU backend and the solver of the steppers    | `hir.ts`, `surface-context.ts`, `typecheck.ts`                                                                                                                                                       |
-| The frames                                           | `instantiate.ts`                                                                                                                                                                                     |
+| Importer                                             | Files it imports                                                                                                                                                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The constraints, the view HIR and the scenarios      | `hir.ts`, `hir-schema.ts`, `surface-context.ts`, `lower-typescript.ts`, `link-metrics.ts`, `typecheck.ts`, `interpret.ts`, `instantiate.ts`, `emit-buffer-js.ts`, `metric-shape.ts`, `user-code-form.ts`, `scenario.ts` |
+| The language service, with its client and its worker | `compile.ts`, `classify-net.ts`, `metric-shape.ts`, `surface-context.ts`                                                                                                                                                |
+| The WebGPU backend and the solver of the steppers    | `hir.ts`, `surface-context.ts`, `typecheck.ts`                                                                                                                                                                          |
+| The frames                                           | `instantiate.ts`                                                                                                                                                                                                        |
 
 ## Why HIR exists
 
@@ -80,6 +81,11 @@ literals and string `+`, `.slice`, `.filter` and `.toFixed`, `null`, and
 JavaScript's value semantics for `&&`, `||`, conditions and out-of-range
 indexes; nothing else, and no other surface sees them.
 
+Metric, lambda and kernel code also read the model's metrics: `metrics.<name>`,
+`metrics["<name>"]` and `const { <name> } = metrics` lower to a `metricRef`
+node. A differential equation reads none, and neither does a transition of a
+component: the checks refuse both.
+
 Rejected code cannot run: loops, mutation, arbitrary helper calls, spread,
 computed object keys, dynamic transition-token indexes and structurally dynamic
 transition outputs.
@@ -107,6 +113,7 @@ outside the supported HIR subset is a blocking diagnostic.
 | `surface-context.ts`  | Builds model-derived facts for each surface.                              |
 | `typecheck.ts`        | Infers node types and checks HIR against the surface context.             |
 | `analyze.ts`          | Computes dependencies, distribution DAGs and binding usage.               |
+| `link-metrics.ts`     | Binds the metrics a function reads at the top of its body.                |
 | `lint.ts`             | Converts semantic checks into editor diagnostics.                         |
 | `emit-buffer-js.ts`   | Emits packed-buffer JavaScript programs.                                  |
 | `instantiate.ts`      | Instantiates artifacts without importing `typescript`.                    |
@@ -139,6 +146,45 @@ The engine validates the artifact version and compilation-input fingerprint
 before running, then checks per-program metadata. Missing or stale artifacts
 produce errors instead of falling back to runtime compilation.
 
+## Metrics read by name
+
+A `metricRef` never reaches a backend. `linkMetricReads` in `link-metrics.ts`
+replaces each by a read of a local, and binds every metric the function reads,
+straight or through another metric, once at the top of its body, each after
+the ones it reads:
+
+```text
+let metricValue0 = <body of Total>
+    metricValue1 = <body of Share, reading metricValue0>
+in <the function's own body, reading metricValue1>
+```
+
+- **A metric that reads itself is an error**, straight or through others, at
+  each read that starts the chain. So is a read of a metric that does not
+  compile. `compile.ts` and `lint.ts` both link, so the editor and the
+  simulator agree. `lowerConstraint` links a state constraint too: the
+  function it stores holds the bodies of the metrics the condition reads, and
+  the indicator compiled from it needs no metric of the net it runs on.
+- **A metric body reads the net through `state`**, so a lambda or a kernel that
+  reads a metric reads the whole frame. Its program takes the frame's
+  `placeCounts` and `placeOffsets` after `inputCounts`, and its artifact lists
+  the `placeNames` the engine binds to frame place indices when it builds the
+  simulation. A program that reads no metric ignores both arguments.
+- **A lambda or a kernel may name its own input `state`.** In the linked
+  function that parameter is called `state_`, with one more `_` while the code
+  holds that name, so the bodies bound above the code read the frame and the
+  code reads its input.
+- **A metric bound into code is its expression.** The check for a finite
+  number is where a run reports a metric. Code that reads a metric whose value
+  is `Infinity` computes with it, as code that writes `1 / 0` itself does.
+- **A metric is the same for every combination of tokens.** The analysis that
+  marks a lambda as reading no input tokens runs on the code as written, so a
+  lambda that reads only metrics and parameters is evaluated once per
+  transition.
+- **The WebGPU shader has no frame-wide read in a transition.** A lambda or a
+  kernel that reads a metric fails shader generation, and the net runs on the
+  CPU.
+
 ## ABI
 
 The emitted programs use shared views over packed token bytes:
@@ -146,7 +192,8 @@ The emitted programs use shared views over packed token bytes:
 - `f64`, `u64`, `u8` token-region views;
 - `placeBases` and `indices` for transition input selections;
 - output staging bytes for kernels;
-- `placeCounts` and `placeOffsets` for metrics;
+- `placeCounts` and `placeOffsets` for metrics, and for the lambdas and
+  kernels that read one;
 - a per-run string pool;
 - engine-handled sinks for distributions and UUIDs.
 
