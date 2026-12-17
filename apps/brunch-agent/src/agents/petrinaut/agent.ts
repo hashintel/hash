@@ -28,6 +28,7 @@ import {
   sdcpnInitialDataSchema,
 } from "@hashintel/brunch-agent";
 
+import { brunchEnv } from "../../env.ts";
 import {
   selectChatModelSpecifier,
   selectChatThinking,
@@ -43,10 +44,15 @@ import { usePetrinautTools } from "../../shared/petrinaut-tools.ts";
 import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
+import { commitCheckSignalType, useCommitCheck } from "./commit-check.ts";
 import { useGuidance } from "./guidance.ts";
+import { useTurnSubmissionContext } from "./turn-submission-context.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
+
+const commitCheckEnabled = process.env[brunchEnv.commitCheck] !== "false";
+const continuingSignalTypes = new Set([commitCheckSignalType]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {
@@ -60,18 +66,23 @@ const chatModelOptions = {
 
 export function PetrinautAgent({ id }: AgentProps) {
   const initialData = useInitialData<SdcpnInitialData>();
-  // Initial data is fixed when the conversation is created; the current user
-  // delivery carries the changing host context. An absent or malformed
-  // allowance means Off, and absent or malformed words an empty snapshot. A
-  // signal delivery, such as a turn of Ledger comments, carries neither: it
-  // sits outside the interview, and the kept words still apply.
+  // Initial data is fixed when the conversation is created; the person's
+  // message carries the changing host context, kept for the signals that
+  // continue its turn. An absent or malformed allowance means Off, and absent
+  // or malformed words an empty snapshot. Another signal delivery, such as a
+  // turn of Ledger comments, carries neither: it sits outside the interview,
+  // and the kept words still apply.
   const delivery = useDelivery();
-  const submitted =
-    delivery.kind === "user"
-      ? readPetrinautSubmissionContext(
-          parsePetrinautUserMessageBody(delivery.body),
-        )
-      : undefined;
+  const submitted = useTurnSubmissionContext({
+    delivery,
+    incoming:
+      delivery.kind === "user"
+        ? readPetrinautSubmissionContext(
+            parsePetrinautUserMessageBody(delivery.body),
+          )
+        : undefined,
+    continuingSignalTypes,
+  });
   const words = useWords(submitted?.words);
   useContextProjection(
     createBrunchContextProjection({
@@ -147,6 +158,7 @@ export function PetrinautAgent({ id }: AgentProps) {
   if (initialData)
     useTool(createQueryBasisTool({ browser: initialData, history }));
   useTool(ping);
+  if (commitCheckEnabled) useCommitCheck(history);
 
   return system;
 }

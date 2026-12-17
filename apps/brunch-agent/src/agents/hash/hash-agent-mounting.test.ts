@@ -56,6 +56,7 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     mounted.contextProjections += 1;
   },
   useAgentStart: () => {},
+  useAgentFinish: () => {},
   // Importing the app registers instruments and providers; nothing here runs them.
   instrument: () => {},
   setProvider: () => {},
