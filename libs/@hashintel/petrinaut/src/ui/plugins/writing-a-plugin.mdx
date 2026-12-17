@@ -70,6 +70,45 @@ or both. A top-bar item is any `ReactNode`.
 button and its palette entry are one action and the palette shows its
 shortcut. `onClick` runs first.
 
+## Add items to the menu
+
+Declare each item under `menuItems` with its `label`, and return what it does
+from the hook under the same key: `run` for an action, or `items` for the rows
+of a submenu. The [Menu plugin](layer:ui.plugins.optional) lists the items of
+every plugin before its own, in the host's order of plugins, so the items show
+only in an editor whose host passes `menuPlugin`.
+
+```tsx
+const NetsPlugin = definePetrinautPlugin({
+  id: "example.nets",
+  name: "Nets",
+  access: { nets: "write" },
+  menuItems: { new: { label: "New" }, open: { label: "Open" } },
+});
+
+const useNetsPlugin: PluginHook<typeof NetsPlugin> = (api) => {
+  const nets = useStore(api.nets.existing);
+
+  return {
+    menuItems: {
+      new: { run: () => api.nets.create(emptyNet) },
+      open: {
+        items: nets.map((net) => ({
+          id: net.netId,
+          label: net.title,
+          run: () => api.nets.open(net.netId),
+        })),
+      },
+    },
+  };
+};
+```
+
+`api.nets` reaches the nets the host keeps: `existing` lists what it passes in
+`existingNets`, `create` calls its `createNewNet` and `open` its
+`loadPetriNet`. A submenu with no row is left out of the menu, so Open above
+shows once the host has a net. `when: false` withholds an item.
+
 ## Add commands
 
 Declare each command under `commands` with what the palette shows: its
@@ -325,8 +364,8 @@ const usePlaceCountPlugin: PluginHook<typeof PlaceCountPlugin> = ({
 
 ## Read and edit the document
 
-Declare in `access` the families the plugin needs, `document`, `experiments`
-and `editor`, each at `"read"` or `"write"`. Only declared families appear on
+Declare in `access` the families the plugin needs, `document`, `experiments`,
+`editor` and `nets`, each at `"read"` or `"write"`. Only declared families appear on
 `api`; the reference lists [what each level gives](doc:ui.plugins/reference#access).
 `editor` holds where the editor is: its `navigation` store carries the mode,
 the views, the selection and the open overlay, and `navigate` moves them, so a
