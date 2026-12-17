@@ -371,6 +371,7 @@ vi.mock("@hashintel/petrinaut", async () => {
     isSDCPNEqual: core.isSDCPNEqual,
     normalizeSDCPN: core.normalizeSDCPN,
     ErrorTrackerContext,
+    menuPlugin: { id: "menu" },
     Petrinaut,
   };
 });
