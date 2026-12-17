@@ -1,6 +1,6 @@
 Expr#0@25
   ExprKind (Let)
-    LetExpr#1@25 (name: value:0)
+    LetExpr#1@25 (name: value'0)
       Expr#2@22
         ExprKind (Literal)
           LiteralExpr#3@21

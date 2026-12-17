@@ -4,8 +4,10 @@ use core::{
     num::NonZeroU32,
 };
 
-use axum::{Router, body::Body, extract::ConnectInfo, response::Response, routing::get};
+use axum::{Extension, Router, body::Body, extract::ConnectInfo, response::Response, routing::get};
 use hash_crypto::Secret;
+use hash_graph_postgres_store::store::PostgresStorePool;
+use hash_graph_type_fetcher::FetchingPool;
 use hash_middleware::{
     authentication::{
         AuthenticatedActorId, AuthenticationMetrics, provider::StaticAuthenticationProvider,
@@ -25,13 +27,19 @@ use http::{
 use problematic::Rejected;
 use serde_json::json;
 use tower::ServiceExt as _;
-use type_system::principal::actor::{ActorId, ActorType};
+use type_system::{
+    principal::actor::{ActorId, ActorType},
+    provenance::UserAgent,
+};
 use uuid::Uuid;
 
 use super::Middleware;
 use crate::rest::{
     cors::CorsConfig,
     documentation, internal,
+    legacy::{self, ApiConfig},
+    request::{Client, RequestMetrics},
+    stores::StoreAccess,
     test_utils::{self, apis, echo_caller, response_json},
 };
 
@@ -73,6 +81,7 @@ fn middleware(
         service_secret: Secret::from_string(SERVICE_SECRET.to_owned()).to_arc(),
         authentication_metrics: Arc::new(AuthenticationMetrics::new(&meter)),
         rate_limiters: RateLimiters::start(config, &meter),
+        request_metrics: RequestMetrics::new(&meter),
         cors: CorsConfig::default(),
     }
 }
@@ -157,11 +166,11 @@ async fn internal_api_answers_beside_its_reference() {
     )
     .assemble(Router::new(), apis, documentation);
 
-    let path = format!("{}/caller", internal::PREFIX);
+    let response = send_request(&router, hashql_request(&json!({"not": "a query"}))).await;
     assert_eq!(
-        send(&router, &path).await.status(),
-        StatusCode::OK,
-        "{path} should answer beside the reference occupying its prefix"
+        response.status(),
+        StatusCode::BAD_REQUEST,
+        "the HashQL route should answer beside the reference occupying its prefix"
     );
 }
 
@@ -760,6 +769,257 @@ async fn legacy_routes_use_legacy_provider() {
     );
 }
 
+/// A legacy ontology query whose body does not match its parameters is answered `400` before the
+/// store is read.
+#[tokio::test]
+async fn legacy_ontology_query_invalid_body() {
+    let router = middleware(
+        &config(10, 10),
+        StaticAuthenticationProvider::Unreachable,
+        StaticAuthenticationProvider::Unreachable,
+        StaticAuthenticationProvider::Verified(ActorId::new(Uuid::from_u128(1), ActorType::User)),
+    )
+    .assemble(
+        legacy::routes::<FetchingPool<PostgresStorePool>>()
+            .with_state(StoreAccess::new(
+                Arc::new(FetchingPool::new_offline(test_utils::unconnected_store())),
+                None,
+            ))
+            .layer(Extension(ApiConfig {
+                query_entity_limit: 100,
+                query_ontology_limit: 100,
+            })),
+        [],
+        Router::new(),
+    );
+
+    for path in [
+        "/data-types/query",
+        "/data-types/query/subgraph",
+        "/property-types/query",
+        "/property-types/query/subgraph",
+        "/entity-types/query",
+        "/entity-types/query/subgraph",
+    ] {
+        let mut request = request_with(Method::POST, path);
+        request
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        *request.body_mut() = Body::from("{}");
+
+        let response = send_request(&router, request).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "`{path}` should reject a body without a filter as a client error"
+        );
+    }
+}
+
+fn hashql_request_with_inputs(
+    query: &serde_json::Value,
+    inputs: &serde_json::Value,
+) -> Request<Body> {
+    let mut request = request_with(Method::POST, &format!("{}/hashql", internal::PREFIX));
+    request
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    *request.body_mut() = Body::from(json!({ "query": query, "inputs": inputs }).to_string());
+    request
+}
+
+fn hashql_request(query: &serde_json::Value) -> Request<Body> {
+    hashql_request_with_inputs(query, &json!({}))
+}
+
+fn hashql_router(internal_provider: StaticAuthenticationProvider) -> Router {
+    middleware(
+        &config(10, 10),
+        StaticAuthenticationProvider::Unreachable,
+        internal_provider,
+        StaticAuthenticationProvider::Unreachable,
+    )
+    .assemble(Router::new(), apis(), Router::new())
+}
+
+#[tokio::test]
+async fn hashql_anonymous() {
+    let router = hashql_router(StaticAuthenticationProvider::NotRecognized);
+
+    let response = send_request(&router, hashql_request(&json!({"#literal": 1}))).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::UNAUTHORIZED,
+        "an anonymous request should be answered 401"
+    );
+}
+
+#[tokio::test]
+async fn hashql_invalid_query() {
+    let router = hashql_router(StaticAuthenticationProvider::Verified(ActorId::new(
+        Uuid::from_u128(1),
+        ActorType::User,
+    )));
+
+    let response = send_request(&router, hashql_request(&json!({"not": "a query"}))).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::BAD_REQUEST,
+        "a query with an error should be answered 400"
+    );
+    assert_eq!(
+        response.headers()[CONTENT_TYPE],
+        "application/problem+json",
+        "the diagnostics should be problem details"
+    );
+    let body = response_json(response).await;
+    let diagnostics = body["diagnostics"]
+        .as_array()
+        .expect("the problem details should list the diagnostics");
+    assert_eq!(
+        diagnostics[0]["severity"]["id"],
+        json!("error"),
+        "the diagnostic that failed the query should be first, got {body}"
+    );
+    assert_eq!(
+        diagnostics[0]["labels"]["labels"][0]["span"]["pointer"],
+        json!("/not"),
+        "a span should name the value it lies in by its JSON pointer, got {body}"
+    );
+}
+
+#[tokio::test]
+async fn hashql_invalid_query_interactive() {
+    let router = hashql_router(StaticAuthenticationProvider::Verified(ActorId::new(
+        Uuid::from_u128(1),
+        ActorType::User,
+    )));
+
+    let mut request = hashql_request(&json!({"not": "a query"}));
+    request
+        .headers_mut()
+        .insert("Interactive", HeaderValue::from_static("true"));
+    let response = send_request(&router, request).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::BAD_REQUEST,
+        "a query with an error should be answered 400"
+    );
+    assert_eq!(
+        response.headers()[CONTENT_TYPE],
+        "text/html; charset=utf-8",
+        "an interactive request should be answered with the rendered diagnostics"
+    );
+    assert!(
+        response.extensions().get::<Rejected>().is_some(),
+        "the page should keep the rejection, through which the middleware records the error"
+    );
+}
+
+#[tokio::test]
+async fn hashql_invalid_input() {
+    let router = hashql_router(StaticAuthenticationProvider::Verified(ActorId::new(
+        Uuid::from_u128(1),
+        ActorType::User,
+    )));
+
+    let response = send_request(
+        &router,
+        hashql_request_with_inputs(
+            &json!(["input", "x", "Integer"]),
+            &json!({"x": {"#literal": "a"}}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        response.status(),
+        StatusCode::BAD_REQUEST,
+        "a value of another type than its input should be answered 400"
+    );
+    let body = response_json(response).await;
+    assert_eq!(
+        body["diagnostics"][0]["labels"]["labels"][0]["span"],
+        json!({"location": "inputs", "range": {"start": 17, "end": 20}, "pointer": "/x/#literal"}),
+        "a span in a value should point into the inputs object, got {body}"
+    );
+}
+
+#[tokio::test]
+async fn hashql_duplicate_input_key() {
+    let router = hashql_router(StaticAuthenticationProvider::Verified(ActorId::new(
+        Uuid::from_u128(1),
+        ActorType::User,
+    )));
+
+    let mut request = hashql_request(&json!({"#literal": 1}));
+    *request.body_mut() = Body::from(
+        r##"{"query": {"#literal": 1}, "inputs": {"x": {"#literal": 1}, "x": {"#literal": 2}}}"##,
+    );
+    let response = send_request(&router, request).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::BAD_REQUEST,
+        "duplicate input keys should be answered 400 with a diagnostic"
+    );
+    let body = response_json(response).await;
+    assert_eq!(
+        body["diagnostics"][0]["category"],
+        json!("hashql::jexpr::parser::object::duplicate-key"),
+    );
+    assert_eq!(
+        body["diagnostics"][0]["labels"]["labels"][0]["span"],
+        json!({"location": "inputs", "range": {"start": 23, "end": 26}, "pointer": "/x"}),
+    );
+}
+
+#[tokio::test]
+async fn hashql_inputs_missing() {
+    let router = hashql_router(StaticAuthenticationProvider::Verified(ActorId::new(
+        Uuid::from_u128(1),
+        ActorType::User,
+    )));
+
+    let mut request = hashql_request(&json!({"#literal": 1}));
+    *request.body_mut() = Body::from(json!({"query": {"#literal": 1}}).to_string());
+    let response = send_request(&router, request).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "a request without `inputs` should be refused with the body"
+    );
+}
+
+/// A store that cannot be acquired is answered `503` as problem details, also to an interactive
+/// request.
+#[tokio::test]
+async fn hashql_store_unreachable() {
+    let router = hashql_router(StaticAuthenticationProvider::Verified(ActorId::new(
+        Uuid::from_u128(1),
+        ActorType::User,
+    )));
+
+    let mut request = hashql_request(&json!({"#literal": 1}));
+    request
+        .headers_mut()
+        .insert("Interactive", HeaderValue::from_static("true"));
+    let response = send_request(&router, request).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::SERVICE_UNAVAILABLE,
+        "the route should answer 503 when it cannot reach the store"
+    );
+    assert_eq!(
+        response.headers()[CONTENT_TYPE],
+        "application/problem+json",
+        "an interactive request should be answered HTML for its diagnostics alone"
+    );
+    assert_eq!(
+        response_json(response).await["detail"],
+        json!(ServiceUnavailable.to_string()),
+        "the problem document should not name the store"
+    );
+}
+
 /// The service secret passes the caller budget on the legacy routes, which the services holding
 /// it call, and on no API.
 #[tokio::test]
@@ -772,11 +1032,10 @@ async fn service_secret_exempt_on_legacy_only() {
     )
     .assemble(
         Router::new().route("/legacy", get(async || "ok")),
-        [internal::api()],
+        [internal::api().with_state(test_utils::state())],
         Router::new(),
     );
-    let with_secret = |path: &str, peer: IpAddr| {
-        let mut request = request_from(path, peer);
+    let with_secret = |mut request: Request<Body>| {
         request.headers_mut().insert(
             AUTHORIZATION,
             HeaderValue::from_str(&format!("HASH-Service {SERVICE_SECRET}"))
@@ -787,25 +1046,24 @@ async fn service_secret_exempt_on_legacy_only() {
 
     for _ in 0..3 {
         assert_eq!(
-            send_request(&router, with_secret("/legacy", client(1)))
+            send_request(&router, with_secret(request_from("/legacy", client(1))))
                 .await
                 .status(),
             StatusCode::OK,
             "the legacy routes should not charge the service secret"
         );
     }
-    let caller = format!("{}/caller", internal::PREFIX);
     let mut statuses = Vec::new();
     for _ in 0..2 {
-        statuses.push(
-            send_request(&router, with_secret(&caller, client(2)))
-                .await
-                .status(),
-        );
+        let mut request = with_secret(hashql_request(&json!({"#literal": 1})));
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::new(client(2), 4000)));
+        statuses.push(send_request(&router, request).await.status());
     }
     assert_eq!(
         statuses,
-        [StatusCode::OK, StatusCode::TOO_MANY_REQUESTS],
+        [StatusCode::UNAUTHORIZED, StatusCode::TOO_MANY_REQUESTS],
         "the internal API should charge the service secret's presenter like any anonymous caller"
     );
 }
@@ -951,7 +1209,7 @@ async fn cors_preflight_unlisted_origin() {
     for (path, origin) in [
         ("/entities/v1/query", "https://example.com"),
         ("/entities/v1/query", "https://app.hash.ai"),
-        ("/_api/caller", "https://hash.dev"),
+        ("/_api/hashql", "https://hash.dev"),
         ("/_apis", "https://app.hash.ai"),
         ("/", "https://hash.dev"),
     ] {
@@ -975,7 +1233,7 @@ async fn cors_preflight_internal() {
         Router::new(),
     );
 
-    let response = send_request(&router, preflight("/_api/caller", "https://app.hash.ai")).await;
+    let response = send_request(&router, preflight("/_api/hashql", "https://app.hash.ai")).await;
     assert_eq!(
         response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN),
         Some(&HeaderValue::from_static("https://app.hash.ai")),
@@ -989,7 +1247,7 @@ async fn cors_preflight_internal() {
 }
 
 /// Rejections by authentication and by the address gate carry the CORS headers and expose the
-/// challenge and rate-limit headers.
+/// challenge, rate-limit and request ID headers.
 #[tokio::test]
 async fn cors_rejection_headers() {
     let router = cors_middleware(1, "https://hash.dev", "https://app.hash.ai").assemble(
@@ -1022,6 +1280,7 @@ async fn cors_rejection_headers() {
             "ratelimit",
             "ratelimit-policy",
             "link",
+            "request-id",
         ] {
             assert!(
                 exposed.split(',').any(|name| name.trim() == header),
@@ -1052,5 +1311,330 @@ async fn cors_unconfigured() {
         response.headers().get(ACCESS_CONTROL_ALLOW_ORIGIN),
         None,
         "no origin should be allowed"
+    );
+}
+
+/// The ID a response carries in `Request-Id`, in hyphenated form.
+fn request_id(response: &Response) -> Uuid {
+    let value = response
+        .headers()
+        .get("request-id")
+        .expect("the response should carry the ID of its request")
+        .to_str()
+        .expect("the request ID should be ASCII");
+    let id = Uuid::try_parse(value).expect("the request ID should be a UUID");
+    assert_eq!(
+        value,
+        id.hyphenated().to_string(),
+        "the request ID should be in hyphenated form"
+    );
+    id
+}
+
+fn with_service_secret(mut request: Request<Body>) -> Request<Body> {
+    request.headers_mut().insert(
+        AUTHORIZATION,
+        HeaderValue::from_str(&format!("HASH-Service {SERVICE_SECRET}"))
+            .expect("the authorization header should be valid"),
+    );
+    request
+}
+
+fn with_request_id(mut request: Request<Body>, request_id: &str) -> Request<Body> {
+    request.headers_mut().insert(
+        "request-id",
+        HeaderValue::from_str(request_id).expect("the request ID header should be valid"),
+    );
+    request
+}
+
+/// The ID a forwarding service brings in the requests of the tests.
+const FORWARDED_REQUEST_ID: Uuid = Uuid::from_u128(0x0193_B8A2_7C4E_7A3B_9F1E_2D4C_6B8A_0E1F);
+
+/// A legacy route at `/legacy` answering with the client it reads, beside a public API under
+/// `/first`, both admitting every request.
+fn client_router() -> Router {
+    client_router_reading(ClientIpSource::ConnectInfo)
+}
+
+/// [`client_router`] reading the client's address from `source`.
+fn client_router_reading(source: ClientIpSource) -> Router {
+    let actor = ActorId::new(Uuid::from_u128(1), ActorType::User);
+    middleware(
+        &RateLimitConfig {
+            client_ip_source: source,
+            ..config(10, 10)
+        },
+        StaticAuthenticationProvider::Verified(actor),
+        StaticAuthenticationProvider::NotRecognized,
+        StaticAuthenticationProvider::Verified(actor),
+    )
+    .assemble(
+        Router::new().route(
+            "/legacy",
+            get(async |Client(client): Client| {
+                axum::Json(json!({
+                    "id": Uuid::from(client.id),
+                    "clientIp": client.client_ip,
+                    "userAgent": client.user_agent.as_ref().map(UserAgent::as_str),
+                }))
+            }),
+        ),
+        [test_utils::api("/first")],
+        Router::new(),
+    )
+}
+
+/// A request the gate refuses, an authentication failure and an unknown path each carry an ID of
+/// their own.
+#[tokio::test]
+async fn request_id_on_rejections() {
+    let router = middleware(
+        &config(2, 10),
+        StaticAuthenticationProvider::NotRecognized,
+        StaticAuthenticationProvider::NotRecognized,
+        StaticAuthenticationProvider::NotRecognized,
+    )
+    .assemble(Router::new(), [test_utils::api("/first")], Router::new());
+
+    let mut answers = Vec::new();
+    for path in ["/first/test", "/does-not-exist", "/first/test"] {
+        let response = send(&router, path).await;
+        answers.push((response.status(), request_id(&response)));
+    }
+
+    assert_eq!(
+        answers
+            .iter()
+            .map(|&(status, _)| status)
+            .collect::<Vec<_>>(),
+        [
+            StatusCode::UNAUTHORIZED,
+            StatusCode::NOT_FOUND,
+            StatusCode::TOO_MANY_REQUESTS
+        ]
+    );
+    for (status, id) in &answers {
+        assert_eq!(
+            id.get_version_num(),
+            7,
+            "the {status} should carry a time-ordered ID"
+        );
+    }
+    assert!(
+        answers[0].1 != answers[1].1
+            && answers[1].1 != answers[2].1
+            && answers[0].1 != answers[2].1,
+        "every request should get an ID of its own"
+    );
+}
+
+/// A legacy route answers a request presenting the service secret with the ID it brings, and the
+/// handler reads that ID.
+#[tokio::test]
+async fn request_id_adopted_on_legacy_routes() {
+    let request = with_request_id(
+        with_service_secret(request_to("/legacy")),
+        &FORWARDED_REQUEST_ID.to_string(),
+    );
+
+    let response = send_request(&client_router(), request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        request_id(&response),
+        FORWARDED_REQUEST_ID,
+        "the response should carry the ID the forwarding service gave the request"
+    );
+    assert_eq!(
+        response_json(response).await["id"],
+        json!(FORWARDED_REQUEST_ID),
+        "the handler should read the ID the response carries"
+    );
+}
+
+/// A legacy route answers with the ID a request brings even when authentication rejects it.
+#[tokio::test]
+async fn request_id_adopted_ahead_of_authentication() {
+    let router = middleware(
+        &config(10, 10),
+        StaticAuthenticationProvider::Unreachable,
+        StaticAuthenticationProvider::Unreachable,
+        StaticAuthenticationProvider::Unreachable,
+    )
+    .assemble(
+        Router::new().route("/legacy", get(async || "ok")),
+        [],
+        Router::new(),
+    );
+    let request = with_request_id(
+        with_service_secret(request_to("/legacy")),
+        &FORWARDED_REQUEST_ID.to_string(),
+    );
+
+    let response = send_request(&router, request).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        request_id(&response),
+        FORWARDED_REQUEST_ID,
+        "the rejection should carry the ID the forwarding service gave the request"
+    );
+}
+
+/// A legacy route whose handler panics answers with the ID the request brought.
+#[tokio::test]
+async fn request_id_adopted_when_handler_panics() {
+    let router = middleware(
+        &config(10, 10),
+        StaticAuthenticationProvider::NotRecognized,
+        StaticAuthenticationProvider::NotRecognized,
+        StaticAuthenticationProvider::NotRecognized,
+    )
+    .assemble(
+        Router::new().route(
+            "/legacy",
+            get(async || -> StatusCode { panic!("the handler failed") }),
+        ),
+        [],
+        Router::new(),
+    );
+    let request = with_request_id(
+        with_service_secret(request_to("/legacy")),
+        &FORWARDED_REQUEST_ID.to_string(),
+    );
+
+    let response = send_request(&router, request).await;
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        request_id(&response),
+        FORWARDED_REQUEST_ID,
+        "the 500 should carry the ID the forwarding service gave the request"
+    );
+}
+
+/// Without the service secret, a legacy route ignores the ID a request brings.
+#[tokio::test]
+async fn request_id_not_adopted_without_service_secret() {
+    let request = with_request_id(request_to("/legacy"), &FORWARDED_REQUEST_ID.to_string());
+
+    let response = send_request(&client_router(), request).await;
+    let id = request_id(&response);
+    assert_ne!(
+        id, FORWARDED_REQUEST_ID,
+        "a request without the service secret should keep the ID the Graph gave it"
+    );
+    assert_eq!(
+        response_json(response).await["id"],
+        json!(id),
+        "the handler should read the ID the response carries"
+    );
+}
+
+/// The APIs answer a request presenting the service secret with the ID it brings, as the legacy
+/// routes do.
+#[tokio::test]
+async fn request_id_adopted_on_apis() {
+    let request = with_request_id(
+        with_service_secret(request_to("/first/test")),
+        &FORWARDED_REQUEST_ID.to_string(),
+    );
+
+    let response = send_request(&client_router(), request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        request_id(&response),
+        FORWARDED_REQUEST_ID,
+        "the response should carry the ID the forwarding service gave the request"
+    );
+}
+
+/// A legacy route ignores the ID a request brings with a service credential that is not the
+/// secret, whatever the ID.
+#[tokio::test]
+async fn request_id_not_adopted_with_wrong_secret() {
+    let mut request = with_request_id(request_to("/legacy"), "request-1");
+    request.headers_mut().insert(
+        AUTHORIZATION,
+        HeaderValue::from_static("HASH-Service not-the-secret"),
+    );
+
+    let response = send_request(&client_router(), request).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "an ID from a caller without the secret should not be checked"
+    );
+    assert_eq!(request_id(&response).get_version_num(), 7);
+}
+
+/// A legacy route refuses a request presenting the service secret with an ID that is not a UUID.
+#[tokio::test]
+async fn request_id_malformed() {
+    let request = with_request_id(with_service_secret(request_to("/legacy")), "request-1");
+
+    let response = send_request(&client_router(), request).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        request_id(&response).get_version_num(),
+        7,
+        "the refusal should carry the ID the Graph gave the request"
+    );
+    assert_eq!(
+        response.headers().get(CACHE_CONTROL),
+        Some(&HeaderValue::from_static("private, no-store")),
+        "the refusal should carry the default `Cache-Control`"
+    );
+}
+
+/// A handler reads the client's address and user agent, and an empty user agent as none.
+#[tokio::test]
+async fn client_captured() {
+    let router = client_router();
+
+    let mut request = request_from("/legacy", client(7));
+    request.headers_mut().insert(
+        http::header::USER_AGENT,
+        HeaderValue::from_static("agent/1.0"),
+    );
+    let body = response_json(send_request(&router, request).await).await;
+    assert_eq!(
+        body["clientIp"],
+        json!("192.0.2.7"),
+        "the address should be the connection's"
+    );
+    assert_eq!(body["userAgent"], json!("agent/1.0"));
+
+    let mut request = request_to("/legacy");
+    request
+        .headers_mut()
+        .insert(http::header::USER_AGENT, HeaderValue::from_static(""));
+    assert_eq!(
+        response_json(send_request(&router, request).await).await["userAgent"],
+        json!(null),
+        "an empty user agent should count as none"
+    );
+}
+
+/// A handler reads the client's address from the configured header, and none without it, even
+/// though the connection has an address.
+#[tokio::test]
+async fn client_captured_from_header() {
+    let router = client_router_reading(ClientIpSource::XForwardedFor);
+
+    let mut request = request_from("/legacy", client(7));
+    request.headers_mut().insert(
+        "x-forwarded-for",
+        HeaderValue::from_static("198.51.100.1, 2001:db8::1"),
+    );
+    assert_eq!(
+        response_json(send_request(&router, request).await).await["clientIp"],
+        json!("2001:db8::1"),
+        "the address should be the one the closest proxy appended"
+    );
+
+    assert_eq!(
+        response_json(send_request(&router, request_from("/legacy", client(7))).await).await
+            ["clientIp"],
+        json!(null),
+        "without the header, the address should be unknown rather than the proxy's"
     );
 }

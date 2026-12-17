@@ -2,6 +2,7 @@ import { use } from "react";
 
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { entityLabel } from "@hashintel/petrinaut-core";
 
 import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
 import {
@@ -22,7 +23,7 @@ import { ToolbarDivider } from "./toolbar-divider";
 
 const progressStyle = css({
   flexShrink: "0",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   color: "neutral.s95",
   whiteSpace: "nowrap",
@@ -43,10 +44,10 @@ export const StochasticRunStatus: React.FC<{ run: StochasticRun }> = ({
   const { registrations } = use(SimulatorsContext);
 
   const completedRuns = progress?.completedRuns ?? 0;
-  const scenarioName =
-    petriNetDefinition.scenarios?.find(
-      (scenario) => scenario.id === selectedScenarioId,
-    )?.name ?? null;
+  const selectedScenario = petriNetDefinition.scenarios?.find(
+    (scenario) => scenario.id === selectedScenarioId,
+  );
+  const scenarioName = selectedScenario ? entityLabel(selectedScenario) : null;
 
   const keep = () => {
     const handle = keepStochasticRun();

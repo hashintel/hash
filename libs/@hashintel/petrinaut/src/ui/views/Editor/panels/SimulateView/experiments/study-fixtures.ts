@@ -120,9 +120,10 @@ export function makeOptimizationInput(
     PetrinautOptimizationParameterBinding
   > = {};
   for (const parameter of scenario.scenarioParameters) {
-    parameterBindings[parameter.identifier] = optimized[
-      parameter.identifier
-    ] ?? { kind: "fixed", value: parameter.default };
+    parameterBindings[parameter.name] = optimized[parameter.name] ?? {
+      kind: "fixed",
+      value: parameter.default,
+    };
   }
   return petrinautOptimizationInputSchema.parse({
     kind: "petrinaut-optimization",

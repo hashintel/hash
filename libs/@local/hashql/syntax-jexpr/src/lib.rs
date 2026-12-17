@@ -2,8 +2,10 @@
 //!
 //! Parser and HashQL AST lowerer for J-Expr.
 //!
-//! Start with [`Parser`] for parsing a J-Expr document into a [`hashql_ast::node::expr::Expr`] or
-//! [`hashql_ast::node::value::Value`], or [`JsonPointers`] for RFC 6901 JSON Pointer resolution.
+//! Start with [`Parser`] for parsing a J-Expr document into a [`hashql_ast::node::expr::Expr`],
+//! [`hashql_ast::node::value::Value`], or an inputs map, or [`JsonPointers`] for RFC 6901 JSON
+//! Pointer resolution. With the `schemars` feature, `schema` describes all three document kinds as
+//! JSON Schemas.
 //!
 //! # Example
 //!
@@ -26,7 +28,6 @@
 //! ## Workspace dependencies
 #![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing)]
-#![cfg_attr(test, feature(decl_macro))]
 #![feature(
     // Language Features
     const_trait_impl,
@@ -41,12 +42,14 @@
 
 extern crate alloc;
 
+use alloc::collections::BTreeMap;
 use core::alloc::Allocator;
 
 use hashql_ast::node::{expr::Expr, value::Value};
 use hashql_core::{
     heap::Heap,
     span::{SpanId, SpanTable},
+    symbol::Symbol,
 };
 use hashql_diagnostics::Status;
 
@@ -54,49 +57,32 @@ use hashql_diagnostics::Status;
 #[doc(hidden)]
 pub mod bench;
 pub(crate) mod cst;
-pub(crate) mod embedded;
 pub mod error;
 pub(crate) mod lexer;
 pub(crate) mod lower;
 pub(crate) mod parser;
 pub(crate) mod pointer;
-pub mod span;
-pub(crate) mod stack;
+#[cfg(feature = "schemars")]
+pub mod schema;
+mod span;
 pub(crate) mod syntax_kind;
 pub(crate) mod syntax_kind_set;
 #[cfg(test)]
 mod tests;
 
+pub use hashql_syntax_core::ParserOptions;
+
+use self::span::SpanTableMapper;
 pub use self::{
     error::{JExprDiagnostic, JExprDiagnosticCategory},
-    pointer::JsonPointers,
+    pointer::{JsonPointer, JsonPointers},
     span::Span,
 };
-
-/// Limits that a [`Parser`] enforces on the documents it parses.
-#[derive(Debug, Copy, Clone)]
-pub struct ParserOptions {
-    /// Number of levels a document may nest its arrays and objects.
-    ///
-    /// Parsing fails for a document that nests deeper. A string counts the levels of its type or
-    /// expression on its own, starting from zero at any depth of the document.
-    ///
-    /// The passes over the AST recurse once per level, and the limit bounds the stack they need.
-    ///
-    /// 256 by default.
-    pub nesting_limit: u16,
-}
-
-impl Default for ParserOptions {
-    fn default() -> Self {
-        Self { nesting_limit: 256 }
-    }
-}
 
 /// Parser from J-Expr source to the HashQL AST.
 pub struct Parser<'heap, 'spans> {
     heap: &'heap Heap,
-    spans: &'spans mut SpanTable<Span>,
+    spans: SpanTableMapper<'spans>,
     options: ParserOptions,
 }
 
@@ -110,7 +96,7 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
     ) -> Self {
         Self {
             heap,
-            spans,
+            spans: SpanTableMapper::new(spans),
             options,
         }
     }
@@ -133,13 +119,12 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         Status<Expr<'heap>, JExprDiagnosticCategory, SpanId>,
         JsonPointers,
     ) {
-        let parse = parser::Parser::<parser::expr::ExprGrammar, _>::parse_cst_in(
-            source,
-            self.options,
-            &alloc,
-        );
-        let status = lower::lower_expr_in(self.heap, self.spans, self.options, &parse, &alloc);
-        (status, JsonPointers::from_green(parse.into_green()))
+        let parse =
+            parser::parse_cst_in::<parser::expr::ExprGrammar, _>(source, self.options, &alloc);
+
+        let status =
+            lower::lower_expr_in(self.heap, self.spans.as_mut(), self.options, &parse, &alloc);
+        (status, JsonPointers::from_tree(parse.into_tree()))
     }
 
     /// Parses a J-Expr document and lowers it into an arena-allocated HashQL [`Expr`].
@@ -182,13 +167,12 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         Status<Value<'heap>, JExprDiagnosticCategory, SpanId>,
         JsonPointers,
     ) {
-        let parse = parser::Parser::<parser::value::ValueGrammar, _>::parse_cst_in(
-            source,
-            self.options,
-            &alloc,
-        );
-        let status = lower::lower_value_in(self.heap, self.spans, self.options, &parse, &alloc);
-        (status, JsonPointers::from_green(parse.into_green()))
+        let parse =
+            parser::parse_cst_in::<parser::value::ValueGrammar, _>(source, self.options, &alloc);
+
+        let status =
+            lower::lower_value_in(self.heap, self.spans.as_mut(), self.options, &parse, &alloc);
+        (status, JsonPointers::from_tree(parse.into_tree()))
     }
 
     /// Parses a J-Expr value into an arena-allocated HashQL [`Value`].
@@ -211,5 +195,80 @@ impl<'heap, 'spans> Parser<'heap, 'spans> {
         alloc: A,
     ) -> Status<Value<'heap>, JExprDiagnosticCategory, SpanId> {
         self.parse_value_with_pointers_in(source, alloc).0
+    }
+
+    /// Parses a J-Expr inputs object into a map from input name to [`Value`] alongside an RFC 6901
+    /// [`JsonPointers`] resolver.
+    ///
+    /// Expects a top-level JSON object whose keys are unique input names and whose values follow
+    /// the [`Value`] subset (`#literal`, `#struct`, `#tuple`, `#list`, and `#dict` without type
+    /// annotations, paths, or calls).
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`hashql_diagnostics::Failure`] containing all lexical, syntactic, and duplicate
+    /// key diagnostics collected across the document.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `source.len()` exceeds `u32::MAX` bytes.
+    pub fn parse_inputs_with_pointers_in<A: Allocator>(
+        &mut self,
+        source: &str,
+        alloc: A,
+    ) -> (
+        Status<BTreeMap<Symbol<'heap>, Value<'heap>>, JExprDiagnosticCategory, SpanId>,
+        JsonPointers,
+    ) {
+        let parse =
+            parser::parse_cst_in::<parser::inputs::InputsGrammar, _>(source, self.options, &alloc);
+
+        let status =
+            lower::lower_inputs_in(self.heap, self.spans.as_mut(), self.options, &parse, &alloc);
+        (status, JsonPointers::from_tree(parse.into_tree()))
+    }
+
+    /// Parses a J-Expr inputs object into a map from input name to [`Value`].
+    ///
+    /// Expects a top-level JSON object whose keys are unique input names and whose values follow
+    /// the [`Value`] subset (`#literal`, `#struct`, `#tuple`, `#list`, and `#dict` without type
+    /// annotations, paths, or calls).
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`hashql_diagnostics::Failure`] containing all lexical, syntactic, and duplicate
+    /// key diagnostics collected across the document.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `source.len()` exceeds `u32::MAX` bytes.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use std::alloc::Global;
+    ///
+    /// use hashql_core::{
+    ///     heap::{Heap, SymbolAllocator as _},
+    ///     span::SpanTable,
+    /// };
+    /// use hashql_diagnostics::source::SourceId;
+    /// use hashql_syntax_jexpr::{Parser, ParserOptions};
+    ///
+    /// let source = r##"{"limit": {"#literal": 10}}"##;
+    /// let heap = Heap::new();
+    /// let mut spans = SpanTable::new(SourceId::new_unchecked(0));
+    /// let success = Parser::new(&heap, &mut spans, ParserOptions::default())
+    ///     .parse_inputs_in(source, Global)
+    ///     .expect("valid inputs object parses to a map");
+    ///
+    /// assert!(success.value.contains_key(&heap.alloc_symbol("limit")));
+    /// ```
+    pub fn parse_inputs_in<A: Allocator>(
+        &mut self,
+        source: &str,
+        alloc: A,
+    ) -> Status<BTreeMap<Symbol<'heap>, Value<'heap>>, JExprDiagnosticCategory, SpanId> {
+        self.parse_inputs_with_pointers_in(source, alloc).0
     }
 }

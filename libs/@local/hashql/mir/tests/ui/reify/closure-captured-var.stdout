@@ -1,4 +1,4 @@
-fn max42:0(%0: (Integer,), %1: Integer) -> Integer {
+fn max42'0(%0: (Integer,), %1: Integer) -> Integer {
     let %2: Integer
     let %3: Boolean
     let %4: Integer
@@ -61,7 +61,7 @@ fn {ctor#::core::option::None}(%0: ()) -> ::core::option::None {
     bb1(): {
         %1 = 42
         %3 = (%1)
-        %2 = closure((max42:0 as FnPtr), %3)
+        %2 = closure((max42'0 as FnPtr), %3)
         %4 = apply %2.0 %2.1 2
         %5 = closure(({ctor#::core::option::Some} as FnPtr), ())
         %6 = apply %5.0 %5.1 %4

@@ -107,9 +107,9 @@ it("adds derivative to current state value", () => {
 it("leaves discrete fields untouched while integrating real fields", () => {
   // GIVEN a colour mixing real, integer, and boolean elements
   const elements: ColorElement[] = [
-    { elementId: "amount", name: "amount", type: "real" },
-    { elementId: "count", name: "count", type: "integer" },
-    { elementId: "active", name: "active", type: "boolean" },
+    { id: "amount", name: "amount", type: "real" },
+    { id: "count", name: "count", type: "integer" },
+    { id: "active", name: "active", type: "boolean" },
   ];
   const layout = computeTokenSlotLayout(elements);
   const numberOfTokens = 1;

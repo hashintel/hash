@@ -1,0 +1,46 @@
+{
+  "routine_run_id": "run_0tpgudwGqv5Tv5gu5FB",
+  "status": "complete",
+  "total": 2,
+  "finished": 2,
+  "data": [
+    {
+      "id": "hash-ai",
+      "status": "complete",
+      "result": {
+        "Enrich Company": {
+          "url": "https://www.linkedin.com/company/hashintel",
+          "name": "HASH",
+          "size": "11-50 employees",
+          "slug": "hashintel",
+          "type": "Privately Held",
+          "domain": "hash.ai",
+          "org_id": 10483714,
+          "country": "GB",
+          "founded": 2019,
+          "website": "https://hash.ai/",
+          "industry": "Technology, Information and Internet",
+          "locality": "London, England",
+          "company_id": 101961527,
+          "description": "HASH is the open-source platform for decision-making, combining knowledge capture and modeling tools with fast, effective, distributed simulation of complex systems.",
+          "specialties": [
+            "Analytics",
+            "Business Intelligence",
+            "Decision Science"
+          ],
+          "last_refresh": "2026-12-01T18:02:13.492018+00:00",
+          "annual_revenue": "5M-10M",
+          "employee_count": 50,
+          "follower_count": 2661,
+          "clay_company_id": 41787769,
+          "total_funding_amount_range_usd": "Funding unknown"
+        }
+      }
+    },
+    {
+      "id": "no-match",
+      "status": "complete",
+      "result": {}
+    }
+  ]
+}

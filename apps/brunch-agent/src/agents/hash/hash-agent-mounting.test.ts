@@ -2,7 +2,6 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 
-import { toJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
 import {
   afterAll,
@@ -19,8 +18,16 @@ import {
   brunchHeaders,
   brunchRoutes,
   brunchTools,
+  commitToolDescription,
+  compileToolDescription,
+  hashEntityReadDescription,
+  hashEntityTypeReadDescription,
+  hashEvidencedDescription,
   hashProcessEditorId,
+  hashSaveDescription,
+  hashWebReadDescription,
   petrinautContextualUserMessageBody,
+  queryBasisToolDescription,
   sdcpnInitialDataSchema,
 } from "@hashintel/brunch-agent";
 import { liveToolRouteSegment } from "@local/flue-aisdk-transport/server";
@@ -28,18 +35,6 @@ import { liveToolRouteSegment } from "@local/flue-aisdk-transport/server";
 import { brunchEnv } from "../../env.ts";
 import { hashSessionCookie } from "../../server/http/hash-session-actor.ts";
 import { flueConversationId } from "../../shared/conversation/identity.ts";
-import {
-  commitToolDescription,
-  compileToolDescription,
-} from "../shared/ledger-tools.ts";
-import { queryBasisToolDescription } from "../shared/query-basis.ts";
-import { hashEvidencedDescription } from "./guidance.ts";
-import { hashSaveDescription } from "./petrinaut/save-net.ts";
-import {
-  hashEntityReadDescription,
-  hashEntityTypeReadDescription,
-  hashWebReadDescription,
-} from "./tools/hash-graph-reads.ts";
 
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -49,7 +44,7 @@ const mounted = vi.hoisted(() => ({
   body: "Four agents",
   contextProjections: 0,
   descriptions: new Map<string, string>(),
-  inputs: new Map<string, v.GenericSchema | undefined>(),
+  inputs: new Map<string, unknown>(),
   instructions: [] as string[],
   models: [] as string[],
   skills: [] as string[],
@@ -61,6 +56,7 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     mounted.contextProjections += 1;
   },
   useAgentStart: () => {},
+  useAgentFinish: () => {},
   // Importing the app registers instruments and providers; nothing here runs them.
   instrument: () => {},
   setProvider: () => {},
@@ -74,11 +70,7 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     vi.fn<(value: unknown) => void>(),
   ],
   useSkill: (skill: { name: string }) => mounted.skills.push(skill.name),
-  useTool: (tool: {
-    name: string;
-    description: string;
-    input?: v.GenericSchema;
-  }) => {
+  useTool: (tool: { name: string; description: string; input?: unknown }) => {
     mounted.descriptions.set(tool.name, tool.description);
     mounted.inputs.set(tool.name, tool.input);
     mounted.tools.push(tool.name);
@@ -136,6 +128,14 @@ type StandardSchema = {
     readonly validate: (
       value: unknown,
     ) => { readonly issues?: unknown } | Promise<{ readonly issues?: unknown }>;
+  };
+};
+/** A mounted input Flue reads natively: its own validator and the JSON Schema it shows. */
+type NativeInput = {
+  readonly "~standard": {
+    readonly jsonSchema: {
+      readonly input: (options: { readonly target: string }) => unknown;
+    };
   };
 };
 const place = {
@@ -280,7 +280,10 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
       "petrinaut_set_net_title",
       "petrinaut_layout_auto",
       "petrinaut_create_experiment",
-      // A fusion's members are added, removed and replaced one at a time.
+      // A fusion holds members and nothing else, so it has no update. Its
+      // members are added, removed and replaced one at a time.
+      "petrinaut_create_fusion",
+      "petrinaut_remove_fusion",
       "petrinaut_create_fusion_member",
       "petrinaut_remove_fusion_member",
       "petrinaut_replace_fusion_member",
@@ -298,7 +301,6 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
         "metric",
         "component",
         "component_instance",
-        "fusion",
       ].flatMap((kind) =>
         ["create", "update", "remove"].map(
           (verb) => `petrinaut_${verb}_${kind}`,
@@ -409,7 +411,11 @@ const evidencedDescriptions = () => {
       found.push(node.description);
     for (const child of Object.values(node)) visit(child);
   };
-  visit(toJsonSchema(input, { errorMode: "ignore" }));
+  visit(
+    (input as NativeInput)["~standard"].jsonSchema.input({
+      target: "draft-2020-12",
+    }),
+  );
   return found;
 };
 

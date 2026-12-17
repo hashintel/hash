@@ -45,8 +45,8 @@ const net = {
   parameters: [
     {
       id: "r1",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real" as const,
       defaultValue: "1",
     },
@@ -70,7 +70,7 @@ describe("entityGroups", () => {
     ]);
   });
 
-  it("gives a token type its colour and a parameter its variable name", () => {
+  it("gives a token type its colour and an entity with a title that title", () => {
     const [, types, equations, parameters] = entityGroups(
       net,
       DEFAULT_PETRINAUT_EXTENSIONS,
@@ -83,7 +83,7 @@ describe("entityGroups", () => {
       { id: "e1", type: "differentialEquation", name: "Decay" },
     ]);
     expect(parameters!.children).toEqual([
-      { id: "r1", type: "parameter", name: "Rate", variableName: "rate" },
+      { id: "r1", type: "parameter", name: "rate", title: "Rate" },
     ]);
   });
 

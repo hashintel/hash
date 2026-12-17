@@ -20,7 +20,7 @@ use self::run::run_bencher;
 /// Single block, no entity projections — pure arithmetic.
 fn create_simple<'heap>(env: &Environment<'heap>, interner: &Interner<'heap>) -> [Body<'heap>; 1] {
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              x: Int, y: Int, sum: Int, result: Bool;
 
         bb0() {
@@ -41,7 +41,7 @@ fn create_entity_projections<'heap>(
     interner: &Interner<'heap>,
 ) -> [Body<'heap>; 1] {
     let body = body!(interner, env; [graph::read::filter]@0/2 -> ? {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              archived: Bool, vectors: ?, result: ?;
         @proj metadata = vertex.metadata: ?, archived_proj = metadata.archived: Bool,
               encodings = vertex.encodings: ?, vectors_proj = encodings.vectors: ?;
@@ -63,7 +63,7 @@ fn create_diamond_cfg<'heap>(
     interner: &Interner<'heap>,
 ) -> [Body<'heap>; 1] {
     let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
-        decl env: (), vertex: [Opaque sym::path::Entity; ?],
+        decl env: (), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
              archived: Bool, cond: Bool, x: Int, y: Int, result: Bool;
         @proj metadata = vertex.metadata: ?, archived_proj = metadata.archived: Bool;
 

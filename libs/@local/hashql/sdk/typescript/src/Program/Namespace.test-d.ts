@@ -58,10 +58,12 @@ describe("namespace_types", () => {
     expectTypeOf(flat.Item.count).toEqualTypeOf<typeof child.values.count>();
     expectTypeOf(flat.Item.then).toEqualTypeOf<typeof child.values.then>();
     expectTypeOf(
-      flat.Item.pipe(Program.Structural.type, Result.getOrThrow),
+      flat.Item.pipe(Program.TypeExpression.Structural.type, Result.getOrThrow),
     ).toEqualTypeOf<Program.TypeExpression.TypeExpression<Item>>();
     expectTypeOf(
-      flat.List(Result.getOrThrow(Program.Structural.type(BigInt))),
+      flat.List(
+        Result.getOrThrow(Program.TypeExpression.Structural.type(BigInt)),
+      ),
     ).toEqualTypeOf<
       Program.TypeExpression.TypeExpression<Type.List<Type.PrimitiveInteger>>
     >();
@@ -81,7 +83,7 @@ describe("namespace_types", () => {
     expectTypeOf(moved).toEqualTypeOf<typeof flat.List>();
     expectTypeOf(moved.count).toEqualTypeOf<typeof child.values.count>();
     expectTypeOf(
-      moved(Result.getOrThrow(Program.Structural.type(String))),
+      moved(Result.getOrThrow(Program.TypeExpression.Structural.type(String))),
     ).toEqualTypeOf<
       Program.TypeExpression.TypeExpression<Type.List<Type.PrimitiveString>>
     >();
@@ -122,7 +124,7 @@ describe("namespace_types", () => {
   });
 
   test("projection_collision", () => {
-    const value = Program.Structural.value<
+    const value = Program.Expression.Structural.value<
       Type.Struct<{
         readonly count: Type.PrimitiveString;
         readonly own: Type.PrimitiveBoolean;
@@ -130,7 +132,9 @@ describe("namespace_types", () => {
     >()({ count: "shadowed", own: true });
     const joined = Program.Namespace.flatten({
       modules: { Both: child },
-      types: { Both: Result.getOrThrow(Program.Structural.type(BigInt)) },
+      types: {
+        Both: Result.getOrThrow(Program.TypeExpression.Structural.type(BigInt)),
+      },
       values: { Both: value },
     }).Both;
     expectTypeOf(joined.count).toEqualTypeOf<typeof child.values.count>();
@@ -141,7 +145,7 @@ describe("namespace_types", () => {
       Program.Expression.Expression<Type.PrimitiveString, Program.Inputs.Empty>
     >();
     expectTypeOf(
-      joined.pipe(Program.Structural.type, Result.getOrThrow),
+      joined.pipe(Program.TypeExpression.Structural.type, Result.getOrThrow),
     ).toEqualTypeOf<
       Program.TypeExpression.TypeExpression<Type.PrimitiveInteger>
     >();
@@ -149,7 +153,7 @@ describe("namespace_types", () => {
 
   test("unpreserved_properties", () => {
     const extended = Object.assign(
-      Result.getOrThrow(Program.Structural.type(BigInt)),
+      Result.getOrThrow(Program.TypeExpression.Structural.type(BigInt)),
       {
         note: "extra",
       },
@@ -171,11 +175,11 @@ describe("namespace_types", () => {
   test("input_requirements", () => {
     const input = Program.Expression.input(
       "count",
-      Result.getOrThrow(Program.Structural.type(BigInt)),
+      Result.getOrThrow(Program.TypeExpression.Structural.type(BigInt)),
     );
     const joined = Program.Namespace.combine(
       input,
-      Result.getOrThrow(Program.Structural.type(BigInt)),
+      Result.getOrThrow(Program.TypeExpression.Structural.type(BigInt)),
     );
     const moved = Result.getOrThrow(relocate(joined, path));
     expectTypeOf<
@@ -186,7 +190,7 @@ describe("namespace_types", () => {
     const projected = moved.$projectUnsafe("field");
     const index = Program.Expression.input(
       "index",
-      Result.getOrThrow(Program.Structural.type(BigInt)),
+      Result.getOrThrow(Program.TypeExpression.Structural.type(BigInt)),
     );
     const indexed = moved.$indexUnsafe(index);
     expectTypeOf(projected).toEqualTypeOf<

@@ -83,7 +83,7 @@ const transitionSchema = z.object({
 
 const colorElementSchema = z.object({
   ...currentColorElementSchema.shape,
-  elementId: z.string(),
+  id: z.string(),
   name: z.string(),
 });
 
@@ -100,7 +100,8 @@ const differentialEquationSchema = z.object({
   ...currentDifferentialEquationSchema.shape,
   id: z.string(),
   name: z.string(),
-  colorId: z.string().nullable(),
+  // A file that names its objects leaves the key out for no type.
+  colorId: z.string().nullable().optional().default(null),
   /**
    * Files written before equations had an arity hold whole-place
    * `tokens.map(...)` code; they import as one-token equations, and the
@@ -132,7 +133,8 @@ const parameterSchema = z
 
 const scenarioParameterSchema = z.object({
   ...currentScenarioParameterSchema.shape,
-  identifier: z.string(),
+  id: z.string(),
+  name: z.string(),
 });
 
 const scenarioSchema = z.object({
@@ -178,6 +180,7 @@ const componentSchema = z
   .object({
     id: z.string(),
     name: z.string(),
+    title: currentComponentSchema.shape.title,
     description: descriptionSchema,
     metadata: metadataSchema,
     interface: z.boolean().optional(),

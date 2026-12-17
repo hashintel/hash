@@ -15,12 +15,14 @@ import {
   useTool,
   type AgentProps,
 } from "@flue/runtime";
+import { resolveModel } from "@flue/runtime/internal";
 import { createAgentRouter } from "@flue/runtime/routing";
 import { createFlueClient } from "@flue/sdk";
 
 import {
   browserToolFacts,
   canonicalContent,
+  hashNoNetViewRefusal,
   parsePetrinautUserMessageBody,
   readPetrinautSubmissionContext,
   type SdcpnInitialData,
@@ -37,8 +39,8 @@ import {
   issueBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
 import {
-  createNetViewTracker,
   expectedNetRevision,
+  netViews,
 } from "../../shared/conversation/net-freshness.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
@@ -46,10 +48,7 @@ import { useGuidance } from "./guidance.ts";
 import { createHashPetrinautSaveTool } from "./petrinaut/save-net.ts";
 import { withPetrinautVersionLoadNotes } from "./petrinaut/version-load-note.ts";
 import { createHashGraphReadTools } from "./tools/hash-graph-reads.ts";
-import {
-  createHashPetrinautTools,
-  hashNoNetViewRefusal,
-} from "./tools/hash-petrinaut-tools.ts";
+import { createHashPetrinautTools } from "./tools/hash-petrinaut-tools.ts";
 
 import type { BrowserToolExecutor } from "../../shared/conversation/browser-tool-executor.ts";
 
@@ -65,9 +64,6 @@ const chatModelOptions = {
     ? {}
     : { compaction: testCompactionConfig }),
 };
-
-/** Instance IDs are unique only within an agent name, so each copy keeps its own. */
-const netViewTracker = createNetViewTracker();
 
 export const HashAgent = ({ id }: AgentProps): string => {
   const initialData = useInitialData<SdcpnInitialData>();
@@ -89,7 +85,12 @@ export const HashAgent = ({ id }: AgentProps): string => {
   useContextProjection(
     withPetrinautVersionLoadNotes(
       createBrunchContextProjection({
-        observe: (entries) => netViewTracker.observe(id, entries),
+        chatModel: () => resolveModel(chatModelSpecifier),
+        observe: (_entries, net) =>
+          netViews.observe(
+            { agentName: HashAgent.agentName, instanceId: id },
+            net,
+          ),
       }),
     ),
   );
@@ -120,9 +121,7 @@ export const HashAgent = ({ id }: AgentProps): string => {
     }) => {
       const expected = browserToolFacts(toolName).requiresFreshView
         ? expectedNetRevision(
-            await history(),
-            toolCallId,
-            netViewTracker.view(id),
+            netViews.view({ agentName: HashAgent.agentName, instanceId: id }),
           )
         : undefined;
       // HASH's own read is the one to make; the refusal is otherwise the same.

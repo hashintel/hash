@@ -17,9 +17,8 @@ export const diagnosticItemStyle = css({
 export const diagnosticButtonStyle = css({
   marginLeft: "[8px]",
   padding: "[2px 4px]",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontFamily: "mono",
-  lineHeight: "[1.5]",
   cursor: "pointer",
   borderRadius: "sm",
   transition: "[background-color 0.15s]",
@@ -34,6 +33,17 @@ export const diagnosticButtonStyle = css({
   "&:is([data-severity=warning], [data-severity=info]):hover": {
     backgroundColor: "neutral.bg.surface.hover",
   },
+});
+
+/**
+ * A problem in a list that a click leads nowhere from: the text without the
+ * control. Its colour comes from its `data-severity` too.
+ */
+export const diagnosticTextStyle = css({
+  marginLeft: "[8px]",
+  padding: "[2px 4px]",
+  textStyle: "xs",
+  fontFamily: "mono",
 });
 
 export const bulletStyle = css({

@@ -1,4 +1,4 @@
-import type { EmailTransporter } from "../email/transporters";
+import type { EmailTransporter } from "../email/create-email-transporter";
 import type { ActorType, OriginProvenance } from "@blockprotocol/type-system";
 import type { FileStorageProvider } from "@local/hash-backend-utils/file-storage";
 import type { Logger } from "@local/hash-backend-utils/logger";

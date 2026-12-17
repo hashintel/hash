@@ -1,7 +1,7 @@
 /**
  * Tuple constructors, written `{ "#tuple": [a, b] }`.
  *
- * {@link @local/hashql#JExpr.tuple | `JExpr.tuple`} assembles one without checking it. {@link make} checks a finished value against {@link Schema}. {@link makeEffect} fails with the {@link SchemaIssue.Issue} instead of throwing. {@link makeOption} returns `None` instead.
+ * {@link @local/hashql#JExpr.tuple | `JExpr.tuple`} assembles one without checking it. {@link make} takes a {@link @local/hashql#JExpr.Grammar | `JExpr.Grammar`} and returns a checker for it. {@link makeEffect} fails with the {@link SchemaIssue.Issue} instead of throwing. {@link makeOption} returns `None` instead.
  *
  * @since 0.1.0
  * @module
@@ -13,7 +13,7 @@ import * as Defs from "./schema.js";
 import type { Schema as $Schema, Effect, Option, SchemaIssue } from "effect";
 
 /**
- * Schema for {@link Tuple} values.
+ * Schema constructor for {@link Tuple} values in a {@link @local/hashql#JExpr.Grammar | `JExpr.Grammar`}.
  *
  * @category Schemas
  * @since 0.1.0
@@ -21,57 +21,70 @@ import type { Schema as $Schema, Effect, Option, SchemaIssue } from "effect";
 export const Schema: typeof Defs.Tuple = Defs.Tuple;
 
 /**
- * A fixed-length sequence of expressions with a type for each position.
+ * A fixed-length sequence with a type for each position.
  *
- * An empty tuple is valid. HashQL determines each element's type.
+ * Each element is a `T`, an expression by default, and `#type` holds an `A`, annotation text by default. An empty tuple is valid. HashQL determines each element's type.
  *
  * @category Models
  * @since 0.1.0
  */
-export interface Tuple extends Defs.TupleType {}
+export interface Tuple<
+  T = Defs.ExpressionType,
+  A = Defs.IdentifierType,
+> extends Defs.TupleType<T, A> {}
 
 export declare namespace Tuple {
-  /** The schema-encoded representation of {@link Tuple}. */
-  export interface Encoded extends Defs.TupleEncoded {}
+  /** The schema-encoded representation of {@link Tuple}, with each element encoded as `E` and `#type` as `A`. */
+  export interface Encoded<
+    E = Defs.ExpressionEncoded,
+    A = Defs.IdentifierEncoded,
+  > extends Defs.TupleEncoded<E, A> {}
 }
 
-/** Input accepted by {@link make} before validation. */
-type MakeIn = (typeof Schema)["~type.make.in"];
+/** The schema {@link Schema} builds for grammar `G`. */
+type TupleSchema<G extends Defs.Grammar> = ReturnType<typeof Schema<G>>;
 
 /**
- * Checks tuple elements and an optional type annotation.
+ * Returns a checker for tuples in `grammar`.
  *
- * Each element must be an expression, and `#type` can be any text. The result is a new tuple. `options.disableChecks` skips the identifier, label and numeric-spelling checks inside nested values but keeps the structural requirements. Use {@link makeOption} to test validity or {@link makeEffect} to retain the validation issue.
+ * The checker returns a new tuple. Unknown keys fail unless `options.parseOptions` sets `onExcessProperty`. `options.disableChecks` skips the checks inside nested values but keeps the structural requirements. Use {@link makeOption} to test validity or {@link makeEffect} to retain the validation issue.
  *
  * @throws `Error` If validation fails. The error's `cause` is a {@link SchemaIssue.Issue}.
  *
  * @category Constructors
  * @since 0.1.0
  */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
-export const make: (input: MakeIn, options?: $Schema.MakeOptions) => Tuple =
-  Overflow.make(Schema);
+export const make = <G extends Defs.Grammar>(
+  grammar: G,
+): ((
+  input: TupleSchema<G>["~type.make.in"],
+  options?: $Schema.MakeOptions,
+) => TupleSchema<G>["Type"]) => Overflow.make(Schema(grammar));
 
 /**
- * Checks a value like {@link make}, failing the synchronous effect with the issue instead of throwing.
+ * Returns a checker like {@link make}, failing the synchronous effect with the issue instead of throwing.
  *
  * @category Constructors
  * @since 0.1.0
  */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
-export const makeEffect: (
-  input: MakeIn,
+export const makeEffect = <G extends Defs.Grammar>(
+  grammar: G,
+): ((
+  input: TupleSchema<G>["~type.make.in"],
   options?: $Schema.MakeOptions,
-) => Effect.Effect<Tuple, SchemaIssue.Issue> = Overflow.makeEffect(Schema);
+) => Effect.Effect<TupleSchema<G>["Type"], SchemaIssue.Issue>) =>
+  Overflow.makeEffect(Schema(grammar));
 
 /**
- * Checks a value like {@link make}, returning `None` instead of throwing for a schema failure.
+ * Returns a checker like {@link make}, returning `None` instead of throwing for a schema failure.
  *
  * @category Constructors
  * @since 0.1.0
  */
-// oxlint-disable-next-line effecttsgo/missing-pipeable-signature -- false positive
-export const makeOption: (
-  input: MakeIn,
+export const makeOption = <G extends Defs.Grammar>(
+  grammar: G,
+): ((
+  input: TupleSchema<G>["~type.make.in"],
   options?: $Schema.MakeOptions,
-) => Option.Option<Tuple> = Overflow.makeOption(Schema);
+) => Option.Option<TupleSchema<G>["Type"]>) =>
+  Overflow.makeOption(Schema(grammar));

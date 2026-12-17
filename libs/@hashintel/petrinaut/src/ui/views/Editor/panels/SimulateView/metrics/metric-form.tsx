@@ -9,11 +9,17 @@ import { Section, SectionList } from "../../../../../shared/section";
 
 import type { MetricFormInstance } from "./use-metric-form";
 
+/** A name is what code reads, so it is set as code is. */
+const nameInputStyle = css({
+  "& input": {
+    fontFamily: "mono",
+  },
+});
+
 const codeFieldDescriptionStyle = css({
   '& [data-part="description"]': {
-    fontSize: "xs",
+    textStyle: "xs",
     color: "neutral.s80",
-    lineHeight: "[1.4]",
     marginBottom: "3",
   },
 });
@@ -21,36 +27,49 @@ const codeFieldDescriptionStyle = css({
 export const MetricFormBody = ({
   form,
   metricSessionId,
+  nameError: nameErrorOf,
 }: {
   form: MetricFormInstance;
   metricSessionId: string;
+  /** Why a text cannot be the metric's name, or `undefined` when it can. */
+  nameError: (name: string) => string | undefined;
 }) => {
-  const { name, description, code } = useStore(
+  const { name, title, description, code } = useStore(
     form.store,
     (state) => state.values,
   );
-  const nameIsBlank = name !== "" && name.trim() === "";
+  // An untouched field is not yet a mistake: the footer says what is missing.
+  const nameError = name === "" ? undefined : nameErrorOf(name);
 
   return (
     <SectionList>
       <Section title="General" collapsible defaultOpen>
         <Form.Field
-          label="Metric name"
-          size="sm"
-          errors={nameIsBlank ? ["Metric name is required."] : undefined}
+          label="Name"
+          size="md"
+          errors={nameError === undefined ? undefined : [nameError]}
         >
           <TextInput
-            size="sm"
+            size="md"
+            className={nameInputStyle}
             value={name}
             onChange={(value) => form.setFieldValue("name", value)}
-            invalid={nameIsBlank}
+            invalid={nameError !== undefined}
           />
         </Form.Field>
 
-        <Form.Field label="Description" size="sm">
+        <Form.Field label="Title" size="md">
+          <TextInput
+            size="md"
+            value={title}
+            onChange={(value) => form.setFieldValue("title", value)}
+          />
+        </Form.Field>
+
+        <Form.Field label="Description" size="md">
           <TextArea
             className={css({ minHeight: "[80px]" })}
-            size="sm"
+            size="md"
             value={description}
             onChange={(value) => form.setFieldValue("description", value)}
           />
@@ -61,12 +80,12 @@ export const MetricFormBody = ({
         <Form.Field
           label="Code"
           hideLabel
-          size="sm"
+          size="md"
           className={codeFieldDescriptionStyle}
           description={
             <>
               Function body invoked with{" "}
-              <code>state.places.&lt;Place&nbsp;Name&gt;</code> providing{" "}
+              <code>state.places.&lt;PlaceName&gt;</code> providing{" "}
               <code>count</code> and (for colored places) <code>tokens</code>.
               Must <code>return</code> a finite number.
             </>

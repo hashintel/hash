@@ -48,17 +48,20 @@ const InputControl = ({
   webId,
   value,
   required,
+  size,
   onChange,
 }: {
   webId: WebId;
   value: RunFormValue;
   required: boolean;
+  size: "sm" | undefined;
   onChange: (value: RunFormValue) => void;
 }) => {
   switch (value.kind) {
     case "Text":
       return (
         <TextInput
+          size={size}
           value={value.value}
           required={required}
           onChange={(text) => onChange({ kind: "Text", value: text })}
@@ -67,6 +70,7 @@ const InputControl = ({
     case "Number":
       return (
         <NumberInput
+          size={size}
           value={value.value}
           min={-Number.MAX_VALUE}
           max={Number.MAX_VALUE}
@@ -78,6 +82,7 @@ const InputControl = ({
     case "Boolean":
       return (
         <Toggle
+          size={size}
           value={value.value}
           onChange={(checked) => onChange({ kind: "Boolean", value: checked })}
         />
@@ -85,6 +90,7 @@ const InputControl = ({
     case "Date":
       return (
         <TextInput
+          size={size}
           type="date"
           value={value.value}
           required={required}
@@ -94,6 +100,7 @@ const InputControl = ({
     case "EntityId":
       return (
         <EntityInput
+          size={size}
           webId={webId}
           value={value}
           required={required}
@@ -109,6 +116,7 @@ export const InputField = ({
   value,
   onChange,
   inline = false,
+  size,
 }: {
   webId: WebId;
   input: FlowInputDefinition;
@@ -117,8 +125,10 @@ export const InputField = ({
   onChange: (value: RunFormValue) => void;
   /** The label beside the input rather than above it, without the description. */
   inline?: boolean;
+  size?: "sm";
 }) => (
   <Form.Field
+    size={size}
     {...(inline ? { layout: "inline" } : {})}
     /* Not a label for an input the form can't take, as there's no input to label. */
     as={value ? "label" : "legend"}
@@ -134,6 +144,7 @@ export const InputField = ({
   >
     {value ? (
       <InputControl
+        size={size}
         webId={webId}
         value={value}
         required={input.required}
@@ -212,8 +223,8 @@ const RunFlowForm = ({
 
   const title = ranInputs ? "Re-run flow" : "Run flow";
   const description = `Saves your edits, then runs “${name}” in this web.`;
-  /* A popover's buttons are small, and a dialog's the default size. */
-  const buttonSize = triggerRef ? "sm" : undefined;
+  /* A popover's controls are small, and a dialog's the default size. */
+  const controlSize = triggerRef ? "sm" : undefined;
 
   const fields = (
     <>
@@ -245,6 +256,7 @@ const RunFlowForm = ({
           {inputs.map((input) => (
             <InputField
               key={input.name}
+              size={controlSize}
               webId={webId}
               input={input}
               value={values[input.name]}
@@ -260,14 +272,14 @@ const RunFlowForm = ({
     <>
       <Button
         variant="subtle"
-        size={buttonSize}
+        size={controlSize}
         disabled={running}
         onClick={onClose}
       >
         Cancel
       </Button>
       <Button
-        size={buttonSize}
+        size={controlSize}
         iconName={ranInputs ? "rotate" : "play"}
         loading={running}
         disabled={blocker !== null}

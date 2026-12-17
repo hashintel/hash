@@ -12,9 +12,9 @@ import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
   placeUsesDifferentialEquation,
-  validateDisplayName,
 } from "@hashintel/petrinaut-core";
 
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
@@ -22,6 +22,7 @@ import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { CodeTemplateMenu } from "../../code-template-menu";
 import { DraftFieldInput } from "../../draft-field-input";
 import { PropertyValue } from "../../property-value";
+import { TitleField } from "../../title-field";
 import { tokenCountLabel } from "../../token-count-label";
 import { useDiffEqPropertiesContext } from "../context";
 import { DifferentialEquationCodeField } from "./code-field";
@@ -44,20 +45,20 @@ const colorDotStyle = css({
 });
 
 const confirmTextStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
 });
 
 const confirmListStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
   paddingLeft: "[20px]",
 });
 
 const confirmHintStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
@@ -103,6 +104,7 @@ const codeForArity = (
 export const DiffEqMainContent: React.FC = () => {
   const { differentialEquation, types, places } = useDiffEqPropertiesContext();
   const { updateDifferentialEquation } = usePetrinautMutations();
+  const names = useEntityNames();
   // The type the user picked, while the dialog asks to confirm it.
   const [pendingTypeId, setPendingTypeId] = useState<string | null>(null);
   const isReadOnly = useIsReadOnly();
@@ -156,16 +158,34 @@ export const DiffEqMainContent: React.FC = () => {
           label="Name"
           sourceId={differentialEquation.id}
           sourceValue={differentialEquation.name}
-          validate={validateDisplayName}
+          validate={(value) =>
+            names.validate(
+              { kind: "differentialEquation" },
+              value,
+              differentialEquation.id,
+            )
+          }
           onCommit={(name) =>
             updateDifferentialEquation({
               equationId: differentialEquation.id,
               update: { name },
             })
           }
+          monospace
         />
 
-        <Form.Field label="Associated Type" size="sm">
+        <TitleField
+          sourceId={differentialEquation.id}
+          sourceValue={differentialEquation.title}
+          onCommit={(title) =>
+            updateDifferentialEquation({
+              equationId: differentialEquation.id,
+              update: { title },
+            })
+          }
+        />
+
+        <Form.Field label="Associated Type" size="md">
           <PropertyValue text={equationType?.name}>
             <Tooltip
               content={UI_MESSAGES.READ_ONLY_MODE}
@@ -184,7 +204,7 @@ export const DiffEqMainContent: React.FC = () => {
                   text: type.name,
                 }))}
                 placeholder="Select a type"
-                size="sm"
+                size="md"
                 renderItem={(value) => {
                   const type = types.find((tp) => tp.id === value);
                   return (
@@ -202,7 +222,7 @@ export const DiffEqMainContent: React.FC = () => {
           </PropertyValue>
         </Form.Field>
 
-        <Form.Field label="Tokens" size="sm">
+        <Form.Field label="Tokens" size="md">
           <PropertyValue text={tokenCountLabel(differentialEquation.arity)}>
             <Tooltip
               content={UI_MESSAGES.READ_ONLY_MODE}
@@ -214,7 +234,7 @@ export const DiffEqMainContent: React.FC = () => {
                 value={String(differentialEquation.arity)}
                 onChange={handleArityChange}
                 items={arityItems(differentialEquation.arity)}
-                size="sm"
+                size="md"
               />
             </Tooltip>
           </PropertyValue>
@@ -256,7 +276,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="subtle"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   onClick={cancelTypeChange}
                 >
                   Cancel
@@ -264,7 +284,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="solid"
                   tone="brand"
-                  size="sm"
+                  size="md"
                   onClick={confirmTypeChange}
                 >
                   Change Type

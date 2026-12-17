@@ -1,3 +1,5 @@
+import { toPetrinautId } from "@hashintel/petrinaut-core";
+
 import {
   generateActionSubnetName,
   generateDonePortKey,
@@ -28,7 +30,7 @@ import {
   placeEndpoint,
 } from "./shared/net-elements.js";
 
-import type { SubnetMetadata } from "../flow-net-metadata.js";
+import type { SubnetMetadata, SubnetPort } from "../flow-net-metadata.js";
 import type { ArcEndpoint, Color, Component } from "@hashintel/petrinaut-core";
 import type {
   ActionDefinition,
@@ -37,8 +39,8 @@ import type {
 
 /**
  * The colour a port is typed by. An input or output that takes its kind from an input (`kindFrom`), or that a
- * `kindFrom` names, has the step's resolved kind. Any other input accepting several kinds has a `oneOf` colour
- * of them, whose tokens say which kind they carry.
+ * `kindFrom` names, and an output whose kind is a type parameter, has the step's resolved kind. Any other input
+ * accepting several kinds has a `oneOf` colour of them, whose tokens say which kind they carry.
  */
 const portColor = (
   definition:
@@ -46,7 +48,7 @@ const portColor = (
     | ActionDefinition<FlowActionDefinitionId>["outputs"][number],
   resolvedKinds: ResolvedKinds,
 ): Color => {
-  if ("kindFrom" in definition) {
+  if ("kindFrom" in definition && definition.kindFrom !== undefined) {
     const kind = resolvedKinds[definition.kindFrom];
 
     if (kind === undefined) {
@@ -58,8 +60,20 @@ const portColor = (
     return createPayloadColor(kind, definition.array);
   }
 
-  if ("payloadKind" in definition) {
+  if ("payloadKind" in definition && definition.payloadKind !== undefined) {
     return createPayloadColor(definition.payloadKind, definition.array);
+  }
+
+  if ("typeParameter" in definition) {
+    const kind = resolvedKinds[definition.typeParameter];
+
+    if (kind === undefined) {
+      throw new Error(
+        `"${definition.name}" has the kind of type parameter "${definition.typeParameter}", which isn't resolved`,
+      );
+    }
+
+    return createPayloadColor(kind, definition.array);
   }
 
   const resolvedKind = resolvedKinds[definition.name];
@@ -180,6 +194,20 @@ export const generateActionSubnet = async (
 
   const places = [...inputPorts, inProgress, failed, gaveUp, ...outputPorts];
 
+  /* Keyed by Petrinaut id, as the ids of the places will be: metadata is left as written when the net's ids are converted. */
+  const portEntries: [string, SubnetPort][] = [
+    ...inputs.map((input): [string, SubnetPort] => [
+      toPetrinautId(generateInputPortKey(subnetName, input.name)),
+      { kind: "input", name: input.name },
+    ]),
+    ...outputs.map((output): [string, SubnetPort] => [
+      toPetrinautId(generateOutputPortKey(subnetName, output.name)),
+      { kind: "output", name: output.name },
+    ]),
+    [toPetrinautId(generateDonePortKey(subnetName)), { kind: "done" }],
+  ];
+  const ports: SubnetMetadata["ports"] = Object.fromEntries(portEntries);
+
   const transitions = [
     createTransition({
       id: generateSubnetElementKey("t", subnetName, "startAttempt"),
@@ -251,7 +279,7 @@ export const generateActionSubnet = async (
     id: generateSubnetKey(subnetName),
     name: actionDefinitionId,
     description,
-    metadata: { actionDefinitionId } satisfies SubnetMetadata,
+    metadata: { actionDefinitionId, ports } satisfies SubnetMetadata,
     places: laidOut.places,
     transitions: laidOut.transitions,
     types: [...colors.values()],
@@ -259,8 +287,8 @@ export const generateActionSubnet = async (
     parameters: [
       {
         id: maxRetriesParameterKey,
-        name: "Max retries",
-        variableName: "max_retries",
+        name: "max_retries",
+        title: "Max retries",
         type: "integer",
         defaultValue: String(defaultMaxRetries),
       },
