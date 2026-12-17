@@ -666,6 +666,39 @@ test.for([
   },
 );
 
+test("an edit the comparison can't show to the second of two types holding an element ID is recorded under the type its call names", () => {
+  const changes = recordedNetChanges({
+    messages: [
+      user("user-1", "Describe the package size."),
+      assistant("assistant-1", [
+        read(
+          "read",
+          "r1",
+          net({ types: [storedOrder(["size"]), storedPackage(["size"])] }),
+        ),
+        unmoved(
+          "describe",
+          "updateTypeElement",
+          {
+            typeId: "package",
+            elementId: "size",
+            update: { description: "How big the package is." },
+          },
+          "r1",
+        ),
+      ]),
+    ],
+  });
+  expect(changes).toMatchObject([
+    {
+      toolCallId: "describe",
+      element: { kind: "typeElement", id: stored.size },
+      parent: { kind: "type", id: toPetrinautId("package"), name: "Package" },
+      change: "updated",
+    },
+  ]);
+});
+
 test("a type element is stored on its own type when another type holds its ID, and a reflection naming the other type does not explain its change", () => {
   const before = net({
     types: [storedOrder(["size"]), storedPackage(["size"])],
