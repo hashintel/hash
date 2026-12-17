@@ -77,11 +77,15 @@ const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
  * flight), it asks the server once more, since the observation would not see
  * the conversation appear.
  *
- * Flue's abort takes no submission: it ends all of the conversation's work.
- * So a Stop first lets any send of this page still being admitted land (an
- * abort before it would find nothing running and the admitted reply would run
- * on), then goes out only if still wanted. A window remains between that
- * check and the abort, in which a later submission can start and be stopped.
+ * Flue's abort takes no submission: it ends all of the conversation's work
+ * as it stands. An abort before a send of this page is admitted would find
+ * nothing of it running, and its reply would run on, so the store asks for a
+ * Stop only once the sends pending when it was pressed, with their automatic
+ * repeat, are answered; this backend does not wait for any send itself, so a
+ * retry made after the Stop does not hold it back. It checks `stillWanted`
+ * just before the abort and withdraws the Stop if its reason is gone. A
+ * submission admitted from elsewhere while the abort is in flight may still
+ * be stopped with the rest.
  */
 export const createFlueConversationBackend = (
   options: FlueConversationBackendOptions,
@@ -96,9 +100,6 @@ export const createFlueConversationBackend = (
     fetch: options.fetch,
     binding,
   });
-
-  // This page's sends whose admission has not answered yet.
-  const admissions = new Set<Promise<unknown>>();
 
   const admit = async (
     delivery: ReturnType<typeof deliveryOf>,
@@ -132,18 +133,13 @@ export const createFlueConversationBackend = (
       return unsubscribe;
     },
     submit: async (send) => {
-      const admission = admit(deliveryOf(send));
-      admissions.add(admission);
-      const forget = () => admissions.delete(admission);
-      admission.then(forget, forget);
-      const submissionId = await admission;
+      const submissionId = await admit(deliveryOf(send));
       if (observation.getSnapshot().record === undefined) {
         observation.refresh();
       }
       return { submissionId };
     },
     stop: async (_submissionId, { stillWanted }) => {
-      await Promise.allSettled(admissions);
       if (!stillWanted()) return "withdrawn";
       const { aborted } = await client.abort();
       return aborted ? "stop-requested" : "already-settled";

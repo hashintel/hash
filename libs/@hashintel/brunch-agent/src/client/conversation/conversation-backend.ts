@@ -39,10 +39,13 @@ export type ConversationBackend<Context = unknown> = {
     send: ConversationSend<Context>,
   ) => Promise<{ readonly submissionId: string }>;
   /**
-   * Asks the server to stop `submissionId`. Waits for any of this page's sends
-   * still being admitted, then withdraws the Stop if `stillWanted` says its
-   * reason is gone. A server whose stop reaches the whole conversation may
-   * end later work too: a window remains between the check and the request.
+   * Asks the server to stop `submissionId`, unless `stillWanted`, checked just
+   * before the request, says the Stop's reason is gone. The store calls it
+   * only once the sends of this page pending when the Stop was asked for,
+   * with their automatic repeat, are answered, so it waits for no send
+   * itself; a send made after the Stop, a retry included, does not hold it
+   * back. A server whose stop reaches the whole conversation may end such a
+   * later send's work too.
    */
   readonly stop: (
     submissionId: string,

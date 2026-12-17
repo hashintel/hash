@@ -61,12 +61,13 @@ export type ConversationStore<Context = unknown> = {
    * Stops observing, notifying and starting anything new. Browser calls
    * already running are not aborted here, and the reply is not stopped:
    * dispatch `pageLeft` for that first. A Stop already requested, by leaving
-   * or by the person, still finishes its course: one already keyed to a
-   * submission has gone to the backend, and one waiting for this page's send
-   * still takes that send's admission (and its repeat after a lost answer),
-   * which the backend's `submit` answers without the observation, then goes
-   * out unless no longer wanted. After that, nothing more is taken in. What
-   * that course reports, a failed Stop included, still reaches `report`.
+   * or by the person, still finishes its course: one that has gone to the
+   * backend runs on, and one still waiting for this page's sends pending when
+   * it was asked for still takes their admissions (and the automatic repeat
+   * after a lost answer), which the backend's `submit` answers without the
+   * observation, then goes out once none is pending, unless no longer
+   * wanted. After that, nothing more is taken in. What that course reports,
+   * a failed Stop included, still reaches `report`.
    */
   readonly close: () => void;
 };
@@ -92,12 +93,19 @@ export const createConversationStore = <Context>({
   let closed = false;
 
   // After `close`, only the answers to a send a pending Stop waits for are
-  // taken in, and only what finishes that Stop goes out, or is reported.
-  const finishingStop = (event: ConversationEvent<Context>) =>
-    (event.type === "sendAdmitted" || event.type === "sendRefused") &&
-    state.stop?.state === "requested" &&
-    state.stop.submissionId === undefined &&
-    state.stop.messageId === event.messageId;
+  // taken in (the send it is keyed to, or one it awaits, with its automatic
+  // repeat), and only what finishes that Stop goes out, or is reported.
+  const finishingStop = (event: ConversationEvent<Context>) => {
+    if (event.type !== "sendAdmitted" && event.type !== "sendRefused") {
+      return false;
+    }
+    const { stop } = state;
+    if (stop?.state !== "requested") return false;
+    return (
+      (stop.submissionId === undefined && stop.messageId === event.messageId) ||
+      stop.awaiting?.includes(event.messageId) === true
+    );
+  };
   const runsAfterClose: ReadonlySet<ConversationCommand<Context>["type"]> =
     new Set(["submit", "stop", "abortCall", "report"]);
 
@@ -138,8 +146,9 @@ export const createConversationStore = <Context>({
         });
         return;
       case "stop": {
-        // Still wanted while the state holds this same Stop: a send of this
-        // page after a leave withdraws it, and a settlement clears it.
+        // Emitted only once no send the Stop waits for is pending. Still
+        // wanted while the state holds this same Stop: a send of this page
+        // after a leave withdraws it, and a settlement clears it.
         const pending = state.stop;
         const { submissionId } = command;
         backend

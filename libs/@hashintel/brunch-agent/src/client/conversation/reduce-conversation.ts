@@ -61,11 +61,20 @@ export type ConversationNotice = {
  * while this page's send is still being admitted, to that send until its
  * admission names the submission. `leave` when the page asked for it on its
  * way out rather than the person; a send from this page withdraws that one.
+ * It goes out once keyed to a submission and nothing it awaits is pending.
  */
 export type ConversationStop = {
   readonly submissionId: string | undefined;
   /** The send it waits for, while `submissionId` is absent. */
   readonly messageId?: string;
+  /**
+   * This page's other sends still being admitted when the Stop was asked
+   * for, while any of them still is (`sending`, or `confirming` in its
+   * automatic repeat). Flue's abort ends the conversation's work as it
+   * stands, so it waits for what those sends start. A send retried after the
+   * Stop is never added, even under the same delivery key. Absent when none.
+   */
+  readonly awaiting?: readonly string[];
   readonly reason: "user" | "leave";
   /** `failed` once the backend could not ask the server to stop. */
   readonly state: "requested" | "failed";
@@ -389,11 +398,66 @@ const firstRunningSubmissionOf = (state: ConversationState<unknown>) => {
   )?.submissionId;
 };
 
+const isBeingAdmitted = (send: ConversationSend<unknown>) =>
+  send.state === "sending" || send.state === "confirming";
+
 /** This page's send still being admitted, which a Stop waits for. */
 const sendBeingAdmitted = (state: ConversationState<unknown>) =>
-  state.sends.find(
-    (send) => send.state === "sending" || send.state === "confirming",
+  state.sends.find(isBeingAdmitted);
+
+/**
+ * Of `awaited`, the sends still being admitted. Each left that state for good
+ * once answered: a later retry of the same message is the person's new
+ * attempt, not the one the Stop waits for.
+ */
+const stillAdmitting = (
+  state: ConversationState<unknown>,
+  awaited: readonly string[],
+): readonly string[] =>
+  awaited.filter((messageId) =>
+    state.sends.some(
+      (send) => send.messageId === messageId && isBeingAdmitted(send),
+    ),
   );
+
+/** `stop` awaiting `awaited`, without the field when nothing is. */
+const stopAwaiting = (
+  stop: ConversationStop,
+  awaited: readonly string[],
+): ConversationStop => {
+  const { awaiting: _, ...rest } = stop;
+  return awaited.length === 0 ? rest : { ...rest, awaiting: awaited };
+};
+
+/**
+ * Drops each send a pending Stop awaits that has been answered since. Once
+ * none is left, a Stop keyed to a submission goes out.
+ */
+const releaseAwaitedStop = <Context>(
+  step: ConversationStep<Context>,
+): ConversationStep<Context> => {
+  const { stop } = step.state;
+  if (stop?.awaiting === undefined) return step;
+  const awaited = stillAdmitting(step.state, stop.awaiting);
+  if (awaited.length === stop.awaiting.length) return step;
+  const released = stopAwaiting(stop, awaited);
+  const state = { ...step.state, stop: released };
+  return awaited.length === 0 &&
+    released.state === "requested" &&
+    released.submissionId !== undefined
+    ? {
+        state,
+        commands: [
+          ...step.commands,
+          {
+            type: "stop",
+            submissionId: released.submissionId,
+            reason: released.reason,
+          },
+        ],
+      }
+    : { state, commands: step.commands };
+};
 
 /**
  * What a pressed Stop ends: the first submission the record shows running,
@@ -461,38 +525,52 @@ const endCalls = <Context>(
 };
 
 /**
- * Records a Stop of `target`. A submission's started calls end at once and
- * the server is asked to stop it; a send being admitted is waited for.
+ * Records a Stop of `target`. A submission's started calls end at once; the
+ * server is asked to stop it unless the Stop awaits a send still being
+ * admitted (`releaseAwaitedStop` asks once none is). A send being admitted
+ * as the target is waited for.
  */
 const requestStop = <Context>(
   state: ConversationState<Context>,
   target: StopTarget,
   reason: ConversationStop["reason"],
+  awaited: readonly string[],
 ): ConversationStep<Context> => {
   if ("messageId" in target) {
     return {
       state: {
         ...state,
-        stop: {
-          submissionId: undefined,
-          messageId: target.messageId,
-          reason,
-          state: "requested",
-        },
+        stop: stopAwaiting(
+          {
+            submissionId: undefined,
+            messageId: target.messageId,
+            reason,
+            state: "requested",
+          },
+          awaited.filter((messageId) => messageId !== target.messageId),
+        ),
       },
       commands: [],
     };
   }
   const { submissionId } = target;
   const ended = endCalls(state, (call) => call.submissionId === submissionId);
+  const stop = stopAwaiting(
+    { submissionId, reason, state: "requested" },
+    awaited,
+  );
   return {
-    state: {
-      ...ended.state,
-      stop: { submissionId, reason, state: "requested" },
-    },
-    commands: [...ended.commands, { type: "stop", submissionId, reason }],
+    state: { ...ended.state, stop },
+    commands:
+      stop.awaiting === undefined
+        ? [...ended.commands, { type: "stop", submissionId, reason }]
+        : ended.commands,
   };
 };
+
+/** This page's sends being admitted as a Stop is asked for, which it awaits. */
+const sendsBeingAdmitted = (state: ConversationState<unknown>) =>
+  state.sends.filter(isBeingAdmitted).map(({ messageId }) => messageId);
 
 /** A send from this page withdraws a Stop asked for on leaving: the new message wins. */
 const withoutLeaveStop = (stop: ConversationStop | undefined) =>
@@ -526,15 +604,17 @@ const stopAfterUnconfirmedSend = <Context>(
   const cleared = { ...state, stop: undefined };
   const running = firstRunningSubmissionOf(state);
   return stop.reason === "user" && running !== undefined
-    ? requestStop(cleared, { submissionId: running }, "user")
+    ? requestStop(
+        cleared,
+        { submissionId: running },
+        "user",
+        stillAdmitting(state, stop.awaiting ?? []),
+      )
     : { state: cleared, commands: [] };
 };
 
-/**
- * What this page does next: the state after `event` and the commands it
- * emits. Pure: every send and every browser call starts from a command here.
- */
-export const reduceConversation = <Context>(
+/** The step `event` makes, before a Stop it awaited is released. */
+const reduceEvent = <Context>(
   state: ConversationState<Context>,
   event: ConversationEvent<Context>,
   tools: ConversationTools,
@@ -618,7 +698,9 @@ export const reduceConversation = <Context>(
         }),
         tools,
       );
-      return waiting !== undefined && stop !== undefined
+      return waiting !== undefined &&
+        stop !== undefined &&
+        stop.awaiting === undefined
         ? {
             state: step.state,
             commands: [
@@ -721,7 +803,7 @@ export const reduceConversation = <Context>(
       const target = stopTargetOf(state);
       return target === undefined
         ? { state, commands: [] }
-        : requestStop(state, target, "user");
+        : requestStop(state, target, "user", sendsBeingAdmitted(state));
     }
     case "stopAnswered":
       // The server had nothing running to stop: no Stop stays pending, even
@@ -755,7 +837,12 @@ export const reduceConversation = <Context>(
       if (state.stop?.state === "requested") return ended;
       const target = leaveTargetOf(state);
       if (target === undefined) return ended;
-      const step = requestStop(ended.state, target, "leave");
+      const step = requestStop(
+        ended.state,
+        target,
+        "leave",
+        sendsBeingAdmitted(state),
+      );
       return {
         state: step.state,
         commands: [...ended.commands, ...step.commands],
@@ -776,3 +863,14 @@ export const reduceConversation = <Context>(
     }
   }
 };
+
+/**
+ * What this page does next: the state after `event` and the commands it
+ * emits. Pure: every send and every browser call starts from a command here.
+ */
+export const reduceConversation = <Context>(
+  state: ConversationState<Context>,
+  event: ConversationEvent<Context>,
+  tools: ConversationTools,
+): ConversationStep<Context> =>
+  releaseAwaitedStop(reduceEvent(state, event, tools));
