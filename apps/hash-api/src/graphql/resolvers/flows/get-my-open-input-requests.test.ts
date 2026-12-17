@@ -66,7 +66,7 @@ const givenRuns = (
 
       return Promise.resolve({
         flowRuns: runs.slice(start, next),
-        totalCount: runs.length,
+        totalCount: null,
         nextCursor: next < runs.length ? String(next) : null,
       });
     },
@@ -131,6 +131,17 @@ describe("getMyOpenInputRequestsResolver", () => {
 
     expect(requestIds(result)).toEqual(["soon", "late", "never expires"]);
     expect(result.totalCount).toBe(3);
+    /* Every page is read without counting the runs, which the list doesn't show. */
+    expect(
+      (
+        mocks.getFlowRuns.mock.calls as [
+          { filters: { cursor: string | null }; includeCount?: boolean },
+        ][]
+      ).map(([{ filters, includeCount }]) => [filters.cursor, includeCount]),
+    ).toEqual([
+      [null, false],
+      ["2", false],
+    ]);
     expect(result.requests[0]).toMatchObject({
       flowRunEntityId: "web~c",
       flowDefinitionEntityId: "web~flow",

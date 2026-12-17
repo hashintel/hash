@@ -15,9 +15,10 @@ import type {
 import type { GraphQLContext } from "../../context";
 import type { FlowRunParent } from "./shared/get-record-of-flow-run";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
+import type { PaginatedFlowRuns } from "@local/hash-backend-utils/flows";
 import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/types";
 
-/** Every run the viewer can see whose entity says it's running, read page by page. */
+/** Every run the viewer can see whose entity says it's running, read page by page without counting them. */
 const getRunningFlowRuns = async (
   context: Pick<GraphQLContext, "authentication" | "dataSources">,
 ): Promise<FlowRunParent[]> => {
@@ -25,10 +26,11 @@ const getRunningFlowRuns = async (
   let cursor: string | null = null;
 
   do {
-    const page = await getFlowRuns({
+    const page: PaginatedFlowRuns<false> = await getFlowRuns({
       authentication: context.authentication,
       filters: { executionStatus: FlowRunStatus.Running, cursor },
       graphApiClient: context.dataSources.graphApi,
+      includeCount: false,
     });
 
     flowRuns.push(...page.flowRuns);
