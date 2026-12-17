@@ -8,6 +8,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { z } from "zod";
 
 import {
   brunchTools,
@@ -199,5 +200,77 @@ describe("an interactive call whose input is still streaming", () => {
     expect(cardOf("draft-call")).toBeNull();
     expect(rowStatuses()).toHaveLength(1);
     expect(consoleError).not.toHaveBeenCalled();
+  });
+});
+
+/** A work tool whose input needs a scenario and whose output names one. */
+const pickTool = definePetrinautAiInteractiveTool({
+  toolName: "pickScenario",
+  inputParser: z.object({ scenarioId: z.string() }),
+  outputParser: z.object({ picked: z.string() }),
+  component: () => <p>Pick widget</p>,
+});
+
+describe("an interactive call whose input or output does not parse", () => {
+  const turn = (part: PetrinautAiMessage["parts"][number]) => (
+    <AiAssistantContents
+      onStop={noop}
+      onSubmit={noop}
+      status="streaming"
+      interactiveTools={[pickTool]}
+      messages={turnWith([part])}
+    />
+  );
+
+  test("draws the ordinary row for a complete input its tool's schema rejects", () => {
+    const consoleError = vi.spyOn(console, "error");
+    render(
+      turn({
+        type: "dynamic-tool",
+        toolName: "pickScenario",
+        toolCallId: "pick-call",
+        state: "input-available",
+        input: { title: "Peak" },
+      }),
+    );
+
+    expect(screen.queryByText("Pick widget")).toBeNull();
+    expect(cardOf("pick-call")).toBeNull();
+    expect(rowStatuses()).toHaveLength(1);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  test("draws the ordinary row for a result its tool's schema rejects", () => {
+    const consoleError = vi.spyOn(console, "error");
+    render(
+      turn({
+        type: "dynamic-tool",
+        toolName: "pickScenario",
+        toolCallId: "pick-call",
+        state: "output-available",
+        input: { scenarioId: "peak" },
+        output: { chosen: "peak" },
+      }),
+    );
+
+    expect(screen.queryByText("Pick widget")).toBeNull();
+    expect(cardOf("pick-call")).toBeNull();
+    expect(rowStatuses()).toHaveLength(1);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  test("draws the widget for an input and result its tool's schema accepts", () => {
+    render(
+      turn({
+        type: "dynamic-tool",
+        toolName: "pickScenario",
+        toolCallId: "pick-call",
+        state: "output-available",
+        input: { scenarioId: "peak" },
+        output: { picked: "peak" },
+      }),
+    );
+
+    expect(screen.getByText("Pick widget")).toBeTruthy();
   });
 });

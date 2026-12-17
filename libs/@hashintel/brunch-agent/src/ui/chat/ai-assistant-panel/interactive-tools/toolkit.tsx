@@ -37,13 +37,23 @@ const focusTrigger = (
   trigger?.current?.focus({ preventScroll: true });
 };
 
+/** A value as a tool's parser reads it, or `undefined` when it does not parse. */
+const parsedBy = (parse: (raw: unknown) => unknown, raw: unknown) => {
+  try {
+    return { value: parse(raw) };
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * A call of an interactive tool: its host's component while the call is one
  * the tool handles and the person can still answer, else the ordinary row. A
  * work tool's call left without a result in a settled reply can't be answered;
- * a card's call prepares in place. When a component the person answered on
- * this page goes, focus it held, or lost, returns to its fold's trigger. A
- * result added to a call that already has one is dropped.
+ * a card's call prepares in place. A call whose input or result its tool's
+ * parsers reject draws as the ordinary row too. When a component the person
+ * answered on this page goes, focus it held, or lost, returns to its fold's
+ * trigger. A result added to a call that already has one is dropped.
  */
 const InteractiveToolCall = (
   part: ToolCallMessagePartProps<Record<string, unknown>, unknown>,
@@ -82,17 +92,23 @@ const InteractiveToolCall = (
     found?.placement === "card" || result !== undefined || isActive(status)
       ? found
       : undefined;
-  if (definition === undefined) {
+  const input =
+    definition === undefined
+      ? undefined
+      : parsedBy(definition.parseInput, args);
+  const output =
+    definition === undefined || result === undefined
+      ? { value: undefined }
+      : parsedBy(definition.parseOutput, result);
+  if (definition === undefined || input === undefined || output === undefined) {
     return <ToolCallRow {...part} />;
   }
   const { Widget } = definition;
   return (
     <div data-tool-call-id={toolCallId} ref={frame}>
       <Widget
-        args={definition.parseInput(args)}
-        result={
-          result === undefined ? undefined : definition.parseOutput(result)
-        }
+        args={input.value}
+        result={output.value}
         status={status}
         addResult={(answer) => {
           // A call that has its result, as one in loaded history, is settled:
