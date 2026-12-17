@@ -1,13 +1,65 @@
-use core::fmt;
+use core::fmt::{self, Write as _};
 
 use crate::store::postgres::query::Transpile;
 
+/// Static text for a [`Constant::Text`] literal, guaranteed to contain no NUL (`\0`) byte.
+///
+/// Postgres `text` values cannot contain NUL bytes. [`TextLiteral::new`] rejects inputs containing
+/// one.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct TextLiteral(&'static str);
+
+impl TextLiteral {
+    /// Creates a [`TextLiteral`] from `value`, returning `None` if it contains a NUL byte.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use hash_graph_postgres_store::store::postgres::query::TextLiteral;
+    ///
+    /// const KIND: TextLiteral = TextLiteral::new("entity").expect("should not contain NUL");
+    ///
+    /// assert_eq!(KIND.as_str(), "entity");
+    /// assert_eq!(TextLiteral::new("enti\0ty"), None);
+    /// ```
+    #[must_use]
+    pub const fn new(value: &'static str) -> Option<Self> {
+        let bytes = value.as_bytes();
+        let mut index = 0;
+
+        while index < bytes.len() {
+            if bytes[index] == 0 {
+                return None;
+            }
+
+            index += 1;
+        }
+
+        Some(Self(value))
+    }
+
+    /// Returns the unquoted literal text.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
+/// Literal SQL constant rendered inline without parameter binding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Constant {
+    /// Untyped SQL `NULL`.
     Null,
+    /// SQL `TRUE` or `FALSE`.
     Boolean(bool),
+    /// Unsigned 32-bit integer literal.
     U32(u32),
+    /// Unsigned 128-bit integer literal.
     U128(u128),
+    /// Signed 128-bit integer literal.
+    I128(i128),
+    /// Static SQL text literal.
+    Text(TextLiteral),
     /// The JSON `null` literal, distinct from SQL `NULL`.
     ///
     /// Transpiles to `'null'::jsonb`.
@@ -26,6 +78,12 @@ impl From<u32> for Constant {
     }
 }
 
+impl From<i128> for Constant {
+    fn from(value: i128) -> Self {
+        Self::I128(value)
+    }
+}
+
 impl Transpile for Constant {
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -33,7 +91,60 @@ impl Transpile for Constant {
             Self::Boolean(value) => fmt.write_str(if *value { "TRUE" } else { "FALSE" }),
             Self::U32(number) => fmt::Display::fmt(number, fmt),
             Self::U128(number) => fmt::Display::fmt(number, fmt),
+            Self::I128(number) if *number < 0 => write!(fmt, "({number})"),
+            Self::I128(number) => fmt::Display::fmt(number, fmt),
+            Self::Text(text) => {
+                fmt.write_char('\'')?;
+
+                for character in text.as_str().chars() {
+                    if character == '\'' {
+                        fmt.write_str("''")?;
+                    } else {
+                        fmt.write_char(character)?;
+                    }
+                }
+
+                fmt.write_str("'::text") // make sure that the literal is treated as `text` and not `unknown`
+            }
             Self::JsonNull => fmt.write_str("'null'::jsonb"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Constant, TextLiteral};
+    use crate::store::postgres::query::Transpile as _;
+
+    #[test]
+    fn transpile_i128() {
+        assert_eq!(Constant::from(0_i128).transpile_to_string(), "0");
+        assert_eq!(Constant::from(42_i128).transpile_to_string(), "42");
+        assert_eq!(Constant::from(-1_i128).transpile_to_string(), "(-1)");
+        assert_eq!(
+            Constant::from(i128::MIN).transpile_to_string(),
+            "(-170141183460469231731687303715884105728)"
+        );
+    }
+
+    #[test]
+    fn transpile_text() {
+        let text = |value| {
+            Constant::Text(TextLiteral::new(value).expect("should not contain NUL"))
+                .transpile_to_string()
+        };
+
+        assert_eq!(text(""), "''::text");
+        assert_eq!(text("number"), "'number'::text");
+        assert_eq!(text("o'reilly's"), "'o''reilly''s'::text");
+    }
+
+    #[test]
+    fn text_literal_nul() {
+        assert_eq!(TextLiteral::new("a\0b"), None);
+        assert_eq!(
+            TextLiteral::new("a\\0b").map(TextLiteral::as_str),
+            Some("a\\0b")
+        );
     }
 }
