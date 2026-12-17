@@ -69,6 +69,13 @@ export type HashJoinTypeSelector = Exclude<
  * non-id read stays in the count's web scope. Cursor is opaque to the join.
  */
 export type HashJoinGraph<Cursor = unknown> = {
+  /**
+   * Whether the web an entity id names (its first part) is outside the
+   * user's own and their organizations' webs. The page decides, since it
+   * knows the user's webs; the join asks it for each grouped entity it
+   * couldn't read, which no page returned to carry `external` itself.
+   */
+  readonly isExternal: (entityId: string) => boolean;
   /** How many entities a non-id read would match: one exact count. */
   readonly size: (
     selector: HashJoinTypeSelector,
@@ -978,7 +985,14 @@ export const runHashEntityJoinCount = async <Cursor>(
             }
             const entity = known.get(id);
             return entity === undefined
-              ? { kind: "unread", entity: { entityId: id }, count }
+              ? {
+                  kind: "unread",
+                  entity: {
+                    entityId: id,
+                    ...(graph.isExternal(id) ? { external: true } : {}),
+                  },
+                  count,
+                }
               : { kind: "entity", entity: entityRef(entity), count };
           })
           .sort(groupOrder);

@@ -507,6 +507,7 @@ describe("the join against an independent walk", () => {
  * page of every edition, labelled.
  */
 const graphOf = (pageSize: number, world: World): HashJoinGraph<number> => ({
+  isExternal: () => false,
   size: (selector) =>
     Promise.resolve(rowsFor(selector, "live first", world).length),
   page: (selector, _limit, cursor = 0) => {
@@ -680,6 +681,7 @@ const partitionedGraph = (
         ? selector.entityTypes[0]
         : "Source";
   return {
+    isExternal: () => false,
     size: (selector) => Promise.resolve(rowsFor(selector, order, world).length),
     page: (selector, _limit, cursor = { at: 0, page: 0 }) => {
       const key = keyOf(selector);

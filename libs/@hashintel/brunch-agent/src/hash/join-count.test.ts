@@ -501,11 +501,13 @@ const fakeGraph = (
     sizes,
     failOn,
     cursorWhenFull = false,
+    isExternal = () => false,
   }: {
     pageSize?: number;
     sizes?: (key: string) => number;
     failOn?: { key: string; page: number };
     cursorWhenFull?: boolean;
+    isExternal?: HashJoinGraph<string>["isExternal"];
   } = {},
 ) => {
   const all = [...data.values()].flat();
@@ -513,6 +515,7 @@ const fakeGraph = (
     "entityIds" in selector ? "ids" : (selector.entityTypes?.[0] ?? "*");
   const pagesOf = new Map<string, number>();
   const graph = {
+    isExternal,
     size: vi.fn<HashJoinGraph<string>["size"]>((selector) =>
       Promise.resolve(
         sizes?.(keyOf(selector)) ?? data.get(keyOf(selector))?.length ?? 0,
@@ -804,6 +807,49 @@ describe("the paged read", () => {
     });
   });
 
+  test("marks an unread group external exactly when the graph's isExternal says its id names an outside web", async () => {
+    const isExternal = vi.fn<HashJoinGraph<string>["isExternal"]>((entityId) =>
+      entityId.startsWith("outside~"),
+    );
+    const graph = fakeGraph(
+      new Map([
+        ["Sales Order", [record("o1"), record("o2"), record("o3")]],
+        [
+          "Has Customer",
+          [
+            link("hc1", "o1", "own~c1"),
+            link("hc2", "o2", "outside~c2"),
+            link("hc3", "o3", "outside~c2"),
+          ],
+        ],
+      ]),
+      { pageSize: 1000, isExternal },
+    );
+    const result = await runHashEntityJoinCount(
+      { ...salesOrders, groupBy: hasCustomer, maxExamples: 0 },
+      "default",
+      graph,
+      signal,
+    );
+    expect(result).toMatchObject({
+      outcome: "counted",
+      groups: [
+        {
+          kind: "unread",
+          entity: { entityId: "outside~c2", external: true },
+          count: 2,
+        },
+        { kind: "unread", entity: { entityId: "own~c1" }, count: 1 },
+      ],
+    });
+    expect(result).not.toHaveProperty("groups.1.entity.external");
+    // Asked of the unread group ids only, as the join emits them.
+    expect(isExternal.mock.calls.map(([entityId]) => entityId).sort()).toEqual([
+      "outside~c2",
+      "own~c1",
+    ]);
+  });
+
   test("completes a count just under the budget, with full pages read in parallel and an empty last page", async () => {
     const many = (count: number, make: (index: number) => HashJoinEntity) =>
       Array.from({ length: count }, (_, index) => make(index));
@@ -893,6 +939,7 @@ describe("the paged read", () => {
 
   test("reads that grow past effective maxJoinEntities part-way stop within a page each, incomplete, with no count", async () => {
     const graph: HashJoinGraph<string> = {
+      isExternal: () => false,
       size: vi.fn<HashJoinGraph<string>["size"]>(() => Promise.resolve(1)),
       page: vi.fn<HashJoinGraph<string>["page"]>((_selector, limit, cursor) => {
         const start = cursor === undefined ? 0 : Number(cursor);
@@ -996,6 +1043,7 @@ describe("the paged read", () => {
 
   test("short-circuits to 0 without sizing or reading links when no counted entities match", async () => {
     const graph: HashJoinGraph<string> = {
+      isExternal: () => false,
       size: vi.fn<HashJoinGraph<string>["size"]>((selector) => {
         if (selector.entityTypes?.[0] === "Sales Order") {
           return Promise.resolve(0);
@@ -1028,6 +1076,7 @@ describe("the paged read", () => {
 
   test("short-circuits to 0 without paging or refusing when an exists:true where step has size 0", async () => {
     const graph: HashJoinGraph<string> = {
+      isExternal: () => false,
       size: vi.fn<HashJoinGraph<string>["size"]>((selector) => {
         const type = selector.entityTypes?.[0];
         if (type === "Sales Order") {
@@ -1208,7 +1257,7 @@ describe("the paged read", () => {
               : bulkCustomers,
         });
       });
-      return { size, page };
+      return { isExternal: () => false, size, page };
     };
 
     // Without groupBy: fetches labels only for the <= maxExamples displayed examples.
@@ -1518,6 +1567,7 @@ describe("the paged read", () => {
       };
     };
     const graph: HashJoinGraph<string> = {
+      isExternal: () => false,
       size: tracked(inner.size),
       page: tracked(inner.page),
     };
@@ -1546,6 +1596,7 @@ describe("the paged read", () => {
 
   test("settles incomplete once a join would pass the request ceiling, however small its pages", async () => {
     const graph: HashJoinGraph<string> = {
+      isExternal: () => false,
       size: vi.fn<HashJoinGraph<string>["size"]>(() => Promise.resolve(1)),
       page: vi.fn<HashJoinGraph<string>["page"]>(
         (_selector, _limit, cursor) => {

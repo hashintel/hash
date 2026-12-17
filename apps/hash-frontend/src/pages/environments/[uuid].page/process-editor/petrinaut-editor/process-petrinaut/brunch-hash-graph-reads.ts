@@ -15,7 +15,6 @@ import {
 import {
   brunchTools,
   type HashEntityCountInput,
-  type HashEntityCountJoinResult,
   type HashEntityCountResult,
   type HashEntityReadInput,
   type HashEntityReadOversized,
@@ -1452,7 +1451,8 @@ export type SummarizeEntities = (
  * or drift `size` against `page`. Non-id reads stay in `webScope` and omit
  * entity-type resolution and labelling; post-join id reads span any web,
  * resolve types to compute clipped labels for displayed entities only, and
- * mark entities outside the user's webs `external`.
+ * mark entities outside the user's webs `external`; `isExternal` applies the
+ * same rule to an id alone, for a grouped entity the join couldn't read.
  */
 const hashJoinGraph = (
   summarizeEntities: SummarizeEntities,
@@ -1465,6 +1465,8 @@ const hashJoinGraph = (
   }: { readonly includeDrafts: boolean; readonly includeArchived: boolean },
 ): HashJoinGraph<EntityQueryCursor> => {
   const ownWebIds = ownWebIdsOf(user);
+  const isExternal = (entityId: string) =>
+    !ownWebIds.has(extractWebIdFromEntityId(entityId as EntityId));
   let snapshotPromise: Promise<QueryTemporalAxes> | undefined;
   const resolveSnapshot = (signal: AbortSignal): Promise<QueryTemporalAxes> => {
     snapshotPromise ??= queryEntitySubgraph(
@@ -1485,6 +1487,7 @@ const hashJoinGraph = (
     return snapshotPromise;
   };
   return {
+    isExternal,
     size: async (selector, signal) => {
       const temporalAxes = await resolveSnapshot(signal);
       const response = await summarizeEntities(
@@ -1549,7 +1552,6 @@ const hashJoinGraph = (
         .filter((entity) => includeArchived || !isArchivedEntity(entity))
         .map((entity) => {
           const { entityId } = entity.metadata.recordId;
-          const webId = extractWebIdFromEntityId(entityId);
           let label: string | undefined;
           if (isLabelLookup) {
             const closedType = closedTypeIn(
@@ -1575,7 +1577,7 @@ const hashJoinGraph = (
           return {
             entityId,
             ...(label === undefined ? {} : { label }),
-            ...(ownWebIds.has(webId) ? {} : { external: true as const }),
+            ...(isExternal(entityId) ? { external: true as const } : {}),
             ...(linkData === undefined
               ? {}
               : {
@@ -1595,29 +1597,6 @@ const hashJoinGraph = (
     },
   };
 };
-
-/**
- * A count by links' result with each group whose entity couldn't be read
- * marked `external` when the web its id names is outside `ownWebIds`, as a
- * read entity would be: an entity id's first part is its web.
- */
-export const markUnreadGroupsExternal = (
-  result: HashEntityCountJoinResult,
-  ownWebIds: ReadonlySet<WebId>,
-): HashEntityCountJoinResult =>
-  result.outcome !== "counted" || result.groups === undefined
-    ? result
-    : {
-        ...result,
-        groups: result.groups.map((group) =>
-          group.kind === "unread" &&
-          !ownWebIds.has(
-            extractWebIdFromEntityId(group.entity.entityId as EntityId),
-          )
-            ? { ...group, entity: { ...group.entity, external: true as const } }
-            : group,
-        ),
-      };
 
 /**
  * A count's result, or a refusal when its serialized payload would exceed
@@ -1659,23 +1638,20 @@ export const createHashEntityCountTool = (
     if (countInput.where !== undefined || countInput.groupBy !== undefined) {
       return settlingQueryFailure(signal, async () =>
         guardCountPayload(
-          markUnreadGroupsExternal(
-            await runHashEntityJoinCount(
-              countInput,
-              webScope.scope,
-              hashJoinGraph(
-                summarizeEntities,
-                queryEntitySubgraph,
-                webScope,
-                user,
-                {
-                  includeDrafts: countInput.includeDrafts === true,
-                  includeArchived: countInput.includeArchived === true,
-                },
-              ),
-              signal,
+          await runHashEntityJoinCount(
+            countInput,
+            webScope.scope,
+            hashJoinGraph(
+              summarizeEntities,
+              queryEntitySubgraph,
+              webScope,
+              user,
+              {
+                includeDrafts: countInput.includeDrafts === true,
+                includeArchived: countInput.includeArchived === true,
+              },
             ),
-            ownWebIdsOf(user),
+            signal,
           ),
         ),
       );
