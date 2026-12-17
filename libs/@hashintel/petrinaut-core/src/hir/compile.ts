@@ -15,6 +15,14 @@
  * Note: this module (transitively) imports `typescript` — keep it out of the
  * simulation worker bundles; those only need `instantiate.ts`.
  */
+
+import { flattenComponentInstancesForSimulation } from "../composition/flatten-component-instances";
+import {
+  analyzeExpression,
+  expressionModelOfNet,
+  staleMetricCodes,
+  type ExpressionModel,
+} from "../expression";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   getTransitionLogicAvailability,
@@ -43,7 +51,12 @@ import { typecheckHir } from "./typecheck";
 
 import type { Component, SDCPN } from "../types/sdcpn";
 import type { HirDiagnostic, HirFunction, HirFunctionSurfaceKind } from "./hir";
-import type { HirArtifacts } from "./instantiate";
+import type {
+  HirArtifacts,
+  HirConstraintArtifact,
+  HirConstraintAtomArtifact,
+  HirMetricArtifact,
+} from "./instantiate";
 import type { HirFunctionContext, HirNetScope } from "./surface-context";
 
 export type HirCompileFailure = {
@@ -109,13 +122,6 @@ export function lowerAndCheck(
   return linked.ok ? { ok: true, fn: linked.fn, authored: lowered.fn } : linked;
 }
 
-/**
- * Batch-compiles all dynamics/lambda/kernel code of an SDCPN (root and
- * components) to buffer programs — the simulator's only compilation path.
- * Items whose code cannot be lowered, fails the schema typecheck, or does
- * not scalarize to a buffer program are reported in `failures` (mirrored by
- * the LSP as error diagnostics); such items cannot simulate.
- */
 export type CompileHirArtifactsOptions = {
   /**
    * Also carry the lowered HIR tree on each artifact.
@@ -129,24 +135,89 @@ export type CompileHirArtifactsOptions = {
   includeHir?: boolean;
 };
 
+/**
+ * The places of the root net as a run has them. A place fused with a port
+ * runs the dynamics of that port, whatever the place declares itself, so
+ * what a run flattens the net to is what says how a value moves. A net that
+ * does not flatten cannot run, and its places stand as they are written.
+ */
+const rootPlacesAsRun = (
+  sdcpn: SDCPN,
+  extensions: PetrinautExtensionSettings,
+): SDCPN["places"] => {
+  try {
+    const flat = flattenComponentInstancesForSimulation({
+      sdcpn,
+      initialMarking: {},
+      rootParameterValues: {},
+      parametersEnabled: extensions.parameters,
+    }).sdcpn.places;
+    const flatById = new Map(flat.map((place) => [place.id, place]));
+    return sdcpn.places.map((place) => flatById.get(place.id) ?? place);
+  } catch {
+    return sdcpn.places;
+  }
+};
+
+/**
+ * The net with the body of each metric written as an expression lowered from
+ * its text against the net as it is. The body a metric's code holds was
+ * written with the text, and an edit elsewhere in the net can leave it
+ * behind: a place given a type, or the type of a parameter changed.
+ */
+const withLoweredMetricBodies = (net: SDCPN, model: ExpressionModel): SDCPN => {
+  const lowered = new Map(
+    staleMetricCodes(net.metrics ?? [], model).map(({ id, code }) => [
+      id,
+      code,
+    ]),
+  );
+  return lowered.size === 0
+    ? net
+    : {
+        ...net,
+        metrics: (net.metrics ?? []).map((metric) => ({
+          ...metric,
+          code: lowered.get(metric.id) ?? metric.code,
+        })),
+      };
+};
+
+/**
+ * Batch-compiles the code of an SDCPN to buffer programs: the dynamics,
+ * lambdas and kernels of the root net and of its components, and the metrics
+ * and constraints of the root net. It is the simulator's only compilation
+ * path. A metric written as an expression compiles from its text where the
+ * text checks, and from the body its code holds where it does not.
+ *
+ * Dynamics, a lambda, a kernel or a metric whose code cannot be lowered,
+ * fails the schema typecheck, or does not scalarize to a buffer program is
+ * reported in `failures`, which the LSP mirrors as error diagnostics. Such an
+ * item cannot simulate. A constraint that does not compile is no failure:
+ * its artifact carries the reason, and a run reports it as not judged.
+ */
 export function compileHirArtifacts(
   sdcpn: SDCPN,
   extensions: PetrinautExtensionSettings = DEFAULT_PETRINAUT_EXTENSIONS,
   options: CompileHirArtifactsOptions = {},
 ): HirCompileResult {
-  const sanitized = sanitizeSDCPNForExtensions(sdcpn, extensions);
+  const stored = sanitizeSDCPNForExtensions(sdcpn, extensions);
+  const expressionModel = expressionModelOfNet(stored);
+  const sanitized = withLoweredMetricBodies(stored, expressionModel);
   // The four sub-records are keyed by item ids from the net definition, so
   // they have no prototype: an id like "__proto__" becomes an ordinary own
   // property instead of replacing the record's prototype and losing the
   // artifact. Readers still guard with `getOwn` because a `structuredClone`
   // or JSON round-trip revives these as plain objects.
+  const constraints = createUserKeyedRecord<HirConstraintArtifact>();
   const artifacts: HirArtifacts = {
     version: 4,
-    fingerprint: fingerprintHirCompilationInput(sanitized, extensions),
+    fingerprint: fingerprintHirCompilationInput(stored, extensions),
     dynamics: createUserKeyedRecord(),
     lambdas: createUserKeyedRecord(),
     kernels: createUserKeyedRecord(),
     metrics: createUserKeyedRecord(),
+    constraints,
   };
   const failures: HirCompileFailure[] = [];
 
@@ -302,36 +373,92 @@ export function compileHirArtifacts(
 
   // Metrics live on the root net only and see every root place by name.
   const metricContext = buildMetricContext(sanitized, extensions);
+  const placesAsRun = rootPlacesAsRun(sanitized, extensions);
+  /**
+   * The artifact of a metric's code, or the diagnostics of code that has
+   * none. `fn` is the HIR the program was emitted from.
+   */
+  const compileMetricCode = (
+    code: string,
+  ):
+    | { ok: true; fn: HirFunction; artifact: HirMetricArtifact }
+    | { ok: false; diagnostics: HirDiagnostic[] } => {
+    const item = lowerAndCheck(code, "metric", metricContext);
+    if (!item.ok) {
+      return item;
+    }
+    const program = emitBufferMetricJs(item.fn, metricContext);
+    return program === null
+      ? { ok: false, diagnostics: [notCompilableDiagnostic(item.fn)] }
+      : {
+          ok: true,
+          fn: item.fn,
+          artifact: {
+            source: program.source,
+            placeNames: program.placeNames,
+            shape: inferMetricShape(item.fn, placesAsRun, sanitized.types),
+          },
+        };
+  };
   for (const metric of sanitized.metrics ?? []) {
     if (metric.code.trim() === "") {
       // Empty drafts get no artifact; running them reports a missing-artifact
       // error, but they must not block the rest of the net from compiling.
       continue;
     }
-    const item = lowerAndCheck(metric.code, "metric", metricContext);
-    if (!item.ok) {
+    const compiled = compileMetricCode(metric.code);
+    if (!compiled.ok) {
       failures.push({
         itemId: metric.id,
         itemType: "metric",
-        diagnostics: item.diagnostics,
-      });
-      continue;
-    }
-    const program = emitBufferMetricJs(item.fn, metricContext);
-    if (program === null) {
-      failures.push({
-        itemId: metric.id,
-        itemType: "metric",
-        diagnostics: [notCompilableDiagnostic(item.fn)],
+        diagnostics: compiled.diagnostics,
       });
       continue;
     }
     artifacts.metrics[metric.id] = {
-      source: program.source,
-      placeNames: program.placeNames,
-      shape: inferMetricShape(item.fn, sanitized.places, sanitized.types),
-      ...(options.includeHir ? { hir: item.fn } : {}),
+      ...compiled.artifact,
+      ...(options.includeHir ? { hir: compiled.fn } : {}),
     };
+  }
+
+  // Constraints live on the root net as well. Each comparison of one is
+  // compiled as the metric that gives its margin. A constraint that does not
+  // compile is no failure of the net: it carries the reason, a run reports
+  // it as not judged, and everything else runs.
+  const compileConstraint = (expression: string): HirConstraintArtifact => {
+    const { lowered, diagnostics } = analyzeExpression(
+      expression,
+      expressionModel,
+      { kind: "constraint" },
+    );
+    if (lowered?.kind !== "constraint") {
+      return {
+        compiled: false,
+        reason: diagnostics[0]?.message ?? "The constraint is not a condition.",
+      };
+    }
+    const atoms: HirConstraintAtomArtifact[] = [];
+    for (const atom of lowered.program.atoms) {
+      const compiled = compileMetricCode(atom.body);
+      if (!compiled.ok) {
+        const [diagnostic] = compiled.diagnostics;
+        return {
+          compiled: false,
+          reason: `The condition \`${expression.slice(atom.from, atom.to)}\` does not compile${diagnostic ? `: ${diagnostic.message}` : "."}`,
+        };
+      }
+      atoms.push({
+        ...compiled.artifact,
+        ...(options.includeHir ? { hir: compiled.fn } : {}),
+        holdsAtZero: atom.holdsAtZero,
+      });
+    }
+    return { compiled: true, atoms, formula: lowered.program.formula };
+  };
+  for (const constraint of sanitized.constraints ?? []) {
+    if (constraint.expression.trim() !== "") {
+      constraints[constraint.id] = compileConstraint(constraint.expression);
+    }
   }
 
   return { artifacts, failures };

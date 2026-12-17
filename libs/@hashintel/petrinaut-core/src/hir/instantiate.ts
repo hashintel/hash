@@ -9,6 +9,7 @@
  */
 import { cloneUserKeyedRecord } from "../validation/record-keys";
 
+import type { ConstraintNode } from "../expression";
 import type { RuntimeDistribution } from "../simulation/engine/distribution";
 import type { HirFunction } from "./hir";
 import type { MetricShape } from "./metric-shape";
@@ -161,6 +162,30 @@ export type HirMetricArtifact = {
 };
 
 /**
+ * One atom of a constraint, a comparison or a parameter that is true or
+ * false, compiled as the metric that gives its margin: above zero where the
+ * atom holds, below where it does not.
+ */
+export type HirConstraintAtomArtifact = HirMetricArtifact & {
+  /** Whether the atom holds where its margin is zero. */
+  holdsAtZero: boolean;
+};
+
+/**
+ * A constraint as a run judges it: its comparisons, each a program a run
+ * evaluates on its state, and the formula a monitor computes over them. One
+ * that does not compile carries the reason, and the net still runs.
+ */
+export type HirConstraintArtifact =
+  | {
+      compiled: true;
+      /** In the order the formula numbers them. */
+      atoms: HirConstraintAtomArtifact[];
+      formula: ConstraintNode;
+    }
+  | { compiled: false; reason: string };
+
+/**
  * Precompiled HIR programs for one SDCPN, keyed by item id (differential
  * equation id / transition id / metric id, pre-flattening — the engine
  * resolves flattened `path::id` ids back to their source id). Produced by
@@ -174,6 +199,11 @@ export type HirArtifacts = {
   lambdas: Record<string, HirLambdaArtifact>;
   kernels: Record<string, HirKernelArtifact>;
   metrics: Record<string, HirMetricArtifact>;
+  /**
+   * By constraint id. A constraint with no text has no entry. Absent from
+   * artifacts built by hand, which judge no constraint.
+   */
+  constraints?: Record<string, HirConstraintArtifact>;
 };
 
 /**

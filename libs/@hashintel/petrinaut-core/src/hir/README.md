@@ -135,12 +135,31 @@ outside the supported HIR subset is a blocking diagnostic.
     outputByteCount: number;
   }>,
   metrics: Record<string, { source: string; placeNames: string[] }>,
+  constraints: Record<string,
+    | { compiled: true; atoms: HirConstraintAtomArtifact[]; formula: ConstraintNode }
+    | { compiled: false; reason: string }
+  >,
 }
 ```
 
+A constraint is written in the expression language, so `compile.ts` reads it
+through `analyzeExpression` of [`../expression/`](layer:core.expression). Each
+comparison becomes an atom: the metric program that gives its margin, with
+whether the comparison holds where its two sides are equal. A parameter that
+is true or false is an atom too. A constraint that does not check or does not
+compile is no entry of `failures`. Its artifact carries the reason, and the
+net runs.
+
+A metric written as an expression is read the same way. Its code holds the
+body its text lowered to when it was written, and an edit elsewhere in the
+net can leave that body behind. `compile.ts` lowers the text again against
+the net it is given and compiles that body. Where the text does not check, it
+compiles the body the code holds.
+
 With `includeHir`, every artifact also carries the lowered `hir` tree it was
 emitted from, so the WebGPU backend can generate a shader without lowering the
-net in the browser. Metric artifacts carry it too, for the same consumer.
+net in the browser. Metric artifacts carry it too, for the same consumer, and
+so does each comparison of a constraint.
 
 The engine validates the artifact version and compilation-input fingerprint
 before running, then checks per-program metadata. Missing or stale artifacts
