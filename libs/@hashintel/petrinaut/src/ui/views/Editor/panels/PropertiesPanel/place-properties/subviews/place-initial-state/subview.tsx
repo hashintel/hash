@@ -18,7 +18,7 @@ const scenarioInfoStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "1.5",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s100",
   fontStyle: "italic",
   paddingY: "2",
@@ -58,12 +58,12 @@ export const PlaceInitialStateContent: React.FC = () => {
     <Form.Field
       className={stateFieldStyle}
       label={hasSimulationFrames ? "Current tokens" : "Initial tokens"}
-      size="sm"
+      size="md"
       disabled
     >
       <Tooltip content="Configure initial tokens in Simulation Settings">
         <NumberInput
-          size="sm"
+          size="md"
           min={0}
           value={tokenCount}
           onChange={() => {}}

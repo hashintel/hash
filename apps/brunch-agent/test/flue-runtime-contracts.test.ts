@@ -42,6 +42,7 @@ import {
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import { createOfferAnswersTool } from "../src/agents/shared/offer-answers.ts";
+import { withShortIds } from "../src/server/short-ids.ts";
 import { installTrailingNetBlock } from "../src/server/trailing-net-block.ts";
 import {
   createBrunchContextProjection,
@@ -446,6 +447,47 @@ function ResourceContractAgent() {
 }
 ResourceContractAgent.agentName = "resource-contract";
 
+// --- Short ids through compaction -------------------------------------------
+
+const place = "a3f91c2e-6b1d-4c3a-9e2f-0d7b8a6c5e41";
+const placeAlias = `@${place.slice(-6)}`;
+const shortFaux = fauxProvider({
+  provider: "faux-short",
+  models: [{ id: "faux-small", contextWindow: 1_000 }],
+});
+const shortIdProvider = withShortIds(shortFaux.provider);
+/** Each request as Flue built it, before its UUIDs were shortened. */
+const unshortened: TranscriptContext[] = [];
+function ShortIdCompactionAgent() {
+  useModel("faux-short/faux-small", {
+    compaction: { reserveTokens: 1, keepRecentTokens: 1 },
+  });
+  useTool(
+    defineTool({
+      name: "readPlace",
+      description: "Read the place.",
+      input: emptyObject,
+      run: () => ({ output: `${place} ${"holds tokens. ".repeat(400)}` }),
+    }),
+  );
+  return "Short-id compaction agent.";
+}
+ShortIdCompactionAgent.agentName = "short-id-compaction";
+
+function ShortIdReplyAgent() {
+  useModel("faux-short/faux-small");
+  useTool(
+    defineTool({
+      name: "renamePlace",
+      description: "Rename a place.",
+      input: emptyObject,
+      run: () => ({ output: "Renamed." }),
+    }),
+  );
+  return "Short-id reply agent.";
+}
+ShortIdReplyAgent.agentName = "short-id-reply";
+
 let stopRuntime: () => Promise<void> = async () => {};
 beforeAll(async () => {
   const { wrap, stop: stopInstrument } = installTrailingNetBlock({
@@ -459,8 +501,19 @@ beforeAll(async () => {
       BlockProjectionContractAgent,
       JoinContractAgent,
       ResourceContractAgent,
+      ShortIdCompactionAgent,
+      ShortIdReplyAgent,
     ],
-    providers: [wrap(providerWithBlockModel)],
+    providers: [
+      wrap(providerWithBlockModel),
+      {
+        ...shortIdProvider,
+        streamSimple: (model, context, options) => {
+          unshortened.push(structuredClone(context));
+          return shortIdProvider.streamSimple(model, context, options);
+        },
+      },
+    ],
   });
   stopRuntime = async () => {
     await flue.stop();
@@ -1036,4 +1089,55 @@ describe("model-only context projection", () => {
       "<net_after_changes>",
     );
   });
+});
+
+test("a compaction summary that cites an alias is stored with the UUID and shown with the alias again", async () => {
+  const seen: { context: TranscriptContext; summary: boolean }[] = [];
+  shortFaux.setResponses([
+    () => call("read-place", "readPlace", {}),
+    ...Array.from({ length: 6 }, () => (context: TranscriptContext) => {
+      const summary = getCurrentTools(context.messages).length === 0;
+      seen.push({ context, summary });
+      return fauxAssistantMessage(
+        summary ? `Summary: renamed ${placeAlias}.` : "Done.",
+      );
+    }),
+  ]);
+  const { speak } = conversation(ShortIdCompactionAgent);
+  await speak("Read the place.");
+  expect(seen.some(({ summary }) => summary)).toBe(true);
+  await speak("Again.");
+
+  const stored = JSON.stringify(unshortened.at(-1)?.messages);
+  expect(stored).toContain(`Summary: renamed ${place}.`);
+  expect(stored).not.toContain(placeAlias);
+  const shown = JSON.stringify(seen.at(-1)?.context.messages);
+  expect(shown).toContain(`Summary: renamed ${placeAlias}.`);
+  expect(shown).not.toContain(place);
+});
+
+test("a reply and a tool call that cite an alias are recorded and stored with the UUID", async () => {
+  shortFaux.setResponses([
+    () => call("rename-place", "renamePlace", { placeId: placeAlias }),
+    reply(`Renamed ${placeAlias}.`),
+    reply("Done."),
+  ]);
+  const { client, speak } = conversation(ShortIdReplyAgent);
+  const firstRequest = unshortened.length;
+  await speak(`Rename ${place}.`);
+  // The turn's next request carries the call as the agent loop stored it.
+  const afterCall = JSON.stringify(unshortened[firstRequest + 1]?.messages);
+  expect(afterCall).toContain(`"placeId":"${place}"`);
+  expect(afterCall).not.toContain(placeAlias);
+  await speak("Again.");
+
+  const history = await client.history();
+  expect(toolPart(history, "rename-place")?.input).toEqual({ placeId: place });
+  const recorded = JSON.stringify(history.messages);
+  expect(recorded).toContain(`Renamed ${place}.`);
+  expect(recorded).not.toContain(placeAlias);
+  const stored = JSON.stringify(unshortened.at(-1)?.messages);
+  expect(stored).toContain(`"placeId":"${place}"`);
+  expect(stored).toContain(`Renamed ${place}.`);
+  expect(stored).not.toContain(placeAlias);
 });

@@ -21,13 +21,13 @@ export default meta;
 type Story = StoryObj<React.ComponentProps<typeof CharacterCount>>;
 
 const headingClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s90",
 });
 
 const labelClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 

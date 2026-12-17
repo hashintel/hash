@@ -18,7 +18,7 @@ const chartTitle = css({
   textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  letterSpacing: "[0.08em]",
+  letterSpacing: "smallCaps",
   color: "fg.muted",
 });
 const axisRow = css({

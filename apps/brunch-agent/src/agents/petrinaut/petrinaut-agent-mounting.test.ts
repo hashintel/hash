@@ -15,6 +15,8 @@ import {
 } from "@hashintel/brunch-agent";
 import { petrinautAiTools } from "@hashintel/petrinaut-core/ai";
 
+import { brunchEnv } from "../../env.ts";
+
 const mounted = vi.hoisted(() => ({
   initialData: undefined as unknown,
   body: "Four agents",
@@ -212,12 +214,12 @@ test("a conversation without initial data mounts the guidance and Ledger without
   expect(mounted.instructions).toEqual([]);
 });
 
-test("a document binding mounts the end-of-turn check, which appends one signal for a turn's unlisted net change", async () => {
+test("a document binding mounts the end-of-turn check before the commit check, and it appends one signal for a turn's unlisted net change", async () => {
   mounted.initialData = bound;
   mounted.history = unlistedChangeHistory;
   const { PetrinautAgent: renderAgent } = await import("./agent.ts");
   renderAgent({ id: "finish" });
-  expect(mounted.finishes).toHaveLength(1);
+  expect(mounted.finishes).toHaveLength(2);
   const appended: { tagName?: string; body: string }[] = [];
   await mounted.finishes[0]?.({
     append: (message) => appended.push(message),
@@ -228,6 +230,7 @@ test("a document binding mounts the end-of-turn check, which appends one signal 
 });
 
 test("a conversation without initial data mounts no end-of-turn check", async () => {
+  vi.stubEnv(brunchEnv.commitCheck, "false");
   const { PetrinautAgent: renderAgent } = await import("./agent.ts");
   renderAgent({ id: "unbound" });
   expect(mounted.finishes).toEqual([]);

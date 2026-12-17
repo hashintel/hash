@@ -2,10 +2,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import {
   type Api,
+  type AssistantMessageEvent,
   fauxAssistantMessage,
   fauxProvider,
+  fauxToolCall,
   type Message,
   type Model,
+  type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
@@ -13,6 +16,7 @@ import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 import { expect, test } from "vitest";
 
 import { createNetViewTracker } from "../shared/conversation/net-freshness.ts";
+import { withShortIds } from "./short-ids.ts";
 import { createTrailingNetBlock } from "./trailing-net-block.ts";
 
 import type { NetShown } from "../shared/context-projection.ts";
@@ -178,6 +182,87 @@ test("an agent's own request on a flagged model ends with one net block", async 
   });
   // Another request carries one block again, not two.
   expect(roles(await request())).toEqual(["system", "user", "system(net)"]);
+});
+
+test("with the short-id codec inside it, the block shows each element by the alias the rest of the request uses", async () => {
+  const place = "a3f91c2e-6b1d-4c3a-9e2f-0d7b8a6c5e41";
+  const transition = "7c04d9b1-2a3e-4f5b-8c6d-1e2f3a4b5c6d";
+  const placeAlias = `@${place.slice(-6)}`;
+  const transitionAlias = `@${transition.slice(-6)}`;
+  const uuidShape =
+    /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
+
+  const inner = fauxProvider({ provider: "faux", models: [{ id: "faux-1" }] });
+  const received: TranscriptContext[] = [];
+  inner.setResponses([
+    (context) => {
+      received.push(context);
+      return fauxAssistantMessage(
+        [fauxToolCall("browser", { arc: [placeAlias, transitionAlias] })],
+        { stopReason: "toolUse" },
+      );
+    },
+  ]);
+  const instanceId = "short-ids";
+  movedViews.set(
+    instanceId,
+    `<net with place ${place} and transition ${transition}>`,
+  );
+  const context = normalizeContext({
+    systemPrompt: "Lead.",
+    messages: [
+      { role: "user", content: "Connect the place.", timestamp: 0 },
+      fauxAssistantMessage(
+        [fauxToolCall("browser", { read: true }, { id: "call-1" })],
+        { stopReason: "toolUse" },
+      ),
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "browser",
+        content: [
+          { type: "text", text: `Place ${place}, transition ${transition}.` },
+        ],
+        isError: false,
+        timestamp: 1,
+      },
+    ],
+  });
+
+  const events: AssistantMessageEvent[] = [];
+  const result = await inRequest({ instanceId }, async () => {
+    const stream = block
+      .wrap(withShortIds(inner.provider))
+      .streamSimple(flagged, context);
+    for await (const event of stream) events.push(event);
+    return stream.result();
+  });
+
+  const sent = received[0]?.messages ?? [];
+  expect(roles(sent)).toEqual([
+    "system",
+    "user",
+    "assistant",
+    "toolResult",
+    "system(net)",
+  ]);
+  expect(JSON.stringify(sent)).not.toMatch(uuidShape);
+  expect(sent.at(-1)).toMatchObject({
+    sections: {
+      net: `<net with place ${placeAlias} and transition ${transitionAlias}>`,
+    },
+  });
+  expect(sent.find((message) => message.role === "toolResult")).toMatchObject({
+    content: [{ text: `Place ${placeAlias}, transition ${transitionAlias}.` }],
+  });
+
+  const expanded = { arc: [place, transition] };
+  const end = events.find((event) => event.type === "toolcall_end");
+  expect(end?.type === "toolcall_end" && end.toolCall.arguments).toEqual(
+    expanded,
+  );
+  const call = result.content.find((part) => part.type === "toolCall");
+  expect(call?.type === "toolCall" && call.arguments).toEqual(expanded);
 });
 
 test("no block without a view, in a task, or for another agent", async () => {

@@ -107,7 +107,7 @@ const systemNoteStyle = css({
   paddingX: "3",
   paddingY: "0.5",
   color: "neutral.fg.body",
-  fontSize: "[11px]",
+  fontSize: "xxs",
   fontWeight: "medium",
   lineHeight: "[16px]",
 });
@@ -121,7 +121,7 @@ const stoppedNoteStyle = css({
   alignSelf: "center",
   marginTop: "1.5",
   paddingY: "1",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 

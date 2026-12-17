@@ -1444,6 +1444,33 @@ test("the commit tool shows the model the schema Flue showed for it, which has n
   );
 });
 
+test("the model is shown each resolves field's description and no pattern for a comment ID", () => {
+  const found: unknown[] = [];
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item);
+    } else if (typeof node === "object" && node !== null) {
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "resolves") found.push(value);
+        visit(value);
+      }
+    }
+  };
+  visit(
+    ledgerCommitInputSchemaWith({ appendSchema: ledgerAppendSchema })[
+      "~standard"
+    ].jsonSchema.input({ target: "draft-2020-12" }),
+  );
+  expect(found).toHaveLength(5);
+  for (const resolves of found)
+    expect(resolves).toEqual({
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Exact IDs of the USER's Ledger comments this entry addresses. Copy each ID exactly as the comment shows it; do not assign one. Resolve a comment with the entry that acts on it; a comment you answer with a question stays open until the USER replies.",
+    });
+});
+
 test("every mount of the commit tool with one append schema gets the same input", () => {
   const readHistory = async (): Promise<LedgerHistory> => ({ messages: [] });
   const otherSchema = ledgerAppendSchemaWith({ origin: originSchema });
@@ -1596,6 +1623,20 @@ describe("a refused commit names the field that is wrong", () => {
     });
     expect(refusal).toMatch(/but received null \(at entries\.0\.1\.origin\)/u);
     expect(refusal).not.toMatch(/claim\/create/u);
+  });
+
+  test("a comment ID that is not one names the field and says what a comment ID is", async () => {
+    const refusal = await refusalOf(input, {
+      entries: [
+        [
+          "entity/create",
+          { name: "Trucks", kind: "resource", resolves: ["x1"] },
+        ],
+      ],
+    });
+    expect(refusal).toBe(
+      `Invalid comment ID: Expected the ID of one of the USER's Ledger comments, copied exactly as the comment shows it, but received "x1" (at entries.0.1.resolves.0)`,
+    );
   });
 
   test("refusals of the call itself keep their text", async () => {

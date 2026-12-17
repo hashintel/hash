@@ -223,6 +223,7 @@ export const renderRunPacket = (packet: RunPacket): string => {
     `- Skill reloads: ${summary.skillReloads} (${summary.skillReloadsAfterCompaction} after a compaction); compactions: ${summary.compactions}`,
     netChangesLine(summary),
     `- Ledger: ${summary.ledgerCommits} commits (${summary.ledgerRefused} refused), ${summary.ledgerArgumentChars} argument chars, ${summary.ledgerDroppedAddressKinds} address kinds dropped`,
+    `- Commit checks: ${summary.commitChecks} of ${summary.exchanges} exchanges`,
     `- Tool calls of ${seconds(30_000)} or more (likely approval waits): ${summary.longToolCalls}`,
     `- Tokens: ${summary.usage.inputTokens} input, ${summary.usage.cacheReadTokens} cache read, ${summary.usage.cacheWriteTokens} cache write, ${summary.usage.outputTokens} output (${summary.usage.reasoningTokens} reasoning); USD ${summary.usage.costUsd.toFixed(2)}`,
   );
@@ -288,7 +289,15 @@ export const renderRunPacket = (packet: RunPacket): string => {
     "## Step shapes",
     "",
     ...packet.exchanges.map(
-      (exchange) => `${exchange.index}. ${exchange.stepShape.join(" → ")}`,
+      (exchange) =>
+        `${exchange.index}. ${(exchange.commitCheck === null
+          ? exchange.stepShape
+          : exchange.stepShape.toSpliced(
+              exchange.stepShape.length - exchange.commitCheck.stepsAfter,
+              0,
+              "commit check",
+            )
+        ).join(" → ")}`,
     ),
     "",
     "## Scoring",

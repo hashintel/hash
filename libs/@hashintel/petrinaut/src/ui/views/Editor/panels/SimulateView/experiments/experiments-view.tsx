@@ -107,7 +107,7 @@ export const ExperimentsView = () => {
         <Button
           variant="solid"
           tone="neutral"
-          size="sm"
+          size="md"
           prefix={<Icon name="plus" size="sm" />}
           onClick={() => setSimulateDrawer({ type: "create-experiment" })}
         >
@@ -140,7 +140,7 @@ export const ExperimentsView = () => {
           </SimulationPanel.Body>
           <SimulationPanel.Footer
             actions={
-              <Button size="sm" onClick={closeViewDrawer}>
+              <Button size="md" onClick={closeViewDrawer}>
                 Close
               </Button>
             }
