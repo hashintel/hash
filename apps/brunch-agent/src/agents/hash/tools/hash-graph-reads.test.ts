@@ -1742,6 +1742,12 @@ test("no tool description carries its own untrusted-text clause: the opening lin
   }
 });
 
+test("the count's description says a plain count with drafts counts editions, while a count by links counts entities", () => {
+  expect(hashEntityCountDescription).toContain(
+    "With includeDrafts: true a plain count counts matching editions, not entities: an entity with a live and a draft edition counts twice. A count with where or groupBy counts each entity once, preferring its draft.",
+  );
+});
+
 test("a count in an unknown shape fails the read rather than reaching the model", () => {
   expect(() => hashEntityCountForModel({ count: 3 })).toThrow(
     "HASH's page returned an entity count in an unknown shape.",
