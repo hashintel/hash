@@ -2,7 +2,6 @@ import * as Sentry from "@sentry/nextjs";
 import {
   Background,
   BackgroundVariant,
-  MiniMap,
   Panel,
   ReactFlow,
   ReactFlowProvider,
@@ -20,7 +19,13 @@ import { CanvasActionsContext } from "./canvas-actions";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { ConnectionEdge } from "./connection-edge";
 import { getFlowGraph } from "./flow-graph";
-import { ForEachNode, StartNode, StepNode, TriggerNode } from "./flow-nodes";
+import {
+  FlowMiniMap,
+  ForEachNode,
+  StartNode,
+  StepNode,
+  TriggerNode,
+} from "./flow-nodes";
 import { layOutFlow } from "./layout";
 import { getDrawnNodeId, getUndimmedNodeIds } from "./undimmed-nodes";
 import { useSelectedStepInView, useStepFocus } from "./use-step-focus";
@@ -351,12 +356,7 @@ const FlowRunCanvas = ({
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} />
-          <MiniMap
-            position="top-right"
-            pannable
-            zoomable
-            style={{ marginRight: coveredRight + 15 }}
-          />
+          <FlowMiniMap coveredRight={coveredRight} />
         </ReactFlow>
         <Panel position="bottom-center">
           <CanvasToolbar
