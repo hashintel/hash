@@ -2,11 +2,11 @@
  * The names code reads a document by, and the change of a name carried into
  * the code that reads it.
  *
- * Code reads a place, a parameter, a token attribute, a scenario parameter
- * and a metric by `name`, and the port of an instance by
- * `<instance>::<port>`. Every other reference goes by `id`, so a rename
- * leaves it alone. What follows a rename is code, and the shared columns of
- * an ad-hoc scenario, which are keyed by the name of a token attribute.
+ * Code reads a place, a parameter, a token attribute and a scenario
+ * parameter by `name`, and the port of an instance by `<instance>::<port>`.
+ * Every other reference goes by `id`, so a rename leaves it alone. What
+ * follows a rename is code, and the shared columns of an ad-hoc scenario,
+ * which are keyed by the name of a token attribute.
  *
  * A caller reads the names before it changes them and hands them back
  * after: `followNameChanges` compares the two by id, so it serves an edit
@@ -69,8 +69,6 @@ export type CodeNames = {
   attributes: ReadonlyMap<ID, NamesById>;
   /** The parameters of each scenario, by the id of the scenario. */
   scenarioParameters: ReadonlyMap<ID, NamesById>;
-  /** The metrics of the document, which the root net reads. */
-  metrics: NamesById;
 };
 
 /** Which code of an entity: a transition has two, every other entity one. */
@@ -136,8 +134,7 @@ export type CodeNamedEntity =
       id: ID;
     }
   | { kind: "typeElement"; componentId: ID | null; typeId: ID; id: ID }
-  | { kind: "scenarioParameter"; scenarioId: ID; id: ID }
-  | { kind: "metric"; id: ID };
+  | { kind: "scenarioParameter"; scenarioId: ID; id: ID };
 
 /** The entity of `sdcpn` that `entity` points at, where the document has it. */
 const codeNamedEntityIn = (
@@ -148,9 +145,6 @@ const codeNamedEntityIn = (
     return sdcpn.scenarios
       ?.find(({ id }) => id === entity.scenarioId)
       ?.scenarioParameters.find(({ id }) => id === entity.id);
-  }
-  if (entity.kind === "metric") {
-    return sdcpn.metrics?.find(({ id }) => id === entity.id);
   }
   const net: Net | undefined =
     entity.componentId === null
@@ -196,7 +190,6 @@ export const readCodeNames = (sdcpn: SDCPN): CodeNames => {
         namesById(scenario.scenarioParameters),
       ]),
     ),
-    metrics: namesById(sdcpn.metrics),
   };
 };
 
@@ -465,13 +458,10 @@ export const followNameChanges = (
         before.scenarioParameters.get(scenario.id),
         scenario.scenarioParameters,
       ),
-    ) ||
-    hasRenames(before.metrics, sdcpn.metrics);
+    );
   if (!renamed) {
     return effects;
   }
-
-  const metricRenames = renamesOf(before.metrics, sdcpn.metrics);
 
   const componentsById = new Map<ID, Component>(
     (sdcpn.components ?? []).map((component) => [component.id, component]),
@@ -802,8 +792,6 @@ export const followNameChanges = (
         places: placesRead.renames,
         parameters,
         attributes: attributes.renames,
-        // The metrics belong to the document: only the root net reads them.
-        ...(netId === null ? { metrics: metricRenames } : {}),
       };
       const left = {
         unsure: attributes.unsure,
@@ -878,13 +866,10 @@ export const followNameChanges = (
   };
 
   for (const metric of sdcpn.metrics ?? []) {
-    const code = rewrite(
-      metric.code,
-      { ...rootRenames, metrics: metricRenames },
-      metric.id,
-      "code",
-      { unsure: rootAttributes.unsure, shared: rootShared },
-    );
+    const code = rewrite(metric.code, rootRenames, metric.id, "code", {
+      unsure: rootAttributes.unsure,
+      shared: rootShared,
+    });
     if (code !== metric.code) {
       metric.code = code;
     }

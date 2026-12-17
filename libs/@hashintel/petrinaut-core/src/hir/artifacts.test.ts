@@ -178,7 +178,7 @@ describe("compileHirArtifacts", () => {
         "kernel": {
           "inputSlotCount": 1,
           "outputByteCount": 24,
-          "source": "(f64, u64, u8, placeBases, indices, outF64, outU64, outU8, __sink, inputCounts, placeCounts, placeOffsets) => {
+          "source": "(f64, u64, u8, placeBases, indices, outF64, outU64, outU8, __sink, inputCounts) => {
         outF64[0] = (f64[(placeBases[0] + indices[0] * 24) >> 3] + __params["bump"]);
         outU8[16] = (false) ? 1 : 0;
         outU64[1] = BigInt(__pool.intern("done"));
@@ -186,7 +186,7 @@ describe("compileHirArtifacts", () => {
         },
         "lambda": {
           "inputSlotCount": 1,
-          "source": "(f64, u64, u8, placeBases, indices, inputCounts, placeCounts, placeOffsets) => {
+          "source": "(f64, u64, u8, placeBases, indices, inputCounts) => {
         return ((u8[placeBases[0] + indices[0] * 24 + 16] !== 0) && (f64[(placeBases[0] + indices[0] * 24) >> 3] >= __params["threshold"]));
       }",
         },

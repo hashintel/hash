@@ -58,11 +58,6 @@ export type HirCompiledBufferLambda = (
   indices: Int32Array,
   /** Live token count of each input arc's place, in input-arc order. */
   inputCounts: Float64Array,
-  /** The frame's dense per-place token counts, read by the metrics the
-   * lambda reads. */
-  placeCounts?: Uint32Array,
-  /** The frame's dense per-place byte offsets, read by the same. */
-  placeOffsets?: Uint32Array,
 ) => number | boolean;
 
 /**
@@ -93,11 +88,6 @@ export type HirCompiledBufferKernel = (
   sink: HirKernelSink,
   /** Live token count of each input arc's place, in input-arc order. */
   inputCounts: Float64Array,
-  /** The frame's dense per-place token counts, read by the metrics the
-   * kernel reads. */
-  placeCounts?: Uint32Array,
-  /** The frame's dense per-place byte offsets, read by the same. */
-  placeOffsets?: Uint32Array,
 ) => void;
 
 export type HirLambdaArtifact = {
@@ -113,11 +103,6 @@ export type HirLambdaArtifact = {
    * keep enumerating.
    */
   readsNoInputTokens?: boolean;
-  /**
-   * The places the program reads through the metrics it reads, in
-   * `__places` ordinal order. Absent for a lambda that reads no metric.
-   */
-  placeNames?: string[];
   /**
    * The lowered HIR the program was emitted from.
    *
@@ -135,8 +120,6 @@ export type HirKernelArtifact = {
   inputSlotCount: number;
   /** Expected staging byte length — engine-side sanity check. */
   outputByteCount: number;
-  /** The places read through metrics — see `HirLambdaArtifact.placeNames`. */
-  placeNames?: string[];
   /** The lowered HIR the program was emitted from — see `HirLambdaArtifact.hir`. */
   hir?: HirFunction;
 };
@@ -223,27 +206,18 @@ function bindParameterValues(
   return Object.freeze(cloneUserKeyedRecord(parameterValues));
 }
 
-const NO_PLACES = new Int32Array(0);
-
 function instantiate(
   source: string,
   parameterValues: HirParameterValues,
   stringPool: HirStringPool,
-  placeIndices: Int32Array = NO_PLACES,
 ): unknown {
   // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call
   return new Function(
     "__dist",
     "__params",
     "__pool",
-    "__places",
     `"use strict"; return (${source});`,
-  )(
-    hirDistributionRuntime,
-    bindParameterValues(parameterValues),
-    stringPool,
-    placeIndices,
-  );
+  )(hirDistributionRuntime, bindParameterValues(parameterValues), stringPool);
 }
 
 export function instantiateHirBufferDynamics(
@@ -258,37 +232,27 @@ export function instantiateHirBufferDynamics(
   ) as HirCompiledBufferDynamics;
 }
 
-/**
- * Instantiates a compiled lambda. `placeIndices[ordinal]` maps each of the
- * artifact's `placeNames` to the frame's place index, for the metrics the
- * lambda reads; a lambda that reads none takes no table.
- */
 export function instantiateHirBufferLambda(
   source: string,
   parameterValues: HirParameterValues,
   stringPool: HirStringPool,
-  placeIndices?: Int32Array,
 ): HirCompiledBufferLambda {
   return instantiate(
     source,
     parameterValues,
     stringPool,
-    placeIndices,
   ) as HirCompiledBufferLambda;
 }
 
-/** Instantiates a compiled kernel — see `instantiateHirBufferLambda`. */
 export function instantiateHirBufferKernel(
   source: string,
   parameterValues: HirParameterValues,
   stringPool: HirStringPool,
-  placeIndices?: Int32Array,
 ): HirCompiledBufferKernel {
   return instantiate(
     source,
     parameterValues,
     stringPool,
-    placeIndices,
   ) as HirCompiledBufferKernel;
 }
 

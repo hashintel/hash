@@ -155,8 +155,6 @@ export function evaluateHazards(
           transition.placeBases,
           transition.indices,
           transition.inputCounts,
-          frame.placeCounts,
-          frame.placeOffsets,
         );
       } catch (error) {
         throw new SDCPNItemError(
@@ -223,8 +221,6 @@ export function computeFiringEffect(
       const kernel = executeBufferKernel({
         transition,
         views: frame.tokenViews,
-        placeCounts: frame.placeCounts,
-        placeOffsets: frame.placeOffsets,
         rngState,
       });
       add = kernel.add;

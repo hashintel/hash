@@ -245,30 +245,6 @@ function parametersDefsFile(
   return { content: `export type Parameters = {\n${parametersProperties}\n};` };
 }
 
-/**
- * The model's metrics as the `Metrics` record type: what metric, lambda and
- * kernel code reads through the ambient `metrics`. A metric's description is
- * its documentation there.
- */
-function metricsTypeDeclaration(sdcpn: SDCPN): string {
-  const properties = (sdcpn.metrics ?? []).map((metric) => {
-    const description = metric.description?.trim().replaceAll("*/", "* /");
-    return [
-      ...(description ? [`  /** ${description} */`] : []),
-      `  readonly ${JSON.stringify(metric.name)}: number;`,
-    ].join("\n");
-  });
-  return properties.length === 0
-    ? `export type Metrics = {};`
-    : `export type Metrics = {\n${properties.join("\n")}\n};`;
-}
-
-/** The ambient object code reads the model's metrics through. */
-const METRICS_DECLARATION = [
-  `/** The model's metrics, each its value at this instant. */`,
-  `declare const metrics: Metrics;`,
-];
-
 /** A colour's token record as the `Color_<id>` type. */
 function colorDefsFile(color: Color): VirtualFile {
   const properties = color.elements
@@ -532,7 +508,6 @@ export function generateVirtualFiles(
           ``,
           INPUT_COUNT_TYPE_DECLARATION,
           `export type Input = ${inputType};`,
-          metricsTypeDeclaration(sdcpn),
           `export type Lambda = (fn: (input: Input, parameters: Parameters) => ${lambdaReturnType}) => void;`,
         ].join("\n"),
       });
@@ -544,15 +519,11 @@ export function generateVirtualFiles(
           content: transition.lambdaCode,
           surface: "lambda",
           modulePrefixLines: [
-            `import type { Lambda, Metrics } from "${lambdaDefsPath}";`,
+            `import type { Lambda } from "${lambdaDefsPath}";`,
             `/** @deprecated Write the function body directly; input and parameters are already available. Remove export default Lambda(...) and keep its body. */`,
             `declare const Lambda: Lambda;`,
-            ...METRICS_DECLARATION,
           ],
-          bodyImportLines: [
-            `import type { Input, Metrics } from "${lambdaDefsPath}";`,
-            ...METRICS_DECLARATION,
-          ],
+          bodyImportLines: [`import type { Input } from "${lambdaDefsPath}";`],
           inputType: "Input",
           returnType: lambdaReturnType,
           parametersDefsPath,
@@ -571,7 +542,6 @@ export function generateVirtualFiles(
           INPUT_COUNT_TYPE_DECLARATION,
           `export type Input = ${inputType};`,
           `export type Output = ${outputType};`,
-          metricsTypeDeclaration(sdcpn),
           `export type TransitionKernel = (fn: (input: Input, parameters: Parameters) => Output) => void;`,
         ].join("\n"),
       });
@@ -583,14 +553,12 @@ export function generateVirtualFiles(
           content: transition.transitionKernelCode,
           surface: "kernel",
           modulePrefixLines: [
-            `import type { Metrics, TransitionKernel } from "${kernelDefsPath}";`,
+            `import type { TransitionKernel } from "${kernelDefsPath}";`,
             `/** @deprecated Write the function body directly; input and parameters are already available. Remove export default TransitionKernel(...) and keep its body. */`,
             `declare const TransitionKernel: TransitionKernel;`,
-            ...METRICS_DECLARATION,
           ],
           bodyImportLines: [
-            `import type { Input, Metrics, Output } from "${kernelDefsPath}";`,
-            ...METRICS_DECLARATION,
+            `import type { Input, Output } from "${kernelDefsPath}";`,
           ],
           inputType: "Input",
           returnType: "Output",
@@ -943,7 +911,6 @@ function buildMetricStateDefs(sdcpn: SDCPN): string {
     `export type MetricState = {`,
     `  places: ${placesType};`,
     `};`,
-    metricsTypeDeclaration(sdcpn),
   ].join("\n");
 }
 
@@ -960,10 +927,9 @@ function metricBodyFile(options: {
 }): VirtualFile {
   return {
     prefix: [
-      `import type { Metrics, MetricState } from "${options.defsPath}";`,
+      `import type { MetricState } from "${options.defsPath}";`,
       `import type { Parameters } from "${getItemFilePath("parameters-defs")}";`,
       `declare const parameters: Parameters;`,
-      ...METRICS_DECLARATION,
       `function ${options.functionName}(state: MetricState): ${options.returnType} {`,
       "",
     ].join("\n"),
