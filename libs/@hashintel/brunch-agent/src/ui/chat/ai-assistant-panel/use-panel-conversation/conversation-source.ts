@@ -30,6 +30,7 @@ import type {
 import type { BrunchMutationApprovalCoordinator } from "../../../tools/brunch-mutation-approval";
 import type { approvalOptionsFor } from "../../../tools/brunch-mutation-approval/approval-policy";
 import type { PetrinautAiMessage } from "../types";
+import type { DynamicToolUIPart, ToolUIPart } from "ai";
 
 type ConversationNotice = ConversationView["notice"];
 
@@ -303,7 +304,7 @@ const awaitingConsentEntryOf = (
 };
 
 const callOf = (
-  part: Extract<PetrinautAiMessage["parts"][number], { toolCallId: string }>,
+  part: ToolUIPart | DynamicToolUIPart,
   inputs: BridgeCallInputs,
 ): ConversationCall | undefined => {
   const toolName = getToolName(part);

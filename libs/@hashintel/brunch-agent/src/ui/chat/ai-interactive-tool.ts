@@ -77,7 +77,10 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
 
 type ErasedInteractiveToolDefinition = {
   toolName: string;
-  placement?: "work" | "card";
+  placement?: PetrinautAiInteractiveToolDefinition<
+    unknown,
+    unknown
+  >["placement"];
   parseInput: (value: unknown) => unknown;
   parseOutput: (value: unknown) => unknown;
   shouldHandle?: (call: InteractiveToolCallFacts) => boolean;

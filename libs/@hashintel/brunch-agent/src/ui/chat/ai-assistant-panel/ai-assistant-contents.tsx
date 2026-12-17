@@ -55,10 +55,9 @@ import type { PetrinautAiAssistant } from "../petrinaut";
 import type { OnInteractiveToolSubmit } from "./ai-assistant-contents/tool-call-words";
 import type { AiToolTarget } from "./tool-summaries";
 import type { PetrinautAiMessage } from "./types";
+import type { ChatStatus } from "ai";
 
 export type { OnInteractiveToolSubmit };
-
-type AiAssistantStatus = "submitted" | "streaming" | "ready" | "error";
 
 const EMPTY_INTERACTIVE_TOOLS: readonly PetrinautAiInteractiveTool[] = [];
 
@@ -91,7 +90,7 @@ export type AiAssistantContentsProps = {
   onSelectToolTarget?: (target: AiToolTarget) => void;
   /** Sends the answers to Brunch's questions as the next message. */
   onSendAnswer?: (answer: string) => void;
-  status: AiAssistantStatus;
+  status: ChatStatus;
   stopped?: boolean;
   /**
    * Whether typed text would answer a pending tool rather than send a message;

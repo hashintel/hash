@@ -1,5 +1,6 @@
 import type {
   InteractiveToolCallFacts,
+  PetrinautAiInteractiveToolDefinition,
   PetrinautAiInteractiveToolWidgetProps,
 } from "../../ai-interactive-tool";
 import type { ComponentType } from "react";
@@ -27,7 +28,10 @@ export type InteractiveToolCall = InteractiveToolCallFacts & {
  */
 export type InteractiveToolDefinition<Input = unknown, Output = unknown> = {
   toolName: string;
-  placement?: "work" | "card";
+  placement?: PetrinautAiInteractiveToolDefinition<
+    unknown,
+    unknown
+  >["placement"];
   /**
    * Whether this tool call should be handled interactively. Lets a single
    * tool branch between interactive and non-interactive paths based on its
