@@ -12,10 +12,7 @@ use alloc::alloc::Global;
 use core::{alloc::Allocator, debug_assert_matches};
 
 use hashql_core::{
-    collections::{
-        FastHashMap,
-        pool::{MixedBitSetPool, MixedBitSetRecycler},
-    },
+    collections::pool::{MixedBitSetPool, MixedBitSetRecycler},
     heap::Heap,
     id::{Id as _, IdVec, bit_vec::MixedBitSet},
     span::{SpanId, Spanned},
@@ -118,8 +115,8 @@ struct CrossCompileState<'heap, S: Allocator> {
     /// Collection of diagnostics encountered during reification.
     diagnostics: ReifyDiagnosticIssues,
 
-    /// Cache of already-created type constructors to avoid duplication.
-    ctor: FastHashMap<Symbol<'heap>, DefId>,
+    /// Cache of already-created type constructors, each with its name and monomorphized type.
+    ctor: Vec<(Symbol<'heap>, TypeId, DefId), S>,
 
     var_pool: MixedBitSetPool<VarId, S>,
 }
@@ -516,7 +513,7 @@ pub fn from_hir<'heap, A: Allocator, S: Allocator + Clone>(
     let mut state = CrossCompileState {
         thunks,
         synthetics: Synthetics::new_in(context.scratch.clone()),
-        ctor: FastHashMap::default(),
+        ctor: Vec::new_in(context.scratch.clone()),
         diagnostics: ReifyDiagnosticIssues::new(),
         var_pool: MixedBitSetPool::with_recycler_in(
             8,

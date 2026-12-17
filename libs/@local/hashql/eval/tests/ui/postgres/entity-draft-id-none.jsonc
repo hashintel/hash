@@ -1,0 +1,14 @@
+//@ run: pass
+//@ description: Comparing the optional draft_id with None runs in Postgres
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "time_axis", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==",
+        "vertex.metadata.record_id.entity_id.draft_id",
+        ["::core::option::None"]
+      ]
+    ]
+  ]
+]

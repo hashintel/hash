@@ -1,0 +1,13 @@
+// Compare the optional `draft_id` with the `draft_id` of an `EntityId` input that names a live
+// entity, which is `None`. Selects the entities that are not drafts.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["let", "id", ["input", "alice_id", "::graph::types::knowledge::entity::EntityId"],
+        ["==", "vertex.metadata.record_id.entity_id.draft_id", "id.draft_id"]
+      ]
+    ]
+  ]
+]

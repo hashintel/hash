@@ -1,0 +1,19 @@
+// Bind an `Integer` or `Some(2)` in the arms of an `if` and compare the binding with `Some(2)`.
+// The binding has the type `Some<Integer> | Integer`, and `jsonb` encodes `Some(2)` and `2` both
+// as `2`. The interpreter evaluates the filter. No seeded edition is archived. Every binding is
+// `Some(2)`, and every entity matches.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["let", "value",
+        ["if", "vertex.metadata.archived",
+          { "#literal": 1, "#type": "::core::option::Some<Integer> | Integer" },
+          ["::core::option::Some", { "#literal": 2 }]
+        ],
+        ["==", "value", ["::core::option::Some", { "#literal": 2 }]]
+      ]
+    ]
+  ]
+]

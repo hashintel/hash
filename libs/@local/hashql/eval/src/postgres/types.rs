@@ -13,8 +13,6 @@ use hashql_core::{
 };
 use hashql_mir::body::{Body, constant::Constant, operand::Operand};
 
-use super::compare::ScalarOrderingDomain;
-
 /// Navigates a type structure along a sequence of struct field names.
 ///
 /// Yields `Continue(Some(id))` when the path resolves to a concrete type, `Continue(None)` when the
@@ -253,6 +251,17 @@ impl IntegerType {
     }
 }
 
+/// Known JSON scalar type shared by two `jsonb` ordering operands.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum ScalarOrderingDomain {
+    /// Both operands are JSON numbers and compare as `numeric`.
+    Numeric,
+    /// Both operands are JSON strings and compare as `text` by code point.
+    Text,
+    /// Both operands are JSON booleans and compare as `bool`, with `FALSE` before `TRUE`.
+    Bool,
+}
+
 impl ScalarOrderingDomain {
     pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Option<Self> {
         match resolve_type_domain(env, type_id, 0, |primitive| match primitive {
@@ -283,6 +292,112 @@ impl ScalarOrderingDomain {
             Operand::Constant(
                 Constant::Primitive(Primitive::Null) | Constant::FnPtr(_) | Constant::Unit,
             ) => None,
+        }
+    }
+}
+
+struct Ancestors<'parent> {
+    id: TypeId,
+    parent: Option<&'parent Self>,
+}
+
+impl Ancestors<'_> {
+    fn contains(&self, id: TypeId) -> bool {
+        let mut current = Some(self);
+
+        while let Some(ancestor) = current {
+            if ancestor.id == id {
+                return true;
+            }
+
+            current = ancestor.parent;
+        }
+
+        false
+    }
+}
+
+/// Reports whether a value of `type_id` can serialize to JSON `null`.
+///
+/// Looks for the `Null` primitive through opaque types, generics, type applications, and union
+/// variants.
+fn admits_null(env: &Environment<'_>, type_id: TypeId, parent: Option<&Ancestors<'_>>) -> bool {
+    // revisiting a type through opaque types and unions can't reach any new primitive.
+    if parent.is_some_and(|ancestors| ancestors.contains(type_id)) {
+        return false;
+    }
+
+    let ancestors = Ancestors {
+        id: type_id,
+        parent,
+    };
+
+    match env.r#type(type_id).kind {
+        TypeKind::Primitive(primitive) => *primitive == PrimitiveType::Null,
+        &TypeKind::Opaque(OpaqueType {
+            name: _,
+            repr: base,
+        })
+        | &TypeKind::Generic(Generic { base, arguments: _ })
+        | &TypeKind::Apply(Apply {
+            base,
+            substitutions: _,
+        }) => admits_null(env, base, Some(&ancestors)),
+        TypeKind::Union(union_type) => union_type
+            .variants
+            .iter()
+            .any(|&variant| admits_null(env, variant, Some(&ancestors))),
+        TypeKind::Intersection(_)
+        | TypeKind::Struct(_)
+        | TypeKind::Tuple(_)
+        | TypeKind::Intrinsic(_)
+        | TypeKind::Closure(_)
+        | TypeKind::Param(_)
+        | TypeKind::Infer(_)
+        | TypeKind::Never
+        | TypeKind::Unknown => false,
+    }
+}
+
+/// Value that SQL `NULL` stands for in an operand of [`super::compare::equality()`].
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub(crate) enum NullDomain {
+    /// The operand has no value, and a comparison with it evaluates to `NULL`.
+    Unknown,
+    /// HashQL `null`, the value `jsonb` encodes as `'null'::jsonb`.
+    ///
+    /// A nullable column stores `null` as `NULL`, and a `jsonb` path evaluates to `NULL` for a key
+    /// the object omits.
+    Null,
+}
+
+impl NullDomain {
+    pub(crate) fn of_type(env: &Environment<'_>, type_id: TypeId) -> Self {
+        if admits_null(env, type_id, None) {
+            Self::Null
+        } else {
+            Self::Unknown
+        }
+    }
+
+    pub(crate) fn of_operand<'heap>(
+        env: &Environment<'heap>,
+        body: &Body<'heap>,
+        operand: &Operand<'heap>,
+    ) -> Self {
+        match operand {
+            Operand::Place(place) => Self::of_type(env, place.type_id(&body.local_decls)),
+            Operand::Constant(Constant::Primitive(Primitive::Null) | Constant::Unit) => Self::Null,
+            Operand::Constant(
+                Constant::Int(_)
+                | Constant::Primitive(
+                    Primitive::Boolean(_)
+                    | Primitive::Integer(_)
+                    | Primitive::Float(_)
+                    | Primitive::String(_),
+                )
+                | Constant::FnPtr(_),
+            ) => Self::Unknown,
         }
     }
 }
@@ -341,7 +456,7 @@ mod tests {
     use hashql_core::{
         heap::{Heap, SymbolAllocator as _},
         symbol::sym,
-        r#type::{TypeBuilder, environment::Environment},
+        r#type::{TypeBuilder, builder::lazy, environment::Environment},
         value::{Integer, Primitive},
     };
     use hashql_mir::{
@@ -350,8 +465,7 @@ mod tests {
         intern::Interner,
     };
 
-    use super::{ArithmeticDomain, IntegerType};
-    use crate::postgres::compare::ScalarOrderingDomain;
+    use super::{ArithmeticDomain, IntegerType, NullDomain, ScalarOrderingDomain};
 
     #[test]
     fn integer_domain_unions_and_opaques() {
@@ -465,5 +579,45 @@ mod tests {
             ArithmeticDomain::of_type(&env, types.unknown()),
             ArithmeticDomain::ExactNumeric
         );
+    }
+
+    #[test]
+    fn null_domain_below_opaques() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let types = TypeBuilder::synthetic(&env);
+
+        let mut nullable = types.union([types.string(), types.null()]);
+        let mut string = types.string();
+
+        for _ in 0..64 {
+            nullable = types.opaque("Box", nullable);
+            string = types.opaque("Box", string);
+        }
+
+        assert_eq!(NullDomain::of_type(&env, nullable), NullDomain::Null);
+        assert_eq!(NullDomain::of_type(&env, string), NullDomain::Unknown);
+    }
+
+    /// `newtype Chain = Chain | Null`: every value is some number of `Chain` around `null`.
+    #[test]
+    fn null_domain_of_recursive_opaque() {
+        let heap = Heap::new();
+        let env = Environment::new(&heap);
+        let types = TypeBuilder::synthetic(&env);
+
+        let null = types.null();
+        let chain = types.opaque(
+            "Chain",
+            lazy(|chain, types| types.union([chain.value(), null])),
+        );
+        let string = types.string();
+        let endless = types.opaque(
+            "Endless",
+            lazy(|endless, types| types.union([endless.value(), string])),
+        );
+
+        assert_eq!(NullDomain::of_type(&env, chain), NullDomain::Null);
+        assert_eq!(NullDomain::of_type(&env, endless), NullDomain::Unknown);
     }
 }
