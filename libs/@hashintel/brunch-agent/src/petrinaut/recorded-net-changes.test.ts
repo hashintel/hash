@@ -5,6 +5,7 @@ import { toPetrinautId } from "@hashintel/petrinaut-core";
 import { generatedArcId } from "./net-element-ids";
 import { projectNetDefinition } from "./net-readers";
 import {
+  netElementParentIn,
   recordedNetChanges,
   recordedNetChangesInputKey,
 } from "./recorded-net-changes";
@@ -618,6 +619,36 @@ test.for([
     ).toEqual(expected);
   },
 );
+
+test("the parents of a net's elements are indexed once per definition object", () => {
+  let reads = 0;
+  const counted = new Proxy(
+    net({
+      places: [place(stored.queue, "Queue")],
+      transitions: [
+        transition(stored.serve, "Serve", { inputs: [stored.queue] }),
+      ],
+    }),
+    {
+      get: (target, key, receiver) => {
+        reads += 1;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    },
+  );
+  const arc = {
+    kind: "arc",
+    id: arcId(stored.serve, "input", stored.queue),
+  } as const;
+  expect(netElementParentIn(counted, arc)).toMatchObject({ id: stored.serve });
+  const afterFirst = reads;
+  expect(afterFirst).toBeGreaterThan(0);
+  expect(netElementParentIn(counted, arc)).toMatchObject({ id: stored.serve });
+  expect(netElementParentIn(counted, { kind: "place", id: stored.queue })).toBe(
+    undefined,
+  );
+  expect(reads).toBe(afterFirst);
+});
 
 test.for([
   ["structure", "outline"],

@@ -610,6 +610,28 @@ const targetedChangeOf = (
 };
 
 /**
+ * By definition as stored or read: its elements, built once, since a stored
+ * view's structure is projected afresh on each read. A definition is never
+ * changed after it is read.
+ */
+const elementsByDefinition = new WeakMap<
+  object,
+  ReadonlyMap<string, ComparedElement>
+>();
+
+/** `elementsOf` the definition's structure, once per definition object. */
+const definitionElementsOf = (
+  definition: unknown,
+): ReadonlyMap<string, ComparedElement> => {
+  if (!isRecord(definition)) return elementsOf(structureOf(definition));
+  const cached = elementsByDefinition.get(definition);
+  if (cached !== undefined) return cached;
+  const elements = elementsOf(structureOf(definition));
+  elementsByDefinition.set(definition, elements);
+  return elements;
+};
+
+/**
  * The parent Petrinaut stores an element on in a net, with its own parents;
  * absent for an element of the root net that sits on nothing, or one the net
  * doesn't hold.
@@ -618,7 +640,7 @@ export const netElementParentIn = (
   definition: unknown,
   element: NetElement,
 ): NetElementParent | undefined =>
-  elementsOf(structureOf(definition)).get(keyOf(element))?.parent;
+  definitionElementsOf(definition).get(keyOf(element))?.parent;
 
 /** A recorded change with where its result sits in history. */
 export interface PlacedNetChange {
