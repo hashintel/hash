@@ -23,12 +23,28 @@ export interface VersionLoad {
 
 const versionLoadContextKey = "versionLoad";
 
+/**
+ * The longest version load `id`: each new one is stored with the
+ * conversation, so it gets the bound the server gives its other IDs.
+ */
+const maxVersionLoadIdLength = 256;
+
+/**
+ * An ISO 8601 date and time to the second, with a fraction of at most nine
+ * digits and an explicit offset: HASH's graph writes nine fractional digits
+ * and `Z`. The time is stored and shown to the model, so its length is bound.
+ */
+const isoDateTimePattern =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
 export const parseVersionLoad = (value: unknown): VersionLoad | undefined => {
   if (typeof value !== "object" || value === null) return undefined;
   const { id, decisionTime } = value as Record<string, unknown>;
   return typeof id === "string" &&
     id.length > 0 &&
+    id.length <= maxVersionLoadIdLength &&
     typeof decisionTime === "string" &&
+    isoDateTimePattern.test(decisionTime) &&
     !Number.isNaN(Date.parse(decisionTime))
     ? { id, decisionTime }
     : undefined;

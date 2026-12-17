@@ -3,12 +3,11 @@ import {
   browserToolEnvelopeOf,
   browserToolFacts,
   brunchSignals,
+  netResultView,
   parsePetrinautUserMessageBody,
   petrinautContextualUserMessageBody,
   withoutLedgerCommentsVersionLoad,
 } from "@hashintel/brunch-agent";
-
-import { netResultView, type NetResultView } from "./conversation/net-view.ts";
 
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type {
@@ -18,6 +17,7 @@ import type {
 } from "@flue/runtime";
 import type {
   BrowserToolEnvelope,
+  NetResultView,
   NetStructure,
 } from "@hashintel/brunch-agent";
 
