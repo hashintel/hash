@@ -3,14 +3,13 @@ import { describe, expect, it } from "vitest";
 import { toStepRun } from "@local/hash-isomorphic-utils/flows/run-events";
 
 import { FlowRunStatus } from "../../../../../../../graphql/api-types.gen";
-import { canAnswer, getRequestsOfStep, getRunRequests } from "./run-requests";
+import { getRequestsOfStep, getRunRequests } from "./run-requests";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
 import type { ExternalInputRequestSignal } from "@local/hash-isomorphic-utils/flows/types";
 
 const alice = "00000000-0000-4000-8000-0000000000a1" as ActorEntityUuid;
-const bob = "00000000-0000-4000-8000-0000000000b2" as ActorEntityUuid;
 
 const question: ExternalInputRequestSignal<"human-input"> = {
   requestId: "question",
@@ -175,18 +174,5 @@ describe("getRequestsOfStep", () => {
         new Set(["approve~0", "approve~2", "approve~10"]),
       ).map(({ stepId }) => stepId),
     ).toEqual(["approve~0", "approve~2", "approve~10"]);
-  });
-});
-
-describe("canAnswer", () => {
-  it("takes answers to a request with assignees only from them", () => {
-    expect(canAnswer(decision, alice)).toBe(true);
-    expect(canAnswer(decision, bob)).toBe(false);
-    expect(canAnswer({ ...question, assignees: [bob] }, alice)).toBe(false);
-  });
-
-  it("takes answers to a question without assignees from anyone, and to a decision without them from no one", () => {
-    expect(canAnswer(question, bob)).toBe(true);
-    expect(canAnswer({ ...decision, assignees: undefined }, alice)).toBe(false);
   });
 });

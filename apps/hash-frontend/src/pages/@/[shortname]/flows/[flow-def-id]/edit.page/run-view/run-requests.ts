@@ -7,7 +7,6 @@ import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
 import { isAnsweredByPerson } from "../shared/run-state";
 
 import type { PersonRequestType } from "../shared/run-state";
-import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
 import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/types";
 
@@ -54,12 +53,3 @@ export const getRequestsOfStep = (
         (parseStepRunId(left.stepId).itemIndex ?? 0) -
         (parseStepRunId(right.stepId).itemIndex ?? 0),
     );
-
-/**
- * Whether the account can answer the request, as the API decides: one with assignees takes answers only from them, and
- * one without from anyone who can see the run, except a decision, which then takes none.
- */
-export const canAnswer = (
-  { type, assignees }: Pick<RunRequest, "type" | "assignees">,
-  accountId: ActorEntityUuid,
-) => (assignees ? assignees.includes(accountId) : type !== "decision");
