@@ -1,6 +1,6 @@
 /**
- * The functions of the expression language, as one table: checking,
- * completion, the argument hint and lowering all read it.
+ * The functions of the expression language, as one table: whatever needs
+ * to know a function reads it.
  */
 /**
  * What an expression is at one instant: one number, one condition, or a
@@ -49,7 +49,7 @@ export type ExpressionFunction = {
     result: ValueType;
   };
   result: ValueType;
-  /** What kind of work it does: the editor colours a call by it. */
+  /** What kind of work it does: an editor colours a call by it. */
   group: FunctionGroup;
   /**
    * Reads a whole run and not one instant: allowed in a constraint only. It
@@ -71,7 +71,7 @@ const tokens: FunctionParameter = { name: "tokens", type: "tokens" };
 const otherwise: FunctionParameter = { name: "otherwise", type: "number" };
 const valuePerToken: FunctionParameter = { ...value, perToken: true };
 
-/** The bounds of a time window, as a hint names them. */
+/** The bounds of a time window, as a signature names them. */
 export const windowBounds = ["from", "to"] as const;
 
 /** A function of numbers that also has the form on a list. */
@@ -123,8 +123,8 @@ const temporal = (name: string, description: string): ExpressionFunction => ({
 });
 
 /**
- * Every function of the language. The check, the argument hint, the
- * completion and lowering all read this one table.
+ * Every function of the language. Whatever needs to know a function reads
+ * this one table.
  */
 export const expressionFunctions: readonly ExpressionFunction[] = [
   aggregate(
@@ -210,10 +210,6 @@ const byName = new Map(
 export const functionNamed = (name: string): ExpressionFunction | undefined =>
   byName.get(name.toUpperCase());
 
-/** Whether a function works on a list of tokens and on nothing else. */
-export const isListOnly = (entry: ExpressionFunction): boolean =>
-  entry.required.length === 0 && entry.overTokens !== undefined;
-
 /**
  * The parameters a call is checked against. `overTokens` is the form that
  * takes a list of tokens first.
@@ -255,7 +251,7 @@ export const windowedFunctions = expressionFunctions
   .join(" and ");
 
 /**
- * A function as its hint writes it: `RATIO(part, whole, otherwise?)`,
+ * The signature of a function: `RATIO(part, whole, otherwise?)`,
  * `ALWAYS[from, to](condition)`. A `?` marks an argument that can be left
  * out, and so can the window: `window` false gives the form without it.
  * Square brackets are the window and nothing else.

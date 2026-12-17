@@ -1,6 +1,6 @@
 ---
 layer: core.expression
-role: The expression language of metrics and constraints, with its check against the names of a model, and what each kind of expression lowers to
+role: The expression language of metrics and constraints, with its check against the names of a model
 ---
 
 # Expressions
@@ -9,14 +9,13 @@ An expression is a formula over the names of a model, written the way a spreadsh
 
 ## How a text is read
 
-A text goes through four stages, each in the file of its name. `analyzeExpression` runs them all and answers what each found.
+A text goes through three stages, each in the file of its name.
 
-| Stage    | File                                | Gives                                                                                     |
-| -------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
-| Tokenize | `tokenize.ts`                       | The tokens of the text, each with where it is.                                            |
-| Parse    | `parse.ts`                          | The tree of `syntax.ts`, and what does not parse. `format.ts` writes a tree back as text. |
-| Check    | `check.ts`                          | What each name stands for in a model, the type of each part, and what does not fit.       |
-| Lower    | `lower.ts`, `constraint-program.ts` | The body of a metric function, or the program of a constraint.                            |
+| Stage    | File          | Gives                                                                                     |
+| -------- | ------------- | ----------------------------------------------------------------------------------------- |
+| Tokenize | `tokenize.ts` | The tokens of the text, each with where it is.                                            |
+| Parse    | `parse.ts`    | The tree of `syntax.ts`, and what does not parse. `format.ts` writes a tree back as text. |
+| Check    | `check.ts`    | What each name stands for in a model, the type of each part, and what does not fit.       |
 
 ## Grammar
 
@@ -68,7 +67,7 @@ A place is the list of its tokens. Written where a number is needed, a list is h
 
 `SUM`, `AVERAGE`, `MIN` and `MAX` also take several numbers, as in `MAX(a, b)`. `RATIO(part, whole, otherwise?)` divides two numbers.
 
-Given a list first, those four are read by the argument after it. Where it reads the token, the call is over the tokens of the list: `MAX(Queue, .wait)`. Where it reads none, every argument is a number and each list is its count: `MAX(Queue, Served)` is the larger of two counts. The check decides, in `checkExpression`, and evaluation and lowering read its answer from `overTokens`.
+Given a list first, those four are read by the argument after it. Where it reads the token, the call is over the tokens of the list: `MAX(Queue, .wait)`. Where it reads none, every argument is a number and each list is its count: `MAX(Queue, Served)` is the larger of two counts. The check decides, in `checkExpression`, and answers it as `overTokens`.
 
 - **The argument after the list is computed per token.** In it `.name` is an attribute of that token. There is no list of numbers: `SUM(Queue, .wait * .priority)` computes the product for each token and adds them up.
 - **Nothing to compute from gives 0, or the last argument.** `.count` and `SUM` of an empty list are 0. `AVERAGE`, `MIN` and `MAX` take one more argument for an empty list, and `RATIO` one for a whole of 0. Without it they give 0.
@@ -80,15 +79,7 @@ A name is looked up among the places, then the parameters, then the metrics. A p
 
 In a net, the name of a place, a parameter, a metric and a token attribute is its `name`. A net gives no two of its places, parameters and metrics one name, so the order of the lookup settles nothing there.
 
-A metric reads another metric by its name. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript is read too: it has no value outside a simulation, and the body reads it as `metrics["Name"]`, which the metric surface resolves.
-
-## What an expression lowers to
-
-**A metric lowers to the body of a metric function**, in TypeScript, on the metric surface the simulator already compiles: `return`, then the expression. A metric it reads is written out in that body, so each metric stays one self-contained function and nothing downstream knows about expressions. The body goes through `lowerTypeScriptToHir` like any metric: a metric needs no HIR of its own.
-
-**Each function on a list lowers to one loop.** The metric surface loops over the tokens of a place with `reduce` and has no filter. A `FILTER` is therefore not lowered where it is written: it is kept as a condition, and written into the loop of the function that ends the list. No list is ever built.
-
-**A constraint lowers to a `ConstraintProgram`**: the atoms and the formula over them. An atom is one comparison, kept as two TypeScript expressions of the metric surface: the condition, and a margin that is zero or more where the comparison holds. The formula is a tree of `not`, `and`, `or`, `always` and `eventually` over atom numbers. It reads no state, so it is not HIR: HIR describes what is computed from one frame, and the formula describes what is remembered between frames. `horizon` is how long after an instant the formula still reads, which is what a monitor has to keep.
+A metric reads another metric by its name. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain.
 
 ## Interface
 
@@ -96,22 +87,14 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 
 - **The grammar.** `tokenizeExpression(text)`, `parseExpression(tokens, textLength)` and `formatExpression(tree)` turn a text into a tree and a tree back into a text. `walkExpression` and `writeName` read and write a tree.
 - **The check.** `checkExpression(tree, model, target)` resolves each name against an `ExpressionModel`, gives every part its type and reports what does not fit. `expressionFunctions`, `functionNamed`, `parametersOf`, `parameterAt` and `signatureOf` describe the functions.
-- **Every stage in one call.** `analyzeExpression(text, model, target)` tokenizes, parses, checks and lowers a text. It answers the tokens, the tree, each name with what it stands for, the diagnostics, the type, the formatted text and the lowered form.
-- **Values.** `evaluateExpression(tree, references, on)` computes a tree on the values of one instant, or on a trace of samples for a constraint that reads a run. `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
-- **The code of a metric.** `readMetricExpression(code)` and `writeMetricExpression(text, body, previousCode)` read and write the expression kept in a metric's code, and `isTypeScriptMetric(code)` says whether a metric holds none. `staleMetricCodes(metrics, names)` answers every metric whose body no longer follows from its text, and `metricCodesAfterEdit(metrics, metricId, text, names)` every code that changes when one metric takes a text.
-- **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, target, renames)` writes a text again with the names that changed.
 
 ## Rules
-
-**The text is the stored form.** A metric's `code` stays what the simulator compiles. Its first lines are comments that hold the expression, one per line of it, and the rest is the body lowered from it. An expression that does not check keeps the body of the last one that did, so a metric never stops compiling while its text is being typed.
-
-**A body follows its text.** A metric's body writes out the metrics it reads, so it goes stale when one of them changes. `staleMetricCodes` answers every metric whose body no longer follows from its expression, and whoever changes a metric applies them.
 
 **Parsing does not stop at an error.** A missing operand becomes a `missing` node and a diagnostic, and the rest of the text is still read. A diagnostic is `incomplete` where more typing can still make the text valid: at the end of the text, before a comma or a closing parenthesis, and in a call that lacks arguments.
 
 **Formatting changes no meaning.** It sets the spaces and writes the names of functions and the words of a condition in capitals. Parentheses and the order of the text stay as written.
 
-**A text saved today reads the same later.** What is added to the language adds to the function table or to the formula tree, and changes nothing of what a text already writes.
+**A text saved today reads the same later.** What is added to the language adds to the function table, and changes nothing of what a text already writes.
 
 ## What is not built
 
