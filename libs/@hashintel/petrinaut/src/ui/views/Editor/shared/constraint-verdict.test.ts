@@ -79,6 +79,23 @@ describe("wordConstraintVerdict", () => {
     ).toBe("Not judged on this run. The constraint is not a condition.");
   });
 
+  it("tells a simulation that judges no constraint from a run that cannot judge one", () => {
+    expect(
+      verdictSentence(
+        wordConstraintVerdict(
+          {
+            status: "unjudged",
+            code: "simulator",
+            reason: "JS fixed step judges constraints on a single run only.",
+          },
+          running,
+        ),
+      ),
+    ).toBe(
+      "Not judged by this simulation. JS fixed step judges constraints on a single run only.",
+    );
+  });
+
   it("says where a verdict is that of the run as it was observed", () => {
     expect(
       wordConstraintVerdict(monitored(true, null, true), running).rest,

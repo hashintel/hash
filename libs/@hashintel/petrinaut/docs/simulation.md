@@ -289,7 +289,7 @@ Select a constraint and the row under its **Condition** says the same, such as `
 - **A condition on one instant**, such as `Queue <= 10`, is judged at every instant of the run, as if it stood inside an `ALWAYS`.
 - **An `ALWAYS` over the run fails at its first failing instant and holds only once the run has ended.** A run with no end time ends only at a [deadlock](#deadlock), so set **End at fixed time** to see one hold.
 - **A constraint with a window**, such as `EVENTUALLY[0, 10](Sold >= 5)`, is settled once the run covers the window.
-- **A Stochastic simulation judges no constraint.** It shows no marks.
+- **A Stochastic simulation judges no constraint.** It shows no marks. Select a constraint and the row under its **Condition** says why, such as `Not judged by this simulation. JS fixed step judges constraints on a single run only.`
 
 Resetting the simulation removes the marks. The [Bakery Counter](examples.md#bakery-counter) example has seven constraints to try this on.
 

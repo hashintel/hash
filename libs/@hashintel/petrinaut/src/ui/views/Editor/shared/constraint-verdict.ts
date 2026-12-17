@@ -2,7 +2,10 @@
 import { use } from "react";
 
 import { SimulationContext } from "../../../../react/simulation/context";
-import { useConstraintRunResult } from "../../../../react/simulation/use-constraint-run-result";
+import {
+  useConstraintRunResult,
+  useConstraintsUnjudged,
+} from "../../../../react/simulation/use-constraint-run-result";
 import { describeRunPosition } from "./run-position";
 
 import type { ConstraintRunResult, RunClock } from "@hashintel/petrinaut-core";
@@ -37,7 +40,11 @@ export const wordConstraintVerdict = (
     return {
       state: "unjudged",
       lead: "Not judged",
-      rest: `on this run. ${result.reason}`,
+      // The simulator judges none, or this run cannot judge this one.
+      rest:
+        result.code === "simulator"
+          ? `by this simulation. ${result.reason}`
+          : `on this run. ${result.reason}`,
     };
   }
   const { holds, at } = result.verdict;
@@ -72,4 +79,19 @@ export const useConstraintVerdict = (
   return result === null
     ? null
     : wordConstraintVerdict(result, { clock, runEnded: state === "Complete" });
+};
+
+/**
+ * The words for a simulation that judges no constraint, or null: where
+ * nothing is computed, and where what computes it judges them.
+ */
+export const useUnjudgedSimulation = (): ConstraintVerdictWording | null => {
+  const { state, clock } = use(SimulationContext);
+  const unjudged = useConstraintsUnjudged();
+  return unjudged === null
+    ? null
+    : wordConstraintVerdict(
+        { status: "unjudged", ...unjudged },
+        { clock, runEnded: state === "Complete" },
+      );
 };

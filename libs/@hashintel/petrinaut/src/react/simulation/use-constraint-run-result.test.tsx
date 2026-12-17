@@ -7,17 +7,27 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   createReadableStore,
+  defineSimulator,
   type ConstraintRunResult,
   type ConstraintRunResults,
   type EventSimulation,
+  type SimulatorProducts,
 } from "@hashintel/petrinaut-core";
 
+import {
+  defaultSimulatorSelections,
+  SimulatorsContext,
+} from "../simulators/context";
 import {
   DEFAULT_SIMULATION_CONTEXT,
   SimulationContext,
   type SimulationContextValue,
+  type StochasticRun,
 } from "./context";
-import { useConstraintRunResult } from "./use-constraint-run-result";
+import {
+  useConstraintRunResult,
+  useConstraintsUnjudged,
+} from "./use-constraint-run-result";
 
 afterEach(cleanup);
 
@@ -106,5 +116,91 @@ describe("useConstraintRunResult", () => {
     const commits = renderProbe(store);
     act(() => store.set({ queue: monitored(null, -0) }));
     expect(commits.count).toBe(2);
+  });
+});
+
+/** A simulator that computes both products and judges what it is told to. */
+const simulator = (id: string, judgesConstraints?: SimulatorProducts) =>
+  defineSimulator(
+    {
+      id,
+      label: id,
+      description: "For tests.",
+      parameters: {},
+      produces: { run: true, experiment: true },
+      ...(judgesConstraints ? { judgesConstraints } : {}),
+    },
+    {
+      isAvailable: () => true,
+      load: () => Promise.reject(new Error("never loaded")),
+    },
+  );
+
+const registrations = [
+  simulator("Single runs", { run: true, experiment: false }),
+  simulator("Silent"),
+];
+
+const UnjudgedProbe: React.FC = () => {
+  const unjudged = useConstraintsUnjudged();
+  return (
+    <output>
+      {unjudged === null ? "none" : `${unjudged.code}: ${unjudged.reason}`}
+    </output>
+  );
+};
+
+/** The reason the probe reads on a simulation of this simulator. */
+const unjudgedOn = (
+  simulatorId: string,
+  computed: "run" | "experiment" | "nothing",
+): string | null => {
+  const selection = { simulatorId, parameters: {} };
+  render(
+    <SimulatorsContext
+      value={{ registrations, defaultSelections: defaultSimulatorSelections }}
+    >
+      <SimulationContext
+        value={{
+          ...DEFAULT_SIMULATION_CONTEXT,
+          simulatorSelection: selection,
+          eventSimulation: computed === "run" ? ({} as EventSimulation) : null,
+          stochasticRun:
+            computed === "experiment"
+              ? ({ simulator: selection } as StochasticRun)
+              : null,
+        }}
+      >
+        <UnjudgedProbe />
+      </SimulationContext>
+    </SimulatorsContext>,
+  );
+  const { textContent } = screen.getByRole("status");
+  cleanup();
+  return textContent;
+};
+
+describe("useConstraintsUnjudged", () => {
+  it("gives no reason where nothing is computed", () => {
+    expect(unjudgedOn("Silent", "nothing")).toBe("none");
+  });
+
+  it("gives no reason for a run of a simulator that judges runs", () => {
+    expect(unjudgedOn("Single runs", "run")).toBe("none");
+  });
+
+  it("gives the simulator's reason for an experiment it does not judge", () => {
+    expect(unjudgedOn("Single runs", "experiment")).toBe(
+      "simulator: Single runs judges constraints on a single run only.",
+    );
+  });
+
+  it("takes a simulator that says nothing of constraints as one that judges none", () => {
+    expect(unjudgedOn("Silent", "run")).toBe(
+      "simulator: Silent does not judge constraints.",
+    );
+    expect(unjudgedOn("Silent", "experiment")).toBe(
+      "simulator: Silent does not judge constraints.",
+    );
   });
 });

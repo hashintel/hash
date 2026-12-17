@@ -17,6 +17,9 @@ const rowStyle = css({
 });
 
 const valueStyle = css({
+  // A word or two that the sentence after it must not break in two.
+  flexShrink: "0",
+  whiteSpace: "nowrap",
   fontFamily: "mono",
   fontWeight: "medium",
   color: "neutral.s120",
