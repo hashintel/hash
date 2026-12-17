@@ -1,46 +1,8 @@
 import { readTokenRecord } from "../../tokens/token-layout";
 
 import type { TokenRecord } from "../../types/sdcpn";
-import type {
-  SimulationFrameRawView,
-  SimulationFrameReader,
-  SimulationFrameState,
-} from "../api";
+import type { SimulationFrameReader, SimulationFrameState } from "../api";
 import type { MonteCarloRunState } from "./internal-types";
-
-/**
- * The frame a run stands at, as a compiled program reads it, for as long as
- * the run lasts.
- *
- * A run swaps its two buffers at each advance and grows them when its tokens
- * need the room, and keeps everything else. So there is one view for the
- * run, pointed at the current buffers each time it is asked for: reading a
- * run after every advance builds nothing. The view it gives is only good
- * until the run advances again.
- */
-export const createMonteCarloRunFrameView = (
-  run: MonteCarloRunState,
-): Required<Pick<SimulationFrameReader, "getRawView">> => {
-  const view: SimulationFrameRawView = {
-    ...run.currentFrame.tokenViews,
-    placeCounts: run.currentFrame.placeCounts,
-    placeOffsets: run.currentFrame.placeOffsets,
-    placeIndexById: run.simulation.frameLayout.placeIndexById,
-    stringPool: run.simulation.stringPool,
-    parameterValues: run.parameterValues,
-  };
-  return {
-    getRawView() {
-      const { tokenViews, placeCounts, placeOffsets } = run.currentFrame;
-      view.f64 = tokenViews.f64;
-      view.u64 = tokenViews.u64;
-      view.u8 = tokenViews.u8;
-      view.placeCounts = placeCounts;
-      view.placeOffsets = placeOffsets;
-      return view;
-    },
-  };
-};
 
 /**
  * Reads a run's current frame. `position` is where the run stands when it

@@ -46,8 +46,8 @@ export type ConstraintNode =
 /**
  * A constraint as a simulator runs it: the atoms it observes at each
  * instant, and the formula over them. It is the form between the expression
- * and a monitor. `compileHirArtifacts` compiles the atoms, and a monitor of
- * `simulation/constraint-monitor/` computes the formula.
+ * and a monitor. `compileHirArtifacts` compiles the atoms, and a monitor
+ * computes the formula.
  */
 export type ConstraintProgram = {
   atoms: ConstraintAtom[];
