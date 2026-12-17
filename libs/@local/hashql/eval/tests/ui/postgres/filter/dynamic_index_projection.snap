@@ -22,13 +22,17 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Integer {
 (
     ROW(
         COALESCE(
-            (
-                (
-                    JSONB_EXTRACT_PATH(
-                        JSONB_BUILD_ARRAY(10, 20, 30), ((($1::jsonb))::text)
+            CASE
+                WHEN
+                    JSONB_TYPEOF(
+                        JSONB_EXTRACT_PATH(JSONB_BUILD_ARRAY(10, 20, 30), ((($1::jsonb)) #>> '{}'::text []))
                     )
-                )::bool
-            ),
+                    = 'boolean'::text
+                    THEN
+                        (
+                            JSONB_EXTRACT_PATH(JSONB_BUILD_ARRAY(10, 20, 30), ((($1::jsonb)) #>> '{}'::text []))::bool
+                        )
+            END,
             FALSE
         ),
         NULL,

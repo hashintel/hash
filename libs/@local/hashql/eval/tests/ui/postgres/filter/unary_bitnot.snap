@@ -19,6 +19,18 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Integer {
 
 (
     ROW(
-        COALESCE(((~(($1::jsonb)))::bool), FALSE), NULL, NULL, NULL
+        COALESCE(
+            -(
+                CASE
+                    WHEN JSONB_TYPEOF(($1::jsonb)) = 'boolean'::text THEN (((($1::jsonb)::bool)::int4)::numeric) WHEN JSONB_TYPEOF(($1::jsonb)) = 'number'::text THEN CASE WHEN FLOOR((($1::jsonb)::numeric)) = (($1::jsonb)::numeric) THEN (($1::jsonb)::numeric) END
+                END
+            )
+            - 1
+            != 0,
+            FALSE
+        ),
+        NULL,
+        NULL,
+        NULL
     )::continuation
 )
