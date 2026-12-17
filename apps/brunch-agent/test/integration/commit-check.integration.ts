@@ -178,7 +178,7 @@ const placement = ({
  * Sends the person's message and, while the model's request at `heldRequest`
  * (the first by default) is still running, a second one, which joins the
  * running response at that request's turn boundary. Returns each request's
- * transcript and the history.
+ * transcript, one past the scripted responses included, and the history.
  */
 const joinedTurn = async (
   client: Client,
@@ -198,7 +198,10 @@ const joinedTurn = async (
       }
       return response;
     }),
-    fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+    (context) => {
+      transcripts.push(JSON.stringify(context.messages));
+      return fauxAssistantMessage([fauxText("An unscripted extra step.")]);
+    },
   ]);
   const host = await client.send({ message: { kind: "user", body: message } });
   await running;
