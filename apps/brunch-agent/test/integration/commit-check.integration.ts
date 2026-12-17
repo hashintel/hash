@@ -491,6 +491,7 @@ try {
       joinedUncommitted.transcripts[1]?.includes(joinedText) &&
         joinedUncommitted.transcripts[2]?.includes(`<${commitCheckSignalType}`),
     );
+    assert.equal(joinedUncommitted.transcripts.length, 3);
 
     // A message that joins the continuation the signal started is recorded
     // after the signal, which was recorded outside a turn like the delivery
