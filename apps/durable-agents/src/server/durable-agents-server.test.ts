@@ -29,11 +29,13 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import {
+  brunchRoutes,
   petrinautContextualUserMessageBody,
   versionLoadSectionText,
 } from "@hashintel/brunch-agent";
 import { sseHeartbeatComment } from "@hashintel/brunch-agent/server";
 
+import { revisionOf } from "../../test/document-revision";
 import { holdTool, textOf } from "../../test/platform/support";
 import {
   fauxAssistantMessage,
@@ -53,12 +55,14 @@ import {
   finishBrowserCall,
 } from "../browser-call/browser-call";
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
+import { handEditWrite } from "../browser-call/hand-edit";
 import { VersionLoadsDoc } from "../shared/version-loads-doc";
 import {
   createDurableAgentsServer,
   type DurableAgentsServerLimits,
   type DurableAgentsServerOptions,
 } from "./durable-agents-server";
+import { chatRequestId } from "./durable-agents-server/shared/input-entry";
 import { brunchUserInput } from "./durable-agents-server/user-input";
 import { browserCallsPrefix } from "./start-durable-agents-server";
 import { serveNode } from "./start-durable-agents-server/serve-node";
@@ -497,6 +501,7 @@ test("stop while a browser call is pending ends the stream with an abort", async
 
   const stopped = await server.app.request(`${origin}/chat/${chatId}/abort`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
   });
   expect(stopped.status).toBe(204);
   await stream.drain();
@@ -562,6 +567,7 @@ describe("a stop answers once it is durable, not once the work unwinds", () => {
         (
           await chat.server.app.request(`${origin}/chat/${chatId}/abort`, {
             method: "POST",
+            headers: { "content-type": "application/json" },
           })
         ).status)();
       return Promise.race([
@@ -817,7 +823,7 @@ describe("POST /chat admits a brunch.user input", () => {
     const { harness, root } = await openConversation(server);
     // The client's message id is still `durable:<input entry ID>` of the first admission.
     const firstSubmission = await harness.commit(
-      async (tx) => tx.submissionByRequest(root.id, "user-1"),
+      async (tx) => tx.submissionByRequest(root.id, chatRequestId("user-1")),
       context,
     );
     expect(startMessageId(late.chunks)).toBe(
@@ -992,7 +998,7 @@ describe("POST /chat records a version load for the version_load section", () =>
     const submissions = await Promise.all(
       ["user-1", "user-3"].map((requestId) =>
         root.commit(
-          (tx) => tx.submissionByRequest(root.id, requestId),
+          (tx) => tx.submissionByRequest(root.id, chatRequestId(requestId)),
           context,
         ),
       ),
@@ -1246,16 +1252,18 @@ describe("POST /chat reads only the last message's id, role and text parts", () 
     },
   );
 
-  test.each([
-    [
-      "an id longer than 256 characters",
-      {
-        id: "u".repeat(257),
-        role: "user",
-        parts: [{ type: "text", text: "Hi" }],
-      },
+  test.each<[string, unknown, number]>([
+    ...[
+      ["an id longer than 256 characters", "u".repeat(257)],
+      ["an empty id", ""],
+      ["a NUL in its id", "user\u00001"],
+      ["a C1 control (NEL) in its id", "user\u00851"],
+      ["a lone surrogate in its id", "user-\uD83D"],
+    ].map(([name = "", id]): [string, unknown, number] => [
+      name,
+      { id, role: "user", parts: [{ type: "text", text: "Hi" }] },
       400,
-    ],
+    ]),
     [
       "text longer than 100,000 characters across its parts",
       {
@@ -1300,7 +1308,12 @@ describe("POST /chat reads only the last message's id, role and text parts", () 
     const { server } = openChat({ responses });
     const text = "x".repeat(100_000);
     const response = await post(server, [
-      { id: "u".repeat(256), role: "user", parts: [{ type: "text", text }] },
+      // 254 code units and an astral character, two more: at the cap.
+      {
+        id: `${"u".repeat(254)}😀`,
+        role: "user",
+        parts: [{ type: "text", text }],
+      },
     ]);
     expect(response.status).toBe(200);
     await response.text();
@@ -1329,6 +1342,186 @@ describe("POST /chat reads only the last message's id, role and text parts", () 
     expect(response.status).toBe(200);
     await response.text();
     expect(userTexts(requests)).toEqual([["Add a dryer."]]);
+  });
+});
+
+/** A server with its storage watched, and the browser-call routes mounted as the production server mounts them. */
+const openWatched = () => {
+  const { models, model, state } = scriptedModel([]);
+  const storage = memoryConversations();
+  const storageExists = vi.fn<typeof storage.storageExists>(
+    storage.storageExists,
+  );
+  const openStorage = vi.fn<typeof storage.openStorage>(storage.openStorage);
+  const server = createDurableAgentsServer({
+    now: Date.now,
+    storageExists,
+    openStorage,
+    createRegistry,
+    models,
+    agent: { model },
+    clientToolNames: new Set<string>(),
+    // A new conversation is refused, so an accepted ID reaches storage and creates nothing.
+    admitNewConversation: () => ({ status: 409, error: "Not here." }),
+    context,
+  });
+  servers.push(server);
+  server.app.route(
+    browserCallsPrefix,
+    createBrowserCallRouter({
+      resolveHarness: async (conversationId) =>
+        (await server.conversations.acquire(conversationId))?.harness,
+      now: server.now,
+    }),
+  );
+  const storageCalls = () =>
+    storageExists.mock.calls.length + openStorage.mock.calls.length;
+  return { app: server.app, storageCalls, state };
+};
+
+describe("a POST that is not JSON is refused with 415, before its body is read or any storage access", () => {
+  test.each([
+    ["no Content-Type", undefined],
+    ["text/plain, as a cross-origin form may send", "text/plain"],
+    ["a URL-encoded form", "application/x-www-form-urlencoded"],
+    ["a multipart form", "multipart/form-data; boundary=b"],
+    ["JSON's name as a parameter only", "text/plain; type=application/json"],
+  ])("with %s, on each class of POST route", async (_, contentType) => {
+    const { app, storageCalls } = openWatched();
+    const routes = [
+      "/chat",
+      `/chat/${chatId}/abort`,
+      `${browserCallsPrefix}/${chatId}/${brunchRoutes.browserCalls}/call-1`,
+      `${browserCallsPrefix}/${chatId}/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
+    ];
+    for (const path of routes) {
+      // One route after another.
+      const request = new Request(`${origin}${path}`, {
+        method: "POST",
+        body: JSON.stringify({ id: chatId, messages: [userMessage] }),
+      });
+      // A string body sets text/plain unless the request names another type.
+      if (contentType === undefined) request.headers.delete("content-type");
+      else request.headers.set("content-type", contentType);
+      // eslint-disable-next-line no-await-in-loop
+      const response = await app.request(request);
+      expect(response.status, path).toBe(415);
+      expect(request.bodyUsed, path).toBe(false);
+    }
+    expect(storageCalls()).toBe(0);
+  });
+
+  test("a JSON POST with parameters, in any case, passes", async () => {
+    const { app } = openWatched();
+    const response = await app.request(`${origin}/chat/${chatId}/abort`, {
+      method: "POST",
+      headers: { "content-type": "Application/JSON; charset=utf-8" },
+    });
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("a conversation ID the storage would not keep as it is is refused with 400, before any storage access", () => {
+  const chat = (app: Hono, id: unknown) =>
+    app.request(`${origin}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id,
+        trigger: "submit-message",
+        messages: [userMessage],
+      }),
+    });
+
+  test.each([
+    ["257 characters", "c".repeat(257)],
+    ["NUL", "chat\u00001"],
+    ["DEL", "chat\u007F1"],
+    ["a lone surrogate", "chat-\uD83D"],
+  ])("POST /chat with a body id of %s", async (_, id) => {
+    const { app, storageCalls, state } = openWatched();
+    const response = await chat(app, id);
+    expect(response.status).toBe(400);
+    expect(await response.text()).toMatch(/conversation ID/);
+    expect(storageCalls()).toBe(0);
+    expect(state.callCount).toBe(0);
+  });
+
+  test("POST /chat with a body id of exactly 256 characters, or with a surrogate pair, reaches storage", async () => {
+    const { app, storageCalls } = openWatched();
+    for (const id of ["c".repeat(256), "chat-😀"]) {
+      // One request after another, each reaching storage.
+      // eslint-disable-next-line no-await-in-loop
+      expect((await chat(app, id)).status, id).toBe(409);
+    }
+    expect(storageCalls()).toBeGreaterThan(0);
+  });
+
+  /** The refusal of a conversation ID, as the chat routes and the browser-call routes word it. */
+  const idRefusal = /conversation ID|invalid-conversation-id/;
+
+  /** Each `/chat/:id/…` route and each browser-call route, for the raw (percent-encoded) path segment `segment`. */
+  const routesFor = (segment: string) => [
+    { name: "stream", method: "GET", path: `/chat/${segment}/stream` },
+    { name: "abort", method: "POST", path: `/chat/${segment}/abort` },
+    { name: "messages", method: "GET", path: `/chat/${segment}/messages` },
+    {
+      name: "calls",
+      method: "GET",
+      path: `${browserCallsPrefix}/${segment}/${brunchRoutes.browserCalls}`,
+    },
+    {
+      name: "hand-edits",
+      method: "POST",
+      path: `${browserCallsPrefix}/${segment}/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
+    },
+    {
+      name: "claim",
+      method: "POST",
+      path: `${browserCallsPrefix}/${segment}/${brunchRoutes.browserCalls}/call-1`,
+    },
+  ];
+
+  test.each([
+    ["257 characters", "c".repeat(257)],
+    ["NUL", "chat%001"],
+    ["a control character", "chat%011"],
+    ["DEL", "chat%7F1"],
+  ])(
+    "each /chat/:id route and browser-call route with an id of %s",
+    async (_, segment) => {
+      const { app, storageCalls } = openWatched();
+      for (const route of routesFor(segment)) {
+        // One route after another.
+        // eslint-disable-next-line no-await-in-loop
+        const response = await app.request(`${origin}${route.path}`, {
+          method: route.method,
+          headers: { "content-type": "application/json" },
+          ...(route.method === "POST" ? { body: "{}" } : {}),
+        });
+        expect(response.status, route.name).toBe(400);
+        // eslint-disable-next-line no-await-in-loop
+        expect(await response.text(), route.name).toMatch(idRefusal);
+      }
+      expect(storageCalls()).toBe(0);
+    },
+  );
+
+  test("each /chat/:id route and browser-call route with an id of exactly 256 characters reaches storage", async () => {
+    const { app, storageCalls } = openWatched();
+    for (const route of routesFor("c".repeat(256))) {
+      // One route after another.
+      // eslint-disable-next-line no-await-in-loop
+      const response = await app.request(`${origin}${route.path}`, {
+        method: route.method,
+        headers: { "content-type": "application/json" },
+        ...(route.method === "POST" ? { body: "{}" } : {}),
+      });
+      // A browser-call POST refuses the empty body itself, but not its conversation ID.
+      // eslint-disable-next-line no-await-in-loop
+      expect(await response.text(), route.name).not.toMatch(idRefusal);
+    }
+    expect(storageCalls()).toBeGreaterThan(0);
   });
 });
 
@@ -1364,6 +1557,7 @@ test("routes other than POST /chat find an unknown conversation absent and creat
   expect(stream.status).toBe(404);
   const abort = await server.app.request(`${origin}/chat/${unknown}/abort`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
   });
   expect(abort.status).toBe(404);
   expect(await server.conversations.acquire(unknown)).toBeUndefined();
@@ -1491,7 +1685,7 @@ test("a new conversation's seed records in its creating commit, and every route 
     server.app.request(`${origin}/chat/${chatId}/messages`, as("bob")),
     server.app.request(`${origin}/chat/${chatId}/abort`, {
       method: "POST",
-      ...as("bob"),
+      headers: { "content-type": "application/json", "x-owner": "bob" },
     }),
   ]);
   expect(refused.map(({ status }) => status)).toEqual([403, 403, 403, 403]);
@@ -1673,7 +1867,7 @@ test.each([true, false])(
       if (!held) {
         const { harness, root } = await openConversation(server);
         expect((await harness.inspect(context)).submissions).toEqual([
-          expect.objectContaining({ requestId: userMessage.id }),
+          expect.objectContaining({ requestId: chatRequestId(userMessage.id) }),
         ]);
         expect((await liveOf(server))?.run).toBeDefined();
         await eventually(async () => {
@@ -1987,4 +2181,140 @@ test("a watched turn outlives the timeout", async () => {
   await actAsBrowser(server);
   await stream.drain();
   await expectFlueTurn(stream.chunks);
+});
+
+describe("chat messages and hand-edit reports have their own request IDs", () => {
+  const history = async (server: ReturnType<typeof openChat>["server"]) =>
+    (await (
+      await server.app.request(`${origin}/chat/${chatId}/messages`)
+    ).json()) as UIMessage[];
+
+  const reportHandEditNote = async (
+    server: ReturnType<typeof openChat>["server"],
+    seq: number,
+  ) => {
+    const { harness, root } = await openConversation(server);
+    return harness.commit(
+      async (tx) =>
+        root.admit(
+          tx,
+          handEditWrite(
+            {
+              binding: "binding-1",
+              episode: "episode-1",
+              seq,
+              revision: revisionOf("r"),
+            },
+            Date.now(),
+          ),
+        ),
+      context,
+    );
+  };
+
+  test("a chat message whose id is a hand-edit report's ID is stored and replayed beside the note; one in the server's ID prefix is refused with 400", async () => {
+    const { responses } = recordedAnswers(1);
+    const { server, transport } = openChat({ responses });
+    // The report ID of episode-1's first report, as the panel sends it.
+    const sameRaw = "episode-1:0";
+    await recorder(
+      await send(transport, {
+        message: {
+          id: sameRaw,
+          role: "user",
+          parts: [{ type: "text", text: sameRaw }],
+        },
+      }),
+    ).drain();
+    // The request ID the second report's note is admitted under: reserved for the server's own IDs.
+    const sameStored = "brunch.hand-edit:episode-1:1";
+    const refused = await server.app.request(`${origin}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: chatId,
+        trigger: "submit-message",
+        messages: [
+          {
+            id: sameStored,
+            role: "user",
+            parts: [{ type: "text", text: sameStored }],
+          },
+        ],
+      }),
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toMatch(/must not start with "brunch\."/);
+    const notes = [
+      await reportHandEditNote(server, 0),
+      await reportHandEditNote(server, 1),
+    ];
+
+    const { harness, root } = await openConversation(server);
+    const [chats, reports] = await harness.commit(
+      async (tx) =>
+        Promise.all([
+          Promise.all(
+            [sameRaw, sameStored].map((id) =>
+              tx.submissionByRequest(root.id, chatRequestId(id)),
+            ),
+          ),
+          Promise.all(
+            ["episode-1:0", "episode-1:1"].map((reportId) =>
+              tx.submissionByRequest(root.id, `brunch.hand-edit:${reportId}`),
+            ),
+          ),
+        ]),
+      context,
+    );
+    expect(chats.map((submission) => submission?.type)).toEqual([
+      "input",
+      undefined,
+    ]);
+    expect(reports.map((submission) => submission?.id)).toEqual(notes);
+    expect(
+      (await history(server))
+        .filter(({ role }) => role === "user")
+        .map(({ id }) => id),
+    ).toEqual([
+      sameRaw,
+      "brunch.hand-edit:episode-1:0",
+      "brunch.hand-edit:episode-1:1",
+    ]);
+  });
+
+  test("a chat message whose id is a reply's ID is refused with 400, so the replay names each message once", async () => {
+    const { responses } = recordedAnswers(1);
+    const { server, transport } = openChat({ responses });
+    const first = recorder(await send(transport));
+    await first.drain();
+    const replyId = startMessageId(first.chunks) ?? "";
+    expect(replyId).toMatch(/^durable:/);
+
+    const refusals = await Promise.all(
+      [replyId, `durable:user:${replyId.slice("durable:".length)}`].map(
+        async (id) => {
+          const refused = await server.app.request(`${origin}/chat`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              id: chatId,
+              trigger: "submit-message",
+              messages: [
+                { id, role: "user", parts: [{ type: "text", text: id }] },
+              ],
+            }),
+          });
+          return { status: refused.status, text: await refused.text() };
+        },
+      ),
+    );
+    for (const refused of refusals) {
+      expect(refused.status).toBe(400);
+      expect(refused.text).toMatch(/must not start with .*"durable:"/);
+    }
+
+    const ids = (await history(server)).map(({ id }) => id);
+    expect(ids).toEqual([userMessage.id, replyId]);
+  });
 });

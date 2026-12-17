@@ -30,6 +30,7 @@ import {
   unknownEditorRefusal,
 } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../test/document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -64,6 +65,10 @@ import {
 
 import type { Message, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
 
 const context = BACKGROUND_CONTEXT;
 const documentId = "net-42";
@@ -369,7 +374,7 @@ describe("validating HASH's inputs and the editor", () => {
             root.id,
             "read-1",
             { title: "Net", definition: {} },
-            { documentRevision: { before: "R1" } },
+            { documentRevision: { before: R1 } },
           ),
         );
         const result = await resultOf(root, "bad-1");
@@ -398,7 +403,7 @@ describe("validating HASH's inputs and the editor", () => {
           root.id,
           "read-1",
           { title: "Net", definition: {} },
-          { documentRevision: { before: "R1" } },
+          { documentRevision: { before: R1 } },
         );
         await answer(harness, root.id, "add-1", { applied: true });
       });
@@ -408,7 +413,7 @@ describe("validating HASH's inputs and the editor", () => {
         // The schema turns the model's name for the place into its ID, as Brunch on Flue issues it.
         input:
           hashPetrinautTools.petrinaut_create_place.inputSchema.parse(place),
-        expectedRevision: "R1",
+        expectedRevision: R1,
       });
     } finally {
       await harness.close(context);
@@ -468,7 +473,7 @@ describe("app_save_net", () => {
         root.id,
         "n1",
         { title: "Replenishment", definition: {}, extensions: {} },
-        { documentRevision: { before: "r1" } },
+        { documentRevision: { before: R1 } },
       );
       await settle(harness, root.id);
     });
@@ -501,12 +506,12 @@ describe("app_save_net", () => {
       });
       expect(await recordOf(harness, root.id, "s1")).toMatchObject({
         input: saveInput,
-        expectedRevision: "r1",
+        expectedRevision: R1,
         // The record keeps the browser's own output.
         output: { status: "saved" },
       });
       const view = visibleNetView(await root.context(context));
-      expect(view).toMatchObject({ state: "current", revision: "r1" });
+      expect(view).toMatchObject({ state: "current", revision: R1 });
       expect(
         view.state === "current" &&
           view.message.role === "toolResult" &&
@@ -667,10 +672,10 @@ describe("graph reads", () => {
           root.id,
           "n1",
           { title: "Net", definition: {} },
-          { documentRevision: { before: "R1" } },
+          { documentRevision: { before: R1 } },
         );
         await answer(harness, root.id, "g1", entityRead, {
-          documentRevision: { before: "R1" },
+          documentRevision: { before: R1 },
         });
       });
       const expected = hashEntityReadForModel(
@@ -682,11 +687,11 @@ describe("graph reads", () => {
       expect(result.details).toEqual({
         brunchBrowserResult: true,
         output: expected,
-        metadata: { documentRevision: { before: "R1" } },
+        metadata: { documentRevision: { before: R1 } },
       });
       const view = await root.context(context);
       const latest = visibleNetView(view);
-      expect(latest).toMatchObject({ state: "current", revision: "R1" });
+      expect(latest).toMatchObject({ state: "current", revision: R1 });
       expect(
         latest.state === "current" &&
           latest.message.role === "toolResult" &&
@@ -763,14 +768,14 @@ describe("a declined removal", () => {
           root.id,
           "n1",
           { title: "Net", definition: {} },
-          { documentRevision: { before: "R1" } },
+          { documentRevision: { before: R1 } },
         );
         await answer(
           harness,
           root.id,
           "add-1",
           { applied: true },
-          { documentRevision: { before: "R1", after: "R2" }, readBack },
+          { documentRevision: { before: R1, after: R2 }, readBack },
         );
         const claimed = await claimAs(harness, root.id, "rm-1", {
           started: false,
@@ -789,7 +794,7 @@ describe("a declined removal", () => {
       const latest = visibleNetView(view);
       expect(latest).toMatchObject({
         state: "current",
-        revision: "R2",
+        revision: R2,
         kind: "read-back",
       });
       expect(
@@ -814,7 +819,7 @@ describe("the output bound on a change's read-back", () => {
   });
   /** A read-back whose rendered change result is exactly `bytes` long (ASCII). */
   const readBackRenderingTo = (bytes: number) => {
-    const base = renderNetChange(changeOutput, readBackOf(0), "R2").length;
+    const base = renderNetChange(changeOutput, readBackOf(0), R2).length;
     return readBackOf(bytes - base);
   };
 
@@ -862,16 +867,16 @@ describe("the output bound on a change's read-back", () => {
             root.id,
             "read",
             { title: "Net" },
-            { documentRevision: { before: "R1" } },
+            { documentRevision: { before: R1 } },
           );
           await answer(harness, root.id, "big", changeOutput, {
-            documentRevision: { before: "R1", after: "R2" },
+            documentRevision: { before: R1, after: R2 },
             readBack,
           });
           await answer(harness, root.id, "next", changeOutput);
         });
         const texts = textOf(await resultOf(root, "big"));
-        const rendered = renderNetChange(changeOutput, readBack, "R2");
+        const rendered = renderNetChange(changeOutput, readBack, R2);
         expect(rendered.length).toBe(bytes);
         expect({
           exact: texts.length === 1 && texts[0] === rendered,
@@ -882,8 +887,8 @@ describe("the output bound on a change's read-back", () => {
             ?.expectedRevision,
         }).toEqual(
           arrives === "complete"
-            ? { exact: true, truncated: false, nextIssuedAgainst: "R2" }
-            : { exact: false, truncated: true, nextIssuedAgainst: "R1" },
+            ? { exact: true, truncated: false, nextIssuedAgainst: R2 }
+            : { exact: false, truncated: true, nextIssuedAgainst: R1 },
         );
       } finally {
         await harness.close(context);

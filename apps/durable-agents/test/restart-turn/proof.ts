@@ -60,7 +60,7 @@ import {
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
-import { Client, Pool, type PoolConfig } from "pg";
+import { Pool, type PoolConfig } from "pg";
 
 import {
   type BrowserCallClaim,
@@ -75,12 +75,13 @@ import {
   type BrowserCallRecord,
   BrowserCallsDoc,
 } from "../../src/browser-call/browser-call";
-import { conversationSchema } from "../../src/server/conversation-storage";
+import { conversationsSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
-import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
 import { callSummary } from "../browser-call/proof/call-summary";
 import { print } from "../browser-call/proof/server-process";
+import { deleteStorage } from "../postgres-storages";
+import { withRunDatabase } from "../run-database";
 import { scriptedModel } from "../scripted-model";
 import {
   answer,
@@ -173,7 +174,8 @@ const openStored = async (poolConfig: PoolConfig, chatId: string) => {
   const harness = await Harness.open(
     await openPostgresStorage({
       pool: poolConfig,
-      schema: conversationSchema(chatId),
+      schema: conversationsSchema,
+      key: chatId,
       readOnly: true,
     }),
     { models: scriptedModel([]).models, registry, readOnly: true },
@@ -309,7 +311,7 @@ const drive = async (
     print(
       `Tool ${toolName}: documentRevision = ${browserToolFacts(toolName).documentRevision}`,
     );
-    print(`Conversation ${chatId}, schema ${conversationSchema(chatId)}\n`);
+    print(`Conversation ${chatId}, storage in schema ${conversationsSchema}\n`);
 
     print("(1) Server 1: the client sends the user message");
     const first = await start(
@@ -564,8 +566,15 @@ const drive = async (
     });
 
     print("\nCriteria");
+    /** Whether `part` is a tool part for `name`: the stream sends browser tools as `dynamic-tool` parts. */
+    const isToolPart = (
+      part: { readonly type: string; readonly toolName?: unknown } | undefined,
+      name: string,
+    ) =>
+      part?.type === `tool-${name}` ||
+      (part?.type === "dynamic-tool" && part.toolName === name);
     const toolPart = (parts: UIMessage["parts"] | undefined) =>
-      parts?.find(({ type }) => type === `tool-${toolName}`) as
+      parts?.find((part) => isToolPart(part, toolName)) as
         | { toolCallId: string; state: string; output?: unknown }
         | undefined;
     const contentParts = (message?.parts ?? []).filter(
@@ -573,7 +582,7 @@ const drive = async (
     );
     const finalTool = toolPart(contentParts);
     const finalRead = contentParts.at(0) as
-      | { type: string; state?: string }
+      | { type: string; toolName?: unknown; state?: string }
       | undefined;
     const finalText = contentParts.at(2);
     const types = reconnected?.types() ?? [];
@@ -618,8 +627,8 @@ const drive = async (
     check(
       "the final parts are the net read, exactly one tool part for the call (output-available, the browser's output) and the answer text",
       contentParts.length === 3 &&
-        finalRead?.type === `tool-${readToolName}` &&
-        finalRead.state === "output-available" &&
+        isToolPart(finalRead, readToolName) &&
+        finalRead?.state === "output-available" &&
         finalTool?.toolCallId === callId &&
         finalTool.state === "output-available" &&
         isDeepStrictEqual(finalTool.output, browserOutput) &&
@@ -664,9 +673,7 @@ const drive = async (
   } finally {
     for (const server of servers) server.kill("SIGKILL");
     await Promise.allSettled(servers.map(({ exited }) => exited));
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
     await admin.end();
   }
   print(
@@ -681,47 +688,9 @@ const drive = async (
   process.exitCode = failed === 0 ? 0 : 1;
 };
 
-/** Postgres's code for a missing privilege. */
-const insufficientPrivilege = "42501";
-
-/**
- * Run `body` against a database created for this run, which the server
- * processes inherit through `DURABLE_AGENTS_POSTGRES_DATABASE`, then drop it.
- */
-const withProofDatabase = async (
-  body: (poolConfig: PoolConfig) => Promise<void>,
-) => {
-  const ordinary = postgresConfigFromEnvironment();
-  const database = `restart_proof_${randomUUID().replaceAll("-", "")}`;
-  const admin = new Client(ordinary);
-  await admin.connect();
-  try {
-    try {
-      await admin.query(`CREATE DATABASE "${database}"`);
-    } catch (error) {
-      if ((error as { code?: unknown }).code !== insufficientPrivilege)
-        throw error;
-      print(
-        `Postgres user ${String(ordinary.user)} may not create the proof's database: it needs the CREATEDB privilege.`,
-      );
-      process.exitCode = 1;
-      return;
-    }
-    print(`Database ${database}`);
-    process.env.DURABLE_AGENTS_POSTGRES_DATABASE = database;
-    try {
-      await body({ ...ordinary, database });
-    } finally {
-      await admin.query(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-    }
-  } finally {
-    await admin.end();
-  }
-};
-
 const [role] = process.argv.slice(2);
 if (role === undefined) {
-  await withProofDatabase(async (poolConfig) => {
+  await withRunDatabase("restart_proof", async (poolConfig) => {
     await drive(poolConfig);
     await drive(poolConfig, "success");
     await drive(poolConfig, "failure");

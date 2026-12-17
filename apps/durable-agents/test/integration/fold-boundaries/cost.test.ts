@@ -39,6 +39,7 @@ import { afterAll, describe, expect, test } from "vitest";
 
 import { postgresConfigFromEnvironment } from "../../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../../src/storage/postgres/postgres-storage";
+import { revisionOf } from "../../document-revision";
 import {
   changeToolName,
   compactionHead,
@@ -54,6 +55,7 @@ import {
   scriptedModel,
   withNetViewMark,
 } from "../../platform/fold-boundaries/support";
+import { dropSchema } from "../../postgres-storages";
 
 import type { NetViewMark } from "../../../src/net-state/visible-net-view";
 import type { Message } from "@earendil-works/pi-ai";
@@ -118,7 +120,7 @@ const changeText = (revision: string) =>
   renderChange({ ok: true }, netAt(revision, padding), revision);
 
 /** Change `id`'s result, its read-back at `revision`. */
-const changeResult = (id: string, revision = id) =>
+const changeResult = (id: string, revision = revisionOf(id)) =>
   result(changeToolName, id, changeText(revision), {
     kind: "read-back",
     revision,
@@ -159,10 +161,12 @@ const appendTurn = async (tx: Tx, conversation: Conversation, turn: number) => {
   await append(prune(resultA.id, a, callB.id));
   const callR = await append(callEntry(readNetToolName, r, { revision: r }));
   await append(
-    result(readNetToolName, r, renderRead(netAt(r, padding), r), {
-      kind: "read",
-      revision: r,
-    }),
+    result(
+      readNetToolName,
+      r,
+      renderRead(netAt(revisionOf(r), padding), revisionOf(r)),
+      { kind: "read", revision: revisionOf(r) },
+    ),
   );
   await append(prune(resultB.id, b, callR.id));
   await append({
@@ -175,9 +179,9 @@ const appendTurn = async (tx: Tx, conversation: Conversation, turn: number) => {
 const tailEntries = (): EntryDraft[] => [
   user("Last: change the net twice."),
   callEntry(changeToolName, "z1", { revision: "Z1" }),
-  changeResult("z1", "Z1"),
+  changeResult("z1", revisionOf("Z1")),
   callEntry(changeToolName, "z2", { revision: "Z2" }),
-  changeResult("z2", "Z2"),
+  changeResult("z2", revisionOf("Z2")),
   user("Thanks."),
   { kind: "probe.assistant", model: [fauxAssistantMessage("You're welcome.")] },
 ];
@@ -251,7 +255,11 @@ describe("context reads on Postgres", () => {
         // Build with one Harness, measure with another: the reads are the host's, from a fresh process state.
         const builder = scriptedModel();
         const built = await openFoldHarness(
-          await openPostgresStorage({ pool: poolConfig, schema }),
+          await openPostgresStorage({
+            pool: poolConfig,
+            schema,
+            key: "storage",
+          }),
           builder,
         );
         const buildStart = performance.now();
@@ -264,7 +272,11 @@ describe("context reads on Postgres", () => {
 
         const faux = scriptedModel();
         const probe = await openFoldHarness(
-          await openPostgresStorage({ pool: poolConfig, schema }),
+          await openPostgresStorage({
+            pool: poolConfig,
+            schema,
+            key: "storage",
+          }),
           faux,
         );
         try {
@@ -309,7 +321,7 @@ describe("context reads on Postgres", () => {
           ).toMatchObject({ status: "completed" });
           await compactionHead(root);
           expect(await restoredView(root, context)).toContain(
-            '<net-view revision="Z2">',
+            `<net-view revision="${revisionOf("Z2")}">`,
           );
           record(
             "section render, after compaction (2 reads)",
@@ -323,7 +335,7 @@ describe("context reads on Postgres", () => {
           await probe.harness.close(context);
         }
       } finally {
-        await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+        await dropSchema(admin, schema);
       }
     },
     600_000,

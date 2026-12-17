@@ -1,7 +1,20 @@
 /**
- * Pi Durable `Storage` over Postgres: a port of 1.5.0's `SqliteStorage` (`dist/storage/sqlite/storage.js`) onto `pg`,
- * one Postgres schema per storage. The tables, ID and sequence bookkeeping, and document rules follow SQLite's; where
- * the two differ the comment says why.
+ * Pi Durable `Storage` over Postgres: a port of 1.6.1's `SqliteStorage` (`dist/storage/sqlite/storage.js`) onto `pg`.
+ * Every storage in a Postgres schema shares one set of Pi Durable's tables, partitioned by `storage_id`, and one
+ * storage's rows are exactly what one Pi Durable SQLite database holds (`postgres-migrations.ts`). Every
+ * statement on those tables names this storage's `storage_id`. The ID and sequence bookkeeping and the document rules
+ * follow SQLite's; where the two differ the comment says why.
+ *
+ * Both halves of that claim are tested. `test/integration/postgres-schema-drift.test.ts` fails when these tables drift
+ * from the installed Pi Durable's SQLite schema beyond the differences it lists, and
+ * `test/integration/postgres-sqlite-round-trip.test.ts` copies one storage's rows into a Pi Durable SQLite database and
+ * reads them back through Pi Durable's own `SqliteStorage` as this storage reads them.
+ *
+ * Every built-in function the SQL here and in `postgres-wakes.ts` calls is named in `pg_catalog`, with its arguments
+ * cast to the exact types of the built-in's signature, so a function of the same name in a schema on the search path
+ * that a role can write to is never chosen instead: an advisory lock in particular must be the one every process takes.
+ * Arithmetic on parameters is done in TypeScript, never with an operator in SQL, which an exact overload on the search
+ * path would outrank.
  *
  * Ported from MIT-licensed Pi Durable; see `NOTICE.md` at the app root for its copyright and permission notice.
  */
@@ -43,6 +56,7 @@ import {
   type SubmissionRecord,
   type TaskId,
   type TaskQuery,
+  type Wake,
 } from "@earendil-works/pi-durable";
 import {
   Pool,
@@ -53,10 +67,11 @@ import {
 
 import { isPoolConnectTimeout } from "./postgres-config";
 import {
-  createPostgresMigrations,
   createPostgresTables,
+  durableMigrations,
+  hostMigrations,
   type PostgresTables,
-} from "./postgres-storage/migrations";
+} from "./postgres-migrations";
 
 type StoredTask = NonNullable<Awaited<ReturnType<Storage["task"]>>>;
 type StoredEntry = NonNullable<Awaited<ReturnType<Storage["entry"]>>>;
@@ -66,6 +81,26 @@ type HeadMarker = NonNullable<
 type RecordType = "conversation" | "entry" | "task" | "submission" | "document";
 
 type Executor = Pick<PoolClient, "query">;
+
+/**
+ * Whether a batch writes a task. Any task write can make work due: a task created or started, a signal delivered to a
+ * sleeping task (its record's memos), an abort requested, a child ending under a waiting parent. The storage cannot tell
+ * which from the record alone, so every one marks the storage active (`commitOnce`).
+ */
+const writesTask = (writes: readonly StorageWrite[]) =>
+  writes.some((write) => write.type === "task");
+
+/** What `PostgresStorage.recordWake()` did. */
+export type WakeRecord =
+  /** The wake as given. */
+  | "recorded"
+  /**
+   * The wake, but the storage stays active: a commit after the wake's `seenSeq` marked it, so the wake may predate it.
+   * Record again once that commit is seen.
+   */
+  | "superseded"
+  /** Nothing: another storage owns the key now. */
+  | "not_owner";
 
 /**
  * `executor` watched for failed queries: a batch check that fails after one of them failed in the database, an
@@ -323,53 +358,94 @@ const prepareDocumentActions = (writes: readonly StorageWrite[]) => {
 };
 
 /**
- * Open (creating if needed) the Pi Durable tables in one Postgres schema. Given a `PoolConfig`, the storage owns a `pg`
- * pool built from it and ends it on `close()`; given a `Pool`, it shares that pool and leaves ending it to the caller.
- * Dropping the schema is the caller's business.
- *
- * One storage owns a schema at a time. Opening takes ownership from whichever storage held it: that storage's next
- * commit fails, which fails its Session, so a process that lost the schema stops writing instead of corrupting it.
- * `readOnly` opens without taking ownership, for a read-only Harness; its commits fail the same way.
- *
- * Pi Durable fails the Session on any error a Storage method throws, so the storage retries its own transient failures
- * for up to `transientRetryMs` after the first one: every read, and a commit that failed before `COMMIT` was sent.
- * Opening is not retried.
+ * How long a migration waits for any one lock, its advisory lock or a table's, before it fails: long enough for another
+ * process's migration to finish, so processes starting together migrate in turn, and short enough that a lock held
+ * for another reason fails a start visibly instead of holding it before it listens.
  */
-export const openPostgresStorage = async (options: {
-  readonly pool: PoolConfig | Pool;
-  readonly schema: string;
-  readonly readOnly?: boolean;
-  /** `defaultTransientRetryMs` when absent. */
-  readonly transientRetryMs?: number;
-}): Promise<PostgresStorage> => {
-  const tables = createPostgresTables(options.schema);
-  const ownsPool = !(options.pool instanceof Pool);
-  const pool =
-    options.pool instanceof Pool ? options.pool : new Pool(options.pool);
-  const ownerToken = options.readOnly === true ? undefined : randomUUID();
-  if (ownsPool) {
-    // An idle client's connection error removes that client from the pool; the next query surfaces a lasting failure.
-    pool.on("error", () => {});
-  }
-  try {
-    const nextId = await inTransaction(pool, "BEGIN", async (client) => {
-      // Serializes concurrent opens of one schema; DDL is transactional in Postgres.
-      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-        options.schema,
-      ]);
-      await client.query(`CREATE SCHEMA IF NOT EXISTS "${options.schema}"`);
+export const migrationLockTimeoutMs = 30_000;
+
+/** Postgres's SQLSTATE for a lock wait that ran past `lock_timeout`. */
+const lockNotAvailable = "55P03";
+
+/**
+ * Create the Pi Durable and host tables in the Postgres schema `tables.schema` if needed, and apply both tracks' pending
+ * migrations, under an advisory lock so concurrent processes migrate one at a time. DDL is transactional in Postgres.
+ * Each lock wait in the transaction is bounded by `lockTimeoutMs`. Each track is versioned in its own table, as Pi
+ * Durable's `applySqliteMigrations` versions SQLite. The SQL text is built only from the fixed migrations and the
+ * table names `createPostgresTables` qualifies with a validated schema name; values go in as parameters.
+ */
+const migrate = async (
+  pool: Pool,
+  tables: PostgresTables,
+  lockTimeoutMs: number,
+) => {
+  await inTransaction(pool, "BEGIN", async (client) => {
+    await client.query(
+      `SELECT pg_catalog.set_config('lock_timeout'::text, $1::text, true)`,
+      [String(lockTimeoutMs)],
+    );
+    try {
       await client.query(
-        `CREATE TABLE IF NOT EXISTS ${tables.durableSchema} (version INTEGER PRIMARY KEY)`,
+        "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext($1::text)::bigint)",
+        [`pi-durable-migrations:${tables.schema}`],
       );
-      const current = Number(
-        (
-          await get<{ version: number | null }>(
-            client,
-            `SELECT max(version) AS version FROM ${tables.durableSchema}`,
-          )
-        )?.version ?? 0,
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === lockNotAvailable
+      ) {
+        throw new Error(
+          `Another session held the migration lock of schema "${tables.schema}" for more than ${lockTimeoutMs} ms`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+    await client.query(`CREATE SCHEMA IF NOT EXISTS "${tables.schema}"`);
+    for (const track of [
+      {
+        versionTable: tables.durableSchema,
+        migrations: durableMigrations(tables),
+      },
+      {
+        versionTable: tables.durableHostSchema,
+        migrations: hostMigrations(tables),
+      },
+    ]) {
+      // A track's version table and its one row are created together, so a table without its row is an error.
+      const exists = await get<{ exists: boolean }>(
+        client,
+        "SELECT pg_catalog.to_regclass($1::text) IS NOT NULL AS exists",
+        [track.versionTable],
       );
-      for (const migration of createPostgresMigrations(tables)) {
+      if (exists?.exists !== true) {
+        await client.query(
+          `CREATE TABLE ${track.versionTable} (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            version INTEGER NOT NULL CHECK (version >= 0)
+          )`,
+        );
+        await client.query(
+          `INSERT INTO ${track.versionTable} (singleton, version) VALUES (1, 0)`,
+        );
+      }
+      const row = await get<{ version: number }>(
+        client,
+        `SELECT version FROM ${track.versionTable} WHERE singleton = 1`,
+      );
+      if (row === undefined) {
+        throw new Error(`${track.versionTable} has no version row`);
+      }
+      const current = row.version;
+      const latest = track.migrations.at(-1)?.version ?? 0;
+      if (current > latest) {
+        throw new Error(
+          `Schema version ${current} in ${track.versionTable} is newer than supported version ${latest}`,
+        );
+      }
+      for (const migration of track.migrations) {
         if (migration.version <= current) {
           continue;
         }
@@ -377,33 +453,252 @@ export const openPostgresStorage = async (options: {
           await client.query(statement);
         }
         await client.query(
-          `INSERT INTO ${tables.durableSchema} (version) VALUES ($1)`,
+          `UPDATE ${track.versionTable} SET version = $1 WHERE singleton = 1`,
           [migration.version],
         );
       }
+    }
+  });
+};
+
+/** Schemas each pool has migrated, so a process migrates a schema once rather than on every open. */
+const migratedSchemas = new WeakMap<Pool, Map<string, Promise<void>>>();
+
+/**
+ * Make sure `schema` holds the current Pi Durable and host tables, migrating it once per pool. A failed migration is
+ * forgotten, so the next call tries again.
+ */
+export const migratePostgresSchema = (options: {
+  readonly pool: Pool;
+  readonly schema: string;
+  /** `migrationLockTimeoutMs` when absent. */
+  readonly lockTimeoutMs?: number;
+}): Promise<void> => {
+  const tables = createPostgresTables(options.schema);
+  let schemas = migratedSchemas.get(options.pool);
+  if (schemas === undefined) {
+    schemas = new Map();
+    migratedSchemas.set(options.pool, schemas);
+  }
+  const known = schemas.get(options.schema);
+  if (known !== undefined) {
+    return known;
+  }
+  const migrating = migrate(
+    options.pool,
+    tables,
+    options.lockTimeoutMs ?? migrationLockTimeoutMs,
+  );
+  schemas.set(options.schema, migrating);
+  migrating.catch(() => {
+    schemas.delete(options.schema);
+  });
+  return migrating;
+};
+
+export type OpenPostgresStorageOptions = {
+  readonly pool: PoolConfig | Pool;
+  /** The Postgres schema holding the shared tables. */
+  readonly schema: string;
+  /** The storage within the schema; each key's rows are one Pi Durable SQLite database's. */
+  readonly key: string;
+  readonly readOnly?: boolean;
+  /**
+   * The process taking ownership, recorded beside the owner token so a process looking for storages to resume can
+   * tell, by that process's heartbeat (`postgres-wakes.ts`), whether their owner is still alive. Not recorded when
+   * absent or read-only.
+   */
+  readonly ownerProcess?: string;
+  /** `defaultTransientRetryMs` when absent. */
+  readonly transientRetryMs?: number;
+};
+
+/**
+ * Open (creating if needed) the storage `key` in the Postgres schema `schema`, which holds every storage's rows in one
+ * set of tables. Given a `PoolConfig`, the storage owns a `pg` pool built from it and ends it on `close()`; given a
+ * `Pool`, it shares that pool and leaves ending it to the caller. Dropping the schema, or a storage's rows, is the
+ * caller's business.
+ *
+ * One storage owns a key at a time. Opening takes ownership from whichever storage held it: that storage's next commit
+ * fails, which fails its Session, so a process that lost the key stops writing instead of corrupting it. `readOnly`
+ * opens an existing storage without taking ownership or writing anything, for a read-only Harness: it issues no DDL,
+ * so `schema` must already be migrated (`migratePostgresSchema`), and needs only `SELECT` on the tables. Its commits
+ * are refused before they open a transaction or take a lock, and a storage that does not exist is refused rather than
+ * created. A storage opened to own migrates `schema` first, once per pool. `claimPostgresStorage` takes
+ * ownership only from an owner that is gone. An owning open's lock waits fail after the pool's connection timeout
+ * (`boundedWriteTimeout`), which throws and writes nothing.
+ *
+ * Pi Durable fails the Session on any error a Storage method throws, so the storage retries its own transient failures
+ * for up to `transientRetryMs` after the first one: every read, and a commit that failed before `COMMIT` was sent.
+ * Opening is not retried.
+ */
+export const openPostgresStorage = async (
+  options: OpenPostgresStorageOptions,
+): Promise<PostgresStorage> => {
+  const storage = await openStorage(options, undefined);
+  if (storage === undefined) {
+    throw new Error(
+      `Durable Postgres storage ${JSON.stringify(options.key)} is missing`,
+    );
+  }
+  return storage;
+};
+
+/**
+ * Open the existing storage `key` as `openPostgresStorage` does, but take ownership only while no live process holds
+ * it: when it has no owning process, this one owns it, or its owner's heartbeat in `durable_processes` is missing or
+ * older than `staleMs`. Decided under the storage row's lock, in the transaction that takes ownership, so an opener that
+ * took the storage after a caller found it unowned keeps it. `undefined` when a live process owns it, or it does not
+ * exist; then nothing is written. Each lock wait fails after the pool's connection timeout (`boundedWriteTimeout`),
+ * which throws and writes nothing.
+ */
+export const claimPostgresStorage = (
+  options: Omit<OpenPostgresStorageOptions, "readOnly" | "ownerProcess"> & {
+    readonly ownerProcess: string;
+    readonly staleMs: number;
+  },
+): Promise<PostgresStorage | undefined> =>
+  openStorage(options, { staleMs: options.staleMs });
+
+/**
+ * The key of a process's advisory lock in a schema, which its heartbeat, its release and a claim of a storage it owns
+ * take for their transaction, so a claim decides on the heartbeat that is there and none changes until it commits.
+ */
+export const processLockKey = (tables: PostgresTables, processId: string) =>
+  `${tables.durableProcesses} ${processId}`;
+
+/**
+ * The bound on a write a closing process waits for, a wake record or a heartbeat, and on an owning open or a claim,
+ * while it waits on a lock: the pool's `connectionTimeoutMillis`, which bounds the wait for a connection, as a `statement_timeout` for its
+ * transaction. None when the pool sets none.
+ */
+export const boundedWriteTimeout = (pool: Pool) =>
+  String(pool.options.connectionTimeoutMillis ?? 0);
+
+/** `openPostgresStorage`, or with `claim` `claimPostgresStorage`. */
+const openStorage = async (
+  options: OpenPostgresStorageOptions,
+  claim: { readonly staleMs: number } | undefined,
+): Promise<PostgresStorage | undefined> => {
+  const tables = createPostgresTables(options.schema);
+  const ownsPool = !(options.pool instanceof Pool);
+  const pool =
+    options.pool instanceof Pool ? options.pool : new Pool(options.pool);
+  const ownerToken = options.readOnly === true ? undefined : randomUUID();
+  const ownerProcess = options.ownerProcess ?? null;
+  if (ownsPool) {
+    // An idle client's connection error removes that client from the pool; the next query surfaces a lasting failure.
+    pool.on("error", () => {});
+  }
+  try {
+    // A reader issues no DDL: it reads a schema a writer or the server's start has migrated.
+    if (ownerToken !== undefined) {
+      await migratePostgresSchema({ pool, schema: options.schema });
+    }
+    const opened = await inTransaction(pool, "BEGIN", async (client) => {
       if (ownerToken !== undefined) {
-        // Waits for the metadata row lock, so a commit of the previous owner lands before or fails after this.
+        // Its lock waits fail after the pool's bound, as a heartbeat's do, so a lock held elsewhere fails one open
+        // rather than holding up a sweep queued behind it.
         await client.query(
-          `UPDATE ${tables.durableMetadata} SET owner_token = $1 WHERE singleton = 1`,
-          [ownerToken],
+          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
+          [boundedWriteTimeout(pool)],
         );
       }
-      const metadata = await get<{ next_id: string }>(
+      let storage: { storage_id: string } | undefined;
+      if (ownerToken === undefined) {
+        // A reader writes nothing: no storage row, metadata, owner or wake.
+        storage = await get<{ storage_id: string }>(
+          client,
+          `SELECT storage_id FROM ${tables.durableStorages} WHERE storage_key = $1`,
+          [options.key],
+        );
+      } else if (claim !== undefined) {
+        // A lock held elsewhere costs a sweep one conversation, which its next pass tries again, rather than the pass.
+        // The row lock waits out an opener taking it now; each later statement reads what that opener committed.
+        const locked = await get<{
+          storage_id: string;
+          owner_process: string | null;
+        }>(
+          client,
+          `SELECT storage_id, owner_process FROM ${tables.durableStorages} WHERE storage_key = $1 FOR UPDATE`,
+          [options.key],
+        );
+        if (locked === undefined) return undefined;
+        if (
+          locked.owner_process !== null &&
+          locked.owner_process !== ownerProcess
+        ) {
+          // The owner's lock, which its heartbeat and release take too, so none lands between this check and the
+          // transfer, row or no row; the check reads what the last of them committed, by the clock once it is held.
+          await client.query(
+            `SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1::text, 0::bigint))`,
+            [processLockKey(tables, locked.owner_process)],
+          );
+          const live = await get<{ live: number }>(
+            client,
+            `SELECT 1 AS live FROM ${tables.durableProcesses}
+              WHERE process_id = $1
+                AND heartbeat_at > pg_catalog.clock_timestamp() - pg_catalog.make_interval(secs => $2::double precision)`,
+            [locked.owner_process, claim.staleMs / 1000],
+          );
+          if (live !== undefined) return undefined;
+        }
+        await client.query(
+          `UPDATE ${tables.durableStorages} SET owner_token = $2, owner_process = $3 WHERE storage_id = $1`,
+          [locked.storage_id, ownerToken, ownerProcess],
+        );
+        storage = locked;
+      } else {
+        // Waits for the storage row's lock, so a commit of the previous owner lands before or fails after this.
+        storage = await get<{ storage_id: string }>(
+          client,
+          `INSERT INTO ${tables.durableStorages} (storage_key, owner_token, owner_process) VALUES ($1, $2, $3)
+            ON CONFLICT (storage_key) DO UPDATE SET owner_token = excluded.owner_token,
+              owner_process = excluded.owner_process
+            RETURNING storage_id`,
+          [options.key, ownerToken, ownerProcess],
+        );
+      }
+      if (storage === undefined) {
+        throw new Error(
+          `Durable Postgres storage ${JSON.stringify(options.key)} is missing`,
+        );
+      }
+      if (ownerToken !== undefined) {
+        await client.query(
+          `INSERT INTO ${tables.durableMetadata} (storage_id, next_id, next_seq) VALUES ($1, 2, 1)
+            ON CONFLICT (storage_id) DO NOTHING`,
+          [storage.storage_id],
+        );
+      }
+      const metadata = await get<{ next_id: string; next_seq: string }>(
         client,
-        `SELECT next_id FROM ${tables.durableMetadata} WHERE singleton = 1`,
+        `SELECT next_id, next_seq FROM ${tables.durableMetadata} WHERE storage_id = $1`,
+        [storage.storage_id],
       );
       if (metadata === undefined) {
         throw new Error("Durable Postgres metadata is missing");
       }
-      return Number(metadata.next_id);
+      return {
+        storageId: storage.storage_id,
+        nextId: Number(metadata.next_id),
+        committedSeq: Number(metadata.next_seq) - 1,
+      };
     });
+    if (opened === undefined) {
+      if (ownsPool) await pool.end();
+      return undefined;
+    }
     return new PostgresStorage(
       pool,
       tables,
-      nextId,
+      opened.storageId,
+      options.key,
+      opened.nextId,
       ownerToken,
       ownsPool,
       options.transientRetryMs ?? defaultTransientRetryMs,
+      opened.committedSeq,
     );
   } catch (error) {
     if (ownsPool) {
@@ -467,7 +762,7 @@ const ignoreClientError = () => {};
  * Run `run` in one transaction on a pool client. `onCommit` runs as `COMMIT` is about to be sent: from then on the
  * transaction's outcome is unknown when the call rejects.
  */
-const inTransaction = async <T>(
+export const inTransaction = async <T>(
   pool: Pool,
   begin: string,
   run: (client: PoolClient) => Promise<T>,
@@ -506,12 +801,17 @@ export class PostgresStorage implements Storage {
   constructor(
     private readonly pool: Pool,
     private readonly tables: PostgresTables,
+    /** This storage's partition of the shared tables, as `pg` returns a `BIGINT`. */
+    private readonly storageId: string,
+    private readonly storageKey: string,
     private nextId: number,
     /** Absent when opened read-only. */
     private readonly ownerToken: string | undefined,
     /** False when the caller passed a pool it shares and ends itself. */
     private readonly ownsPool: boolean,
     private readonly transientRetryMs: number,
+    /** The newest seq this storage knows committed: at open, the storage's; then each of its own commits. */
+    private storedSeq: number,
   ) {}
 
   /**
@@ -526,6 +826,12 @@ export class PostgresStorage implements Storage {
     receive: (index: number, seq: Seq) => void,
     context: Context,
   ): Promise<CommitResult> {
+    if (this.ownerToken === undefined) {
+      // Before any transaction, so a reader's commit takes no lock and needs no privilege beyond `SELECT`.
+      throw new Error(
+        `Postgres storage ${this.name()} was opened read-only and cannot commit`,
+      );
+    }
     return this.admit(async () => {
       let commitSent = false;
       const { seqs, refused, candidateNextId } = await this.retrying(
@@ -539,6 +845,10 @@ export class PostgresStorage implements Storage {
         context,
       );
       this.nextId = Math.max(this.nextId, candidateNextId);
+      const last = seqs.at(-1);
+      if (last !== undefined) {
+        this.storedSeq = Math.max(this.storedSeq, Number(last));
+      }
       // `COMMIT` returned: the stored batches are durable.
       for (const [index, seq] of seqs.entries()) {
         receive(index, seq);
@@ -561,26 +871,25 @@ export class PostgresStorage implements Storage {
       this.pool,
       "BEGIN",
       async (client) => {
-        // The row lock serializes commits, and opens taking ownership, across processes.
+        // The row locks serialize this storage's commits, and opens taking ownership of it, across processes.
         const metadata = await get<{
           next_id: string;
           next_seq: string;
           owner_token: string | null;
         }>(
           client,
-          `SELECT next_id, next_seq, owner_token FROM ${this.tables.durableMetadata} WHERE singleton = 1 FOR UPDATE`,
+          `SELECT metadata.next_id, metadata.next_seq, storages.owner_token
+            FROM ${this.tables.durableStorages} AS storages
+            JOIN ${this.tables.durableMetadata} AS metadata ON metadata.storage_id = storages.storage_id
+            WHERE storages.storage_id = $1 FOR UPDATE`,
+          [this.storageId],
         );
         if (metadata === undefined) {
           throw new Error("Durable Postgres metadata is missing");
         }
-        if (this.ownerToken === undefined) {
-          throw new Error(
-            `Postgres storage ${this.tables.durableMetadata} was opened read-only and cannot commit`,
-          );
-        }
         if (metadata.owner_token !== this.ownerToken) {
           throw new Error(
-            `Postgres storage ${this.tables.durableMetadata} is owned by a storage opened later; this one can no longer commit`,
+            `Postgres storage ${this.name()} is owned by a storage opened later; this one can no longer commit`,
           );
         }
         let next = Number(metadata.next_seq);
@@ -614,10 +923,23 @@ export class PostgresStorage implements Storage {
             this.candidateNextId(writes),
           );
         }
+        // Marked in the commit itself, with its seq, so a crash before the Harness's `onWake` reaches `recordWake()`
+        // cannot leave the storage looking idle while it holds work to resume, and no wake read before this commit can
+        // clear the mark.
+        if (batches.slice(0, seqs.length).some(writesTask)) {
+          await client.query(
+            `UPDATE ${this.tables.durableStorages} SET wake_active = true, wake_seq = $2 WHERE storage_id = $1`,
+            [this.storageId, next - 1],
+          );
+        }
         if (seqs.length > 0) {
           await client.query(
-            `UPDATE ${this.tables.durableMetadata} SET next_id = $1, next_seq = $2 WHERE singleton = 1`,
-            [String(Math.max(Number(metadata.next_id), candidateNextId)), next],
+            `UPDATE ${this.tables.durableMetadata} SET next_id = $2, next_seq = $3 WHERE storage_id = $1`,
+            [
+              this.storageId,
+              String(Math.max(Number(metadata.next_id), candidateNextId)),
+              next,
+            ],
           );
         }
       },
@@ -651,7 +973,10 @@ export class PostgresStorage implements Storage {
       const start = scanStart(query, cursor, "ascending");
       const params: unknown[] = [];
       const scan = scanSql(params, start);
-      const clauses = [scan.clause];
+      const clauses = [
+        `storage_id = ${bind(params, this.storageId)}`,
+        scan.clause,
+      ];
       if (query.ownerConversationId !== undefined) {
         clauses.push(
           `owner_conversation_id = ${bind(params, query.ownerConversationId)}`,
@@ -703,8 +1028,8 @@ export class PostgresStorage implements Storage {
             );
       const row = await get<{ record: string; commit_seq: string }>(
         this.pool,
-        `SELECT record, commit_seq FROM ${this.tables.entries} WHERE id = $1`,
-        [id],
+        `SELECT record, commit_seq FROM ${this.tables.entries} WHERE storage_id = $1 AND id = $2`,
+        [this.storageId, id],
       );
       if (row === undefined) {
         return undefined;
@@ -739,11 +1064,11 @@ export class PostgresStorage implements Storage {
         await this.knownConversation(conversationId);
       let upper: number | undefined = atOrBeforeEntryId;
       while (conversation !== undefined) {
-        const params: unknown[] = [conversation.id];
+        const params: unknown[] = [this.storageId, conversation.id];
         const row = await get<{ record: string }>(
           this.pool,
           `SELECT record FROM ${this.tables.entries}
-            WHERE conversation_id = $1 AND head IS NOT NULL
+            WHERE storage_id = $1 AND conversation_id = $2 AND head IS NOT NULL
             ${upper === undefined ? "" : `AND id <= ${bind(params, upper)}`}
             ORDER BY id DESC LIMIT 1`,
           params,
@@ -802,8 +1127,8 @@ export class PostgresStorage implements Storage {
       }
       const values: EntryRecord[] = [];
       for (const segment of segments) {
-        const params: unknown[] = [segment.conversationId];
-        const clauses = ["conversation_id = $1"];
+        const params: unknown[] = [this.storageId, segment.conversationId];
+        const clauses = ["storage_id = $1", "conversation_id = $2"];
         if (lower !== undefined) {
           clauses.push(`id >= ${bind(params, lower)}`);
         }
@@ -834,8 +1159,8 @@ export class PostgresStorage implements Storage {
     return this.read(context, async () => {
       const row = await get<{ record: string }>(
         this.pool,
-        `SELECT record FROM ${this.tables.tasks} WHERE id = $1`,
-        [id],
+        `SELECT record FROM ${this.tables.tasks} WHERE storage_id = $1 AND id = $2`,
+        [this.storageId, id],
       );
       return row === undefined ? undefined : parseJson<StoredTask>(row.record);
     });
@@ -851,7 +1176,10 @@ export class PostgresStorage implements Storage {
       const start = scanStart(query, cursor, "ascending");
       const params: unknown[] = [];
       const scan = scanSql(params, start);
-      const clauses = [scan.clause];
+      const clauses = [
+        `storage_id = ${bind(params, this.storageId)}`,
+        scan.clause,
+      ];
       if (query.conversationId !== undefined) {
         clauses.push(`conversation_id = ${bind(params, query.conversationId)}`);
       }
@@ -888,8 +1216,8 @@ export class PostgresStorage implements Storage {
     return this.read(context, async () => {
       const row = await get<{ record: string }>(
         this.pool,
-        `SELECT record FROM ${this.tables.submissions} WHERE id = $1`,
-        [id],
+        `SELECT record FROM ${this.tables.submissions} WHERE storage_id = $1 AND id = $2`,
+        [this.storageId, id],
       );
       return row === undefined
         ? undefined
@@ -907,7 +1235,10 @@ export class PostgresStorage implements Storage {
       const start = scanStart(query, cursor, "ascending");
       const params: unknown[] = [];
       const scan = scanSql(params, start);
-      const clauses = [scan.clause];
+      const clauses = [
+        `storage_id = ${bind(params, this.storageId)}`,
+        scan.clause,
+      ];
       if (query.conversationId !== undefined) {
         clauses.push(`conversation_id = ${bind(params, query.conversationId)}`);
       }
@@ -936,8 +1267,9 @@ export class PostgresStorage implements Storage {
     return this.read(context, async () => {
       const row = await get<{ record: string }>(
         this.pool,
-        `SELECT record FROM ${this.tables.submissions} WHERE conversation_id = $1 AND request_id = $2`,
-        [conversationId, encodeIndexedString(requestId)],
+        `SELECT record FROM ${this.tables.submissions}
+          WHERE storage_id = $1 AND conversation_id = $2 AND request_id = $3`,
+        [this.storageId, conversationId, encodeIndexedString(requestId)],
       );
       return row === undefined
         ? undefined
@@ -951,11 +1283,11 @@ export class PostgresStorage implements Storage {
     context: Context,
   ): Promise<DocumentRecord | undefined> {
     return this.read(context, async () => {
-      const params: unknown[] = [];
+      const params: unknown[] = [this.storageId];
       const row = await get<{ record: string }>(
         this.pool,
         `SELECT record FROM ${this.tables.documents}
-          WHERE ${addressSql(params, address)} AND ${aliveSql(params, at)}
+          WHERE storage_id = $1 AND ${addressSql(params, address)} AND ${aliveSql(params, at)}
           ORDER BY created_at DESC LIMIT 1`,
         params,
       );
@@ -997,6 +1329,7 @@ export class PostgresStorage implements Storage {
       const scope = scopeColumns(query.scope);
       const params: unknown[] = [];
       const clauses = [
+        `storage_id = ${bind(params, this.storageId)}`,
         `scope_kind = ${bind(params, scope.scopeKind)}`,
         `owner_id = ${bind(params, scope.ownerId)}`,
         `id > ${bind(params, after ?? -1)}`,
@@ -1036,7 +1369,7 @@ export class PostgresStorage implements Storage {
   }
 
   /**
-   * Whether this storage still owns its schema: one read of the owner token, without a lock. A host checks it before
+   * Whether this storage still owns its key: one read of the owner token, without a lock. A host checks it before
    * serving from a Harness's memory, which a later opener's commits never reach. A read-only storage never owns.
    * Not retried: no Session fails with it, and a host answers its transient failure as unavailable.
    */
@@ -1044,15 +1377,61 @@ export class PostgresStorage implements Storage {
     const ownerToken = this.ownerToken;
     if (ownerToken === undefined) return false;
     return this.admit(async () => {
-      const metadata = await get<{ owner_token: string | null }>(
+      const storage = await get<{ owner_token: string | null }>(
         this.pool,
-        `SELECT owner_token FROM ${this.tables.durableMetadata} WHERE singleton = 1`,
+        `SELECT owner_token FROM ${this.tables.durableStorages} WHERE storage_id = $1`,
+        [this.storageId],
       );
-      if (metadata === undefined) {
-        throw new Error("Durable Postgres metadata is missing");
+      if (storage === undefined) {
+        throw new Error(`Durable Postgres storage ${this.name()} is missing`);
       }
-      return metadata.owner_token === ownerToken;
+      return storage.owner_token === ownerToken;
     });
+  }
+
+  /**
+   * The seq of the newest commit this storage knows is stored: the storage's at open, then each of its own. A Session
+   * publishes a commit after storing it, so a Harness's `wake()` can lag it (`recordWake`).
+   */
+  committedSeq(): number {
+    return this.storedSeq;
+  }
+
+  /**
+   * Record when this storage next needs a running process (`Harness.wake()`), for a process that does not have it open
+   * to find (`postgres-wakes.ts`). Fenced like a commit: a storage that lost ownership writes nothing, and the new
+   * owner's Harness records its own.
+   *
+   * `wake` reflects every commit of this storage through `seenSeq`: for a Harness, the last commit it had published
+   * (`CommitPublication.seq`) when `wake` was read, which can be behind the last one stored. A commit that writes a task
+   * marks the storage active with its seq (`commitOnce`); the wake clears that mark only when `seenSeq` reaches that
+   * commit, so a wake that has not seen it, landing after it, leaves the storage active (`superseded`). The `UPDATE`
+   * waits for a commit's lock on the storage row and then reads the row that commit left.
+   *
+   * Not retried. A closed storage records nothing. A record waiting on a lock fails after the pool's connection
+   * timeout (`boundedWriteTimeout`), so `close()`, which waits for it, does too.
+   */
+  async recordWake(wake: Wake, seenSeq: number): Promise<WakeRecord> {
+    const ownerToken = this.ownerToken;
+    if (ownerToken === undefined || this.closed) return "not_owner";
+    return this.admit(() =>
+      inTransaction(this.pool, "BEGIN", async (client) => {
+        await client.query(
+          `SELECT pg_catalog.set_config('statement_timeout'::text, $1::text, true)`,
+          [boundedWriteTimeout(this.pool)],
+        );
+        const row = await get<{ superseded: boolean }>(
+          client,
+          `UPDATE ${this.tables.durableStorages}
+            SET wake_active = $3 OR wake_seq > $2, wake_at = $4
+            WHERE storage_id = $1 AND owner_token = $5
+            RETURNING wake_seq > $2 AS superseded`,
+          [this.storageId, seenSeq, wake.active, wake.at ?? null, ownerToken],
+        );
+        if (row === undefined) return "not_owner";
+        return row.superseded ? "superseded" : "recorded";
+      }),
+    );
   }
 
   /** Run one operation; `close()` waits for admitted operations so none reaches an ended pool. */
@@ -1113,6 +1492,11 @@ export class PostgresStorage implements Storage {
     }
   }
 
+  /** The storage's key and schema, for error messages. */
+  private name() {
+    return `${JSON.stringify(this.storageKey)} in ${this.tables.schema}`;
+  }
+
   private assertOpen() {
     if (this.closed) {
       throw new Error("PostgresStorage is closed");
@@ -1124,8 +1508,8 @@ export class PostgresStorage implements Storage {
   ): Promise<ConversationRecord | undefined> {
     const row = await get<{ record: string }>(
       this.pool,
-      `SELECT record FROM ${this.tables.conversations} WHERE id = $1`,
-      [id],
+      `SELECT record FROM ${this.tables.conversations} WHERE storage_id = $1 AND id = $2`,
+      [this.storageId, id],
     );
     return row === undefined
       ? undefined
@@ -1161,8 +1545,8 @@ export class PostgresStorage implements Storage {
   ): Promise<StoredDocument | undefined> {
     const row = await get<{ record: string }>(
       executor,
-      `SELECT record FROM ${this.tables.documents} WHERE id = $1`,
-      [id],
+      `SELECT record FROM ${this.tables.documents} WHERE storage_id = $1 AND id = $2`,
+      [this.storageId, id],
     );
     if (row === undefined) {
       return undefined;
@@ -1180,8 +1564,8 @@ export class PostgresStorage implements Storage {
     const base = await get<{ seq: string; version: number; content: string }>(
       executor,
       `SELECT seq, version, content FROM ${this.tables.documentRevisions}
-        WHERE document_id = $1 AND kind = 'base' AND seq <= $2 ORDER BY seq DESC LIMIT 1`,
-      [id, upper],
+        WHERE storage_id = $1 AND document_id = $2 AND kind = 'base' AND seq <= $3 ORDER BY seq DESC LIMIT 1`,
+      [this.storageId, id, upper],
     );
     if (base === undefined) {
       throw new Error(`Document ${id} is missing a required base`);
@@ -1190,8 +1574,8 @@ export class PostgresStorage implements Storage {
     const tail = await all<{ kind: string; version: number; content: string }>(
       executor,
       `SELECT kind, version, content FROM ${this.tables.documentRevisions}
-        WHERE document_id = $1 AND seq > $2 AND seq <= $3 ORDER BY seq`,
-      [id, base.seq, upper],
+        WHERE storage_id = $1 AND document_id = $2 AND seq > $3 AND seq <= $4 ORDER BY seq`,
+      [this.storageId, id, base.seq, upper],
     );
     for (const revision of tail) {
       if (revision.kind !== "delta" || revision.version !== base.version) {
@@ -1252,8 +1636,8 @@ export class PostgresStorage implements Storage {
       (
         await all<{ id: string; record_type: RecordType }>(
           executor,
-          `SELECT id, record_type FROM ${this.tables.recordIds} WHERE id = ANY($1::bigint[])`,
-          [ordered.map(({ id }) => id)],
+          `SELECT id, record_type FROM ${this.tables.recordIds} WHERE storage_id = $1 AND id = ANY($2::bigint[])`,
+          [this.storageId, ordered.map(({ id }) => id)],
         )
       ).map((row) => [Number(row.id), row.record_type]),
     );
@@ -1286,9 +1670,13 @@ export class PostgresStorage implements Storage {
   ) {
     if (fresh.length > 0) {
       await executor.query(
-        `INSERT INTO ${this.tables.recordIds} (id, record_type)
-          SELECT * FROM unnest($1::bigint[], $2::text[])`,
-        [fresh.map(([id]) => id), fresh.map(([, type]) => type)],
+        `INSERT INTO ${this.tables.recordIds} (storage_id, id, record_type)
+          SELECT $1, * FROM ROWS FROM (pg_catalog.unnest($2::bigint[]), pg_catalog.unnest($3::text[]))`,
+        [
+          this.storageId,
+          fresh.map(([id]) => id),
+          fresh.map(([, type]) => type),
+        ],
       );
     }
   }
@@ -1306,8 +1694,8 @@ export class PostgresStorage implements Storage {
       }
       const row = await get<{ record: string }>(
         executor,
-        `SELECT record FROM ${this.tables.documents} WHERE id = $1`,
-        [id],
+        `SELECT record FROM ${this.tables.documents} WHERE storage_id = $1 AND id = $2`,
+        [this.storageId, id],
       );
       const existing =
         row === undefined ? undefined : parseJson<DocumentRecord>(row.record);
@@ -1323,8 +1711,9 @@ export class PostgresStorage implements Storage {
       if (action.content?.kind === "delta") {
         const previous = await get<{ version: number }>(
           executor,
-          `SELECT version FROM ${this.tables.documentRevisions} WHERE document_id = $1 ORDER BY seq DESC LIMIT 1`,
-          [id],
+          `SELECT version FROM ${this.tables.documentRevisions}
+            WHERE storage_id = $1 AND document_id = $2 ORDER BY seq DESC LIMIT 1`,
+          [this.storageId, id],
         );
         if (previous === undefined) {
           throw new Error(`Document ${id} delta has no base`);
@@ -1340,11 +1729,11 @@ export class PostgresStorage implements Storage {
       const key = addressKey(record);
       let live = liveCounts.get(key);
       if (live === undefined) {
-        const params: unknown[] = [];
+        const params: unknown[] = [this.storageId];
         const current = await get<{ id: string }>(
           executor,
           `SELECT id FROM ${this.tables.documents}
-            WHERE ${addressSql(params, record)} AND retired_at IS NULL LIMIT 1`,
+            WHERE storage_id = $1 AND ${addressSql(params, record)} AND retired_at IS NULL LIMIT 1`,
           params,
         );
         live = current === undefined ? 0 : 1;
@@ -1372,9 +1761,10 @@ export class PostgresStorage implements Storage {
     switch (write.type) {
       case "conversation":
         await executor.query(
-          `INSERT INTO ${this.tables.conversations} (id, owner_conversation_id, owner_task_id, record)
-            VALUES ($1, $2, $3, $4)`,
+          `INSERT INTO ${this.tables.conversations} (storage_id, id, owner_conversation_id, owner_task_id, record)
+            VALUES ($1, $2, $3, $4, $5)`,
           [
+            this.storageId,
             write.value.id,
             write.value.owner?.conversationId ?? null,
             write.value.owner?.taskId ?? null,
@@ -1384,9 +1774,10 @@ export class PostgresStorage implements Storage {
         break;
       case "entry":
         await executor.query(
-          `INSERT INTO ${this.tables.entries} (id, conversation_id, head, commit_seq, record)
-            VALUES ($1, $2, $3, $4, $5)`,
+          `INSERT INTO ${this.tables.entries} (storage_id, id, conversation_id, head, commit_seq, record)
+            VALUES ($1, $2, $3, $4, $5, $6)`,
           [
+            this.storageId,
             write.value.id,
             write.value.conversationId,
             write.value.head ?? null,
@@ -1397,12 +1788,14 @@ export class PostgresStorage implements Storage {
         break;
       case "task":
         await executor.query(
-          `INSERT INTO ${this.tables.tasks} (id, conversation_id, kind, status, abort_requested, background, record)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (id) DO UPDATE SET conversation_id = excluded.conversation_id, kind = excluded.kind,
+          `INSERT INTO ${this.tables.tasks}
+            (storage_id, id, conversation_id, kind, status, abort_requested, background, record)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            ON CONFLICT (storage_id, id) DO UPDATE SET conversation_id = excluded.conversation_id, kind = excluded.kind,
             status = excluded.status, abort_requested = excluded.abort_requested,
             background = excluded.background, record = excluded.record`,
           [
+            this.storageId,
             write.value.id,
             write.value.conversationId,
             encodeIndexedString(write.value.kind),
@@ -1415,11 +1808,12 @@ export class PostgresStorage implements Storage {
         break;
       case "submission":
         await executor.query(
-          `INSERT INTO ${this.tables.submissions} (id, conversation_id, request_id, status, record)
-            VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (id) DO UPDATE SET conversation_id = excluded.conversation_id,
+          `INSERT INTO ${this.tables.submissions} (storage_id, id, conversation_id, request_id, status, record)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (storage_id, id) DO UPDATE SET conversation_id = excluded.conversation_id,
             request_id = excluded.request_id, status = excluded.status, record = excluded.record`,
           [
+            this.storageId,
             write.value.id,
             write.value.conversationId,
             write.value.requestId === undefined
@@ -1456,9 +1850,10 @@ export class PostgresStorage implements Storage {
         const parts = addressParts(record);
         await executor.query(
           `INSERT INTO ${this.tables.documents}
-            (id, kind, family, key_value, scope_kind, owner_id, created_at, retired_at, record)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            (storage_id, id, kind, family, key_value, scope_kind, owner_id, created_at, retired_at, record)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
           [
+            this.storageId,
             id,
             parts.kind,
             parts.family,
@@ -1473,8 +1868,8 @@ export class PostgresStorage implements Storage {
       } else {
         const row = await get<{ record: string }>(
           executor,
-          `SELECT record FROM ${this.tables.documents} WHERE id = $1`,
-          [id],
+          `SELECT record FROM ${this.tables.documents} WHERE storage_id = $1 AND id = $2`,
+          [this.storageId, id],
         );
         if (row === undefined) {
           throw new Error(`Unknown document: ${id}`);
@@ -1484,14 +1879,15 @@ export class PostgresStorage implements Storage {
       if (content !== undefined) {
         if (content.kind === "base" && isCurrentOnly(record)) {
           await executor.query(
-            `DELETE FROM ${this.tables.documentRevisions} WHERE document_id = $1`,
-            [id],
+            `DELETE FROM ${this.tables.documentRevisions} WHERE storage_id = $1 AND document_id = $2`,
+            [this.storageId, id],
           );
         }
         await executor.query(
-          `INSERT INTO ${this.tables.documentRevisions} (document_id, seq, kind, version, content)
-            VALUES ($1, $2, $3, $4, $5)`,
+          `INSERT INTO ${this.tables.documentRevisions} (storage_id, document_id, seq, kind, version, content)
+            VALUES ($1, $2, $3, $4, $5, $6)`,
           [
+            this.storageId,
             id,
             seq,
             content.kind,
@@ -1504,14 +1900,14 @@ export class PostgresStorage implements Storage {
         if (action.create === undefined) {
           record = { ...record, retiredAt: seq };
           await executor.query(
-            `UPDATE ${this.tables.documents} SET retired_at = $1, record = $2 WHERE id = $3`,
-            [seq, encodeJson(record), id],
+            `UPDATE ${this.tables.documents} SET retired_at = $2, record = $3 WHERE storage_id = $1 AND id = $4`,
+            [this.storageId, seq, encodeJson(record), id],
           );
         }
         if (isCurrentOnly(record)) {
           await executor.query(
-            `DELETE FROM ${this.tables.documentRevisions} WHERE document_id = $1`,
-            [id],
+            `DELETE FROM ${this.tables.documentRevisions} WHERE storage_id = $1 AND document_id = $2`,
+            [this.storageId, id],
           );
         }
       }

@@ -32,6 +32,7 @@ import {
 } from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
+import { revisionOf } from "../../test/document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -62,6 +63,11 @@ import {
 
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const revision1 = revisionOf("revision-1");
+const revision2 = revisionOf("revision-2");
+const revision3 = revisionOf("revision-3");
 
 const context = BACKGROUND_CONTEXT;
 
@@ -214,14 +220,14 @@ const add = netCall(
   "addPlace",
   { id: "queue", name: "Queue" },
   { title: "Added place Queue", applied: true },
-  { documentRevision: { before: "revision-1", after: "revision-2" } },
+  { documentRevision: { before: revision1, after: revision2 } },
 );
 const read = netCall(
   "read-queue",
   "getLatestNetDefinition",
   {},
   { title: "Queue", definition },
-  { documentRevision: { before: "revision-2" } },
+  { documentRevision: { before: revision2 } },
 );
 const queueReflection = committed(
   "ledger-2",
@@ -248,7 +254,7 @@ const query = (
   selector: BasisQuerySelector,
   netView: QueryBasisInput["netView"] = {
     state: "current",
-    revision: "revision-2",
+    revision: revision2,
     toolCallId: "read-queue",
   },
 ) => {
@@ -302,7 +308,7 @@ describe("query_basis", () => {
       changes: [
         {
           toolCallId: "add-queue",
-          petrinautRevisionId: "revision-2",
+          petrinautRevisionId: revision2,
           ledgerRevision: 1,
         },
       ],
@@ -317,7 +323,7 @@ describe("query_basis", () => {
       { id: "dryer", name: "Dryer" },
       { title: "Added place Dryer", applied: true },
       {
-        documentRevision: { before: "revision-2", after: "revision-3" },
+        documentRevision: { before: revision2, after: revision3 },
         readBack: { ...definition, places: [queue, dryer] },
       },
     );
@@ -325,13 +331,13 @@ describe("query_basis", () => {
       await query(
         [user, commit, add, read, addDryer],
         { kind: "place", name: "Dryer" },
-        { state: "current", revision: "revision-3", toolCallId: "add-dryer" },
+        { state: "current", revision: revision3, toolCallId: "add-dryer" },
       ),
     ).toMatchObject({
       disposition: "basis-absent",
       target: { id: "dryer" },
       readToolCallId: "add-dryer",
-      changes: [{ toolCallId: "add-dryer", petrinautRevisionId: "revision-3" }],
+      changes: [{ toolCallId: "add-dryer", petrinautRevisionId: revision3 }],
     });
   });
 
@@ -341,7 +347,7 @@ describe("query_basis", () => {
       "addPlace",
       { id: "dryer", name: "Dryer" },
       { title: "Added place Dryer", applied: true },
-      { documentRevision: { before: "revision-2", after: "revision-3" } },
+      { documentRevision: { before: revision2, after: revision3 } },
     );
     expect(
       await query([user, commit, add, read, addDryer], {
@@ -361,7 +367,7 @@ describe("query_basis", () => {
       "addPlace",
       { id: "dryer", name: "Dryer" },
       { applied: false },
-      { documentRevision: { before: "revision-2", after: "revision-3" } },
+      { documentRevision: { before: revision2, after: revision3 } },
     );
     expect(
       await query([user, commit, add, read, declined], {
@@ -393,7 +399,7 @@ describe("query_basis", () => {
       await query(
         [user, commit, add, read, queueReflection],
         { kind: "place", name: "Queue" },
-        { state: "current", revision: "revision-1", toolCallId: "read-queue" },
+        { state: "current", revision: revision1, toolCallId: "read-queue" },
       ),
     ).toMatchObject({
       disposition: "stale-read",
@@ -430,7 +436,7 @@ describe("query_basis", () => {
         title: "Queue and dryer",
         definition: { ...definition, places: [queue, dryer] },
       },
-      { documentRevision: { before: "revision-2" } },
+      { documentRevision: { before: revision2 } },
     );
     const answer = await query([user, commit, add, read, unseen], {
       kind: "place",
@@ -447,7 +453,7 @@ describe("query_basis", () => {
       "addPlace",
       { id: "dryer", name: "Dryer" },
       { title: "Added place Dryer", applied: true },
-      { documentRevision: { before: "revision-2", after: "revision-3" } },
+      { documentRevision: { before: revision2, after: revision3 } },
     );
     expect(
       await query([user, commit, add, read, discardedChange], {
@@ -466,7 +472,7 @@ describe("query_basis", () => {
       "petrinaut_get_net",
       { editor_id: hashProcessEditorId },
       { definition: arcNet("queue") },
-      { documentRevision: { before: "revision-1" } },
+      { documentRevision: { before: revision1 } },
     );
     const retarget = netCall(
       "arc-moved",
@@ -474,14 +480,14 @@ describe("query_basis", () => {
       retargetInput,
       { applied: true },
       {
-        documentRevision: { before: "revision-1", after: "revision-2" },
+        documentRevision: { before: revision1, after: revision2 },
         readBack: arcNet("buffer"),
       },
     );
     expect(
       await query([user, commit, getNet, retarget], arcTo("buffer"), {
         state: "current",
-        revision: "revision-2",
+        revision: revision2,
         toolCallId: "arc-moved",
       }),
     ).toMatchObject({
@@ -491,7 +497,7 @@ describe("query_basis", () => {
         {
           toolCallId: "arc-moved",
           operation: "petrinaut_update_arc",
-          petrinautRevisionId: "revision-2",
+          petrinautRevisionId: revision2,
         },
       ],
     });
@@ -711,14 +717,14 @@ describe("the query_basis tool", () => {
         root.id,
         "read-1",
         { title: "Net" },
-        { documentRevision: { before: "revision-1" } },
+        { documentRevision: { before: revision1 } },
       );
       await answer(
         harness,
         root.id,
         "add-queue",
         { title: "Added place Queue", applied: true },
-        { documentRevision: { before: "revision-1", after: "revision-2" } },
+        { documentRevision: { before: revision1, after: revision2 } },
       );
       await answer(
         harness,
@@ -731,7 +737,7 @@ describe("the query_basis tool", () => {
             places: [{ ...definition.places[0], id: queueId }],
           },
         },
-        { documentRevision: { before: "revision-2" } },
+        { documentRevision: { before: revision2 } },
       );
       expect((await submission.wait(context)).status).toBe("done");
 
@@ -750,7 +756,7 @@ describe("the query_basis tool", () => {
           {
             toolCallId: "add-queue",
             operation: "petrinaut_create_place",
-            petrinautRevisionId: "revision-2",
+            petrinautRevisionId: revision2,
             ledgerRevision: 1,
           },
         ],
@@ -794,7 +800,7 @@ describe("the query_basis tool", () => {
         context,
       );
       await answer(harness, root.id, "read-1", queueDefinition, {
-        documentRevision: { before: "revision-2" },
+        documentRevision: { before: revision2 },
       });
       expect((await submission.wait(context)).status).toBe("done");
       const entries = await allEntriesOf(root);
@@ -826,7 +832,7 @@ describe("the query_basis tool", () => {
       context,
     );
     await answer(harness, root.id, "read-1", queueDefinition, {
-      documentRevision: { before: "revision-2" },
+      documentRevision: { before: revision2 },
     });
     await answer(
       harness,
@@ -837,7 +843,7 @@ describe("the query_basis tool", () => {
         definition: { ...definition, places: [queue, dryer] },
         padding: "x".repeat(300_000),
       },
-      { documentRevision: { before: "revision-2" } },
+      { documentRevision: { before: revision2 } },
     );
     expect((await submission.wait(context)).status).toBe("done");
     const entries = await allEntriesOf(root);
@@ -860,12 +866,12 @@ describe("the query_basis tool", () => {
     test.each([
       [
         "view revision-2, then a note naming revision-3",
-        "revision-3",
+        revision3,
         "stale-read",
       ],
       [
         "view revision-2, then a note naming revision-2",
-        "revision-2",
+        revision2,
         "basis-absent",
       ],
     ] as const)("%s: %s", async (_, edited, disposition) => {
@@ -902,7 +908,7 @@ describe("the query_basis tool", () => {
         ),
       ).toMatchObject({ status: "admitted" });
       await answer(harness, root.id, "read-1", queueDefinition, {
-        documentRevision: { before: "revision-2" },
+        documentRevision: { before: revision2 },
       });
       expect((await submission.wait(context)).status).toBe("done");
       const entries = await allEntriesOf(root);
@@ -970,7 +976,7 @@ describe("the query_basis tool", () => {
         root.id,
         "read-1",
         { definition: arcNet("queue") },
-        { documentRevision: { before: "revision-1" } },
+        { documentRevision: { before: revision1 } },
       );
       await answer(
         harness,
@@ -978,7 +984,7 @@ describe("the query_basis tool", () => {
         "arc-moved",
         { applied: true },
         {
-          documentRevision: { before: "revision-1", after: "revision-2" },
+          documentRevision: { before: revision1, after: revision2 },
           readBack: arcNet("buffer"),
         },
       );
@@ -992,7 +998,7 @@ describe("the query_basis tool", () => {
             {
               toolCallId: "arc-moved",
               operation: "petrinaut_update_arc",
-              petrinautRevisionId: "revision-2",
+              petrinautRevisionId: revision2,
             },
           ],
         },
@@ -1021,7 +1027,7 @@ describe("the query_basis tool", () => {
           context,
         );
         await answer(harness, root.id, "read-1", queueDefinition, {
-          documentRevision: { before: "revision-2" },
+          documentRevision: { before: revision2 },
         });
         expect((await submission.wait(context)).status).toBe("done");
         const entries = await allEntriesOf(root);

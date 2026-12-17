@@ -1,7 +1,7 @@
 /**
  * Storage-unit load probe: K concurrent conversations, each
  * running turns whose browser calls wait for a scripted browser, all in one
- * Harness and schema (`web`) against one Harness and schema each
+ * Harness and storage (`web`) against one Harness and storage each
  * (`conversation`, as today), on the compose Postgres.
  *
  * Usage, from `apps/durable-agents`:
@@ -12,12 +12,12 @@
  * The driver plays the users and their browsers (the load probe's workload
  * and fake net); a child process (`load/serve.ts`) owns the Harnesses, so its
  * CPU and memory are the owning process's, and `--kill` can SIGKILL it once a
- * third of the turns are done and start a new one on the same schemas. Turns
+ * third of the turns are done and start a new one on the same storages. Turns
  * are submitted with a request ID and resent after a restart; browser ops are
  * retried. At the end the server counts, from the stored entries, each turn's
- * user messages, answers and tool results, and the driver drops the schemas.
- * The driver creates each schema new for the run, failing if one exists, and
- * drops only the ones it created.
+ * user messages, answers and tool results, and the driver drops the run's
+ * schema. The driver creates that schema new for the run, failing if it
+ * exists, and drops it only once it has created it.
  */
 import { type ChildProcess, fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -41,6 +41,7 @@ import {
   type TurnPlan,
   userText,
 } from "../../load/probe/workload";
+import { dropSchema } from "../../postgres-storages";
 import { bindingFor } from "./agent-harness";
 import { schemaPrefix, serve } from "./load/serve";
 
@@ -271,14 +272,10 @@ const runScenario = async (
   if (profile === undefined) throw new Error(`No profile ${profileName}.`);
   const runId = randomUUID().replaceAll("-", "").slice(0, 8);
   const names = Array.from({ length: k }, (_, index) => `c${index}`);
-  const prefix = schemaPrefix(runId);
   const config: ServeConfig = {
     mode,
     runId,
-    schemas:
-      mode === "web"
-        ? [`${prefix}_web`]
-        : names.map((name) => `${prefix}_${name}`),
+    schema: schemaPrefix(runId),
     names,
     latencyMs: profile.latencyMs,
     requestSlots: 64,
@@ -427,15 +424,11 @@ const runScenario = async (
 
   const wallStarted = performance.now();
   let killInfo: Record<string, unknown> | undefined;
-  /** The schemas this run created. */
-  const created: string[] = [];
+  /** Whether this run created its schema. */
+  let created = false;
   try {
-    for (const schema of config.schemas) {
-      // Each create takes its own catalog locks.
-      // eslint-disable-next-line no-await-in-loop
-      await admin.query(`CREATE SCHEMA "${schema}"`);
-      created.push(schema);
-    }
+    await admin.query(`CREATE SCHEMA "${config.schema}"`);
+    created = true;
     const first = link.spawnServer();
     const ready = await first.ready;
     const readyAt = performance.now();
@@ -590,13 +583,10 @@ const runScenario = async (
   } finally {
     for (const entry of link.children())
       if (entry.alive) entry.child.kill("SIGKILL");
-    for (const schema of created)
-      // Each drop takes its own catalog locks.
-      // eslint-disable-next-line no-await-in-loop
-      await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    if (created) await dropSchema(admin, config.schema);
     await admin.end();
     print(
-      `  dropped ${created.length} schema(s) of run ${runId} (${round(performance.now() - wallStarted)} ms total)`,
+      `  dropped schema ${config.schema} of run ${runId} (${round(performance.now() - wallStarted)} ms total)`,
     );
   }
 };

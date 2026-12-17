@@ -10,6 +10,7 @@ import { type EntryRecord, UserEntry } from "@earendil-works/pi-durable";
 import { brunchSignals } from "@hashintel/brunch-agent";
 
 import { brunchUserKind } from "../../../shared/brunch-user-entry";
+import { serverIdPrefix } from "../../../shared/stored-id";
 
 /** Entry kinds an input is placed as. */
 const inputKinds: ReadonlySet<string> = new Set([
@@ -22,13 +23,27 @@ const inputKinds: ReadonlySet<string> = new Set([
 export const isInputEntry = (entry: Pick<EntryRecord, "kind">): boolean =>
   inputKinds.has(entry.kind);
 
-/** What `POST /chat` adds to an input entry's data: the request ID it admitted the input under. */
+/**
+ * What `POST /chat` adds to an input entry's data: the message ID the client
+ * sent, which the history names the message by. The submission is admitted
+ * under `chatRequestId` of it.
+ */
 export type InputRequest = {
   readonly requestId?: string;
 };
 
-/** The request ID an input entry keeps; none for one admitted otherwise than by `POST /chat`, such as a `pi.user`. */
-export const inputRequestId = (
+/**
+ * The request ID a chat message's input is admitted and looked up under: its
+ * message ID in the chat messages' own namespace, apart from the request IDs
+ * of other submissions (a hand-edit note's `brunch.hand-edit:…`, a pruning
+ * write's `brunch.prune:…`), since Pi refuses a request ID of another
+ * submission type.
+ */
+export const chatRequestId = (messageId: string) =>
+  `${serverIdPrefix}chat:${messageId}`;
+
+/** The client's message ID an input entry keeps (`InputRequest`); none for one admitted otherwise than by `POST /chat`, such as a `pi.user`. */
+export const inputClientMessageId = (
   entry: Pick<EntryRecord, "data">,
 ): string | undefined => {
   const { data } = entry;

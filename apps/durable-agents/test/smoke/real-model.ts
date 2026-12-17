@@ -52,11 +52,18 @@
  * summary request): one ledger line per HTTP request to the provider API
  * (Anthropic, OpenAI or OpenRouter), refusing any beyond the budget. The
  * driver aborts a turn once the preload refuses a request. Afterwards it
- * stops the server, reads the stored conversation, prints its observations
- * per scenario and drops the conversation's schema.
+ * stops the server, reads the stored conversation and prints its observations
+ * per scenario.
+ *
+ * The run's server, its own Harnesses and the stored conversation use a
+ * database of the run's own (`withRunDatabase`), `smoke_<run id>`, dropped at
+ * the end, so the server's sweep, which resumes every due conversation, finds
+ * only this run's: on a shared database it could resume another conversation
+ * on that conversation's stored model, outside the meter's budget. It needs
+ * the `CREATEDB` privilege.
  */
 import { spawn } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -79,7 +86,6 @@ import {
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
-import { Pool } from "pg";
 import * as v from "valibot";
 
 import {
@@ -95,16 +101,23 @@ import {
   flueConversationIdWeb,
 } from "@hashintel/brunch-agent";
 import { hashSessionCookie } from "@hashintel/brunch-agent/server";
+import {
+  hashPetrinautDocument,
+  petrinautNonSemanticParts,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
 
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
 import { BrowserCallsDoc } from "../../src/browser-call/browser-call";
 import { LedgerDoc } from "../../src/ledger";
-import { conversationSchema } from "../../src/server/conversation-storage";
+import { conversationsSchema } from "../../src/server/conversation-storage";
 import { browserCallsPrefix } from "../../src/server/start-durable-agents-server";
-import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import { withRunDatabase } from "../run-database";
 import { type LedgerLine, readLedgerLines } from "./ledger-lines";
+
+import type { PoolConfig } from "pg";
 
 const model = process.env.SMOKE_MODEL ?? "openai/gpt-6.1-sol";
 /**
@@ -121,12 +134,15 @@ const noReadProbe = process.env.SMOKE_PROBE === "no-read-change";
 /** The scripted turns are estimated at about 25 requests. */
 const budget = dryRun ? 0 : 25;
 const turnTimeoutMs = dryRun ? 20_000 : 4 * 60_000;
-/** One ledger per model, so a new model's round starts at 0. */
+/**
+ * One ledger per model reference, provider included, so a new model's round
+ * starts at 0 and one model's requests never count against another's.
+ */
 const ledgerPath = join(
   tmpdir(),
   dryRun
     ? `durable-agents-smoke-dry-${randomUUID()}.jsonl`
-    : `durable-agents-smoke-requests-${model.split("/").at(-1)}.jsonl`,
+    : `durable-agents-smoke-requests-${encodeURIComponent(model)}.jsonl`,
 );
 const preload = fileURLToPath(
   new URL("count-provider-requests.ts", import.meta.url),
@@ -134,10 +150,29 @@ const preload = fileURLToPath(
 // This process sends the compaction's summary request: count and bound it on the same ledger.
 process.env.SMOKE_REQUEST_LEDGER = ledgerPath;
 process.env.SMOKE_REQUEST_BUDGET = String(budget);
-await import(pathToFileURL(preload).href);
+const { meteredProviderHosts } = (await import(
+  pathToFileURL(preload).href
+)) as typeof import("./count-provider-requests");
+// Before any request: a model whose API the meter does not count would spend uncounted, dry run included.
+{
+  const separator = model.indexOf("/");
+  const resolved =
+    separator > 0
+      ? builtinModels().getModel(
+          model.slice(0, separator),
+          model.slice(separator + 1),
+        )
+      : undefined;
+  if (resolved === undefined)
+    throw new Error(`SMOKE_MODEL names no known model: ${model}.`);
+  const host = new URL(resolved.baseUrl).hostname;
+  if (!meteredProviderHosts.has(host))
+    throw new Error(
+      `SMOKE_MODEL ${model} calls ${host}, which the request meter does not count; it counts ${[...meteredProviderHosts].join(", ")}.`,
+    );
+}
 const appDirectory = fileURLToPath(new URL("../..", import.meta.url));
 const context = BACKGROUND_CONTEXT;
-const poolConfig = postgresConfigFromEnvironment();
 
 const print = (text: string) => process.stdout.write(`${text}\n`);
 const show = (heading: string, value: unknown) =>
@@ -463,10 +498,10 @@ const fakeBrowser = () => {
    * the net's structure after it; a change that did not, only `before`.
    */
   const revision = () =>
-    createHash("sha256")
-      .update(canonicalContent(read("full")))
-      .digest("hex")
-      .slice(0, 16);
+    // Not a canonical net: see the module comment.
+    hashPetrinautDocument(read("full").definition as unknown as SDCPN, {
+      exclude: petrinautNonSemanticParts,
+    });
   const answerWithMetadata = (
     toolName: string,
     input: unknown,
@@ -570,7 +605,7 @@ const reduce = async (chunks: readonly UIMessageChunk[]) => {
   return message;
 };
 
-const drive = async () => {
+const drive = async (poolConfig: PoolConfig) => {
   const conversationId = `smoke-${randomUUID()}`;
   /** The conversation's instance ID, which names it on every route and its schema. */
   const chatId = await flueConversationIdWeb({
@@ -595,7 +630,7 @@ const drive = async () => {
     `Ledger ${ledgerPath}: ${startingUsed} of ${budget} requests already used.`,
   );
   print(
-    `Conversation ${conversationId}, instance ${chatId}, schema ${conversationSchema(chatId)}`,
+    `Conversation ${conversationId}, instance ${chatId}, storage in schema ${conversationsSchema}`,
   );
   if (startingUsed >= budget && !dryRun) throw new Error("No budget left.");
 
@@ -962,7 +997,7 @@ const drive = async () => {
       if (third?.finished === true && remaining() >= 4) {
         await stopServer();
         running = false;
-        compaction = await compactStored(chatId);
+        compaction = await compactStored(poolConfig, chatId);
         show("Compaction", compaction);
         server = await startServer(hashApi.origin);
         running = true;
@@ -994,18 +1029,12 @@ const drive = async () => {
   }
 
   show("Scripted browser net", browser.net());
-  const stored = await readStored(chatId);
+  const stored = await readStored(poolConfig, chatId);
   show("Stored conversation", stored);
   show(
     "Scenario observations",
     observe(turns, stored, ledgerLines(), handEdit, compaction),
   );
-  const admin = new Pool({ ...poolConfig, max: 1 });
-  await admin.query(
-    `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-  );
-  await admin.end();
-  print(`\nDropped schema ${conversationSchema(chatId)}.`);
   show("Provider requests (ledger)", ledgerLines());
   print(
     `\nRequests this run: ${requestsUsed() - startingUsed}; total against the budget: ${requestsUsed()} of ${budget}.`,
@@ -1040,8 +1069,9 @@ const renderedFields = (text: string) => {
   }
 };
 
-/** A Harness over the conversation's schema, read-only unless `settings` are given for work it should run. */
+/** A Harness over the conversation's storage, read-only unless `settings` are given for work it should run. */
 const openHarness = async (
+  poolConfig: PoolConfig,
   chatId: string,
   settings?: HarnessOptions["settings"],
 ) => {
@@ -1053,7 +1083,8 @@ const openHarness = async (
   const harness = await Harness.open(
     await openPostgresStorage({
       pool: poolConfig,
-      schema: conversationSchema(chatId),
+      schema: conversationsSchema,
+      key: chatId,
       readOnly,
     }),
     readOnly
@@ -1073,8 +1104,8 @@ const openHarness = async (
  * Pi's default (20,000) would keep this whole short conversation and compact
  * nothing.
  */
-const compactStored = async (chatId: string) => {
-  const harness = await openHarness(chatId, {
+const compactStored = async (poolConfig: PoolConfig, chatId: string) => {
+  const harness = await openHarness(poolConfig, chatId, {
     compaction: { keepRecentTokens: 1 },
   });
   try {
@@ -1089,8 +1120,8 @@ const compactStored = async (chatId: string) => {
 };
 
 /** The conversation as stored, by a read-only Harness after the server is gone. */
-const readStored = async (chatId: string) => {
-  const harness = await openHarness(chatId);
+const readStored = async (poolConfig: PoolConfig, chatId: string) => {
+  const harness = await openHarness(poolConfig, chatId);
   try {
     const root = (await harness.conversation(ROOT_CONVERSATION_ID, context))!;
     const entries = (
@@ -1402,4 +1433,4 @@ const checkBrowser = () => {
 };
 
 if (process.env.SMOKE_BROWSER_CHECK === "1") checkBrowser();
-else await drive();
+else await withRunDatabase("smoke", drive);

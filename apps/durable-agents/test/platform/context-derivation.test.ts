@@ -58,6 +58,7 @@ import {
   renderNetRead,
   withNetViewMark,
 } from "../../src/net-state/visible-net-view";
+import { revisionOf } from "../document-revision";
 import {
   allEntries,
   call,
@@ -70,6 +71,9 @@ import {
 
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const revision1 = revisionOf("revision-1");
 
 const editor = { editor_id: hashProcessEditorId };
 const getNet = { ...editor, detail: "outline" };
@@ -275,16 +279,16 @@ describe("freshness at issue agrees with context({ at }) on the freshness cases"
         root.id,
         "read-1",
         { title: "Net" },
-        readMetadata("revision-1"),
+        readMetadata(revision1),
       );
       await answer(harness, root.id, "add-1", { applied: true });
     });
     const rows = await compareAll(harness, root);
     expectAgreement(rows);
-    expect(lastExpected(rows)).toEqual({ revision: "revision-1" });
+    expect(lastExpected(rows)).toEqual({ revision: revision1 });
     // The revision is in the content the model was sent; `details` still carry the browser's metadata for the UI.
     const read = resultEntry(await allEntries(root), "read-1")?.model?.[0];
-    expect(textOf(read)).toBe(renderNetRead({ title: "Net" }, "revision-1"));
+    expect(textOf(read)).toBe(renderNetRead({ title: "Net" }, revision1));
     expect(
       parseClientToolResultMetadata(
         (read?.role === "toolResult"
@@ -292,7 +296,7 @@ describe("freshness at issue agrees with context({ at }) on the freshness cases"
           : undefined
         )?.metadata,
       )?.documentRevision.before,
-    ).toBe("revision-1");
+    ).toBe(revision1);
     await harness.close(context);
   });
 
@@ -332,7 +336,7 @@ describe("freshness at issue agrees with context({ at }) on the freshness cases"
           before.id,
           "read-1",
           { title: "Net" },
-          readMetadata("revision-1"),
+          readMetadata(revision1),
         ),
       );
       await first.close(context);
@@ -346,7 +350,7 @@ describe("freshness at issue agrees with context({ at }) on the freshness cases"
       );
       const rows = await compareAll(second, root);
       expectAgreement(rows);
-      expect(lastExpected(rows)).toEqual({ revision: "revision-1" });
+      expect(lastExpected(rows)).toEqual({ revision: revision1 });
       await second.close(context);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -370,7 +374,7 @@ describe("agreement beyond the freshness cases", () => {
           root.id,
           "read-1",
           { title: "Net" },
-          readMetadata("revision-1"),
+          readMetadata(revision1),
         ),
       );
       await between(harness, root);
@@ -547,12 +551,12 @@ describe("reaching context() from tool code, and what it costs", () => {
               content: [
                 {
                   type: "text",
-                  text: renderNetRead({}, `revision-${round}`),
+                  text: renderNetRead({}, revisionOf(`revision-${round}`)),
                 },
               ],
               details: withNetViewMark(
-                { metadata: readMetadata(`revision-${round}`) },
-                { kind: "read", revision: `revision-${round}` },
+                { metadata: readMetadata(revisionOf(`revision-${round}`)) },
+                { kind: "read", revision: revisionOf(`revision-${round}`) },
               ),
               isError: false,
               timestamp: 0,
@@ -572,7 +576,9 @@ describe("reaching context() from tool code, and what it costs", () => {
     const current = await time(() => conversation.context(context));
     const derived = await time(async () => expectedNetRevision(warm.value));
     // At the last assistant entry its own result is not yet in the context.
-    expect(derived.value).toEqual({ revision: `revision-${rounds - 2}` });
+    expect(derived.value).toEqual({
+      revision: revisionOf(`revision-${rounds - 2}`),
+    });
     process.stdout.write(
       `context({ at }) cost, ${rounds * 3} entries: context({at}) cold ${cold.ms.toFixed(1)} ms, again ${warm.ms.toFixed(1)} ms, context() current ${current.ms.toFixed(1)} ms; expectedNetRevision ${derived.ms.toFixed(1)} ms\n`,
     );

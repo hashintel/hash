@@ -29,6 +29,7 @@ import {
   hashProcessEditorId,
 } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../test/document-revision";
 import { drain, openMemoryServer } from "../../test/platform/server";
 import {
   allEntries,
@@ -63,11 +64,9 @@ import {
   createBrowserCallRouter,
   maxIssueWaits,
   outcomeJsonBounds,
+  type ResolveHarness,
 } from "./browser-call-router";
-import {
-  maxHandEditRevisionLength,
-  maxUnreadHandEditReports,
-} from "./hand-edit";
+import { maxUnreadHandEditReports } from "./hand-edit";
 import { createHashBrowserToolsExtension } from "./hash-browser-tools";
 
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
@@ -204,7 +203,7 @@ const openConversation = async ({
   return { harness, root, submission, app, answerRead };
 };
 
-const readMetadata = { documentRevision: { before: "revision-1" } };
+const readMetadata = { documentRevision: { before: revisionOf("revision-1") } };
 
 /** The browser's side, over HTTP. */
 const browserOf = (app: Hono, callId = toolCallId) => {
@@ -513,7 +512,7 @@ describe("browser-call router", () => {
         binding,
         episode: "episode-1",
         seq: 0,
-        revision: "revision-1",
+        revision: revisionOf("revision-1"),
       }),
       post(`${base}/${toolCallId}`, { claimant: "tab-a", binding }),
       post(`${base}/${toolCallId}/start`, { capability: "c", binding }),
@@ -747,7 +746,7 @@ describe("browser-call router: early claims and committed records", () => {
       toolName,
       input,
       binding,
-      expectedRevision: "revision-1",
+      expectedRevision: revisionOf("revision-1"),
     });
     expect((await browser.start(claim.capability)).status).toBe(200);
     expect(
@@ -1120,7 +1119,10 @@ describe("browser-call router: hand-edit reports", () => {
     try {
       expect(await converse(root, "hello")).toBe("done");
       const admitted = await admittedOf(
-        await postHandEdit(app, report("episode-1", 0, "revision-2")),
+        await postHandEdit(
+          app,
+          report("episode-1", 0, revisionOf("revision-2")),
+        ),
       );
       expect(admitted).toMatchObject({
         reportId: "episode-1:0",
@@ -1142,9 +1144,14 @@ describe("browser-call router: hand-edit reports", () => {
         data: {
           episode: "episode-1",
           reportId: "episode-1:0",
-          revision: "revision-2",
+          revision: revisionOf("revision-2"),
         },
-        model: [{ role: "user", content: renderHandEditNote("revision-2") }],
+        model: [
+          {
+            role: "user",
+            content: renderHandEditNote(revisionOf("revision-2")),
+          },
+        ],
       });
       expect(
         await (
@@ -1159,26 +1166,59 @@ describe("browser-call router: hand-edit reports", () => {
     }
   });
 
-  test("a report whose revision is longer than the bound is refused with 413 and admits nothing", async () => {
-    const { harness, root, app } = await openNoteConversation({
-      responses: [],
-    });
-    try {
-      const longest = "r".repeat(maxHandEditRevisionLength);
+  test.each([
+    ["free text", "revision-2"],
+    ["uppercase hex", revisionOf("revision-2").toUpperCase()],
+    ["a prefix", `sha256:${revisionOf("revision-2")}`],
+    ["one digit short", revisionOf("revision-2").slice(1)],
+  ])(
+    "a report whose revision is %s, not a document hash, is refused with 400 and admits nothing",
+    async (_, revision) => {
+      const { harness, root, app } = await openNoteConversation({
+        responses: [],
+      });
+      try {
+        const refused = await postHandEdit(
+          app,
+          report("episode-1", 0, revision),
+        );
+        expect(refused.status).toBe(400);
+        expect(await notesOf(root)).toEqual([]);
+        await admittedOf(
+          await postHandEdit(
+            app,
+            report("episode-1", 1, revisionOf("revision-2")),
+          ),
+        );
+        expect(await notesOf(root)).toHaveLength(1);
+      } finally {
+        await harness.close(context);
+      }
+    },
+  );
+
+  test.each([
+    ["a NUL in its episode", "episode\u00001", 0],
+    ["a C1 control (NEL) in its episode", "episode\u00851", 0],
+    ["a lone surrogate in its episode", "episode-\uD83D", 0],
+    // Reserved for the IDs the server makes, such as its notes' `brunch.hand-edit:…`.
+    ["an episode in the server's ID prefix", "brunch.hand-edit:episode-1", 0],
+  ])(
+    "a report with %s is refused with 400 before its conversation is resolved",
+    async (_, episode, seq) => {
+      const resolveHarness = vi.fn<ResolveHarness>(() => undefined);
+      const app = new Hono().route(
+        routePrefix,
+        createBrowserCallRouter({ now: Date.now, resolveHarness }),
+      );
       const refused = await postHandEdit(
         app,
-        report("episode-1", 0, `${longest}r`),
+        report(episode, seq, revisionOf("revision-2")),
       );
-      expect(refused.status).toBe(413);
-      expect(await notesOf(root)).toEqual([]);
-      await admittedOf(
-        await postHandEdit(app, report("episode-1", 1, longest)),
-      );
-      expect(await notesOf(root)).toHaveLength(1);
-    } finally {
-      await harness.close(context);
-    }
-  });
+      expect(refused.status).toBe(400);
+      expect(resolveHarness).not.toHaveBeenCalled();
+    },
+  );
 
   test("a retried report admits nothing more and returns the first submission", async () => {
     const { harness, root, app } = await openNoteConversation({
@@ -1186,12 +1226,18 @@ describe("browser-call router: hand-edit reports", () => {
     });
     try {
       const first = await admittedOf(
-        await postHandEdit(app, report("episode-1", 0, "revision-2")),
+        await postHandEdit(
+          app,
+          report("episode-1", 0, revisionOf("revision-2")),
+        ),
       );
       const retried = await Promise.all(
         [0, 1].map(async () =>
           admittedOf(
-            await postHandEdit(app, report("episode-1", 0, "revision-2")),
+            await postHandEdit(
+              app,
+              report("episode-1", 0, revisionOf("revision-2")),
+            ),
           ),
         ),
       );
@@ -1208,10 +1254,10 @@ describe("browser-call router: hand-edit reports", () => {
     });
     try {
       const reports = [
-        report("episode-1", 0, "revision-2"),
-        report("episode-1", 1, "revision-3"),
+        report("episode-1", 0, revisionOf("revision-2")),
+        report("episode-1", 1, revisionOf("revision-3")),
         // The user edits back to revision-2 after a later view: a new episode.
-        report("episode-2", 0, "revision-2"),
+        report("episode-2", 0, revisionOf("revision-2")),
       ];
       const admitted: Admitted[] = [];
       for (const body of reports)
@@ -1224,17 +1270,17 @@ describe("browser-call router: hand-edit reports", () => {
         {
           episode: "episode-1",
           reportId: "episode-1:0",
-          revision: "revision-2",
+          revision: revisionOf("revision-2"),
         },
         {
           episode: "episode-1",
           reportId: "episode-1:1",
-          revision: "revision-3",
+          revision: revisionOf("revision-3"),
         },
         {
           episode: "episode-2",
           reportId: "episode-2:0",
-          revision: "revision-2",
+          revision: revisionOf("revision-2"),
         },
       ]);
     } finally {
@@ -1249,7 +1295,7 @@ describe("browser-call router: hand-edit reports", () => {
       // eslint-disable-next-line no-await-in-loop -- Reports arrive in order.
       const response = await postHandEdit(
         app,
-        report(episode, seq, `revision-${seq}`),
+        report(episode, seq, revisionOf(`revision-${seq}`)),
       );
       // eslint-disable-next-line no-await-in-loop
       admitted.push(await admittedOf(response));
@@ -1273,14 +1319,21 @@ describe("browser-call router: hand-edit reports", () => {
       );
       const refused = await postHandEdit(
         app,
-        report("episode-1", maxUnreadHandEditReports, "revision-next"),
+        report(
+          "episode-1",
+          maxUnreadHandEditReports,
+          revisionOf("revision-next"),
+        ),
       );
       expect(refused.status).toBe(429);
       expect(await refused.json()).toEqual({ error: "too-many-unread" });
       // A retry of an admitted report still answers with its first submission.
       expect(
         await admittedOf(
-          await postHandEdit(app, report("episode-1", 0, "revision-0")),
+          await postHandEdit(
+            app,
+            report("episode-1", 0, revisionOf("revision-0")),
+          ),
         ),
       ).toEqual(admitted[0]);
       expect(await notesOf(root)).toHaveLength(maxUnreadHandEditReports);
@@ -1290,13 +1343,19 @@ describe("browser-call router: hand-edit reports", () => {
       const read = shapeOf(requests[1]!);
       expect(
         admitted.map((_admitted, seq) =>
-          read.includes(`user:${renderHandEditNote(`revision-${seq}`)}`),
+          read.includes(
+            `user:${renderHandEditNote(revisionOf(`revision-${seq}`))}`,
+          ),
         ),
       ).toEqual(admitted.map(() => true));
       await admittedOf(
         await postHandEdit(
           app,
-          report("episode-1", maxUnreadHandEditReports, "revision-next"),
+          report(
+            "episode-1",
+            maxUnreadHandEditReports,
+            revisionOf("revision-next"),
+          ),
         ),
       );
     } finally {
@@ -1328,7 +1387,11 @@ describe("browser-call router: hand-edit reports", () => {
         (
           await postHandEdit(
             app,
-            report("episode-1", maxUnreadHandEditReports, "revision-next"),
+            report(
+              "episode-1",
+              maxUnreadHandEditReports,
+              revisionOf("revision-next"),
+            ),
           )
         ).status,
       ).toBe(429);
@@ -1339,7 +1402,11 @@ describe("browser-call router: hand-edit reports", () => {
       await admittedOf(
         await postHandEdit(
           app,
-          report("episode-1", maxUnreadHandEditReports, "revision-next"),
+          report(
+            "episode-1",
+            maxUnreadHandEditReports,
+            revisionOf("revision-next"),
+          ),
         ),
       );
     } finally {
@@ -1360,7 +1427,10 @@ describe("browser-call router: hand-edit reports", () => {
       );
       await hold.started;
       const admitted = await admittedOf(
-        await postHandEdit(app, report("episode-1", 0, "revision-2")),
+        await postHandEdit(
+          app,
+          report("episode-1", 0, revisionOf("revision-2")),
+        ),
       );
       expect(admitted.placement).toBe("queued");
       expect(await notesOf(root)).toHaveLength(0);
@@ -1377,7 +1447,7 @@ describe("browser-call router: hand-edit reports", () => {
       ]);
       expect(requests).toHaveLength(2);
       expect(shapeOf(requests[1]!).at(-1)).toBe(
-        `user:${renderHandEditNote("revision-2")}`,
+        `user:${renderHandEditNote(revisionOf("revision-2"))}`,
       );
     } finally {
       await harness.close(context);
@@ -1393,7 +1463,7 @@ describe("browser-call router: hand-edit reports", () => {
       bound: false,
     });
     try {
-      const valid = report("episode-1", 0, "revision-2");
+      const valid = report("episode-1", 0, revisionOf("revision-2"));
       // As the claim route: the body parses first, then the conversation resolves.
       expect((await postHandEdit(app, valid, "other")).status).toBe(404);
       expect(
@@ -1482,7 +1552,7 @@ describe("browser-call router: hand-edit reports through the server", () => {
     const { server, send, conversation } = openMemoryServer({
       models,
       model,
-      extensions: [standInRead("revision-1")],
+      extensions: [standInRead(revisionOf("revision-1"))],
     });
     server.app.route(
       "/conversations",
@@ -1500,7 +1570,7 @@ describe("browser-call router: hand-edit reports through the server", () => {
       await root.waitForIdle(context);
       expect(visibleNetView(await root.context(context))).toMatchObject({
         state: "current",
-        revision: "revision-1",
+        revision: revisionOf("revision-1"),
       });
       await harness.commit(
         (tx) =>
@@ -1521,7 +1591,7 @@ describe("browser-call router: hand-edit reports through the server", () => {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            ...report("episode-1", 0, "revision-2"),
+            ...report("episode-1", 0, revisionOf("revision-2")),
             binding: chatBinding,
           }),
         },
@@ -1536,7 +1606,10 @@ describe("browser-call router: hand-edit reports through the server", () => {
             `/conversations/unknown/${brunchRoutes.browserCalls}/${brunchRoutes.handEdits}`,
             {
               method: "POST",
-              body: JSON.stringify(report("episode-1", 0, "revision-2")),
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(
+                report("episode-1", 0, revisionOf("revision-2")),
+              ),
             },
           )
         ).status,
@@ -1544,15 +1617,15 @@ describe("browser-call router: hand-edit reports through the server", () => {
 
       expect(visibleNetView(await root.context(context))).toMatchObject({
         state: "stale",
-        seen: "revision-1",
-        edited: "revision-2",
+        seen: revisionOf("revision-1"),
+        edited: revisionOf("revision-2"),
       });
       expect(requests).toHaveLength(2);
 
       const chunks = await drain(await send(chatId, "m2", "Rename it."));
       expect(requests).toHaveLength(3);
       expect(shapeOf(requests[2]!).slice(-2)).toEqual([
-        `user:${renderHandEditNote("revision-2")}`,
+        `user:${renderHandEditNote(revisionOf("revision-2"))}`,
         "user:Rename it.",
       ]);
       expect(JSON.stringify(chunks)).not.toContain("hand-edit");
@@ -1572,3 +1645,75 @@ const abandon = async (harness: Harness, submission: Submission) => {
   await submission.wait(context);
   await harness.close(context);
 };
+
+describe("browser-call router: a settled result's document revisions", () => {
+  const postResult = (app: Hono, metadata: unknown) =>
+    app.request(
+      `${routePrefix}/${routeConversationId}/${brunchRoutes.browserCalls}/${toolCallId}/result`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          capability: "capability-1",
+          binding,
+          toolName: "setNetTitle",
+          canonicalInput: {},
+          output: { title: "Net" },
+          metadata,
+        }),
+      },
+    );
+
+  test.each([
+    ["free text before", { documentRevision: { before: "revision-1" } }],
+    [
+      "free text after",
+      {
+        documentRevision: {
+          before: revisionOf("revision-1"),
+          after: "<net-view>",
+        },
+      },
+    ],
+    ["a revision that is not an object", { documentRevision: "revision-1" }],
+    [
+      "uppercase hex",
+      { documentRevision: { after: revisionOf("revision-2").toUpperCase() } },
+    ],
+  ])(
+    "a result whose metadata carries %s is refused with 400 before its conversation is resolved",
+    async (_, metadata) => {
+      const resolveHarness = vi.fn<ResolveHarness>(() => undefined);
+      const app = new Hono().route(
+        routePrefix,
+        createBrowserCallRouter({ now: Date.now, resolveHarness }),
+      );
+      const response = await postResult(app, metadata);
+      expect(response.status).toBe(400);
+      expect(resolveHarness).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([
+    ["no metadata", undefined],
+    ["metadata without a document revision", { readBack: {} }],
+    [
+      "document hashes",
+      {
+        documentRevision: {
+          before: revisionOf("revision-1"),
+          after: revisionOf("revision-2"),
+        },
+      },
+    ],
+  ])("a result with %s reaches its conversation", async (_, metadata) => {
+    const resolveHarness = vi.fn<ResolveHarness>(() => undefined);
+    const app = new Hono().route(
+      routePrefix,
+      createBrowserCallRouter({ now: Date.now, resolveHarness }),
+    );
+    const response = await postResult(app, metadata);
+    expect(response.status).toBe(404);
+    expect(resolveHarness).toHaveBeenCalledOnce();
+  });
+});

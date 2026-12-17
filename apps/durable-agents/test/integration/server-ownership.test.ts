@@ -1,6 +1,6 @@
 /**
  * The durable agents server's conversation registry on the compose Postgres:
- * one schema per conversation on one shared pool per process, and ownership
+ * one storage per conversation on one shared pool per process, and ownership
  * moving between two server instances (two processes, two pools) that serve
  * the same conversation.
  */
@@ -11,7 +11,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createRegistry } from "@earendil-works/pi-durable";
 import { DefaultChatTransport, type UIMessage, type UIMessageChunk } from "ai";
 import { Pool } from "pg";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 
 import {
   browserCallExtension,
@@ -20,13 +20,15 @@ import {
   finishBrowserCall,
 } from "../../src/browser-call/browser-call";
 import {
-  conversationSchema,
+  conversationsSchema,
   type OpenConversationStorage,
+  migrateConversationsSchema,
   postgresConversationExists,
   postgresConversationStorage,
 } from "../../src/server/conversation-storage";
 import { createDurableAgentsServer } from "../../src/server/durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { deleteStorage, quoteIdentifier } from "../postgres-storages";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -42,6 +44,8 @@ const origin = "http://durable.test";
 const toolCallId = "call-1";
 
 afterAll(() => admin.end());
+// The server's start migrates the schema; these servers are built without it.
+beforeAll(() => migrateConversationsSchema(admin));
 
 /** One server process: its own shared pool, its own model, opens counted per conversation. */
 const startInstance = (responses: FauxResponseStep[]) => {
@@ -134,15 +138,17 @@ const recorder = (stream: ReadableStream<UIMessageChunk>) => {
   };
 };
 
-const schemaExists = async (schema: string) =>
+/** The `storage_id` of each conversation's storage, in the conversations' shared tables. */
+const storageIds = async (conversationIds: readonly string[]) =>
   (
-    await admin.query(
-      "SELECT 1 FROM information_schema.schemata WHERE schema_name = $1",
-      [schema],
+    await admin.query<{ storage_id: string }>(
+      `SELECT storage_id FROM ${quoteIdentifier(conversationsSchema)}.durable_storages
+        WHERE storage_key = ANY($1::text[])`,
+      [conversationIds],
     )
-  ).rowCount === 1;
+  ).rows.map((row) => row.storage_id);
 
-test("conversations get their own schemas, and an instance that lost one reopens it before serving", async () => {
+test("conversations get their own storages, and an instance that lost one reopens it before serving", async () => {
   const first = `chat-${randomUUID()}`;
   const second = `chat-${randomUUID()}`;
   const instanceA = startInstance([
@@ -157,7 +163,7 @@ test("conversations get their own schemas, and an instance that lost one reopens
     ),
   ]);
   try {
-    // Two conversations on A: two schemas, both opened on A's one pool.
+    // Two conversations on A: two storages, both opened on A's one pool.
     const firstTurn = recorder(
       await send(instanceA, first, userMessage("first-1", "Hello.")),
     );
@@ -168,9 +174,7 @@ test("conversations get their own schemas, and an instance that lost one reopens
     await secondTurn.drain();
     expect(firstTurn.text()).toBe("A answered the first conversation.");
     expect(secondTurn.text()).toBe("A answered the second conversation.");
-    expect(conversationSchema(first)).not.toBe(conversationSchema(second));
-    expect(await schemaExists(conversationSchema(first))).toBe(true);
-    expect(await schemaExists(conversationSchema(second))).toBe(true);
+    expect(new Set(await storageIds([first, second])).size).toBe(2);
     expect(Object.fromEntries(instanceA.opens)).toEqual({
       [first]: 1,
       [second]: 1,
@@ -184,7 +188,7 @@ test("conversations get their own schemas, and an instance that lost one reopens
     expect(instanceB.opens.get(first)).toBe(1);
 
     // A, from memory, would call the conversation idle. It finds it lost the
-    // schema, reopens it, and follows the run B started.
+    // storage, reopens it, and follows the run B started.
     const reattached = await instanceA.transport.reconnectToStream({
       chatId: first,
     });
@@ -241,11 +245,7 @@ test("conversations get their own schemas, and an instance that lost one reopens
     await onB.cancel();
   } finally {
     await Promise.allSettled([instanceA.close(), instanceB.close()]);
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(first)}" CASCADE`,
-    );
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(second)}" CASCADE`,
-    );
+    await deleteStorage(admin, first);
+    await deleteStorage(admin, second);
   }
 });

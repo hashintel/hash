@@ -12,9 +12,9 @@ import { afterAll, expect, test } from "vitest";
 
 import { brunchTools } from "@hashintel/brunch-agent";
 
-import { conversationSchema } from "../../src/server/conversation-storage";
 import { startDurableAgentsServer } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { deleteStorage } from "../postgres-storages";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -62,6 +62,7 @@ test("a browser tool streams as a dynamic tool the client runs, a server tool as
     port: 0,
     hostname: "127.0.0.1",
     hashEntry: null,
+    sweep: null,
     pool,
     models,
     model,
@@ -113,6 +114,7 @@ test("a browser tool streams as a dynamic tool the client runs, a server tool as
 
     const stopped = await fetch(`${origin}/chat/${chatId}/abort`, {
       method: "POST",
+      headers: { "content-type": "application/json" },
     });
     expect(stopped.status).toBe(204);
 
@@ -139,8 +141,6 @@ test("a browser tool streams as a dynamic tool the client runs, a server tool as
   } finally {
     await server.close();
     await pool.end();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });

@@ -3,8 +3,8 @@
  * stored `brunch.hand-edit` note the model reads.
  *
  * The panel decides what counts: it reports only consequential edits, the
- * ones that move its semantic revision, and the server treats revisions as
- * opaque strings. Each report has its own identity, `<episode>:<seq>`:
+ * ones that move its semantic revision, which the server admits only in the
+ * form the editor computes it (`document-revision.ts`). Each report has its own identity, `<episode>:<seq>`:
  * a retry reuses it, and an edit that recurs after a later view comes under
  * a new episode, so de-duplication is by report, never by revision.
  *
@@ -21,11 +21,15 @@
  */
 import { InboxDoc } from "@earendil-works/pi-durable";
 
+import { isPetrinautDocumentHash } from "@hashintel/petrinaut-core";
+
 import {
   handEditEntryKind,
   renderHandEditNote,
 } from "../net-state/visible-net-view";
+import { clientIdRefusal, parseClientId } from "../shared/stored-id";
 import { BrowserBindingDoc } from "./browser-call";
+import { invalidDocumentRevision } from "./document-revision";
 
 import type { Context } from "@earendil-works/chord/context";
 import type {
@@ -40,18 +44,19 @@ import type {
 import type { HandEditReportBody } from "@hashintel/brunch-agent";
 
 /**
- * The longest revision a report may carry: the panel's revisions are opaque
- * strings the model reads, so they get the bound a user's chat text gets.
+ * Why `report` is refused before it is admitted, if it is: a report ID
+ * (`handEditReportId`) the storage would not keep as it is, or one that
+ * starts with a prefix reserved for IDs the server makes (`parseClientId`), or a
+ * revision that is not a Petrinaut document hash.
  */
-export const maxHandEditRevisionLength = 100_000;
-
-/** Why `report` is refused before it is admitted, if it is: a revision longer than `maxHandEditRevisionLength`. */
-export const handEditRefusal = ({
-  revision,
-}: Pick<HandEditReportBody, "revision">): string | undefined =>
-  revision.length > maxHandEditRevisionLength
-    ? `The revision must be at most ${maxHandEditRevisionLength} characters.`
-    : undefined;
+export const handEditRefusal = (
+  report: Pick<HandEditReportBody, "episode" | "seq" | "revision">,
+): string | undefined => {
+  if (parseClientId(handEditReportId(report)) === undefined)
+    return clientIdRefusal("A hand-edit report's ID");
+  if (!isPetrinautDocumentHash(report.revision)) return invalidDocumentRevision;
+  return undefined;
+};
 
 /** The note entry's `data`. */
 export type HandEditData = {

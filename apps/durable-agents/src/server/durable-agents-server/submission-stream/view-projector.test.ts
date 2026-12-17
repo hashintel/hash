@@ -23,6 +23,7 @@ import { expect, test, vi } from "vitest";
 
 import { hashProcessEditorId } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../../../test/document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -47,6 +48,11 @@ import { createViewProjector, projectResponseEntries } from "./view-projector";
 
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { UIMessageChunk } from "ai";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R0 = revisionOf("R0");
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
 
 const context = BACKGROUND_CONTEXT;
 
@@ -186,18 +192,18 @@ test("the projector's tool output is the browser's real output from details, for
     const changeOutput = { applied: true };
     await answer(harness, root.id, "read", {
       output: readOutput,
-      metadata: { documentRevision: { before: "R1" } },
+      metadata: { documentRevision: { before: R1 } },
     });
     await answer(harness, root.id, "change", {
       output: changeOutput,
       metadata: {
-        documentRevision: { before: "R1", after: "R2" },
+        documentRevision: { before: R1, after: R2 },
         readBack: { places: [{ id: place.id }] },
       },
     });
     await answer(harness, root.id, "plain", {
       output: "123",
-      metadata: { documentRevision: { before: "R2" } },
+      metadata: { documentRevision: { before: R2 } },
     });
     await answer(harness, root.id, "fail", { fail: true });
     expect((await submission.wait(context)).status).toBe("done");
@@ -322,7 +328,7 @@ const liveChunks = (entries: readonly EntryRecord[], answer: number) => {
 test("the response is named by its input entry; a note inside it is a data part before the next output, and notes before its first output or after its last are not part of it", () => {
   const entries = [
     input(1),
-    note(2, "R0"),
+    note(2, R0),
     assistant(
       3,
       fauxAssistantMessage(fauxToolCall("server_json", {}, { id: "json" }), {
@@ -330,7 +336,7 @@ test("the response is named by its input entry; a note inside it is a data part 
       }),
     ),
     toolResult(4),
-    note(5, "R1"),
+    note(5, R1),
     // A prune write: no model, nothing shown.
     entry(6, {
       kind: "brunch.prune",
@@ -338,7 +344,7 @@ test("the response is named by its input entry; a note inside it is a data part 
       edits: [],
     }),
     assistant(7, fauxAssistantMessage("Done.")),
-    note(8, "R2"),
+    note(8, R2),
   ];
   const live = liveChunks(entries, 7);
   expect(live).toEqual([
@@ -362,7 +368,7 @@ test("the response is named by its input entry; a note inside it is a data part 
     {
       type: "data-brunch-hand-edit",
       id: "durable:note:5",
-      data: { episode: "e", reportId: "e:5", revision: "R1" },
+      data: { episode: "e", reportId: "e:5", revision: R1 },
     },
     { type: "start-step" },
     { type: "text-start", id: "durable:1:text:1" },

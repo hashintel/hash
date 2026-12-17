@@ -32,6 +32,7 @@ import {
   ledgerCommentsMessage,
 } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../test/document-revision";
 import { scriptedModel } from "../test/platform/compaction-placement/support";
 import {
   changeResult,
@@ -62,6 +63,11 @@ import type { HostBinding } from "./agent/host-binding";
 import type { LedgerAppendOutput } from "./ledger-doc/ledger-doc";
 import type { Message } from "@earendil-works/pi-ai";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R0 = revisionOf("R0");
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
 
 const dryer = {
   name: "Dryer",
@@ -522,7 +528,7 @@ test("a prune write in the terminating round lands once, and the next run's requ
       undefined,
       fauxToolCall(
         createPlaceToolName,
-        { before: "R0", after: "R1", endTurn: false },
+        { before: R0, after: R1, endTurn: false },
         { id: "c0" },
       ),
     ),
@@ -531,7 +537,7 @@ test("a prune write in the terminating round lands once, and the next run's requ
       "Added the washer.",
       fauxToolCall(
         createPlaceToolName,
-        { before: "R1", after: "R2", endTurn: true },
+        { before: R1, after: R2, endTurn: true },
         { id: "c1" },
       ),
       commit("commit-1", recordable, true),
@@ -580,7 +586,7 @@ test("a prune write in the terminating round lands once, and the next run's requ
       ),
     );
     expect(results.c0).toBe(prunedChangeText);
-    expect(results.c1).toBe(changeText("R1", "R2"));
+    expect(results.c1).toBe(changeText(R1, R2));
   } finally {
     await harness.close(context);
   }

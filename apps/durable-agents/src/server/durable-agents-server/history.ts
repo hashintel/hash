@@ -57,8 +57,13 @@ import {
 import { handEditRequestId } from "../../browser-call/hand-edit";
 import { handEditEntryKind } from "../../net-state/visible-net-view";
 import { userWords } from "../../shared/brunch-user-entry";
+import { serverMessageIdPrefix } from "../../shared/stored-id";
 import { VersionLoadsDoc } from "../../shared/version-loads-doc";
-import { inputRequestId, isInputEntry } from "./shared/input-entry";
+import {
+  chatRequestId,
+  inputClientMessageId,
+  isInputEntry,
+} from "./shared/input-entry";
 import { type QueuedInput, QueuedInputsDoc } from "./shared/queued-inputs-doc";
 import {
   handEditPartId,
@@ -71,7 +76,8 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Handler, Context as HonoContext } from "hono";
 
 /** The ID of the user message an entry is shown as when it keeps no request ID. */
-export const userMessageId = (entry: EntryId) => `durable:user:${entry}`;
+export const userMessageId = (entry: EntryId) =>
+  `${serverMessageIdPrefix}user:${entry}`;
 
 /** Entries read per page. */
 const pageSize = 500;
@@ -160,7 +166,7 @@ const inputMessage = (
   entry: EntryRecord,
   versionLoad: VersionLoad | undefined,
 ): UIMessage => ({
-  id: inputRequestId(entry) ?? userMessageId(entry.id),
+  id: inputClientMessageId(entry) ?? userMessageId(entry.id),
   role: "user",
   parts: inputParts(entry),
   ...someMetadata(versionLoad === undefined ? {} : { versionLoad }),
@@ -321,7 +327,7 @@ const allEntries = async (
 /**
  * Read the records `entries` need: the documents admission records in, and
  * the submissions, in one commit that writes nothing, so Pi stores nothing:
- * each input's, by the request ID its entry keeps, and each recorded queued
+ * each input's, by the client message ID its entry keeps, and each recorded queued
  * input's.
  */
 const historyRecords = async (
@@ -335,15 +341,17 @@ const historyRecords = async (
   ]);
   const recorded = queuedDoc?.inputs ?? [];
   const inputs = entries.flatMap((entry) => {
-    const requestId = isInputEntry(entry) ? inputRequestId(entry) : undefined;
-    return requestId === undefined ? [] : [{ entry: entry.id, requestId }];
+    const messageId = isInputEntry(entry)
+      ? inputClientMessageId(entry)
+      : undefined;
+    return messageId === undefined ? [] : [{ entry: entry.id, messageId }];
   });
   const [inputSubmissions, queuedSubmissions] = await root.commit(
     (tx) =>
       Promise.all([
         Promise.all(
-          inputs.map(({ requestId }) =>
-            tx.submissionByRequest(root.id, requestId),
+          inputs.map(({ messageId }) =>
+            tx.submissionByRequest(root.id, chatRequestId(messageId)),
           ),
         ),
         Promise.all(

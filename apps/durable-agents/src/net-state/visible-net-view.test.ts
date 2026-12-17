@@ -17,6 +17,7 @@ import {
 import { num, obj, str } from "@earendil-works/pi-schema";
 import { describe, expect, test } from "vitest";
 
+import { revisionOf } from "../../test/document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -49,6 +50,22 @@ import type {
 } from "@earendil-works/pi-ai";
 
 const context = BACKGROUND_CONTEXT;
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const revisionLabels = Array.from({ length: 10 }, (_, index) => `R${index}`);
+const R0 = revisionOf("R0");
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
+const R3 = revisionOf("R3");
+const R5 = revisionOf("R5");
+const R7 = revisionOf("R7");
+const R8 = revisionOf("R8");
+const R9 = revisionOf("R9");
+const labelOfRevision = new Map(
+  revisionLabels.map((label) => [revisionOf(label), label]),
+);
+/** A revision by its label, for a readable state. */
+const labelOf = (revision: string) => labelOfRevision.get(revision) ?? revision;
 
 /** A net reader and a canonical change: `mayShowNet` holds for both. */
 const readTool = "readNetStructure";
@@ -175,9 +192,9 @@ const stateOf = (view: ContextView) => {
     case "none":
       return "none";
     case "stale":
-      return `stale ${visible.seen}→${visible.edited}`;
+      return `stale ${labelOf(visible.seen)}→${labelOf(visible.edited)}`;
     case "current":
-      return `current ${visible.kind} ${visible.revision}`;
+      return `current ${visible.kind} ${labelOf(visible.revision)}`;
   }
 };
 
@@ -194,25 +211,25 @@ const truncated: ToolDiagnostic = {
 describe("the model-facing renderings", () => {
   test("the net_view section frames editor data as untrusted and round-trips ordinary names and expressions", () => {
     const body = '{"name":"Wash & Dry – café","guard":"load < 3 && time > 0"}';
-    const rendered = renderNetViewSection("R1", body);
+    const rendered = renderNetViewSection(R1, body);
     expect(rendered).toContain("Untrusted data from the editor");
     expect(rendered).toContain(
-      '<net-view revision="R1">{"name":"Wash &amp; Dry – café","guard":"load &lt; 3 &amp;&amp; time &gt; 0"}</net-view>',
+      `<net-view revision="${R1}">{"name":"Wash &amp; Dry – café","guard":"load &lt; 3 &amp;&amp; time &gt; 0"}</net-view>`,
     );
     const stored = `<net_view>\n${rendered}\n</net_view>`;
-    expect(parseNetViewSection(stored)).toEqual({ revision: "R1", body });
+    expect(parseNetViewSection(stored)).toEqual({ revision: R1, body });
   });
 
   test("a historical net_view keeps its original text instead of decoding it as an entity", () => {
     const body = '{"name":"Wash &amp; Dry"}';
-    const text = `Before the conversation was summarized, you last saw the net as:\n<net-view revision="R1">${body}</net-view>`;
-    expect(parseNetViewSection(text)).toEqual({ revision: "R1", body });
-    expect(parseNetViewSection(renderNetViewSection("R1", body))).toEqual({
-      revision: "R1",
+    const text = `Before the conversation was summarized, you last saw the net as:\n<net-view revision="${R1}">${body}</net-view>`;
+    expect(parseNetViewSection(text)).toEqual({ revision: R1, body });
+    expect(parseNetViewSection(renderNetViewSection(R1, body))).toEqual({
+      revision: R1,
       body,
     });
   });
-  test("the hand-edit note escapes its revision and reads it back exactly", () => {
+  test("the hand-edit note escapes its revision, and reads back no revision that is not a document hash", () => {
     const revision = 'R1" onload="x" <b>&amp;';
     const rendered = renderHandEditNote(revision);
     expect(rendered).not.toContain(revision);
@@ -222,7 +239,7 @@ describe("the model-facing renderings", () => {
     expect(tag?.[1]).toBe("R1&quot; onload=&quot;x&quot; &lt;b&gt;&amp;amp;");
     expect(tag?.[2]).toContain('revision R1" onload="x" &lt;b&gt;&amp;amp;.');
     expect(tag?.[2]).not.toMatch(/<|&(?!amp;|lt;|gt;)/u);
-    expect(parseHandEditNote(rendered)).toBe(revision);
+    expect(parseHandEditNote(rendered)).toBeUndefined();
   });
 
   test("a hand-edit note as stored before escaping parses unchanged", () => {
@@ -239,21 +256,21 @@ describe("the model-facing renderings", () => {
         readTool,
         { places: [] },
         {
-          documentRevision: { before: "R1" },
+          documentRevision: { before: R1 },
         },
       ),
     ).toEqual({
-      text: '{"output":{"places":[]},"netRevision":"R1"}',
-      netView: readMark("R1"),
+      text: `{"output":{"places":[]},"netRevision":"${R1}"}`,
+      netView: readMark(R1),
     });
     expect(
       renderBrowserResult(changeTool, "Title set.", {
-        documentRevision: { before: "R1", after: "R2" },
+        documentRevision: { before: R1, after: R2 },
         readBack: { places: [] },
       }),
     ).toEqual({
-      text: '{"output":"Title set.","netAfterChanges":{"places":[]},"netRevision":"R2"}',
-      netView: readBackMark("R2"),
+      text: `{"output":"Title set.","netAfterChanges":{"places":[]},"netRevision":"${R2}"}`,
+      netView: readBackMark(R2),
     });
     // A read without a revision, a change without a read-back, and a tool that never shows the net.
     expect(renderBrowserResult(readTool, { places: [] }, null)).toEqual({
@@ -262,32 +279,56 @@ describe("the model-facing renderings", () => {
     });
     expect(
       renderBrowserResult(changeTool, "Unchanged.", {
-        documentRevision: { before: "R1" },
+        documentRevision: { before: R1 },
       }),
     ).toEqual({ text: '"Unchanged."', netView: undefined });
     expect(
       renderBrowserResult("readNetOutlineOfSomethingElse", "123", {
-        documentRevision: { before: "R1" },
+        documentRevision: { before: R1 },
       }),
     ).toEqual({ text: '"123"', netView: undefined });
     // Browser output with a rendered view's keys renders bare, unmarked.
     expect(
-      renderBrowserResult(readTool, { output: {}, netRevision: "R9" }, null),
-    ).toEqual({ text: '{"output":{},"netRevision":"R9"}', netView: undefined });
+      renderBrowserResult(readTool, { output: {}, netRevision: R9 }, null),
+    ).toEqual({
+      text: `{"output":{},"netRevision":"${R9}"}`,
+      netView: undefined,
+    });
+  });
+
+  test("a mark, a restored section or a note whose revision is not a document hash is no evidence", () => {
+    const hash = revisionOf("R1");
+    for (const revision of ["R1", hash.toUpperCase(), `${hash}0`]) {
+      expect(
+        netViewMarkOf(withNetViewMark({}, readMark(revision))),
+      ).toBeUndefined();
+      expect(
+        parseNetViewSection(renderNetViewSection(revision, "{}")),
+      ).toBeUndefined();
+      expect(parseHandEditNote(renderHandEditNote(revision))).toBeUndefined();
+    }
+    expect(netViewMarkOf(withNetViewMark({}, readMark(hash)))).toEqual(
+      readMark(hash),
+    );
+    expect(parseNetViewSection(renderNetViewSection(hash, "{}"))).toEqual({
+      revision: hash,
+      body: "{}",
+    });
+    expect(parseHandEditNote(renderHandEditNote(hash))).toBe(hash);
   });
 
   test("parses only an object with an output and a string revision", () => {
-    expect(parseNetResultText(renderNetRead("x", "R1"))).toEqual({
+    expect(parseNetResultText(renderNetRead("x", R1))).toEqual({
       output: "x",
-      netRevision: "R1",
+      netRevision: R1,
     });
-    expect(parseNetResultText(renderNetChange("x", { a: 1 }, "R2"))).toEqual({
+    expect(parseNetResultText(renderNetChange("x", { a: 1 }, R2))).toEqual({
       output: "x",
       netAfterChanges: { a: 1 },
-      netRevision: "R2",
+      netRevision: R2,
     });
     expect(parseNetResultText(renderPlainResult({ x: 1 }))).toBeUndefined();
-    expect(parseNetResultText('{"netRevision":"R1"}')).toBeUndefined();
+    expect(parseNetResultText(`{"netRevision":"${R1}"}`)).toBeUndefined();
     expect(parseNetResultText('{"output":1,"netRevision":2}')).toBeUndefined();
     expect(parseNetResultText('{"output":1,"netRev')).toBeUndefined();
   });
@@ -299,17 +340,17 @@ describe("visibleNetView: what counts as a view", () => {
   });
 
   test("a complete read and a complete read-back are views; the latest wins", () => {
-    expect(stateOf(viewOf(tool(read("R1"))))).toBe("current read R1");
-    expect(stateOf(viewOf(tool(read("R1")), tool(change("R2"))))).toBe(
+    expect(stateOf(viewOf(tool(read(R1))))).toBe("current read R1");
+    expect(stateOf(viewOf(tool(read(R1)), tool(change(R2))))).toBe(
       "current read-back R2",
     );
-    const latest = change("R2");
-    const visible = visibleNetView(viewOf(tool(read("R1")), tool(latest)));
+    const latest = change(R2);
+    const visible = visibleNetView(viewOf(tool(read(R1)), tool(latest)));
     expect(visible).toEqual({
       state: "current",
-      revision: "R2",
+      revision: R2,
       kind: "read-back",
-      body: JSON.stringify(structureAt("R2")),
+      body: JSON.stringify(structureAt(R2)),
       message: latest,
     });
   });
@@ -318,9 +359,9 @@ describe("visibleNetView: what counts as a view", () => {
     expect(
       stateOf(
         viewOf(
-          tool(toolResult(readTool, renderPlainResult(structureAt("R1")))),
+          tool(toolResult(readTool, renderPlainResult(structureAt(R1)))),
           tool(toolResult(changeTool, renderPlainResult("Title set."))),
-          tool(toolResult(changeTool, renderNetRead("Title set.", "R3"))),
+          tool(toolResult(changeTool, renderNetRead("Title set.", R3))),
         ),
       ),
     ).toBe("none");
@@ -328,21 +369,21 @@ describe("visibleNetView: what counts as a view", () => {
 
   test("an error result is not a view, even with net content, details naming a revision and the host's mark", () => {
     const failed: ToolResultMessage = {
-      ...change("R2"),
+      ...change(R2),
       isError: true,
       details: withNetViewMark(
         {
           brunchBrowserResult: true,
           output: "Title set.",
           metadata: {
-            documentRevision: { before: "R1", after: "R2" },
-            readBack: structureAt("R2"),
+            documentRevision: { before: R1, after: R2 },
+            readBack: structureAt(R2),
           },
         },
-        readBackMark("R2"),
+        readBackMark(R2),
       ),
     };
-    expect(stateOf(viewOf(tool(read("R1")), tool(failed)))).toBe(
+    expect(stateOf(viewOf(tool(read(R1)), tool(failed)))).toBe(
       "current read R1",
     );
   });
@@ -354,12 +395,12 @@ describe("visibleNetView: what counts as a view", () => {
         brunchBrowserResult: true,
         output: "Title set.",
         metadata: {
-          documentRevision: { before: "R1", after: "R2" },
-          readBack: structureAt("R2"),
+          documentRevision: { before: R1, after: R2 },
+          readBack: structureAt(R2),
         },
       },
     };
-    expect(stateOf(viewOf(tool(read("R1")), tool(detailsOnly)))).toBe(
+    expect(stateOf(viewOf(tool(read(R1)), tool(detailsOnly)))).toBe(
       "current read R1",
     );
   });
@@ -369,13 +410,13 @@ describe("visibleNetView: what counts as a view", () => {
       stateOf(
         viewOf(
           tool(
-            toolResult("query_basis", renderNetRead("x", "R1"), {
-              mark: readMark("R1"),
+            toolResult("query_basis", renderNetRead("x", R1), {
+              mark: readMark(R1),
             }),
           ),
           tool(
-            toolResult("unknownTool", renderNetChange("x", {}, "R2"), {
-              mark: readBackMark("R2"),
+            toolResult("unknownTool", renderNetChange("x", {}, R2), {
+              mark: readBackMark(R2),
             }),
           ),
         ),
@@ -390,20 +431,20 @@ describe("visibleNetView: what counts as a view", () => {
       "hash_query_webs",
     ].flatMap((toolName) => [
       tool(
-        toolResult(toolName, renderNetRead({ entities: [] }, "X"), {
-          mark: readMark("X"),
+        toolResult(toolName, renderNetRead({ entities: [] }, R7), {
+          mark: readMark(R7),
         }),
       ),
       tool(
-        toolResult(toolName, renderNetChange("x", structureAt("Y"), "Y"), {
+        toolResult(toolName, renderNetChange("x", structureAt(R8), R8), {
           extra: [truncation],
-          mark: readBackMark("Y"),
+          mark: readBackMark(R8),
         }),
         [truncated],
       ),
     ]);
     expect(stateOf(viewOf(...graphReads))).toBe("none");
-    const view = viewOf(tool(read("R1")), ...graphReads);
+    const view = viewOf(tool(read(R1)), ...graphReads);
     expect(stateOf(view)).toBe("current read R1");
     expect(pruneEdits(view)).toEqual([]);
   });
@@ -411,18 +452,18 @@ describe("visibleNetView: what counts as a view", () => {
   test("a cut result is not a view and the earlier view stays", () => {
     const cutCompleteHead = toolResult(
       changeTool,
-      renderNetChange("Title set.", structureAt("R2"), "R2"),
-      { extra: [truncation], mark: readBackMark("R2") },
+      renderNetChange("Title set.", structureAt(R2), R2),
+      { extra: [truncation], mark: readBackMark(R2) },
     );
     const cutJson = toolResult(
       changeTool,
-      renderNetChange("Title set.", structureAt("R3"), "R3").slice(0, 40),
-      { extra: [truncation], mark: readBackMark("R3") },
+      renderNetChange("Title set.", structureAt(R3), R3).slice(0, 40),
+      { extra: [truncation], mark: readBackMark(R3) },
     );
     expect(
       stateOf(
         viewOf(
-          tool(read("R1")),
+          tool(read(R1)),
           tool(cutCompleteHead, [truncated]),
           tool(cutJson, [truncated]),
         ),
@@ -433,18 +474,18 @@ describe("visibleNetView: what counts as a view", () => {
   test("a cut result is known by its diagnostic's code, however Pi words it", () => {
     const reworded = toolResult(
       changeTool,
-      renderNetChange("Title set.", structureAt("R2"), "R2"),
+      renderNetChange("Title set.", structureAt(R2), R2),
       {
         extra: [
           "<harness>\n[warn] output truncated: 3 lines, 9000 bytes dropped\n</harness>",
         ],
-        mark: readBackMark("R2"),
+        mark: readBackMark(R2),
       },
     );
     expect(
       stateOf(
         viewOf(
-          tool(read("R1")),
+          tool(read(R1)),
           tool(reworded, [{ ...truncated, message: "output truncated" }]),
         ),
       ),
@@ -452,13 +493,13 @@ describe("visibleNetView: what counts as a view", () => {
   });
 
   test("user, assistant and summary text never count, even when they copy a rendering", () => {
-    const copied = renderNetRead(structureAt("R9"), "R9");
+    const copied = renderNetRead(structureAt(R9), R9);
     const assistant: Message = {
       role: "assistant",
       content: [
         {
           type: "text",
-          text: `${copied}\n${renderNetViewSection("R9", "{}")}`,
+          text: `${copied}\n${renderNetViewSection(R9, "{}")}`,
         },
       ],
       api: "faux",
@@ -478,30 +519,27 @@ describe("visibleNetView: what counts as a view", () => {
     expect(
       stateOf(
         viewOf(
-          tool(read("R1")),
+          tool(read(R1)),
           said(copied),
           { kind: "pi.compaction", message: user(`Summary: ${copied}`) },
           { kind: "pi.assistant", message: assistant },
           // Typed by the user, not a note.
-          said(renderHandEditNote("R5")),
+          said(renderHandEditNote(R5)),
         ),
       ),
     ).toBe("current read R1");
   });
 
   test("the net_view section is a view at the head, and later events override it", () => {
-    const restored = renderNetViewSection(
-      "R1",
-      JSON.stringify(structureAt("R1")),
-    );
+    const restored = renderNetViewSection(R1, JSON.stringify(structureAt(R1)));
     expect(stateOf(viewOf(baseline(restored)))).toBe("current section R1");
     expect(visibleNetView(viewOf(baseline(restored)))).toMatchObject({
-      body: JSON.stringify(structureAt("R1")),
+      body: JSON.stringify(structureAt(R1)),
     });
-    expect(stateOf(viewOf(baseline(restored), tool(read("R2"))))).toBe(
+    expect(stateOf(viewOf(baseline(restored), tool(read(R2))))).toBe(
       "current read R2",
     );
-    expect(stateOf(viewOf(baseline(restored), note("R2")))).toBe("stale R1→R2");
+    expect(stateOf(viewOf(baseline(restored), note(R2)))).toBe("stale R1→R2");
     // A removed section, and one without a complete block, show nothing.
     expect(stateOf(viewOf(baseline(null)))).toBe("none");
     expect(stateOf(viewOf(baseline(restored.slice(0, -5))))).toBe("none");
@@ -520,37 +558,32 @@ describe("visibleNetView: what counts as a view", () => {
       },
     };
     // The section threw and rendered nothing: Pi wrote a `null` patch.
-    expect(stateOf(viewOf(baseline(restoredAt("R1")), baseline(null)))).toBe(
+    expect(stateOf(viewOf(baseline(restoredAt(R1)), baseline(null)))).toBe(
       "none",
     );
     expect(
-      stateOf(
-        viewOf(tool(read("R0")), baseline(restoredAt("R1")), baseline(null)),
-      ),
+      stateOf(viewOf(tool(read(R0)), baseline(restoredAt(R1)), baseline(null))),
     ).toBe("current read R0");
     expect(
       stateOf(
         viewOf(
-          tool(read("R0")),
-          baseline(restoredAt("R1")),
-          note("R2"),
+          tool(read(R0)),
+          baseline(restoredAt(R1)),
+          note(R2),
           baseline(null),
         ),
       ),
     ).toBe("stale R0→R2");
     expect(
       stateOf(
-        viewOf(
-          baseline(restoredAt("R1")),
-          baseline(restoredAt("R1").slice(0, -5)),
-        ),
+        viewOf(baseline(restoredAt(R1)), baseline(restoredAt(R1).slice(0, -5))),
       ),
     ).toBe("none");
     expect(
-      stateOf(viewOf(baseline(restoredAt("R1")), baseline(restoredAt("R2")))),
+      stateOf(viewOf(baseline(restoredAt(R1)), baseline(restoredAt(R2)))),
     ).toBe("current section R2");
     // A patch that leaves the section alone keeps its view.
-    expect(stateOf(viewOf(baseline(restoredAt("R1")), otherSection))).toBe(
+    expect(stateOf(viewOf(baseline(restoredAt(R1)), otherSection))).toBe(
       "current section R1",
     );
   });
@@ -558,43 +591,37 @@ describe("visibleNetView: what counts as a view", () => {
 
 describe("visibleNetView: the latest hand-edit note after the view decides", () => {
   test.each([
-    ["view R1, note R2", [tool(read("R1")), note("R2")], "stale R1→R2"],
-    ["view R2, note R2", [tool(read("R2")), note("R2")], "current read R2"],
+    ["view R1, note R2", [tool(read(R1)), note(R2)], "stale R1→R2"],
+    ["view R2, note R2", [tool(read(R2)), note(R2)], "current read R2"],
     [
       "view R3, notes R2, R3 (queued while the read saw R3)",
-      [tool(read("R3")), note("R2"), note("R3")],
+      [tool(read(R3)), note(R2), note(R3)],
       "current read R3",
     ],
     [
       "view R1, notes R2, R1 (edited back)",
-      [tool(read("R1")), note("R2"), note("R1")],
+      [tool(read(R1)), note(R2), note(R1)],
       "current read R1",
     ],
     [
       "view R2, notes R2, R3 (a further edit)",
-      [tool(read("R2")), note("R2"), note("R3")],
+      [tool(read(R2)), note(R2), note(R3)],
       "stale R2→R3",
     ],
     [
       "recurrence: R2 again under a new episode, two note entries",
-      [
-        tool(read("R1")),
-        note("R2"),
-        tool(read("R2")),
-        tool(change("R3")),
-        note("R2"),
-      ],
+      [tool(read(R1)), note(R2), tool(read(R2)), tool(change(R3)), note(R2)],
       "stale R3→R2",
     ],
-    ["a note before any view", [note("R2")], "none"],
+    ["a note before any view", [note(R2)], "none"],
     [
       "a note before any view, then a view",
-      [note("R2"), tool(read("R1"))],
+      [note(R2), tool(read(R1))],
       "current read R1",
     ],
     [
       "a later read clears",
-      [tool(read("R1")), note("R2"), tool(read("R2"))],
+      [tool(read(R1)), note(R2), tool(read(R2))],
       "current read R2",
     ],
   ])("%s", (_name, items, expected) => {
@@ -602,10 +629,10 @@ describe("visibleNetView: the latest hand-edit note after the view decides", () 
   });
 
   test("a stale result names the latest view's message", () => {
-    const latest = change("R2");
+    const latest = change(R2);
     expect(
-      visibleNetView(viewOf(tool(read("R1")), tool(latest), note("R3"))),
-    ).toEqual({ state: "stale", seen: "R2", edited: "R3", message: latest });
+      visibleNetView(viewOf(tool(read(R1)), tool(latest), note(R3))),
+    ).toEqual({ state: "stale", seen: R2, edited: R3, message: latest });
   });
 });
 
@@ -622,7 +649,7 @@ describe("pruneEdits over hand-built context", () => {
 
   test("prunes every complete read-back but the latest view's, to its bare output", () => {
     expect(
-      edited(viewOf(tool(change("R1")), tool(read("R1")), tool(change("R2")))),
+      edited(viewOf(tool(change(R1)), tool(read(R1)), tool(change(R2)))),
     ).toEqual([
       {
         target: 1,
@@ -639,14 +666,14 @@ describe("pruneEdits over hand-built context", () => {
     const unchanged = toolResult(changeTool, renderPlainResult("Unchanged."));
     const cut = toolResult(
       changeTool,
-      renderNetChange("Title set.", structureAt("R3"), "R3"),
-      { extra: [truncation], mark: readBackMark("R3") },
+      renderNetChange("Title set.", structureAt(R3), R3),
+      { extra: [truncation], mark: readBackMark(R3) },
     );
     expect(
       edited(
         viewOf(
-          tool(change("R0")),
-          tool(change("R1")),
+          tool(change(R0)),
+          tool(change(R1)),
           tool(failed),
           tool(unchanged),
           tool(cut, [truncated]),
@@ -656,20 +683,20 @@ describe("pruneEdits over hand-built context", () => {
   });
 
   test("never targets reads, sections or notes, and prunes behind a stale view or a section", () => {
-    const restored = renderNetViewSection("R0", "{}");
+    const restored = renderNetViewSection(R0, "{}");
     expect(
       edited(
         viewOf(
           baseline(restored),
-          tool(read("R1")),
-          tool(change("R2")),
-          note("R3"),
-          tool(read("R3")),
+          tool(read(R1)),
+          tool(change(R2)),
+          note(R3),
+          tool(read(R3)),
         ),
       ).map(({ target }) => target),
     ).toEqual([3]);
     expect(
-      edited(viewOf(tool(change("R1")), tool(change("R2")), note("R3"))).map(
+      edited(viewOf(tool(change(R1)), tool(change(R2)), note(R3))).map(
         ({ target }) => target,
       ),
     ).toEqual([1]);
@@ -678,10 +705,7 @@ describe("pruneEdits over hand-built context", () => {
   test("prunes nothing without a view", () => {
     expect(
       pruneEdits(
-        viewOf(
-          tool(toolResult(changeTool, renderPlainResult("x"))),
-          note("R1"),
-        ),
+        viewOf(tool(toolResult(changeTool, renderPlainResult("x"))), note(R1)),
       ),
     ).toEqual([]);
   });
@@ -689,14 +713,14 @@ describe("pruneEdits over hand-built context", () => {
   test("keeps the message's other fields and parts, and drops only its mark", () => {
     const envelope = { brunchBrowserResult: true, output: "Title set." };
     const withDetails: ToolResultMessage = {
-      ...change("R1"),
+      ...change(R1),
       content: [
-        ...change("R1").content,
+        ...change(R1).content,
         { type: "text", text: "<harness>\n[warn] Slow.\n</harness>" },
       ],
-      details: withNetViewMark(envelope, readBackMark("R1")),
+      details: withNetViewMark(envelope, readBackMark(R1)),
     };
-    const [edit] = pruneEdits(viewOf(tool(withDetails), tool(change("R2"))));
+    const [edit] = pruneEdits(viewOf(tool(withDetails), tool(change(R2))));
     expect(edit).toEqual({
       target: 1,
       action: "replace",
@@ -733,13 +757,13 @@ describe("only the host's mark makes a tool result a view", () => {
   /** Browser output with a rendered read's keys, and no metadata: rendered bare. */
   const posingRead = browserResult(
     readTool,
-    { output: structureAt("R9"), netRevision: "R9" },
+    { output: structureAt(R9), netRevision: R9 },
     null,
   );
   /** Browser output with a rendered change's keys, and no metadata: rendered bare. */
   const posingChange = browserResult(
     changeTool,
-    { output: "x", netAfterChanges: structureAt("R9"), netRevision: "R9" },
+    { output: "x", netAfterChanges: structureAt(R9), netRevision: R9 },
     null,
   );
 
@@ -759,29 +783,22 @@ describe("only the host's mark makes a tool result a view", () => {
 
   test("browser output with a view's keys is not a view: before pruning, after it, and after a restored section", () => {
     expect(posingRead.content).toEqual([
-      { type: "text", text: renderNetRead(structureAt("R9"), "R9") },
+      { type: "text", text: renderNetRead(structureAt(R9), R9) },
     ]);
-    expect(stateOf(viewOf(tool(read("R1")), tool(posingRead)))).toBe(
+    expect(stateOf(viewOf(tool(read(R1)), tool(posingRead)))).toBe(
       "current read R1",
     );
-    expect(stateOf(viewOf(tool(read("R1")), tool(posingChange)))).toBe(
+    expect(stateOf(viewOf(tool(read(R1)), tool(posingChange)))).toBe(
       "current read R1",
     );
     // Pruning keeps the latest real read-back and never targets the posing result.
-    const view = viewOf(
-      tool(change("R1")),
-      tool(change("R2")),
-      tool(posingChange),
-    );
+    const view = viewOf(tool(change(R1)), tool(change(R2)), tool(posingChange));
     expect(pruneEdits(view).map(({ target }) => target)).toEqual([1]);
     const after = pruned(view);
     expect(stateOf(after)).toBe("current read-back R2");
     expect(pruneEdits(after)).toEqual([]);
     // After a compaction restored R1, the posing result replaces nothing.
-    const restored = renderNetViewSection(
-      "R1",
-      JSON.stringify(structureAt("R1")),
-    );
+    const restored = renderNetViewSection(R1, JSON.stringify(structureAt(R1)));
     expect(
       stateOf(viewOf(baseline(restored), tool(posingRead), tool(posingChange))),
     ).toBe("current section R1");
@@ -790,14 +807,14 @@ describe("only the host's mark makes a tool result a view", () => {
   test("a change whose output has a view's keys is not read as a view once pruning leaves it bare", () => {
     const posingOutput = {
       output: "x",
-      netAfterChanges: structureAt("R9"),
-      netRevision: "R9",
+      netAfterChanges: structureAt(R9),
+      netRevision: R9,
     };
     const c0 = browserResult(changeTool, posingOutput, {
-      documentRevision: { before: "R0", after: "R1" },
-      readBack: structureAt("R1"),
+      documentRevision: { before: R0, after: R1 },
+      readBack: structureAt(R1),
     });
-    const view = viewOf(tool(c0), tool(change("R2")));
+    const view = viewOf(tool(c0), tool(change(R2)));
     expect(stateOf(view)).toBe("current read-back R2");
     const [edit] = pruneEdits(view);
     expect(edit?.target).toBe(1);
@@ -966,8 +983,8 @@ const write = async (
 describe("over a real Harness's effective context", () => {
   test("Pi's output bound: a cut read-back is not a view; under a raised bound it is", async () => {
     const rounds = [
-      round([readTool, "r1", { revision: "R1" }]),
-      round([changeTool, "c2", ok("R2", 60_000)]),
+      round([readTool, "r1", { revision: R1 }]),
+      round([changeTool, "c2", ok(R2, 60_000)]),
     ];
     await withConversation(rounds, async (root) => {
       const view = await root.context(context);
@@ -998,8 +1015,8 @@ describe("over a real Harness's effective context", () => {
   test("pruning writes apply in order, keep earlier edits, and settle", async () => {
     await withConversation(
       [
-        round([changeTool, "c0", ok("R1")]),
-        round([changeTool, "c1", ok("R2")], [changeTool, "c2", fail]),
+        round([changeTool, "c0", ok(R1)]),
+        round([changeTool, "c1", ok(R2)], [changeTool, "c2", fail]),
       ],
       async (root) => {
         const before = await root.context(context);
@@ -1031,10 +1048,7 @@ describe("over a real Harness's effective context", () => {
     "with %s, the pruned earlier read-back is not restored: none",
     async (_name, removal) => {
       await withConversation(
-        [
-          round([changeTool, "c0", ok("R1")]),
-          round([changeTool, "c1", ok("R2")]),
-        ],
+        [round([changeTool, "c0", ok(R1)]), round([changeTool, "c1", ok(R2)])],
         async (root) => {
           await write(root, "prune:1", pruneEdits(await root.context(context)));
           const view = await root.context(context);
@@ -1061,7 +1075,7 @@ describe("over a real Harness's effective context", () => {
                       {
                         ...assistant!,
                         content: [
-                          fauxToolCall(changeTool, ok("R9"), { id: "other" }),
+                          fauxToolCall(changeTool, ok(R9), { id: "other" }),
                         ],
                       } as Message,
                     ],

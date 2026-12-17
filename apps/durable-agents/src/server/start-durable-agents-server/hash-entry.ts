@@ -6,7 +6,9 @@
  *    `Content-Type` and the conversation and web headers and exposing
  *    `Retry-After`, with preflights cached for ten minutes. It runs first, so
  *    the refusals after it are readable by the page, and it answers
- *    `serveNode`'s 413 too (`refuseTooLarge`).
+ *    `serveNode`'s refusals before a body is read too: the 413 for a body
+ *    over the limit (`refuseTooLarge`) and the 415 for a POST that is not
+ *    JSON (`refuseUnread`), so neither body is read.
  * 2. The session actor (`hashSessionActor`): 401 without a complete HASH
  *    account's session, 503 when hash-api cannot answer. The byte limit on
  *    bodies runs before all of this, in `serveNode`, whose 413 carries the
@@ -18,8 +20,11 @@
  *    the browser-call routes) must be `flueConversationId` of the
  *    session's actor and the raw conversation ID in `brunchHeaders.conversation`,
  *    and `brunchHeaders.web` must name a web. 401 without either header, 400
- *    for one longer than 256 characters, 403 for another instance; a chat
- *    body's binding naming another conversation than the header is also 403.
+ *    for a web longer than 256 characters, or for a conversation ID, in the
+ *    header or as the instance ID, the server does not accept
+ *    (`parseStoredId`), before anything is compared; 403 for another
+ *    instance, and for a chat body's binding naming another conversation
+ *    than the header.
  * 5. The turn limit (`hashTurnLimit`), on `POST /chat` alone, and a limit
  *    of its own on hand-edit reports, `handEditReportsPerMinute` per actor,
  *    refused with 429 `too many hand-edits` and `Retry-After` beyond it.
@@ -52,6 +57,8 @@ import {
   type TurnWindows,
 } from "@hashintel/brunch-agent/server";
 
+import { refuseNonJsonPost } from "../../shared/json-post-only";
+import { parseStoredId } from "../../shared/stored-id";
 import { ConversationActorDoc } from "./hash-entry/conversation-actor-doc";
 import {
   type FollowerCounts,
@@ -92,7 +99,7 @@ const variables = {
  */
 export const handEditReportsPerMinute = 60;
 
-/** The longest conversation or web header the entry reads. */
+/** The longest web header the entry reads; a conversation header is capped as any conversation ID is. */
 const maxHeaderLength = 256;
 
 const unauthorized = { error: "unauthorized" } as const;
@@ -179,9 +186,16 @@ export const createHashEntry = ({
       ? next()
       : credentialedCors(request, next);
 
-  /** Ownership of the instance `instanceOf` reads from the request. */
+  /**
+   * Ownership of the instance `instanceOf` reads from the request, `foreign`
+   * when the request names another conversation than its header otherwise.
+   */
   const ownership =
-    (instanceOf: (request: Context) => Promise<unknown>): MiddlewareHandler =>
+    (
+      instanceOf: (
+        request: Context,
+      ) => Promise<{ readonly id: unknown; readonly foreign: boolean }>,
+    ): MiddlewareHandler =>
     async (request, next) => {
       const actorKey = request.get("hashSessionActorKey");
       const conversationId = headerOf(request, brunchHeaders.conversation);
@@ -189,14 +203,18 @@ export const createHashEntry = ({
       if (conversationId === undefined || webId === undefined)
         return request.json(unauthorized, 401);
       if (
-        conversationId.length > maxHeaderLength ||
+        parseStoredId(conversationId) === undefined ||
         webId.length > maxHeaderLength
       )
         return request.json({ error: "invalid-header" }, 400);
-      const instanceId = await instanceOf(request);
+      const instance = await instanceOf(request);
+      // Checked before anything is compared: a malformed ID is a bad request, not another instance.
+      const parsed = parseStoredId(instance.id);
+      if (parsed === undefined)
+        return request.json({ error: "invalid-conversation-id" }, 400);
       if (
-        typeof instanceId !== "string" ||
-        !ownsFlueInstance({ actorKey, conversationId }, instanceId)
+        instance.foreign ||
+        !ownsFlueInstance({ actorKey, conversationId }, parsed)
       )
         return request.json(forbidden, 403);
       return next();
@@ -209,29 +227,42 @@ export const createHashEntry = ({
       .json()
       .catch(() => undefined);
     const bound = boundConversationOf(body);
-    if (
-      bound !== undefined &&
-      bound !== headerOf(request, brunchHeaders.conversation)
-    )
-      return undefined;
-    return typeof body === "object" && body !== null && "id" in body
-      ? body.id
-      : undefined;
+    return {
+      id:
+        typeof body === "object" && body !== null && "id" in body
+          ? body.id
+          : undefined,
+      foreign:
+        bound !== undefined &&
+        bound !== headerOf(request, brunchHeaders.conversation),
+    };
   });
   const chatOwnership: MiddlewareHandler = (request, next) =>
     request.req.method === "POST" ? chatBodyOwnership(request, next) : next();
-  const routeOwnership = ownership(async (request) => request.req.param("id"));
+  const routeOwnership = ownership(async (request) => ({
+    id: request.req.param("id"),
+    foreign: false,
+  }));
 
-  /** `serveNode`'s 413 for a body over its limit, with the entry's CORS headers. */
-  const tooLarge = new Hono();
-  tooLarge.use("*", entryCors);
-  tooLarge.all("*", (request) =>
-    request.json({ error: "request too large" }, 413),
-  );
+  /** `serveNode`'s refusals of a request before its route reads its body, each with the entry's CORS headers. */
+  const refusals = new Hono<{ Bindings: { readonly refusal: Response } }>();
+  refusals.use("*", entryCors);
+  refusals.all("*", (request) => request.env.refusal);
+  const withCors = async (request: Request, refusal: Response) =>
+    refusals.fetch(request, { refusal });
 
   return {
     /** The answer to a body over `serveNode`'s limit, given the request without its body: a 413 the page can read. */
-    refuseTooLarge: (request: Request) => tooLarge.fetch(request),
+    refuseTooLarge: (request: Request) =>
+      withCors(
+        request,
+        Response.json({ error: "request too large" }, { status: 413 }),
+      ),
+    /** `serveNode`'s refusal of a POST that is not JSON before it reads the body (`refuseNonJsonPost`): a 415 the page can read. */
+    refuseUnread: async (request: Request) => {
+      const refusal = refuseNonJsonPost(request);
+      return refusal === undefined ? undefined : withCors(request, refusal);
+    },
     /**
      * Mount the entry on `app`, before the routes it guards: every request
      * `app` serves passes it.

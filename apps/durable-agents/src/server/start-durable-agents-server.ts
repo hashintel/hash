@@ -37,12 +37,27 @@
  * only a request whose `Host` is its own loopback authority (`serveNode`'s
  * `loopbackHostOnly`), and answers any other 421.
  *
+ * The server migrates the conversations' schema once as it starts, before it
+ * listens (`migrateConversationsSchema`), so no request issues DDL.
+ *
+ * The process keeps a heartbeat (`startProcessHeartbeat`) from start until
+ * its conversations are closed, so no other process's sweep takes over a
+ * conversation it has open. With `sweep`, the process also resumes
+ * conversations no request opens (`startConversationSweep`): at start and
+ * periodically, it opens those that need running and that no live process
+ * owns, so a restart finishes an interrupted turn with no browser connected.
+ *
  * Limits come from the environment (`limitsFromEnvironment`) unless given.
  * A request that cannot get a pool connection within the pool's
- * `connectionTimeoutMillis` is answered 503 with `Retry-After`. A request
+ * `connectionTimeoutMillis`, or whose opening of its conversation waits that
+ * long on a lock held elsewhere, is answered 503 with `Retry-After`. A request
  * body over `serveNode`'s `defaultMaxBodyBytes` is answered 413 before it is
- * read, and before the entry's session check, with the entry's CORS headers.
+ * read, and a POST that is not JSON 415 before any of its body is read
+ * (`refuseNonJsonPost`), both before the entry's session check and with the
+ * entry's CORS headers.
  */
+import { randomUUID } from "node:crypto";
+
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   createRegistry,
@@ -66,11 +81,26 @@ import {
   bindBrowserDocument,
 } from "../browser-call/browser-call";
 import { createBrowserCallRouter } from "../browser-call/browser-call-router";
-import { isPoolConnectTimeout } from "../storage/postgres/postgres-config";
+import { refuseNonJsonPost } from "../shared/json-post-only";
 import {
-  postgresConversationStorage,
+  isPoolConnectTimeout,
+  isStatementTimeout,
+} from "../storage/postgres/postgres-config";
+import {
+  migrateConversationsSchema,
+  postgresConversationClaim,
   postgresConversationExists,
+  postgresConversationHeartbeat,
+  postgresConversationStorage,
+  postgresConversationWakes,
 } from "./conversation-storage";
+import {
+  type ConversationSweep,
+  defaultSweepIntervals,
+  type SweepIntervals,
+  startConversationSweep,
+  startProcessHeartbeat,
+} from "./conversation-sweep";
 import {
   type ChatRefusal,
   type ConversationSeed,
@@ -121,6 +151,20 @@ export type StartDurableAgentsServerOptions = {
    * without it, every request trusted, as a test or probe on loopback does.
    */
   readonly hashEntry: HashEntryOptions | null;
+  /**
+   * The sweep that resumes conversations no request opens: over the
+   * conversations whose IDs start with `keyPrefix` (`""` for all), with any of
+   * its intervals over `defaultSweepIntervals`. `null` sweeps nothing, as a
+   * test whose conversations share the tables with other tests' does; the
+   * process still heartbeats (every `defaultSweepIntervals.heartbeatMs`), so
+   * other processes' sweeps leave its open conversations to it.
+   */
+  readonly sweep: {
+    readonly keyPrefix: string;
+    readonly intervals?: Partial<SweepIntervals>;
+  } | null;
+  /** Told when the heartbeat or the sweep fails: a heartbeat or its release, a pass, or a conversation it could not open. */
+  readonly onSweepError?: (error: unknown, conversationId?: string) => void;
 };
 
 /** The longest of a binding's IDs: each is stored in the conversation's binding document. */
@@ -217,14 +261,23 @@ const admitBinding = async (
 export const startDurableAgentsServer = async (
   options: StartDurableAgentsServerOptions,
 ) => {
+  // Once, before anything reads the tables or the server listens: no request issues DDL.
+  await migrateConversationsSchema(options.pool);
   const { agent, extensions, clientToolNames, installBoundSave } =
     createHashAgent();
   const entry =
     options.hashEntry === null
       ? undefined
       : createHashEntry({ ...options.hashEntry, browserCallsPrefix });
+  // Names this process as the owner of each storage it opens, for other processes' sweeps.
+  const processId = randomUUID();
   const server = createDurableAgentsServer({
-    openStorage: postgresConversationStorage(options.pool),
+    openStorage: postgresConversationStorage(
+      options.pool,
+      undefined,
+      processId,
+    ),
+    claimStorage: postgresConversationClaim(options.pool, processId),
     storageExists: postgresConversationExists(options.pool),
     // Each conversation's Harness gets the agent's extensions over its own host binding.
     createRegistry: (host) => {
@@ -254,7 +307,8 @@ export const startDurableAgentsServer = async (
     onReport: options.onReport,
     onRequestError: options.onServeError,
     onStopError: options.onStopError,
-    isUnavailable: isPoolConnectTimeout,
+    isUnavailable: (error) =>
+      isPoolConnectTimeout(error) || isStatementTimeout(error),
   });
   server.app.route(
     browserCallsPrefix,
@@ -293,6 +347,33 @@ export const startDurableAgentsServer = async (
   );
   entry?.mount(app);
   app.route("/", server.app);
+  const reportSweepError =
+    options.onSweepError ??
+    ((error: unknown, conversationId?: string) => {
+      // oxlint-disable-next-line no-console -- No request is left to answer with it.
+      console.error("Sweep failed (conversation %s):", conversationId, error);
+    });
+  // Its first heartbeat lands before any conversation is opened in this process's name.
+  const heartbeat = await startProcessHeartbeat({
+    heartbeat: postgresConversationHeartbeat(options.pool, processId),
+    heartbeatMs:
+      options.sweep?.intervals?.heartbeatMs ??
+      defaultSweepIntervals.heartbeatMs,
+    onError: reportSweepError,
+  });
+  let sweep: ConversationSweep | undefined;
+  if (options.sweep !== null) {
+    sweep = await startConversationSweep({
+      wakes: postgresConversationWakes(options.pool, {
+        processId,
+        keyPrefix: options.sweep.keyPrefix,
+      }),
+      conversations: server.conversations,
+      now: server.now,
+      intervals: options.sweep.intervals,
+      onError: reportSweepError,
+    });
+  }
   const listener = await serveNode(app.fetch, {
     port: options.port,
     hostname: options.hostname,
@@ -300,14 +381,31 @@ export const startDurableAgentsServer = async (
     // Nothing in front checks who calls, so only a request addressed to loopback is served.
     loopbackHostOnly: options.hashEntry === null && options.trustProxy !== true,
     refuseTooLarge: entry?.refuseTooLarge,
+    refuseUnread: entry?.refuseUnread ?? refuseNonJsonPost,
     onError: options.onServeError,
+  }).catch(async (error: unknown) => {
+    await sweep?.close();
+    await server.close();
+    await heartbeat.close();
+    throw error;
   });
   return {
     port: listener.port,
-    /** Stop serving, then close every conversation's Harness. The pool stays the caller's. */
+    /** This process, as the storages it opens name their owner and its heartbeat row names it. */
+    processId,
+    /** Run a sweep pass now, after any in progress; nothing without a sweep. */
+    sweep: () => sweep?.sweep() ?? Promise.resolve(),
+    /**
+     * Stop serving and sweeping, then close every conversation's Harness,
+     * heartbeating until they are closed, and forget this process's
+     * heartbeat, so another process may take its conversations over without
+     * waiting for it to go stale. The pool stays the caller's.
+     */
     close: async () => {
       await listener.close();
+      await sweep?.close();
       await server.close();
+      await heartbeat.close();
     },
   };
 };

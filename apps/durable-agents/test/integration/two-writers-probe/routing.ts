@@ -1,7 +1,7 @@
 /**
  * Routing scenarios for the two-writers probe: one conversation whose
  * requests a load balancer spreads over two server instances, each a
- * Harness over the same Postgres schema with the newest-opener-wins fence.
+ * Harness over the same Postgres storage with the newest-opener-wins fence.
  *
  * An instance is the host around a Harness: it opens on its first request,
  * and when its Session has failed it reopens, taking ownership back, before
@@ -10,7 +10,7 @@
  * scenario picks the instance for each one.
  *
  * The driver plays the user and the browser. It learns of an issued call and
- * of an answer by reading the schema through a read-only storage, as a panel
+ * of an answer by reading the storage through a read-only storage, as a panel
  * would through whichever instance streams to it, so its waiting takes no
  * ownership. Every commit an instance's storage stores or the fence refuses
  * is counted per instance.
@@ -42,6 +42,7 @@ import {
   type PostgresStorage,
 } from "../../../src/storage/postgres/postgres-storage";
 import { print } from "../../browser-call/proof/server-process";
+import { dropSchema } from "../../postgres-storages";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -188,7 +189,7 @@ const createInstance = (
     const registry = createRegistry();
     registry.install(browserCallExtension);
     const storage = countCommits(
-      await openPostgresStorage({ pool: poolConfig, schema }),
+      await openPostgresStorage({ pool: poolConfig, schema, key: "storage" }),
       (seqs) => {
         stats.commitsStored++;
         for (const seq of seqs) {
@@ -258,7 +259,7 @@ const createInstance = (
     open,
     serve,
     sessionState,
-    /** Open and not failed, but another storage opened since: it no longer owns the schema and does not know it. */
+    /** Open and not failed, but another storage opened since: it no longer owns the storage and does not know it. */
     stale: () => harness !== undefined && !failed && ownOpen < opens.latest(),
     modelRequests: () => state.callCount,
     close: async () => {
@@ -282,7 +283,10 @@ type Scenario = {
 /** What the stored conversation and both instances end up with. */
 export type ScenarioReport = Awaited<ReturnType<typeof runScenario>>;
 
-const runScenario = async (scenario: Scenario) => {
+export const runScenario = async (
+  scenario: Scenario,
+  { openStorage = openPostgresStorage, drop = dropSchema } = {},
+) => {
   const schema = `pi_durable_probe_${randomUUID().replaceAll("-", "")}`;
   const admin = new Pool({ ...poolConfig, max: 1 });
   let openCount = 0;
@@ -291,12 +295,45 @@ const runScenario = async (scenario: Scenario) => {
     A: createInstance("A", schema, opens),
     B: createInstance("B", schema, opens),
   };
-  // Read-only: takes no ownership. Created first, so it also creates the schema.
-  const observer = await openPostgresStorage({
-    pool: poolConfig,
-    schema,
-    readOnly: true,
-  });
+  /**
+   * Drop the schema and end the admin pool. After a failure, a failed drop is
+   * only shown, so the failure is the error reported.
+   */
+  const dropAll = async ({ afterFailure }: { afterFailure: boolean }) => {
+    try {
+      await drop(admin, schema);
+    } catch (dropError) {
+      if (!afterFailure) throw dropError;
+      print(
+        `Dropping the probe's schema ${schema} failed: ${String(dropError)}`,
+      );
+    } finally {
+      await admin.end();
+    }
+  };
+  const openObserver = async () => {
+    try {
+      // A read-only open creates nothing, so a writer provisions the schema and the storage first, and closes before
+      // either instance opens.
+      const provisioner = await openStorage({
+        pool: poolConfig,
+        schema,
+        key: "storage",
+      });
+      await provisioner.close(context);
+      // Read-only: takes no ownership.
+      return await openStorage({
+        pool: poolConfig,
+        schema,
+        key: "storage",
+        readOnly: true,
+      });
+    } catch (error) {
+      await dropAll({ afterFailure: true });
+      throw error;
+    }
+  };
+  const observer = await openObserver();
   const log: string[] = [];
   const submitOutcomes: string[] = [];
   let conversationId: ConversationId | undefined;
@@ -470,6 +507,7 @@ const runScenario = async (scenario: Scenario) => {
     }
   };
 
+  let failed = false;
   try {
     for (let turn = 1; turn <= turns; turn++) {
       // eslint-disable-next-line no-await-in-loop -- A turn follows the one before.
@@ -617,14 +655,16 @@ const runScenario = async (scenario: Scenario) => {
         instances.B.stats.firstSeq === undefined ||
         instances.A.stats.lastSeq < instances.B.stats.firstSeq,
     };
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     await Promise.allSettled([
       instances.A.close(),
       instances.B.close(),
       observer.close(context),
     ]);
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-    await admin.end();
+    await dropAll({ afterFailure: failed });
   }
 };
 

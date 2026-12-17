@@ -8,7 +8,7 @@
  *
  *   yarn tsx test/probe/storage-unit/open-cost.ts [--n 100,1000,5000] [--active 0,16]
  *
- * For each (N, A) it seeds a schema in this process (N conversations, one
+ * For each (N, A) it seeds a storage, alone in a schema of its own, in this process (N conversations, one
  * answered turn each; A of them then start a turn whose net read waits for a
  * browser that never comes), closes it, and measures in a fresh child
  * process (`--expose-gc`): `openPostgresStorage` + `Harness.open`,
@@ -31,6 +31,7 @@ import { createRequestSlots } from "../../../src/server/durable-agents-server/re
 import { postgresConfigFromEnvironment } from "../../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../../src/storage/postgres/postgres-storage";
 import { loadModelStep } from "../../load/probe/workload";
+import { dropSchema } from "../../postgres-storages";
 import { scriptedModel } from "../../scripted-model";
 import { boundConversation, context, openAgentHarness } from "./agent-harness";
 
@@ -64,11 +65,14 @@ const until = async (check: () => Promise<boolean>, timeoutMs: number) => {
   return true;
 };
 
+/** Each seeded schema holds one storage, under this key. */
+const storageKey = "storage";
+
 /** Seed `schema` with `n` idle conversations and `active` more with a waiting browser call. */
 const seed = async (pool: Pool, schema: string, n: number, active: number) => {
   const { models: seededModels, model } = models();
   const { harness, agent } = await openAgentHarness({
-    storage: await openPostgresStorage({ pool, schema }),
+    storage: await openPostgresStorage({ pool, schema, key: storageKey }),
     models: seededModels,
     model,
     slots: createRequestSlots(64),
@@ -150,7 +154,11 @@ const measure = async (schema: string, gcs: () => void): Promise<Measured> => {
   const pool = new Pool({ ...postgresConfigFromEnvironment(), max: 8 });
   const { models: openModels, model } = models();
   const openStarted = performance.now();
-  const storage = await openPostgresStorage({ pool, schema });
+  const storage = await openPostgresStorage({
+    pool,
+    schema,
+    key: storageKey,
+  });
   const storageMs = performance.now() - openStarted;
   const { harness } = await openAgentHarness({
     storage,
@@ -255,11 +263,11 @@ const main = async () => {
   };
   const drop = async (schema: string) => {
     if (!allocated.has(schema)) return;
-    await pool.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await dropSchema(pool, schema);
     allocated.delete(schema);
   };
   try {
-    // Today's unit: one conversation's own schema, opened five times, each in a fresh process.
+    // Today's unit: one conversation's storage, alone in its schema, opened five times, each in a fresh process.
     const single = `durable_unitprobe_${runId}_single`;
     await allocate(single);
     await seed(pool, single, 1, 0);

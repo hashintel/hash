@@ -10,6 +10,7 @@ import { brunchTools } from "@hashintel/brunch-agent";
 import { openHarness } from "../../src/harness";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../src/storage/postgres/postgres-storage";
+import { dropSchema } from "../postgres-storages";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -53,7 +54,7 @@ test("a ledger_commit turn on Postgres survives close and reopen", async () => {
       fauxAssistantMessage("Recorded the dryer."),
     ]);
     const harness = await openHarness(
-      await openPostgresStorage({ pool: poolConfig, schema }),
+      await openPostgresStorage({ pool: poolConfig, schema, key: "storage" }),
       { models },
       context,
     );
@@ -79,7 +80,7 @@ test("a ledger_commit turn on Postgres survives close and reopen", async () => {
     });
 
     const reopened = await openHarness(
-      await openPostgresStorage({ pool: poolConfig, schema }),
+      await openPostgresStorage({ pool: poolConfig, schema, key: "storage" }),
       { models: scriptedModel([]).models },
       context,
     );
@@ -89,6 +90,6 @@ test("a ledger_commit turn on Postgres survives close and reopen", async () => {
       await reopened.close(context);
     }
   } finally {
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await dropSchema(admin, schema);
   }
 });

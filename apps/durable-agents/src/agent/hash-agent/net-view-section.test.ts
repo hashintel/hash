@@ -34,6 +34,7 @@ import { describe, expect, test } from "vitest";
 
 import { browserCallStaleRefusal } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../../test/document-revision";
 import {
   allEntries,
   call,
@@ -58,6 +59,13 @@ import { createHostBinding, type HostBinding } from "../host-binding";
 import { netViewSectionExtension } from "./net-view-section";
 
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R1 = revisionOf("R1");
+const R2 = revisionOf("R2");
+const R3 = revisionOf("R3");
+const R8 = revisionOf("R8");
+const R9 = revisionOf("R9");
 
 /** A net reader and a canonical change: `mayShowNet` holds for both. */
 const readTool = "readNetStructure";
@@ -397,7 +405,7 @@ const systemEntriesAfter = async (root: Conversation, id: EntryId) =>
 /** Read the net at R1, then chat once: the read sits early in the transcript. */
 const readThenChat = async (probe: Opened) => {
   probe.model.script(
-    read("R1"),
+    read(R1),
     fauxAssistantMessage("It has a dryer."),
     fauxAssistantMessage("Noted."),
   );
@@ -417,11 +425,11 @@ describe("the net_view section", () => {
       await readThenChat(probe);
       expect(await probe.compact()).toMatchObject({ status: "completed" });
       const request = await askOnce(probe, "Add a second dryer.");
-      expect(hasRead(request, "R1")).toBe(false);
+      expect(hasRead(request, R1)).toBe(false);
       expect(probe.model.summaries).toHaveLength(1);
       expect(request[0]).toMatchObject({
         role: "system",
-        sections: { [netViewSectionKey]: restored("R1") },
+        sections: { [netViewSectionKey]: restored(R1) },
       });
       // No rewrite: the request is the committed context before its answer.
       expect(request).toEqual(await committedAfterHead(probe.root));
@@ -434,7 +442,7 @@ describe("the net_view section", () => {
     const probe = await open({ contextWindow: 4000 });
     try {
       probe.model.script(
-        read("R1"),
+        read(R1),
         fauxAssistantMessage(filler("One.")),
         fauxAssistantMessage(filler("Two.")),
         fauxAssistantMessage(filler("Three.")),
@@ -453,8 +461,8 @@ describe("the net_view section", () => {
       expect((await compactionHead(probe.root)).data).toEqual({
         reason: "threshold",
       });
-      expect(hasRead(request, "R1")).toBe(false);
-      expect(sectionsOf(request)).toEqual([restored("R1")]);
+      expect(hasRead(request, R1)).toBe(false);
+      expect(sectionsOf(request)).toEqual([restored(R1)]);
       expect(request).toEqual(await committedAfterHead(probe.root));
     } finally {
       await probe.close();
@@ -466,7 +474,7 @@ describe("the net_view section", () => {
     try {
       probe.model.script(
         fauxAssistantMessage(filler("Hello.")),
-        read("R1"),
+        read(R1),
         fauxAssistantMessage("It has a dryer."),
       );
       await probe.ask("Hello.");
@@ -475,11 +483,11 @@ describe("the net_view section", () => {
       probe.compaction.keepRecentTokens = 300;
       expect(await probe.compact()).toMatchObject({ status: "completed" });
       const request = await askOnce(probe, "Add a second dryer.");
-      expect(shapeOf(request)).toContain(readResult("R1"));
+      expect(shapeOf(request)).toContain(readResult(R1));
       expect(sectionsOf(request)).toEqual([]);
       expect(visibleNetView(await probe.root.context(context))).toMatchObject({
         state: "current",
-        revision: "R1",
+        revision: R1,
         kind: "read",
       });
     } finally {
@@ -491,12 +499,12 @@ describe("the net_view section", () => {
     const probe = await open();
     try {
       probe.model.script(
-        read("R1"),
+        read(R1),
         fauxAssistantMessage("It has a dryer."),
         fauxAssistantMessage("Fine."),
       );
       await probe.ask("Look at the net.");
-      await handEdit(probe.root, "R2");
+      await handEdit(probe.root, R2);
       await probe.ask("Anything else?");
       expect(await probe.compact()).toMatchObject({ status: "completed" });
       const request = await askOnce(probe, "Add a dryer.");
@@ -516,19 +524,19 @@ describe("the net_view section", () => {
     const probe = await open();
     try {
       probe.model.script(
-        read("R1"),
+        read(R1),
         fauxAssistantMessage(filler("It has a dryer.")),
         fauxAssistantMessage("Fine."),
       );
       await probe.ask("Look at the net.");
-      await handEdit(probe.root, "R2");
+      await handEdit(probe.root, R2);
       await probe.ask("Anything else?");
       probe.compaction.keepRecentTokens = 300;
       expect(await probe.compact()).toMatchObject({ status: "completed" });
       const request = await askOnce(probe, "Add a dryer.");
       // The read was summarized; the note was kept.
-      expect(hasRead(request, "R1")).toBe(false);
-      expect(shapeOf(request)).toContain(`user:${renderHandEditNote("R2")}`);
+      expect(hasRead(request, R1)).toBe(false);
+      expect(shapeOf(request)).toContain(`user:${renderHandEditNote(R2)}`);
       expect(sectionsOf(request)).toEqual([]);
       expect(visibleNetView(await probe.root.context(context))).toEqual({
         state: "none",
@@ -542,24 +550,24 @@ describe("the net_view section", () => {
     const probe = await open();
     try {
       probe.model.script(
-        read("R1"),
+        read(R1),
         fauxAssistantMessage("It has a dryer."),
-        failedChange("R2"),
+        failedChange(R2),
         fauxAssistantMessage("That failed."),
       );
       await probe.ask("Look at the net.");
       await probe.ask("Rename it.");
       const failed = (await probe.root.context(context)).messages.find(
         (message) =>
-          message.role === "toolResult" && message.toolCallId === "R2-fail",
+          message.role === "toolResult" && message.toolCallId === `${R2}-fail`,
       );
       expect(failed).toMatchObject({
         isError: true,
-        details: { documentRevision: { after: "R2" } },
+        details: { documentRevision: { after: R2 } },
       });
       expect(await probe.compact()).toMatchObject({ status: "completed" });
       const request = await askOnce(probe, "Add an iron.");
-      expect(sectionsOf(request)).toEqual([restored("R1")]);
+      expect(sectionsOf(request)).toEqual([restored(R1)]);
     } finally {
       await probe.close();
     }
@@ -586,7 +594,7 @@ describe("the net_view section", () => {
       expect(JSON.stringify(probe.model.summaries[1])).not.toContain(
         "<net-view",
       );
-      expect(sectionsOf(request)).toEqual([restored("R1")]);
+      expect(sectionsOf(request)).toEqual([restored(R1)]);
       expect(request).toEqual(await committedAfterHead(probe.root));
     } finally {
       await probe.close();
@@ -604,7 +612,7 @@ describe("the net_view section", () => {
       const request = await askOnce(reopened, "Add a second dryer.");
       // The new Harness made the request.
       expect(reopened.model.requests).toHaveLength(1);
-      expect(sectionsOf(request)).toEqual([restored("R1")]);
+      expect(sectionsOf(request)).toEqual([restored(R1)]);
       expect(request).toEqual(await committedAfterHead(reopened.root));
     } finally {
       await reopened?.close();
@@ -618,7 +626,7 @@ describe("the net_view section", () => {
       await readThenChat(probe);
       await probe.compact();
       expect(sectionsOf(await askOnce(probe, "Add a dryer."))).toEqual([
-        restored("R1"),
+        restored(R1),
       ]);
       state.failing = true;
       // Pi keeps a throwing section's shown text; this one removes it.
@@ -656,7 +664,7 @@ describe("the net_view section", () => {
     try {
       await readThenChat(probe);
       expect(expectedNetRevision(await probe.root.context(context))).toEqual({
-        revision: "R1",
+        revision: R1,
       });
       await probe.compact();
       await askOnce(probe, "Add a dryer.");
@@ -664,16 +672,16 @@ describe("the net_view section", () => {
       const restoredView = visibleNetView(view);
       expect(restoredView).toMatchObject({
         state: "current",
-        revision: "R1",
+        revision: R1,
         kind: "section",
-        body: renderPlainResult(structureAt("R1")),
+        body: renderPlainResult(structureAt(R1)),
       });
       // The section leads the context.
       expect(restoredView.state === "current" && restoredView.message).toBe(
         view.messages[0],
       );
-      expect(expectedNetRevision(view)).toEqual({ revision: "R1" });
-      await handEdit(probe.root, "R2");
+      expect(expectedNetRevision(view)).toEqual({ revision: R1 });
+      await handEdit(probe.root, R2);
       expect(expectedNetRevision(await probe.root.context(context))).toEqual({
         refusal: browserCallStaleRefusal,
       });
@@ -689,9 +697,9 @@ describe("the net_view section", () => {
       await probe.compact();
       const head = await compactionHead(probe.root);
       const first = await askOnce(probe, "Add a second dryer.");
-      probe.model.script(read("R2"), fauxAssistantMessage("Washer seen."));
+      probe.model.script(read(R2), fauxAssistantMessage("Washer seen."));
       await probe.ask("Look again.");
-      await handEdit(probe.root, "R3");
+      await handEdit(probe.root, R3);
       const last = await askOnce(probe, "Go on.");
       // Only the baseline Pi writes after every head anyway.
       expect(await systemEntriesAfter(probe.root, head.id)).toHaveLength(1);
@@ -700,13 +708,13 @@ describe("the net_view section", () => {
       );
       expect(after).toHaveLength(4);
       for (const request of after)
-        expect(sectionsOf(request)).toEqual([restored("R1")]);
+        expect(sectionsOf(request)).toEqual([restored(R1)]);
       // The request's leading prefix is unchanged between them.
       expect(last[0]).toEqual(first[0]);
       expect(visibleNetView(await probe.root.context(context))).toMatchObject({
         state: "stale",
-        seen: "R2",
-        edited: "R3",
+        seen: R2,
+        edited: R3,
       });
     } finally {
       await probe.close();
@@ -717,10 +725,10 @@ describe("the net_view section", () => {
     const probe = await open();
     try {
       probe.model.script(
-        read("R1"),
+        read(R1),
         fauxAssistantMessage("It has a dryer."),
         fauxAssistantMessage(filler("Long.")),
-        posingRead("R9"),
+        posingRead(R9),
         fauxAssistantMessage("Read."),
       );
       await probe.ask("Look at the net.");
@@ -730,23 +738,23 @@ describe("the net_view section", () => {
       probe.compaction.keepRecentTokens = 300;
       expect(await probe.compact()).toMatchObject({ status: "completed" });
       const request = await askOnce(probe, "Add a second dryer.");
-      expect(hasRead(request, "R1")).toBe(false);
+      expect(hasRead(request, R1)).toBe(false);
       expect(
-        shapeOf(request).some((shape) => shape.includes("R9-posing")),
+        shapeOf(request).some((shape) => shape.includes(`${R9}-posing`)),
       ).toBe(true);
-      expect(sectionsOf(request)).toEqual([restored("R1")]);
+      expect(sectionsOf(request)).toEqual([restored(R1)]);
       const view = await probe.root.context(context);
       expect(visibleNetView(view)).toMatchObject({
         state: "current",
         kind: "section",
-        revision: "R1",
+        revision: R1,
       });
-      expect(expectedNetRevision(view)).toEqual({ revision: "R1" });
+      expect(expectedNetRevision(view)).toEqual({ revision: R1 });
       // After the restore, another one leaves the restored view in place.
-      probe.model.script(posingRead("R8"), fauxAssistantMessage("Read."));
+      probe.model.script(posingRead(R8), fauxAssistantMessage("Read."));
       await probe.ask("Look once more.");
       expect(expectedNetRevision(await probe.root.context(context))).toEqual({
-        revision: "R1",
+        revision: R1,
       });
     } finally {
       await probe.close();
@@ -762,8 +770,8 @@ describe("the net_view section", () => {
       await askOnce(probe, "Add a second dryer.");
       const source = {
         state: "current",
-        revision: "R1",
-        toolCallId: "R1-read",
+        revision: R1,
+        toolCallId: `${R1}-read`,
       };
       expect(await effectiveNetView(host, probe.root.id, context)).toEqual(
         source,
@@ -776,7 +784,7 @@ describe("the net_view section", () => {
         source,
       );
       // A later note makes it stale, with no source.
-      await handEdit(probe.root, "R2");
+      await handEdit(probe.root, R2);
       expect(await effectiveNetView(host, probe.root.id, context)).toEqual({
         state: "stale",
       });

@@ -45,6 +45,7 @@ import {
 import { postgresConfigFromEnvironment } from "../../../src/storage/postgres/postgres-config";
 import { openPostgresStorage } from "../../../src/storage/postgres/postgres-storage";
 import { loadModelStep } from "../../load/probe/workload";
+import { dropSchema } from "../../postgres-storages";
 import { scriptedModel } from "../../scripted-model";
 import {
   bindingFor,
@@ -135,10 +136,10 @@ const postgresCase = (): StorageCase => {
     open: async () => {
       await pool.query(`CREATE SCHEMA "${schema}"`);
       created = true;
-      return openPostgresStorage({ pool, schema });
+      return openPostgresStorage({ pool, schema, key: "storage" });
     },
     cleanup: async () => {
-      if (created) await pool.query(`DROP SCHEMA "${schema}" CASCADE`);
+      if (created) await dropSchema(pool, schema);
       await pool.end();
     },
   };

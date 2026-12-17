@@ -2,7 +2,7 @@
  * Admission on the real wiring (`startDurableAgentsServer` over HTTP, on the
  * compose Postgres): only a `POST /chat` with a valid document binding
  * creates a conversation, every other route finds an unknown one absent
- * without creating its schema, and a known conversation refuses a malformed
+ * without creating its storage, and a known conversation refuses a malformed
  * binding (400) and a different one (409), and, while unbound, a request
  * without one (409). The HASH agent's Save names the
  * bound document on the first request and after another process reopens the
@@ -21,15 +21,13 @@ import { brunchTools, hashSaveDescription } from "@hashintel/brunch-agent";
 
 import { createHashAgent } from "../../src/agent/hash-agent";
 import { createHostBinding } from "../../src/agent/host-binding";
-import {
-  conversationSchema,
-  postgresConversationStorage,
-} from "../../src/server/conversation-storage";
+import { postgresConversationStorage } from "../../src/server/conversation-storage";
 import {
   browserCallsPrefix,
   startDurableAgentsServer,
 } from "../../src/server/start-durable-agents-server";
 import { postgresConfigFromEnvironment } from "../../src/storage/postgres/postgres-config";
+import { deleteStorage, storageExists } from "../postgres-storages";
 import { fauxAssistantMessage, scriptedModel } from "../scripted-model";
 
 import type { Message } from "@earendil-works/pi-ai";
@@ -39,13 +37,6 @@ const context = BACKGROUND_CONTEXT;
 const poolConfig = postgresConfigFromEnvironment();
 const admin = new Pool({ ...poolConfig, max: 1 });
 afterAll(() => admin.end());
-
-const schemaExists = async (chatId: string) =>
-  (
-    await admin.query("SELECT 1 FROM pg_namespace WHERE nspname = $1", [
-      conversationSchema(chatId),
-    ])
-  ).rowCount === 1;
 
 /** One server process on the real wiring, its model answering `answers` in order. */
 const startServer = async (answers: string[]) => {
@@ -61,6 +52,7 @@ const startServer = async (answers: string[]) => {
     port: 0,
     hostname: "127.0.0.1",
     hashEntry: null,
+    sweep: null,
     pool,
     models,
     model,
@@ -163,7 +155,7 @@ test("an unknown conversation is created only by a chat request with a valid bin
       (await server.chat(chatId, "user-1", { binding: { documentId: 42 } }))
         .status,
     ).toBe(400);
-    expect(await schemaExists(chatId)).toBe(false);
+    expect(await storageExists(admin, chatId)).toBe(false);
     expect(server.modelRequests()).toBe(0);
 
     const created = await server.chat(chatId, "user-1", {
@@ -171,16 +163,14 @@ test("an unknown conversation is created only by a chat request with a valid bin
     });
     expect(created.status).toBe(200);
     expect(created.text).toContain("Hello back.");
-    expect(await schemaExists(chatId)).toBe(true);
+    expect(await storageExists(admin, chatId)).toBe(true);
     // Known now: the idle conversation has nothing to reattach to.
     expect((await fetch(`${server.origin}/chat/${chatId}/stream`)).status).toBe(
       204,
     );
   } finally {
     await server.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -217,12 +207,13 @@ test("a request whose Host is not loopback at the listener's port is answered 42
     });
   try {
     expect(await postAs(`rebound.example:${port}`)).toBe(421);
-    expect(await schemaExists(chatId)).toBe(false);
+    expect(await storageExists(admin, chatId)).toBe(false);
     expect(server.modelRequests()).toBe(0);
     expect(await postAs(`localhost:${port}`)).toBe(200);
-    expect(await schemaExists(chatId)).toBe(true);
+    expect(await storageExists(admin, chatId)).toBe(true);
   } finally {
     await server.close();
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -244,7 +235,7 @@ test("a binding whose document ID is not 1 to 256 identifier characters is refus
         // eslint-disable-next-line no-await-in-loop -- One request at a time.
         (await server.chat(chatId, "user-1", withDocument(documentId))).status,
       ).toBe(400);
-    expect(await schemaExists(chatId)).toBe(false);
+    expect(await storageExists(admin, chatId)).toBe(false);
 
     const entityId = `${randomUUID()}~${randomUUID()}`;
     expect(
@@ -256,6 +247,7 @@ test("a binding whose document ID is not 1 to 256 identifier characters is refus
     ).toBe(400);
   } finally {
     await server.close();
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -299,9 +291,7 @@ test("a known conversation refuses a malformed binding with 400 and a different 
     expect(server.modelRequests()).toBe(2);
   } finally {
     await server.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -326,9 +316,7 @@ test("an existing unbound conversation refuses a chat request without a binding 
     expect(unchanged.text).toContain("Still bound.");
   } finally {
     await server.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });
 
@@ -375,8 +363,6 @@ test("Save names the bound document on the first request and after another proce
     ]);
   } finally {
     await second.close();
-    await admin.query(
-      `DROP SCHEMA IF EXISTS "${conversationSchema(chatId)}" CASCADE`,
-    );
+    await deleteStorage(admin, chatId);
   }
 });

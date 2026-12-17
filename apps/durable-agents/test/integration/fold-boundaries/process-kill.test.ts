@@ -29,6 +29,7 @@ import { Pool } from "pg";
 import { afterAll, describe, expect, test } from "vitest";
 
 import { postgresConfigFromEnvironment } from "../../../src/storage/postgres/postgres-config";
+import { revisionOf } from "../../document-revision";
 import {
   answers,
   committedContextBefore,
@@ -41,6 +42,7 @@ import {
   visibleNetView,
 } from "../../platform/fold-boundaries/support";
 import { allEntries, kindsOf } from "../../platform/support";
+import { dropSchema } from "../../postgres-storages";
 import { runChildToKillPoint } from "./process-kill/child-process";
 import {
   compactionPolicy,
@@ -51,6 +53,9 @@ import {
   openStorage,
   type StorageSpec,
 } from "./process-kill/scenario";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const R2 = revisionOf("R2");
 
 const admin = new Pool({ ...postgresConfigFromEnvironment(), max: 1 });
 afterAll(() => admin.end());
@@ -64,7 +69,7 @@ const location = async (
     return {
       spec: { kind, schema },
       drop: async () => {
-        await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+        await dropSchema(admin, schema);
       },
     };
   }
@@ -75,7 +80,7 @@ const location = async (
   };
 };
 
-const r2Body = JSON.stringify(netAt("R2"));
+const r2Body = JSON.stringify(netAt(R2));
 const compacting = (point: KillPoint) =>
   point === "head" || point === "summarizing";
 
@@ -202,7 +207,7 @@ describe.each(["postgres", "sqlite"] as const)(
               entries.filter(({ kind }) => kind === pruneKind),
             ).toHaveLength(1);
             const last = faux.requests.at(-1)!;
-            expect(sectionsOf(last)).toEqual([restoredSection("R2", r2Body)]);
+            expect(sectionsOf(last)).toEqual([restoredSection(R2, r2Body)]);
             const answered = answers(entries);
             expect(
               visibleNetView(
@@ -210,7 +215,7 @@ describe.each(["postgres", "sqlite"] as const)(
               ),
             ).toMatchObject({
               state: "current",
-              revision: "R2",
+              revision: R2,
               kind: "section",
             });
             // I1 for every request this process answered: the newest answers, in order.

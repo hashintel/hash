@@ -31,6 +31,7 @@ import {
   hashProcessEditorId,
 } from "@hashintel/brunch-agent";
 
+import { revisionOf } from "../../test/document-revision";
 import {
   fauxAssistantMessage,
   fauxToolCall,
@@ -52,6 +53,10 @@ import { handEditEntryKind, renderHandEditNote } from "./visible-net-view";
 import type { Message } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
+
+/** Revisions by label, each a document hash, as the server admits only that form. */
+const revision1 = revisionOf("revision-1");
+const revision2 = revisionOf("revision-2");
 
 const context = BACKGROUND_CONTEXT;
 
@@ -248,7 +253,7 @@ describe("net freshness at issue", () => {
         root.id,
         "read-1",
         { title: "Net" },
-        readMetadata("revision-1"),
+        readMetadata(revision1),
       );
       await answer(harness, root.id, "add-1", { applied: true });
     });
@@ -257,7 +262,7 @@ describe("net freshness at issue", () => {
     ).toBeUndefined();
     expect(await recordOf(harness, root.id, "add-1")).toMatchObject({
       status: "settled",
-      expectedRevision: "revision-1",
+      expectedRevision: revision1,
     });
     await harness.close(context);
   });
@@ -278,20 +283,20 @@ describe("net freshness at issue", () => {
         root.id,
         "read-1",
         { title: "Net" },
-        readMetadata("revision-1"),
+        readMetadata(revision1),
       );
       await answer(
         harness,
         root.id,
         "add-1",
         { applied: true },
-        changeMetadata("revision-1", "revision-2"),
+        changeMetadata(revision1, revision2),
       );
       await answer(harness, root.id, "add-2", { applied: true });
     });
     expect(await recordOf(harness, root.id, "add-2")).toMatchObject({
       status: "settled",
-      expectedRevision: "revision-2",
+      expectedRevision: revision2,
     });
     await harness.close(context);
   });
@@ -312,7 +317,7 @@ describe("net freshness at issue", () => {
         root.id,
         "read-1",
         { title: "Net" },
-        readMetadata("revision-1"),
+        readMetadata(revision1),
       );
       // A revision after, but no read-back: the model is sent the bare output.
       await answer(
@@ -320,7 +325,7 @@ describe("net freshness at issue", () => {
         root.id,
         "add-1",
         { applied: true },
-        { documentRevision: { before: "revision-1", after: "revision-2" } },
+        { documentRevision: { before: revision1, after: revision2 } },
       );
       await answer(harness, root.id, "add-2", { applied: true });
     });
@@ -329,12 +334,12 @@ describe("net freshness at issue", () => {
       isError: false,
       content: [{ type: "text", text: JSON.stringify({ applied: true }) }],
       details: {
-        metadata: { documentRevision: { after: "revision-2" } },
+        metadata: { documentRevision: { after: revision2 } },
       },
     });
     expect(await recordOf(harness, root.id, "add-2")).toMatchObject({
       status: "settled",
-      expectedRevision: "revision-1",
+      expectedRevision: revision1,
     });
     await harness.close(context);
   });
@@ -373,10 +378,10 @@ describe("net freshness at issue", () => {
         root.id,
         "read-1",
         { title: "Net" },
-        readMetadata("revision-1"),
+        readMetadata(revision1),
       ),
     );
-    await writeNote(root, "episode-1:1", "revision-2");
+    await writeNote(root, "episode-1:1", revision2);
     await go(root, "Add a dryer.");
     expect(await toolResult(root, "add-1")).toMatchObject({
       isError: true,
@@ -402,15 +407,15 @@ describe("net freshness at issue", () => {
         root.id,
         "read-1",
         { title: "Net" },
-        readMetadata("revision-1"),
+        readMetadata(revision1),
       ),
     );
-    await writeNote(root, "episode-1:1", "revision-1");
+    await writeNote(root, "episode-1:1", revision1);
     await go(root, "Add a dryer.", () =>
       answer(harness, root.id, "add-1", { applied: true }),
     );
     expect(await recordOf(harness, root.id, "add-1")).toMatchObject({
-      expectedRevision: "revision-1",
+      expectedRevision: revision1,
     });
     await harness.close(context);
   });
@@ -432,7 +437,7 @@ describe("net freshness at issue", () => {
         root.id,
         "read-1",
         { title: "Net" },
-        readMetadata("revision-1"),
+        readMetadata(revision1),
       ),
     );
     const result = await toolResult(root, "add-1");
@@ -465,7 +470,7 @@ describe("net freshness at issue", () => {
           before.id,
           "read-1",
           { title: "Net" },
-          readMetadata("revision-1"),
+          readMetadata(revision1),
         ),
       );
       await first.harness.close(context);
@@ -481,7 +486,7 @@ describe("net freshness at issue", () => {
       );
       expect(await recordOf(second.harness, root.id, "add-1")).toMatchObject({
         status: "settled",
-        expectedRevision: "revision-1",
+        expectedRevision: revision1,
       });
       await second.harness.close(context);
     } finally {

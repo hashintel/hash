@@ -12,6 +12,7 @@ import {
 } from "@hashintel/brunch-agent/client";
 
 import { browserToolName } from "../../src/browser-call/browser-call";
+import { revisionOf } from "../document-revision";
 import { calls } from "../platform/support";
 import { fauxAssistantMessage } from "../scripted-model";
 import { openPanelChat, textOf } from "./panel-chat";
@@ -64,8 +65,11 @@ test("the binding a panel's transport creates its conversation with claims the t
   const reporter = createHandEditReporter({
     conversation: panel.conversation,
     binding,
-    document: { revision: () => "revision-2", subscribe: () => () => {} },
-    readShown: async () => "revision-1",
+    document: {
+      revision: () => revisionOf("revision-2"),
+      subscribe: () => () => {},
+    },
+    readShown: async () => revisionOf("revision-1"),
   });
   const stop = reporter.start();
   await vi.waitFor(() =>

@@ -24,6 +24,7 @@ import {
 } from "@hashintel/brunch-agent";
 
 import { handEditEntryKind } from "../../../net-state/visible-net-view";
+import { serverMessageIdPrefix } from "../../../shared/stored-id";
 import { crashEndingErrorText, endedByCrashes } from "../shared/crash-ending";
 import { isInputEntry } from "../shared/input-entry";
 
@@ -88,10 +89,12 @@ type ContentPart = AssistantMessage["content"][number];
  * into: stable across follows, so a reconnect continues it, and derived from
  * the stored entry, so the history route names it the same.
  */
-export const responseMessageId = (input: EntryId) => `durable:${input}`;
+export const responseMessageId = (input: EntryId) =>
+  `${serverMessageIdPrefix}${input}`;
 
 /** The ID of a hand-edit note's data part. */
-export const handEditPartId = (note: EntryId) => `durable:note:${note}`;
+export const handEditPartId = (note: EntryId) =>
+  `${serverMessageIdPrefix}note:${note}`;
 
 const isHandEditNote = (entry: EntryRecord) => entry.kind === handEditEntryKind;
 

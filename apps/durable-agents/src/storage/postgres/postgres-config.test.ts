@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import {
   defaultPoolLimits,
   isPoolConnectTimeout,
+  isStatementTimeout,
   poolLimitsFromEnvironment,
   postgresConfigFromEnvironment,
 } from "./postgres-config";
@@ -13,6 +14,19 @@ test("a pool connect timeout is found through a failed Session's cause", () => {
   expect(isPoolConnectTimeout(new SessionFailed(timeout))).toBe(true);
   expect(
     isPoolConnectTimeout(new SessionFailed(new Error("Session is closed"))),
+  ).toBe(false);
+});
+
+test("a statement Postgres cancelled is found through a failed Session's cause", () => {
+  const cancelled = Object.assign(
+    new Error("canceling statement due to statement timeout"),
+    { code: "57014" },
+  );
+  expect(isStatementTimeout(new SessionFailed(cancelled))).toBe(true);
+  expect(
+    isStatementTimeout(
+      Object.assign(new Error("deadlock detected"), { code: "40P01" }),
+    ),
   ).toBe(false);
 });
 

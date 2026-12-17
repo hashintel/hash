@@ -21,6 +21,7 @@ import {
   openPostgresStorage,
   type PostgresStorage,
 } from "../../src/storage/postgres/postgres-storage";
+import { dropSchema } from "../postgres-storages";
 
 const context = BACKGROUND_CONTEXT;
 const poolConfig = postgresConfigFromEnvironment();
@@ -31,6 +32,7 @@ afterAll(() => admin.end());
 const waitMs = 200;
 
 const freshSchema = () => `pi_durable_test_${randomUUID().replaceAll("-", "")}`;
+const storageKey = "storage";
 
 /**
  * A one-connection pool that records the statements its clients run, and the
@@ -109,13 +111,18 @@ const withStorage = async (
   options: { transientRetryMs?: number } = {},
 ) => {
   const schema = freshSchema();
-  const storage = await openPostgresStorage({ pool, schema, ...options });
+  const storage = await openPostgresStorage({
+    pool,
+    schema,
+    key: storageKey,
+    ...options,
+  });
   try {
     await run(storage, schema);
   } finally {
     await storage.close(context);
     await pool.end();
-    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await dropSchema(admin, schema);
   }
 };
 
@@ -167,11 +174,14 @@ test("a read that gets no pool connection in time is retried and succeeds", asyn
 test("a commit that gets no pool connection in time is retried and stored once", async () => {
   const { pool, statements } = observedPool();
   await withStorage(pool, async (storage, schema) => {
+    const opened = statements.length;
     await holdConnection(pool, waitMs + 150);
     const id = await commitConversation(storage);
     expect(await storage.conversation(id, context)).toEqual({ id });
     expect(await storedConversations(schema)).toBe(1);
-    expect(statements.filter((text) => text === "COMMIT")).toHaveLength(2);
+    expect(
+      statements.slice(opened).filter((text) => text === "COMMIT"),
+    ).toHaveLength(1);
   });
 });
 
@@ -198,11 +208,14 @@ test("a commit whose first pool wait outlasts the retry window is still retried 
   await withStorage(
     pool,
     async (storage, schema) => {
+      const opened = statements.length;
       await holdConnection(pool, poolWaitMs + 300);
       const id = await commitConversation(storage);
       expect(await storage.conversation(id, context)).toEqual({ id });
       expect(await storedConversations(schema)).toBe(1);
-      expect(statements.filter((text) => text === "COMMIT")).toHaveLength(2);
+      expect(
+        statements.slice(opened).filter((text) => text === "COMMIT"),
+      ).toHaveLength(1);
     },
     { transientRetryMs },
   );
@@ -211,13 +224,15 @@ test("a commit whose first pool wait outlasts the retry window is still retried 
 test("a commit whose connection is lost before COMMIT is retried and stored once", async () => {
   const { pool, statements, backendPids } = observedPool();
   await withStorage(pool, async (storage, schema) => {
-    // Hold the metadata row lock, so the commit waits inside its transaction.
+    const opened = statements.length;
+    // Hold the storage row lock, so the commit waits inside its transaction.
     const locker = new Client(poolConfig);
     await locker.connect();
     try {
       await locker.query("BEGIN");
       await locker.query(
-        `SELECT 1 FROM "${schema}".durable_metadata WHERE singleton = 1 FOR UPDATE`,
+        `SELECT 1 FROM "${schema}".durable_storages WHERE storage_key = $1 FOR UPDATE`,
+        [storageKey],
       );
       const committed = commitConversation(storage);
       let terminated = false;
@@ -237,7 +252,9 @@ test("a commit whose connection is lost before COMMIT is retried and stored once
       const id = await committed;
       expect(await storage.conversation(id, context)).toEqual({ id });
       expect(await storedConversations(schema)).toBe(1);
-      expect(statements.filter((text) => text === "BEGIN")).toHaveLength(3);
+      expect(
+        statements.slice(opened).filter((text) => text === "BEGIN"),
+      ).toHaveLength(2);
     } finally {
       await locker.end();
     }
@@ -253,12 +270,15 @@ test("a commit whose COMMIT fails is not retried: its outcome is unknown", async
     }
   });
   await withStorage(pool, async (storage, schema) => {
+    const opened = statements.length;
     failCommit = true;
     await expect(commitConversation(storage)).rejects.toThrow(
       "Connection terminated unexpectedly",
     );
     // `COMMIT` ran: the batch is stored, and running it again would be refused or stored twice.
-    expect(statements.filter((text) => text === "COMMIT")).toHaveLength(2);
+    expect(
+      statements.slice(opened).filter((text) => text === "COMMIT"),
+    ).toHaveLength(1);
     expect(await storedConversations(schema)).toBe(1);
   });
 });
@@ -266,7 +286,11 @@ test("a commit whose COMMIT fails is not retried: its outcome is unknown", async
 test("a commit by a storage that lost ownership is not retried", async () => {
   const { pool, statements } = observedPool();
   await withStorage(pool, async (storage, schema) => {
-    const successor = await openPostgresStorage({ pool: poolConfig, schema });
+    const successor = await openPostgresStorage({
+      pool: poolConfig,
+      schema,
+      key: storageKey,
+    });
     try {
       const before = statements.length;
       await expect(commitConversation(storage)).rejects.toThrow(
