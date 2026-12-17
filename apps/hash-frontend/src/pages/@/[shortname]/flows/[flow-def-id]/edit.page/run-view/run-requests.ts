@@ -53,3 +53,20 @@ export const getRequestsOfStep = (
         (parseStepRunId(left.stepId).itemIndex ?? 0) -
         (parseStepRunId(right.stepId).itemIndex ?? 0),
     );
+
+/**
+ * When the first of the requests to expire does, for a step that runs per item, and whether that has passed: a request
+ * stays open until the run closes it. `null` if none expires.
+ */
+export const getFirstExpiry = (
+  requests: Pick<RunRequest, "expiresAt">[],
+  now: Date,
+): { expiresAt: Date; expired: boolean } | null => {
+  const [expiresAt] = requests
+    .flatMap((request) =>
+      request.expiresAt ? [new Date(request.expiresAt)] : [],
+    )
+    .toSorted((left, right) => left.getTime() - right.getTime());
+
+  return expiresAt ? { expiresAt, expired: expiresAt <= now } : null;
+};

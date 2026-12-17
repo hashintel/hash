@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { toStepRun } from "@local/hash-isomorphic-utils/flows/run-events";
 
 import { FlowRunStatus } from "../../../../../../../graphql/api-types.gen";
-import { getRequestsOfStep, getRunRequests } from "./run-requests";
+import {
+  getFirstExpiry,
+  getRequestsOfStep,
+  getRunRequests,
+} from "./run-requests";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type { FlowRunEvent } from "@local/hash-isomorphic-utils/flows/run-events";
@@ -174,5 +178,39 @@ describe("getRequestsOfStep", () => {
         new Set(["approve~0", "approve~2", "approve~10"]),
       ).map(({ stepId }) => stepId),
     ).toEqual(["approve~0", "approve~2", "approve~10"]);
+  });
+});
+
+describe("getFirstExpiry", () => {
+  const now = new Date("2026-12-17T12:00:00.000Z");
+
+  it("gives nothing for requests that don't expire", () => {
+    expect(getFirstExpiry([{}, {}], now)).toBeNull();
+  });
+
+  it("gives the first expiry of a step's items, leaving out those that don't expire", () => {
+    expect(
+      getFirstExpiry(
+        [
+          { expiresAt: "2026-12-24T12:00:00.000Z" },
+          {},
+          /* Later as text, earlier as a time. */
+          { expiresAt: "2026-12-20T13:00:00.000+02:00" },
+        ],
+        now,
+      ),
+    ).toStrictEqual({
+      expiresAt: new Date("2026-12-20T11:00:00.000Z"),
+      expired: false,
+    });
+  });
+
+  it("says a request open after its expiry has expired, from the moment it expires", () => {
+    expect(
+      getFirstExpiry([{ expiresAt: "2026-12-17T12:00:00.000Z" }], now),
+    ).toStrictEqual({ expiresAt: now, expired: true });
+    expect(
+      getFirstExpiry([{ expiresAt: "2026-12-17T12:00:01.000Z" }], now)?.expired,
+    ).toBe(false);
   });
 });
