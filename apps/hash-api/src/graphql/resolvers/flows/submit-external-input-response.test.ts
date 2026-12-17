@@ -127,6 +127,20 @@ describe("submitExternalInputResponse", () => {
     await expect(
       submit("reviewer", decision("send"), "previous"),
     ).rejects.toThrow("run was reset");
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
+  it("refuses a decision that names no assignees, from anyone, and signals nothing", async () => {
+    const { assignees: _, ...unassigned } = decisionRequest;
+    mocks.getFlowRunEntityById.mockResolvedValue(
+      flowRunEntity({ openInputRequests: [unassigned] }),
+    );
+
+    await expect(submit("user", decision("send"))).rejects.toThrow(
+      "Only the people asked",
+    );
+
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
