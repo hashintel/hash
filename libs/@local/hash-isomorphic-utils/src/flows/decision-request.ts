@@ -1,5 +1,6 @@
 import { entityIdFromComponents } from "@blockprotocol/type-system";
 
+import { canAnswerInputRequest } from "./can-answer-input-request.js";
 import { isDecisionAnswer } from "./input-response-data.js";
 
 import type {
@@ -85,7 +86,7 @@ export const getAcceptedDecision = (
   const isChoice = request.data.choices.some(
     ({ value }) => value === answer.choice,
   );
-  const isAssignee = request.assignees?.includes(response.resolvedBy) ?? false;
-
-  return isChoice && isAssignee ? response : null;
+  return isChoice && canAnswerInputRequest(request, response.resolvedBy)
+    ? response
+    : null;
 };
