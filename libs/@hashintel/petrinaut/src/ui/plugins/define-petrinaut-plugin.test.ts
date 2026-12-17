@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   definePetrinautPlugin,
   pluginCommandId,
+  pluginMenuItemId,
   pluginRuntime,
   pluginService,
   type PetrinautPluginManifest,
@@ -132,6 +133,37 @@ describe("definePetrinautPlugin", () => {
 
     expect(pluginCommandId(plugin.manifest.id, "open")).toBe(
       "test.commands.open",
+    );
+  });
+
+  it("requires what each declared menu item does: an action or a submenu, never both", () => {
+    const MenuPlugin = definePetrinautPlugin({
+      id: "test.menu-items",
+      name: "Menu items",
+      menuItems: { new: { label: "New" }, open: { label: "Open" } },
+    });
+    const run = () => {};
+    const plugin = MenuPlugin({
+      menuItems: {
+        new: { run },
+        open: { items: [{ id: "a", label: "A", detail: "Today", run }] },
+      },
+    });
+    // @ts-expect-error The hook returns every declared item.
+    MenuPlugin({ menuItems: { new: { run } } });
+    // @ts-expect-error An item the manifest does not declare.
+    MenuPlugin({ menuItems: { new: { run }, open: { run }, close: { run } } });
+    // @ts-expect-error An item runs an action or opens a submenu.
+    MenuPlugin({ menuItems: { new: { run }, open: { run, items: [] } } });
+    definePetrinautPlugin({
+      id: "test.menu-items",
+      name: "Menu items",
+      // @ts-expect-error A menu item's spec has a label and nothing else.
+      menuItems: { new: { label: "New", icon: "plus" } },
+    });
+
+    expect(pluginMenuItemId(plugin.manifest.id, "open")).toBe(
+      "test.menu-items.open",
     );
   });
 
@@ -361,6 +393,14 @@ describe("definePetrinautPlugin", () => {
         commands: { "a.b": { label: "A" } },
       }),
     ).toThrow('Plugin "test.dots" command "a.b" contains a dot.');
+    expect(() =>
+      definePetrinautPlugin({
+        id: "test.dots",
+        name: "Dots",
+        // @ts-expect-error A menu item key with a dot.
+        menuItems: { "a.b": { label: "A" } },
+      }),
+    ).toThrow('Plugin "test.dots" menu item "a.b" contains a dot.');
     expect(() =>
       definePetrinautPlugin({
         id: "test.dots",
