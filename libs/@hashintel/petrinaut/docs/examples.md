@@ -1,6 +1,6 @@
 # Examples
 
-Petrinaut includes several built-in example nets accessible from the **hamburger menu** (top-left) under **Load example**. The SIR model is the simplest starting point; the Supply Chain with Disruption net is the most complex.
+Petrinaut includes several built-in example nets. On the Petrinaut website they are in the **hamburger menu** (top-left) under **Load example**, followed by the website's own models. Another application that embeds Petrinaut chooses whether to offer them. The SIR model is the simplest starting point; the Supply Chain with Disruption net is the most complex.
 
 Bundled scenarios use the [ad-hoc scenario form](ad-hoc-scenarios.md), so you can edit their Variables, parameter overrides, and initial-state tables. Dynamic rows keep generated machine fleets and satellite constellations linked to their scenario parameters.
 

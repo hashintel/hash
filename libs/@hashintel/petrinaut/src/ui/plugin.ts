@@ -82,6 +82,10 @@ export {
 export { useStore, useStoreSelector } from "../react/shared/use-store";
 export type { PetrinautRevealTarget } from "../react/state/use-reveal-in-editor";
 export type { AddNotificationInput } from "../react/notifications/context";
+export {
+  changedNamesMessage,
+  unrewrittenCodeMessage,
+} from "./views/Editor/shared/name-change-messages";
 export type { ReadOnlyReason } from "../react/editing/use-read-only-reason";
 export { parseDocumentUri } from "@hashintel/petrinaut-core";
 export type {
