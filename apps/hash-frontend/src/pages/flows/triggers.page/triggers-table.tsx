@@ -66,7 +66,7 @@ const rowActions = css({
   "tr:focus-within &": { opacity: "1" },
   "&:has([aria-expanded=true])": { opacity: "1" },
 });
-const actionsColumn = css({ width: "[56px]" });
+const actionsColumn = css({ width: "[58px]" });
 const sortButton = css({
   display: "inline-flex",
   alignItems: "center",
@@ -262,7 +262,7 @@ export const TriggersTable = ({
                     onClick={(event) => event.stopPropagation()}
                   >
                     <EllipsisMenu
-                      size="xs"
+                      size="sm"
                       items={[
                         {
                           id: "edit",

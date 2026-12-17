@@ -3,7 +3,6 @@ import type {
   PetrinautOptimizationDescribeResult,
   PetrinautOptimizationTrialOutcome,
 } from "../index";
-import type { OptimizerPyodideConfig } from "./pyodide-config";
 
 export type OptimizerBestTrial = {
   trial: number;
@@ -43,7 +42,8 @@ export type OptimizerStudySummary = {
 
 export type OptimizerInitMessage = {
   type: "init";
-  pyodide: OptimizerPyodideConfig;
+  /** Where Pyodide and the optimizer's packages load from. */
+  pyodide: { indexURL: string };
   pythonSources: Readonly<Record<string, string>>;
 };
 

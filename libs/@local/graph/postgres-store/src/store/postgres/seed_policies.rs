@@ -925,7 +925,7 @@ pub(crate) fn instance_admins_policies(role: &TeamRole) -> Vec<PolicyCreationPar
         .collect()
 }
 
-impl<C> PostgresStore<C, InTransaction>
+impl<C, A: Send + Sync> PostgresStore<C, InTransaction, A>
 where
     C: AsClient,
 {

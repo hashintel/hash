@@ -76,7 +76,10 @@ use problematic::{
 use type_system::principal::actor::ActorId;
 
 use self::address::{BucketKey, ResolvedClientAddress};
-pub use self::config::{CallerRateLimitConfig, ClientIpSource, RateLimitConfig, RateLimitMode};
+pub use self::{
+    address::UnreadableAddress,
+    config::{CallerRateLimitConfig, ClientIpSource, RateLimitConfig, RateLimitMode},
+};
 use crate::{
     authentication::{ResolvedAuthentication, service_secret::presents_service_secret},
     problem::InternalServerError,
@@ -629,6 +632,12 @@ impl RateLimiters {
         this
     }
 
+    /// The source the client address of a request is read from.
+    #[must_use]
+    pub const fn client_ip_source(&self) -> ClientIpSource {
+        self.client_ip_source
+    }
+
     /// Creates independent caller budgets while sharing this limiter's address gate.
     ///
     /// The new state inherits the enforcement mode and client-address source. `scope` identifies
@@ -996,7 +1005,7 @@ where
 /// #     provider::{AuthenticationProvider, Caller},
 /// #     request::AuthenticationError,
 /// # };
-/// # use http::HeaderMap;
+/// # use http::request::Parts;
 /// # use type_system::principal::actor::ActorId;
 /// use hash_middleware::rate_limit::{CallerLimitLayer, IpGateLayer, RateLimiters};
 /// # use hash_middleware::rate_limit::{ClientIpSource, RateLimitConfig, RateLimitMode};
@@ -1005,7 +1014,7 @@ where
 /// # impl<C: Caller> AuthenticationProvider<C> for Verifier {
 /// #     async fn authenticate(
 /// #         &self,
-/// #         _headers: &HeaderMap,
+/// #         _request: &Parts,
 /// #     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
 /// #         ControlFlow::Continue(())
 /// #     }

@@ -10,9 +10,9 @@ import {
   Tooltip,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
-import { validateEntityName } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../../../../../../react/document/sdcpn-context";
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { useEditorActions } from "../../../../../../../react/state/editor-context";
@@ -24,6 +24,7 @@ import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { PropertyValue } from "../../property-value";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { usePlacePropertiesContext } from "../context";
 import { placeTypeChange } from "./place-dynamics/compose-dynamics";
 import { PortDirectionField } from "./port-direction-field";
@@ -35,10 +36,17 @@ const relatedActionsStyle = css({
   gap: "1",
 });
 
+// The gap CheckboxGroup puts between `sm` checkboxes.
+const optionListStyle = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "[8px]",
+});
+
 const optionRowStyle = css({
   display: "flex",
   alignItems: "center",
-  gap: "1.5",
+  textStyle: "sm",
 });
 
 const capacityContentStyle = css({
@@ -55,7 +63,7 @@ const capacityContentStyle = css({
 });
 
 const indentedFieldStyle = css({
-  paddingTop: "2",
+  paddingTop: "1",
   paddingLeft: "6",
   "& label": { fontWeight: "normal" },
 });
@@ -76,6 +84,7 @@ const typeOptionStyle = css({
 export const PlaceMainContent: React.FC = () => {
   const { place, types } = usePlacePropertiesContext();
   const { updatePlace } = usePetrinautMutations();
+  const names = useEntityNames();
   const isReadOnly = useIsReadOnly();
   const { selectItem } = useEditorActions();
   const showAnimations = useUserSettings((settings) => settings.showAnimations);
@@ -94,9 +103,19 @@ export const PlaceMainContent: React.FC = () => {
           label="Name"
           sourceId={place.id}
           sourceValue={place.name}
-          validate={validateEntityName}
+          validate={(value) =>
+            names.validate({ kind: "place" }, value, place.id)
+          }
           onCommit={(name) =>
             updatePlace({ placeId: place.id, update: { name } })
+          }
+          monospace
+        />
+        <TitleField
+          sourceId={place.id}
+          sourceValue={place.title}
+          onCommit={(title) =>
+            updatePlace({ placeId: place.id, update: { title } })
           }
         />
         <DescriptionField
@@ -125,7 +144,7 @@ export const PlaceMainContent: React.FC = () => {
               <Select
                 aria-label="Accepted token type"
                 required
-                size="sm"
+                size="md"
                 value={place.colorId ?? ""}
                 onChange={(colorId) => {
                   const update = placeTypeChange(
@@ -166,7 +185,7 @@ export const PlaceMainContent: React.FC = () => {
               <Button
                 variant="ghost"
                 tone="neutral"
-                size="xs"
+                size="sm"
                 onClick={() => {
                   if (place.colorId) {
                     selectItem({ type: "type", id: place.colorId });
@@ -183,94 +202,102 @@ export const PlaceMainContent: React.FC = () => {
       )}
 
       <Section title="Options">
-        <div className={optionRowStyle}>
-          <Checkbox
-            size="sm"
-            label="Component port"
-            value={!!place.isPort}
-            disabled={isReadOnly}
-            onChange={(checked) =>
-              updatePlace({ placeId: place.id, update: { isPort: checked } })
-            }
-          />
-          <HelpTooltip content="Expose this place as a port on the instances of its component: fuse it with a place of the net that holds the instance, or connect it to a transition there." />
-        </div>
-        {place.isPort && (
-          <PortDirectionField
-            place={place}
-            disabled={isReadOnly}
-            className={indentedFieldStyle}
-            onChange={(portDirection) =>
-              updatePlace({ placeId: place.id, update: { portDirection } })
-            }
-          />
-        )}
-        <Collapsible.Root open={capacityEnabled} lazyMount unmountOnExit>
+        <div className={optionListStyle}>
+          {/* One block, so the field keeps to its checkbox like the capacity field. */}
+          <div>
+            <div className={optionRowStyle}>
+              <Checkbox
+                size="sm"
+                label="Component port"
+                value={!!place.isPort}
+                disabled={isReadOnly}
+                onChange={(checked) =>
+                  updatePlace({
+                    placeId: place.id,
+                    update: { isPort: checked },
+                  })
+                }
+              />
+              <HelpTooltip content="Expose this place as a port on the instances of its component: fuse it with a place of the net that holds the instance, or connect it to a transition there." />
+            </div>
+            {place.isPort && (
+              <PortDirectionField
+                place={place}
+                disabled={isReadOnly}
+                className={indentedFieldStyle}
+                onChange={(portDirection) =>
+                  updatePlace({ placeId: place.id, update: { portDirection } })
+                }
+              />
+            )}
+          </div>
+          <Collapsible.Root open={capacityEnabled} lazyMount unmountOnExit>
+            <div className={optionRowStyle}>
+              <Checkbox
+                size="sm"
+                label="Token capacity"
+                value={capacityEnabled}
+                disabled={isReadOnly}
+                onChange={(checked) =>
+                  updatePlace({
+                    placeId: place.id,
+                    update: { capacity: checked ? 1 : null },
+                  })
+                }
+              />
+              <HelpTooltip content="Limit how many tokens this place can hold. Transitions that would exceed this limit cannot fire." />
+            </div>
+            <Collapsible.Content
+              className={capacityContentStyle}
+              data-animate={showAnimations}
+              inert={!capacityEnabled}
+            >
+              <Form.Field
+                label="Maximum tokens"
+                size="sm"
+                layout="inline"
+                inputAlign="end"
+                className={indentedFieldStyle}
+                disabled={isReadOnly}
+              >
+                <NumberInput
+                  size="sm"
+                  width="maxNumber"
+                  min={0}
+                  max={4294967294}
+                  value={place.capacity}
+                  onChange={(nextCapacity) => {
+                    if (
+                      nextCapacity !== null &&
+                      nextCapacity >= 0 &&
+                      nextCapacity <= 4294967294
+                    ) {
+                      updatePlace({
+                        placeId: place.id,
+                        update: { capacity: Math.floor(nextCapacity) },
+                      });
+                    }
+                  }}
+                  disabled={isReadOnly}
+                />
+              </Form.Field>
+            </Collapsible.Content>
+          </Collapsible.Root>
           <div className={optionRowStyle}>
             <Checkbox
               size="sm"
-              label="Token capacity"
-              value={capacityEnabled}
+              label="Default starting place"
+              value={!!place.showAsInitialState}
               disabled={isReadOnly}
               onChange={(checked) =>
                 updatePlace({
                   placeId: place.id,
-                  update: { capacity: checked ? 1 : null },
+                  update: { showAsInitialState: checked },
                 })
               }
             />
-            <HelpTooltip content="Limit how many tokens this place can hold. Transitions that would exceed this limit cannot fire." />
+            <HelpTooltip content="Pre-select this place when creating a scenario so you can define its initial tokens." />
           </div>
-          <Collapsible.Content
-            className={capacityContentStyle}
-            data-animate={showAnimations}
-            inert={!capacityEnabled}
-          >
-            <Form.Field
-              label="Maximum tokens"
-              size="xs"
-              layout="inline"
-              inputAlign="end"
-              className={indentedFieldStyle}
-              disabled={isReadOnly}
-            >
-              <NumberInput
-                size="xs"
-                width="maxNumber"
-                min={0}
-                max={4294967294}
-                value={place.capacity}
-                onChange={(nextCapacity) => {
-                  if (
-                    nextCapacity !== null &&
-                    nextCapacity >= 0 &&
-                    nextCapacity <= 4294967294
-                  ) {
-                    updatePlace({
-                      placeId: place.id,
-                      update: { capacity: Math.floor(nextCapacity) },
-                    });
-                  }
-                }}
-                disabled={isReadOnly}
-              />
-            </Form.Field>
-          </Collapsible.Content>
-        </Collapsible.Root>
-        <div className={optionRowStyle}>
-          <Checkbox
-            size="sm"
-            label="Default starting place"
-            value={!!place.showAsInitialState}
-            disabled={isReadOnly}
-            onChange={(checked) =>
-              updatePlace({
-                placeId: place.id,
-                update: { showAsInitialState: checked },
-              })
-            }
-          />
-          <HelpTooltip content="Pre-select this place when creating a scenario so you can define its initial tokens." />
         </div>
       </Section>
     </SectionList>

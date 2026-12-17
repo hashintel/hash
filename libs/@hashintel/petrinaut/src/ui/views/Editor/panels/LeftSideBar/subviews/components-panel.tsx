@@ -2,6 +2,7 @@ import { use } from "react";
 
 import { css, cva, cx } from "@hashintel/ds-helpers/css";
 import {
+  entityLabel,
   isInterface,
   sameComponent,
   type ComponentReference,
@@ -27,7 +28,7 @@ const panelStyle = css({
 });
 
 const libraryNameStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s85",
   overflow: "hidden",
@@ -85,7 +86,7 @@ const textStyle = css({
 });
 
 const nameStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -93,7 +94,7 @@ const nameStyle = css({
 });
 
 const descriptionStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   overflow: "hidden",
   textOverflow: "ellipsis",
@@ -101,7 +102,7 @@ const descriptionStyle = css({
 });
 
 const noteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
 });
 
@@ -147,7 +148,7 @@ const ComponentRow: React.FC<{
         />
       </span>
       <span className={textStyle}>
-        <span className={nameStyle}>{component.name}</span>
+        <span className={nameStyle}>{entityLabel(component)}</span>
         {component.description ? (
           <span className={descriptionStyle}>{component.description}</span>
         ) : null}

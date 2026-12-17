@@ -1,6 +1,6 @@
 import { Form, Tooltip } from "@hashintel/ds-components";
-import { validateDisplayName } from "@hashintel/petrinaut-core";
 
+import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
@@ -10,12 +10,14 @@ import { UI_MESSAGES } from "../../../../shared/ui-messages";
 import { DescriptionField } from "../../description-field";
 import { DraftFieldInput } from "../../draft-field-input";
 import { fieldsSectionStyle } from "../../styles";
+import { TitleField } from "../../title-field";
 import { useTypePropertiesContext } from "../context";
 import { DimensionsTable } from "./dimensions-table";
 
 export const TypeMainContent: React.FC = () => {
   const { type } = useTypePropertiesContext();
   const { updateType } = usePetrinautMutations();
+  const names = useEntityNames();
   const isDisabled = useIsReadOnly();
   const presentation = usePetrinautPresentation();
 
@@ -26,11 +28,23 @@ export const TypeMainContent: React.FC = () => {
           label="Name"
           sourceId={type.id}
           sourceValue={type.name}
-          validate={validateDisplayName}
+          validate={(value) => names.validate({ kind: "type" }, value, type.id)}
           onCommit={(name) =>
             updateType({
               typeId: type.id,
               update: { name },
+            })
+          }
+          monospace
+        />
+
+        <TitleField
+          sourceId={type.id}
+          sourceValue={type.title}
+          onCommit={(title) =>
+            updateType({
+              typeId: type.id,
+              update: { title },
             })
           }
         />
@@ -46,7 +60,7 @@ export const TypeMainContent: React.FC = () => {
           }
         />
 
-        <Form.Field label="Color" size="sm" disabled={isDisabled}>
+        <Form.Field label="Color" size="md" disabled={isDisabled}>
           <Tooltip
             content={isDisabled ? UI_MESSAGES.READ_ONLY_MODE : ""}
             disableTooltip={!isDisabled}
@@ -69,7 +83,7 @@ export const TypeMainContent: React.FC = () => {
         <Form.Field
           as="legend"
           label="Dimensions"
-          size="sm"
+          size="md"
           disabled={isDisabled}
           labelTooltip="A type is an ordered tuple of token attributes. Real attributes can be updated by dynamics; the other kinds are discrete. Drag a row's gutter, or press Alt with an arrow key, to reorder."
         >

@@ -128,15 +128,15 @@ return {
     parameters: [
       {
         id: "param__infection_rate",
-        name: "Infection Rate",
-        variableName: "infection_rate",
+        name: "infection_rate",
+        title: "Infection Rate",
         type: "real",
         defaultValue: "3",
       },
       {
         id: "param__recovery_rate",
-        name: "Recovery Rate",
-        variableName: "recovery_rate",
+        name: "recovery_rate",
+        title: "Recovery Rate",
         type: "real",
         defaultValue: "1",
       },
@@ -144,12 +144,23 @@ return {
     scenarios: [
       {
         id: "scenario__seasonal_flu",
-        name: "Seasonal Flu",
+        name: "SeasonalFlu",
+        title: "Seasonal Flu",
         description:
           "Moderate outbreak with R₀ ≈ 1.5. Models a typical seasonal influenza wave in a small community.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 1000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.01 },
+          {
+            id: "scenario__seasonal_flu__param__population",
+            type: "integer",
+            name: "population",
+            default: 1000,
+          },
+          {
+            id: "scenario__seasonal_flu__param__infected_ratio",
+            type: "ratio",
+            name: "infected_ratio",
+            default: 0.01,
+          },
         ],
         parameterOverrides: {
           param__infection_rate: "1.5",
@@ -215,12 +226,23 @@ return {
       },
       {
         id: "scenario__high_virulence",
-        name: "High Virulence Outbreak",
+        name: "HighVirulenceOutbreak",
+        title: "High Virulence Outbreak",
         description:
           "Aggressive pathogen with R₀ ≈ 6 and slow recovery, modelling rapid spread before interventions.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 10000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.0001 },
+          {
+            id: "scenario__high_virulence__param__population",
+            type: "integer",
+            name: "population",
+            default: 10000,
+          },
+          {
+            id: "scenario__high_virulence__param__infected_ratio",
+            type: "ratio",
+            name: "infected_ratio",
+            default: 0.0001,
+          },
         ],
         parameterOverrides: {
           param__infection_rate: "6",
@@ -286,12 +308,23 @@ return {
       },
       {
         id: "scenario__contained_outbreak",
-        name: "Contained Outbreak",
+        name: "ContainedOutbreak",
+        title: "Contained Outbreak",
         description:
           "Sub-threshold spread with R₀ < 1 (recovery outpaces infection), so the outbreak fizzles out instead of taking off.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 1000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.05 },
+          {
+            id: "scenario__contained_outbreak__param__population",
+            type: "integer",
+            name: "population",
+            default: 1000,
+          },
+          {
+            id: "scenario__contained_outbreak__param__infected_ratio",
+            type: "ratio",
+            name: "infected_ratio",
+            default: 0.05,
+          },
         ],
         parameterOverrides: {
           param__infection_rate: "0.6",
@@ -357,12 +390,23 @@ return {
       },
       {
         id: "scenario__pandemic_wave",
-        name: "Pandemic Wave",
+        name: "PandemicWave",
+        title: "Pandemic Wave",
         description:
           "A large, mostly-susceptible population seeded with a few cases and R₀ ≈ 5 — useful for watching the classic epidemic curve build and burn out at scale.",
         scenarioParameters: [
-          { type: "integer", identifier: "population", default: 100000 },
-          { type: "ratio", identifier: "infected_ratio", default: 0.00005 },
+          {
+            id: "scenario__pandemic_wave__param__population",
+            type: "integer",
+            name: "population",
+            default: 100000,
+          },
+          {
+            id: "scenario__pandemic_wave__param__infected_ratio",
+            type: "ratio",
+            name: "infected_ratio",
+            default: 0.00005,
+          },
         ],
         parameterOverrides: {
           param__infection_rate: "2.5",
@@ -430,7 +474,8 @@ return {
     metrics: [
       {
         id: "metric__infected_fraction",
-        name: "Infected Fraction",
+        name: "InfectedFraction",
+        title: "Infected Fraction",
         description: "Share of the population currently infected.",
         code: `const s = state.places.Susceptible.count;
 const i = state.places.Infected.count;

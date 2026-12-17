@@ -31,7 +31,7 @@ const footerArea = css({
   overflow: "hidden",
   pt: "1.5",
   borderTop: "1px solid {colors.neutral.s35}",
-  textStyle: "xs",
+  textStyle: "sm",
   color: "fg.muted",
 });
 const highlightedActionIo = css({

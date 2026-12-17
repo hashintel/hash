@@ -4,7 +4,9 @@ use alloc::sync::Arc;
 use core::ops::ControlFlow;
 
 use error_stack::Report;
+#[cfg(any(test, feature = "test-utils"))]
 use http::HeaderMap;
+use http::request::Parts;
 use type_system::principal::actor::ActorId;
 
 use super::request::AuthenticationErrorKind;
@@ -88,10 +90,12 @@ impl Caller for Option<ActorId> {
 /// The kind of the [`AuthenticationError`] decides the public problem the rejection is answered
 /// with.
 pub trait AuthenticationProvider<C: Caller>: Send + Sync {
-    /// Resolves the credential of a request.
+    /// Resolves the credential of `request`.
+    ///
+    /// The extensions of `request` carry what the layers before authentication inserted.
     fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send;
 }
 
@@ -103,10 +107,10 @@ where
 {
     async fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
         match self {
-            Some(provider) => provider.authenticate(headers).await,
+            Some(provider) => provider.authenticate(request).await,
             None => ControlFlow::Continue(()),
         }
     }
@@ -120,9 +124,9 @@ where
 {
     async fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
-        P::authenticate(self, headers).await
+        P::authenticate(self, request).await
     }
 }
 
@@ -135,11 +139,20 @@ where
 {
     async fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
-        self.0.authenticate(headers).await?;
-        self.1.authenticate(headers).await
+        self.0.authenticate(request).await?;
+        self.1.authenticate(request).await
     }
+}
+
+/// The parts of a request that carries `headers`.
+#[cfg(any(test, feature = "test-utils"))]
+#[must_use]
+pub fn request_parts(headers: &HeaderMap) -> Parts {
+    let mut request = http::Request::new(());
+    *request.headers_mut() = headers.clone();
+    request.into_parts().0
 }
 
 /// Authentication provider serving a fixed result.
@@ -162,7 +175,7 @@ where
 {
     fn authenticate(
         &self,
-        _headers: &HeaderMap,
+        _request: &Parts,
     ) -> impl Future<Output = ControlFlow<Result<C, Arc<Report<AuthenticationError>>>>> + Send {
         core::future::ready(match self {
             Self::NotRecognized => ControlFlow::Continue(()),
@@ -203,7 +216,7 @@ mod tests {
     use type_system::principal::actor::{ActorEntityUuid, ActorId, UserId};
     use uuid::Uuid;
 
-    use super::{AuthenticationProvider as _, Caller, StaticAuthenticationProvider};
+    use super::{AuthenticationProvider as _, Caller, StaticAuthenticationProvider, request_parts};
     use crate::authentication::request::AuthenticationErrorKind;
 
     fn random_user() -> ActorId {
@@ -236,7 +249,8 @@ mod tests {
             StaticAuthenticationProvider::Verified(actor),
         );
 
-        let decision: ControlFlow<Result<ActorId, _>> = chain.authenticate(&HeaderMap::new()).await;
+        let decision: ControlFlow<Result<ActorId, _>> =
+            chain.authenticate(&request_parts(&HeaderMap::new())).await;
         assert_matches!(
             decision,
             ControlFlow::Break(Ok(resolved)) if resolved == actor,
@@ -252,7 +266,8 @@ mod tests {
             StaticAuthenticationProvider::Rejected,
         );
 
-        let decision: ControlFlow<Result<ActorId, _>> = chain.authenticate(&HeaderMap::new()).await;
+        let decision: ControlFlow<Result<ActorId, _>> =
+            chain.authenticate(&request_parts(&HeaderMap::new())).await;
         assert_matches!(
             decision,
             ControlFlow::Break(Ok(resolved)) if resolved == actor,
@@ -267,7 +282,8 @@ mod tests {
             StaticAuthenticationProvider::Verified(random_user()),
         );
 
-        let decision: ControlFlow<Result<ActorId, _>> = chain.authenticate(&HeaderMap::new()).await;
+        let decision: ControlFlow<Result<ActorId, _>> =
+            chain.authenticate(&request_parts(&HeaderMap::new())).await;
         assert_matches!(
             decision,
             ControlFlow::Break(Err(_)),
@@ -282,7 +298,8 @@ mod tests {
             StaticAuthenticationProvider::NotRecognized,
         );
 
-        let decision: ControlFlow<Result<ActorId, _>> = chain.authenticate(&HeaderMap::new()).await;
+        let decision: ControlFlow<Result<ActorId, _>> =
+            chain.authenticate(&request_parts(&HeaderMap::new())).await;
         assert_matches!(
             decision,
             ControlFlow::Continue(()),

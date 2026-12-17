@@ -320,6 +320,7 @@ export const BaseInput = ({
         {prefix != null && renderAdornment("prefix", prefix, size, classes)}
         {connectToLeftInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(
               classes.connector,
               classes.connectLeft,
@@ -376,6 +377,7 @@ export const BaseInput = ({
         {suffix != null && renderAdornment("suffix", suffix, size, classes)}
         {connectToRightInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(
               classes.connector,
               classes.connectRight,
