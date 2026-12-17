@@ -274,24 +274,7 @@ The **Timeline** tab appears in the bottom panel during and after simulation. It
 
 ## Constraints on a run
 
-A Quick simulation judges every [constraint](drawing-a-net.md#properties-panel) of the net while the run is computed. Each row of the **Constraints** group in the Entities tree ends with a mark, and hovering the mark gives the verdict in words:
-
-| Mark                     | What the run says                                   |
-| ------------------------ | --------------------------------------------------- |
-| Green circle with a tick | The constraint holds on the run.                    |
-| Red circle with a cross  | It does not hold.                                   |
-| Empty circle             | The run has not settled it yet.                     |
-| Orange triangle          | The run does not judge it. The hover text says why. |
-
-Select a constraint and the row under its **Condition** says the same, such as `Does not hold on this run, first at 15.300 seconds`. The time is the first instant that settled it: where an `ALWAYS` over the run first fails, or where an `EVENTUALLY` over the run first holds. A constraint of another form gives no time.
-
-- **The verdict is on the run as computed**, which is a little ahead of the time the canvas shows. Scrub the [Timeline](#timeline) to the time given to see the state that decided it.
-- **A condition on one instant**, such as `Queue <= 10`, is judged at every instant of the run, as if it stood inside an `ALWAYS`.
-- **An `ALWAYS` over the run fails at its first failing instant and holds only once the run has ended.** A run with no end time ends only at a [deadlock](#deadlock), so set **End at fixed time** to see one hold.
-- **A constraint with a window**, such as `EVENTUALLY[0, 10](Sold >= 5)`, is settled once the run covers the window.
-- **A Stochastic simulation judges no constraint.** It shows no marks. Select a constraint and the row under its **Condition** says why, such as `Not judged by this simulation. JS fixed step judges constraints on a single run only.`
-
-Resetting the simulation removes the marks.
+Select a [constraint](drawing-a-net.md#properties-panel) while a simulation is computed and the row under its **Condition** says what the run says of it. No simulator judges a constraint, so the row says so, such as `Not judged by this simulation. JS adaptive does not judge constraints.`
 
 ## Viewing state during simulation
 

@@ -12,7 +12,7 @@ import {
   createExperimentReader,
   placeCountMetricSpecs,
 } from "./experiment-reader";
-import { assessSimulator, constraintsUnjudgedBy } from "./simulator";
+import { assessSimulator } from "./simulator";
 
 import type { MonteCarloExperiment } from "../simulation/monte-carlo/runtime/experiment";
 import type { SDCPN } from "../types/sdcpn";
@@ -92,36 +92,6 @@ const startExperiment = async (
     ...(samplePeriod === undefined ? {} : { samplePeriod }),
   });
 };
-
-describe("the built-in simulators and constraints", () => {
-  it("judge them on a single run, and say why an experiment does not", () => {
-    const workers = {
-      createRunWorker: neverUsed,
-      createExperimentWorker: hostingWorker,
-    };
-    for (const registration of [
-      createJsFixedStepSimulator(workers),
-      createJsAdaptiveSimulator(workers),
-    ]) {
-      expect(constraintsUnjudgedBy(registration, "run")).toBeNull();
-      expect(constraintsUnjudgedBy(registration, "experiment")).toEqual({
-        code: "simulator",
-        reason: `${registration.label} judges constraints on a single run only.`,
-      });
-    }
-    expect(
-      constraintsUnjudgedBy(
-        createWebGpuFixedStepSimulator({
-          loadBackend: () => Promise.reject(new Error("never loaded")),
-        }),
-        "experiment",
-      ),
-    ).toEqual({
-      code: "simulator",
-      reason: "WebGPU fixed step does not judge constraints.",
-    });
-  });
-});
 
 describe("the built-in simulators' experiments", () => {
   it("computes an experiment with the adaptive simulator, sampled at the period asked for", async () => {

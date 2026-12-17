@@ -44,14 +44,6 @@ stretch in which nothing fired. `itemId` names the SDCPN item an error of
 `init` blames, where the thrown error carries one, and is `null` for an error
 of the loop.
 
-`constraints` follows the `events` it was judged on, and the last one comes
-before `complete`. `init` builds the monitors with the stepper, and the first
-`constraints` comes between the initial `events` and `ready`. The monitors of
-[`core.simulation.constraint-monitor`](layer:core.simulation.constraint-monitor)
-are told of each advance of its stepper, so a result covers the run as far as
-`coveredTime`. A net with no constraint to judge sends none: one whose
-`hirArtifacts` carry no `constraints`, or whose constraints have no text.
-
 An event is a `TraceEvent` of `../trace.ts`: its index, its time, its kind
 (`initial`, `firing` or `reference`), the transitions that fired, the state as
 a frame buffer, and the derivative of every token of a place with dynamics.
