@@ -24,9 +24,7 @@ export type SDCPNFileType =
   | "metric-session-defs"
   | "metric-code"
   | "constraint-session-defs"
-  | "constraint-code"
-  | "metric-item"
-  | "constraint-item";
+  | "constraint-code";
 
 type FilePathParams = {
   "sdcpn-lib-defs": Record<string, never>;
@@ -50,8 +48,6 @@ type FilePathParams = {
   "metric-code": { sessionId: string };
   "constraint-session-defs": { sessionId: string };
   "constraint-code": { sessionId: string };
-  "metric-item": { metricId: string };
-  "constraint-item": { constraintId: string };
 };
 
 /**
@@ -177,18 +173,6 @@ export const getItemFilePath = <T extends SDCPNFileType>(
     case "constraint-code": {
       const { sessionId } = params as FilePathParams["constraint-code"];
       return `/_temp/constraints/${sessionId}/code.ts`;
-    }
-
-    // A metric and a constraint of the model have no file in the language
-    // service: the path names the item its diagnostics belong to.
-    case "metric-item": {
-      const { metricId } = params as FilePathParams["metric-item"];
-      return `/metrics/${metricId}/expression`;
-    }
-
-    case "constraint-item": {
-      const { constraintId } = params as FilePathParams["constraint-item"];
-      return `/constraints/${constraintId}/expression`;
     }
 
     default:

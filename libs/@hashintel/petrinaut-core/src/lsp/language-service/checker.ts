@@ -1,4 +1,3 @@
-import { expressionModelOfNet } from "../../expression";
 import {
   createTransitionLogicAvailabilityReader,
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -16,8 +15,6 @@ import {
 import { classifyNet } from "../../hir/classify-net";
 import { lowerAndCheck } from "../../hir/compile";
 import { inferMetricShape } from "../../hir/metric-shape";
-import { observingItemTypes } from "../document-uris";
-import { checkConstraint, checkMetric } from "./check-expressions";
 import { getHirDiagnosticsForItem } from "./check-hir";
 import {
   sourcePredicateDiagnostic,
@@ -37,9 +34,7 @@ export type ItemType =
   | "transition-lambda"
   | "transition-kernel"
   | "differential-equation"
-  | "place-visualizer"
-  | "metric"
-  | "constraint";
+  | "place-visualizer";
 
 export type SDCPNDiagnostic = {
   /** The ID of the SDCPN item (transition, differential equation or place) */
@@ -50,24 +45,22 @@ export type SDCPNDiagnostic = {
   filePath: string;
   /** TypeScript diagnostics for this file */
   diagnostics: ts.Diagnostic[];
-  /**
-   * The text the diagnostics' offsets are in, for an item with no file in
-   * the language service: a metric or a constraint of the model.
-   */
-  content?: string;
 };
 
 export type SDCPNCheckResult = {
   /**
-   * Whether the net can run: no item that is simulated has an
-   * error-severity diagnostic. A visualizer that does not type-check draws
-   * nothing, and a metric or a constraint that does not check measures
-   * nothing; none of them stops a simulation.
+   * Whether the net can run: no error-severity diagnostic in any item other
+   * than a `place-visualizer`. A visualizer that does not type-check draws
+   * nothing; it never stops a simulation.
    */
   isValid: boolean;
   /** All diagnostics grouped by item */
   itemDiagnostics: SDCPNDiagnostic[];
-  /** The shape of every metric whose code lowers, by metric id. */
+  /**
+   * The shape of every metric whose code lowers, by metric id. Metrics are
+   * lowered here for what the net's consumers learn from their code; their
+   * diagnostics are the metric editing session's.
+   */
   metricShapes: Record<string, MetricShape>;
   /** The class of the net, whatever its diagnostics. */
   netClass: NetClass;
@@ -232,7 +225,6 @@ export function checkSDCPN(
   const sanitized = sanitizeSDCPNForExtensions(sdcpn, extensions);
   const metricContext = buildMetricContext(sanitized, extensions);
   const metricShapes: Record<string, MetricShape> = {};
-  const expressionModel = expressionModelOfNet(sanitized);
   for (const metric of sanitized.metrics ?? []) {
     if (metric.code.trim() === "") {
       continue;
@@ -245,33 +237,6 @@ export function checkSDCPN(
         sanitized.types,
       );
     }
-    const checked = checkMetric(
-      metric,
-      expressionModel,
-      item.ok ? [] : item.diagnostics,
-    );
-    if (checked.diagnostics.length > 0) {
-      itemDiagnostics.push({
-        itemId: metric.id,
-        itemType: "metric",
-        filePath: getItemFilePath("metric-item", { metricId: metric.id }),
-        ...checked,
-      });
-    }
-  }
-
-  for (const constraint of sanitized.constraints ?? []) {
-    const checked = checkConstraint(constraint, expressionModel);
-    if (checked.diagnostics.length > 0) {
-      itemDiagnostics.push({
-        itemId: constraint.id,
-        itemType: "constraint",
-        filePath: getItemFilePath("constraint-item", {
-          constraintId: constraint.id,
-        }),
-        ...checked,
-      });
-    }
   }
 
   return {
@@ -279,7 +244,7 @@ export function checkSDCPN(
     netClass: classifyNet(sdcpn, extensions),
     isValid: !itemDiagnostics.some(
       (item) =>
-        !observingItemTypes.has(item.itemType) &&
+        item.itemType !== "place-visualizer" &&
         item.diagnostics.some(
           (diagnostic) => diagnostic.category === TS_CATEGORY_ERROR,
         ),

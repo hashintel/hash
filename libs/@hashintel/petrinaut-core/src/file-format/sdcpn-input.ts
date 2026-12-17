@@ -20,7 +20,6 @@ import type {
   InputArc,
   InputArcType,
   Metric,
-  ModelConstraint,
   OutputArc,
   Parameter,
   Place,
@@ -61,7 +60,6 @@ export type SDCPNInput = {
   scenarios?: Scenario[];
   metrics?: Metric[];
   imports?: Import[];
-  constraints?: ModelConstraint[];
   components?: Component[];
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
@@ -153,7 +151,7 @@ function arcEndpointFields(arc: SDCPNArcEndpointInput): SDCPNArcEndpointInput {
  * equivalent value.
  *
  * Optional output fields (`dynamics`, `capacity`, `isPort`, `portDirection`, `visualizerCode`,
- * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `constraints`, `components`,
+ * `showAsInitialState`, arc `placeId`/`endpoint`, `scenarios`, `metrics`, `components`,
  * `componentInstances`, `fusions`, `implementations`, `imports`) are only set when present on the input, so the result
  * matches the shape the editor itself produces (relevant for structural
  * dirty-tracking via `isSDCPNEqual`). Entity ids and the references to them
@@ -257,9 +255,6 @@ export function migrateSDCPN(rawInput: SDCPNInput): {
   }
   if (input.metrics !== undefined) {
     result.metrics = input.metrics;
-  }
-  if (input.constraints !== undefined) {
-    result.constraints = input.constraints;
   }
   if (input.imports !== undefined) {
     result.imports = input.imports;

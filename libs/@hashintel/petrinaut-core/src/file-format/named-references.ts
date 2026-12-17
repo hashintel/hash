@@ -33,7 +33,6 @@ const netCollections = [
   ["types", "type"],
   ["differentialEquations", "differentialEquation"],
   ["metrics", "metric"],
-  ["constraints", "constraint"],
   ["scenarios", "scenario"],
 ] as const;
 
@@ -387,7 +386,6 @@ const convertNet = (
     ),
   );
   convert("metrics", "metric");
-  convert("constraints", "constraint");
   convert("scenarios", "scenario", (scenario) =>
     convertScenario(scenario, own.keys, direction),
   );

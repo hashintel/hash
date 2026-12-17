@@ -18,12 +18,6 @@ A text goes through four stages, each in the file of its name. `analyzeExpressio
 | Check    | `check.ts`                          | What each name stands for in a model, the type of each part, and what does not fit.       |
 | Lower    | `lower.ts`, `constraint-program.ts` | The body of a metric function, or the program of a constraint.                            |
 
-## Where it is used
-
-- A metric keeps its expression in its `code`, and reaches the simulator through the TypeScript body the expression lowers to.
-- A constraint is kept in the model as its text, in `SDCPN.constraints`. The net-wide check reports what does not check in it.
-- `evaluateExpression` is a second, simpler judge, which reads a trace at its sample times. The editor uses it for the value of a condition on the initial marking.
-
 ## Grammar
 
 ```text
@@ -52,7 +46,7 @@ number      = digits [ "." digits ] [ "e" [ "+" | "-" ] digits ]
 - `==`, `!=`, `&&` and `||` are read as `=`, `<>`, `and` and `or`. `!` is `not` for the one operand after it, as in TypeScript.
 - `-a ^ 2` is `-(a ^ 2)`, and `a ^ b ^ c` is `a ^ (b ^ c)`.
 
-The functions are one table, `functions.ts`: each has its parameters, its result and whether it reads a whole run, and where it has one, the form that works on a list. Checking, completion, the argument hint and lowering all read that table, so a function is added in one place.
+The functions are one table, `functions.ts`: each has its parameters, its result and whether it reads a whole run, and where it has one, the form that works on a list. Whatever needs to know a function reads that table, so a function is added in one place.
 
 ## Types
 
@@ -86,7 +80,7 @@ A name is looked up among the places, then the parameters, then the metrics. A p
 
 In a net, the name of a place, a parameter, a metric and a token attribute is its `name`. A net gives no two of its places, parameters and metrics one name, so the order of the lookup settles nothing there.
 
-A metric reads another metric by its name. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript is read too: its value is unknown to the editor, and the body reads it as `metrics["Name"]`, which the metric surface resolves.
+A metric reads another metric by its name. Reading must end: a metric that reads itself, straight or through others, is an error at the name that starts the chain. A metric written in TypeScript is read too: it has no value outside a simulation, and the body reads it as `metrics["Name"]`, which the metric surface resolves.
 
 ## What an expression lowers to
 
@@ -100,12 +94,12 @@ A metric reads another metric by its name. Reading must end: a metric that reads
 
 Other blocks import `index.ts`, which lists what the layer gives in the order a text is read:
 
-- **The grammar.** `tokenizeExpression(text)`, `parseExpression(tokens, textLength)` and `formatExpression(tree)` turn a text into a tree and a tree into the text the editor leaves. `walkExpression` and `writeName` read and write a tree.
+- **The grammar.** `tokenizeExpression(text)`, `parseExpression(tokens, textLength)` and `formatExpression(tree)` turn a text into a tree and a tree back into a text. `walkExpression` and `writeName` read and write a tree.
 - **The check.** `checkExpression(tree, model, target)` resolves each name against an `ExpressionModel`, gives every part its type and reports what does not fit. `expressionFunctions`, `functionNamed`, `parametersOf`, `parameterAt` and `signatureOf` describe the functions.
 - **Every stage in one call.** `analyzeExpression(text, model, target)` tokenizes, parses, checks and lowers a text. It answers the tokens, the tree, each name with what it stands for, the diagnostics, the type, the formatted text and the lowered form.
 - **Values.** `evaluateExpression(tree, references, on)` computes a tree on the values of one instant, or on a trace of samples for a constraint that reads a run. `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
 - **The code of a metric.** `readMetricExpression(code)` and `writeMetricExpression(text, body, previousCode)` read and write the expression kept in a metric's code, and `isTypeScriptMetric(code)` says whether a metric holds none. `staleMetricCodes(metrics, names)` answers every metric whose body no longer follows from its text, and `metricCodesAfterEdit(metrics, metricId, text, names)` every code that changes when one metric takes a text.
-- **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, target, renames)` writes a text again with the names that changed. A change of name calls it for each metric and constraint, in [the document](layer:core.document).
+- **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, target, renames)` writes a text again with the names that changed.
 
 ## Rules
 
@@ -121,5 +115,4 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 
 ## What is not built
 
-- The share of the runs of an experiment that hold, and the margin as a number for an optimisation.
 - `UNTIL`, and `=>` as another way to write `not a or b`.

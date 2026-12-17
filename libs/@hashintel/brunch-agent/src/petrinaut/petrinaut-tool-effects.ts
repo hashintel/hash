@@ -8,6 +8,7 @@ export const netElementKinds = [
   // Kinds Petrinaut has no selection for.
   "typeElement",
   "scenario",
+  "metric",
   "component",
 ] as const;
 
@@ -91,9 +92,6 @@ export const petrinautToolEffects = {
   addMetric: mutation("metric"),
   updateMetric: mutation("metric"),
   removeMetric: removal("metric"),
-  addConstraint: mutation("constraint"),
-  updateConstraint: mutation("constraint"),
-  removeConstraint: removal("constraint"),
   addComponent: mutation("component"),
   updateComponent: mutation("component"),
   removeComponent: removal("component"),

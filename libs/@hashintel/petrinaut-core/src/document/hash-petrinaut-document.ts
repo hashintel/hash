@@ -35,7 +35,6 @@ const itemCollections = new Set([
   "parameters",
   "scenarios",
   "metrics",
-  "constraints",
   "componentInstances",
   "fusions",
   "components",

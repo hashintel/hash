@@ -1964,7 +1964,7 @@ describe("metric shapes", () => {
   });
 });
 
-describe("metrics and constraints", () => {
+describe("metrics read from code", () => {
   const sdcpn: SDCPN = {
     ...createSDCPN({
       places: [
@@ -1987,76 +1987,25 @@ describe("metrics and constraints", () => {
       {
         id: "Backlog",
         name: "Backlog",
-        code: '// expression: Queue.count\nreturn state.places["Queue"].count;',
+        code: "return state.places.Queue.count;",
       },
       {
         id: "Total",
         name: "Total",
         code: "return metrics.Backlog + state.places.Served.count;",
       },
-      {
-        id: "Wrong",
-        name: "Wrong",
-        code: "// expression: Queue.count + Nowhere\nreturn 0;",
-      },
-      { id: "Typed", name: "Typed", code: "return metrics.Gone;" },
-    ],
-    constraints: [
-      { id: "StaysShort", name: "StaysShort", expression: "Queue.count <= 10" },
-      {
-        id: "WholeRun",
-        name: "WholeRun",
-        expression: "ALWAYS[0, 50](Total < 100) AND Missing > 0",
-      },
-      { id: "NoCondition", name: "NoCondition", expression: "Backlog + 1" },
-      { id: "Draft", name: "Draft", expression: "" },
     ],
   };
 
-  it("types the metrics a lambda reads, and reports each metric and constraint that does not check", () => {
+  it("types the metrics a lambda reads", () => {
     const result = check(sdcpn, DEFAULT_PETRINAUT_EXTENSIONS);
-    const reported = result.itemDiagnostics.map((item) => ({
-      item: `${item.itemType} ${item.itemId}`,
-      at: item.diagnostics.map((diagnostic) =>
-        item.content?.slice(
-          diagnostic.start,
-          (diagnostic.start ?? 0) + (diagnostic.length ?? 0),
-        ),
-      ),
-      messages: item.diagnostics.map((diagnostic) =>
-        ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
-      ),
-    }));
-    expect(reported).toEqual([
-      {
-        item: "metric Wrong",
-        at: ["Nowhere"],
-        messages: ['No place, parameter or metric named "Nowhere".'],
-      },
-      {
-        item: "metric Typed",
-        at: ["metrics.Gone"],
-        messages: ["Unknown metric `Gone`."],
-      },
-      {
-        item: "constraint WholeRun",
-        at: ["Missing"],
-        messages: ['No place, parameter or metric named "Missing".'],
-      },
-      {
-        item: "constraint NoCondition",
-        // At the end of the text, where the comparison is missing.
-        at: [""],
-        messages: [expect.stringMatching(/^A constraint is a condition/u)],
-      },
-    ]);
-    // A metric or a constraint that does not check stops no run.
+    expect(result.itemDiagnostics).toEqual([]);
     expect(result.isValid).toBe(true);
   });
 
   it("reports a metric a lambda reads that the model does not have", () => {
     const result = check(
-      { ...sdcpn, metrics: sdcpn.metrics!.slice(0, 1), constraints: [] },
+      { ...sdcpn, metrics: sdcpn.metrics!.slice(0, 1) },
       DEFAULT_PETRINAUT_EXTENSIONS,
     );
     expect(result.isValid).toBe(false);

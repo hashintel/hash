@@ -313,7 +313,6 @@ const namedItemsOf = (definition: SDCPN): NamedItem[] => [
   ...namedNetItemsOf(definition, definition),
   ...(definition.scenarios ?? []),
   ...(definition.metrics ?? []),
-  ...(definition.constraints ?? []),
   ...(definition.components ?? []).flatMap((component) => [
     component,
     ...namedNetItemsOf(definition, component),
@@ -423,10 +422,6 @@ const canonicalRemovalDescriptions = (
     case "removeMetric":
       return [
         `Remove metric — ${nameOf(mutationActionInputSchemas.removeMetric.parse(input).metricId)}`,
-      ];
-    case "removeConstraint":
-      return [
-        `Remove constraint — ${nameOf(mutationActionInputSchemas.removeConstraint.parse(input).constraintId)}`,
       ];
     case "removeComponent":
       return [
