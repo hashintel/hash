@@ -228,6 +228,7 @@ export default withSentryConfig(
       "@local/flow-petri-net",
       "@local/hash-graph-client",
       "@local/hash-isomorphic-utils",
+      "@local/petrinaut-optimizer-core",
       "react-syntax-highlighter",
       "@tldraw/polyfills",
       "@tldraw/tldraw",

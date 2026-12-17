@@ -26,8 +26,8 @@ import {
   Petrinaut,
   type PetrinautDocHandle,
 } from "@hashintel/petrinaut";
-import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
 import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
+import { createBrowserOptimization } from "@local/petrinaut-optimizer-core";
 
 import { brunchAgentOrigin } from "../../../../../lib/public-env";
 import { useAuthInfo } from "../../../../shared/auth-info-context";

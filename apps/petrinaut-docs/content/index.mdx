@@ -175,11 +175,14 @@ and inside workers.
 `@hashintel/petrinaut` is the editor built on top. It splits into a React layer
 that owns state and a UI layer that renders it.
 
+`@local/petrinaut-optimizer-core` is the in-browser optimizer a host gives the
+editor. It implements the core's optimization contract by running an Optuna
+study under Pyodide in a worker; the
+[browser runtime](doc:optimizer-browser/browser-runtime) page covers how a
+study runs. The core holds the contract and ships no optimizer.
+
 `petrinaut-optimizer-core` is the Python package with the Optuna study logic
-behind the editor's optimizer. The core's browser runtime loads it under
-Pyodide in a worker; the
-[browser runtime](doc:core.optimization.browser/browser-runtime) page covers
-how a study runs. It declares one layer, `optimizer-core`.
+that runtime loads. It declares one layer, `optimizer-core`.
 
 `@apps/petrinaut-website` is the demo site and the host that embeds the editor.
 Its layers cover the routes, the example catalog, the plugins, and the Vercel

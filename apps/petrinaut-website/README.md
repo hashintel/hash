@@ -122,7 +122,8 @@ in the browser: the Optuna study runs in a Pyodide web worker and each
 optimization step runs on Petrinaut's own experiments backend, so no Python
 service is involved. A sweep's Parameters card in the Experiments tab offers
 **Optimize**. The first optimization in a browser downloads the Python runtime
-from jsDelivr and Optuna from PyPI; later runs use the browser cache.
+and Optuna from `/pyodide/` on the site's own origin; later runs use the
+browser cache.
 
 ## Environment variables
 

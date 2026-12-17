@@ -1,5 +1,5 @@
 ---
-layer: core.optimization.browser
+layer: optimizer-browser
 role: Runs the Optuna study in a Pyodide worker and evaluates trials through the host channel
 ---
 
@@ -9,20 +9,23 @@ role: Runs the Optuna study in a Pyodide worker and evaluates trials through the
 connects it to a `PetrinautOptimizationChannel` and receives a capability that
 creates, streams and cancels runs, plus `extendOptimizationRun` and
 `releaseOptimizationRun` for the study the worker keeps between segments.
+Those types are the contract in `@hashintel/petrinaut-core/optimization`.
+Core holds no implementation of it, so a host imports this package to give the
+editor an optimizer.
 
 ## Three tiers
 
-| Tier         | Where it runs      | Files                                                              |
-| ------------ | ------------------ | ------------------------------------------------------------------ |
-| Capability   | the main thread    | `browser-optimization.ts`, `run-log.ts`, `messages.ts`             |
-| Worker       | a module worker    | `worker/optimizer.worker.ts`, `worker/attach-optimizer-worker.ts`  |
-| Python study | Pyodide, in-worker | `worker/study-runner.ts` driving `@local/petrinaut-optimizer-core` |
+| Tier         | Where it runs      | Files                                                                 |
+| ------------ | ------------------ | --------------------------------------------------------------------- |
+| Capability   | the main thread    | `browser-optimization.ts`, `run-log.ts`, `messages.ts`                |
+| Worker       | a module worker    | `worker/optimizer.worker.ts`, `worker/attach-optimizer-worker.ts`     |
+| Python study | Pyodide, in-worker | `worker/study-runner.ts` driving the Python package in `../../python` |
 
 The capability queues runs, keeps one event log per run and answers each
 `evaluate` message by calling `channel.evaluateTrial`. The worker loads Pyodide
 from `pyodide.indexURL`, which the host must give: the absolute URL of a served
-copy of the optimizer's Pyodide bundle (`pyodide-bundle/` from
-`@local/petrinaut-optimizer-core`). It loads `optuna` with
+copy of this package's Pyodide bundle (`pyodide-bundle/`, written by
+`build:pyodide`). It loads `optuna` with
 `pyodide.loadPackage`, which takes Optuna and the packages it depends on from
 that bundle's `pyodide-lock.json`, and fails to start, naming the package, when
 any of them did not load. It then writes the Python

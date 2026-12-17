@@ -1,5 +1,5 @@
-import type { AbortSignalLike } from "../../environment/environment";
-import type { PetrinautOptimizationEvent } from "../index";
+import type { AbortSignalLike } from "./environment";
+import type { PetrinautOptimizationEvent } from "@hashintel/petrinaut-core/optimization";
 
 type WithoutSeq<TEvent> = TEvent extends unknown ? Omit<TEvent, "seq"> : never;
 

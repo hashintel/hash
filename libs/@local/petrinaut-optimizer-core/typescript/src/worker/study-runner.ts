@@ -5,17 +5,17 @@ import { isPyProxyLike } from "./pyodide-like";
 import { asImportances } from "./study-runner/as-importances";
 
 import type {
-  OptimizationScalar,
-  PetrinautOptimizationDescribeResult,
-  PetrinautOptimizationTrialOutcome,
-} from "../../index";
-import type {
   OptimizerBestTrial,
   OptimizerImportances,
   OptimizerStudySummary,
   OptimizerTrialPayload,
 } from "../messages";
 import type { LoadPyodide, PyodideLike, PyProxyLike } from "./pyodide-like";
+import type {
+  OptimizationScalar,
+  PetrinautOptimizationDescribeResult,
+  PetrinautOptimizationTrialOutcome,
+} from "@hashintel/petrinaut-core/optimization";
 
 export type OptimizerStudyCallbacks = {
   evaluate(

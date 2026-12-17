@@ -1,5 +1,5 @@
-import { createBrowserOptimization } from "@hashintel/petrinaut-core/browser-optimization";
 import { PetrinautOptimizationContext } from "@hashintel/petrinaut/react";
+import { createBrowserOptimization } from "@local/petrinaut-optimizer-core";
 
 import type { FC, PropsWithChildren } from "react";
 

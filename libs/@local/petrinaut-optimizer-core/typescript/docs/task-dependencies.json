@@ -1,15 +1,58 @@
 {
   "package": "@local/petrinaut-optimizer-core",
-  "dependencies": [],
+  "dependencies": [
+    "@hashintel/petrinaut-core",
+    "@local/tsconfig"
+  ],
   "tasks": {
     "build": {
-      "dependsOn": [],
+      "dependsOn": [
+        "@hashintel/petrinaut-core#build"
+      ],
       "affectedBy": [
         "petrinaut-optimizer-core"
       ]
     },
     "build:pyodide": {
       "dependsOn": [],
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
+    },
+    "fix:eslint": {
+      "dependsOn": [
+        "@hashintel/petrinaut-core#build",
+        "@local/eslint#build"
+      ],
+      "affectedBy": [
+        "@local/eslint"
+      ]
+    },
+    "lint:eslint": {
+      "dependsOn": [
+        "@hashintel/petrinaut-core#build",
+        "@local/eslint#build"
+      ],
+      "env": [
+        "CHECK_TEMPORARILY_DISABLED_RULES"
+      ],
+      "affectedBy": [
+        "@local/eslint"
+      ]
+    },
+    "lint:tsc": {
+      "dependsOn": [
+        "@hashintel/petrinaut-core#build"
+      ]
+    },
+    "test:unit": {
+      "dependsOn": [
+        "@hashintel/petrinaut-core#build",
+        "build:pyodide"
+      ],
+      "env": [
+        "TEST_COVERAGE"
+      ],
       "affectedBy": [
         "petrinaut-optimizer-core"
       ]
