@@ -39,12 +39,19 @@ const timeStep = {
   exclusiveMin: true,
 } as const;
 
+/**
+ * The event simulation worker judges the constraints of the run it computes.
+ * The worker pool that computes an experiment judges none.
+ */
+const singleRunOnly = { run: true, experiment: false } as const;
+
 export const jsFixedStepSimulatorManifest = {
   id: FIXED_STEP_SIMULATOR_ID,
   label: "JS fixed step",
   description: "Advances in steps of one size. Runs any net.",
   parameters: { dt: timeStep },
   produces: { run: true, experiment: true },
+  judgesConstraints: singleRunOnly,
   samplePeriodParameter: "dt",
 } as const satisfies SimulatorManifest;
 
@@ -64,6 +71,7 @@ export const jsAdaptiveSimulatorManifest = {
     },
   },
   produces: { run: true, experiment: true },
+  judgesConstraints: singleRunOnly,
 } as const satisfies SimulatorManifest;
 
 export const webGpuFixedStepSimulatorManifest = {

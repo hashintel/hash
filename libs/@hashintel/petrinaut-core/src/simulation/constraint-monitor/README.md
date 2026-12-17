@@ -102,6 +102,8 @@ A window the constraint reads at the start of the run only, as `EVENTUALLY[0, 30
 
 `compileHirArtifacts` compiles each comparison of a constraint as the metric that gives its margin and puts them, with the formula, in `HirArtifacts.constraints`. A constraint that does not compile is no failure of the net. It carries the reason, the run reports it as `unjudged`, and everything else runs.
 
+The event simulation worker builds the monitors of the net when a run starts, tells them of each advance of its stepper, and ends them with the reason the run ended for. What they say goes to the host in `constraints` messages and is read from `EventSimulation.constraints`, by constraint id. A single run of either JavaScript simulator is judged this way, since both run in that worker.
+
 `createRunConstraintMonitors` reads a comparison where the run stands, through one view of the run's buffers, so an observation builds nothing. `observe(fired)` takes whether a transition fired in the advance. A constraint whose comparisons change only when a transition fires is read after the firings alone. An advance that fired nothing leaves its monitor as it is, and the monitor is told how far the run went before a result is read or the run ends. An observation that repeats the one before only says that time went on, so the verdict is the one the monitor would give had it been given every advance. A constraint with a value that moves between two firings is read at every advance. A constraint the run has settled is not read again.
 
 A comparison with no value in a state the constraint reads, as `Shipped / Ordered < 1` has where nothing is ordered, ends the judging of that constraint: the result is `unjudged`, with the comparison's error and the time of that state. Two states are left out of this. A state that lasts no time is not judged, with or without a value: one that a transition firing at once replaces at the same time says nothing. A constraint the run has settled keeps its verdict, whatever a later state gives.
@@ -123,5 +125,6 @@ A result that is `unjudged` says why twice: a `code` to branch on and a `reason`
 
 ## What is not built
 
-- No simulator runs the monitors: nothing outside this folder calls `createRunConstraintMonitors`. The event simulation worker is where a single run would tell them of each advance, and `createStepperRunDriverFactory` in `../steppers/` where the runs of an experiment would.
+- The runs of an experiment are not judged, so no simulator says it judges an experiment. `createStepperRunDriverFactory` in `../steppers/` is where their monitors would read a run.
+- No simulator on the GPU judges a constraint.
 - `UNTIL` and the functions over the past have no node.
