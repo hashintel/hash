@@ -2,9 +2,9 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, CommonTableExpression, Constant, Correlation,
-    Expression, FromItem, Function, NonEmptyVec, ParameterIndex, PostgresType, ReferenceTable,
-    SelectExpression, SelectList, SelectStatement, SimpleSelect, SortBy, Table, WindowDefinition,
-    WithClause,
+    Expression, ExpressionKind, FromItem, Function, NonEmptyVec, ParameterIndex, PostgresType,
+    ReferenceTable, SelectExpression, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
+    WindowDefinition, WithClause,
     table::{
         DatabaseColumn, EntityEdge, EntityEditionCache, EntityEditions, EntityIsOfType,
         EntityTemporalMetadata, EntityTypeInheritsFrom, OntologyIds,
@@ -300,14 +300,14 @@ fn raw_example_outputs(
 ) -> Vec<SelectExpression> {
     // The base ids of the source's direct types lead its closure array, `direct_types` many. The
     // slice's first element is the representative type, and NULL when the edition lists none.
-    let direct_type = Expression::ArrayElement {
-        expr: Box::new(Expression::ArraySlice {
+    let direct_type = Expression::new(ExpressionKind::ArrayElement {
+        expr: Box::new(Expression::new(ExpressionKind::ArraySlice {
             expr: Box::new(SOURCE_CACHE.column(&EntityEditionCache::BaseUrls)),
             lower: Box::new(Constant::U32(1).into()),
             upper: Box::new(SOURCE_CACHE.column(&EntityEditionCache::DirectTypes)),
-        }),
+        })),
         index: nz!(1),
-    };
+    });
 
     vec![
         // SELECT
