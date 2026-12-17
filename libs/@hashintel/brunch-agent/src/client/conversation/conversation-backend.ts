@@ -51,7 +51,10 @@ export type ConversationBackend<Context = unknown> = {
    * submission. So the backend waits for no send itself; a
    * send made after the Stop, a retry included, does not hold it back. A
    * server whose stop reaches the whole conversation may end such a later
-   * send's work too.
+   * send's work too. Leaving while a Stop the person pressed is pending is a
+   * Stop of its own only for this page's work that one does not hold, such
+   * as a retry made after the press, so `stop` may then be called once more,
+   * for the leave.
    */
   readonly stop: (
     submissionId: string,

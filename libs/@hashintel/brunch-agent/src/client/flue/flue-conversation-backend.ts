@@ -84,7 +84,10 @@ const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
  * left) is answered, its automatic repeat included, and only if one of them
  * was admitted or a submission known unsettled then (on leaving, only this
  * page's own) is still unsettled: one abort ends them all, whichever of them
- * was admitted. This backend does not wait for any send
+ * was admitted. Leaving while a pressed Stop is pending asks for a second
+ * abort only for this page's work the pressed one does not hold, such as a
+ * retry made after the press, which an abort already sent may have missed.
+ * This backend does not wait for any send
  * itself, so a retry made after the Stop does not hold it back. It checks
  * `stillWanted` just before the abort and withdraws the Stop if its reason
  * is gone. A submission admitted from elsewhere while the abort is in flight

@@ -1289,6 +1289,7 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
         event: "stopRequested",
         command: {
           type: "stop",
+          stopId: 1,
           submissionId: settlement.submissionId,
           reason: "user",
         },
@@ -1298,7 +1299,7 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
       steps.find(({ event }) => event.type === "stopAnswered")?.event,
     ).toEqual({
       type: "stopAnswered",
-      submissionId: settlement.submissionId,
+      stopId: 1,
       result: "stop-requested",
     });
     // Pending from the click until the record settled the submission.
@@ -1424,7 +1425,12 @@ test("the store stops a reply another page started", async () => {
         commands.filter(({ type }) => type === "stop"),
       ),
     ).toEqual([
-      { type: "stop", submissionId: admission.submissionId, reason: "user" },
+      {
+        type: "stop",
+        stopId: 1,
+        submissionId: admission.submissionId,
+        reason: "user",
+      },
     ]);
     expect(
       steps.find(({ event }) => event.type === "stopAnswered")?.event,

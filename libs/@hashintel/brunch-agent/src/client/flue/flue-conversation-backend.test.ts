@@ -809,3 +809,244 @@ describe.each([
     });
   },
 );
+
+// A Stop pressed, then a retry made after it, then the page left: each
+// action stops its own cohort, with at most one abort.
+
+/**
+ * `page-0` sent with both answers lost and `page-1` pending (attempt 2) when
+ * Stop is pressed; `page-0` is then retried (attempt 3), after the press.
+ */
+const retryAfterStop = async (held: HeldSends, { store }: HeldStore) => {
+  store.dispatch(sendText("page-0"));
+  await loseBothAnswers(held, 0);
+  store.dispatch(sendText("page-1"));
+  store.dispatch({ type: "stopRequested" });
+  store.dispatch({ type: "sendRetried", messageId: "page-0" });
+  expect(store.getState().sends.map(({ state }) => state)).toEqual([
+    "sending",
+    "sending",
+  ]);
+};
+
+/** Ends attempt `index`'s send as not admitted, or with both answers lost. */
+const loseAdmission = async (
+  held: HeldSends,
+  index: number,
+  how: "refused" | "lost",
+) => {
+  if (how === "lost") await loseBothAnswers(held, index);
+  else {
+    held.attempt(index).reject(notAdmitted());
+    await settle();
+  }
+};
+
+describe.each(["refused", "lost"] as const)(
+  "leaving after a retry made after Stop, when the send pending at the press is %s",
+  (how) => {
+    test.each([
+      ["admitted at once", false],
+      ["admitted by its automatic repeat", true],
+    ] as const)(
+      "still follows the retry after the store closes and aborts once when it is %s",
+      async (_case, repeat) => {
+        const held = heldSends();
+        const setup = storeOn(held.send);
+        const { store, abort, send, backend } = setup;
+        await retryAfterStop(held, setup);
+        store.dispatch({ type: "pageLeft" });
+        store.close();
+        backend.close();
+
+        await loseAdmission(held, 2, how);
+        expect(abort).not.toHaveBeenCalled();
+        if (repeat) {
+          held.attempt(3).reject(lostAnswer());
+          await settle();
+          expect(send.mock.calls.at(-1)?.[0].idempotencyKey).toBe(
+            send.mock.calls[3]?.[0].idempotencyKey,
+          );
+          expect(abort).not.toHaveBeenCalled();
+        }
+        held
+          .attempt(repeat ? held.attempts.length - 1 : 3)
+          .resolve(admittedAs("submission-a"));
+        await settle();
+        expect(abort).toHaveBeenCalledOnce();
+        await settle();
+        expect(abort).toHaveBeenCalledOnce();
+      },
+    );
+  },
+);
+
+test("leaving after a retry made after Stop aborts once for each, when the send pending at the press is admitted after the retry", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort, backend } = setup;
+  await retryAfterStop(held, setup);
+  store.dispatch({ type: "pageLeft" });
+  store.close();
+  backend.close();
+
+  // The retry is admitted first: the leave's Stop goes out for it alone.
+  held.attempt(3).resolve(admittedAs("submission-a"));
+  await settle();
+  expect(abort).toHaveBeenCalledOnce();
+  // The send pending at the press is admitted next: the person's Stop goes out.
+  held.attempt(2).resolve(admittedAs("submission-1"));
+  await settle();
+  expect(abort).toHaveBeenCalledTimes(2);
+  await settle();
+  expect(abort).toHaveBeenCalledTimes(2);
+});
+
+describe.each([
+  ["answered", true],
+  ["still in flight", false],
+] as const)(
+  "leaving after a retry made after a Stop that has gone out, its abort %s",
+  (_case, answered) => {
+    test.each(["before", "after"] as const)(
+      "aborts once more for the retry, admitted %s the leave",
+      async (order) => {
+        const held = heldSends();
+        const setup = storeOn(held.send);
+        const { store, abort, backend } = setup;
+        const aborts = heldAborts(setup);
+        await retryAfterStop(held, setup);
+        held.attempt(2).resolve(admittedAs("submission-1"));
+        await settle();
+        expect(abort).toHaveBeenCalledOnce();
+        if (answered) {
+          aborts[0]?.resolve({ aborted: true });
+          await settle();
+        }
+        if (order === "before") {
+          held.attempt(3).resolve(admittedAs("submission-a"));
+          await settle();
+          expect(abort).toHaveBeenCalledOnce();
+        }
+        store.dispatch({ type: "pageLeft" });
+        store.close();
+        backend.close();
+        if (order === "after") {
+          expect(abort).toHaveBeenCalledOnce();
+          held.attempt(3).resolve(admittedAs("submission-a"));
+          await settle();
+        }
+        expect(abort).toHaveBeenCalledTimes(2);
+        await settle();
+        expect(abort).toHaveBeenCalledTimes(2);
+      },
+    );
+  },
+);
+
+test("leaving with nothing new since a Stop that has gone out aborts nothing more", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort, backend } = setup;
+  store.dispatch(sendText("page-1"));
+  store.dispatch({ type: "stopRequested" });
+  held.attempt(0).resolve(admittedAs("submission-1"));
+  await settle();
+  expect(abort).toHaveBeenCalledOnce();
+  const pending = store.getState().stop;
+  store.dispatch({ type: "pageLeft" });
+  expect(store.getState().stop).toBe(pending);
+  store.close();
+  backend.close();
+  await settle();
+  expect(abort).toHaveBeenCalledOnce();
+});
+
+test("the person's abort failing after a leave with work of its own leaves the leave's Stop pending, and it still goes out", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort, backend, report } = setup;
+  const aborts = heldAborts(setup);
+  await retryAfterStop(held, setup);
+  held.attempt(2).resolve(admittedAs("submission-1"));
+  await settle();
+  expect(abort).toHaveBeenCalledOnce();
+  store.dispatch({ type: "pageLeft" });
+  const leave = store.getState().stop;
+  expect(leave).toMatchObject({ reason: "leave", state: "requested" });
+
+  const late = abortFailure();
+  aborts[0]?.reject(late);
+  await settle();
+  expect(report).toHaveBeenCalledWith(late);
+  expect(store.getState().stop).toBe(leave);
+
+  held.attempt(3).resolve(admittedAs("submission-a"));
+  await settle();
+  expect(abort).toHaveBeenCalledTimes(2);
+  // The leave's own answer is the one that ends it.
+  aborts[1]?.resolve({ aborted: false });
+  await settle();
+  expect(store.getState().stop).not.toMatchObject({ reason: "leave" });
+  store.close();
+  backend.close();
+});
+
+// A pressed Stop does not take a retry made after it as its target.
+
+describe("a pressed Stop whose pending send loses both answers, with a retry made after it admitted", () => {
+  test.each(["before", "after"] as const)(
+    "does not stop the retry's reply, recorded %s the loss",
+    async (order) => {
+      const held = heldSends();
+      const setup = storeOn(held.send);
+      const { store, abort, show, backend } = setup;
+      await retryAfterStop(held, setup);
+      const admitRetry = async () => {
+        held.attempt(3).resolve(admittedAs("submission-a"));
+        await settle();
+        show(ownReplyRunning("submission-a"));
+      };
+      if (order === "before") await admitRetry();
+      await loseBothAnswers(held, 2);
+      if (order === "after") await admitRetry();
+      await settle();
+      expect(abort).not.toHaveBeenCalled();
+      expect(store.getState().stop).toBeUndefined();
+      // The retry's reply runs on, and the person may stop it.
+      expect(mayStop(store.getState())).toBe(true);
+      store.close();
+      backend.close();
+    },
+  );
+
+  test("still stops the reply known running when it was pressed, ending the retry's with it", async () => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort, show, backend } = setup;
+    store.dispatch(sendText("page-0"));
+    await loseBothAnswers(held, 0);
+    store.dispatch(sendText("page-1"));
+    show(anotherReplyRunning);
+    store.dispatch({ type: "stopRequested" });
+    store.dispatch({ type: "sendRetried", messageId: "page-0" });
+    held.attempt(3).resolve(admittedAs("submission-a"));
+    await settle();
+    show({
+      ...anotherReplyRunning,
+      messages: [
+        ...anotherReplyRunning.messages,
+        ...ownReplyRunning("submission-a").messages,
+      ],
+    });
+    await loseBothAnswers(held, 2);
+    expect(abort).toHaveBeenCalledOnce();
+    expect(store.getState().stop).toMatchObject({
+      submissionIds: ["submission-9"],
+      reason: "user",
+      state: "requested",
+    });
+    store.close();
+    backend.close();
+  });
+});

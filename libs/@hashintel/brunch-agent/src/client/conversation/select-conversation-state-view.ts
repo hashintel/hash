@@ -1,5 +1,5 @@
 import { recordedCallsOf } from "./recorded-calls";
-import { mayStop } from "./reduce-conversation";
+import { mayStop, pendingStopsOf } from "./reduce-conversation";
 import { selectConversationView } from "./select-conversation-view";
 
 import type { ConversationApprovalsView } from "./conversation-approvals";
@@ -128,7 +128,7 @@ export const selectConversationStateView = (
     isRunning:
       view.isRunning ||
       state.sends.some((send) => send.state !== "unconfirmed"),
-    stopPending: state.stop?.state === "requested",
+    stopPending: pendingStopsOf(state).length > 0,
     mayStop: mayStop(state),
     calls,
     notice: state.notice,

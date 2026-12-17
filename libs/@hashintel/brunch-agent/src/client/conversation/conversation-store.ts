@@ -1,6 +1,7 @@
 import { createBrowserCallRunner } from "./browser-call-runner";
 import {
   initialConversationState,
+  pendingStopsOf,
   reduceConversation,
 } from "./reduce-conversation";
 import { sendRefusalReasonOf } from "./send-refusal";
@@ -61,7 +62,9 @@ export type ConversationStore<Context = unknown> = {
    * Stops observing, notifying and starting anything new. Browser calls
    * already running are not aborted here, and the reply is not stopped:
    * dispatch `pageLeft` for that first. A Stop already requested, by leaving
-   * or by the person, still finishes its course: one that has gone to the
+   * or by the person (and, beside the person's, the leave's own for this
+   * page's work it does not hold), still finishes its course: one that has
+   * gone to the
    * backend runs on, and one still waiting for this page's sends pending when
    * it was asked for still takes their answers (and the automatic repeat
    * after a lost answer), which the backend's `submit` gives without the
@@ -102,10 +105,9 @@ export const createConversationStore = <Context>({
     if (event.type !== "sendAdmitted" && event.type !== "sendRefused") {
       return false;
     }
-    const { stop } = state;
-    return (
-      stop?.state === "requested" &&
-      stop.awaiting?.includes(event.messageId) === true
+    const { messageId } = event;
+    return pendingStopsOf(state).some(
+      ({ awaiting }) => awaiting?.includes(messageId) === true,
     );
   };
   const runsAfterClose: ReadonlySet<ConversationCommand<Context>["type"]> =
@@ -154,7 +156,7 @@ export const createConversationStore = <Context>({
         // leave withdraws it, and the settlement of its last clears it.
         const { stopId, submissionId } = command;
         const stillWanted = () =>
-          state.stop?.id === stopId && state.stop.state === "requested";
+          pendingStopsOf(state).some(({ id }) => id === stopId);
         backend.stop(submissionId, { stillWanted }).then(
           (result) => dispatch({ type: "stopAnswered", stopId, result }),
           (error: unknown) => {

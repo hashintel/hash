@@ -1240,3 +1240,121 @@ test("a leave Stop whose send ends unconfirmed clears, though the record shows a
   expect(state.stop).toBeUndefined();
   expect(commands.map(({ type }) => type)).toEqual(["submit", "report"]);
 });
+
+test("leaving after a retry made after a pressed Stop asks for a Stop of the retry alone, beside the pressed one", () => {
+  // `page-1` unconfirmed; `page-2` pending at the press; `page-1` retried after it.
+  const left = run(
+    [
+      another,
+      { type: "stopRequested" },
+      { type: "sendRetried", messageId: "page-1" },
+      { type: "pageLeft" },
+    ],
+    unconfirmed,
+  );
+  expect(left.state.overtakenStop).toEqual({
+    id: 1,
+    submissionIds: [],
+    awaiting: ["page-2"],
+    reason: "user",
+    state: "requested",
+  });
+  expect(left.state.stop).toEqual({
+    id: 2,
+    submissionIds: [],
+    awaiting: ["page-1"],
+    reason: "leave",
+    state: "requested",
+  });
+  expect(selectConversationStateView(left.state).stopPending).toBe(true);
+
+  // Each goes out on its own send's admission, keyed to its own submission.
+  const retryFirst = run(
+    [
+      {
+        type: "sendAdmitted",
+        messageId: "page-1",
+        submissionId: "submission-a",
+      },
+      {
+        type: "sendAdmitted",
+        messageId: "page-2",
+        submissionId: "submission-2",
+      },
+    ],
+    left.state,
+  );
+  expect(retryFirst.commands).toEqual([
+    { type: "stop", stopId: 2, submissionId: "submission-a", reason: "leave" },
+    { type: "stop", stopId: 1, submissionId: "submission-2", reason: "user" },
+  ]);
+
+  // The pressed Stop's answer changes only it; once the leave's ends, the pressed one is `stop` again.
+  const failed = run(
+    [{ type: "stopFailed", stopId: 1, error: lost }],
+    retryFirst.state,
+  );
+  expect(failed.state.stop).toMatchObject({ id: 2, state: "requested" });
+  expect(failed.state.overtakenStop).toMatchObject({ id: 1, state: "failed" });
+  const cleared = run(
+    [{ type: "stopAnswered", stopId: 2, result: "already-settled" }],
+    failed.state,
+  );
+  expect(cleared.state.stop).toMatchObject({ id: 1, state: "failed" });
+  expect(cleared.state.overtakenStop).toBeUndefined();
+
+  // A leave Stop whose retry is not admitted ends alone; a send after it
+  // leaves the pressed Stop as it was.
+  const notAdmitted = run(
+    [
+      { type: "sendRefused", messageId: "page-1", reason: "not-admitted" },
+      { type: "sendRetried", messageId: "page-1" },
+    ],
+    left.state,
+  );
+  expect(notAdmitted.state.stop).toBe(left.state.overtakenStop);
+  expect(notAdmitted.state.overtakenStop).toBeUndefined();
+  expect(notAdmitted.commands.map(({ type }) => type)).toEqual([
+    "report",
+    "submit",
+  ]);
+});
+
+test("a send after leaving withdraws the leave's Stop and gives the pressed Stop it overtook back its place", () => {
+  // `page-1` and `page-3` unconfirmed; `page-2` admitted and running at the
+  // press; `page-1` retried and admitted after it.
+  const pressed = run(
+    [
+      { type: "sendRequested", messageId: "page-3", text: "Add an arc." },
+      { type: "sendRefused", messageId: "page-3", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "page-3", reason: "unconfirmed" },
+      another,
+      {
+        type: "sendAdmitted",
+        messageId: "page-2",
+        submissionId: "submission-2",
+      },
+      { type: "stopRequested" },
+      { type: "sendRetried", messageId: "page-1" },
+      {
+        type: "sendAdmitted",
+        messageId: "page-1",
+        submissionId: "submission-1",
+      },
+    ],
+    unconfirmed,
+  );
+  expect(pressed.state.stop).toMatchObject({ submissionIds: ["submission-2"] });
+  const left = reduceConversation(pressed.state, { type: "pageLeft" }, tools);
+  expect(left.commands).toEqual([
+    { type: "stop", stopId: 2, submissionId: "submission-1", reason: "leave" },
+  ]);
+  expect(left.state.overtakenStop).toBe(pressed.state.stop);
+  const withdrawn = reduceConversation(
+    left.state,
+    { type: "sendRetried", messageId: "page-3" },
+    tools,
+  );
+  expect(withdrawn.state.stop).toBe(pressed.state.stop);
+  expect(withdrawn.state.overtakenStop).toBeUndefined();
+});
