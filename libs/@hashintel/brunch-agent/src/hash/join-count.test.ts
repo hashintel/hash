@@ -71,13 +71,6 @@ const customers = [
   link("hc2", "o2", "c1"),
   link("hc3", "o2", "c2"),
 ];
-const regions = [link("ir1", "c1", "r-eu"), link("ir2", "c2", "r-us")];
-const links = new Map([
-  ["Has Line Item", lineItems],
-  ["Fulfills", fulfills],
-  ["Has Customer", customers],
-  ["In Region", regions],
-]);
 
 describe("the join", () => {
   const joinComplete = (...args: Parameters<typeof hashEntityJoinCount>) => {
@@ -87,124 +80,6 @@ describe("the join", () => {
     }
     return result;
   };
-
-  test("counts only the order none of whose line items is fulfilled under exists false, and the others under exists true", () => {
-    const none = joinComplete({ where: undelivered }, orders, links);
-    expect(none.ofType).toBe(3);
-    expect(none.count).toBe(1);
-    expect(none.examples.map(({ entityId }) => entityId)).toEqual(["o1"]);
-    const some = joinComplete(
-      { where: { ...undelivered, exists: true } },
-      orders,
-      links,
-    );
-    expect(some.count).toBe(2);
-    expect(some.examples.map(({ entityId }) => entityId)).toEqual(["o2", "o3"]);
-  });
-
-  test("applies multiple where conditions with AND semantics and supports 3-hop paths", () => {
-    // Orders that have a customer AND are fulfilled (only o2; o3 has no customer, o1 is unfulfilled).
-    const fulfilledWithCustomer = joinComplete(
-      {
-        where: [
-          { path: [hasCustomer], exists: true },
-          { ...undelivered, exists: true },
-        ],
-      },
-      orders,
-      links,
-    );
-    expect(fulfilledWithCustomer.count).toBe(1);
-    expect(
-      fulfilledWithCustomer.examples.map(({ entityId }) => entityId),
-    ).toEqual(["o2"]);
-
-    // 3-hop path: order -> line item <- delivery -> ... (reusing existing links)
-    const deliveredTo = new Map([
-      ...links,
-      ["Delivered From", [link("df1", "d2", "w1")]],
-    ]);
-    const threeHop = joinComplete(
-      {
-        where: {
-          path: [
-            hasLineItem,
-            fulfilledBy,
-            { linkType: "Delivered From", direction: "outgoing" },
-          ],
-          exists: true,
-        },
-      },
-      orders,
-      deliveredTo,
-    );
-    expect(threeHop.count).toBe(1);
-    expect(threeHop.examples.map(({ entityId }) => entityId)).toEqual(["o3"]);
-  });
-
-  test("groups by one step or a multi-hop path, under each reached entity and under none for none", () => {
-    expect(
-      joinComplete({ groupBy: hasCustomer }, orders, links).groups,
-    ).toEqual(
-      new Map([
-        ["c1", 2],
-        ["c2", 1],
-        [null, 1],
-      ]),
-    );
-    expect(
-      joinComplete({ where: undelivered, groupBy: hasCustomer }, orders, links)
-        .groups,
-    ).toEqual(new Map([["c1", 1]]));
-    expect(
-      joinComplete(
-        { groupBy: { path: [hasCustomer, inRegion] } },
-        orders,
-        links,
-      ).groups,
-    ).toEqual(
-      new Map([
-        ["r-eu", 2],
-        ["r-us", 1],
-        [null, 1],
-      ]),
-    );
-  });
-
-  test("follows links literally by direction, and a link reaches its other end whether or not it was read", () => {
-    const incoming = joinComplete(
-      {
-        where: {
-          path: [{ ...hasCustomer, direction: "incoming" }],
-          exists: true,
-        },
-      },
-      [...orders, record("c1")],
-      links,
-    );
-    expect(incoming.examples.map(({ entityId }) => entityId)).toEqual(["c1"]);
-    const reachesUnread = joinComplete(
-      { where: { path: [hasCustomer], exists: true } },
-      orders,
-      links,
-    );
-    expect(reachesUnread.count).toBe(2);
-  });
-
-  test("honors default and custom maxExamples, including 0", () => {
-    const many = Array.from({ length: 5 }, (_, index) => record(`o${index}`));
-    expect(
-      joinComplete({ groupBy: hasCustomer }, many, links).examples,
-    ).toHaveLength(3);
-    expect(
-      joinComplete({ groupBy: hasCustomer, maxExamples: 0 }, many, links)
-        .examples,
-    ).toHaveLength(0);
-    expect(
-      joinComplete({ groupBy: hasCustomer, maxExamples: 5 }, many, links)
-        .examples,
-    ).toHaveLength(5);
-  });
 
   test("evaluates hub-shaped incoming->outgoing where and groupBy in linear time without O(N*M) expansion", () => {
     const leafCount = 9_000;
@@ -306,122 +181,23 @@ describe("the join", () => {
     ).toThrow("cancelled join");
   });
 
-  test("with drafts, counts an entity with live and draft editions once, as its draft, matching links on the live id", () => {
-    // w~o1 is live with a draft edition; its only line item is fulfilled.
-    // w~o2 is draft-only; its line item, linked from the live id, is not.
-    const draftOrders = [
-      record("w~o1", "SO-1"),
-      record("w~o1~d1", "SO-1 (draft)"),
-      record("w~o2~d2", "SO-2 (draft)"),
-    ];
-    const draftLinks = new Map([
-      [
-        "Has Line Item",
-        [link("w~li1", "w~o1", "w~i1"), link("w~li2", "w~o2", "w~i2")],
-      ],
-      ["Fulfills", [link("w~f1", "w~d", "w~i1")]],
+  test("joins a link end that names a draft edition under its entity's base id", () => {
+    // The witness builds link ends from base ids only, so it can't see this.
+    const draftEnds = new Map([
+      ["Has Customer", [link("w~hc1", "w~o1", "w~c1~dc")]],
+      ["In Region", [link("w~ir1", "w~c1~dc", "w~r-eu")]],
     ]);
-
-    const undeliveredDrafts = joinComplete(
-      { where: undelivered },
-      draftOrders,
-      draftLinks,
-    );
-    expect(undeliveredDrafts.ofType).toBe(2);
-    expect(undeliveredDrafts.count).toBe(1);
-    expect(undeliveredDrafts.examples).toEqual([
-      record("w~o2~d2", "SO-2 (draft)"),
-    ]);
-
-    const onlyLive = joinComplete(
-      { where: undelivered },
-      draftOrders.slice(0, 2),
-      draftLinks,
-    );
-    expect(onlyLive.ofType).toBe(1);
-    expect(onlyLive.count).toBe(0);
-
-    const delivered = joinComplete(
-      { where: { ...undelivered, exists: true } },
-      draftOrders,
-      draftLinks,
-    );
-    expect(delivered.count).toBe(1);
-    expect(delivered.examples).toEqual([record("w~o1~d1", "SO-1 (draft)")]);
-
-    // Several drafts of one entity still count once, choosing one stably.
-    const twoDrafts = joinComplete(
-      {},
-      [record("w~o3~db"), record("w~o3"), record("w~o3~da")],
-      new Map(),
-    );
-    expect(twoDrafts.ofType).toBe(1);
-    expect(twoDrafts.examples).toEqual([record("w~o3~da")]);
-  });
-
-  test("with drafts, joins multi-hop where and groupBy across draft endpoints, a draft link superseding its live edition", () => {
-    const draftOrders = [record("w~o1~d1"), record("w~o2"), record("w~o3")];
-    const draftLinks = new Map([
-      [
-        "Has Customer",
-        [
-          // The live link to c1 is superseded by its draft, to c2.
-          link("w~hc1", "w~o1", "w~c1"),
-          link("w~hc1~dl", "w~o1", "w~c2"),
-          link("w~hc2", "w~o2", "w~c1~dc"),
-          link("w~hc3", "w~o3", "w~c1"),
-        ],
-      ],
-      [
-        "In Region",
-        [
-          // A draft customer's link reaches the region from its draft id.
-          link("w~ir1", "w~c1~dc", "w~r-eu"),
-          link("w~ir2", "w~c2", "w~r-us"),
-        ],
-      ],
-    ]);
-
-    const byCustomer = joinComplete(
-      { groupBy: hasCustomer },
-      draftOrders,
-      draftLinks,
-    );
-    expect(byCustomer.groups).toEqual(
-      new Map([
-        ["w~c1", 2],
-        ["w~c2", 1],
-      ]),
-    );
-
-    const byRegion = joinComplete(
-      { groupBy: { path: [hasCustomer, inRegion] } },
-      draftOrders,
-      draftLinks,
-    );
-    expect(byRegion.groups).toEqual(
-      new Map([
-        ["w~r-eu", 2],
-        ["w~r-us", 1],
-      ]),
-    );
-
-    const inEu = joinComplete(
-      {
-        where: {
-          path: [hasCustomer, inRegion, { ...inRegion, direction: "incoming" }],
-          exists: true,
-        },
-      },
-      [...draftOrders, record("w~o4")],
-      draftLinks,
-    );
-    expect(inEu.count).toBe(3);
-    expect(inEu.examples.map(({ entityId }) => entityId)).toEqual([
-      "w~o1~d1",
-      "w~o2",
-      "w~o3",
-    ]);
+    const counted = [record("w~o1")];
+    expect(
+      joinComplete({ groupBy: hasCustomer }, counted, draftEnds).groups,
+    ).toEqual(new Map([["w~c1", 1]]));
+    expect(
+      joinComplete(
+        { groupBy: { path: [hasCustomer, inRegion] } },
+        counted,
+        draftEnds,
+      ).groups,
+    ).toEqual(new Map([["w~r-eu", 1]]));
   });
 
   test("plans counted selector, distinct links, and safe single-direction step-0 endpoint anchors", () => {
@@ -1356,142 +1132,6 @@ describe("the paged read", () => {
         ([selector]) => "entityIds" in selector,
       ),
     ).toBe(false);
-  });
-
-  test("labels a group reached by its live id from the draft edition read by that id", async () => {
-    const graph = fakeGraph(
-      new Map([
-        ["Sales Order", [record("w~o1~d1"), record("w~o1")]],
-        ["Has Customer", [link("w~hc1", "w~o1", "w~c1")]],
-        ["Customer", [record("w~c1~dc", "Acme (draft)")]],
-      ]),
-      { pageSize: 1000 },
-    );
-    const result = await runHashEntityJoinCount(
-      { ...salesOrders, groupBy: hasCustomer },
-      "default",
-      graph,
-      signal,
-    );
-    expect(result).toMatchObject({
-      outcome: "counted",
-      ofType: 1,
-      count: 1,
-      groups: [
-        {
-          kind: "entity",
-          entity: { entityId: "w~c1~dc", label: "Acme (draft)" },
-          count: 1,
-        },
-      ],
-      examples: [{ entityId: "w~o1~d1" }],
-    });
-  });
-
-  test("with drafts, cites the live edition that matched, with its own label, when its draft did not match", async () => {
-    // propertyEquals matched only the live edition, so only it is counted; the
-    // by-id label read returns its draft edition too.
-    const graph = fakeGraph(
-      new Map([
-        ["Sales Order", [record("w~o1")]],
-        ["Has Customer", []],
-        [
-          "Unmatched",
-          [record("w~o1", "SO-1"), record("w~o1~d1", "SO-1 (draft)")],
-        ],
-      ]),
-      { pageSize: 1000 },
-    );
-    const result = await runHashEntityJoinCount(
-      {
-        ...salesOrders,
-        includeDrafts: true,
-        where: { path: [hasCustomer], exists: false },
-      },
-      "default",
-      graph,
-      signal,
-    );
-    expect(result).toMatchObject({
-      outcome: "counted",
-      count: 1,
-      examples: [{ entityId: "w~o1", label: "SO-1" }],
-    });
-  });
-
-  test("with drafts, cites the one draft that matched, with its own label, when another draft did not", async () => {
-    const graph = fakeGraph(
-      new Map([
-        ["Sales Order", [record("w~o1~d2")]],
-        ["Has Customer", []],
-        [
-          "Unmatched",
-          [
-            record("w~o1", "SO-1"),
-            record("w~o1~d1", "SO-1 (first draft)"),
-            record("w~o1~d2", "SO-1 (second draft)"),
-          ],
-        ],
-      ]),
-      { pageSize: 1000 },
-    );
-    const result = await runHashEntityJoinCount(
-      {
-        ...salesOrders,
-        includeDrafts: true,
-        where: { path: [hasCustomer], exists: false },
-      },
-      "default",
-      graph,
-      signal,
-    );
-    expect(result).toMatchObject({
-      outcome: "counted",
-      count: 1,
-      examples: [{ entityId: "w~o1~d2", label: "SO-1 (second draft)" }],
-    });
-  });
-
-  test("always keeps the (none) group, outside maxGroups and otherGroups", async () => {
-    const graph = fakeGraph(
-      new Map([
-        [
-          "Sales Order",
-          [record("o1"), record("o2"), record("o3"), record("o4")],
-        ],
-        [
-          "Has Customer",
-          [
-            link("hc1", "o1", "c1"),
-            link("hc2", "o2", "c1"),
-            link("hc3", "o3", "c2"),
-          ],
-        ],
-        ["Customer", [record("c1", "Acme"), record("c2", "Globex")]],
-      ]),
-      { pageSize: 1000 },
-    );
-    const result = await runHashEntityJoinCount(
-      { ...salesOrders, groupBy: hasCustomer, maxGroups: 1, maxExamples: 0 },
-      "default",
-      graph,
-      signal,
-    );
-    expect(result).toMatchObject({
-      outcome: "counted",
-      count: 4,
-      groups: [
-        { kind: "entity", entity: { entityId: "c1", label: "Acme" }, count: 2 },
-        { kind: "none", count: 1 },
-      ],
-      otherGroups: { groups: 1, count: 1 },
-    });
-    expect(graph.page).toHaveBeenCalledWith(
-      { entityIds: ["c1"] },
-      hashEntityReadMaxLimit,
-      undefined,
-      signal,
-    );
   });
 
   test("refuses a join following more distinct link types than the cap before sizing anything", async () => {
