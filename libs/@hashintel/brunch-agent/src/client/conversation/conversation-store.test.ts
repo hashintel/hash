@@ -123,7 +123,7 @@ test("a Stop waits for the send's admission, then asks the backend, still wanted
   store.dispatch(requested);
   store.dispatch({ type: "stopRequested" });
   expect(stop).not.toHaveBeenCalled();
-  expect(store.getState().stop).toMatchObject({ messageId: "page-1" });
+  expect(store.getState().stop).toMatchObject({ awaiting: ["page-1"] });
 
   admission.resolve({ submissionId: "submission-1" });
   await settle();
@@ -286,7 +286,7 @@ test("a failed leave Stop after the store closes still reaches report, and nothi
   // The failure is not taken in: the Stop is not marked failed, and no notice is set.
   expect(listener).not.toHaveBeenCalled();
   expect(store.getState().stop).toMatchObject({
-    submissionId: "submission-1",
+    submissionIds: ["submission-1"],
     state: "requested",
   });
   expect(store.getState().notice).toBeUndefined();

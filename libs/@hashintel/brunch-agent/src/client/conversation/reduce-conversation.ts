@@ -57,22 +57,28 @@ export type ConversationNotice = {
 };
 
 /**
- * A Stop the record has not confirmed. Keyed to the submission it ends, or,
- * while this page's send is still being admitted, to that send until its
- * admission names the submission. `leave` when the page asked for it on its
- * way out rather than the person; a send from this page withdraws that one.
- * It goes out once keyed to a submission and nothing it awaits is pending.
+ * A Stop the record has not confirmed, and the cohort it ends: the
+ * submission running when it was asked for, if any, and this page's sends
+ * still being admitted then. `leave` when the page asked for it on its way
+ * out rather than the person; a send from this page withdraws that one. It
+ * goes out once, keyed to the first of `submissionIds`, when none of its
+ * sends is pending and it knows a submission; with neither left, it ends.
  */
 export type ConversationStop = {
-  readonly submissionId: string | undefined;
-  /** The send it waits for, while `submissionId` is absent. */
-  readonly messageId?: string;
   /**
-   * This page's other sends still being admitted when the Stop was asked
-   * for, while any of them still is (`sending`, or `confirming` in its
-   * automatic repeat). Flue's abort ends the conversation's work as it
-   * stands, so it waits for what those sends start. A send retried after the
-   * Stop is never added, even under the same delivery key. Absent when none.
+   * The cohort's submissions not yet settled, in the order the Stop learned
+   * them: the one running when it was asked for, then each that a send it
+   * awaits was admitted as. Empty while it knows none.
+   */
+  readonly submissionIds: readonly string[];
+  /**
+   * This page's sends still being admitted when the Stop was asked for,
+   * while each still is (`sending`, or `confirming` in its automatic
+   * repeat). Flue's abort ends the conversation's work as it stands, so it
+   * waits for what those sends start. One that is not admitted leaves the
+   * cohort without ending the Stop. A send made after the Stop, a retry
+   * included, is never added, even under the same delivery key. Absent
+   * when none.
    */
   readonly awaiting?: readonly string[];
   readonly reason: "user" | "leave";
@@ -249,8 +255,9 @@ const reconcileCalls = <Context>(
   );
   // A submission being stopped starts no more calls; if the Stop fails, the
   // reply runs on and its calls start again.
-  const stopping =
-    state.stop?.state === "requested" ? state.stop.submissionId : undefined;
+  const stopping = new Set(
+    state.stop?.state === "requested" ? state.stop.submissionIds : [],
+  );
   const commands: ConversationCommand<Context>[] = [];
   const calls = new Map(state.calls);
   let changed = false;
@@ -299,7 +306,7 @@ const reconcileCalls = <Context>(
       submissionId === undefined ||
       calls.has(part.toolCallId) ||
       settled.has(submissionId) ||
-      submissionId === stopping ||
+      stopping.has(submissionId) ||
       !state.submissionsStartedHere.has(submissionId) ||
       !tools.runsInBrowser(part.toolName)
     ) {
@@ -384,11 +391,6 @@ const withSend = <Context>(
   ),
 });
 
-/** What a Stop ends: a submission, or this page's send until its admission names one. */
-type StopTarget =
-  | { readonly submissionId: string }
-  | { readonly messageId: string };
-
 /** The first submission the record shows that has not settled, whichever page started it. */
 const firstRunningSubmissionOf = (state: ConversationState<unknown>) => {
   const settled = settledSubmissionsOf(state);
@@ -401,9 +403,9 @@ const firstRunningSubmissionOf = (state: ConversationState<unknown>) => {
 const isBeingAdmitted = (send: ConversationSend<unknown>) =>
   send.state === "sending" || send.state === "confirming";
 
-/** This page's send still being admitted, which a Stop waits for. */
-const sendBeingAdmitted = (state: ConversationState<unknown>) =>
-  state.sends.find(isBeingAdmitted);
+/** This page's sends being admitted, which a Stop asked for now awaits. */
+const sendsBeingAdmitted = (state: ConversationState<unknown>) =>
+  state.sends.filter(isBeingAdmitted).map(({ messageId }) => messageId);
 
 /**
  * Of `awaited`, the sends still being admitted. Each left that state for good
@@ -431,7 +433,8 @@ const stopAwaiting = (
 
 /**
  * Drops each send a pending Stop awaits that has been answered since. Once
- * none is left, a Stop keyed to a submission goes out.
+ * none is left, the Stop goes out keyed to its first submission, or ends
+ * when it knows none: no send of its cohort was admitted.
  */
 const releaseAwaitedStop = <Context>(
   step: ConversationStep<Context>,
@@ -441,62 +444,54 @@ const releaseAwaitedStop = <Context>(
   const awaited = stillAdmitting(step.state, stop.awaiting);
   if (awaited.length === stop.awaiting.length) return step;
   const released = stopAwaiting(stop, awaited);
-  const state = { ...step.state, stop: released };
-  return awaited.length === 0 &&
-    released.state === "requested" &&
-    released.submissionId !== undefined
-    ? {
-        state,
+  const [submissionId] = released.submissionIds;
+  if (awaited.length > 0 || released.state !== "requested") {
+    return {
+      state: { ...step.state, stop: released },
+      commands: step.commands,
+    };
+  }
+  return submissionId === undefined
+    ? { state: { ...step.state, stop: undefined }, commands: step.commands }
+    : {
+        state: { ...step.state, stop: released },
         commands: [
           ...step.commands,
-          {
-            type: "stop",
-            submissionId: released.submissionId,
-            reason: released.reason,
-          },
+          { type: "stop", submissionId, reason: released.reason },
         ],
-      }
-    : { state, commands: step.commands };
+      };
 };
 
 /**
- * What a pressed Stop ends: the first submission the record shows running,
+ * The submission a pressed Stop ends: the first the record shows running,
  * whichever page started it, or else this page's admitted one the record does
- * not show yet, or else this page's send still being admitted. Keying it to
- * the first relies on Flue's abort, which ends the whole conversation's work,
- * so any later queued submission ends too; a backend that stops one
- * submission at a time needs this revisited.
+ * not show yet. Keying it to the first relies on Flue's abort, which ends the
+ * whole conversation's work, so any later queued submission ends too; a
+ * backend that stops one submission at a time needs this revisited.
  */
-const stopTargetOf = (
-  state: ConversationState<unknown>,
-): StopTarget | undefined => {
+const stopTargetOf = (state: ConversationState<unknown>) => {
   const settled = settledSubmissionsOf(state);
-  const running = firstRunningSubmissionOf(state);
-  const admitted = state.sends.find(
-    (send) =>
-      send.state === "admitted" &&
-      send.submissionId !== undefined &&
-      !settled.has(send.submissionId),
-  )?.submissionId;
-  const submissionId = running ?? admitted;
-  if (submissionId !== undefined) return { submissionId };
-  const waiting = sendBeingAdmitted(state);
-  return waiting === undefined ? undefined : { messageId: waiting.messageId };
+  return (
+    firstRunningSubmissionOf(state) ??
+    state.sends.find(
+      (send) =>
+        send.state === "admitted" &&
+        send.submissionId !== undefined &&
+        !settled.has(send.submissionId),
+    )?.submissionId
+  );
 };
 
 /**
- * What leaving stops: only a running submission this page started, or this
- * page's send still being admitted. Another page's reply runs on.
+ * The submission leaving ends: only a running one this page started. Another
+ * page's reply runs on.
  */
-const leaveTargetOf = (
-  state: ConversationState<unknown>,
-): StopTarget | undefined => {
+const leaveTargetOf = (state: ConversationState<unknown>) => {
   const settled = settledSubmissionsOf(state);
   for (const submissionId of state.submissionsStartedHere) {
-    if (!settled.has(submissionId)) return { submissionId };
+    if (!settled.has(submissionId)) return submissionId;
   }
-  const waiting = sendBeingAdmitted(state);
-  return waiting === undefined ? undefined : { messageId: waiting.messageId };
+  return undefined;
 };
 
 /**
@@ -505,7 +500,8 @@ const leaveTargetOf = (
  * already waiting for the record.
  */
 export const mayStop = (state: ConversationState<unknown>): boolean =>
-  state.stop?.state !== "requested" && stopTargetOf(state) !== undefined;
+  state.stop?.state !== "requested" &&
+  (stopTargetOf(state) !== undefined || state.sends.some(isBeingAdmitted));
 
 /** Ends each started call `which` picks that has not finished, aborting it. */
 const endCalls = <Context>(
@@ -525,40 +521,28 @@ const endCalls = <Context>(
 };
 
 /**
- * Records a Stop of `target`. A submission's started calls end at once; the
- * server is asked to stop it unless the Stop awaits a send still being
- * admitted (`releaseAwaitedStop` asks once none is). A send being admitted
- * as the target is waited for.
+ * Records a Stop of `submissionId`, if any, and of the sends in `awaited`.
+ * The submission's started calls end at once; the server is asked to stop it
+ * unless the Stop awaits a send (`releaseAwaitedStop` asks once none is).
  */
 const requestStop = <Context>(
   state: ConversationState<Context>,
-  target: StopTarget,
+  submissionId: string | undefined,
   reason: ConversationStop["reason"],
   awaited: readonly string[],
 ): ConversationStep<Context> => {
-  if ("messageId" in target) {
-    return {
-      state: {
-        ...state,
-        stop: stopAwaiting(
-          {
-            submissionId: undefined,
-            messageId: target.messageId,
-            reason,
-            state: "requested",
-          },
-          awaited.filter((messageId) => messageId !== target.messageId),
-        ),
-      },
-      commands: [],
-    };
-  }
-  const { submissionId } = target;
-  const ended = endCalls(state, (call) => call.submissionId === submissionId);
   const stop = stopAwaiting(
-    { submissionId, reason, state: "requested" },
+    {
+      submissionIds: submissionId === undefined ? [] : [submissionId],
+      reason,
+      state: "requested",
+    },
     awaited,
   );
+  if (submissionId === undefined) {
+    return { state: { ...state, stop }, commands: [] };
+  }
+  const ended = endCalls(state, (call) => call.submissionId === submissionId);
   return {
     state: { ...ended.state, stop },
     commands:
@@ -568,49 +552,74 @@ const requestStop = <Context>(
   };
 };
 
-/** This page's sends being admitted as a Stop is asked for, which it awaits. */
-const sendsBeingAdmitted = (state: ConversationState<unknown>) =>
-  state.sends.filter(isBeingAdmitted).map(({ messageId }) => messageId);
-
 /** A send from this page withdraws a Stop asked for on leaving: the new message wins. */
 const withoutLeaveStop = (stop: ConversationStop | undefined) =>
   stop?.reason === "leave" ? undefined : stop;
 
-/** A Stop waiting for the send `messageId` ends with it when that send is not admitted. */
-const withoutStopWaitingOn = (
-  stop: ConversationStop | undefined,
+/**
+ * A pending Stop's cohort with `submissionId` added, when it awaited the send
+ * `messageId` and the submission has not settled.
+ */
+const stopWithAdmission = (
+  state: ConversationState<unknown>,
   messageId: string,
-) =>
-  stop?.submissionId === undefined && stop?.messageId === messageId
-    ? undefined
-    : stop;
+  submissionId: string,
+) => {
+  const { stop } = state;
+  return stop?.state !== "requested" ||
+    stop.awaiting?.includes(messageId) !== true ||
+    stop.submissionIds.includes(submissionId) ||
+    settledSubmissionsOf(state).has(submissionId)
+    ? stop
+    : { ...stop, submissionIds: [...stop.submissionIds, submissionId] };
+};
 
 /**
- * Ends a Stop that waited for the send `messageId`, now unconfirmed. Flue's
- * record keeps neither the page's message id nor its delivery key, so the
- * Stop cannot follow that message into the record. A pressed Stop may stop
- * any running submission, so it moves to the first the record shows, if any,
- * and goes out; a leave Stop stops only this page's own reply, which the page
- * cannot tell apart, so it clears.
+ * A Stop without the submissions the record shows settled. It ends with the
+ * last of them, unless it still awaits a send that may start another.
+ */
+const stopWithoutSettled = (state: ConversationState<unknown>) => {
+  const { stop } = state;
+  if (stop === undefined) return undefined;
+  const settled = settledSubmissionsOf(state);
+  const submissionIds = stop.submissionIds.filter(
+    (submissionId) => !settled.has(submissionId),
+  );
+  if (submissionIds.length === stop.submissionIds.length) return stop;
+  return submissionIds.length === 0 && stop.awaiting === undefined
+    ? undefined
+    : { ...stop, submissionIds };
+};
+
+/**
+ * Follows a send a pressed Stop awaited, now unconfirmed, while the Stop
+ * knows no submission. Flue's record keeps neither the page's message id nor
+ * its delivery key, so the Stop cannot follow that message into the record.
+ * A pressed Stop may stop any running submission, so it takes the first the
+ * record shows, if any, ending its calls. A leave Stop stops only this page's
+ * own reply, which the page cannot tell apart, so it drops the send alone.
+ * Either way the send leaves the cohort (`releaseAwaitedStop`).
  */
 const stopAfterUnconfirmedSend = <Context>(
   state: ConversationState<Context>,
   messageId: string,
 ): ConversationStep<Context> => {
   const { stop } = state;
-  if (stop === undefined || withoutStopWaitingOn(stop, messageId) === stop) {
+  const running = firstRunningSubmissionOf(state);
+  if (
+    stop?.state !== "requested" ||
+    stop.reason !== "user" ||
+    stop.awaiting?.includes(messageId) !== true ||
+    stop.submissionIds.length > 0 ||
+    running === undefined
+  ) {
     return { state, commands: [] };
   }
-  const cleared = { ...state, stop: undefined };
-  const running = firstRunningSubmissionOf(state);
-  return stop.reason === "user" && running !== undefined
-    ? requestStop(
-        cleared,
-        { submissionId: running },
-        "user",
-        stillAdmitting(state, stop.awaiting ?? []),
-      )
-    : { state: cleared, commands: [] };
+  const ended = endCalls(state, (call) => call.submissionId === running);
+  return {
+    state: { ...ended.state, stop: { ...stop, submissionIds: [running] } },
+    commands: ended.commands,
+  };
 };
 
 /** The step `event` makes, before a Stop it awaited is released. */
@@ -625,15 +634,8 @@ const reduceEvent = <Context>(
         ...state,
         observation: event.observation,
       });
-      // However the submission settled, the record now says how it ended.
-      const { stop } = next;
-      const stopSettled =
-        stop?.submissionId !== undefined &&
-        settledSubmissionsOf(next).has(stop.submissionId);
-      return reconcileCalls(
-        { ...next, stop: stopSettled ? undefined : stop },
-        tools,
-      );
+      // However a submission settled, the record now says how it ended.
+      return reconcileCalls({ ...next, stop: stopWithoutSettled(next) }, tools);
     }
     case "sendRequested": {
       if (replyRunning(state)) {
@@ -675,21 +677,15 @@ const reduceEvent = <Context>(
         !admitted.sends.some((send) => send.state === "unconfirmed")
           ? undefined
           : state.notice;
-      // A Stop that waited for this admission now knows its submission, and
-      // goes out unless the submission has already settled.
-      const waiting =
-        state.stop?.submissionId === undefined &&
-        state.stop?.messageId === event.messageId
-          ? state.stop
-          : undefined;
-      const stop =
-        waiting === undefined
-          ? state.stop
-          : settledSubmissionsOf(state).has(event.submissionId)
-            ? undefined
-            : { ...waiting, submissionId: event.submissionId };
+      // A Stop that awaited this send now knows its submission, unless it
+      // has already settled; it goes out once it awaits no other.
+      const stop = stopWithAdmission(
+        state,
+        event.messageId,
+        event.submissionId,
+      );
       // The record can show the submission, and its calls, before the admission arrives.
-      const step = reconcileCalls(
+      return reconcileCalls(
         dropRecordedSends({
           ...admitted,
           submissionsStartedHere,
@@ -698,21 +694,6 @@ const reduceEvent = <Context>(
         }),
         tools,
       );
-      return waiting !== undefined &&
-        stop !== undefined &&
-        stop.awaiting === undefined
-        ? {
-            state: step.state,
-            commands: [
-              ...step.commands,
-              {
-                type: "stop",
-                submissionId: event.submissionId,
-                reason: waiting.reason,
-              },
-            ],
-          }
-        : step;
     }
     case "sendRefused": {
       const send = state.sends.find(
@@ -734,7 +715,6 @@ const reduceEvent = <Context>(
           state: {
             ...state,
             sends: state.sends.filter((entry) => entry !== send),
-            stop: withoutStopWaitingOn(state.stop, send.messageId),
             notice: noticeFor(sendNotices.notAdmitted),
           },
           commands: [
@@ -754,14 +734,16 @@ const reduceEvent = <Context>(
       }
       // After a lost answer, a refusal proves only that this attempt was not
       // admitted; an earlier one may have been, so the send is never
-      // reported as not sent. A Stop that waited for it moves on or ends
-      // (`stopAfterUnconfirmedSend`).
-      const stopped = stopAfterUnconfirmedSend(
-        withSend(state, send.messageId, (entry) => ({
-          ...entry,
-          state: "unconfirmed",
-        })),
-        send.messageId,
+      // reported as not sent. A Stop that awaited it follows it as far as it
+      // can (`stopAfterUnconfirmedSend`) and lets it go.
+      const stopped = releaseAwaitedStop(
+        stopAfterUnconfirmedSend(
+          withSend(state, send.messageId, (entry) => ({
+            ...entry,
+            state: "unconfirmed",
+          })),
+          send.messageId,
+        ),
       );
       return {
         state: {
@@ -800,16 +782,17 @@ const reduceEvent = <Context>(
     }
     case "stopRequested": {
       if (state.stop?.state === "requested") return { state, commands: [] };
-      const target = stopTargetOf(state);
-      return target === undefined
+      const awaited = sendsBeingAdmitted(state);
+      const submissionId = stopTargetOf(state);
+      return submissionId === undefined && awaited.length === 0
         ? { state, commands: [] }
-        : requestStop(state, target, "user", sendsBeingAdmitted(state));
+        : requestStop(state, submissionId, "user", awaited);
     }
     case "stopAnswered":
       // The server had nothing running to stop: no Stop stays pending, even
       // before the record shows the settlement.
       return event.result === "already-settled" &&
-        state.stop?.submissionId === event.submissionId
+        state.stop?.submissionIds.includes(event.submissionId) === true
         ? { state: { ...state, stop: undefined }, commands: [] }
         : { state, commands: [] };
     case "stopFailed": {
@@ -818,7 +801,7 @@ const reduceEvent = <Context>(
         state: {
           ...state,
           stop:
-            stop?.submissionId === event.submissionId &&
+            stop?.submissionIds.includes(event.submissionId) === true &&
             stop.state === "requested"
               ? { ...stop, state: "failed" }
               : stop,
@@ -835,14 +818,10 @@ const reduceEvent = <Context>(
       // a pending Stop of another page's submission would leave this page's
       // own reply running.
       if (state.stop?.state === "requested") return ended;
-      const target = leaveTargetOf(state);
-      if (target === undefined) return ended;
-      const step = requestStop(
-        ended.state,
-        target,
-        "leave",
-        sendsBeingAdmitted(state),
-      );
+      const awaited = sendsBeingAdmitted(state);
+      const submissionId = leaveTargetOf(state);
+      if (submissionId === undefined && awaited.length === 0) return ended;
+      const step = requestStop(ended.state, submissionId, "leave", awaited);
       return {
         state: step.state,
         commands: [...ended.commands, ...step.commands],

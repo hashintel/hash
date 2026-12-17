@@ -807,7 +807,7 @@ test("a page may stop another page's running reply, and Stop shows pending until
     tools,
   );
   expect(step.state.stop).toEqual({
-    submissionId: "submission-9",
+    submissionIds: ["submission-9"],
     reason: "user",
     state: "requested",
   });
@@ -912,8 +912,8 @@ test("a Stop while this page's send is being admitted waits for the admission, t
   const step = reduceConversation(sending, { type: "stopRequested" }, tools);
   expect(step.commands).toEqual([]);
   expect(step.state.stop).toEqual({
-    submissionId: undefined,
-    messageId: "page-1",
+    submissionIds: [],
+    awaiting: ["page-1"],
     reason: "user",
     state: "requested",
   });
@@ -944,7 +944,7 @@ test("a Stop while this page's send is being admitted waits for the admission, t
     { type: "stop", submissionId: "submission-1", reason: "user" },
   ]);
   expect(state.stop).toMatchObject({
-    submissionId: "submission-1",
+    submissionIds: ["submission-1"],
     state: "requested",
   });
   expect(state.calls.size).toBe(0);
@@ -1045,7 +1045,7 @@ test("a Stop that fails is marked failed, sets a notice and is reported, and the
     tools,
   );
   expect(step.state.stop).toEqual({
-    submissionId: "submission-1",
+    submissionIds: ["submission-1"],
     reason: "user",
     state: "failed",
   });
@@ -1089,7 +1089,7 @@ test("leaving ends this page's calls and stops the running reply this page start
   ]);
   expect(step.state.calls.get("call-1")?.status).toBe("ended");
   expect(step.state.stop).toEqual({
-    submissionId: "submission-1",
+    submissionIds: ["submission-1"],
     reason: "leave",
     state: "requested",
   });
@@ -1133,7 +1133,7 @@ test("leaving while this page's send is being admitted stops its submission once
     { type: "stop", submissionId: "submission-1", reason: "leave" },
   ]);
   expect(state.stop).toMatchObject({
-    submissionId: "submission-1",
+    submissionIds: ["submission-1"],
     reason: "leave",
   });
 });
@@ -1142,7 +1142,7 @@ test("a send from this page after leaving withdraws the leave's Stop", () => {
   // One send unconfirmed, a second being admitted when the page is left.
   const left = run([another, { type: "pageLeft" }], unconfirmed);
   expect(left.state.stop).toMatchObject({
-    messageId: "page-2",
+    awaiting: ["page-2"],
     reason: "leave",
   });
   const { state, commands } = run(
@@ -1210,7 +1210,7 @@ test("a pressed Stop whose send ends unconfirmed moves to the first running subm
     sending,
   );
   expect(state.stop).toEqual({
-    submissionId: "submission-1",
+    submissionIds: ["submission-1"],
     reason: "user",
     state: "requested",
   });

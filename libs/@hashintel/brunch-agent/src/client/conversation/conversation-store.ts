@@ -63,11 +63,14 @@ export type ConversationStore<Context = unknown> = {
    * dispatch `pageLeft` for that first. A Stop already requested, by leaving
    * or by the person, still finishes its course: one that has gone to the
    * backend runs on, and one still waiting for this page's sends pending when
-   * it was asked for still takes their admissions (and the automatic repeat
-   * after a lost answer), which the backend's `submit` answers without the
-   * observation, then goes out once none is pending, unless no longer
-   * wanted. After that, nothing more is taken in. What that course reports,
-   * a failed Stop included, still reaches `report`.
+   * it was asked for still takes their answers (and the automatic repeat
+   * after a lost answer), which the backend's `submit` gives without the
+   * observation. A send of that cohort not admitted drops out alone; once
+   * none is pending, the Stop goes out once if the cohort holds a submission
+   * (the one running when it was asked for, or one its sends were admitted
+   * as), unless no longer wanted, and ends otherwise. After that, nothing
+   * more is taken in. What that course reports, a failed Stop included,
+   * still reaches `report`.
    */
   readonly close: () => void;
 };
@@ -92,17 +95,16 @@ export const createConversationStore = <Context>({
   let dispatching = false;
   let closed = false;
 
-  // After `close`, only the answers to a send a pending Stop waits for are
-  // taken in (the send it is keyed to, or one it awaits, with its automatic
-  // repeat), and only what finishes that Stop goes out, or is reported.
+  // After `close`, only the answers to a send a pending Stop awaits (one of
+  // its cohort, with its automatic repeat) are taken in, and only what
+  // finishes that Stop goes out, or is reported.
   const finishingStop = (event: ConversationEvent<Context>) => {
     if (event.type !== "sendAdmitted" && event.type !== "sendRefused") {
       return false;
     }
     const { stop } = state;
-    if (stop?.state !== "requested") return false;
     return (
-      (stop.submissionId === undefined && stop.messageId === event.messageId) ||
+      stop?.state === "requested" &&
       stop.awaiting?.includes(event.messageId) === true
     );
   };

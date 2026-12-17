@@ -80,12 +80,14 @@ const deliveryOf = (send: ConversationSend<PetrinautSubmissionContext>) => {
  * Flue's abort takes no submission: it ends all of the conversation's work
  * as it stands. An abort before a send of this page is admitted would find
  * nothing of it running, and its reply would run on, so the store asks for a
- * Stop only once the sends pending when it was pressed, with their automatic
- * repeat, are answered; this backend does not wait for any send itself, so a
- * retry made after the Stop does not hold it back. It checks `stillWanted`
- * just before the abort and withdraws the Stop if its reason is gone. A
- * submission admitted from elsewhere while the abort is in flight may still
- * be stopped with the rest.
+ * Stop once, only after every send pending when it was pressed (or the page
+ * left) is answered, its automatic repeat included, and only if one of them
+ * was admitted or a submission was running then: one abort ends them all,
+ * whichever of them was admitted. This backend does not wait for any send
+ * itself, so a retry made after the Stop does not hold it back. It checks
+ * `stillWanted` just before the abort and withdraws the Stop if its reason
+ * is gone. A submission admitted from elsewhere while the abort is in flight
+ * may still be stopped with the rest.
  */
 export const createFlueConversationBackend = (
   options: FlueConversationBackendOptions,

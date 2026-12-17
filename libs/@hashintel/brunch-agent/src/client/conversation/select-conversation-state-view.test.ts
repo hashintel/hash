@@ -70,7 +70,11 @@ test("Stop is offered while this page's send is being admitted", () => {
 test("Stop is not offered while one waits for the record, which shows it pending", () => {
   const view = selectConversationStateView({
     ...withRecord([]),
-    stop: { submissionId: "submission-9", reason: "user", state: "requested" },
+    stop: {
+      submissionIds: ["submission-9"],
+      reason: "user",
+      state: "requested",
+    },
   });
   expect(view).toMatchObject({ mayStop: false, stopPending: true });
   expect(view.messages.at(-1)).toMatchObject({ status: { type: "running" } });
@@ -79,7 +83,7 @@ test("Stop is not offered while one waits for the record, which shows it pending
 test("a failed Stop is not pending, and Stop is offered again", () => {
   const view = selectConversationStateView({
     ...withRecord([]),
-    stop: { submissionId: "submission-9", reason: "user", state: "failed" },
+    stop: { submissionIds: ["submission-9"], reason: "user", state: "failed" },
   });
   expect(view).toMatchObject({ mayStop: true, stopPending: false });
 });
