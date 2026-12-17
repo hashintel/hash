@@ -602,3 +602,130 @@ test("a reflection in the turn that removed an element, naming its ID, explains 
   expect(coverage.named).toEqual([removed]);
   expect(coverage.unexplained).toEqual([]);
 });
+
+const componentNet = (implementations: readonly object[] = []) => ({
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [
+    { id: "flow", name: "Flow", colorId: null, code: "return 1;" },
+  ],
+  components: [
+    {
+      id: "desk",
+      name: "Desk",
+      places: [],
+      transitions: [],
+      types: [],
+      parameters: [],
+      differentialEquations: [],
+    },
+    {
+      id: "fast-desk",
+      name: "Fast desk",
+      places: [],
+      transitions: [],
+      types: [],
+      parameters: [],
+      differentialEquations: [],
+    },
+  ],
+  componentInstances: [
+    {
+      id: "desk-1",
+      name: "Desk 1",
+      component: { id: "desk" },
+      parameterValues: {},
+    },
+  ],
+  implementations,
+});
+
+test.for([
+  [
+    "updateComponentInstance",
+    { instanceId: "desk-1", update: { description: "The front desk" } },
+    { kind: "componentInstance", id: "desk-1", name: "Desk 1" },
+    undefined,
+  ],
+  [
+    "updateDifferentialEquation",
+    { equationId: "flow", update: { description: "Arrivals" } },
+    { kind: "differentialEquation", id: "flow", name: "Flow" },
+    undefined,
+  ],
+  [
+    "setImplementation",
+    { interfaceId: "desk", implementationId: "fast-desk" },
+    { kind: "component", id: "desk", name: "Desk" },
+    componentNet([
+      { interface: { id: "desk" }, component: { id: "fast-desk" } },
+    ]),
+  ],
+] as const)(
+  "a %s change the comparison can't show, whose result names no target, is listed by the element its call names until a reflection names it",
+  ([toolName, input, element, readBack]) => {
+    const history = {
+      messages: [
+        {
+          id: "user-1",
+          role: "user" as const,
+          purpose: "user" as const,
+          parts: [{ type: "text", text: "Change the desk." }],
+        },
+        {
+          id: "assistant-1",
+          role: "assistant" as const,
+          purpose: "assistant" as const,
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolName: "readNetStructure",
+              toolCallId: "read",
+              state: "output-available",
+              input: {},
+              output: {
+                brunchBrowserResult: true,
+                output: { title: "Net", definition: componentNet() },
+                metadata: { documentRevision: { before: "r1" } },
+              },
+            },
+            {
+              type: "dynamic-tool",
+              toolName,
+              toolCallId: "change",
+              state: "output-available",
+              input,
+              output: {
+                brunchBrowserResult: true,
+                output: { applied: true, title: toolName },
+                // A description alone moves no revision; a default
+                // implementation moves it but is no element of its own.
+                metadata:
+                  readBack === undefined
+                    ? { documentRevision: { before: "r1" } }
+                    : {
+                        documentRevision: { before: "r1", after: "r2" },
+                        readBack,
+                      },
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      unexplainedChangesOf(
+        turnUnexplainedChanges({ history, reflections: [], turnId: "user-1" }),
+      ),
+    ).toEqual([{ ...element, change: "updated" }]);
+    expect(
+      turnUnexplainedChanges({
+        history,
+        reflections: [reflection("user-1", [element])],
+        turnId: "user-1",
+      }),
+    ).toEqual([]);
+  },
+);

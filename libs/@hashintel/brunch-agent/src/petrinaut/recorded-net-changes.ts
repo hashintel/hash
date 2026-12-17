@@ -45,6 +45,10 @@ import type { Turn } from "../ledger/projection/records";
 import type { CanonicalPetrinautCall } from "./browser-executed-tools";
 import type { NetElement } from "./net-element-lookup";
 import type { NetElementKind } from "./petrinaut-tool-effects";
+import type {
+  PetrinautAiMutationToolInput,
+  PetrinautAiMutationToolName,
+} from "@hashintel/petrinaut-core/ai";
 
 export const recordedChangeKinds = ["added", "updated", "removed"] as const;
 
@@ -451,9 +455,81 @@ const resultTargetOf = (output: unknown): WrittenElement | undefined => {
   return kind === undefined ? undefined : { kind, id: target.itemId };
 };
 
+/** A key of a tool's canonical input that holds an ID. */
+type IdKeyOf<Name extends PetrinautAiMutationToolName> = {
+  [Key in keyof PetrinautAiMutationToolInput<Name>]-?: NonNullable<
+    PetrinautAiMutationToolInput<Name>[Key]
+  > extends string
+    ? Key
+    : never;
+}[keyof PetrinautAiMutationToolInput<Name>];
+
 /**
- * The element a call names for the one kind its tool targets, under the
- * `<kind>Id` key canonical inputs use: for a result that shows no target, as
+ * The input key naming the existing element each canonical tool's call
+ * targets. `null` for a call that names none by one key: one that adds an
+ * element, which carries the new ID inside it, an arc call, which names its
+ * arc by transition and place, and a call on several items.
+ */
+const callTargetKeys = {
+  addPlace: null,
+  updatePlace: "placeId",
+  updatePlacePosition: "placeId",
+  removePlace: "placeId",
+  addTransition: null,
+  updateTransition: "transitionId",
+  updateTransitionPosition: "transitionId",
+  removeTransition: "transitionId",
+  addArc: null,
+  removeArc: null,
+  updateArcWeight: null,
+  updateArcType: null,
+  updateArcPlace: null,
+  addType: null,
+  updateType: "typeId",
+  removeType: "typeId",
+  addTypeElement: null,
+  updateTypeElement: "elementId",
+  removeTypeElement: "elementId",
+  moveTypeElement: "elementId",
+  addDifferentialEquation: null,
+  updateDifferentialEquation: "equationId",
+  removeDifferentialEquation: "equationId",
+  addParameter: null,
+  updateParameter: "parameterId",
+  removeParameter: "parameterId",
+  addScenario: null,
+  updateScenario: "scenarioId",
+  removeScenario: "scenarioId",
+  addMetric: null,
+  updateMetric: "metricId",
+  removeMetric: "metricId",
+  addComponent: null,
+  updateComponent: "componentId",
+  removeComponent: "componentId",
+  addComponentInstance: null,
+  updateComponentInstance: "instanceId",
+  updateComponentInstancePosition: "instanceId",
+  removeComponentInstance: "instanceId",
+  addFusion: null,
+  removeFusion: "fusionId",
+  addFusionMember: "fusionId",
+  removeFusionMember: "fusionId",
+  replaceFusionMember: "fusionId",
+  setImplementation: "interfaceId",
+  deleteItemsByIds: null,
+  commitNodePositions: null,
+} as const satisfies {
+  readonly [Name in PetrinautAiMutationToolName]: IdKeyOf<Name> | null;
+};
+
+const isMutationToolName = (
+  toolName: string,
+): toolName is PetrinautAiMutationToolName =>
+  Object.hasOwn(callTargetKeys, toolName);
+
+/**
+ * The element a call names for the one kind its tool targets, under the key
+ * its canonical input names it by: for a result that shows no target, as
  * `updateComponent`'s doesn't.
  */
 const callTargetOf = (
@@ -461,8 +537,15 @@ const callTargetOf = (
 ): WrittenElement | undefined => {
   for (const { toolName, input } of calls) {
     const [kind, ...others] = browserToolFacts(toolName).targets;
-    if (kind === undefined || others.length > 0 || !isRecord(input)) continue;
-    const id = input[`${kind}Id`];
+    if (
+      kind === undefined ||
+      others.length > 0 ||
+      !isMutationToolName(toolName) ||
+      !isRecord(input)
+    )
+      continue;
+    const key = callTargetKeys[toolName];
+    const id = key === null ? undefined : input[key];
     if (typeof id === "string") return { kind, id };
   }
   return undefined;
