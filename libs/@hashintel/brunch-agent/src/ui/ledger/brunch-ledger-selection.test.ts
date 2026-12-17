@@ -12,7 +12,6 @@ import {
 import { reflectionsNotInNet } from "./brunch-ledger-open-net";
 import {
   canvasSelectionBasis,
-  namesSelectionItem,
   netElementSelectionItems,
   reflectionSelection,
 } from "./brunch-ledger-selection";
@@ -131,7 +130,6 @@ test("clicking a reflection on a shared ID selects both elements holding it, eac
 test("selecting either element holding a shared ID traces back to the reflection naming it", () => {
   for (const element of [sharedIdPlace, sharedIdTransition]) {
     const item = asItem(element);
-    expect(namesSelectionItem(netElements, { id: sharedId }, item)).toBe(true);
     expect(
       traceOf([item])?.reflections.map(({ address }) => address),
       element.kind,

@@ -1,5 +1,4 @@
 import {
-  addressNamesElement,
   isSameElement,
   namesId,
   netElementParentIn,
@@ -38,14 +37,6 @@ export const netElementSelectionItems = (
   netElements(address).flatMap(({ kind, id }) =>
     isSelectionItemType(kind) ? [{ type: kind, id }] : [],
   );
-
-/** Whether a net element address names a selected editor item, by the net's lookup. */
-export const namesSelectionItem = (
-  netElements: NetElementLookup,
-  address: NetElementAddress,
-  item: SelectionItem,
-): boolean =>
-  addressNamesElement(netElements, address, { kind: item.type, id: item.id });
 
 /** A conversation turn, by its ID and the opening of the user's words. */
 type Turn = LedgerTrace["turns"][number];
