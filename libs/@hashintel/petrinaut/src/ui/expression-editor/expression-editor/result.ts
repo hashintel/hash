@@ -10,7 +10,7 @@ import {
   type ExpressionTrace,
 } from "@hashintel/petrinaut-core";
 
-import type { ExpressionResult, ExpressionVerdict } from "./result-row";
+import type { ExpressionResult } from "./result-row";
 
 /** A run a constraint is judged on, with what the row under the field calls it. */
 export type ExpressionRun = { trace: ExpressionTrace; name: string };
@@ -39,7 +39,6 @@ export const resultOf = ({
   target,
   valueContext,
   run,
-  verdict,
   errorsShown,
   typingAt,
   focused,
@@ -49,7 +48,6 @@ export const resultOf = ({
   target: ExpressionTarget;
   valueContext: string;
   run: ExpressionRun | undefined;
-  verdict: ExpressionVerdict | undefined;
   errorsShown: boolean;
   typingAt: number | null;
   focused: boolean;
@@ -81,10 +79,6 @@ export const resultOf = ({
       value: typeof value === "number" ? value : null,
       on: valueContext,
     };
-  }
-  // A run that judged the constraint says more than its text alone does.
-  if (verdict) {
-    return { kind: "verdict", verdict };
   }
   if (run) {
     const holds = evaluateExpression(tree, analysis, {
