@@ -11,6 +11,7 @@ interface MetricPropertiesProps {
   metrics: readonly Metric[];
 }
 
+/** The properties panel of a metric: its name, its title and what it computes. */
 export const MetricProperties: React.FC<MetricPropertiesProps> = ({
   metric,
   metrics,

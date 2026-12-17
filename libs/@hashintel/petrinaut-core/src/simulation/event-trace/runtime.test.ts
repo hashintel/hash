@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createEventSimulation } from "./runtime";
 
-import type { ConstraintRunResults } from "../constraint-monitor/run-monitors";
+import type { ConstraintRunResults } from "../constraint-results";
 import type { ToEventMainMessage } from "./worker/messages";
 
 describe("createEventSimulation", () => {

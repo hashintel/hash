@@ -60,6 +60,11 @@ const settleCaret = (view: EditorView): void => {
   }
 };
 
+/**
+ * Everything an expression field is made of: the state it keeps, how the
+ * text is drawn, completion and the argument hint, the keys, and what the
+ * owner is told of.
+ */
 export const expressionExtensions = ({
   context,
   readOnly,

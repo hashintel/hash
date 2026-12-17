@@ -945,8 +945,11 @@ export type {
 
 export {
   analyzeExpression,
+  assistExpression,
+  canAssist,
   evaluateExpression,
   expressionFunctions,
+  expressionModelOfNet,
   functionNamed,
   isTypeScriptMetric,
   metricCodesAfterEdit,
@@ -960,19 +963,18 @@ export {
   windowBounds,
   writeMetricExpression,
   writeName,
-} from "./expression/expression";
+} from "./expression";
 export type {
+  AssistReply,
   CallNode,
   ExpressionAnalysis,
   ExpressionDiagnostic,
   ExpressionFunction,
   ExpressionModel,
+  ExpressionModelCall,
   ExpressionNode,
   ExpressionTarget,
   ExpressionTrace,
   ExpressionValue,
   ReferenceTarget,
-} from "./expression/expression";
-export { expressionModelOfNet } from "./expression/net-model";
-export { assistExpression, canAssist } from "./expression/assist";
-export type { AssistReply, ExpressionModelCall } from "./expression/assist";
+} from "./expression";

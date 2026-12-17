@@ -122,6 +122,10 @@ const temporal = (name: string, description: string): ExpressionFunction => ({
   description,
 });
 
+/**
+ * Every function of the language. The check, the argument hint, the
+ * completion and lowering all read this one table.
+ */
 export const expressionFunctions: readonly ExpressionFunction[] = [
   aggregate(
     "MIN",

@@ -7,7 +7,7 @@
  * This file holds no model and no key. Whoever calls gives the function
  * that reaches a model.
  */
-import { analyzeExpression } from "./expression";
+import { analyzeExpression } from "./analyze";
 import {
   expressionFunctions,
   isListOnly,

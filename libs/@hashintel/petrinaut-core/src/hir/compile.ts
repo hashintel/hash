@@ -16,8 +16,7 @@
  * simulation worker bundles; those only need `instantiate.ts`.
  */
 
-import { analyzeExpression } from "../expression/expression";
-import { expressionModelOfNet } from "../expression/net-model";
+import { analyzeExpression, expressionModelOfNet } from "../expression";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   getTransitionLogicAvailability,

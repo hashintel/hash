@@ -1,4 +1,4 @@
-import type { ConstraintNode } from "../../expression/constraint-program";
+import type { ConstraintNode } from "../../expression";
 
 /** Whether a node keeps the least or the greatest value of its input. */
 export type MonitorAggregate = "min" | "max";

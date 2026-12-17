@@ -5,51 +5,18 @@ import {
 } from "../frames/hir-metric";
 import { createMonteCarloRunFrameView } from "../monte-carlo/frame-reader";
 import { marginOf } from "./margin";
-import {
-  createConstraintMonitor,
-  type ConstraintMonitor,
-  type ConstraintVerdict,
-} from "./monitor";
+import { createConstraintMonitor, type ConstraintMonitor } from "./monitor";
 import { planConstraint } from "./plan";
 
 import type { HirArtifacts, HirConstraintArtifact } from "../../hir-runtime";
 import type { ModelConstraint, Place } from "../../types/sdcpn";
+import type {
+  ConstraintRunResult,
+  ConstraintRunResults,
+  ConstraintUnjudged,
+} from "../constraint-results";
 import type { SimulationCompletionReason } from "../engine/compute-next-frame";
 import type { MonteCarloRunState } from "../monte-carlo/internal-types";
-
-/**
- * Why a constraint gets no verdict: a code to branch on, and a sentence for
- * whoever wrote the constraint.
- *
- * - `simulator`: what computes the run judges no constraint. No monitor
- *   gives this one: `constraintsUnjudgedBy` reads it off a simulator's
- *   manifest.
- * - `not-compiled`: the text of the constraint does not compile.
- * - `not-monitorable`: it compiles, and no monitor judges a constraint of
- *   its form.
- * - `no-value`: a comparison had no value at some instant of the run.
- */
-export type ConstraintUnjudged = {
-  code: "simulator" | "not-compiled" | "not-monitorable" | "no-value";
-  reason: string;
-};
-
-/** What one run says of one constraint. */
-export type ConstraintRunResult =
-  | {
-      status: "monitored";
-      verdict: ConstraintVerdict;
-      /**
-       * True where a comparison reads a value that moves between two events
-       * of the run. The monitor holds each value from one observation to the
-       * next, so the verdict is that of the run as it was observed.
-       */
-      approximate: boolean;
-    }
-  | ({ status: "unjudged" } & ConstraintUnjudged);
-
-/** What a run says of the constraints of its net, by constraint id. */
-export type ConstraintRunResults = Record<string, ConstraintRunResult>;
 
 /** The monitors of one run, one per constraint of its net. */
 export type RunConstraintMonitors = {

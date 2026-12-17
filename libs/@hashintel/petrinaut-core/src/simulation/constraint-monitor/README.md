@@ -23,11 +23,20 @@ ConstraintVerdict { holds, margin, at }
 
 | File               | What it holds                                                                                                              |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `margin.ts`        | The number a monitor computes with, and how a margin of zero says whether it holds.                                        |
+| `margin.ts`        | Computing with margins, and how a margin of zero says whether it holds.                                                    |
 | `plan.ts`          | `planConstraint`: the formula as nodes in the order a monitor computes them, or the reason no monitor judges it.           |
 | `monitor.ts`       | `createConstraintMonitor`: one constraint on one run, from the margins of its comparisons.                                 |
 | `run-monitors.ts`  | `createRunConstraintMonitors`: the monitors of a net, fed from the state of a run. It is what a worker calls.              |
 | `judge-signals.ts` | `judgeSignals`: the definition, computed on whole signals with no regard for cost. The tests check the monitor against it. |
+
+## Interface
+
+Other blocks import `index.ts`:
+
+- `createRunConstraintMonitors({ position, constraints, artifacts, places })` builds the monitors of a net on a run. Whoever advances the run calls `observe(fired)` after each advance, `finish(reason)` at the end, and `read()` for the results.
+- `planConstraint(formula)` and `createConstraintMonitor(plan)` judge one constraint from the margins of its comparisons, for a caller that reads them itself.
+
+What they answer is in `../constraint-results.ts`: `ConstraintRunResults` is what a run says of the constraints of its net, by constraint id. Each `ConstraintRunResult` is a `ConstraintVerdict` with its `MarginBounds`, or a `ConstraintUnjudged` with the reason. The types are outside this folder because a simulator answers them however it judges.
 
 ## What is judged
 

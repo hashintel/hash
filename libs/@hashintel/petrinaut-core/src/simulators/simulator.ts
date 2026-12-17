@@ -10,7 +10,7 @@ import type { ExperimentRunPlan } from "../experiments/experiment-request";
 import type { PetrinautExtensionSettings } from "../extensions/extensions";
 import type { HirArtifacts } from "../hir-runtime";
 import type { InitialMarking } from "../simulation/api";
-import type { ConstraintUnjudged } from "../simulation/constraint-monitor/run-monitors";
+import type { ConstraintUnjudged } from "../simulation/constraint-results";
 import type { EventSimulation } from "../simulation/event-trace";
 import type { MonteCarloMetricSpec } from "../simulation/monte-carlo/metrics/types";
 import type { MonteCarloExperiment } from "../simulation/monte-carlo/runtime/experiment";

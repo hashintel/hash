@@ -9,7 +9,7 @@
  */
 import { cloneUserKeyedRecord } from "../validation/record-keys";
 
-import type { ConstraintNode } from "../expression/constraint-program";
+import type { ConstraintNode } from "../expression";
 import type { RuntimeDistribution } from "../simulation/engine/distribution";
 import type { HirFunction } from "./hir";
 import type { MetricShape } from "./metric-shape";

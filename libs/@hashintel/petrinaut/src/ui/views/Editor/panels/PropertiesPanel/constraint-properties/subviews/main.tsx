@@ -15,6 +15,7 @@ const constraintFieldsStyle = css({
   paddingTop: "3",
 });
 
+/** The fields of a constraint: name, title, description and the condition. */
 export const ConstraintMainContent: React.FC = () => {
   const { constraint } = useConstraintPropertiesContext();
   const { updateConstraint } = usePetrinautMutations();

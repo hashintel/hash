@@ -31,7 +31,7 @@ import type {
   SimulationTransport,
   WorkerFactory,
 } from "../api";
-import type { ConstraintRunResults } from "../constraint-monitor/run-monitors";
+import type { ConstraintRunResults } from "../constraint-results";
 import type { StepperSelection } from "../steppers/steppers";
 import type {
   EventSimulationErrorEvent,

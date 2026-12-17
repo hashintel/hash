@@ -266,6 +266,11 @@ const matching = (
   };
 };
 
+/**
+ * The completion source of the field. After a dot it lists what the thing
+ * before it has. Anywhere else it lists the names of the model and the
+ * functions, and inside a function on a list the attributes of its tokens.
+ */
 export const completeNames = (
   context: CompletionContext,
 ): CompletionResult | null => {

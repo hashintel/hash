@@ -29,6 +29,7 @@ export type BinaryOperator =
   | "and"
   | "or";
 
+/** Whether an operator computes a number from two numbers. */
 export const isArithmetic = (
   operator: BinaryOperator,
 ): operator is ArithmeticOperator => "+-*/^".includes(operator);
@@ -125,6 +126,7 @@ export const windowOf = (call: CallNode): TimeWindow | null => {
     : null;
 };
 
+/** The word of a condition that `word` is, in any case, or null for a name. */
 export const keywordOf = (word: string): Keyword | null => {
   const lowered = word.toLowerCase();
   return (keywords as readonly string[]).includes(lowered)

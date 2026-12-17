@@ -5,12 +5,10 @@ import { createRunStepper } from "../steppers/steppers";
 import { judgeSignals, signalOfObservations } from "./judge-signals";
 import { marginOf, verdictOf } from "./margin";
 import { planConstraint } from "./plan";
-import {
-  createRunConstraintMonitors,
-  type ConstraintRunResults,
-} from "./run-monitors";
+import { createRunConstraintMonitors } from "./run-monitors";
 
 import type { ModelConstraint, SDCPN } from "../../types/sdcpn";
+import type { ConstraintRunResults } from "../constraint-results";
 
 const constraint = (name: string, expression: string): ModelConstraint => ({
   id: `constraint-${name}`,

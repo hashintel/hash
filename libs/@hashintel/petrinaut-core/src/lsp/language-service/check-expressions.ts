@@ -3,13 +3,11 @@
  * check. An expression is checked by the expression layer, with no file in
  * the language service: its diagnostics are offsets in its own text.
  */
-import { analyzeExpression } from "../../expression/expression";
-import { readMetricExpression } from "../../expression/metric-code";
+import { analyzeExpression, readMetricExpression } from "../../expression";
 import { toTsDiagnostic } from "./check-hir";
 import { TS_CATEGORY_ERROR } from "./check-net-timing";
 
-import type { ExpressionModel } from "../../expression/model";
-import type { ExpressionDiagnostic } from "../../expression/syntax";
+import type { ExpressionDiagnostic, ExpressionModel } from "../../expression";
 import type { HirDiagnostic } from "../../hir/hir";
 import type { Metric, ModelConstraint } from "../../types/sdcpn";
 import type ts from "@typescript/typescript6";

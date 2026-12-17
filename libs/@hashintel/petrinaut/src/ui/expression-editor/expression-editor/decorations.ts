@@ -391,6 +391,7 @@ export const functionNodes = EditorView.decorations.compute(
   },
 );
 
+/** Underlines each error {@link markedErrors} gives, where it is on text and not on a chip. */
 export const errorMarks = EditorView.decorations.compute(
   [analysisField, typingField],
   (state) =>

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { analyzeExpression } from "../expression/expression";
 import {
+  analyzeExpression,
+  expressionModelOfNet,
   readMetricExpression,
   writeMetricExpression,
-} from "../expression/metric-code";
-import { expressionModelOfNet } from "../expression/net-model";
+} from "../expression";
 import { compileHirArtifacts } from "../hir/compile";
 import { PETRINAUT_DEFAULT_SEED } from "../simulation/api";
-import { createRunConstraintMonitors } from "../simulation/constraint-monitor/run-monitors";
+import { createRunConstraintMonitors } from "../simulation/constraint-monitor";
 import { createRunStepper } from "../simulation/steppers/steppers";
 import { bakeryCounter } from "./bakery-counter";
 

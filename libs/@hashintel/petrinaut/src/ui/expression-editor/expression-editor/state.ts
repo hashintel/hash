@@ -37,11 +37,13 @@ const fieldSetBy = <Value>(effect: StateEffectType<Value>, initial: Value) =>
 /** Replaces the model and the target the text is checked against. */
 export const setContext = StateEffect.define<EditorContext>();
 
+/** The model and the target the text is checked against. */
 export const contextField = fieldSetBy(setContext, {
   model: { places: [], parameters: [], metrics: [] },
   target: { kind: "metric" },
 });
 
+/** Says that the field took or lost the keyboard. */
 export const setFocused = StateEffect.define<boolean>();
 
 /** Whether the field has the keyboard: the argument hint shows only then. */
@@ -118,6 +120,7 @@ export const listOpenField = StateField.define<boolean>({
   update: (_open, transaction) => completionStatus(transaction.state) !== null,
 });
 
+/** The analysis of the text, computed again when the text or its context changes. */
 export const analysisField = StateField.define<ExpressionAnalysis>({
   create: (state) => {
     const { model, target } = state.field(contextField);

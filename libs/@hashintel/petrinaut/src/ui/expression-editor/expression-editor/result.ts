@@ -28,6 +28,11 @@ export const useSettled = (text: string, delay: number): string => {
   return settled;
 };
 
+/**
+ * What the row under the field says of a text: that it is empty, its first
+ * error, that it is unfinished, or what it gives. A metric gives its value,
+ * and a constraint what a run or the initial marking says of it.
+ */
 export const resultOf = ({
   text,
   model,

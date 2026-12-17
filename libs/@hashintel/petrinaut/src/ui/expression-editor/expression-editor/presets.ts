@@ -2,6 +2,7 @@
 import type { PlaygroundRun } from "./playground";
 import type { ExpressionModel } from "@hashintel/petrinaut-core";
 
+/** An epidemic with a waiting room: places with counts and tokens, one parameter and a few metrics. */
 export const epidemicModel: ExpressionModel = {
   places: [
     { name: "Susceptible", count: 990 },

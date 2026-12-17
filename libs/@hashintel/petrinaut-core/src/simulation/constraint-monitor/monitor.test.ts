@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { judgeSignals, signalOfObservations } from "./judge-signals";
-import { atMost, marginOf, verdictOf, type Margin } from "./margin";
-import { createConstraintMonitor, type ConstraintVerdict } from "./monitor";
+import { atMost, marginOf, verdictOf } from "./margin";
+import { createConstraintMonitor } from "./monitor";
 import { planConstraint, type ConstraintPlan } from "./plan";
 
-import type { ConstraintNode } from "../../expression/constraint-program";
+import type { ConstraintNode } from "../../expression";
+import type { ConstraintVerdict, Margin } from "../constraint-results";
 
 const atom = (index = 0): ConstraintNode => ({ kind: "atom", atom: index });
 const always = (

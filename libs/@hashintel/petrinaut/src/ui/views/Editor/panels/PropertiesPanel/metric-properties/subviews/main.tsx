@@ -22,6 +22,7 @@ const metricFieldsStyle = css({
   gridTemplateRows: "[auto auto auto minmax(0, 1fr)]",
 });
 
+/** The fields of a metric: name, title, description, and its expression or its code. */
 export const MetricMainContent: React.FC = () => {
   const { metric } = useMetricPropertiesContext();
   const { updateMetric } = usePetrinautMutations();

@@ -1,5 +1,6 @@
-import { openBounds, type Margin, type MarginBounds } from "./margin";
+import { openBounds } from "./margin";
 
+import type { Margin, MarginBounds } from "../constraint-results";
 import type { ConstraintPlan, MonitorAggregate } from "./plan";
 
 /**

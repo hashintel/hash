@@ -1,28 +1,11 @@
-import {
-  atMost,
-  failsAt,
-  holdsAt,
-  openBounds,
-  verdictOf,
-  type Margin,
-  type MarginBounds,
-} from "./margin";
+import { atMost, failsAt, holdsAt, openBounds, verdictOf } from "./margin";
 
+import type {
+  ConstraintVerdict,
+  Margin,
+  MarginBounds,
+} from "../constraint-results";
 import type { ConstraintPlan, MonitorAggregate, MonitorNode } from "./plan";
-
-/** What a run says of a constraint, as far as it has gone. */
-export type ConstraintVerdict = {
-  /** Whether the constraint holds on the run. Null while the run has not settled it. */
-  holds: boolean | null;
-  /** Bounds on the margin of the constraint, which only narrow as the run goes on. */
-  margin: MarginBounds;
-  /**
-   * The first instant that settled it, where one instant does: the instant
-   * an `ALWAYS` over the run first fails at, or an `EVENTUALLY` over the run
-   * first holds at. Null for any other constraint, and while not settled.
-   */
-  at: number | null;
-};
 
 /**
  * Judges one constraint on one run, given the margins of its atoms each time

@@ -16,16 +16,16 @@
  */
 import { Immer } from "immer";
 
-import { staleMetricCodes } from "../expression/expression";
 import {
+  expressionModelOfNet,
   readMetricExpression,
-  writeMetricExpression,
-} from "../expression/metric-code";
-import { expressionModelOfNet } from "../expression/net-model";
-import {
   renameInExpression,
+  staleMetricCodes,
+  writeMetricExpression,
+  type ExpressionModel,
   type ExpressionRenames,
-} from "../expression/rename";
+  type ExpressionTarget,
+} from "../expression";
 import { getArcEndpoint, getArcEndpointKey } from "./arc-endpoints";
 import {
   canReadCode,
@@ -34,7 +34,6 @@ import {
   type CodeRenames,
 } from "./rewrite-code-references";
 
-import type { ExpressionModel, ExpressionTarget } from "../expression/model";
 import type {
   AdHocPlaceState,
   AdHocScenarioState,

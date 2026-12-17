@@ -9,6 +9,7 @@ interface ConstraintPropertiesProps {
   constraint: ModelConstraint;
 }
 
+/** The properties panel of a constraint: its name, its title and the condition it writes. */
 export const ConstraintProperties: React.FC<ConstraintPropertiesProps> = ({
   constraint,
 }) => {

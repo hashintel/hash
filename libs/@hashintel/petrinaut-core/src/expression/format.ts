@@ -9,8 +9,9 @@ const spellings: Partial<Record<BinaryOperator, string>> = {
 /**
  * An expression as the editor leaves it, on one line: one space around an
  * operator, one after a comma, a time window right after the name of its
- * function, and functions and the words AND, OR, NOT, TRUE, FALSE in capitals. Parentheses and the order of the text stay as
- * written. The tree must hold no `missing` node.
+ * function, and functions and the words AND, OR, NOT, TRUE, FALSE in
+ * capitals. Parentheses and the order of the text stay as written. The tree
+ * must hold no `missing` node.
  */
 export const formatExpression = (tree: ExpressionNode): string => {
   switch (tree.kind) {

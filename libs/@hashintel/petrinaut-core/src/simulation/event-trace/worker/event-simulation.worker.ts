@@ -16,7 +16,7 @@ import { createWorkerThreadRuntime } from "../../../environment/environment";
 import {
   createRunConstraintMonitors,
   type RunConstraintMonitors,
-} from "../../constraint-monitor/run-monitors";
+} from "../../constraint-monitor";
 import { createRunStepper } from "../../steppers/steppers";
 import {
   COMPUTE_SLICE_MS,

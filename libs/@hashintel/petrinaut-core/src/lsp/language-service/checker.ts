@@ -1,4 +1,4 @@
-import { expressionModelOfNet } from "../../expression/net-model";
+import { expressionModelOfNet } from "../../expression";
 import {
   createTransitionLogicAvailabilityReader,
   DEFAULT_PETRINAUT_EXTENSIONS,
