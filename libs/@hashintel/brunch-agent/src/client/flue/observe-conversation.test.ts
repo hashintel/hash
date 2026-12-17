@@ -129,10 +129,11 @@ const inputStart = (
 const inputDelta = (
   sequence: number,
   inputTextDelta: string,
+  toolCallId = "call-1",
 ): LiveToolEvent => ({
   ...correlation(sequence),
   kind: "tool-input-delta",
-  toolCallId: "call-1",
+  toolCallId,
   toolName: "addPlace",
   inputTextDelta,
 });
@@ -315,5 +316,102 @@ test("a reopened stream that only replays what the observation took is not reope
   second.cut();
   await idle();
   expect(channel.requests).toHaveLength(2);
+  observation.close();
+});
+
+test("a stream that gives new events after the server's counter started again is reopened at once, and its identical replay is not", async () => {
+  const { observation, show, channel, inputText } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  const first = requestAt(channel, 0);
+  first.send(inputStart(20));
+  first.send(inputDelta(21, '{"name":'));
+  first.send(inputDelta(22, '"Queue"}'));
+  await vi.waitFor(() => expect(inputText()).toEqual(['{"name":"Queue"}']));
+
+  first.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+  // The server forgot the conversation and numbers from zero: a new call.
+  const second = requestAt(channel, 1);
+  second.send(inputStart(0, "call-2"));
+  second.send(inputDelta(1, '{"name":', "call-2"));
+  await vi.waitFor(() => expect(inputText()).toEqual(['{"name":']));
+
+  second.cut();
+  // No change to the record: the new events alone reopen the stream.
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(3));
+  const third = requestAt(channel, 2);
+  third.send(inputStart(0, "call-2"));
+  third.send(inputDelta(1, '{"name":', "call-2"));
+  await idle();
+  expect(inputText()).toEqual(['{"name":']);
+  third.cut();
+  await idle();
+  expect(channel.requests).toHaveLength(3);
+  observation.close();
+});
+
+test("a reopened stream whose replay is cut short or empty gives nothing new, whatever its sequences", async () => {
+  const { observation, show, channel } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  const first = requestAt(channel, 0);
+  first.send(inputStart(5));
+  first.send(inputDelta(6, '{"name":'));
+  first.send(inputDelta(7, '"Queue"}'));
+  await idle();
+  first.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+
+  // A replay of the earlier part of what the observation took, cut short.
+  const second = requestAt(channel, 1);
+  second.send(inputStart(5));
+  second.send(inputDelta(6, '{"name":'));
+  await idle();
+  second.cut();
+  await idle();
+  expect(channel.requests).toHaveLength(2);
+
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(3));
+  requestAt(channel, 2).end();
+  await idle();
+  expect(channel.requests).toHaveLength(3);
+  observation.close();
+});
+
+test("what one submission's stream gave does not make another's events old", async () => {
+  const { observation, show, channel } = observe();
+  const twoRunning: FlueConversationState = {
+    ...running(),
+    messages: [
+      ...running().messages,
+      {
+        id: "user-2",
+        role: "user",
+        purpose: "user",
+        display: "visible",
+        submissionId: "submission-2",
+        parts: [{ type: "text", text: "Again.", state: "done" }],
+      },
+    ],
+  };
+  show(twoRunning);
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+  const firstSubmission = requestAt(channel, 0);
+  firstSubmission.send({ ...correlation(3), kind: "turn-finished" });
+  await idle();
+
+  const secondSubmission = requestAt(channel, 1);
+  expect(secondSubmission.submissionId).toBe("submission-2");
+  secondSubmission.send({
+    ...correlation(3),
+    submissionId: "submission-2",
+    kind: "turn-finished",
+  });
+  await idle();
+  secondSubmission.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(3));
+  expect(requestAt(channel, 2).submissionId).toBe("submission-2");
   observation.close();
 });

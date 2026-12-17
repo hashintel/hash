@@ -58,6 +58,60 @@ const recordFactsOf = (state: FlueConversationState | undefined) => ({
 });
 
 /**
+ * What a live event is about, within its submission: its call, its turn's
+ * end, or the submission's end.
+ */
+const subjectOf = (event: LiveToolEvent): string => {
+  switch (event.kind) {
+    case "tool-input-start":
+    case "tool-input-delta":
+      return JSON.stringify(["call", event.toolCallId]);
+    case "turn-finished":
+      return JSON.stringify(["turn", event.turnId]);
+    case "submission-finished":
+      return JSON.stringify(["submission"]);
+  }
+};
+
+/** The sequences, first to last, at which a submission's streams gave events about one subject. */
+type TakenSpan = { first: number; last: number };
+
+/**
+ * Takes `event` into its submission's `taken` spans, and says whether no
+ * stream gave it before.
+ *
+ * A replay is the server's kept window of the submission's events, and that
+ * window only moves forward until the server forgets the conversation and
+ * numbers from zero. So an event a stream gave before comes again at the same
+ * sequence, about the same subject, within the span of sequences taken about
+ * that subject. After the server numbered again, an event is about a call or
+ * turn not seen before, or falls outside its subject's span; a new event that
+ * by chance falls inside one is taken as old, and waits for the record.
+ */
+const takeEvent = (
+  taken: Map<string, TakenSpan>,
+  event: LiveToolEvent,
+): boolean => {
+  const subject = subjectOf(event);
+  const span = taken.get(subject);
+  if (span === undefined) {
+    taken.set(subject, { first: event.sequence, last: event.sequence });
+    return true;
+  }
+  if (event.sequence >= span.first && event.sequence <= span.last) {
+    return false;
+  }
+  if (event.sequence > span.last) {
+    span.last = event.sequence;
+  } else {
+    // Earlier than any sequence taken about it: the server numbered again.
+    span.first = event.sequence;
+    span.last = event.sequence;
+  }
+  return true;
+};
+
+/**
  * Observes a conversation through Flue's `observe` and, for each submission
  * the record shows unsettled, Brunch's live tool-input channel, and keeps the
  * record those two show. Reads only: it sends nothing and answers no call.
@@ -79,12 +133,14 @@ export const observeConversation = ({
     { readonly stop: AbortController; delivered: boolean }
   >();
   /**
-   * The highest sequence any of a submission's streams has given, by
-   * `submissionId`: what decides whether a stream gave something new, and so
-   * is reopened at once when it ends. It shows nothing about which events a
-   * stream missed, and the input shown is gathered without it.
+   * By `submissionId`, the span of sequences its streams gave about each call
+   * and turn, kept until the record shows it settled: what decides whether a
+   * stream gave something new, and so is reopened at once when it ends. It
+   * grows with the submission's calls and turns, not its events, shows nothing
+   * about which events a stream missed, and the input shown is gathered
+   * without it.
    */
-  const takenSequences = new Map<string, number>();
+  const takenEvents = new Map<string, Map<string, TakenSpan>>();
   /** Each call's input as last parsed, by `toolCallId`. */
   const parsedInputs = new Map<
     string,
@@ -177,11 +233,12 @@ export const observeConversation = ({
       onEvent: (event) => {
         acceptLive(event, firstOnConnection);
         firstOnConnection = false;
-        const taken = takenSequences.get(submissionId);
-        if (taken === undefined || event.sequence > taken) {
-          takenSequences.set(submissionId, event.sequence);
-          stream.delivered = true;
+        let taken = takenEvents.get(submissionId);
+        if (taken === undefined) {
+          taken = new Map();
+          takenEvents.set(submissionId, taken);
         }
+        if (takeEvent(taken, event)) stream.delivered = true;
       },
       options: liveToolStream,
       signal: stream.stop.signal,
@@ -204,6 +261,9 @@ export const observeConversation = ({
    */
   const openLiveStreams = (state: FlueConversationState | undefined) => {
     const settled = recordFactsOf(state).settledSubmissionIds;
+    for (const submissionId of takenEvents.keys()) {
+      if (settled.has(submissionId)) takenEvents.delete(submissionId);
+    }
     for (const [submissionId, stream] of liveStreams) {
       if (settled.has(submissionId)) {
         stream.stop.abort();
