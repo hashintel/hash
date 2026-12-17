@@ -8,6 +8,7 @@ import { typedEntries } from "@local/advanced-types/typed-entries";
 import { queryEntities } from "@local/hash-graph-sdk/entity";
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { deduplicateSources } from "@local/hash-isomorphic-utils/provenance";
+import * as Draft from "@local/hashql/Draft";
 
 import type { ExistingEntityForMatching } from "../../shared/match-existing-entity.js";
 import type {

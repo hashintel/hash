@@ -55,6 +55,8 @@ export const getHashInstance = async (
   context: { graphApi: GraphApi },
   authentication: { actorId: ActorEntityUuid },
 ): Promise<HashInstance> => {
+  // TODO(BE-90): `path: ["type", "baseUrl"]` checks transitive `allOf` supertypes (`inheritance_depth: None`),
+  // whereas HashQL entity metadata exposes only direct `entity_type_ids` until server-side `is_of_type` lands.
   const { entities } = await backOff(
     () =>
       queryEntities<HASHInstanceEntity>(context, authentication, {

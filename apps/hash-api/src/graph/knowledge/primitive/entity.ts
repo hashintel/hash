@@ -1,3 +1,5 @@
+import { Result } from "effect";
+
 import {
   type EntityRootType,
   isEntityVertex,
@@ -8,7 +10,6 @@ import {
   extractDraftIdFromEntityId,
   extractEntityUuidFromEntityId,
   extractWebIdFromEntityId,
-  splitEntityId,
 } from "@blockprotocol/type-system";
 import { typedKeys } from "@local/advanced-types/typed-entries";
 import { publicUserAccountId } from "@local/hash-backend-utils/public-user-account-id";
@@ -27,7 +28,9 @@ import {
   queryEntitySubgraph,
   summarizeEntities,
 } from "@local/hash-graph-sdk/entity";
+import { parseEntityIdTarget } from "@local/hash-graph-sdk/hashql-queries";
 import { getActorGroupRole } from "@local/hash-graph-sdk/principal/actor-group";
+import { timeInstantTemporalAxes } from "@local/hash-graph-sdk/temporal-axes";
 import {
   enabledFeatureFlagsPropertyBaseUrl,
   shortnamePropertyBaseUrl,
@@ -35,9 +38,15 @@ import {
 import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/graph-queries";
 import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
 import { simplifyProperties } from "@local/hash-isomorphic-utils/simplify-properties";
+import { Program } from "@local/hashql";
+import * as Draft from "@local/hashql/Draft";
 
 import * as GraphQlError from "../../../graphql/error";
 import { linkedTreeFlatten } from "../../../util";
+import {
+  hasMatchingUserKratosSession,
+  runHashqlProgram,
+} from "../../hashql-client";
 import { afterCreateEntityHooks } from "./entity/after-create-entity-hooks";
 import { afterUpdateEntityHooks } from "./entity/after-update-entity-hooks";
 import { beforeCreateEntityHooks } from "./entity/before-create-entity-hooks";
@@ -185,6 +194,136 @@ type GetLatestEntityByIdFunction<
 >;
 
 /**
+ * Queries the latest unarchived edition for `(webId, entityUuid, draftId)` at `now`.
+ *
+ * Pass `draftId = ""` for the live edition (`None()`) or a draft UUID for a specific draft series
+ * (`Some(DraftId(Uuid(draftId)))`).
+ */
+const latestEntityByIdProgram = Draft.program(
+  {
+    webId: String,
+    entityUuid: String,
+    draftId: String,
+    now: BigInt,
+  },
+  ($, { webId, entityUuid, draftId, now }) => {
+    const { None, Some } = $.prelude();
+    const { core, graph } = $.modules();
+    const { Uuid } = core.uuid;
+    const { ActorGroupEntityUuid } =
+      graph.modules.types.modules.principal.modules.actor_group.values;
+    const { WebId } =
+      graph.modules.types.modules.principal.modules.actor_group.modules.web
+        .values;
+    const { DraftId, EntityUuid } =
+      graph.modules.types.modules.knowledge.modules.entity.values;
+
+    return $.query
+      .entities(timeInstantTemporalAxes(now))
+      .filter("vertex", (_, vertex) => {
+        const isNotArchived = $.isFalse(vertex.metadata.archived);
+        const isEntityUuid = $.eq(
+          vertex.metadata.record_id.entity_id.entity_uuid,
+          EntityUuid(Uuid(entityUuid)),
+        );
+        const isWebId = $.eq(
+          vertex.metadata.record_id.entity_id.web_id,
+          WebId(ActorGroupEntityUuid(Uuid(webId))),
+        );
+
+        // HACK(BE-XXX): use type classes, type narrowing and/or deserialisation protocols instead
+        const isDraftId = $.eq(
+          vertex.metadata.record_id.entity_id.draft_id,
+          $.if($.eq(draftId, ""), {
+            then: () => None(),
+            else: () => Some(DraftId(Uuid(draftId))),
+          }),
+        );
+
+        return isNotArchived.and(isEntityUuid).and(isWebId).and(isDraftId);
+      })
+      .collect();
+  },
+).pipe(Result.getOrThrow, Program.program);
+
+/**
+ * Checks whether an unarchived edition matching `(webId, entityUuid, draftId, includeDrafts)` is
+ * readable at `now`.
+ *
+ * When `draftId` is non-empty, requires that exact draft; otherwise accepts live and any draft when
+ * `includeDrafts` is `true`, or live (`$.isNone(draft_id)`) when `false`. Uses `.collect()` because
+ * `::graph::tail` does not yet expose an existence or count tail. The program reads no field of an
+ * entity outside its filter, so a run that asks for partial entities fetches none.
+ */
+const canUserReadEntityProgram = Draft.program(
+  {
+    webId: String,
+    entityUuid: String,
+    draftId: String,
+    includeDrafts: Boolean,
+    now: BigInt,
+  },
+  ($, { webId, entityUuid, draftId, includeDrafts, now }) => {
+    const { "==": eq, Some } = $.prelude();
+    const { core, graph } = $.modules();
+    const { Uuid } = core.uuid;
+    const { ActorGroupEntityUuid } =
+      graph.modules.types.modules.principal.modules.actor_group.values;
+    const { WebId } =
+      graph.modules.types.modules.principal.modules.actor_group.modules.web
+        .values;
+    const { DraftId, EntityUuid } =
+      graph.modules.types.modules.knowledge.modules.entity.values;
+
+    return $.query
+      .entities(timeInstantTemporalAxes(now))
+      .filter("vertex", (_, vertex) => {
+        const isNotArchived = $.isFalse(vertex.metadata.archived);
+        const isEntityUuid = $.eq(
+          vertex.metadata.record_id.entity_id.entity_uuid,
+          EntityUuid(Uuid(entityUuid)),
+        );
+        const isWebId = $.eq(
+          vertex.metadata.record_id.entity_id.web_id,
+          WebId(ActorGroupEntityUuid(Uuid(webId))),
+        );
+        const matchesDraftPolicy = $.if($.ne(draftId, ""), {
+          then: () =>
+            eq(
+              vertex.metadata.record_id.entity_id.draft_id,
+              Some(DraftId(Uuid(draftId))),
+            ),
+          else: () =>
+            $.if(includeDrafts, {
+              then: () => true,
+              else: () =>
+                $.isNone(vertex.metadata.record_id.entity_id.draft_id),
+            }),
+        });
+
+        return isNotArchived
+          .and(isEntityUuid)
+          .and(isWebId)
+          .and(matchesDraftPolicy);
+      })
+      .collect();
+  },
+).pipe(Result.getOrThrow, Program.program);
+
+const missingEntityError = (entityId: EntityId): Error =>
+  new Error(
+    `Entity with entityId ${entityId} doesn't exist or cannot be accessed by requesting user.`,
+  );
+
+const duplicateEntityError = (
+  entityId: EntityId,
+  unexpectedEntityIds: readonly EntityId[],
+): Error =>
+  new Error(
+    `Latest entity with entityId ${entityId} returned more than one result with ids: ${unexpectedEntityIds.join(", ")}`,
+  );
+
+/**
  * Get the latest edition of an entity by its entityId. See notes on params.
  *
  * This function does NOT implement:
@@ -211,7 +350,36 @@ export const getLatestEntityById = async <
 ): ReturnType<GetLatestEntityByIdFunction<Properties>> => {
   const [context, authentication, { entityId }] = args;
 
-  const [webId, entityUuid, draftId] = splitEntityId(entityId);
+  const { webId, entityUuid, draftId } = parseEntityIdTarget(entityId);
+
+  // All GraphQL entity queries require a signed-in Kratos user; fall back to `GraphApi` only when
+  // `hash-api` runs internally as a non-session machine actor (such as `systemAccountId`).
+  if (hasMatchingUserKratosSession(context, authentication)) {
+    const {
+      value: [entity, ...unexpectedEntities],
+    } = await runHashqlProgram(context, latestEntityByIdProgram, {
+      webId,
+      entityUuid,
+      draftId: draftId ?? "",
+      now: BigInt(Date.now()),
+    });
+
+    if (unexpectedEntities.length > 0) {
+      throw duplicateEntityError(
+        entityId,
+        unexpectedEntities.map(
+          (unexpectedEntity) =>
+            HashEntity.fromHashql(unexpectedEntity).entityId,
+        ),
+      );
+    }
+
+    if (entity === undefined) {
+      throw missingEntityError(entityId);
+    }
+
+    return HashEntity.fromHashql<Properties>(entity);
+  }
 
   const allFilter: Filter[] = [
     {
@@ -232,14 +400,9 @@ export const getLatestEntityById = async <
     });
   } else {
     /**
-     * If the entityId does NOT contain a draftId, EXCLUDE any draft versions of the entity.
+     * If the entityId does not contain a draftId, exclude any draft versions of the entity.
      * Otherwise, a request for an entityId unqualified by a draftId might return a live version
      * and one or more draft versions, which is currently an error in the function.
-     *
-     * We could alternatively handle this and prioritise a specific version, e.g.
-     * - the live version
-     * - the latest version by the time the edition was created, whether that is a draft or live
-     * ...whether the prioritisation is fixed behavior or varied by parameter.
      */
     allFilter.push({
       not: { exists: { path: ["draftId"] } },
@@ -253,21 +416,21 @@ export const getLatestEntityById = async <
       all: allFilter,
     },
     temporalAxes: currentTimeInstantTemporalAxes,
-    includeDrafts: !!draftId,
+    includeDrafts: Boolean(draftId),
     includePermissions: false,
   });
 
   if (unexpectedEntities.length > 0) {
-    const errorMessage = `Latest entity with entityId ${entityId} returned more than one result with ids: ${unexpectedEntities
-      .map((unexpectedEntity) => unexpectedEntity.metadata.recordId.entityId)
-      .join(", ")}`;
-    throw new Error(errorMessage);
+    throw duplicateEntityError(
+      entityId,
+      unexpectedEntities.map(
+        (unexpectedEntity) => unexpectedEntity.metadata.recordId.entityId,
+      ),
+    );
   }
 
-  if (!entity) {
-    throw new Error(
-      `Entity with entityId ${entityId} doesn't exist or cannot be accessed by requesting user.`,
-    );
+  if (entity === undefined) {
+    throw missingEntityError(entityId);
   }
 
   return entity;
@@ -302,7 +465,28 @@ export const canUserReadEntity: ImpureGraphFunction<
 > = async (context, authentication, params) => {
   const { entityId, includeDrafts } = params;
 
-  const [webId, entityUuid, draftId] = splitEntityId(entityId);
+  const { webId, entityUuid, draftId } = parseEntityIdTarget(entityId);
+
+  if (hasMatchingUserKratosSession(context, authentication)) {
+    const { value: entities } = await runHashqlProgram(
+      context,
+      canUserReadEntityProgram,
+      {
+        webId,
+        entityUuid,
+        draftId: draftId ?? "",
+        includeDrafts,
+        now: BigInt(Date.now()),
+      },
+      { unsafePartialEntities: true }, // we don't read any entities, we are only counting them
+    );
+
+    if (entities.length === 0) {
+      throw missingEntityError(entityId);
+    }
+
+    return true;
+  }
 
   const allFilter: Filter[] = [
     {
@@ -328,16 +512,14 @@ export const canUserReadEntity: ImpureGraphFunction<
       all: allFilter,
     },
     temporalAxes: currentTimeInstantTemporalAxes,
-    includeDrafts: !!draftId || includeDrafts,
+    includeDrafts: Boolean(draftId) || includeDrafts,
     includeCount: true,
   });
 
-  // Deny on a missing/zero count rather than failing open: a permission gate must not
+  // Deny on a missing/zero count rather than failing open: a permission check must not
   // grant access when the count is absent (`count` is typed optional on the response).
   if (!count) {
-    throw new Error(
-      `Entity with entityId ${entityId} doesn't exist or cannot be accessed by requesting user.`,
-    );
+    throw missingEntityError(entityId);
   }
 
   return true;

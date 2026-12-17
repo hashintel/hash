@@ -243,7 +243,58 @@ export interface Grammar extends Structural.Grammar {
  */
 export type Value<T extends Type.Any> = Structural.Value<Grammar, T>;
 
+// The nominal type of an entity in HashQL's standard library.
+type EntityName = "::graph::types::knowledge::entity::Entity";
+
+// A primitive never stands for a struct, not even for one whose fields are all absent.
+// oxlint-disable-next-line typescript/no-restricted-types -- excludes the primitives, which have no fields
+type Fields = object;
+
+// A value the Graph API answers whole or not at all, whatever it holds.
+type Whole =
+  | Type.Primitive["value"]
+  | Pointer
+  | List<Structural.Value.Any<Grammar>>
+  | Dict<Structural.Value.Any<Grammar>, Structural.Value.Any<Grammar>>
+  | readonly Structural.Value.Any<Grammar>[];
+
+// The Graph API fetches the fields of an entity one by one, through the structs and the nominal types an entity nests. A record of this type has each of those fields or lacks it.
+type Fetched<V> = [Structural.Value.Any<Grammar>] extends [V]
+  ? V
+  : V extends Opaque<infer Name, infer U>
+    ? Opaque<Name, Fetched<U>>
+    : V extends Whole
+      ? V
+      : { readonly [K in keyof V]?: Fetched<V[K]> } & Fields;
+
+type $PartialEntities<V> = [Structural.Value.Any<Grammar>] extends [V]
+  ? V
+  : V extends Opaque<infer Name, infer U>
+    ? [Name] extends [EntityName]
+      ? Opaque<Name, Fetched<U>>
+      : Opaque<Name, $PartialEntities<U>>
+    : V extends List<infer M>
+      ? List<$PartialEntities<M>>
+      : V extends Dict<infer K, infer M>
+        ? Dict<$PartialEntities<K>, $PartialEntities<M>>
+        : V extends Type.Primitive["value"] | Pointer
+          ? V
+          : V extends readonly Structural.Value.Any<Grammar>[]
+            ? { readonly [K in keyof V]: $PartialEntities<V[K]> }
+            : { readonly [K in keyof V]: $PartialEntities<V[K]> } & Fields;
+
 export declare namespace Value {
   /** Any value a program evaluates to: a primitive, an {@link Opaque} or a {@link Pointer}, alone or nested in records, arrays, {@link List | lists} and {@link Dict | dictionaries}. */
   export type Any = Structural.Value.Any<Grammar>;
+
+  /**
+   * The JavaScript type of a value of the HashQL type `T` from a run that asks for partial entities.
+   *
+   * Such a run answers an entity with the fields its evaluation fetched and without the others, at any depth of the entity. An entity that a filter decided in the database has none. `PartialEntities` is {@link Value} with every field of an entity optional: a field of the entity, and a field of each struct the entity nests, alone or inside a nominal type. A list, a dictionary and a tuple inside an entity keep the type of their members, because the Graph API fetches each of them whole. A value outside an entity has the type {@link Value} gives it.
+   *
+   * The type does not record which fields a program reads, so it is the same for every program of the type `T`.
+   *
+   * @see {@link @local/hashql#Client.RunOptions.unsafePartialEntities | `RunOptions.unsafePartialEntities`} asks for partial entities.
+   */
+  export type PartialEntities<T extends Type.Any> = $PartialEntities<Value<T>>;
 }

@@ -67,6 +67,11 @@
         "SHOW_WORKER_COST"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -81,6 +86,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -156,6 +164,11 @@
         "@local/hash-isomorphic-utils#build"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -170,6 +183,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -197,6 +213,11 @@
       "cache": false,
       "persistent": true,
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -211,6 +232,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -235,6 +259,11 @@
         "codegen"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -249,6 +278,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -276,6 +308,11 @@
         "CHECK_TEMPORARILY_DISABLED_RULES"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -290,6 +327,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -314,6 +354,11 @@
         "codegen"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -328,6 +373,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -341,6 +389,11 @@
       "persistent": true,
       "affectedBy": [
         "@apps/hash-api",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -355,6 +408,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -372,6 +428,11 @@
       "persistent": true,
       "affectedBy": [
         "@apps/hash-api",
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -386,6 +447,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]
@@ -417,6 +481,11 @@
         "TEST_COVERAGE"
       ],
       "affectedBy": [
+        "darwin-kperf",
+        "darwin-kperf-codegen",
+        "darwin-kperf-criterion",
+        "darwin-kperf-events",
+        "darwin-kperf-sys",
         "error-stack",
         "error-stack-macros",
         "harpc-types",
@@ -431,6 +500,9 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
+        "hashql-core",
+        "hashql-diagnostics",
+        "hashql-macros",
         "petrinaut-optimizer-core",
         "type-system"
       ]

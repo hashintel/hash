@@ -390,6 +390,7 @@ export const getCommentReplies: ImpureGraphFunction<
     linkEntityTypeId: systemLinkEntityTypes.hasParent.linkEntityTypeId,
   });
 
+  // TODO(BE-659): read the replies in one query
   return Promise.all(
     replyLinks.map((linkEntity) =>
       getLinkEntityLeftEntity(ctx, authentication, { linkEntity }),
