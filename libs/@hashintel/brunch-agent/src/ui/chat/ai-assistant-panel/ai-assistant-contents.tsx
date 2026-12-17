@@ -153,9 +153,8 @@ const emptyStyle = css({
   minHeight: "[240px]",
   color: "neutral.s90",
   textAlign: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[20px]",
   padding: "[20px]",
 });
 
@@ -552,7 +551,7 @@ export const AiAssistantContents = ({
             {!isVoiceSessionLive && voiceAlertIndicator}
             {messages.length > 0 && (
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 tone="neutral"
                 className={headerButtonStyle}
@@ -562,7 +561,7 @@ export const AiAssistantContents = ({
                   setVoiceAlerts([]);
                   onClearMessages?.();
                 }}
-                prefix={<Icon name="plus" size="xs" />}
+                prefix={<Icon name="plus" size="sm" />}
                 tooltip="New conversation"
               />
             )}

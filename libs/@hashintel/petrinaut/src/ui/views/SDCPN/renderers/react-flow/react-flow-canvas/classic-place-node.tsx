@@ -44,7 +44,7 @@ const placeRowStyle = css({
 });
 
 const portCaptionStyle = css({
-  textStyle: "xxs",
+  textStyle: "xs",
   fontWeight: "medium",
   lineHeight: "[1]",
   "--node-text": "var(--colors-neutral-s90)",
@@ -69,7 +69,7 @@ const tokenCountBadgeStyle = css({
   minWidth: "[22px]",
   borderRadius: "[9px]",
   padding: "[0 6px]",
-  textStyle: "sm",
+  textStyle: "base",
   "--node-text": "var(--colors-neutral-s00)",
   "--node-fill": "black",
   color: "[var(--node-text)]",

@@ -155,7 +155,7 @@ export const AiCtaModal = ({
       >
         <Button
           type="button"
-          size="xs"
+          size="sm"
           variant="ghost"
           className={aiCtaModalCloseStyle}
           onClick={onDismiss}

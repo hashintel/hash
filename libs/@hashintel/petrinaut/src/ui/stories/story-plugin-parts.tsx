@@ -46,7 +46,7 @@ export const EchoChat = () => {
       <AssistantPanelTitle
         actions={
           lines.length > 0 ? (
-            <Button size="xs" variant="ghost" onClick={() => setLines([])}>
+            <Button size="sm" variant="ghost" onClick={() => setLines([])}>
               Clear
             </Button>
           ) : null
@@ -76,7 +76,7 @@ export const EchoChat = () => {
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
         />
-        <Button size="xs" type="submit">
+        <Button size="sm" type="submit">
           Send
         </Button>
       </form>

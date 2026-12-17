@@ -35,8 +35,7 @@ const entryBlock = css({
   },
 });
 const entryTitle = css({
-  fontFamily: "body",
-  textStyle: "base",
+  textStyle: "lg",
   fontWeight: "medium",
   color: "fg.heading",
   mb: "3",

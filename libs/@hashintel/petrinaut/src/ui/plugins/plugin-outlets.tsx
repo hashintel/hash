@@ -13,7 +13,7 @@ const buttonPropsByPlace = {
   "top-bar-start": { size: "sm", variant: "ghost" },
   "top-bar-end": { size: "sm", variant: "ghost" },
   "viewport-controls": {
-    size: "xs",
+    size: "sm",
     variant: "subtle",
     tooltipOptions: { position: "left" },
   },

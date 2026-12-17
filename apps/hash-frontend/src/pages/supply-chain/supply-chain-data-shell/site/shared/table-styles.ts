@@ -2,10 +2,10 @@ import { css } from "@hashintel/ds-helpers/css";
 
 /** Shared Panda styles for the site-screen tables (dwell / planning / supplier). */
 // Caps the active detail table to the viewport *after* accounting for the site
-// header/content padding and the tab bar above this container (`h:11` = 2.75rem).
+// header/content padding and the tab row (2.5rem).
 // The table then scrolls internally as a plain block (matching the Opportunities
 // `tableScroll`) so the sticky `th` border travels with the header.
-export const TABLE_MAX_HEIGHT = "calc(100dvh - 9.75rem - 100px)";
+export const TABLE_MAX_HEIGHT = "calc(100dvh - 9.5rem - 100px)";
 export const tableContainer = css({
   borderWidth: "1px",
   borderStyle: "solid",

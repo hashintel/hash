@@ -266,13 +266,13 @@ export const WordsHeaderAction = (
   return (
     <>
       <Button
-        size="xs"
+        size="sm"
         variant="ghost"
         aria-label="Words"
         prefix={
           <LuBookOpen
             aria-hidden="true"
-            size={14}
+            size={16}
             className={css({
               display: "inline-block",
               verticalAlign: "middle",

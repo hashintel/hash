@@ -34,7 +34,9 @@ export const classicNodeRowStyle = css({
 export const classicNodeLabelStyle = cx(
   "node-text",
   css({
-    textStyle: "xs",
+    textStyle: "sm",
+    // Three lines fit between a place's two rows, two above a transition's type.
+    lineHeight: "[16px]",
     fontWeight: "medium",
     maxWidth: "[100%]",
     overflowWrap: "break-word",

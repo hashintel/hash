@@ -116,11 +116,11 @@ const headerLeftStyle = css({
   alignItems: "center",
   gap: "1",
   flex: "[1]",
+  textStyle: "sm",
 });
 
 const titleStyle = css({
   fontWeight: "semibold",
-  textStyle: "sm",
   lineHeight: "[14px]",
   color: "neutral.fg.body",
 });
@@ -224,7 +224,7 @@ export const Section = ({
       <Collapsible.Trigger className={triggerButtonStyle} asChild>
         <Button
           ref={header.attach}
-          size="xs"
+          size="sm"
           variant="ghost"
           aria-label={`Toggle ${title} section`}
           iconName="chevronUp"

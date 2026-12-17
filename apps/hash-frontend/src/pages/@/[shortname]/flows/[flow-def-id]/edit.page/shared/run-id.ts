@@ -12,8 +12,9 @@ export const getShortRunId = (flowRunEntityId: EntityId) =>
     .slice(-runIdLength)
     .toUpperCase();
 
-/** How a short run ID is set wherever it shows, in JetBrains Mono from `globals.scss`. */
+/** How a short run ID is set wherever it shows. */
 export const shortRunIdFont = css({
-  fontFamily: "['JetBrains Mono', ui-monospace, SFMono-Regular, monospace]",
-  fontSize: "[13px]",
+  fontFamily: "mono",
+  fontSize: "[0.93em]",
+  lineHeight: "none",
 });
