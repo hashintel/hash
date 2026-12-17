@@ -559,12 +559,18 @@ class BufferEmitter {
           );
           return { kind: "scalar", code: result };
         }
-        // Every other operator evaluates both operands: the statements of
-        // the right one stay where they were emitted.
-        this.lines.push(...rightLines);
+        // Every other operator evaluates both operands, the left one first.
+        // Where the right one emits statements, the left one is computed
+        // into a constant before them, so that it comes first.
+        let first = left;
+        if (rightLines.length > 0) {
+          first = this.names.allocate("__left");
+          this.lines.push(`const ${first} = ${left};`, ...rightLines);
+        }
         // JavaScript takes no unary minus straight before `**`, so a negative
         // number as the base is written in parentheses.
-        const base = op === "**" && left.startsWith("-") ? `(${left})` : left;
+        const base =
+          op === "**" && first.startsWith("-") ? `(${first})` : first;
         return {
           kind: "scalar",
           code: `(${base} ${op} ${right})`,

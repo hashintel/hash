@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { StringPool } from "../tokens/string-pool";
 import {
@@ -729,6 +729,35 @@ return state.places.Pool.count * weight;`,
         frame.placeOffsets,
       ),
     ).toBe(1.5 + 2.5 + 3);
+  });
+
+  it("computes the left of an operator before the loop of its right", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return Math.random() - state.places.Pool.tokens.reduce((sum, t) => sum + t.x, Math.random());`,
+      pool,
+      frame.placeIndexByName,
+    );
+    const draws = [0.25, 0.75];
+    const random = vi
+      .spyOn(Math, "random")
+      .mockImplementation(() => draws.shift() ?? 0);
+    try {
+      // The left operand takes the first draw, and the sum starts from the
+      // second one. Pool adds up to 7.
+      expect(
+        fn(
+          frame.views.f64,
+          frame.views.u64,
+          frame.views.u8,
+          frame.placeCounts,
+          frame.placeOffsets,
+        ),
+      ).toBe(0.25 - (0.75 + 7));
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it("keeps the loop of a reduce on the right of an operator", () => {
