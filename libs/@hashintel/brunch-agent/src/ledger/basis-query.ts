@@ -70,3 +70,11 @@ export const basisQueryReasons = {
  */
 export const basisDeclaredThroughParentReason =
   "No reflection names this element itself; reflections name the element Petrinaut stores it on (namedThrough), which names it. The basis is what they rest on.";
+
+/**
+ * The reason a `basis-declared` result gives when reflections name the element
+ * itself and others, recorded in or after the turn of one of its changes,
+ * name the element Petrinaut stores it on.
+ */
+export const basisDeclaredAlsoThroughParentReason =
+  "Reflections name this element; others name the element Petrinaut stores it on (namedThrough), which names it, and were recorded in or after the turn of one of its changes. The basis is what they all rest on.";

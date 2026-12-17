@@ -3,6 +3,7 @@ import {
   namesId,
   netElementParentIn,
   parentChainOf,
+  reflectionNamesChangeWith,
   traceLedger,
   unexplainedChangesTo,
   type LedgerState,
@@ -48,7 +49,8 @@ export type CanvasSelectionBasis = {
   /**
    * For each traced reflection that names no selected element itself, the
    * parent of one it names instead, by the reflection's address. A selected
-   * element a reflection names can have reflections naming its parents too.
+   * element a reflection names has one naming a parent too only where that
+   * one explains one of its changes by the commit receipt's rule.
    */
   readonly namedThrough: ReadonlyMap<string, NetElementParent>;
   /**
@@ -65,12 +67,12 @@ export type CanvasSelectionBasis = {
 
 /**
  * The basis of the editor's selection, as `query_basis` answers it for one
- * element: the reflections naming each selected element and those naming any
- * parent along the chain Petrinaut stores it on, as coverage counts them, so a
- * later reflection on a parent that explains a later change is never hidden
- * behind an earlier one on the element; else the turn that last changed it. A
- * reflection names an element by its ID alone, so where two kinds share an ID
- * it names both. Absent while nothing is selected.
+ * element: the reflections naming each selected element, beside those naming
+ * a parent along the chain Petrinaut stores it on that explain one of its
+ * changes by the commit receipt's rule; for an element none names itself,
+ * every reflection naming such a parent; else the turn that last changed it.
+ * A reflection names an element by its ID alone, so where two kinds share an
+ * ID it names both. Absent while nothing is selected.
  */
 export const canvasSelectionBasis = (input: {
   /** The folded Ledger; absent before the first commit. */
@@ -84,10 +86,9 @@ export const canvasSelectionBasis = (input: {
 }): CanvasSelectionBasis | undefined => {
   if (input.selection.length === 0) return undefined;
   const reflections = input.ledger?.reflections ?? [];
-  const named = (matches: (address: NetElementAddress) => boolean) =>
-    reflections.some((reflection) =>
-      (reflection.netElements ?? []).some(matches),
-    );
+  const names = (reflection: ReflectionRecord, id: string) =>
+    (reflection.netElements ?? []).some((address) => namesId(address.id, id));
+  const namesChange = reflectionNamesChangeWith({ turns: input.turns });
   const changesOf = (item: SelectionItem) =>
     input.changes.filter(
       (change): change is RecordedElementChange =>
@@ -100,40 +101,46 @@ export const canvasSelectionBasis = (input: {
     );
 
   const direct: SelectionItem[] = [];
-  const parents: NetElementParent[] = [];
+  const traced = new Set<string>();
+  const parentNamedBy = new Map<string, NetElementParent>();
   const uncovered: SelectionItem[] = [];
   for (const item of input.selection) {
-    const namedItself = named((address) => namesId(address.id, item.id));
-    if (namedItself) direct.push(item);
+    const own = reflections.filter((reflection) => names(reflection, item.id));
+    if (own.length > 0) direct.push(item);
+    for (const { address } of own) traced.add(address);
+    const changes = changesOf(item);
     const storedOn =
       (input.net === undefined
         ? undefined
         : netElementParentIn(input.net, { kind: item.type, id: item.id })) ??
-      changesOf(item).at(-1)?.parent;
-    const namedParents = parentChainOf(storedOn).filter((candidate) =>
-      named((address) => namesId(address.id, candidate.id)),
-    );
-    parents.push(...namedParents);
-    if (!namedItself && namedParents.length === 0) uncovered.push(item);
+      changes.at(-1)?.parent;
+    const chain = parentChainOf(storedOn);
+    let namedViaParent = false;
+    for (const reflection of reflections) {
+      if (names(reflection, item.id)) continue;
+      const parent = chain.find((candidate) => names(reflection, candidate.id));
+      if (
+        parent === undefined ||
+        (own.length > 0 &&
+          !changes.some((change) => namesChange(reflection, change)))
+      )
+        continue;
+      namedViaParent = true;
+      traced.add(reflection.address);
+      if (!parentNamedBy.has(reflection.address))
+        parentNamedBy.set(reflection.address, parent);
+    }
+    if (own.length === 0 && !namedViaParent) uncovered.push(item);
   }
 
-  const namesDirect = (address: NetElementAddress) =>
-    direct.some((item) => namesId(address.id, item.id));
   const trace =
-    input.ledger === undefined || direct.length + parents.length === 0
+    input.ledger === undefined || traced.size === 0
       ? undefined
-      : traceLedger(input.ledger, {
-          netElement: (address) =>
-            namesDirect(address) ||
-            parents.some((parent) => namesId(address.id, parent.id)),
-        });
+      : traceLedger(input.ledger, { records: [...traced] });
   const namedThrough = new Map<string, NetElementParent>();
   for (const reflection of trace?.reflections ?? []) {
-    const addresses = reflection.netElements ?? [];
-    if (addresses.some(namesDirect)) continue;
-    const parent = parents.find((candidate) =>
-      addresses.some((address) => namesId(address.id, candidate.id)),
-    );
+    if (direct.some((item) => names(reflection, item.id))) continue;
+    const parent = parentNamedBy.get(reflection.address);
     if (parent !== undefined) namedThrough.set(reflection.address, parent);
   }
 

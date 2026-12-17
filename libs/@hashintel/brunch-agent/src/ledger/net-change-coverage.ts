@@ -29,14 +29,39 @@ export interface NetChangeCoverage {
 }
 
 /**
- * Split changes into those a reflection names and those none does. A
- * reflection recorded in the change's turn or a later one names it when one of
- * its addresses names the ID of the element or of any parent along the chain
+ * Whether a reflection names a change, given the conversation's turns. It
+ * does when it was recorded in the change's turn or a later one and one of its
+ * addresses names the ID of the element or of any parent along the chain
  * Petrinaut stores it on: an arc's transition, a type element's type, the
  * component either sits in. An address carries only an ID, so where elements
  * of two kinds share it, the reflection names changes to both; the changes
  * keep their own kind, so no net is needed and a removed element is matched
- * too. A change with no established element is unexplained.
+ * too. A change with no established element is named by none.
+ */
+export const reflectionNamesChangeWith = (options: {
+  /** Turn IDs in conversation order. */
+  readonly turns: readonly string[];
+}): ((reflection: ReflectionRecord, change: RecordedNetChange) => boolean) => {
+  const order = new Map(options.turns.map((id, index) => [id, index]));
+  const positionOf = (turnId: string | undefined) =>
+    turnId === undefined ? -1 : (order.get(turnId) ?? -1);
+  return (reflection, change) => {
+    const { element } = change;
+    if (element === undefined) return false;
+    const via = [element, ...parentChainOf(change.parent)];
+    return (
+      positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
+        positionOf(change.turn?.id) &&
+      (reflection.netElements ?? []).some((address) =>
+        via.some((candidate) => namesId(address.id, candidate.id)),
+      )
+    );
+  };
+};
+
+/**
+ * Split changes into those a reflection names, by `reflectionNamesChangeWith`,
+ * and those none does.
  */
 export const netChangeCoverage = (input: {
   readonly changes: readonly RecordedNetChange[];
@@ -44,23 +69,9 @@ export const netChangeCoverage = (input: {
   /** Turn IDs in conversation order. */
   readonly turns: readonly string[];
 }): NetChangeCoverage => {
-  const order = new Map(input.turns.map((id, index) => [id, index]));
-  const positionOf = (turnId: string | undefined) =>
-    turnId === undefined ? -1 : (order.get(turnId) ?? -1);
-  const isNamed = (change: RecordedNetChange) => {
-    const { element } = change;
-    if (element === undefined) return false;
-    const changedIn = positionOf(change.turn?.id);
-    const via = [element, ...parentChainOf(change.parent)];
-    return input.reflections.some(
-      (reflection) =>
-        positionOf(reflection.turn === "" ? undefined : reflection.turn) >=
-          changedIn &&
-        (reflection.netElements ?? []).some((address) =>
-          via.some((candidate) => namesId(address.id, candidate.id)),
-        ),
-    );
-  };
+  const namesChange = reflectionNamesChangeWith({ turns: input.turns });
+  const isNamed = (change: RecordedNetChange) =>
+    input.reflections.some((reflection) => namesChange(reflection, change));
   const named: RecordedNetChange[] = [];
   const unexplained: RecordedNetChange[] = [];
   for (const change of input.changes)

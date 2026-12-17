@@ -159,52 +159,54 @@ test("a reflection is marked as not in the net when any element it names is miss
   expect([...reflectionsNotInNet(ledger, netElements)]).toEqual(["r2"]);
 });
 
+/** One turn: the user's words, then a commit recording one reflection naming `id`. */
+const reflectedTurn = (
+  turn: string,
+  commitId: string,
+  revision: number,
+  address: string,
+  id: string,
+) => [
+  {
+    id: turn,
+    role: "user" as const,
+    purpose: "user" as const,
+    parts: [{ type: "text", text: `Turn ${turn}.` }],
+  },
+  {
+    id: `assistant-${turn}`,
+    role: "assistant" as const,
+    purpose: "assistant" as const,
+    parts: [
+      {
+        type: "dynamic-tool",
+        toolName: "ledger_commit",
+        toolCallId: commitId,
+        state: "output-available",
+        input: {
+          entries: [
+            [
+              "reflection/create",
+              { text: `Reflection ${address}.`, netElements: [{ id }] },
+            ],
+          ],
+        },
+        output: { status: "recorded", commitId, revision, ids: [address] },
+      },
+    ],
+  },
+];
+
 test("a selected arc a reflection names keeps a later reflection naming its transition, which explains its later change", () => {
   const arcId = generatedArcId({
     transitionId: toPetrinautId("serve"),
     arcDirection: "input",
     placeId: toPetrinautId(sharedId),
   });
-  const reflected = (
-    turn: string,
-    commitId: string,
-    revision: number,
-    address: string,
-    id: string,
-  ) => [
-    {
-      id: turn,
-      role: "user" as const,
-      purpose: "user" as const,
-      parts: [{ type: "text", text: `Turn ${turn}.` }],
-    },
-    {
-      id: `assistant-${turn}`,
-      role: "assistant" as const,
-      purpose: "assistant" as const,
-      parts: [
-        {
-          type: "dynamic-tool",
-          toolName: "ledger_commit",
-          toolCallId: commitId,
-          state: "output-available",
-          input: {
-            entries: [
-              [
-                "reflection/create",
-                { text: `Reflection ${address}.`, netElements: [{ id }] },
-              ],
-            ],
-          },
-          output: { status: "recorded", commitId, revision, ids: [address] },
-        },
-      ],
-    },
-  ];
   const turnLedger = foldCommits({
     messages: [
-      ...reflected("user-1", "ledger-1", 1, "r1", arcId),
-      ...reflected("user-2", "ledger-2", 2, "r2", "serve"),
+      ...reflectedTurn("user-1", "ledger-1", 1, "r1", arcId),
+      ...reflectedTurn("user-2", "ledger-2", 2, "r2", "serve"),
     ],
   }).state;
   const reweighed: RecordedNetChange = {
@@ -231,6 +233,42 @@ test("a selected arc a reflection names keeps a later reflection naming its tran
     kind: "transition",
     id: toPetrinautId("serve"),
   });
+  expect(basis?.changedIn).toEqual([]);
+  expect(basis?.changedAgainIn).toEqual([]);
+});
+
+test("a selected arc a reflection names leaves out a reflection naming its transition from before the arc's changes", () => {
+  const arcId = generatedArcId({
+    transitionId: toPetrinautId("serve"),
+    arcDirection: "input",
+    placeId: toPetrinautId(sharedId),
+  });
+  const turnLedger = foldCommits({
+    messages: [
+      ...reflectedTurn("user-1", "ledger-1", 1, "r1", "serve"),
+      ...reflectedTurn("user-2", "ledger-2", 2, "r2", arcId),
+    ],
+  }).state;
+  const added: RecordedNetChange = {
+    element: { kind: "arc", id: arcId },
+    parent: { kind: "transition", id: toPetrinautId("serve"), name: "Serve" },
+    change: "added",
+    toolCallId: "add-arc",
+    operation: "updateTransition",
+    revision: "r3",
+    turn: { id: "user-2", excerpt: "Turn user-2." },
+  };
+  const basis = canvasSelectionBasis({
+    ledger: turnLedger,
+    selection: [{ type: "arc", id: arcId }],
+    changes: [added],
+    turns: ["user-1", "user-2"],
+    net: sharedIdNet,
+  });
+  expect(basis?.trace?.reflections.map(({ address }) => address)).toEqual([
+    "r2",
+  ]);
+  expect(basis?.namedThrough.size).toBe(0);
   expect(basis?.changedIn).toEqual([]);
   expect(basis?.changedAgainIn).toEqual([]);
 });

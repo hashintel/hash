@@ -2,6 +2,7 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
+  basisDeclaredAlsoThroughParentReason,
   basisDeclaredThroughParentReason,
   basisQueryReasons,
   brunchTools,
@@ -14,6 +15,7 @@ import {
   parentChainOf,
   queryBasisToolDescription,
   recordedNetChanges,
+  reflectionNamesChangeWith,
   traceLedger,
   turnIdsOf,
   unexplainedChangesTo,
@@ -36,6 +38,7 @@ import type {
   LedgerTrace,
   NetStructure,
   RecordedNetChange,
+  ReflectionRecord,
   ScopedNetElement,
 } from "@hashintel/brunch-agent";
 
@@ -189,11 +192,14 @@ const recordedChangesOf = (
 const undeclaredOutcome = (
   declared: "itself" | "through-parent" | undefined,
   changes: readonly unknown[],
+  namedThrough: boolean,
 ) => {
   if (declared === "itself")
     return {
       disposition: "basis-declared" as const,
-      reason: basisQueryReasons["basis-declared"],
+      reason: namedThrough
+        ? basisDeclaredAlsoThroughParentReason
+        : basisQueryReasons["basis-declared"],
     };
   if (declared === "through-parent")
     return {
@@ -274,34 +280,59 @@ export const queryBasis = (input: {
   const recorded = recordedNetChanges(input.snapshot);
   const changes = recordedChangesOf(input.snapshot, element, recorded);
   const state = foldCommits(input.snapshot).state;
+  const turns = turnIdsOf(input.snapshot);
+  const names = (
+    reflection: ReflectionRecord,
+    named: { readonly id: string },
+  ) =>
+    (reflection.netElements ?? []).some((address) =>
+      namesId(address.id, named.id),
+    );
   // A reflection joins the basis when one of its addresses names the target's
   // ID. An address carries only an ID, so where elements of two kinds share
   // it, a reflection naming it is the basis of both.
-  const isNamed = (named: { readonly id: string }) =>
-    state.reflections.some((reflection) =>
-      (reflection.netElements ?? []).some((address) =>
-        namesId(address.id, named.id),
-      ),
-    );
+  const own = state.reflections.filter((reflection) =>
+    names(reflection, target),
+  );
   // Petrinaut stores an arc on its transition, a type element on its type, and
-  // a component's contents in the component: a reflection naming any of those
-  // names the element, as the commit receipt counts it, whether or not one
-  // names the element itself, so a later one explaining a later change joins
-  // the basis beside an earlier one naming the element.
-  const namedParents = parentChainOf(
-    netElementParentIn(latest.definition, element),
-  ).filter(isNamed);
-  const through = namedParents.at(0);
+  // a component's contents in the component, and the commit receipt counts a
+  // reflection naming any of those as naming the element. With none naming
+  // the element itself, every reflection naming one joins the basis, and
+  // changesWithoutReasoning lists what they leave unexplained. Beside ones
+  // naming the element, one naming a parent joins only where it explains one
+  // of the element's changes by the receipt's rule, so a reflection older than
+  // every change to the element is not offered as its reasoning.
+  const chain = parentChainOf(netElementParentIn(latest.definition, element));
+  const namesChange = reflectionNamesChangeWith({ turns });
+  const elementChanges = recorded.filter(
+    (change) =>
+      change.element !== undefined &&
+      isSameElement(element, change.element, change.parent),
+  );
+  const viaParents = state.reflections.filter(
+    (reflection) =>
+      !names(reflection, target) &&
+      chain.some((parent) => names(reflection, parent)) &&
+      (own.length === 0 ||
+        elementChanges.some((change) => namesChange(reflection, change))),
+  );
+  const through = chain.find((parent) =>
+    viaParents.some((reflection) => names(reflection, parent)),
+  );
   const trace = traceLedger(state, {
-    netElement: (address) =>
-      [target, ...namedParents].some(({ id }) => namesId(address.id, id)),
+    records: [...own, ...viaParents].map(({ address }) => address),
   });
-  const declared = isNamed(target)
-    ? ("itself" as const)
-    : through === undefined
-      ? undefined
-      : ("through-parent" as const);
-  const { disposition, reason } = undeclaredOutcome(declared, changes);
+  const declared =
+    own.length > 0
+      ? ("itself" as const)
+      : through === undefined
+        ? undefined
+        : ("through-parent" as const);
+  const { disposition, reason } = undeclaredOutcome(
+    declared,
+    changes,
+    through !== undefined,
+  );
   // Reflections explain a change only from its own turn on, as the commit
   // receipt counts them: a later change none names carries no reasoning.
   const withoutReasoning =
@@ -314,7 +345,7 @@ export const queryBasis = (input: {
             element,
             changes: recorded,
             reflections: state.reflections,
-            turns: turnIdsOf(input.snapshot),
+            turns,
           }),
         );
   return {

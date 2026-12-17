@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { basisQueryReasons, generatedArcId } from "@hashintel/brunch-agent";
+import {
+  basisDeclaredAlsoThroughParentReason,
+  basisQueryReasons,
+  generatedArcId,
+} from "@hashintel/brunch-agent";
 import {
   sharedId,
   sharedIdNet,
@@ -586,10 +590,102 @@ test("query_basis shows a later reflection naming an arc's transition beside an 
   });
   expect(result).toMatchObject({
     disposition: "basis-declared",
-    reason: basisQueryReasons["basis-declared"],
+    reason: basisDeclaredAlsoThroughParentReason,
     namedThrough: { kind: "transition", id: "serve", name: "Serve" },
   });
   expect(result.basis?.reflections.map(({ id }) => id)).toEqual(["r1", "r2"]);
+  expect(result).not.toHaveProperty("changesWithoutReasoning");
+});
+
+test("query_basis leaves out a reflection naming an arc's transition from before the arc's changes when one names the arc itself", () => {
+  const withServe = (inputArcs: unknown[]) => ({
+    ...definition,
+    transitions: [
+      {
+        id: "serve",
+        name: "Serve",
+        inputArcs,
+        outputArcs: [],
+        lambdaType: "predicate",
+        lambdaCode: "",
+        transitionKernelCode: "",
+      },
+    ],
+  });
+  const arcId = generatedArcId({
+    transitionId: "serve",
+    arcDirection: "input",
+    placeId: "queue",
+  });
+  const naming = (
+    toolCallId: string,
+    revision: number,
+    text: string,
+    id: string,
+  ) =>
+    committed(
+      toolCallId,
+      revision,
+      [["reflection/create", { text, netElements: [{ id }], claims: ["c1"] }]],
+      [`r${revision - 1}`],
+    );
+  const history = {
+    ...snapshot,
+    messages: [
+      user,
+      {
+        ...assistant,
+        parts: [
+          emptyRead,
+          commit,
+          appliedChange(
+            "add-serve",
+            "addTransition",
+            { before: "revision-1", after: "revision-2" },
+            withServe([]),
+          ),
+          naming("ledger-2", 2, "Serving moves cases on.", "serve"),
+        ],
+      },
+      turnOpening("user-3", "Serving takes from the queue."),
+      {
+        ...assistant,
+        id: "assistant-3",
+        parts: [
+          appliedChange(
+            "add-arc",
+            "updateTransition",
+            { before: "revision-2", after: "revision-3" },
+            withServe([
+              {
+                endpoint: { kind: "place", placeId: "queue" },
+                weight: 1,
+                type: "standard",
+              },
+            ]),
+          ),
+          naming("ledger-3", 3, "Serving takes one waiting case.", arcId),
+        ],
+      },
+    ],
+  } as FlueConversationSnapshot;
+
+  const result = queryBasis({
+    snapshot: history,
+    browser,
+    query: {
+      kind: "arc",
+      transitionId: "serve",
+      arcDirection: "input",
+      placeId: "queue",
+    },
+  });
+  expect(result).toMatchObject({
+    disposition: "basis-declared",
+    reason: basisQueryReasons["basis-declared"],
+  });
+  expect(result.basis?.reflections.map(({ id }) => id)).toEqual(["r2"]);
+  expect(result).not.toHaveProperty("namedThrough");
   expect(result).not.toHaveProperty("changesWithoutReasoning");
 });
 

@@ -32,6 +32,7 @@ export {
 export {
   listsChange,
   netChangeCoverage,
+  reflectionNamesChangeWith,
   turnUnexplainedChanges,
   unexplainedChangesSchema,
   unexplainedChangesTo,
@@ -65,6 +66,7 @@ export {
   statusSchema,
 } from "./ledger/shared/epistemics";
 export {
+  basisDeclaredAlsoThroughParentReason,
   basisDeclaredThroughParentReason,
   basisQueryReasons,
   queryBasisToolDescription,
