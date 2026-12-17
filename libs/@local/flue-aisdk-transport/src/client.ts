@@ -22,15 +22,9 @@ export type {
 export type { MetadataProjection } from "./client/metadata-projection";
 export { createFlueUiStream } from "./client/ui-stream";
 export { liveToolRouteSegment } from "./shared/live-tool-event";
-export {
-  liveResponseMessageId,
-  projectLiveConversation,
-} from "./client/live-conversation";
+export { projectLiveConversation } from "./client/live-conversation";
 export type {
-  LiveConversation,
-  LiveConversationMessage,
   LiveConversationProjectionOptions,
-  LiveConversationSettlement,
   ParsedLiveToolInput,
 } from "./client/live-conversation";
 export {
@@ -38,11 +32,7 @@ export {
   admitLiveToolInputs,
   emptyLiveToolInputs,
 } from "./client/live-tool-input";
-export type {
-  LiveToolInput,
-  LiveToolInputRecordFacts,
-  LiveToolInputs,
-} from "./client/live-tool-input";
+export type { LiveToolInputs } from "./client/live-tool-input";
 export { readLiveToolStream } from "./client/live-tool-stream";
 export type { LiveToolStreamOptions } from "./client/live-tool-stream";
 export type { LiveToolEvent } from "./shared/live-tool-event";

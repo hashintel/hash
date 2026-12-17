@@ -24,18 +24,20 @@ import {
 import {
   canonicalPetrinautClientToolNames,
   createConversationSession,
+  createInBandBrowserCalls,
+} from "@hashintel/brunch-agent/client";
+import {
   createConversationSource,
   createConversationStore,
   createFlueConversationBackend,
-  createInBandBrowserCalls,
   initialConversationState,
   selectConversationStateView,
-} from "@hashintel/brunch-agent/client";
+  toThreadMessages,
+} from "@hashintel/brunch-agent/testing/conversation-layers";
 import {
   approvalOptionsFor,
   createBrunchMutationAdmission,
   createBrunchMutationApprovalCoordinator,
-  toThreadMessages,
 } from "@hashintel/brunch-agent/ui";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
@@ -46,6 +48,7 @@ import type {
   FlueConversationPart,
 } from "@flue/sdk";
 import type { BrowserContext } from "@hashintel/brunch-agent";
+import type { ConversationView } from "@hashintel/brunch-agent/client";
 import type {
   ConversationApprovals,
   ConversationCommand,
@@ -53,9 +56,8 @@ import type {
   ConversationState,
   ConversationStoreOptions,
   ConversationTools,
-  ConversationView,
   FlueConversationBackendOptions,
-} from "@hashintel/brunch-agent/client";
+} from "@hashintel/brunch-agent/testing/conversation-layers";
 
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
 process.env.BRUNCH_CHAT_THINKING = "low";

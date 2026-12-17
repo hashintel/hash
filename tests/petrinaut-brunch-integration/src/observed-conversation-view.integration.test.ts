@@ -24,16 +24,16 @@ import {
 import {
   canonicalPetrinautClientToolNames,
   createInBandBrowserCalls,
+} from "@hashintel/brunch-agent/client";
+import {
   observeConversation,
   selectConversationView,
-} from "@hashintel/brunch-agent/client";
-import { toThreadMessages } from "@hashintel/brunch-agent/ui";
+  toThreadMessages,
+} from "@hashintel/brunch-agent/testing/conversation-layers";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
-import type {
-  ConversationView,
-  ObservedLiveConversation,
-} from "@hashintel/brunch-agent/client";
+import type { ConversationView } from "@hashintel/brunch-agent/client";
+import type { ObservedLiveConversation } from "@hashintel/brunch-agent/testing/conversation-layers";
 
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
 process.env.BRUNCH_CHAT_THINKING = "low";
