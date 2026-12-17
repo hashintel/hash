@@ -240,7 +240,7 @@ fn run_jexpr_test(
         .change_context(TestError::ReadSource)
         .attach_with(|| format!("{}", path.display()))?;
 
-    let axis_directives = parse_directives(&source);
+    let directives = parse_directives(&source);
     let heap = Heap::new();
     let mut pipeline = Pipeline::new(&heap);
 
@@ -256,7 +256,7 @@ fn run_jexpr_test(
         &heap,
         &lowered.interner.symbols,
         &context.entities,
-        &axis_directives,
+        &directives.axis,
     );
 
     match execution::run(
@@ -264,6 +264,7 @@ fn run_jexpr_test(
         runtime,
         context.store.as_client(),
         &inputs,
+        directives.entity_fields,
         lowered,
     ) {
         Ok((value, events)) => {
