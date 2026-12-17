@@ -264,3 +264,27 @@ test("a parameter whose name is not a string is not listed", () => {
   });
   expect(unreadParametersOf(malformed)).toEqual(["rate"]);
 });
+
+test("deeply nested scenario state is scanned in linear time without overflowing the stack", () => {
+  const wrapped = (depth: number, inner: unknown): unknown =>
+    Array.from({ length: depth }).reduce<unknown>((value) => [value], inner);
+  const malformed = {
+    ...net({
+      parameters: [parameter("rate"), parameter("unread")],
+    }),
+    scenarios: [
+      {
+        initialState: [
+          wrapped(
+            200,
+            Array.from({ length: 1_000_000 }, () => "0"),
+          ),
+          wrapped(200_000, "return parameters.rate;"),
+        ],
+      },
+    ],
+  } as unknown as NetStructure;
+  const start = performance.now();
+  expect(unreadParametersOf(malformed)).toEqual(["unread"]);
+  expect(performance.now() - start).toBeLessThan(1_000);
+});

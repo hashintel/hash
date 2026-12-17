@@ -12,13 +12,22 @@ const recordsOf = (items: unknown): Readonly<Record<string, unknown>>[] =>
       )
     : [];
 
-/** The strings anywhere in a value; anything else, a missing code field included, contributes none. */
+/**
+ * The strings anywhere in a value; anything else, a missing code field
+ * included, contributes none. It visits each node once without recursion, so
+ * the work stays linear in the read-back's size however deeply it nests.
+ */
 const stringsIn = (value: unknown): string[] => {
-  if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.flatMap(stringsIn);
-  if (typeof value === "object" && value !== null)
-    return Object.values(value).flatMap(stringsIn);
-  return [];
+  const strings: string[] = [];
+  const pending: unknown[] = [value];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (typeof next === "string") strings.push(next);
+    else if (Array.isArray(next)) for (const item of next) pending.push(item);
+    else if (typeof next === "object" && next !== null)
+      for (const item of Object.values(next)) pending.push(item);
+  }
+  return strings;
 };
 
 /**
