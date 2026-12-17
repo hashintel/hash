@@ -432,8 +432,6 @@ export type {
   HirArtifacts,
   HirCompileFailure,
   HirCompileResult,
-  HirConstraintArtifact,
-  HirConstraintAtomArtifact,
   HirDiagnostic,
   HirMetricArtifact,
 } from "./hir";

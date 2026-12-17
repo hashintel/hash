@@ -37,8 +37,6 @@ export {
   type HirCompiledBufferKernel,
   type HirCompiledBufferLambda,
   type HirCompiledMetric,
-  type HirConstraintArtifact,
-  type HirConstraintAtomArtifact,
   type HirDynamicsArtifact,
   type HirKernelArtifact,
   type HirKernelSink,

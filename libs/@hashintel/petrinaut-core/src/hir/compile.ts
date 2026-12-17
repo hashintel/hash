@@ -15,8 +15,6 @@
  * Note: this module (transitively) imports `typescript` — keep it out of the
  * simulation worker bundles; those only need `instantiate.ts`.
  */
-
-import { analyzeExpression, expressionModelOfNet } from "../expression";
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   getTransitionLogicAvailability,
@@ -45,11 +43,7 @@ import { typecheckHir } from "./typecheck";
 
 import type { Component, SDCPN } from "../types/sdcpn";
 import type { HirDiagnostic, HirFunction, HirFunctionSurfaceKind } from "./hir";
-import type {
-  HirArtifacts,
-  HirConstraintArtifact,
-  HirConstraintAtomArtifact,
-} from "./instantiate";
+import type { HirArtifacts } from "./instantiate";
 import type { HirFunctionContext, HirNetScope } from "./surface-context";
 
 export type HirCompileFailure = {
@@ -146,7 +140,6 @@ export function compileHirArtifacts(
   // property instead of replacing the record's prototype and losing the
   // artifact. Readers still guard with `getOwn` because a `structuredClone`
   // or JSON round-trip revives these as plain objects.
-  const constraints = createUserKeyedRecord<HirConstraintArtifact>();
   const artifacts: HirArtifacts = {
     version: 4,
     fingerprint: fingerprintHirCompilationInput(sanitized, extensions),
@@ -154,7 +147,6 @@ export function compileHirArtifacts(
     lambdas: createUserKeyedRecord(),
     kernels: createUserKeyedRecord(),
     metrics: createUserKeyedRecord(),
-    constraints,
   };
   const failures: HirCompileFailure[] = [];
 
@@ -340,57 +332,6 @@ export function compileHirArtifacts(
       shape: inferMetricShape(item.fn, sanitized.places, sanitized.types),
       ...(options.includeHir ? { hir: item.fn } : {}),
     };
-  }
-
-  // Constraints live on the root net as well. Each comparison of one is
-  // compiled as the metric that gives its margin. A constraint that does not
-  // compile is no failure of the net: it carries the reason, a run reports
-  // it as not judged, and everything else runs.
-  const expressionModel = expressionModelOfNet(sanitized);
-  const compileConstraint = (expression: string): HirConstraintArtifact => {
-    const { lowered, diagnostics } = analyzeExpression(
-      expression,
-      expressionModel,
-      { kind: "constraint" },
-    );
-    if (lowered?.kind !== "constraint") {
-      return {
-        compiled: false,
-        reason: diagnostics[0]?.message ?? "The constraint is not a condition.",
-      };
-    }
-    const atoms: HirConstraintAtomArtifact[] = [];
-    for (const atom of lowered.program.atoms) {
-      const item = lowerAndCheck(
-        `return ${atom.margin};`,
-        "metric",
-        metricContext,
-      );
-      const program = item.ok
-        ? emitBufferMetricJs(item.fn, metricContext)
-        : null;
-      if (!item.ok || program === null) {
-        const diagnostic = item.ok
-          ? notCompilableDiagnostic(item.fn)
-          : item.diagnostics[0];
-        return {
-          compiled: false,
-          reason: `The comparison \`${expression.slice(atom.from, atom.to)}\` does not compile${diagnostic ? `: ${diagnostic.message}` : "."}`,
-        };
-      }
-      atoms.push({
-        source: program.source,
-        placeNames: program.placeNames,
-        shape: inferMetricShape(item.fn, sanitized.places, sanitized.types),
-        holdsAtZero: atom.holdsAtZero,
-      });
-    }
-    return { compiled: true, atoms, formula: lowered.program.formula };
-  };
-  for (const constraint of sanitized.constraints ?? []) {
-    if (constraint.expression.trim() !== "") {
-      constraints[constraint.id] = compileConstraint(constraint.expression);
-    }
   }
 
   return { artifacts, failures };
