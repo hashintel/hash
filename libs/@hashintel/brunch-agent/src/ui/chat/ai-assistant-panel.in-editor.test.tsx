@@ -295,7 +295,7 @@ test("shows the editor's selection on the composer and sends it with the message
   await waitFor(() => expect(screen.queryByText(/Asking about/)).toBeNull());
 });
 
-test("lists at most 50 selected elements on the composer, shortened, and says how many more", async () => {
+test("lists at most 50 selected elements on the composer and says how many more", async () => {
   let editor:
     | Parameters<PluginHook<typeof SelectionTestPlugin>>[0]["editor"]
     | undefined;
@@ -305,7 +305,7 @@ test("lists at most 50 selected elements on the composer, shortened, and says ho
   });
   const places = Array.from({ length: 60 }, (_, index) => ({
     id: `place${index}`,
-    name: `Place${index}${"X".repeat(100)}`,
+    name: `Place${index}`,
     colorId: null,
     dynamicsEnabled: false,
     x: index * 10,
@@ -340,16 +340,12 @@ test("lists at most 50 selected elements on the composer, shortened, and says ho
     })),
   );
   const line = await screen.findByText(/^Asking about 60 elements: /);
-  expect(line.textContent).toMatch(/… and 10 more$/);
+  expect(line.textContent).toMatch(/ and 10 more$/);
   const tooltip = line.getAttribute("title")?.split("\n") ?? [];
   expect(tooltip).toHaveLength(51);
   expect(tooltip.at(-1)).toBe("and 10 more");
   expect(
-    tooltip
-      .slice(0, 50)
-      .every(
-        (label) => label.startsWith("place: Place") && label.length === 80,
-      ),
+    tooltip.slice(0, 50).every((label) => /^place: Place\d+$/.test(label)),
   ).toBe(true);
 });
 

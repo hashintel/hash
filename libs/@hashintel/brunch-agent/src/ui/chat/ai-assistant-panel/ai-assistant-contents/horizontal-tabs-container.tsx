@@ -13,7 +13,7 @@ const tabsContainerStyle = css({
 
 const tabButtonStyle = cva({
   base: {
-    fontSize: "[11px]",
+    fontSize: "xxs",
     fontWeight: "medium",
     padding: "[4px 0 4px 10px]",
     textTransform: "uppercase",

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { constraintListSchema } from "../constraints/constraint";
 import { petrinautIdSchema } from "../document/petrinaut-id";
-import { parseSDCPNFile } from "../file-format/parse-sdcpn-file";
+import { parseSDCPNSnapshot } from "../file-format/parse-sdcpn-file";
 import { sdcpnSchema } from "../file-format/types";
 
 import type { AbortSignalLike } from "../environment/environment";
@@ -174,7 +174,12 @@ const optimizationModelSchema = z
     definition: sdcpnSchema,
   })
   .transform((model, context) => {
-    const parsed = parseSDCPNFile({ ...model.definition, title: model.title });
+    // The bindings of the scenario name its parameters, so names stay as
+    // written: a generated one need not follow the rule of its kind.
+    const parsed = parseSDCPNSnapshot({
+      ...model.definition,
+      title: model.title,
+    });
     if (!parsed.ok) {
       context.addIssue({ code: "custom", message: parsed.error });
       return z.NEVER;
@@ -201,7 +206,7 @@ const optimizationScenarioSchema = z
 
 function validateScenarioParameterDefault(
   parameter: {
-    identifier: string;
+    name: string;
     type: "real" | "integer" | "boolean" | "ratio";
     default: number;
   },
@@ -212,7 +217,7 @@ function validateScenarioParameterDefault(
     addIssue(
       context,
       path,
-      `Integer scenario parameter "${parameter.identifier}" requires an integer default`,
+      `Integer scenario parameter "${parameter.name}" requires an integer default`,
     );
   } else if (
     parameter.type === "ratio" &&
@@ -221,7 +226,7 @@ function validateScenarioParameterDefault(
     addIssue(
       context,
       path,
-      `Ratio scenario parameter "${parameter.identifier}" requires a default between 0 and 1`,
+      `Ratio scenario parameter "${parameter.name}" requires a default between 0 and 1`,
     );
   } else if (
     parameter.type === "boolean" &&
@@ -231,7 +236,7 @@ function validateScenarioParameterDefault(
     addIssue(
       context,
       path,
-      `Boolean scenario parameter "${parameter.identifier}" requires a default of 0 or 1`,
+      `Boolean scenario parameter "${parameter.name}" requires a default of 0 or 1`,
     );
   }
 }
@@ -310,7 +315,7 @@ export const petrinautOptimizationManifestSchema = z
 
     const parametersByIdentifier = new Map(
       scenario.scenarioParameters.map((parameter) => [
-        parameter.identifier,
+        parameter.name,
         parameter,
       ]),
     );
@@ -318,7 +323,7 @@ export const petrinautOptimizationManifestSchema = z
       addIssue(
         context,
         ["model", "definition", "scenarios", 0, "scenarioParameters"],
-        "Scenario parameter identifiers must be unique",
+        "Scenario parameter names must be unique",
       );
     }
 
@@ -327,7 +332,7 @@ export const petrinautOptimizationManifestSchema = z
       const path: PropertyKey[] = [
         "scenario",
         "parameterBindings",
-        parameter.identifier,
+        parameter.name,
       ];
       validateScenarioParameterDefault(parameter, context, [
         "model",
@@ -341,9 +346,9 @@ export const petrinautOptimizationManifestSchema = z
 
       const binding = Object.hasOwn(
         manifest.scenario.parameterBindings,
-        parameter.identifier,
+        parameter.name,
       )
-        ? manifest.scenario.parameterBindings[parameter.identifier]
+        ? manifest.scenario.parameterBindings[parameter.name]
         : undefined;
       if (!binding) {
         addIssue(context, path, "Every scenario parameter requires a binding");

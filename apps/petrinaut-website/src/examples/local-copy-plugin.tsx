@@ -13,7 +13,7 @@ import { navigationStateToSharedSearch } from "./navigation-search";
 
 const copyFailedStyle = css({
   color: "red.s100",
-  fontSize: "xs",
+  textStyle: "xs",
   whiteSpace: "nowrap",
 });
 

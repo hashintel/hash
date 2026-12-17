@@ -164,12 +164,12 @@ export const checkImplementation = (
     if (!match) {
       report(
         "missing-parameter",
-        `${implementation.name} has no parameter ${parameter.variableName}, which ${iface.name} declares.`,
+        `${implementation.name} has no parameter ${parameter.name}, which ${iface.name} declares.`,
       );
     } else if (match.type !== parameter.type) {
       report(
         "parameter-type-mismatch",
-        `Parameter ${parameter.variableName} of ${implementation.name} is ${match.type}, but ${iface.name} declares it ${parameter.type}.`,
+        `Parameter ${parameter.name} of ${implementation.name} is ${match.type}, but ${iface.name} declares it ${parameter.type}.`,
       );
     }
   }

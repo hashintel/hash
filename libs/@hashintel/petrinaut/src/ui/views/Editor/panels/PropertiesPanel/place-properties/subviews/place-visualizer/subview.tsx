@@ -20,9 +20,8 @@ import { usePlacePropertiesContext } from "../../context";
 
 const messageStyle = css({
   padding: "[12px]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.muted",
-  lineHeight: "[1.5]",
 });
 
 const headerActionsStyle = css({
@@ -94,7 +93,7 @@ export const VisualizerHeaderAction: React.FC = () => {
       >
         <Toggle
           aria-label="Visualizer"
-          size="sm"
+          size="md"
           tone="success"
           value={hasVisualizer}
           disabled={isReadOnly}

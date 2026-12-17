@@ -147,8 +147,8 @@ describe("applyClipboardPaste", () => {
       parameters: [
         {
           id: "parameter-1",
-          name: "Rate",
-          variableName: "rate",
+          name: "rate",
+          title: "Rate",
           type: "real",
           defaultValue: "1",
         },

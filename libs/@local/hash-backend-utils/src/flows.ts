@@ -12,6 +12,7 @@ import {
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { getFlowRunEntityById } from "./flows/shared/get-flow-run-entity-by-id.js";
+import { getFlowRunEntityWithWorkflowId } from "./flows/shared/get-flow-run-entity-with-workflow-id.js";
 import { getFlowRunLinks } from "./flows/shared/get-flow-run-links.js";
 import { getFlowRunStatusFieldsFromEntity } from "./flows/shared/save-flow-run-status.js";
 
@@ -26,7 +27,7 @@ import type {
 } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 import type { FlowRun as FlowRunEntity } from "@local/hash-isomorphic-utils/system-types/shared";
 
-export { getFlowRunEntityById };
+export { getFlowRunEntityById, getFlowRunEntityWithWorkflowId };
 
 export type {
   ActionName,

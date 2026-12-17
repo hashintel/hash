@@ -8,9 +8,8 @@ use hash_graph_authorization::policies::{
 };
 use hash_graph_store::{
     entity::{
-        CreateEntityParams, EntityStore as _, EntityTableFilter, EntityTableRow,
-        EntityTableSortKey, EntityTableSorting, QueryEntitiesTableParams,
-        QueryEntitiesTableResponse,
+        CreateEntityParams, EntityTableFilter, EntityTableRow, EntityTableSortKey,
+        EntityTableSorting, QueryEntitiesTableParams, QueryEntitiesTableResponse,
     },
     query::Ordering,
 };
@@ -280,7 +279,7 @@ async fn property_filters_narrow_the_page_but_not_the_type_summary() {
 #[expect(clippy::too_many_lines)]
 #[tokio::test]
 async fn label_sort_pages_alphabetically() {
-    use hash_graph_store::entity_type::{CreateEntityTypeParams, EntityTypeStore as _};
+    use hash_graph_store::entity_type::CreateEntityTypeParams;
     use type_system::ontology::provenance::{OntologyOwnership, ProvidedOntologyEditionProvenance};
 
     let mut database = DatabaseTestWrapper::new().await;
@@ -555,10 +554,7 @@ async fn explicit_type_filter_scopes_the_table() {
 async fn conversions_convert_row_property_values() {
     use std::collections::HashMap;
 
-    use hash_graph_store::{
-        data_type::{CreateDataTypeParams, DataTypeStore as _},
-        query::ConflictBehavior,
-    };
+    use hash_graph_store::{data_type::CreateDataTypeParams, query::ConflictBehavior};
     use type_system::ontology::{
         data_type::Conversions,
         provenance::{OntologyOwnership, ProvidedOntologyEditionProvenance},

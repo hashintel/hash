@@ -165,7 +165,7 @@ export const WidgetPart: React.FC<{
 
 const inlineInputStyle = css({
   fontFamily: "mono",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s115",
   backgroundColor: "[transparent]",
   borderWidth: "[1px]",
@@ -246,7 +246,7 @@ export const PartTextField: React.FC<{
 
 const inlineSelectStyle = css({
   fontFamily: "mono",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s115",
   backgroundColor: "[transparent]",
   borderWidth: "[1px]",

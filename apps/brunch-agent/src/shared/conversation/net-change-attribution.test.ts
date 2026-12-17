@@ -41,7 +41,7 @@ const snapshot = {
         }),
         applied("element", "addTypeElement", {
           typeId: "customer",
-          element: { elementId: "age", name: "age", type: "real" },
+          element: { id: "age", name: "age", type: "real" },
         }),
         applied("place", "petrinaut_create_place", {
           editor_id: "process-editor",

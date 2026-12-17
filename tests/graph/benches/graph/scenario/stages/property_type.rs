@@ -2,6 +2,7 @@ use core::error::Error;
 use std::collections::HashMap;
 
 use error_stack::{Report, ResultExt as _};
+use hash_graph_audit::Internal;
 use hash_graph_authorization::policies::store::PrincipalStore as _;
 use hash_graph_store::{pool::StorePool as _, property_type::PropertyTypeStore as _};
 use hash_graph_test_data::seeding::{
@@ -172,16 +173,6 @@ impl PersistPropertyTypesStage {
             all_property_types.extend_from_slice(property_types);
         }
 
-        let pool = runner
-            .ensure_db()
-            .await
-            .change_context(PropertyTypeError::Persist)?;
-
-        let mut store = pool
-            .acquire(None)
-            .await
-            .change_context(PropertyTypeError::Persist)?;
-
         // Build web->user map from provided user resources
         let mut web_actor_by_web: HashMap<WebId, ActorId> = HashMap::new();
         for user_key in &self.inputs.web_to_user {
@@ -195,6 +186,17 @@ impl PersistPropertyTypesStage {
                 web_actor_by_web.insert(user.id.into(), user.id.into());
             }
         }
+
+        let pool = runner
+            .ensure_db()
+            .await
+            .change_context(PropertyTypeError::Persist)?;
+
+        let mut store = pool
+            .acquire()
+            .origin(Internal)
+            .await
+            .change_context(PropertyTypeError::Persist)?;
 
         // Check if we have any property types to persist
         if all_property_types.is_empty() {
@@ -231,8 +233,13 @@ impl PersistPropertyTypesStage {
             let actor_id = *web_actor_by_web
                 .get(&web_id)
                 .ok_or_else(|| Report::new(PropertyTypeError::MissingOwner { web_id }))?;
-            total_created += store
-                .create_property_types(actor_id, group)
+            total_created += pool
+                .acquire()
+                .actor(actor_id)
+                .origin(Internal)
+                .await
+                .change_context(PropertyTypeError::Persist)?
+                .create_property_types(group)
                 .await
                 .change_context(PropertyTypeError::Persist)?
                 .len();
@@ -240,8 +247,13 @@ impl PersistPropertyTypesStage {
 
         // Persist remotes as system machine
         if !remote_params.is_empty() {
-            total_created += store
-                .create_property_types(machine_id.into(), remote_params)
+            total_created += pool
+                .acquire()
+                .actor(ActorId::from(machine_id))
+                .origin(Internal)
+                .await
+                .change_context(PropertyTypeError::Persist)?
+                .create_property_types(remote_params)
                 .await
                 .change_context(PropertyTypeError::Persist)?
                 .len();

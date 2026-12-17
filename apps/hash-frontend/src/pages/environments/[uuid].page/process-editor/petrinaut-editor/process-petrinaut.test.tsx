@@ -12,6 +12,7 @@ import { ProcessPetrinaut } from "./process-petrinaut";
 import type { EntityId } from "@blockprotocol/type-system";
 import type * as BrunchUi from "@hashintel/brunch-agent/ui";
 import type { ErrorTracker, PetrinautDocHandle } from "@hashintel/petrinaut";
+import type * as BrowserOptimization from "@hashintel/petrinaut-core/browser-optimization";
 
 vi.hoisted(() => {
   window.matchMedia = (media) => ({
@@ -30,6 +31,8 @@ const observed = vi.hoisted(() => ({
   /** The plugins each editor render got. */
   petrinautPlugins: [] as unknown[][],
   petrinautMounts: 0,
+  /** The optimization each editor render got from its context. */
+  optimizations: [] as unknown[],
   brunchInputs: [] as Parameters<typeof BrunchUi.useBrunchAssistant>[0][],
 }));
 
@@ -40,32 +43,37 @@ const brunchHostContext = await vi.hoisted(async () => {
   return createHostContext<BrunchUi.BrunchAssistantHost | null>(null);
 });
 
-vi.mock("@hashintel/petrinaut", () => ({
-  ErrorTrackerContext: createContext<ErrorTracker>({
-    captureException: () => {},
-  }),
-  Petrinaut: ({
-    handle: editorHandle,
-    plugins,
-  }: {
-    handle: PetrinautDocHandle;
-    plugins: unknown[];
-  }) => {
-    observed.petrinautPlugins.push(plugins);
-    useEffect(() => {
-      observed.petrinautMounts += 1;
-    }, []);
-    // Brunch is the only assistant, so the editor shows it, mounting its
-    // content, which marks it as shown, while its plugin is listed.
-    const show = use(brunchHostContext)?.show;
-    const brunchListed = plugins.includes(brunchPluginMarker);
-    useLayoutEffect(
-      () => (brunchListed ? show?.(editorHandle.id) : undefined),
-      [brunchListed, show, editorHandle.id],
-    );
-    return null;
-  },
-}));
+vi.mock("@hashintel/petrinaut", async () => {
+  const { PetrinautOptimizationContext } =
+    await import("@hashintel/petrinaut/react");
+  return {
+    ErrorTrackerContext: createContext<ErrorTracker>({
+      captureException: () => {},
+    }),
+    Petrinaut: ({
+      handle: editorHandle,
+      plugins,
+    }: {
+      handle: PetrinautDocHandle;
+      plugins: unknown[];
+    }) => {
+      observed.petrinautPlugins.push(plugins);
+      observed.optimizations.push(use(PetrinautOptimizationContext));
+      useEffect(() => {
+        observed.petrinautMounts += 1;
+      }, []);
+      // Brunch is the only assistant, so the editor shows it, mounting its
+      // content, which marks it as shown, while its plugin is listed.
+      const show = use(brunchHostContext)?.show;
+      const brunchListed = plugins.includes(brunchPluginMarker);
+      useLayoutEffect(
+        () => (brunchListed ? show?.(editorHandle.id) : undefined),
+        [brunchListed, show, editorHandle.id],
+      );
+      return null;
+    },
+  };
+});
 
 vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
   createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
@@ -82,6 +90,29 @@ vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
 }));
 
 const hashGraphReadTools = vi.hoisted((): unknown[] => []);
+
+/** The options the page created its in-browser optimizer with. */
+const optimizationOptions = vi.hoisted(
+  (): Parameters<
+    typeof BrowserOptimization.createBrowserOptimization
+  >[0][] => [],
+);
+
+vi.mock(
+  "@hashintel/petrinaut-core/browser-optimization",
+  async (importOriginal) => {
+    const original = await importOriginal<typeof BrowserOptimization>();
+    return {
+      ...original,
+      createBrowserOptimization: (
+        options: Parameters<typeof original.createBrowserOptimization>[0],
+      ) => {
+        optimizationOptions.push(options);
+        return original.createBrowserOptimization(options);
+      },
+    };
+  },
+);
 
 vi.mock("./process-petrinaut/brunch-hash-graph-reads", () => ({
   useBrunchHashGraphReadTools: () => hashGraphReadTools,
@@ -140,6 +171,7 @@ const fetchMock = vi.fn<typeof fetch>(() => identityResponse());
 beforeEach(() => {
   observed.petrinautPlugins.length = 0;
   observed.petrinautMounts = 0;
+  observed.optimizations.length = 0;
   observed.brunchInputs.length = 0;
   captureException.mockClear();
   fetchMock.mockClear();
@@ -339,4 +371,27 @@ test("a null conversationPointer disables Brunch without unmounting the editor",
   );
 
   expect(observed.petrinautMounts).toBe(1);
+});
+
+test("the editor gets the in-browser optimizer, the same one on every render", async () => {
+  const { rerender } = renderEditor({ savedEntityId, readonly: false });
+  await settleIdentity();
+  rerender({ savedEntityId, readonly: true });
+
+  const [first, ...rest] = observed.optimizations;
+  expect(first).toMatchObject({ kind: "connected" });
+  for (const optimization of rest) {
+    expect(optimization).toBe(first);
+  }
+});
+
+test("the optimizer loads Pyodide from the directory the copy step fills, on this origin", () => {
+  expect(optimizationOptions).toEqual([
+    { pyodide: { indexURL: `${window.location.origin}/pyodide/` } },
+  ]);
+  // The worker resolves a relative URL against its own script, so the URL
+  // must already be absolute.
+  const indexURL = optimizationOptions[0]?.pyodide.indexURL ?? "";
+  expect(URL.canParse(indexURL)).toBe(true);
+  expect(new URL(indexURL).origin).toBe(window.location.origin);
 });

@@ -4,6 +4,7 @@ import { brunchTools } from "@hashintel/brunch-agent";
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
+  fusionLabel,
   mutationActionInputSchemas,
   parseArcEndpointKey,
   parseArcId,
@@ -289,27 +290,32 @@ type NetItems = Pick<
   | "fusions"
 >;
 
-const namedNetItemsOf = (net: NetItems): NamedItem[] => [
+const namedNetItemsOf = (
+  definition: Pick<SDCPN, "components">,
+  net: NetItems,
+): NamedItem[] => [
   ...net.places,
   ...net.transitions,
   ...net.types,
-  ...net.types.flatMap(({ elements }) =>
-    elements.map(({ elementId, name }) => ({ id: elementId, name })),
-  ),
+  ...net.types.flatMap(({ elements }) => elements),
   ...net.differentialEquations,
   ...net.parameters,
   ...(net.componentInstances ?? []),
-  ...(net.fusions ?? []),
+  // A fusion has no name of its own: it goes by the place that leads it.
+  ...(net.fusions ?? []).map((fusion) => ({
+    id: fusion.id,
+    name: fusionLabel(definition, net, fusion) ?? fusion.id,
+  })),
 ];
 
 /** The document's named items, components included. Ids are UUIDs, so names describe removals. */
 const namedItemsOf = (definition: SDCPN): NamedItem[] => [
-  ...namedNetItemsOf(definition),
+  ...namedNetItemsOf(definition, definition),
   ...(definition.scenarios ?? []),
   ...(definition.metrics ?? []),
   ...(definition.components ?? []).flatMap((component) => [
     component,
-    ...namedNetItemsOf(component),
+    ...namedNetItemsOf(definition, component),
   ]),
 ];
 
@@ -603,7 +609,7 @@ export const createBrunchMutationApprovalWidget = (
             <li key={description}>{description}</li>
           ))}
         </ul>
-        <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
+        <p className={css({ textStyle: "xs", color: "neutral.s90" })}>
           Associated arcs or references may also be removed. Always allow
           applies to destructive edits in this conversation only, until you
           leave or reload.
@@ -654,7 +660,7 @@ export const createBrunchSaveApprovalWidget = (
           )}
         </p>
         {lastSavedTime !== null && (
-          <p className={css({ fontSize: "xs", color: "neutral.s90" })}>
+          <p className={css({ textStyle: "xs", color: "neutral.s90" })}>
             Last saved {new Date(lastSavedTime).toLocaleString()}
           </p>
         )}

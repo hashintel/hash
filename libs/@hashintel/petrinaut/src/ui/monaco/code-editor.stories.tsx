@@ -25,7 +25,7 @@ const containerStyle = css({
 });
 
 const labelStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s80",
 });
@@ -78,15 +78,15 @@ const LAMBDA_SDCPN: SDCPN = {
   parameters: [
     {
       id: "param-rate",
-      name: "Rate",
-      variableName: "rate",
+      title: "Rate",
+      name: "rate",
       type: "real",
       defaultValue: "3",
     },
     {
       id: "param-recovery",
-      name: "Recovery",
-      variableName: "recovery",
+      title: "Recovery",
+      name: "recovery",
       type: "real",
       defaultValue: "1",
     },

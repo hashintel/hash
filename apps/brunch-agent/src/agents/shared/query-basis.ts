@@ -2,13 +2,16 @@ import { defineTool } from "@flue/runtime";
 import * as v from "valibot";
 
 import {
-  arcDirections,
+  addressNamesElement,
+  basisQueryReasons,
   brunchTools,
   foldCommits,
   generatedArcId,
   namesId,
-  netElementKinds,
+  netElementLookupOf,
+  queryBasisToolDescription,
   traceLedger,
+  vBasisQueryInput,
 } from "@hashintel/brunch-agent";
 import { migrateLegacyComponentKeys } from "@hashintel/petrinaut-core";
 
@@ -24,47 +27,11 @@ import {
 import type { FlueConversationSnapshot } from "@flue/sdk";
 import type {
   ArcElement,
+  BasisQuerySelector,
   BrowserContext,
   LedgerTrace,
-  NetElementAddress,
   NetStructure,
 } from "@hashintel/brunch-agent";
-
-export const queryBasisToolDescription =
-  "Use when the USER asks why a visible net element exists or is modelled as it is, instead of answering from memory. Finds the element in the latest net read, or in the net read back after a later change, and returns its recorded basis: the reflections that name the element and, behind them, the claims, entities and discharged obligations they rest on, each with its ID, and the conversation turns those records came from, each with its ID and the opening of the USER's words. Answer from that basis and cite its record IDs. Cite every returned turn too, by quoting the opening of the USER's words, never by its ID, so the USER can see what they said that the answer rests on. A claim under `superseded` was later replaced: say so, and give its replacement. It also lists the canonical calls that changed the element, with their document and Ledger revisions. A basis-absent disposition means no reflection names the element: say plainly that its basis was not recorded rather than reconstructing one. You may point to related records, but do not offer a rationale of your own for it. A stale-read disposition means the net changed after the latest net view, a read or a change's read-back, without a later read-back: read it again, then query.";
-
-const elementSchema = v.object({
-  selector: v.pipe(
-    v.object({
-      kind: v.picklist(netElementKinds),
-      name: v.optional(
-        v.pipe(
-          v.string(),
-          v.description("The element's recorded name, unique within its kind."),
-        ),
-      ),
-      id: v.optional(v.pipe(v.string(), v.description("The element's ID."))),
-      transitionId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its transition's ID.")),
-      ),
-      arcDirection: v.optional(
-        v.pipe(
-          v.picklist(arcDirections),
-          v.description(
-            "For an arc: its direction relative to the transition.",
-          ),
-        ),
-      ),
-      placeId: v.optional(
-        v.pipe(v.string(), v.description("For an arc: its place's ID.")),
-      ),
-    }),
-    v.description(
-      "One element by kind and its name or ID; an arc by transitionId, arcDirection and placeId.",
-    ),
-  ),
-});
-type Selector = v.InferOutput<typeof elementSchema>["selector"];
 
 /** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
 type ElementCandidate = Omit<NetElement, "kind"> & { readonly name: string };
@@ -77,17 +44,49 @@ const netsOf = (definition: NetStructure) => [
 
 const elements = (
   definition: NetStructure,
-  kind: Selector["kind"],
+  kind: BasisQuerySelector["kind"],
 ): ElementCandidate[] => {
   if (kind === "scenario") return definition.scenarios ?? [];
   if (kind === "metric") return definition.metrics ?? [];
   if (kind === "component") return definition.components ?? [];
-  return netsOf(definition).flatMap((net) => netElements(net, kind));
+  return netsOf(definition).flatMap((net) =>
+    netElements(definition, net, kind),
+  );
+};
+
+type Net = ReturnType<typeof netsOf>[number];
+
+/**
+ * What a fusion goes by, since it has no name of its own: the place of its net it holds, else its first port as
+ * `Instance.Port`, else its ID.
+ */
+const fusionName = (
+  definition: NetStructure,
+  net: Net,
+  fusion: NonNullable<Net["fusions"]>[number],
+): string => {
+  const hub =
+    fusion.members.find((member) => member.kind === "place") ??
+    fusion.members[0];
+  if (hub?.kind === "place") {
+    return net.places.find(({ id }) => id === hub.placeId)?.name ?? fusion.id;
+  }
+  const instance = (net.componentInstances ?? []).find(
+    ({ id }) => id === hub?.componentInstanceId,
+  );
+  const port = (definition.components ?? [])
+    .find(({ id }) => id === instance?.component.id)
+    ?.places.find(({ id }) => id === hub?.portPlaceId);
+  return instance && port ? `${instance.name}.${port.name}` : fusion.id;
 };
 
 const netElements = (
-  net: ReturnType<typeof netsOf>[number],
-  kind: Exclude<Selector["kind"], "scenario" | "metric" | "component">,
+  definition: NetStructure,
+  net: Net,
+  kind: Exclude<
+    BasisQuerySelector["kind"],
+    "scenario" | "metric" | "component"
+  >,
 ): ElementCandidate[] => {
   if (kind === "place") return net.places;
   if (kind === "transition") return net.transitions;
@@ -95,14 +94,13 @@ const netElements = (
   if (kind === "parameter") return net.parameters;
   if (kind === "differentialEquation") return net.differentialEquations;
   if (kind === "componentInstance") return net.componentInstances ?? [];
-  if (kind === "fusion") return net.fusions ?? [];
+  if (kind === "fusion")
+    return (net.fusions ?? []).map((fusion) => ({
+      id: fusion.id,
+      name: fusionName(definition, net, fusion),
+    }));
   if (kind === "typeElement")
-    return net.types.flatMap((color) =>
-      color.elements.map((element) => ({
-        id: element.elementId,
-        name: element.name,
-      })),
-    );
+    return net.types.flatMap((color) => color.elements);
   kind satisfies "arc";
   // An arc is selected by its transition and endpoint, and identified by the ID Petrinaut generates from them.
   return net.transitions.flatMap((transition) => {
@@ -148,12 +146,6 @@ const basisContent = (trace: LedgerTrace) => ({
   turns: trace.turns,
 });
 
-/** Whether a reflection's net element address names the target, as the document or the model wrote it. */
-const namesTarget =
-  (kind: Selector["kind"], target: Omit<NetElement, "kind">) =>
-  (address: NetElementAddress) =>
-    address.kind === kind && namesId(address.id, target.id);
-
 /** The Ledger revision current when a call was made. */
 const ledgerRevisionAt = (
   snapshot: FlueConversationSnapshot,
@@ -172,7 +164,7 @@ const ledgerRevisionAt = (
 export const queryBasis = (input: {
   snapshot: FlueConversationSnapshot;
   browser: BrowserContext;
-  query: Selector;
+  query: BasisQuerySelector;
 }) => {
   // The latest read, or the latest change carrying its read-back; a change
   // after it carried none.
@@ -191,8 +183,7 @@ export const queryBasis = (input: {
     return {
       binding: input.browser.binding,
       disposition: "stale-read" as const,
-      reason:
-        "The net changed after the latest net view without a subsequent read-back; read it again, then query.",
+      reason: basisQueryReasons["stale-read"],
       target: undefined,
       readToolCallId: view.toolCallId,
       basis: undefined,
@@ -200,11 +191,9 @@ export const queryBasis = (input: {
     };
   // A stored view can list its components under `subnets`, as a document
   // written with that key does: it is read the way a file is.
-  const candidates = latest
-    ? elements(
-        migrateLegacyComponentKeys(latest.definition),
-        input.query.kind,
-      ).filter(
+  const net = latest && migrateLegacyComponentKeys(latest.definition);
+  const candidates = net
+    ? elements(net, input.query.kind).filter(
         (element) =>
           namesId(input.query.id, element.id) ||
           (input.query.name !== undefined &&
@@ -217,12 +206,11 @@ export const queryBasis = (input: {
       )
     : [];
   const target = candidates.length === 1 ? candidates.at(0) : undefined;
-  if (!target)
+  if (!net || !target)
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
-      reason:
-        "The named element is absent or ambiguous in the latest net view.",
+      reason: basisQueryReasons["not-found"],
       target,
       readToolCallId: latest?.call.toolCallId,
       basis: undefined,
@@ -238,8 +226,16 @@ export const queryBasis = (input: {
     petrinautRevisionId: call.revisionAfter,
     ledgerRevision: ledgerRevisionAt(input.snapshot, call),
   }));
+  // A reflection joins the basis when the net's lookup finds the target for
+  // one of its addresses. An address carries only an ID, so where elements of
+  // two kinds share it, a reflection naming it is the basis of both.
+  const netElements = netElementLookupOf(net);
   const trace = traceLedger(foldCommits(input.snapshot).state, {
-    netElement: namesTarget(input.query.kind, target),
+    netElement: (address) =>
+      addressNamesElement(netElements, address, {
+        kind: input.query.kind,
+        id: target.id,
+      }),
   });
   const declared = trace.reflections.length > 0;
   return {
@@ -248,10 +244,10 @@ export const queryBasis = (input: {
       ? ("basis-declared" as const)
       : ("basis-absent" as const),
     reason: declared
-      ? "Reflections name this element; the basis is what they rest on."
-      : "No reflection names this element, so its basis was not recorded.",
+      ? basisQueryReasons["basis-declared"]
+      : basisQueryReasons["basis-absent"],
     target,
-    readToolCallId: latest?.call.toolCallId,
+    readToolCallId: latest.call.toolCallId,
     basis: declared ? basisContent(trace) : undefined,
     changes,
   };
@@ -270,7 +266,7 @@ export const createQueryBasisTool = (options: {
   defineTool({
     name: options.name ?? brunchTools.queryBasis,
     description: queryBasisToolDescription,
-    input: elementSchema,
+    input: vBasisQueryInput,
     output: v.custom<ReturnType<typeof queryBasis>>(() => true),
     async run({ data }) {
       return {

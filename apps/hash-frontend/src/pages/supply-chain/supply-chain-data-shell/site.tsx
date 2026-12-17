@@ -831,9 +831,7 @@ export const SiteOverview = ({
                 size="sm"
                 variant="subtle"
               >
-                <span className={css({ textStyle: "xs", color: "fg.subtle" })}>
-                  Export
-                </span>
+                <span className={css({ color: "fg.subtle" })}>Export</span>
               </Button>
               <SupplyChainSearchInput
                 ariaLabel="Search site overview tables"
