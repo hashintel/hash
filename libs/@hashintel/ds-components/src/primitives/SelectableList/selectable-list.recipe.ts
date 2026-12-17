@@ -147,7 +147,7 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-1\\.5)",
-          "--selectable-list-item-padding-y": 
+          "--selectable-list-item-padding-y":
             "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2)",
           "--selectable-list-header-footer-padding-y": "6px",
         },
@@ -175,7 +175,7 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
-          "--selectable-list-item-padding-y": 
+          "--selectable-list-item-padding-y":
             "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2)",
           "--selectable-list-header-footer-padding-y": "8px",
         },

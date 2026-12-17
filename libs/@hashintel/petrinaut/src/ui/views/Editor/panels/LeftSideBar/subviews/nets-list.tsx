@@ -104,7 +104,6 @@ const titleLineStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  lineHeight: "snug",
 });
 
 const codeNameStyle = css({
@@ -112,7 +111,7 @@ const codeNameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "normal",
   color: "neutral.s85",
   fontFamily: "mono",

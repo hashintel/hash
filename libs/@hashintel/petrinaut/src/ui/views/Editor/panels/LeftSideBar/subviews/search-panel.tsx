@@ -112,14 +112,13 @@ const resultLineStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  lineHeight: "snug",
 });
 
 const resultCodeNameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   fontFamily: "mono",
 });

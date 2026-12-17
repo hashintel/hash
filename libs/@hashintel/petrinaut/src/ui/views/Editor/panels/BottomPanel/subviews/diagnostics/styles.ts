@@ -42,9 +42,8 @@ export const diagnosticButtonStyle = css({
 export const diagnosticTextStyle = css({
   marginLeft: "[8px]",
   padding: "[2px 4px]",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontFamily: "mono",
-  lineHeight: "[1.5]",
 });
 
 export const bulletStyle = css({
