@@ -58,9 +58,9 @@ export const MetricFormBody = ({
           />
         </Form.Field>
 
-        <Form.Field label="Title" size="sm">
+        <Form.Field label="Title" size="md">
           <TextInput
-            size="sm"
+            size="md"
             value={title}
             onChange={(value) => form.setFieldValue("title", value)}
           />
