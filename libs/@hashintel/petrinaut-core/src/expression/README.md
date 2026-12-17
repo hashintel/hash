@@ -110,6 +110,7 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 - **Values.** `evaluateExpression(tree, checked, values)` computes a tree on the values of one instant. A part that reads a whole run has no value there. `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
 - **What a metric is written in.** `metricExpressionOf(metric)` reads the expression of a metric, and `isTypeScriptMetric(metric)` says whether it holds TypeScript from before metrics were expressions. `metricBodiesOf(net)` answers the body each metric of a net is compiled from.
 - **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, renames)` writes a text again with the names that changed. A change of name calls it for each metric and constraint, in [the document](layer:core.document).
+- **A request in words.** Core asks no model. It gives what whoever asks one needs: `assistInstructions(model, target)` is the language, the functions and the names of the net as a model is told of them, and `expressionProblems(expression, model, target)` is what the check says of an expression, one problem each, in words a model can act on. `canAssist(request, current, model, target)` says whether there is something to ask: words, or an expression with something to fix.
 
 ## Rules
 
@@ -124,6 +125,8 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 **A text of more than 250 tokens, or one nested more than 32 levels, is not read.** It has one diagnostic and no tree. The analysis and the compile of a body walk a text by recursion, one level per operator of a chain and a deeper one per level of nesting. A text at both limits compiles in under a third of the call stack at its default size.
 
 **Only a text that checks is formatted.** Formatting sets the spaces and writes the names of functions and the words of a condition in capitals. The order of the text stays as written, and so do its parentheses, with one pair added where `!` was written before an operand of a comparison or of arithmetic: `NOT` alone would take the whole comparison. A text with a diagnostic has no formatted text, so a text in error stays as it was typed.
+
+**What a model writes is checked as what a person types is.** Core holds no model and no key. `expressionProblems` runs `analyzeExpression` with the same model and target as the field, and words each diagnostic: the text it is on, the message, and the fix the editor offers. Whoever reaches a model may ask it again with these until an expression passes. The field checks whatever it is handed either way. The instructions are written from the function table, so a function added there is one the model is told of.
 
 **A text saved today reads the same later.** What is added to the language adds to the function table or to the formula tree, and changes nothing of what a text already writes.
 

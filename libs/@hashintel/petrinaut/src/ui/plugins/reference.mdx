@@ -25,6 +25,7 @@ together.
 | `readOnlyAction`   | `{ label }`: a button on the notice of a blocked edit on a document the host made read-only.                                                   |                                     | `readOnlyAction`   |
 | `root`             | `true`: the plugin renders UI inside the editor.                                                                                               |                                     | `root`             |
 | `assistant`        | `true`: the plugin provides the AI assistant panel.                                                                                            |                                     | `assistant`        |
+| `textEdit`         | `true`: the plugin writes the text of an input from a request in words.                                                                        |                                     | `textEdit`         |
 | `provides`         | `pluginService<T>()`, the type of the service the hook provides.                                                                               |                                     | `provides`         |
 
 Every key but `id` and `name` is optional. Stored settings and the user's
@@ -188,17 +189,18 @@ type EditRefusal =
 
 ## Contributions
 
-| Key                | Allowed when | Type                                                                                                                                                                                                                               |
-| ------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `root`             | Declared     | `ReactNode`, rendered inside the editor behind the plugin's error boundary: dialogs, overlays, tours. `null` shows nothing.                                                                                                        |
-| `overlay`          | `root`       | Optional `boolean`: `true` while `root` covers the editor. Holds back the empty-canvas assistant prompt.                                                                                                                           |
-| `commands`         | Declared     | Per key: `{ run, when? }`. `when` defaults to `true`; while `false`, the command is not registered.                                                                                                                                |
-| `buttons`          | Declared     | Per key: `{ icon, onClick?, command?, className?, ref? }`. `onClick` runs before `command`, one of the plugin's command keys. A button has at least one of `onClick`, `command` and `ref`.                                         |
-| `topBarItems`      | Declared     | Per key: a `ReactNode`.                                                                                                                                                                                                            |
-| `bottomPanelViews` | Declared     | Per key: `{ content, headerAction?, when? }`. `content` fills the panel and `headerAction` sits at the right of the tab bar, both while the tab is the active one. `when` defaults to `true`; while `false`, the tab is not shown. |
-| `readOnlyAction`   | Declared     | `{ run }`: what the read-only notice's button does. The notice shows the action of the first running plugin that declares one, and closes when the button is clicked.                                                              |
-| `assistant`        | Declared     | `{ content, onPrompt? }`: `content` fills the panel behind the plugin's error boundary, and `onPrompt(text)` takes the empty-net prompt's message. The user's choice shows, or the first.                                          |
-| `provides`         | Declared     | The service type `T` of `pluginService<T>()`.                                                                                                                                                                                      |
+| Key                | Allowed when | Type                                                                                                                                                                                                                                             |
+| ------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `root`             | Declared     | `ReactNode`, rendered inside the editor behind the plugin's error boundary: dialogs, overlays, tours. `null` shows nothing.                                                                                                                      |
+| `overlay`          | `root`       | Optional `boolean`: `true` while `root` covers the editor. Holds back the empty-canvas assistant prompt.                                                                                                                                         |
+| `commands`         | Declared     | Per key: `{ run, when? }`. `when` defaults to `true`; while `false`, the command is not registered.                                                                                                                                              |
+| `buttons`          | Declared     | Per key: `{ icon, onClick?, command?, className?, ref? }`. `onClick` runs before `command`, one of the plugin's command keys. A button has at least one of `onClick`, `command` and `ref`.                                                       |
+| `topBarItems`      | Declared     | Per key: a `ReactNode`.                                                                                                                                                                                                                          |
+| `bottomPanelViews` | Declared     | Per key: `{ content, headerAction?, when? }`. `content` fills the panel and `headerAction` sits at the right of the tab bar, both while the tab is the active one. `when` defaults to `true`; while `false`, the tab is not shown.               |
+| `readOnlyAction`   | Declared     | `{ run }`: what the read-only notice's button does. The notice shows the action of the first running plugin that declares one, and closes when the button is clicked.                                                                            |
+| `assistant`        | Declared     | `{ content, onPrompt? }`: `content` fills the panel behind the plugin's error boundary and `onPrompt(text)` takes the empty-net prompt's message. The user's choice shows, or the first.                                                         |
+| `textEdit`         | Declared     | `{ edit }`: `edit(request)` writes the text of an input from a request in words, and answers with the text or with why it wrote none. The plugin whose assistant panel shows writes if it declares one, else the first running plugin that does. |
+| `provides`         | Declared     | The service type `T` of `pluginService<T>()`.                                                                                                                                                                                                    |
 
 Every declared key is required and every undeclared one is a type error.
 TypeScript also catches a setting value outside an enum's `options`, a button
@@ -231,8 +233,10 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from `@hashint
   `PluginCommandSpec`, `PluginButtonSpec`, `PluginButtonPlace`,
   `PluginTopBarItemSpec`, `PluginTopBarPlace`, `PluginBottomPanelViewSpec`.
 - Contributions: `PluginButton`, `PluginCommand`, `PluginReadOnlyAction`,
-  `PluginAssistant`, `PluginBottomPanelView`.
+  `PluginAssistant`, `PluginTextEdit`, `PluginBottomPanelView`.
 - Assistant panel: `AssistantPanel`.
+- Text edits: `TextEditRequest`, `TextEditReply`, `CheckedText`,
+  `TextEditMessage`.
 - Access: `PluginAccess`, `AccessApi`, `PluginDocumentReader`,
   `PluginDocumentHandle`, `DocChangeEvent`, `PetrinautPatch`,
   `PluginDocument`, `PluginDiagnostics`, `PluginEdits`,
@@ -269,6 +273,14 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from `@hashint
 ### Helpers
 
 - `describeRefusal(reason)`: a sentence for a refusal.
+- `textEditMessages(request, { problems, previous })`: a `TextEditRequest`
+  as a system prompt and messages for a language model, with what the check
+  says of the input's text and of each text written so far.
+- `writeUntilChecked({ request, write })`: calls `write` until the request's
+  check passes the text it answers, four times at most, and gives the last
+  answer.
+- `textEditScope(request)`: the part of the input a request is about, its
+  selection or all of it.
 - `pluginCommandId(id, key)`: `<plugin id>.<key>`, the id a declared command
   registers under.
 - `parseDocumentUri(uri)`: the code document a diagnostics key names, as
