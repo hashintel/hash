@@ -1351,7 +1351,8 @@ export type SkippedStep = {
 
 /**
  * An input request the run stopped waiting for without an answer: it expired, or its step failed. Nothing signals
- * that, so the engine records the requests it closed in the run's Temporal memo, under `closedInputRequests`.
+ * that, so the engine records each request it closes in an update of the run's Temporal memo of its own, under
+ * `closedInputRequest`, which the next closure replaces. The run's history holds every closure.
  */
 export type ClosedInputRequest = {
   requestId: string;

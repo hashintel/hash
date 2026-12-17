@@ -443,16 +443,21 @@ const askFlow = defineFlow(
 const unaskedUserId = "00000000-0000-4000-8000-0000000000c3" as UserId;
 
 /**
- * Raises the request Ask a person raises, expiring after `expiresInMs`, and returns no outputs, as the integration
- * worker's action does. `raised` hears of each request.
+ * Raises the request Ask a person raises, expiring after `expiresInMs` or at `expiresAt`, and returns no outputs, as
+ * the integration worker's action does. `raised` hears of each request.
  */
 const askAPerson =
   (
     client: Client,
     {
       expiresInMs = 120_000,
+      expiresAt,
       raised,
-    }: { expiresInMs?: number; raised?: (stepRunId: string) => void } = {},
+    }: {
+      expiresInMs?: number;
+      expiresAt?: Date;
+      raised?: (stepRunId: string) => void;
+    } = {},
   ): StubAction =>
   async () => {
     const { activityId, workflowId, runId } = getActivityRun();
@@ -471,7 +476,9 @@ const askAPerson =
           ],
         },
         assignees: [answeringUserId],
-        expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+        expiresAt: (
+          expiresAt ?? new Date(Date.now() + expiresInMs)
+        ).toISOString(),
       });
     raised?.(activityId);
 
@@ -1024,13 +1031,30 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
               events.find(
                 (event) =>
                   event.workflowPropertiesModifiedEventAttributes?.upsertedMemo
-                    ?.fields?.closedInputRequests,
+                    ?.fields?.closedInputRequest,
               ),
             "the request to expire",
           );
           await answerDecision(handle, "ask", "approved").catch(() => {
             /* The run may have closed already. */
           });
+        },
+      };
+    },
+
+    /*
+     * No one answers any item of a For each, whose requests all expire at the same time, so the run closes them
+     * together, each in an update of its own.
+     */
+    "decision-for-each-expired": (client) => {
+      const expiresAt = new Date(Date.now() + 5_000);
+
+      return {
+        flow: approvalFlow,
+        flowInputs: numbers,
+        actions: {
+          askAPersonAction: askAPerson(client, { expiresAt }),
+          takeFirstAction: takeFirst,
         },
       };
     },
