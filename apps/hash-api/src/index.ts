@@ -75,6 +75,7 @@ import { setupFlowRunRecordHandler } from "./flows/setup-flow-run-record-handler
 import { ensureSystemGraphIsInitialized } from "./graph/ensure-system-graph-is-initialized";
 import { ensureHashSystemAccountExists } from "./graph/system-account";
 import { createApolloServer } from "./graphql/create-apollo-server";
+import { setupHashqlProxy } from "./hashql-proxy";
 import { otelSetup } from "./instrument.mjs";
 import {
   connectClay,
@@ -620,6 +621,12 @@ const main = async () => {
    * and a parse-then-re-serialise round trip does not preserve JSON text. See `setupAtlasProxy`.
    */
   setupAtlasProxy(app, logger);
+
+  /**
+   * The Graph HashQL query endpoint (`POST /_api/hashql`), proxied directly to `hash-graph server`.
+   * Mounted above `express.json()` so 128-bit integer and floating-point literals cross unread.
+   */
+  setupHashqlProxy(app, logger);
 
   /** END PROXIES */
 
