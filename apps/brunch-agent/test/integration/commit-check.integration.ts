@@ -127,7 +127,8 @@ type Delivered = Parameters<Client["send"]>[0]["message"];
 
 /**
  * Sends a message, the person's by default, and answers the turn's model
- * requests in order.
+ * requests in order. Every request is recorded, including one past the
+ * scripted responses, so a count of requests catches an unscripted step.
  */
 const turn = async (
   client: Client,
@@ -135,8 +136,9 @@ const turn = async (
   delivered: Delivered = { kind: "user", body: message },
 ) => {
   const requests: ModelRequest[] = [];
-  faux.setResponses([
-    ...responses.map((response): FauxResponseStep => (context) => {
+  const recorded =
+    (response: AssistantMessage): FauxResponseStep =>
+    (context) => {
       const system = getCurrentSystemPrompt(context.messages);
       requests.push({
         lastText: lastUserText(context),
@@ -147,8 +149,10 @@ const turn = async (
         ),
       });
       return response;
-    }),
-    fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+    };
+  faux.setResponses([
+    ...responses.map(recorded),
+    recorded(fauxAssistantMessage([fauxText("An unscripted extra step.")])),
   ]);
   await client.wait(await client.send({ message: delivered }));
   const history = await client.history();
