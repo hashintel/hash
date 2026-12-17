@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { menuPlugin } from "@hashintel/petrinaut/ui";
 import { definePetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 
 import { renderEditorWith } from "../_shared/testing/render-editor-with";
@@ -30,7 +31,7 @@ test("the guide opens with the editor and, once skipped, stays closed the next t
   expect(screen.queryByRole("dialog")).toBeNull();
 
   cleanup();
-  renderEditorWith([walkthroughPlugin]);
+  renderEditorWith([menuPlugin, walkthroughPlugin]);
   await screen.findByRole("button", { name: "Menu" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });

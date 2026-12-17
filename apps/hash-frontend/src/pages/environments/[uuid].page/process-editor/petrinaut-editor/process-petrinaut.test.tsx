@@ -38,6 +38,7 @@ const observed = vi.hoisted(() => ({
 
 const brunchPluginMarker = vi.hoisted(() => ({ id: "brunch" }));
 const topBarPluginMarker = vi.hoisted(() => ({ id: "top-bar" }));
+const menuPluginMarker = vi.hoisted(() => ({ id: "menu" }));
 
 vi.mock("@hashintel/petrinaut", async () => {
   const { PetrinautOptimizationContext } =
@@ -46,6 +47,7 @@ vi.mock("@hashintel/petrinaut", async () => {
     ErrorTrackerContext: createContext<ErrorTracker>({
       captureException: () => {},
     }),
+    menuPlugin: menuPluginMarker,
     Petrinaut: ({ plugins }: { plugins: unknown[] }) => {
       observed.petrinautPlugins.push(plugins);
       observed.optimizations.push(use(PetrinautOptimizationContext));
@@ -230,12 +232,16 @@ test("Brunch is offered on an editable saved net only once the actor key is know
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   expect(observed.brunchInputs).toHaveLength(0);
-  expect(lastPlugins()).toEqual([topBarPluginMarker]);
+  expect(lastPlugins()).toEqual([menuPluginMarker, topBarPluginMarker]);
 
   act(() => respond(Response.json({ actorKey: "hash:alice-account" })));
 
   await waitFor(() =>
-    expect(lastPlugins()).toEqual([topBarPluginMarker, brunchPluginMarker]),
+    expect(lastPlugins()).toEqual([
+      menuPluginMarker,
+      topBarPluginMarker,
+      brunchPluginMarker,
+    ]),
   );
   await waitFor(() => expect(observed.brunchInputs).not.toHaveLength(0));
   for (const input of observed.brunchInputs) {
@@ -279,7 +285,7 @@ test.each([
 
   expect(fetchMock).not.toHaveBeenCalled();
   expect(observed.brunchInputs).toHaveLength(0);
-  expect(lastPlugins()).toEqual([topBarPluginMarker]);
+  expect(lastPlugins()).toEqual([menuPluginMarker, topBarPluginMarker]);
   expect(captureException).not.toHaveBeenCalled();
 });
 
@@ -291,7 +297,7 @@ test("Brunch declining the session offers no Brunch and reports nothing", async 
 
   expect(captureException).not.toHaveBeenCalled();
   expect(observed.brunchInputs).toHaveLength(0);
-  expect(lastPlugins()).toEqual([topBarPluginMarker]);
+  expect(lastPlugins()).toEqual([menuPluginMarker, topBarPluginMarker]);
 });
 
 test.each([403, 503])(
@@ -310,7 +316,7 @@ test.each([403, 503])(
       { source: "brunch.identity" },
     );
     expect(observed.brunchInputs).toHaveLength(0);
-    expect(lastPlugins()).toEqual([topBarPluginMarker]);
+    expect(lastPlugins()).toEqual([menuPluginMarker, topBarPluginMarker]);
   },
 );
 
@@ -319,15 +325,21 @@ test("a net the user may not edit gets no Brunch, and gaining or losing permissi
   await settleIdentity();
 
   expect(observed.brunchInputs).toHaveLength(0);
-  expect(lastPlugins()).toEqual([topBarPluginMarker]);
+  expect(lastPlugins()).toEqual([menuPluginMarker, topBarPluginMarker]);
 
   rerender({ savedEntityId, readonly: false });
   await waitFor(() =>
-    expect(lastPlugins()).toEqual([topBarPluginMarker, brunchPluginMarker]),
+    expect(lastPlugins()).toEqual([
+      menuPluginMarker,
+      topBarPluginMarker,
+      brunchPluginMarker,
+    ]),
   );
 
   rerender({ savedEntityId, readonly: true });
-  await waitFor(() => expect(lastPlugins()).toEqual([topBarPluginMarker]));
+  await waitFor(() =>
+    expect(lastPlugins()).toEqual([menuPluginMarker, topBarPluginMarker]),
+  );
 
   expect(observed.petrinautMounts).toBe(1);
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -342,7 +354,7 @@ test("a null conversationPointer disables Brunch without unmounting the editor",
   await settleIdentity();
 
   expect(observed.brunchInputs).toHaveLength(0);
-  expect(lastPlugins()).toEqual([topBarPluginMarker]);
+  expect(lastPlugins()).toEqual([menuPluginMarker, topBarPluginMarker]);
 
   rerender({
     savedEntityId,
@@ -350,7 +362,11 @@ test("a null conversationPointer disables Brunch without unmounting the editor",
     conversationPointer,
   });
   await waitFor(() =>
-    expect(lastPlugins()).toEqual([topBarPluginMarker, brunchPluginMarker]),
+    expect(lastPlugins()).toEqual([
+      menuPluginMarker,
+      topBarPluginMarker,
+      brunchPluginMarker,
+    ]),
   );
 
   expect(observed.petrinautMounts).toBe(1);

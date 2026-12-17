@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Button, Icon } from "@hashintel/ds-components";
 
+import { useStore } from "../../react/shared/use-store";
 import {
   definePetrinautPlugin,
   type PluginHook,
@@ -76,6 +77,48 @@ const useNetSummaryPlugin: PluginHook<typeof NetSummaryPlugin> = (api) => ({
     ) : null,
   },
 });
+
+const StoryNetsPlugin = definePetrinautPlugin({
+  id: "story.nets",
+  name: "Nets",
+  description:
+    "New and Open in the menu, over the nets the story keeps in memory.",
+  author: "Storybook",
+  access: { nets: "write" },
+  menuItems: { new: { label: "New" }, open: { label: "Open" } },
+});
+
+const useStoryNetsPlugin: PluginHook<typeof StoryNetsPlugin> = (api) => {
+  const nets = useStore(api.nets.existing);
+
+  return {
+    menuItems: {
+      new: {
+        run: () =>
+          api.nets.create({
+            title: "Untitled",
+            petriNetDefinition: {
+              places: [],
+              transitions: [],
+              types: [],
+              parameters: [],
+              differentialEquations: [],
+            },
+          }),
+      },
+      open: {
+        items: nets.map((net) => ({
+          id: net.netId,
+          label: net.title,
+          run: () => api.nets.open(net.netId),
+        })),
+      },
+    },
+  };
+};
+
+/** New and Open in the menu, as a host that stores nets would add them. */
+export const storyNetsPlugin = StoryNetsPlugin(useStoryNetsPlugin);
 
 const BrokenPlugin = definePetrinautPlugin({
   id: "story.broken",
