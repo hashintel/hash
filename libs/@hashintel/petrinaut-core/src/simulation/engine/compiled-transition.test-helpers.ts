@@ -96,6 +96,7 @@ export function makeCompiledTransition({
   return {
     id: transition.id,
     name: transition.name,
+    readsMetrics: false,
     // Capacity is exercised through `buildSimulation`; these hand-built
     // transitions are unconstrained.
     capacityConstraints: [],

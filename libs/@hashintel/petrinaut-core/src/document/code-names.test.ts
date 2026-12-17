@@ -186,6 +186,27 @@ const createNet = (): SDCPN => ({
   ],
 });
 
+/** The net with a metric that reads another, and transitions that read one. */
+const createNetWithMetricReads = (): SDCPN => {
+  const net = createNet();
+  net.metrics = [
+    ...net.metrics!,
+    {
+      id: "metric-waiting",
+      name: "Waiting",
+      code: 'return state.places["Queue"].count;',
+    },
+    {
+      id: "metric-handwritten",
+      name: "Handwritten",
+      code: "return metrics.Waiting + metrics.Backlog;",
+    },
+  ];
+  net.transitions[1]!.lambdaCode = "return metrics.Waiting > 0;";
+  net.components![0]!.transitions[0]!.lambdaCode = "return metrics.Waiting;";
+  return net;
+};
+
 /** `edit` applied to the net, with the code following the names it changed. */
 const rename = (edit: (sdcpn: SDCPN) => void, sdcpn = createNet()) => {
   const before = readCodeNames(sdcpn);
@@ -402,6 +423,21 @@ describe("followNameChanges", () => {
         },
       },
     });
+  });
+
+  it("carries the name of a metric into the code of the root net", () => {
+    const { sdcpn, effects } = rename((net) => {
+      net.metrics![1]!.name = "InLine";
+    }, createNetWithMetricReads());
+    expect(sdcpn.transitions[1]!.lambdaCode).toBe("return metrics.InLine > 0;");
+    expect(
+      sdcpn.metrics!.find((metric) => metric.id === "metric-handwritten")!.code,
+    ).toBe("return metrics.InLine + metrics.Backlog;");
+    // The metrics belong to the document: a component reads none.
+    expect(sdcpn.components![0]!.transitions[0]!.lambdaCode).toBe(
+      "return metrics.Waiting;",
+    );
+    expect(effects).toEqual({ code: 2, unrewritten: [] });
   });
 
   it("follows two names that trade places in one edit", () => {
@@ -816,6 +852,19 @@ describe("nameChangeEffects", () => {
     expect(adHoc.netParameters[0]!.expression).toBe(
       "parameters.service_rate * 2",
     );
+  });
+
+  it("counts the code that reads a metric", () => {
+    const sdcpn = createNetWithMetricReads();
+    const untouched = createNetWithMetricReads();
+    expect(
+      nameChangeEffects(
+        sdcpn,
+        { kind: "metric", id: "metric-waiting" },
+        "InLine",
+      ),
+    ).toEqual({ code: 2, unrewritten: [] });
+    expect(sdcpn).toEqual(untouched);
   });
 
   it("changes nothing for the name the entity has, and for an entity the document does not hold", () => {

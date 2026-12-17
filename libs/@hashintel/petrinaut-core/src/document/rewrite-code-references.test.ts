@@ -9,9 +9,12 @@ const places = new Map([
 ]);
 const parameters = new Map([["rate", "arrival_rate"]]);
 const attributes = new Map([["waitTime", "wait_time"]]);
+const metrics = new Map([["Backlog", "Waiting"]]);
 
 const rewrite = (code: string) =>
   rewriteCodeReferences(code, { places, parameters, attributes }).code;
+const rewriteMetrics = (code: string) =>
+  rewriteCodeReferences(code, { metrics }).code;
 
 describe("rewriteCodeReferences", () => {
   it("renames a place read through input, with a dot or in brackets", () => {
@@ -45,6 +48,26 @@ describe("rewriteCodeReferences", () => {
         parameters: sameWord,
       }).code,
     ).toBe("return parameters.queue_size + input.Queue.count;");
+  });
+
+  it("renames a metric read through metrics, with a dot, in brackets or in a pattern", () => {
+    expect(rewriteMetrics('return metrics.Backlog + metrics["Backlog"];')).toBe(
+      "return metrics.Waiting + metrics.Waiting;",
+    );
+    expect(rewriteMetrics("const { Backlog } = metrics; return Backlog;")).toBe(
+      "const { Waiting: Backlog } = metrics; return Backlog;",
+    );
+  });
+
+  it.each([
+    "const metrics = { Backlog: 1 }; return metrics.Backlog > 0;",
+    'const metrics = { Backlog: 1 }; return metrics["Backlog"] > 0;',
+    "const metrics = { Backlog: 1 }; const { Backlog } = metrics; return Backlog;",
+    "export default Lambda((metrics, parameters) => metrics.Backlog.count > 0);",
+    "return input.Queue.map((metrics) => metrics.Backlog).length;",
+    "const metrics = input.Queue; return metrics.Backlog > 0;",
+  ])("leaves what is read off a local called metrics: %s", (code) => {
+    expect(rewriteMetrics(code)).toBe(code);
   });
 
   it("renames a token attribute where it is read, written and destructured", () => {
