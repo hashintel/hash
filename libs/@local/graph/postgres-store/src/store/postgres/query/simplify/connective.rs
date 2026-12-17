@@ -1,7 +1,7 @@
 use super::{Simplifier, analysis::are_complementary};
 use crate::store::postgres::query::{
-    Constant, Expression, ExpressionFallibility, ExpressionKind, ExpressionNullability,
-    ExpressionVolatility, PostgresType, VariadicExpression, VariadicOperator,
+    Constant, Expression, ExpressionKind, ExpressionNullability, PostgresType, VariadicExpression,
+    VariadicOperator,
 };
 
 /// Boolean connective under Postgres three-valued logic.
@@ -75,7 +75,7 @@ impl Connective {
     /// Drops the identity constant and deterministic duplicates already present in `terms`.
     fn admits(self, terms: &[Expression], leaf: &Expression) -> bool {
         leaf.as_constant() != Some(&Constant::Boolean(self.identity()))
-            && (leaf.info.volatility == ExpressionVolatility::Volatile || !terms.contains(leaf))
+            && (leaf.info.is_volatile() || !terms.contains(leaf))
     }
 
     /// Flattens nested applications of this connective and appends admitted leaves to `terms`.
@@ -127,7 +127,7 @@ impl Connective {
     fn has_complement(terms: &[Expression]) -> bool {
         terms.iter().enumerate().any(|(index, term)| {
             term.info.nullability == ExpressionNullability::NonNull
-                && term.info.volatility != ExpressionVolatility::Volatile
+                && !term.info.is_volatile()
                 && terms
                     .iter()
                     .skip(index + 1)
@@ -152,7 +152,7 @@ impl Connective {
 
             if absorber_operands
                 .iter()
-                .any(|operand| operand.info.volatility == ExpressionVolatility::Volatile)
+                .any(|operand| operand.info.is_volatile())
             {
                 continue;
             }
@@ -187,9 +187,7 @@ impl Connective {
         let dual = self.dual();
 
         for (unit_index, unit) in terms.iter().enumerate() {
-            if unit.info.nullability != ExpressionNullability::NonNull
-                || unit.info.volatility == ExpressionVolatility::Volatile
-            {
+            if unit.info.is_nullable() || unit.info.is_volatile() {
                 continue;
             }
 
@@ -211,9 +209,7 @@ impl Connective {
     /// Reports whether `operand` is a deterministic, error-free operand shared with `other`.
     #[must_use]
     fn is_factorable(operand: &Expression, other: &[Expression]) -> bool {
-        operand.info.volatility != ExpressionVolatility::Volatile
-            && operand.info.fallible == ExpressionFallibility::Infallible
-            && other.contains(operand)
+        !operand.info.is_volatile() && operand.info.is_infallible() && other.contains(operand)
     }
 
     /// Finds two dual terms that share at least one deterministic, error-free operand.

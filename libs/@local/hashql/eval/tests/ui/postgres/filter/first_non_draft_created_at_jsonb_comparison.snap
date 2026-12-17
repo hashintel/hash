@@ -20,27 +20,53 @@ fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
 ==================== Island (entry: bb0, target: postgres) =====================
 
 (
-    ROW(
-        COALESCE(
-            (
-                (
-                    EXTRACT(EPOCH FROM (CASE WHEN PG_INPUT_IS_VALID("entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime', 'timestamptz') THEN "entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime' END::timestamptz)) * 1000
-                )::int8
-                = CASE
-                    WHEN JSONB_TYPEOF(($1::jsonb)) = 'number'::text THEN CASE WHEN (FLOOR((($1::jsonb)::numeric)) = (($1::jsonb)::numeric)) AND ((($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric)) AND ((($1::jsonb)::numeric) <= (9223372036854775807::numeric)) THEN ((($1::jsonb)::numeric)::int8) END
-                END
+    (
+        extract(
+            EPOCH FROM (
+                CASE
+                    WHEN
+                        pg_input_is_valid("entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime', 'timestamptz')
+                        THEN "entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime'
+                END::timestamptz
             )
-            AND (
-                (
-                    (CASE WHEN JSONB_TYPEOF(($1::jsonb)) = 'number'::text THEN CASE WHEN (FLOOR((($1::jsonb)::numeric)) = (($1::jsonb)::numeric)) AND ((($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric)) AND ((($1::jsonb)::numeric) <= (9223372036854775807::numeric)) THEN ((($1::jsonb)::numeric)::int8) END END IS NOT NULL)
-                    OR ((EXTRACT(EPOCH FROM (CASE WHEN PG_INPUT_IS_VALID("entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime', 'timestamptz') THEN "entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime' END::timestamptz)) * 1000)::int8 IS NULL)
-                    OR (($1::jsonb) IS NULL)
+        )
+        * 1000
+    )::int8
+    = CASE
+        WHEN
+            jsonb_typeof(($1::jsonb)) = 'number'::text
+            THEN
+                CASE
+                    WHEN
+                        (floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric))
+                        AND ((($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric))
+                        AND ((($1::jsonb)::numeric) <= (9223372036854775807::numeric))
+                        THEN ((($1::jsonb)::numeric)::int8)
+                END
+    END
+)
+AND (
+    (
+        (
+            CASE
+                WHEN
+                    jsonb_typeof(($1::jsonb)) = 'number'::text
+                    THEN
+                        CASE
+                            WHEN (floor((($1::jsonb)::numeric)) = (($1::jsonb)::numeric)) AND ((($1::jsonb)::numeric) >= ((-9223372036854775808)::numeric)) AND ((($1::jsonb)::numeric) <= (9223372036854775807::numeric)) THEN ((($1::jsonb)::numeric)::int8)
+                        END
+            END IS NOT NULL
+        )
+        OR (
+            (
+                extract(
+                    EPOCH FROM (
+                        CASE WHEN pg_input_is_valid("entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime', 'timestamptz') THEN "entity_ids_0_0_1"."provenance" ->> 'firstNonDraftCreatedAtTransactionTime' END::timestamptz
+                    )
                 )
-            ),
-            FALSE
-        ),
-        NULL,
-        NULL,
-        NULL
-    )::continuation
+                * 1000
+            )::int8 IS NULL
+        )
+        OR (($1::jsonb) IS NULL)
+    )
 )

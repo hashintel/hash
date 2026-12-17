@@ -6,10 +6,8 @@
 //! 1. Looking up the pre-compiled SQL query for the suspension's `(body, block)` pair.
 //! 2. Encoding the query parameters from the interpreter's current state.
 //! 3. Executing the query against PostgreSQL and streaming rows.
-//! 4. For each row: hydrating flat columns into a nested vertex [`Value`], decoding any
-//!    continuation state, running client-side filter chains (which may themselves involve
-//!    interpreter and postgres interleaving), and accumulating accepted values via a [`Tail`]
-//!    strategy.
+//! 4. Hydrating each row into a nested vertex [`Value`] alongside any continuation state, then
+//!    running remaining filter islands and accumulating accepted values via a [`Tail`] strategy.
 //! 5. Packaging the collected output into a [`Continuation`] for the interpreter to resume with.
 //!
 //! [`GraphRead`]: hashql_mir::body::terminator::GraphRead
@@ -35,7 +33,6 @@ use hashql_mir::{
 };
 use tokio_postgres::{Client, Row};
 
-use super::iter::ExactSizeAdapter;
 use crate::{
     orchestrator::{
         Indexed, Orchestrator,
@@ -54,10 +51,9 @@ type State<'heap, L> = (Value<'heap, L>, Vec<PostgresState<'heap, L>, L>);
 
 /// Handler for [`GraphRead`] suspensions.
 ///
-/// Borrows the parent [`Orchestrator`] for access to the database client,
-/// query registry, and evaluation context. All work happens through
-/// [`fulfill_in`](Self::fulfill_in), which drives the full pipeline from
-/// query execution through row hydration, filtering, and result collection.
+/// Borrows the parent [`Orchestrator`] to access its database client and compiled query registry
+/// alongside the evaluation context. All work happens through [`Self::fulfill_in`], which drives
+/// the full pipeline from query execution through row hydration, filtering, and result collection.
 ///
 /// [`GraphRead`]: hashql_mir::body::terminator::GraphRead
 /// [`Orchestrator`]: super::super::Orchestrator
@@ -108,8 +104,8 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
                 } => {
                     #[expect(
                         clippy::option_if_let_else,
-                        reason = "this is required for borrowing because we borrow and push to \
-                                  states"
+                        reason = "borrowing an existing entry conflicts with pushing a new state \
+                                  in a closure"
                     )]
                     let state = if let Some(state) = partial_states.iter_mut().find(
                         |interpreter: &&mut PartialPostgresState<_>| {
@@ -238,37 +234,33 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
                                 continuation.apply(&mut callstack)?;
                             }
                             core::ops::ControlFlow::Break(_) => {
-                                // We're finished, this means, and the next island is
-                                // up. To determine the next island we simply break.
+                                // the current interpreter island finished
+                                // => advance to the next island in the chain
                                 break;
                             }
                         }
                     }
                 }
                 TargetId::Postgres => {
-                    // Postgres is special, because we hoist any computation directly
-                    // into the initial query.
-                    // There can be two different cases here:
-                    // 1. The value is NULL, meaning that the filter has already been fully
-                    //    evaluated in the postgres query
-                    // 2. The value is not NULL, which means that we need to continue evaluation of
-                    //    the filter body.
+                    // Postgres hoists filter evaluation into the initial SQL query. Absent state
+                    // for `(body, island_id)` means Postgres already accepted the row, either via
+                    // a pure-filter island inlined into `WHERE` (no continuation columns
+                    // projected) or via a hybrid island taking a `Return(true)` branch (target
+                    // block column was `NULL`). Present state means an `IslandExit` branch ran
+                    // and execution must flush live-out locals and resume at the target block.
                     let Some(state) = states
                         .iter()
                         .find(|state| state.body == body && state.island == island_id)
                     else {
-                        // This is the implicit value, in case that the where clause
-                        // upstream has been evaluated. If the postgres query has
-                        // produced a value, it must mean that the condition must've
-                        // been true.
+                        // returning a row without continuation state means the SQL predicate
+                        // accepted it.
                         self.inner
                             .event_log
                             .log(Event::ContinuationImplicitTrue { body });
                         break 'eval true;
                     };
 
-                    // We must not flush the locals of the body to the values that have
-                    // been captured, and advance the pointer.
+                    // write captured live-out locals into the frame and jump to the target block.
                     state.flush(&mut callstack)?;
                     self.inner.event_log.log(Event::ContinuationFlushed {
                         body,
@@ -369,17 +361,13 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
 
         let (entity, states) = self.finish_in(&decoder, partial, partial_states, alloc.clone())?;
 
-        // Now that we have the completed states, it's time to fulfill the graph read, by running
-        // everything through the filter chain.
-        // This is sequential in nature, because in the future filters may depend on the mapped
-        // value. The parallelisation opportunity of sequential filters isn't applicable here,
-        // instead that should be done inside either the HIR or MIR.
+        // Filters run sequentially because later stages may depend on earlier results. HIR or MIR
+        // passes own any parallelization of independent filters.
         self.process_row_transform_in(inputs, parent, &states, entity, read, alloc)
             .await
     }
 
-    // The entrypoint for graph read operations. The entrypoint is *always* postgres, because that's
-    // the primary data store.
+    // The entrypoint for graph read operations is always Postgres, the primary data store.
     pub(crate) async fn fulfill_in<L>(
         &self,
         inputs: &Inputs<'heap, L>,
@@ -395,8 +383,7 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
     where
         L: AllocatorClone + AllocatorNightly,
     {
-        // Because postgres is our source of truth, it means that any graph read suspension must be
-        // resolved by querying postgres first.
+        // Query Postgres first because it holds the primary entity records.
         let query =
             self.inner.queries.find(body, block).ok_or_else(|| {
                 RuntimeError::Suspension(BridgeError::QueryLookup { body, block })
@@ -431,9 +418,9 @@ impl<'or, 'env, 'ctx, 'heap, C: AsRef<Client>, E: EventLog, A: Allocator>
             .as_ref()
             .query_raw(
                 &statement,
-                ExactSizeAdapter::from_chain(
+                hashql_core::iter::chain_exact(
                     params.iter().map(|param| &**param),
-                    query.auxiliary_parameters().into_iter(),
+                    query.auxiliary_parameters(),
                 ),
             )
             .await
