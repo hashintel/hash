@@ -6,6 +6,7 @@
     "error-stack",
     "hash-crypto",
     "hash-doc-mermaid",
+    "hash-graph-audit",
     "hash-graph-authorization",
     "hash-graph-embeddings",
     "hash-graph-postgres-store",

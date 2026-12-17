@@ -40,7 +40,6 @@ const title = css({
   textStyle: "base",
   fontWeight: "medium",
   color: "fg.max",
-  lineHeight: "[20px]",
 });
 const stack = css({ display: "flex", flexDirection: "column", gap: "5" });
 const inputWrap = css({ maxWidth: "[240px]" });
@@ -91,7 +90,6 @@ const tileValue = css({
   fontWeight: "medium",
   color: "fg.max",
   fontVariantNumeric: "tabular-nums",
-  lineHeight: "[20px]",
   minW: "0",
 });
 const tileUnit = css({
@@ -297,7 +295,7 @@ export const SavingsCalculator = ({
               <XAxis
                 dataKey="month"
                 tick={{
-                  fontSize: 10,
+                  fontSize: chartTheme.text.tick,
                   fill: chartTheme.axis.tickStrong,
                   letterSpacing: 0.2,
                 }}
@@ -307,7 +305,7 @@ export const SavingsCalculator = ({
 
               <YAxis
                 tick={{
-                  fontSize: 12,
+                  fontSize: chartTheme.text.label,
                   fill: chartTheme.axis.tick,
                   letterSpacing: 0.12,
                 }}

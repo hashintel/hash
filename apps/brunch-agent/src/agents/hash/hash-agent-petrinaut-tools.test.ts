@@ -2,23 +2,27 @@
  * HASH's Petrinaut tools through a real in-process Flue runtime and agent loop
  * with a scripted model: a call naming the page's editor is issued to the
  * bound browser as a document change against the model's last view of the
- * net, and the model next sees the net read back; a call naming any other
- * editor is not started and never issued. The test plays the browser through
- * the real rendezvous. No provider is called.
+ * net, and the model next sees the net read back in one trailing block, or,
+ * on a model that does not take the block, on the change's own result; a call
+ * naming any other editor is not started and never issued. The test plays the
+ * browser through the real rendezvous. No provider is called.
  */
 import {
+  type Api,
   type AssistantMessage,
   fauxAssistantMessage,
   fauxProvider,
   fauxText,
   fauxToolCall,
   type Message,
+  type Model,
+  type Provider,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { start } from "@flue/runtime/node";
 import { createAgentRouter } from "@flue/runtime/routing";
 import { createFlueClient } from "@flue/sdk";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
   type BrowserCallClaim,
@@ -26,10 +30,13 @@ import {
   hashProcessEditorId,
 } from "@hashintel/brunch-agent";
 
+import { installTrailingNetBlock } from "../../server/trailing-net-block.ts";
+import { netBlockText } from "../../shared/context-projection.ts";
 import {
   claimBrowserCall,
   settleBrowserCall,
 } from "../../shared/conversation/browser-call-rendezvous.ts";
+import { netViews } from "../../shared/conversation/net-freshness.ts";
 
 // Only the Flue build packages skills; these tools don't depend on their content.
 vi.mock("./skills/eliciting/SKILL.md", () => ({
@@ -54,28 +61,70 @@ type Step = (context: TranscriptContext) => AssistantMessage;
 const faux = fauxProvider({ provider: "faux", models: [{ id: "faux-1" }] });
 const steps: Step[] = [];
 faux.setResponses(
-  Array.from({ length: 20 }, () => (context: TranscriptContext) => {
+  Array.from({ length: 40 }, () => (context: TranscriptContext) => {
     const step = steps.shift();
     if (!step) throw new Error("The script ran out of scripted agent steps.");
     return step(context);
   }),
 );
 
-const toolResult = (context: TranscriptContext, toolCallId: string) =>
+const toolResult = (
+  context: Pick<TranscriptContext, "messages">,
+  toolCallId: string,
+) =>
   context.messages.find(
     (message): message is Extract<Message, { role: "toolResult" }> =>
       message.role === "toolResult" && message.toolCallId === toolCallId,
   );
 
+/**
+ * An OpenAI Responses model whose catalogue entry accepts system messages
+ * mid-conversation: the net after a change rides in a trailing block.
+ */
+const blockModel = {
+  ...faux.getModel(),
+  api: "openai-responses",
+  compat: { supportsMidConvoSystemMessages: true },
+} as Model<Api>;
+
+/**
+ * An Anthropic Messages model, which sets no such flag: the net after a change
+ * rides on the change's own result.
+ */
+const resultModel = {
+  ...faux.getModel(),
+  api: "anthropic-messages",
+} as Model<Api>;
+
 let hashAgent: typeof import("./agent.ts").HashAgent;
+
+/**
+ * Starts the runtime as the server does, with `model` as the agent's chat
+ * model `faux/faux-1`, and returns its stop. A process holds one runtime.
+ */
+const startRuntime = async (model: Model<Api>) => {
+  const provider: Provider = { ...faux.provider, getModels: () => [model] };
+  const { wrap, stop: stopInstrument } = installTrailingNetBlock({
+    agentNames: new Set([hashAgent.agentName]),
+    tracker: netViews,
+  });
+  const flue = await start({
+    agents: [hashAgent],
+    providers: [wrap(provider)],
+  });
+  return async () => {
+    await flue.stop();
+    await stopInstrument();
+  };
+};
+
 let stopRuntime: () => Promise<void> = async () => {};
 beforeAll(async () => {
   vi.stubEnv("BRUNCH_CHAT_MODEL", "faux/faux-1");
   vi.stubEnv("BRUNCH_CHAT_THINKING", "");
   const { HashAgent } = await import("./agent.ts");
   hashAgent = HashAgent;
-  const flue = await start({ agents: [HashAgent], providers: [faux.provider] });
-  stopRuntime = () => flue.stop();
+  stopRuntime = await startRuntime(blockModel);
 });
 afterAll(async () => {
   await stopRuntime();
@@ -122,6 +171,7 @@ const createPlaceAfterRead = async (
     instanceId: string;
     binding: string;
   }) => Promise<BrowserCallClaim>,
+  afterChange: Step = () => fauxAssistantMessage([fauxText("Done.")]),
 ) => {
   const instanceId = crypto.randomUUID();
   const binding = { conversationId: instanceId, documentId: "web~net" };
@@ -132,6 +182,7 @@ const createPlaceAfterRead = async (
       router.fetch(input instanceof Request ? input : new Request(input, init)),
   });
   let seen: Extract<Message, { role: "toolResult" }> | undefined;
+  let afterChangeRequest: Message[] | undefined;
   steps.push(
     () =>
       fauxAssistantMessage(
@@ -157,7 +208,8 @@ const createPlaceAfterRead = async (
       ),
     (context) => {
       seen = toolResult(context, "p1");
-      return fauxAssistantMessage([fauxText("Done.")]);
+      afterChangeRequest = context.messages;
+      return afterChange(context);
     },
   );
   const receipt = await client.send({
@@ -181,8 +233,10 @@ const createPlaceAfterRead = async (
   ).toBe("settled");
   const claim = await browser?.({ instanceId, binding: issuedBinding });
   await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
-  return { seen, claim, instanceId, issuedBinding };
+  return { seen, afterChangeRequest, claim, instanceId, issuedBinding };
 };
+
+const secondPlace = { ...place, id: "buffer", name: "Buffer" };
 
 const readBack = {
   places: [
@@ -199,9 +253,36 @@ const readBack = {
   parameters: [],
 };
 
-test("a call naming the page's editor is issued as a change against the revision of the model's last petrinaut_get_net read, and the model next sees the net read back", async () => {
-  const output = { applied: true, title: "Added place Queue" };
-  const { seen, claim } = await createPlaceAfterRead(
+const secondReadBack = {
+  ...readBack,
+  places: [
+    ...readBack.places,
+    { id: "buffer", name: "Buffer", colorId: null, dynamicsEnabled: false },
+  ],
+};
+
+/** The trailing system messages carrying the net in a request. */
+const netBlocks = (messages: Message[] | undefined) =>
+  (messages ?? []).flatMap((message) =>
+    message.role === "system" && message.sections?.net !== undefined
+      ? [message.sections.net]
+      : [],
+  );
+
+const changeOutput = { applied: true, title: "Added place Queue" };
+
+/**
+ * In a fresh document-bound conversation, reads the net at `r1`, creates a
+ * place, which the browser applies at `r2`, then creates another against the
+ * view the model was shown, applied at `r3`. Returns the first change's result
+ * and the request that carried it, both changes as issued, and the request
+ * after the second.
+ */
+const changeTwiceAfterRead = async () => {
+  const output = changeOutput;
+  let secondChange: BrowserCallClaim | undefined;
+  let finalRequest: Message[] | undefined;
+  const { seen, afterChangeRequest, claim } = await createPlaceAfterRead(
     hashProcessEditorId,
     async ({ instanceId, binding }) => {
       const issued = await claimed(instanceId, "p1", binding);
@@ -221,23 +302,279 @@ test("a call naming the page's editor is issued as a change against the revision
           },
         }),
       ).toBe("settled");
+      // The model changes the net again against the view it was shown.
+      secondChange = await claimed(instanceId, "p2", binding);
+      steps.push((context) => {
+        finalRequest = context.messages;
+        return fauxAssistantMessage([fauxText("Done.")]);
+      });
+      expect(
+        settleBrowserCall({
+          agentName: hashAgent.agentName,
+          instanceId,
+          toolCallId: "p2",
+          capability: secondChange.capability,
+          binding: secondChange.binding,
+          toolName,
+          canonicalInput: secondChange.input,
+          output,
+          metadata: {
+            documentRevision: { before: "r2", after: "r3" },
+            readBack: secondReadBack,
+          },
+        }),
+      ).toBe("settled");
       return issued;
     },
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            toolName,
+            { editor_id: hashProcessEditorId, ...secondPlace },
+            { id: "p2" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
   );
+  return { seen, afterChangeRequest, claim, secondChange, finalRequest };
+};
+
+/** The text of a tool result as the model receives it. */
+const resultText = (result: Message | undefined) =>
+  result?.role === "toolResult"
+    ? result.content
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join("")
+    : undefined;
+
+test("a call naming the page's editor is issued as a change against the revision of the model's last petrinaut_get_net read, and the model next sees the net after it in the trailing block", async () => {
+  const output = changeOutput;
+  const { seen, afterChangeRequest, claim, secondChange, finalRequest } =
+    await changeTwiceAfterRead();
   const { capability: _capability, ...issued } = claim ?? {};
   expect(issued).toMatchObject({
     toolName,
     input: { editor_id: hashProcessEditorId, name: "Queue" },
     expectedRevision: "r1",
   });
+  // The change's own result is bare; the net after it is the request's last
+  // message, and the guard expects the revision of exactly that view.
   expect(seen?.isError).toBe(false);
   const text = seen?.content
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("");
-  expect(JSON.parse(text ?? "null")).toEqual({
-    output,
-    netAfterChanges: readBack,
+  expect(JSON.parse(text ?? "null")).toEqual(output);
+  expect(netBlocks(afterChangeRequest)).toEqual([netBlockText(readBack)]);
+  expect(afterChangeRequest?.at(-1)?.role).toBe("system");
+  expect(secondChange?.expectedRevision).toBe("r2");
+  // The next request carries only the newer block, last; none was kept.
+  expect(netBlocks(finalRequest)).toEqual([netBlockText(secondReadBack)]);
+  expect(finalRequest?.at(-1)?.role).toBe("system");
+  expect(
+    JSON.stringify(finalRequest?.filter(({ role }) => role === "toolResult")),
+  ).not.toContain("netAfterChanges");
+});
+
+describe("on a model that does not take the trailing block", () => {
+  // Each run of the scenario owns the process's one runtime; the block model's
+  // is back before any later test.
+  beforeAll(async () => {
+    await stopRuntime();
+    stopRuntime = await startRuntime(resultModel);
   });
+  afterAll(async () => {
+    await stopRuntime();
+    stopRuntime = await startRuntime(blockModel);
+  });
+
+  test("the model next sees the net after a change on that change's own result, with no trailing block, and its next change is issued against that view's revision", async () => {
+    const output = changeOutput;
+    const { seen, afterChangeRequest, claim, secondChange, finalRequest } =
+      await changeTwiceAfterRead();
+    expect(claim?.expectedRevision).toBe("r1");
+    // The change's result is its exact canonical output with the net after
+    // it, and it ends the request.
+    expect(seen?.isError).toBe(false);
+    expect(resultText(seen)).toBe(
+      JSON.stringify({ output, netAfterChanges: readBack }),
+    );
+    expect(netBlocks(afterChangeRequest)).toEqual([]);
+    expect(afterChangeRequest?.at(-1)).toBe(seen);
+    expect(secondChange?.expectedRevision).toBe("r2");
+    // The next request shows only the newer read-back, on the newer change's
+    // result; the earlier change's result is bare again.
+    const firstResult = toolResult({ messages: finalRequest ?? [] }, "p1");
+    const secondResult = toolResult({ messages: finalRequest ?? [] }, "p2");
+    expect(resultText(firstResult)).toBe(JSON.stringify(output));
+    expect(resultText(secondResult)).toBe(
+      JSON.stringify({ output, netAfterChanges: secondReadBack }),
+    );
+    expect(netBlocks(finalRequest)).toEqual([]);
+    expect(finalRequest?.at(-1)).toBe(secondResult);
+  });
+});
+
+test("the next submission's first request carries the block rebuilt from history, though no record was held between submissions, and its change is issued against that view's revision", async () => {
+  const output = { applied: true, title: "Added place Queue" };
+  const { instanceId, issuedBinding } = await createPlaceAfterRead(
+    hashProcessEditorId,
+    async ({ instanceId: id, binding }) => {
+      const issued = await claimed(id, "p1", binding);
+      expect(
+        settleBrowserCall({
+          agentName: hashAgent.agentName,
+          instanceId: id,
+          toolCallId: "p1",
+          capability: issued.capability,
+          binding: issued.binding,
+          toolName,
+          canonicalInput: issued.input,
+          output,
+          metadata: {
+            documentRevision: { before: "r1", after: "r2" },
+            readBack,
+          },
+        }),
+      ).toBe("settled");
+      return issued;
+    },
+  );
+  const conversation = { agentName: hashAgent.agentName, instanceId };
+  expect(
+    netViews.view(conversation),
+    "no record is held once the submission has ended",
+  ).toBeUndefined();
+
+  let firstRequest: Message[] | undefined;
+  steps.push(
+    (context) => {
+      firstRequest = context.messages;
+      return fauxAssistantMessage(
+        [
+          fauxToolCall(
+            toolName,
+            { editor_id: hashProcessEditorId, ...secondPlace },
+            { id: "p2" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      );
+    },
+    () => fauxAssistantMessage([fauxText("Done.")]),
+  );
+  const router = createAgentRouter(hashAgent);
+  const client = createFlueClient({
+    url: `http://flue.test/${instanceId}`,
+    fetch: async (input, init) =>
+      router.fetch(input instanceof Request ? input : new Request(input, init)),
+  });
+  const receipt = await client.send({
+    message: { kind: "user", body: "Add a buffer." },
+  });
+  const secondChange = await claimed(instanceId, "p2", issuedBinding);
+  expect(
+    settleBrowserCall({
+      agentName: hashAgent.agentName,
+      instanceId,
+      toolCallId: "p2",
+      capability: secondChange.capability,
+      binding: secondChange.binding,
+      toolName,
+      canonicalInput: secondChange.input,
+      output,
+      metadata: {
+        documentRevision: { before: "r2", after: "r3" },
+        readBack: secondReadBack,
+      },
+    }),
+  ).toBe("settled");
+  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
+
+  expect(
+    netBlocks(firstRequest),
+    "the first request of a submission that made no change of its own carries the previous submission's latest read-back",
+  ).toEqual([netBlockText(readBack)]);
+  expect(firstRequest?.at(-1)?.role).toBe("system");
+  expect(secondChange.expectedRevision).toBe("r2");
+  expect(netViews.view(conversation)).toBeUndefined();
+});
+
+test("an aborted submission leaves no record of the view, and the next submission's first request still carries the block", async () => {
+  const output = { applied: true, title: "Added place Queue" };
+  let instanceId = "";
+  await expect(
+    createPlaceAfterRead(
+      hashProcessEditorId,
+      async ({ instanceId: id, binding }) => {
+        instanceId = id;
+        const issued = await claimed(id, "p1", binding);
+        expect(
+          settleBrowserCall({
+            agentName: hashAgent.agentName,
+            instanceId: id,
+            toolCallId: "p1",
+            capability: issued.capability,
+            binding: issued.binding,
+            toolName,
+            canonicalInput: issued.input,
+            output,
+            metadata: {
+              documentRevision: { before: "r1", after: "r2" },
+              readBack,
+            },
+          }),
+        ).toBe("settled");
+        // The user stops the submission while its next change waits on the browser.
+        await claimed(id, "p2", binding);
+        const router = createAgentRouter(hashAgent);
+        const { aborted } = await createFlueClient({
+          url: `http://flue.test/${id}`,
+          fetch: async (input, init) =>
+            router.fetch(
+              input instanceof Request ? input : new Request(input, init),
+            ),
+        }).abort();
+        expect(aborted).toBe(true);
+        return issued;
+      },
+      () =>
+        fauxAssistantMessage(
+          [
+            fauxToolCall(
+              toolName,
+              { editor_id: hashProcessEditorId, ...secondPlace },
+              { id: "p2" },
+            ),
+          ],
+          { stopReason: "toolUse" },
+        ),
+    ),
+  ).rejects.toThrow("Submission was aborted.");
+  const conversation = { agentName: hashAgent.agentName, instanceId };
+  expect(
+    netViews.view(conversation),
+    "recording the aborted submission leaves no record of the view",
+  ).toBeUndefined();
+
+  let firstRequest: Message[] | undefined;
+  steps.push((context) => {
+    firstRequest = context.messages;
+    return fauxAssistantMessage([fauxText("Done.")]);
+  });
+  const router = createAgentRouter(hashAgent);
+  const client = createFlueClient({
+    url: `http://flue.test/${instanceId}`,
+    fetch: async (input, init) =>
+      router.fetch(input instanceof Request ? input : new Request(input, init)),
+  });
+  const receipt = await client.send({
+    message: { kind: "user", body: "Carry on." },
+  });
+  await client.wait(receipt, { signal: AbortSignal.timeout(10_000) });
+  expect(netBlocks(firstRequest)).toEqual([netBlockText(readBack)]);
+  expect(netViews.view(conversation)).toBeUndefined();
 });
 
 test("a call naming another editor is not started and never issued", async () => {
