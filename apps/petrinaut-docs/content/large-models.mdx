@@ -31,8 +31,8 @@ throughout, which makes the viewer's limit 16.8 MB.
 ## How it is measured
 
 `benchmarks/large-models` in `@hashintel/petrinaut` builds a page that imports
-the viewer's own `fetchGlb`, its model parser and its `drawScene`. Three lines
-of the viewer are rewritten at build time to read hooks, so one build
+the viewer's own `fetchGlb`, its model parser and its `drawScene`. Five lines
+in three of the viewer's files are rewritten at build time to read hooks, so one build
 measures the viewer as it ships (`limits=prototype`) and without its size
 limit and with the Draco, Meshopt and Basis Universal decoders
 (`limits=lifted`). A script opens the page once per model in a fresh Chrome,

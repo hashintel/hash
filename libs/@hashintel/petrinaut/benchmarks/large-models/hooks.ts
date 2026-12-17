@@ -1,6 +1,6 @@
 /**
  * What the harness reaches into the 3D viewer through. `vite.config.ts`
- * rewrites three lines of the viewer to read `globalThis.__largeModels`, so
+ * rewrites five lines of the viewer to read `globalThis.__largeModels`, so
  * the loader and the renderer measured are the viewer's own files and not a
  * copy of them. With no hooks installed the viewer behaves as it ships.
  */
