@@ -21,7 +21,10 @@ export type {
 } from "./client/flue-ai-sdk-adapter";
 export type { MetadataProjection } from "./client/metadata-projection";
 export { createFlueUiStream } from "./client/ui-stream";
-export { liveToolRouteSegment } from "./shared/live-tool-event";
+export {
+  liveToolRetainedEvents,
+  liveToolRouteSegment,
+} from "./shared/live-tool-event";
 export { projectLiveConversation } from "./client/live-conversation";
 export type {
   LiveConversationProjectionOptions,

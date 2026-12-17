@@ -5,6 +5,7 @@ import {
   admitLiveToolInputs,
   beginLiveToolConnection,
   emptyLiveToolInputs,
+  liveToolRetainedEvents,
   projectLiveConversation,
   readLiveToolStream,
 } from "@local/flue-aisdk-transport";
@@ -58,55 +59,28 @@ const recordFactsOf = (state: FlueConversationState | undefined) => ({
 });
 
 /**
- * What a live event is about, within its submission: its call, its turn's
- * end, or the submission's end.
- */
-const subjectOf = (event: LiveToolEvent): string => {
-  switch (event.kind) {
-    case "tool-input-start":
-    case "tool-input-delta":
-      return JSON.stringify(["call", event.toolCallId]);
-    case "turn-finished":
-      return JSON.stringify(["turn", event.turnId]);
-    case "submission-finished":
-      return JSON.stringify(["submission"]);
-  }
-};
-
-/** The sequences, first to last, at which a submission's streams gave events about one subject. */
-type TakenSpan = { first: number; last: number };
-
-/**
- * Takes `event` into its submission's `taken` spans, and says whether no
- * stream gave it before.
+ * Takes `event` into its submission's `taken` events, and says whether no
+ * stream gave it before: whether one taken has the same content, sequence
+ * included.
  *
- * A replay is the server's kept window of the submission's events, and that
- * window only moves forward until the server forgets the conversation and
- * numbers from zero. So an event a stream gave before comes again at the same
- * sequence, about the same subject, within the span of sequences taken about
- * that subject. After the server numbered again, an event is about a call or
- * turn not seen before, or falls outside its subject's span; a new event that
- * by chance falls inside one is taken as old, and waits for the record.
+ * A connection replays the events the server keeps of the conversation for
+ * the submission, at most `liveToolRetainedEvents` of them, and that window
+ * only moves forward until the server forgets the conversation and numbers
+ * from zero. Each event `taken` holds came after every one it dropped, so the
+ * newest `liveToolRetainedEvents` it holds include each event a replay can
+ * give again. An event that differs from all of them, as after the server
+ * numbered again even at a sequence and call taken before, is new.
  */
-const takeEvent = (
-  taken: Map<string, TakenSpan>,
-  event: LiveToolEvent,
-): boolean => {
-  const subject = subjectOf(event);
-  const span = taken.get(subject);
-  if (span === undefined) {
-    taken.set(subject, { first: event.sequence, last: event.sequence });
-    return true;
-  }
-  if (event.sequence >= span.first && event.sequence <= span.last) {
-    return false;
-  }
-  if (event.sequence > span.last) {
-    span.last = event.sequence;
-  } else {
-    // Earlier than any sequence taken about it: the server numbered again.
-    span.first = event.sequence;
-    span.last = event.sequence;
+const takeEvent = (taken: Set<string>, event: LiveToolEvent): boolean => {
+  // `parseLiveToolEvent` writes an event's fields in one order.
+  const content = JSON.stringify(event);
+  if (taken.has(content)) return false;
+  taken.add(content);
+  if (taken.size > liveToolRetainedEvents) {
+    for (const oldest of taken) {
+      taken.delete(oldest);
+      break;
+    }
   }
   return true;
 };
@@ -133,14 +107,13 @@ export const observeConversation = ({
     { readonly stop: AbortController; delivered: boolean }
   >();
   /**
-   * By `submissionId`, the span of sequences its streams gave about each call
-   * and turn, kept until the record shows it settled: what decides whether a
-   * stream gave something new, and so is reopened at once when it ends. It
-   * grows with the submission's calls and turns, not its events, shows nothing
-   * about which events a stream missed, and the input shown is gathered
-   * without it.
+   * By `submissionId`, the newest `liveToolRetainedEvents` distinct events its
+   * streams gave, kept until the record shows it settled: what decides whether
+   * a stream gave something new, and so is reopened at once when it ends. It
+   * shows nothing about which events a stream missed, and the input shown is
+   * gathered without it.
    */
-  const takenEvents = new Map<string, Map<string, TakenSpan>>();
+  const takenEvents = new Map<string, Set<string>>();
   /** Each call's input as last parsed, by `toolCallId`. */
   const parsedInputs = new Map<
     string,
@@ -235,7 +208,7 @@ export const observeConversation = ({
         firstOnConnection = false;
         let taken = takenEvents.get(submissionId);
         if (taken === undefined) {
-          taken = new Map();
+          taken = new Set();
           takenEvents.set(submissionId, taken);
         }
         if (takeEvent(taken, event)) stream.delivered = true;

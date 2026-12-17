@@ -415,3 +415,43 @@ test("what one submission's stream gave does not make another's events old", asy
   expect(requestAt(channel, 2).submissionId).toBe("submission-2");
   observation.close();
 });
+
+test("a stream that gives a call's events again at the same sequences but with other content is reopened at once, and its replay is not", async () => {
+  const { observation, show, channel, inputText } = observe();
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(1));
+  const first = requestAt(channel, 0);
+  first.send(inputStart(0));
+  first.send(inputDelta(1, '{"name":'));
+  await vi.waitFor(() => expect(inputText()).toEqual(['{"name":']));
+
+  first.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(2));
+  // The server forgot the conversation; the same call and sequences, other input.
+  const second = requestAt(channel, 1);
+  second.send(inputStart(0));
+  second.send(inputDelta(1, '{"label":'));
+  await vi.waitFor(() => expect(inputText()).toEqual(['{"label":']));
+
+  second.cut();
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(3));
+  const third = requestAt(channel, 2);
+  third.send(inputStart(0));
+  third.send(inputDelta(1, '{"label":'));
+  await idle();
+  third.cut();
+  await idle();
+  expect(channel.requests).toHaveLength(3);
+
+  show(running());
+  await vi.waitFor(() => expect(channel.requests).toHaveLength(4));
+  // A replay cut short after its first event.
+  const fourth = requestAt(channel, 3);
+  fourth.send(inputStart(0));
+  await idle();
+  fourth.cut();
+  await idle();
+  expect(channel.requests).toHaveLength(4);
+  expect(inputText()).toEqual([""]);
+  observation.close();
+});
