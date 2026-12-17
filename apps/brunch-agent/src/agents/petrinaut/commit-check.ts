@@ -30,12 +30,13 @@ type CheckedHistory = {
 };
 
 /**
- * Whether the turn is about to end without recording anything from the
- * person's message: the latest turn opened with the person's own words, no
- * `ledger_commit` has been recorded in the response it belongs to, and this
- * check has not already spoken in that response. A turn of Ledger comments,
- * or one whose message holds no words of the person's, is not checked. A
- * refused commit recorded nothing, so it does not count.
+ * Whether the turn is about to end without a recorded `ledger_commit` call:
+ * the latest turn opened with the person's own words, no `ledger_commit` has
+ * been recorded in the response it belongs to, and this check has not already
+ * spoken in that response. A recorded commit counts whatever its entries,
+ * none included; a refused commit recorded nothing, so it does not count. A
+ * turn of Ledger comments, or one whose message holds no words of the
+ * person's, is not checked.
  *
  * A message that joins a running response is recorded during one of its
  * turns, so it carries a `turnId`, and history places it after the

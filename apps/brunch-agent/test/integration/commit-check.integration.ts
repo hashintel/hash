@@ -407,6 +407,16 @@ try {
         },
       ]),
     );
+    assert.equal(
+      commented.signals.length,
+      next.signals.length,
+      "The check does not speak in a turn of Ledger comments.",
+    );
+    assert.equal(
+      commented.requests.length,
+      1,
+      "A turn of Ledger comments ends at its first stop point.",
+    );
     const [commentRequest] = commented.requests;
     assert.ok(commentRequest);
     assert.ok(!commentRequest.allowance, "No allowance for Ledger comments.");
