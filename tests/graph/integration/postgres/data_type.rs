@@ -7,10 +7,8 @@ use hash_graph_postgres_store::store::error::{
     VersionedUrlAlreadyExists,
 };
 use hash_graph_store::{
-    data_type::{
-        CreateDataTypeParams, DataTypeStore as _, QueryDataTypesParams, UpdateDataTypesParams,
-    },
-    entity::{CreateEntityParams, EntityStore as _},
+    data_type::{CreateDataTypeParams, QueryDataTypesParams, UpdateDataTypesParams},
+    entity::CreateEntityParams,
     filter::Filter,
     query::ConflictBehavior,
     subgraph::temporal_axes::QueryTemporalAxesUnresolved,

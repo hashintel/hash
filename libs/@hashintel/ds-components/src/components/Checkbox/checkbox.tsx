@@ -2,6 +2,7 @@ import { Checkbox as BaseCheckbox } from "@ark-ui/react/checkbox";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
+import { CheckboxTick } from "../../util/checkbox-tick";
 import { resolveAutoFocusProps } from "../../util/form-shared";
 import { styles } from "./checkbox.recipe";
 
@@ -68,29 +69,20 @@ export const Checkbox = ({
       value={htmlValue}
       {...ariaProps}
     >
-      <BaseCheckbox.Control className={classes.control}>
-        <BaseCheckbox.Indicator
-          indeterminate={indeterminate}
-          className={classes.indicator}
-          asChild
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3px"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+      <span className={classes.firstLine}>
+        <BaseCheckbox.Control className={classes.control}>
+          <BaseCheckbox.Indicator
+            indeterminate={indeterminate}
+            className={classes.indicator}
+            asChild
           >
-            <title>{indeterminate ? "Partially checked" : "Checked"}</title>
-            {indeterminate ? (
-              <path d="M5 12h14" />
-            ) : (
-              <path d="M20 6 9 17l-5-5" />
-            )}
-          </svg>
-        </BaseCheckbox.Indicator>
-      </BaseCheckbox.Control>
+            <CheckboxTick
+              indeterminate={indeterminate}
+              title={indeterminate ? "Partially checked" : "Checked"}
+            />
+          </BaseCheckbox.Indicator>
+        </BaseCheckbox.Control>
+      </span>
       {label && (
         <BaseCheckbox.Label className={classes.label}>
           {label}

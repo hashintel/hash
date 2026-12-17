@@ -21,7 +21,7 @@ const panelStyle = css({
   padding: "3",
   borderRadius: "md",
   backgroundColor: "purple.s10",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "purple.s110",
 });
 
@@ -31,6 +31,7 @@ const headerStyle = css({
   alignItems: "center",
   gap: "2",
   marginBottom: "1",
+  textStyle: "sm",
 });
 
 const summaryStyle = css({
@@ -75,7 +76,7 @@ export const BestParameters = ({
         {best === null ? null : (
           <Button
             variant="subtle"
-            size="xs"
+            size="sm"
             disabled={active || viewingBest || onViewBest === null}
             onClick={() => onViewBest?.()}
           >

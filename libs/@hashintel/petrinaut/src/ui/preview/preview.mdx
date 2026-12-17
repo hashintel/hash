@@ -8,8 +8,10 @@ The preview composes the shared canvas and inspectors into a compact
 read-only embed. It is a second root of the package beside `Petrinaut`: it
 creates a Core instance of its own and mounts the providers itself, with
 fewer of them than the editor. It owns that composition and a compact shell
-of a header, a canvas and a properties column. The canvas and the content of
-its panels are the editor's.
+of a header, a canvas and a properties column. A host that draws its own
+controls turns the header off with `header`, and picks the net through
+`navigation` instead. The canvas and the content of its panels are the
+editor's.
 
 This page is longer than a guide should be, because the preview repeats a
 part of what `PetrinautProvider` and `Petrinaut` compose, and the page says

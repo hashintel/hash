@@ -78,7 +78,7 @@ const CustomRepeat = ({
                 return (
                   <Button
                     key={weekday}
-                    size="xs"
+                    size="sm"
                     variant={pressed ? "solid" : "subtle"}
                     tone="neutral"
                     pressed={pressed}
@@ -195,8 +195,9 @@ export const ScheduleFields = ({
 
   return (
     <>
-      <Form.Field layout="inline" label="Repeat">
+      <Form.Field size="sm" layout="inline" label="Repeat">
         <Select<string>
+          size="sm"
           ref={repeatRef}
           required
           items={repeatItems}
@@ -232,8 +233,9 @@ export const ScheduleFields = ({
         />
       )}
       {repeat.kind === "rule" && (
-        <Form.Field layout="inline" label="At">
+        <Form.Field size="sm" layout="inline" label="At">
           <Select<string>
+            size="sm"
             required
             searchable
             items={timeItems}
@@ -247,8 +249,9 @@ export const ScheduleFields = ({
         </Form.Field>
       )}
       {(repeat.kind === "rule" || repeat.scheduleSpec.type === "cron") && (
-        <Form.Field layout="inline" label="Time zone">
+        <Form.Field size="sm" layout="inline" label="Time zone">
           <Select<string>
+            size="sm"
             required
             searchable
             items={timeZoneItems}
@@ -257,7 +260,7 @@ export const ScheduleFields = ({
           />
         </Form.Field>
       )}
-      <Form.Field layout="inline" label="Next runs" as="legend">
+      <Form.Field size="sm" layout="inline" label="Next runs" as="legend">
         <span className={nextRunsText}>
           {nextRuns === null
             ? "Can't be previewed"

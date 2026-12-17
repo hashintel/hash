@@ -6,7 +6,8 @@
  * instrumentations (HTTP, Express, gRPC, …).
  *
  * Returns a teardown function that must run during graceful shutdown so
- * pending spans / log records / metric points are flushed before exit.
+ * pending spans / log records / metric points are flushed before exit, and a
+ * flush that sends them while the providers keep running.
  */
 import {
   diag,
@@ -67,6 +68,11 @@ export interface OpenTelemetrySetup {
   endpoint: string;
   /** Run during graceful shutdown to flush pending spans / logs / metrics. */
   shutdown: () => Promise<void>;
+  /**
+   * Send pending spans / logs / metrics now and keep exporting afterwards,
+   * for a process that stays up past the point where it needs them sent.
+   */
+  flush: () => Promise<void>;
   /**
    * The trace exporter, exposed so callers can build worker-side sinks
    * (e.g. a span processor feeding Temporal's `makeWorkflowExporter`)
@@ -318,26 +324,63 @@ export const createHttpInstrumentation = (
   });
 };
 
-const shutdownWithTimeout = async (
+const withTimeout = async (
   label: string,
-  shutdown: () => Promise<void>,
+  run: () => Promise<void>,
 ): Promise<void> => {
   let timer: NodeJS.Timeout | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       reject(
         new Error(
-          `${label} shutdown exceeded ${shutdownTimeoutMs}ms — pending exports may be dropped.`,
+          `${label} exceeded ${shutdownTimeoutMs}ms — pending exports may be dropped.`,
         ),
       );
     }, shutdownTimeoutMs);
   });
   try {
-    await Promise.race([shutdown(), timeoutPromise]);
+    await Promise.race([run(), timeoutPromise]);
   } finally {
     if (timer) {
       clearTimeout(timer);
     }
+  }
+};
+
+/**
+ * Runs `run` on each provider under its own timeout so a stuck exporter
+ * (collector unreachable, gRPC channel hung) cannot block the caller
+ * indefinitely. Failures are surfaced to stderr because the logger may already
+ * be shutting down, and rethrown together.
+ */
+const settleProviders = async (
+  action: "flush" | "shutdown",
+  targets: ReadonlyArray<readonly [string, () => Promise<void>]>,
+): Promise<void> => {
+  const results = await Promise.allSettled(
+    targets.map(async ([label, run]) => {
+      try {
+        await withTimeout(`${label} ${action}`, run);
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.error("OpenTelemetry %s %s failed:", label, action, error);
+        throw error;
+      }
+    }),
+  );
+  // `Promise.allSettled` itself never rejects, so without inspecting the
+  // results the caller's `catch` block would never fire and downstream
+  // exit-code / error-reporting logic would treat partial flush failures
+  // as success. Surface them as an `AggregateError` so the caller can
+  // react.
+  const failures = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason as unknown] : [],
+  );
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures,
+      `One or more OpenTelemetry providers failed to ${action === "shutdown" ? "shut down" : "flush"}`,
+    );
   }
 };
 
@@ -417,41 +460,21 @@ export const registerOpenTelemetry = ({
     traceExporter,
     resource,
     shutdown: async () => {
-      // Flush each provider with a per-provider timeout so a stuck
-      // exporter (collector unreachable, gRPC channel hung) cannot
-      // block the SIGTERM handler indefinitely. Failures are surfaced
-      // to stderr because the logger may already be shutting down.
-      const targets: Array<readonly [string, () => Promise<void>]> = [
-        ["trace provider", () => traceProvider.shutdown()],
-        ["log provider", () => logProvider.shutdown()],
-        ["meter provider", () => meterProvider.shutdown()],
-      ];
-      const results = await Promise.allSettled(
-        targets.map(async ([label, run]) => {
-          try {
-            await shutdownWithTimeout(label, run);
-          } catch (error) {
-            // eslint-disable-next-line no-console
-            console.error("OpenTelemetry %s shutdown failed:", label, error);
-            throw error;
-          }
-        }),
-      );
-      unregisterInstrumentations();
-      // `Promise.allSettled` itself never rejects, so without inspecting the
-      // results the caller's `catch` block would never fire and downstream
-      // exit-code / error-reporting logic would treat partial flush failures
-      // as success. Surface them as an `AggregateError` so the caller can
-      // react.
-      const failures = results.flatMap((result) =>
-        result.status === "rejected" ? [result.reason as unknown] : [],
-      );
-      if (failures.length > 0) {
-        throw new AggregateError(
-          failures,
-          "One or more OpenTelemetry providers failed to shut down",
-        );
+      try {
+        await settleProviders("shutdown", [
+          ["trace provider", () => traceProvider.shutdown()],
+          ["log provider", () => logProvider.shutdown()],
+          ["meter provider", () => meterProvider.shutdown()],
+        ]);
+      } finally {
+        unregisterInstrumentations();
       }
     },
+    flush: () =>
+      settleProviders("flush", [
+        ["trace provider", () => traceProvider.forceFlush()],
+        ["log provider", () => logProvider.forceFlush()],
+        ["meter provider", () => meterProvider.forceFlush()],
+      ]),
   };
 };

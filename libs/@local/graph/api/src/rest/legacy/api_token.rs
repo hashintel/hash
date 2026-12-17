@@ -15,12 +15,11 @@ use hash_graph_authentication::api_token::{
 use hash_graph_store::{
     api_token::{
         ApiTokenId, ApiTokenMetadata, ApiTokenName, ApiTokenNameError, ApiTokenRevocationError,
-        ApiTokenStore,
+        ApiTokenStore as _,
     },
     pool::StorePool,
 };
 use hash_status::StatusCode;
-use hash_temporal_client::TemporalClient;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use type_system::principal::{
@@ -35,6 +34,7 @@ use super::{
     json::Json,
     status::{BoxedResponse, report_to_response},
 };
+use crate::rest::stores::{RequestStores, StoreAccess};
 
 const MAX_LIFETIME_DAYS: u16 = 366;
 
@@ -57,10 +57,9 @@ pub(crate) struct ApiTokenResource;
 
 impl ApiTokenResource {
     /// Create routes for managing the API tokens of the authenticated user.
-    pub(crate) fn routes<S>() -> Router
+    pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
     where
         S: StorePool + Send + Sync + 'static,
-        for<'p> S::Store<'p>: ApiTokenStore,
     {
         Router::new().nest(
             "/api-tokens",
@@ -225,14 +224,12 @@ pub(crate) struct CreateApiTokenResponse {
 )]
 async fn create_api_token<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     issuer: Extension<Option<Arc<ApiTokenIssuer>>>,
     Json(request): Json<CreateApiTokenRequest>,
 ) -> Result<Json<CreateApiTokenResponse>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: ApiTokenStore,
 {
     let user_id = token_owner(actor_id)?;
     let issuer = issuer
@@ -245,8 +242,9 @@ where
     let IssuedApiToken { token, params } = issuer
         .issue(user_id, name, lifetime)
         .map_err(report_to_response)?;
-    let metadata = store_pool
-        .acquire(temporal_client.0)
+    let metadata = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .create_api_token(params)
@@ -281,13 +279,11 @@ where
 )]
 async fn list_api_tokens<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     issuer: Extension<Option<Arc<ApiTokenIssuer>>>,
 ) -> Result<Json<Vec<ApiTokenResponse>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: ApiTokenStore,
 {
     let user_id = token_owner(actor_id)?;
     let environment = issuer
@@ -298,8 +294,9 @@ where
 
     let now = OffsetDateTime::now_utc();
     Ok(Json(
-        store_pool
-            .acquire(temporal_client.0)
+        stores
+            .acquire()
+            .actor(actor_id)
             .await
             .map_err(report_to_response)?
             .list_api_tokens(WebId::from(user_id))
@@ -332,13 +329,11 @@ where
 async fn revoke_api_token<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
     Path(token_id): Path<Uuid>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     issuer: Extension<Option<Arc<ApiTokenIssuer>>>,
 ) -> Result<axum::http::StatusCode, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: ApiTokenStore,
 {
     let user_id = token_owner(actor_id)?;
     if issuer.0.is_none() {
@@ -347,8 +342,9 @@ where
 
     let web_id = WebId::from(user_id);
     let token_id = ApiTokenId::new(token_id);
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?
         .revoke_api_token(web_id, token_id)

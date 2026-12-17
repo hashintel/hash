@@ -54,6 +54,7 @@ import {
 
 import { hashPetrinautPrimaryOperation } from "../../hash/petrinaut-tools";
 import { browserToolFacts } from "../../petrinaut/browser-executed-tools";
+import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
 import { withRequestInputMode } from "../../shared/request-input-mode";
 import { useTemporaryEditRefusal } from "../temporary-editor-compat";
 import {
@@ -61,6 +62,8 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
+import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
 import { applyPetrinautAiMutation } from "./ai-assistant-panel/apply-petrinaut-ai-mutation";
 import { createDiagnosticsAwareAiTransport } from "./ai-assistant-panel/create-diagnostics-aware-ai-transport";
 import { createReasoningTimingAwareAiTransport } from "./ai-assistant-panel/create-reasoning-timing-aware-ai-transport";
@@ -635,6 +638,15 @@ const ConversationAiAssistantPanel = ({
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
+
+  // Replies need Streamdown, which loads on demand: start it when the panel
+  // first opens, not while the editor keeps it closed. It loads once a page;
+  // a failure reaches the host's tracker.
+  useEffect(() => {
+    if (isAiAssistantOpen) {
+      void preloadMarkdown(api.errors);
+    }
+  }, [isAiAssistantOpen, api.errors]);
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
   // TEMPORARY (FE-2048): the built-in panel's early read-only guard, read
@@ -1129,16 +1141,20 @@ const ConversationAiAssistantPanel = ({
           controller;
       // eslint-disable-next-line react/todo -- the build skips this panel, which opts out with "use no memo"; oxlint reports bailouts in opted-out functions anyway.
       try {
-        const result = await experiments.run(request, {
-          signal: controller.signal,
-          onProgress: (progress) => {
-            if (!isCurrentRequest()) return;
-            setExperimentStates((states) => ({
-              ...states,
-              [toolCall.toolCallId]: { active: true, progress },
-            }));
+        const result = await runCheckedExperiment(
+          { document, experiments },
+          request,
+          {
+            signal: controller.signal,
+            onProgress: (progress) => {
+              if (!isCurrentRequest()) return;
+              setExperimentStates((states) => ({
+                ...states,
+                [toolCall.toolCallId]: { active: true, progress },
+              }));
+            },
           },
-        });
+        );
         if (isCurrentRequest()) {
           setExperimentStates((states) => ({
             ...states,
@@ -2731,7 +2747,11 @@ const ConversationAiAssistantPanel = ({
     <LocalToolCallAuthorityContext
       value={{ deliveredHere, deliveries: toolCallDeliveries }}
     >
-      {contents}
+      <MarkdownCodeHighlightingContext
+        value={aiAssistant.highlightCode ?? false}
+      >
+        {contents}
+      </MarkdownCodeHighlightingContext>
     </LocalToolCallAuthorityContext>
   );
 };

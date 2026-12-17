@@ -22,7 +22,7 @@ interface PluginSettingsRowComponents {
   }) => ReactNode;
 }
 
-const selectStyle = css({ width: "[156px]", maxWidth: "[100%]" });
+const selectStyle = css({ width: "[176px]", maxWidth: "[100%]" });
 
 const SettingControl = ({
   spec,
@@ -38,7 +38,7 @@ const SettingControl = ({
   spec.type === "enum" ? (
     <Select
       {...aria}
-      size="sm"
+      size="md"
       className={selectStyle}
       required
       value={String(value)}
@@ -46,7 +46,7 @@ const SettingControl = ({
       items={spec.options.map((option) => ({ value: option, text: option }))}
     />
   ) : (
-    <Toggle {...aria} value={value === true} onChange={onChange} size="sm" />
+    <Toggle {...aria} value={value === true} onChange={onChange} size="md" />
   );
 
 /**

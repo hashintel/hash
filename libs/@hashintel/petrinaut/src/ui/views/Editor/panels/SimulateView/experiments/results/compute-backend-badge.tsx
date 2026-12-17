@@ -25,7 +25,7 @@ const badgeStyle = css({
   paddingX: "1.5",
   height: "[18px]",
   borderRadius: "sm",
-  fontSize: "xs",
+  textStyle: "xs",
   lineHeight: "[18px]",
   fontWeight: "medium",
   color: "neutral.s110",
