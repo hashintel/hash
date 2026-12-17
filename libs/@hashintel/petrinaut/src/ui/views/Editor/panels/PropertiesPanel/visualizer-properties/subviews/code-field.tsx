@@ -7,10 +7,13 @@ import { usePetrinautMutations } from "../../../../../../../react/editing/use-pe
 import { CodeEditor } from "../../../../../../monaco/code-editor";
 import { useVisualizerPropertiesContext } from "../context";
 
+// Sits under the section of fields, at the distance that separates two fields.
 const codeFieldStyle = css({
   display: "flex",
   flexDirection: "column",
+  flex: "1",
   minHeight: "0",
+  marginTop: "5",
 });
 
 const codeEditorBoxStyle = css({

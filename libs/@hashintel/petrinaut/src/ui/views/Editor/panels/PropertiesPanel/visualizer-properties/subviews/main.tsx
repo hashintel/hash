@@ -16,12 +16,14 @@ import { TitleField } from "../../title-field";
 import { useVisualizerPropertiesContext } from "../context";
 import { VisualizerCodeField } from "./code-field";
 
-// The section fills the panel; the last row (Code) takes the remaining height.
-const visualizerFieldsStyle = css({
+// A column that fills the panel: the section of fields keeps its own height,
+// and Code, below it, takes the height left over.
+const visualizerColumnStyle = css({
+  display: "flex",
+  flexDirection: "column",
   paddingTop: "3",
   flex: "[1]",
   minHeight: "[0]",
-  gridTemplateRows: "[auto auto auto minmax(0, 1fr)]",
 });
 
 const headerActionsStyle = css({
@@ -37,47 +39,49 @@ export const VisualizerMainContent: React.FC = () => {
   const presentation = usePetrinautPresentation();
 
   return (
-    <Form.Section className={visualizerFieldsStyle}>
-      <DraftFieldInput
-        label="Name"
-        sourceId={visualizer.id}
-        sourceValue={visualizer.name}
-        validate={(value) =>
-          names.validate({ kind: "visualizer" }, value, visualizer.id)
-        }
-        onCommit={(name) =>
-          updateNetVisualizer({
-            visualizerId: visualizer.id,
-            update: { name },
-          })
-        }
-        monospace
-      />
+    <div className={visualizerColumnStyle}>
+      <Form.Section>
+        <DraftFieldInput
+          label="Name"
+          sourceId={visualizer.id}
+          sourceValue={visualizer.name}
+          validate={(value) =>
+            names.validate({ kind: "visualizer" }, value, visualizer.id)
+          }
+          onCommit={(name) =>
+            updateNetVisualizer({
+              visualizerId: visualizer.id,
+              update: { name },
+            })
+          }
+          monospace
+        />
 
-      <TitleField
-        sourceId={visualizer.id}
-        sourceValue={visualizer.title}
-        onCommit={(title) =>
-          updateNetVisualizer({
-            visualizerId: visualizer.id,
-            update: { title },
-          })
-        }
-      />
+        <TitleField
+          sourceId={visualizer.id}
+          sourceValue={visualizer.title}
+          onCommit={(title) =>
+            updateNetVisualizer({
+              visualizerId: visualizer.id,
+              update: { title },
+            })
+          }
+        />
 
-      <DescriptionField
-        sourceId={visualizer.id}
-        sourceValue={visualizer.description}
-        onCommit={(description) =>
-          updateNetVisualizer({
-            visualizerId: visualizer.id,
-            update: { description },
-          })
-        }
-      />
+        <DescriptionField
+          sourceId={visualizer.id}
+          sourceValue={visualizer.description}
+          onCommit={(description) =>
+            updateNetVisualizer({
+              visualizerId: visualizer.id,
+              update: { description },
+            })
+          }
+        />
+      </Form.Section>
 
       {presentation.showSourceCode && <VisualizerCodeField />}
-    </Form.Section>
+    </div>
   );
 };
 
