@@ -113,7 +113,7 @@ const codeNameStyle = css({
   whiteSpace: "nowrap",
   textStyle: "xs",
   fontWeight: "normal",
-  color: "neutral.s85",
+  color: "neutral.s50",
   fontFamily: "mono",
 });
 

@@ -119,7 +119,7 @@ const resultCodeNameStyle = css({
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
   textStyle: "xs",
-  color: "neutral.s85",
+  color: "neutral.s50",
   fontFamily: "mono",
 });
 
