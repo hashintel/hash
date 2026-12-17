@@ -123,14 +123,6 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).not.toHaveBeenCalled();
   });
 
-  it("refuses a decision from before a reset even when the request id is reused", async () => {
-    await expect(
-      submit("reviewer", decision("send"), "previous"),
-    ).rejects.toThrow("run was reset");
-
-    expect(mocks.signal).not.toHaveBeenCalled();
-  });
-
   it("refuses a decision that names no assignees, from anyone, and signals nothing", async () => {
     const { assignees: _, ...unassigned } = decisionRequest;
     mocks.getFlowRunEntityById.mockResolvedValue(
@@ -171,6 +163,14 @@ describe("submitExternalInputResponse", () => {
     await expect(submit("viewer", answersAsText)).rejects.toThrow(
       "doesn't accept this answer",
     );
+
+    expect(mocks.signal).not.toHaveBeenCalled();
+  });
+
+  it("refuses a decision from before a reset even when the request id is reused", async () => {
+    await expect(
+      submit("reviewer", decision("send"), "previous"),
+    ).rejects.toThrow("run was reset");
 
     expect(mocks.signal).not.toHaveBeenCalled();
   });
