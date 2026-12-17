@@ -272,6 +272,10 @@ The **Timeline** tab appears in the bottom panel during and after simulation. It
 
 - **Series selector** -- the strip below the chart lists the traces currently shown. Hover a trace and click the eye icon that replaces its colour swatch to hide it; the trace stays in place, struck through, until the pointer leaves the selector, so you can hide several traces in a row or click again to undo a change. Hidden traces are managed from the dropdown: click the **N/M shown** badge (or anywhere else in the selector) to open the full list for searching, which is also where traces that don't fit in the strip live. The badge shows how many traces are currently shown, and your selection is kept while you switch tabs. Use **Select All** or **Unselect All** for bulk changes, or choose **Only** on a trace row to focus the chart on that one series. Y axis is automatically scaled to the maximum value.
 
+## Constraints on a run
+
+Select a [constraint](drawing-a-net.md#properties-panel) while a simulation is computed and the row under its **Condition** says what the run says of it. No simulator judges a constraint, so the row says so, such as `Not judged by this simulation. JS adaptive does not judge constraints.`
+
 ## Viewing state during simulation
 
 Select a place during simulation to see its current token values in the properties panel. For typed places, individual token dimension values are displayed.

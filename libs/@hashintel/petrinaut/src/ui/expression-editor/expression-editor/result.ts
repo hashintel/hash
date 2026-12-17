@@ -11,7 +11,7 @@ import {
 
 import { endsWhereTyped } from "./typing";
 
-import type { ExpressionResult } from "./result-row";
+import type { ExpressionResult, ExpressionVerdict } from "./result-row";
 
 /** How long a text must rest before the row under the field raises its error. */
 export const errorDelay = 600;
@@ -29,14 +29,15 @@ export const useSettled = (text: string, delay: number): string => {
 /**
  * What the row under the field says of a text: that it is empty, its first
  * error, that it is unfinished, or what it gives. A metric gives its value,
- * and a constraint what the values of the model say of it where it reads
- * one instant.
+ * and a constraint the verdict of a run, or what the values of the model
+ * say of it where it reads one instant.
  */
 export const resultOf = ({
   text,
   model,
   target,
   valueContext,
+  verdict,
   errorsShown,
   typingAt,
   focused,
@@ -45,6 +46,7 @@ export const resultOf = ({
   model: ExpressionModel;
   target: ExpressionTarget;
   valueContext: string;
+  verdict: ExpressionVerdict | undefined;
   errorsShown: boolean;
   typingAt: number | null;
   focused: boolean;
@@ -77,6 +79,10 @@ export const resultOf = ({
       value: typeof value === "number" ? value : null,
       on: valueContext,
     };
+  }
+  // A run that judged the constraint says more than its text alone does.
+  if (verdict) {
+    return { kind: "verdict", verdict };
   }
   if (type?.temporal) {
     return {
