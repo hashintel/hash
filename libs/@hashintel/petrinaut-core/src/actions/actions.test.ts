@@ -1833,8 +1833,8 @@ describe("Petrinaut core actions", () => {
       parameters: [
         {
           id: idOf("parameter-1"),
-          name: "Arrival rate",
-          variableName: "arrival_rate",
+          name: "arrival_rate",
+          title: "Arrival rate",
           type: "real",
           defaultValue: "1",
         },
@@ -1846,7 +1846,7 @@ describe("Petrinaut core actions", () => {
       name: "Scenario",
       description: "Before",
       scenarioParameters: [
-        { type: "real", identifier: "launch_rate", default: 1 },
+        { id: "sp-1", type: "real", name: "launch_rate", default: 1 },
       ],
       parameterOverrides: overrides,
       initialState: { type: "per_place", content: {} },
@@ -1867,7 +1867,7 @@ describe("Petrinaut core actions", () => {
         name: "Renamed",
         description: "After",
         scenarioParameters: [
-          { type: "real", identifier: "launch_rate", default: 1 },
+          { id: idOf("sp-1"), type: "real", name: "launch_rate", default: 1 },
         ],
         parameterOverrides: overrides,
         initialState: { type: "per_place", content: {} },
