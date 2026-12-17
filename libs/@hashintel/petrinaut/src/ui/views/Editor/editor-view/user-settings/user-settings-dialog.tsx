@@ -42,7 +42,7 @@ const settingsDialogStyles = {
   "&": {
     padding: "0",
     overflow: "visible",
-    border: "[1px solid {colors.neutral.s50}]",
+    border: "[1px solid {colors.neutral.s40}]",
   },
   '[data-overlay-stack-root]:has(&) > [data-part="backdrop"]': {
     background: "[transparent]",
@@ -111,7 +111,7 @@ const sidebarStyle = css({
     flexShrink: "0",
     width: "[160px]",
     background: "neutral.s10",
-    borderRight: "[1px solid {colors.neutral.s40}]",
+    borderRight: "[1px solid {colors.neutral.s30}]",
     "@media (max-width: 600px)": { width: "[124px]" },
   },
   "&& > [data-scope='tabs'][data-part='list']": {
@@ -135,17 +135,17 @@ const tabStyle = css({
     "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
   },
   "&&:hover:not([data-disabled]):not([data-selected])": {
-    background: "neutral.s20",
+    background: "neutral.s15",
     color: "neutral.fg.heading",
   },
   "&&[data-selected]": {
-    background: "neutral.s00",
+    background: "white",
     color: "neutral.fg.heading",
     boxShadow:
-      "[0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px {colors.neutral.s40}]",
+      "[0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px {colors.neutral.s30}]",
   },
   "&&:focus-visible": {
-    outline: "[2px solid {colors.blue.s70}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[2px]",
   },
 });
@@ -155,7 +155,7 @@ const descriptionStyle = css({
   color: "neutral.fg.body",
 });
 const groupStyle = css({
-  border: "[1px solid {colors.neutral.s40}]",
+  border: "[1px solid {colors.neutral.s30}]",
   borderRadius: "2xl",
   overflow: "hidden",
   marginTop: "3",
@@ -164,7 +164,7 @@ const groupTitleStyle = css({
   paddingX: "3",
   paddingY: "2",
   background: "neutral.s10",
-  borderBottom: "[1px solid {colors.neutral.s40}]",
+  borderBottom: "[1px solid {colors.neutral.s30}]",
   textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.fg.subtle",

@@ -14,7 +14,7 @@ const sections = css({
 
 const caption = css({
   textStyle: "xs",
-  color: "[#71717a]",
+  color: "neutral.s70",
   marginBottom: "[4px]",
 });
 

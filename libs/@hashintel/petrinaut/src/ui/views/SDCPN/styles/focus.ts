@@ -31,10 +31,10 @@ export const focusFadeMs = 200;
  */
 export const focusRoleClass = "canvas-focus-role";
 
-const FOCUSED_COLOR = "var(--colors-neutral-s115)";
-const UPSTREAM_COLOR = "var(--colors-blue-s90)";
-const DOWNSTREAM_COLOR = "var(--colors-orange-s90)";
-const BIDIRECTIONAL_COLOR = "var(--colors-purple-s90)";
+const FOCUSED_COLOR = "var(--colors-neutral-s80)";
+const UPSTREAM_COLOR = "var(--colors-blue-s50)";
+const DOWNSTREAM_COLOR = "var(--colors-orange-s50)";
+const BIDIRECTIONAL_COLOR = "var(--colors-purple-s50)";
 
 /**
  * The focus ring for a canvas node, keyed by its focus role. Every node style
@@ -67,22 +67,22 @@ export const nodeFocusStyle = cva({
       focused: {
         "--focus-glow": "0 0 0 3px white",
         outline:
-          "[4px solid color-mix(in oklab, var(--colors-neutral-s115), transparent 25%)]",
+          "[4px solid color-mix(in oklab, var(--colors-neutral-s80), transparent 25%)]",
       },
       upstream: {
         "--focus-glow": "0 0 0 3px white",
         outline:
-          "[4px solid color-mix(in oklab, var(--colors-blue-s90), transparent 25%)]",
+          "[4px solid color-mix(in oklab, var(--colors-blue-s50), transparent 25%)]",
       },
       downstream: {
         "--focus-glow": "0 0 0 3px white",
         outline:
-          "[4px solid color-mix(in oklab, var(--colors-orange-s90), transparent 25%)]",
+          "[4px solid color-mix(in oklab, var(--colors-orange-s50), transparent 25%)]",
       },
       bidirectional: {
         "--focus-glow": "0 0 0 3px white",
         outline:
-          "[4px solid color-mix(in oklab, var(--colors-purple-s90), transparent 25%)]",
+          "[4px solid color-mix(in oklab, var(--colors-purple-s50), transparent 25%)]",
       },
     },
   },

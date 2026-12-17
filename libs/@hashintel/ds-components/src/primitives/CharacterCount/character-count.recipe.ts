@@ -11,12 +11,12 @@ export const styles = cva({
     userSelect: "none",
     // keep the width stable as the digit count changes
     fontVariantNumeric: "tabular-nums",
-    color: "neutral.s90",
+    color: "neutral.s60",
   },
   variants: {
     /** Highlight the counter once the entered text exceeds the limit */
     overLimit: {
-      true: { color: "red.s85" },
+      true: { color: "red.s40" },
       false: {},
     },
     takesHeight: {

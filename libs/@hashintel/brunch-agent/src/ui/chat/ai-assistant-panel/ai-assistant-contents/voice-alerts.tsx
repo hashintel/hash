@@ -106,14 +106,14 @@ export const VoiceAlerts = ({
                     >
                       <strong
                         className={css({
-                          color: "neutral.s115",
+                          color: "neutral.s80",
                           fontWeight: "semibold",
                         })}
                       >
                         {title}
                       </strong>
                       {explanation && (
-                        <span className={css({ color: "neutral.s90" })}>
+                        <span className={css({ color: "neutral.s60" })}>
                           {explanation}
                         </span>
                       )}

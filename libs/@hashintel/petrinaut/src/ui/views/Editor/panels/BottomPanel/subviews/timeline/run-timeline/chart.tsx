@@ -667,7 +667,7 @@ const hostStyle = css({
   outline: "none",
   userSelect: "none",
   _focusVisible: {
-    boxShadow: "[inset 0 0 0 2px rgba(37, 99, 235, 0.35)]",
+    boxShadow: "[inset 0 0 0 2px {colors.blue.a30}]",
   },
 });
 

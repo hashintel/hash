@@ -20,7 +20,7 @@ const messageStyle = cva({
     fontSize: "sm",
     fontWeight: "medium",
     lineHeight: "[1.5]",
-    color: "neutral.s100",
+    color: "neutral.s70",
     userSelect: "text",
   },
   variants: {
@@ -50,7 +50,7 @@ const userTextStyle = css({
 const stoppedNoteStyle = css({
   alignSelf: "center",
   paddingY: "1",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontWeight: "medium",
 });

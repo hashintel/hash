@@ -36,12 +36,12 @@ const statusStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
-  color: "neutral.s105",
+  color: "neutral.s70",
   textStyle: "xs",
 });
 
 const countStyle = css({
-  color: "neutral.s120",
+  color: "neutral.s90",
   fontWeight: "medium",
 });
 
@@ -50,7 +50,7 @@ const exportChevronStyle = css({
 });
 
 const emptyStyle = css({
-  color: "neutral.s100",
+  color: "neutral.s70",
   fontStyle: "italic",
   textStyle: "xs",
 });
@@ -73,9 +73,9 @@ const headerRowStyle = css({
   position: "sticky",
   top: "[0]",
   zIndex: "base",
-  backgroundColor: "white.a85",
+  backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 35%)]",
   backdropFilter: "[blur(13px)]",
-  color: "neutral.s95",
+  color: "neutral.s60",
   textStyle: "xxs",
   fontWeight: "semibold",
   letterSpacing: "smallCaps",
@@ -114,29 +114,29 @@ const effectColumnStyle = css({
 });
 
 const indexCellStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontFamily: "mono",
 });
 
 const timestampCellStyle = css({
-  color: "neutral.s105",
+  color: "neutral.s70",
   fontFamily: "mono",
 });
 
 const transitionCellStyle = css({
-  color: "neutral.s125",
+  color: "black",
   fontFamily: "mono",
   fontWeight: "medium",
 });
 
 const markingCellStyle = css({
-  color: "neutral.s115",
+  color: "neutral.s80",
   fontFamily: "mono",
   textStyle: "xs",
 });
 
 const footerNoteStyle = css({
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
   flexShrink: 0,
 });

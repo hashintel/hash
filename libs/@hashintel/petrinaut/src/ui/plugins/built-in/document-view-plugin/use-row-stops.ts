@@ -15,13 +15,13 @@ export const rowStopStyle = css({
   scrollMargin: "[25px]",
   _hover: { backgroundColor: "neutral.bg.subtle" },
   _focusVisible: {
-    outline: "[2px solid {colors.neutral.s90}]",
+    outline: "[2px solid {colors.neutral.s60}]",
     outlineOffset: "[-2px]",
   },
 });
 
 /** What stands in for the rows while there are none. */
-export const emptyStyle = css({ color: "neutral.s90", fontStyle: "italic" });
+export const emptyStyle = css({ color: "neutral.s60", fontStyle: "italic" });
 
 /**
  * Rows as a worksheet stop table of one column: one stop of the tab order,

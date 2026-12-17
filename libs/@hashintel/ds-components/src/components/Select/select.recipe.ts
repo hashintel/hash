@@ -1,5 +1,6 @@
 import { sva } from "@hashintel/ds-helpers/css";
 
+import { formColors } from "../../util/form-color.recipe";
 import { formInlineElements, formSizes } from "../../util/form-size.recipe";
 import { formWidths } from "../../util/form-width.recipe";
 
@@ -44,6 +45,7 @@ export const selectRecipe = sva({
   base: {
     wrapper: {
       ...formWidths.base,
+      ...formColors.base,
       display: "inline-flex",
       position: "relative",
       // The arrow and the clear X share one stroke width. Keep it a whole
@@ -60,16 +62,13 @@ export const selectRecipe = sva({
       width: "[fit-content]",
       minWidth: "var(--form-min-width)",
       position: "relative",
-      background: "[var(--base-input-background-color)]",
+      background: "[var(--form-bg)]",
       borderWidth: "var(--form-border-width)",
       borderStyle: "solid",
       borderColor: "[transparent]",
       borderRadius: "var(--base-input-border-radius)",
-      transition: "[background 0.15s ease, border 0.15s ease]",
-      "--base-input-background-color": "var(--colors-white)",
-      "--base-input-focus-color": "var(--colors-neutral-s40)",
-      "--base-input-border-color": "var(--colors-neutral-s40)",
-      "--base-input-border-hover-color": "var(--colors-neutral-s80)",
+      transition:
+        "[background var(--form-transition), border var(--form-transition)]",
       "--select-arrow-margin-right": "var(--base-input-padding-x)",
       "--select-start-inset": "0px",
       "--select-end-inset": "0px",
@@ -112,7 +111,7 @@ export const selectRecipe = sva({
         height: "var(--select-arrow-size)",
         borderRight: "[var(--select-stroke-width) solid currentColor]",
         borderBottom: "[var(--select-stroke-width) solid currentColor]",
-        color: "neutral.s100",
+        color: "var(--form-icon-color)",
         transform: "[rotate(45deg) translateY(-15%)]",
         flex: "[0 0 auto]",
       },
@@ -146,7 +145,9 @@ export const selectRecipe = sva({
       overflow: "hidden",
       textOverflow: "ellipsis",
       whiteSpace: "nowrap",
-      "&[data-placeholder-shown]": { color: "neutral.s80" },
+      "&[data-placeholder-shown]": {
+        color: "var(--form-placeholder-color)",
+      },
     },
     adornment: {
       display: "inline-flex",
@@ -154,7 +155,7 @@ export const selectRecipe = sva({
       justifyContent: "center",
       flexShrink: 0,
       whiteSpace: "nowrap",
-      color: "fg.muted",
+      color: "var(--form-affix-subtle-color)",
       position: "relative",
       // Zero-width strut: the select's baseline stays on its text, not an icon's bottom edge
       _before: { content: "'\\200B'", width: "0" },
@@ -184,17 +185,20 @@ export const selectRecipe = sva({
       // when focusing backwards but opacity allows us to add a transition animation
       visibility: "hidden",
       transition: "[opacity 0.08s ease]",
-      color: "neutral.s110",
+      color: "var(--form-clear-color)",
       cursor: "pointer",
-      _hover: { color: "neutral.s125" },
-      _focus: { _after: { background: "neutral.s30" }, outline: "none" },
+      _hover: { color: "var(--form-clear-color-hover)" },
+      _focus: {
+        _after: { background: "[var(--form-clear-bg-focus)]" },
+        outline: "none",
+      },
       _before: {
         content: "'\\200B'",
         position: "absolute",
         paddingY: "[var(--form-padding-y)]",
         left: "[calc(-1 * var(--form-inline-gap))]",
         right: "[min(0px, -1 * var(--select-clear-offset))]",
-        background: "[var(--base-input-background-color)]",
+        background: "[var(--form-bg)]",
         zIndex: "[-2]",
         borderRightRadius: "var(--base-input-border-radius)",
       },
@@ -221,10 +225,10 @@ export const selectRecipe = sva({
       zIndex: "[1]",
       width: "[calc(var(--base-input-connector-width) + 4px)]",
       height: "[100%]",
-      color: "var(--base-input-border-color)",
-      strokeWidth: "1px",
-      fill: "[var(--base-input-background-color)]",
-      transition: "[fill 0.15s ease, color 0.15s ease]",
+      color: "var(--form-border-color)",
+      strokeWidth: "var(--form-border-width)",
+      fill: "[var(--form-bg)]",
+      transition: "[fill var(--form-transition), color var(--form-transition)]",
       transform: "scaleX(100.01%)",
     },
     connectRight: {
@@ -250,18 +254,20 @@ export const selectRecipe = sva({
     variant: {
       default: {
         select: {
-          borderColor: "var(--base-input-border-color)",
-          color: "fg.body",
+          borderColor: "var(--form-border-color)",
+          color: "var(--form-color)",
           "--select-start-inset": "var(--base-input-padding-x)",
           "&:not(.layer-style_disabled):hover": {
-            borderColor: "var(--base-input-border-hover-color)",
-            "--base-input-background-color": "var(--colors-neutral-s10)",
-            "& [data-part='connector']": {
-              color: "var(--base-input-border-hover-color)",
-            },
+            "--form-bg": "var(--form-bg-hover)",
+            "--form-border-color": "var(--form-border-color-hover)",
           },
           "&:focus-within:not(.layer-style_disabled)": {
-            outline: "[1px solid var(--base-input-focus-color)]",
+            outline:
+              "[var(--form-focus-ring-width) solid var(--form-focus-ring-color)]",
+          },
+          "&:focus-within:not(.layer-style_disabled):not(:hover)": {
+            "--form-bg": "var(--form-bg-focus)",
+            "--form-border-color": "var(--form-border-color-focus)",
           },
         },
         trigger: {
@@ -285,7 +291,7 @@ export const selectRecipe = sva({
         select: {
           ...clearFade,
           borderStyle: "none",
-          "--base-input-background-color": "transparent",
+          "--form-bg": "transparent",
           "--base-input-padding-x": "spacing.2",
           "--select-inline-edge": "0px",
           "--select-arrow-margin-right":
@@ -296,38 +302,35 @@ export const selectRecipe = sva({
         },
       },
       subtle: {
+        wrapper: { ...formColors.variants.states.subtle },
         select: {
           ...clearFade,
-          "--base-input-border-hover-color": "var(--colors-neutral-a40)",
-          "--base-input-background-color": "transparent",
           "--form-inline-edge": "var(--base-input-padding-x)",
           "--select-inline-edge":
-            "calc(var(--form-inline-edge) - var(--base-input-padding-x) + 1px)",
+            "calc(var(--form-inline-edge) - var(--base-input-padding-x) + var(--form-border-width))",
           "--select-arrow-margin-right":
             "calc(var(--base-input-padding-x) / 2)",
           _before: {
             content: '""',
             position: "absolute",
-            insetY: "[-1px]",
+            insetY: "[calc(-1 * var(--form-border-width))]",
             insetX: "[calc(-1 * var(--base-input-padding-x))]",
             borderRadius: "var(--base-input-border-radius)",
-            borderWidth: "1px",
+            borderWidth: "var(--form-border-width)",
             borderStyle: "solid",
-            borderColor: "[transparent]",
+            borderColor: "var(--form-border-color)",
             pointerEvents: "none",
-            background: "[var(--base-input-background-color)]",
-            transition: "[background 0.15s ease, border 0.15s ease]",
+            background: "[var(--form-bg)]",
+            transition:
+              "[background var(--form-transition), border var(--form-transition)]",
           },
-          "&:not(.layer-style_disabled):hover": {
-            _before: {
-              borderColor: "var(--base-input-border-hover-color)",
-            },
+          "&:not(.layer-style_disabled):hover:not(:focus-within)": {
+            "--form-bg": "var(--form-bg-hover)",
+            "--form-border-color": "var(--form-border-color-hover)",
           },
           "&:focus-within:not(.layer-style_disabled)": {
-            "--base-input-background-color": "var(--colors-white)",
-            _before: {
-              borderColor: "var(--base-input-border-color)",
-            },
+            "--form-bg": "var(--form-bg-focus)",
+            "--form-border-color": "var(--form-border-color-focus)",
           },
         },
         prefix: {
@@ -335,7 +338,7 @@ export const selectRecipe = sva({
             "[calc(var(--spacing-1) + var(--base-input-padding-x) * 0.2)]",
           paddingRight: "[1px]",
           marginRight: "[calc(var(--base-input-padding-x) * -0.2)]",
-          left: "[calc(var(--base-input-padding-x) * -1 + 1px)]",
+          left: "[calc(var(--base-input-padding-x) * -1 + var(--form-border-width))]",
         },
         list: {
           "--select-list-reference-width":
@@ -428,21 +431,15 @@ export const selectRecipe = sva({
     },
     invalid: {
       true: {
-        select: {
-          "--base-input-focus-color": "var(--colors-red-s60)",
-          "--base-input-border-color": "var(--colors-red-s60)",
-          "--base-input-border-hover-color": "var(--colors-red-s65)",
-        },
+        wrapper: { ...formColors.variants.states.invalid },
       },
     },
     disabled: {
       true: {
+        wrapper: { ...formColors.variants.states.disabled },
         select: {
           ...({ layerStyle: "disabled" } as Record<string, string>),
           cursor: "auto",
-          "&::after": {
-            color: "neutral.s80",
-          },
         },
       },
     },
@@ -677,11 +674,7 @@ export const selectRecipe = sva({
       variant: "default",
       disabled: true,
       css: {
-        select: {
-          "--base-input-border-color": "var(--colors-neutral-s50)",
-          "--base-input-background-color": "var(--colors-neutral-s20)",
-          color: "neutral.s80",
-        },
+        wrapper: { ...formColors.variants.states.defaultDisabled },
       },
     },
     {
@@ -689,7 +682,7 @@ export const selectRecipe = sva({
       disabled: true,
       css: {
         select: {
-          color: "neutral.s80",
+          color: "var(--form-color)",
         },
       },
     },
@@ -697,22 +690,7 @@ export const selectRecipe = sva({
       variant: "default",
       invalid: true,
       css: {
-        select: {
-          "&:not(.layer-style_disabled):hover": {
-            "--base-input-background-color": "var(--colors-red-s05)",
-          },
-        },
-      },
-    },
-    {
-      variant: "subtle",
-      invalid: true,
-      css: {
-        select: {
-          _before: {
-            borderColor: "var(--base-input-border-color)",
-          },
-        },
+        wrapper: { ...formColors.variants.states.defaultInvalid },
       },
     },
     {

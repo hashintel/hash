@@ -27,7 +27,7 @@ export const DsComponentsScope: FunctionComponent<{
       <Box
         ref={rootRef}
         className="hash-ds-root"
-        // The scoped ds globals paint the document surface (`bg: neutral.s00`)
+        // The scoped ds globals paint the document surface (`bg: white`)
         // on every `.hash-ds-root`, via a selector the @layer polyfill boosts
         // to ID-level specificity — inline style is what reliably outranks it.
         // An island sits transparently on whatever hosts it.

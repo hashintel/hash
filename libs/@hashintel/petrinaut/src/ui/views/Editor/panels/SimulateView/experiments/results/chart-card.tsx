@@ -33,15 +33,15 @@ const rootStyle = css({
   borderStyle: "solid",
   borderColor: "neutral.bd.subtle",
   borderRadius: "2xl",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   transition:
     "[border-color 200ms ease, box-shadow 200ms ease, background-color 200ms ease]",
-  "&[data-tone=paused]": { borderColor: "neutral.s60" },
+  "&[data-tone=paused]": { borderColor: "neutral.s40" },
   "&[data-tone=optimizing]": {
-    borderColor: "purple.s80",
-    backgroundColor: "purple.s10",
+    borderColor: "purple.s30",
+    backgroundColor: "white",
     boxShadow:
-      "[0 0 0 1px var(--colors-purple-a30), 0 0 12px var(--colors-purple-a30)]",
+      "[0 0 0 1px var(--colors-purple-a20), 0 0 12px var(--colors-purple-a20)]",
   },
   "&[data-tone=optimizing]::after": {
     content: '""',
@@ -50,7 +50,7 @@ const rootStyle = css({
     borderRadius: "[inherit]",
     pointerEvents: "none",
     boxShadow:
-      "[0 0 0 1px var(--colors-purple-a50), 0 0 22px var(--colors-purple-a40)]",
+      "[0 0 0 1px var(--colors-purple-a30), 0 0 22px var(--colors-purple-a30)]",
     opacity: "[0]",
     "[data-animate=true] &": {
       animationName: "[petrinautOptimizingGlow]",
@@ -72,7 +72,7 @@ const headerStyle = css({
   borderBottomWidth: "[1px]",
   borderBottomStyle: "solid",
   borderBottomColor: "neutral.bd.subtle",
-  "[data-tone=optimizing] > &": { borderBottomColor: "purple.s40" },
+  "[data-tone=optimizing] > &": { borderBottomColor: "purple.s20" },
 });
 
 const headingStyle = css({
@@ -92,20 +92,20 @@ const titleRowStyle = css({
 const titleStyle = css({
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  "[data-tone=paused] &": { color: "neutral.s90" },
-  "[data-tone=optimizing] &": { color: "purple.s115" },
+  "[data-tone=paused] &": { color: "neutral.s60" },
+  "[data-tone=optimizing] &": { color: "purple.s60" },
 });
 
 const subtitleStyle = css({
   textStyle: "xs",
   lineHeight: "[16px]",
   height: "[16px]",
-  color: "neutral.s80",
-  "[data-tone=optimizing] &": { color: "purple.s100" },
+  color: "neutral.s50",
+  "[data-tone=optimizing] &": { color: "purple.s50" },
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -151,7 +151,7 @@ const footerStyle = css({
   borderTopStyle: "solid",
   borderTopColor: "neutral.bd.subtle",
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   boxSizing: "content-box",
 });
 

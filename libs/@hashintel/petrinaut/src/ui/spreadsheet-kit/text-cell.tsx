@@ -19,7 +19,7 @@ const restingCellStyle = css({
 });
 
 const placeholderStyle = css({
-  color: "neutral.s60",
+  color: "neutral.s40",
 });
 
 interface TextCellProps {

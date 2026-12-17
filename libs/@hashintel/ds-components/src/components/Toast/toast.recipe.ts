@@ -255,7 +255,7 @@ export const styles = sva({
       },
       warning: {
         root: {
-          colorPalette: "orange",
+          colorPalette: "yellow",
           "--toast-tone-icon-color": "var(--colors-color-palette-fg-body)",
         },
       },
@@ -269,9 +269,11 @@ export const styles = sva({
         root: {
           backgroundColor: "var(--toast-solid)",
           borderColor: "var(--toast-solid)",
-          "--toast-text-color": "var(--colors-fg-on-solid)",
-          "--toast-dismiss-hover-color": "var(--colors-fg-on-solid)",
-          "--toast-dismiss-hover-bg": "var(--colors-white-a20)",
+          "--toast-text-color": "var(--colors-color-palette-fg-on-solid)",
+          "--toast-dismiss-hover-color":
+            "var(--colors-color-palette-fg-on-solid)",
+          "--toast-dismiss-hover-bg":
+            "color-mix(in srgb, var(--colors-white), transparent 90%)",
           // Restyle default (subtle) `Toast.Action`s to read on the fill.
           "& [data-toast-actions] .toast-action-button": {
             backgroundColor: "white",
@@ -305,7 +307,7 @@ export const styles = sva({
             backgroundColor: "white",
             color: "fg.body",
             "&:not([aria-disabled=true]):hover": {
-              backgroundColor: "neutral.s20",
+              backgroundColor: "neutral.s15",
               color: "fg.body",
             },
           },
@@ -318,7 +320,7 @@ export const styles = sva({
           "--toast-icon-color":
             "var(--toast-tone-icon-color, var(--colors-color-palette-fg-link))",
           "--toast-dismiss-color": "var(--colors-fg-max)",
-          "--toast-dismiss-hover-bg": "var(--colors-neutral-a40)",
+          "--toast-dismiss-hover-bg": "var(--colors-neutral-a30)",
         },
       },
     },
@@ -339,33 +341,34 @@ export const styles = sva({
       tone: "neutral",
       variant: "solid",
       css: {
-        root: { "--toast-solid": "var(--colors-neutral-s120)" },
+        root: { "--toast-solid": "var(--colors-neutral-s90)" },
       },
     },
     {
       tone: "brand",
       variant: "solid",
-      css: { root: { "--toast-solid": "var(--colors-blue-s110)" } },
+      css: { root: { "--toast-solid": "var(--colors-blue-s50)" } },
     },
     {
       tone: "error",
       variant: "solid",
-      css: { root: { "--toast-solid": "var(--colors-red-s110)" } },
+      css: { root: { "--toast-solid": "var(--colors-red-s50)" } },
     },
     {
       tone: "success",
       variant: "solid",
-      css: { root: { "--toast-solid": "var(--colors-green-s110)" } },
+      css: { root: { "--toast-solid": "var(--colors-green-s50)" } },
     },
     {
       tone: "warning",
       variant: "solid",
       css: {
         root: {
-          "--toast-solid": "var(--colors-yellow-s100)",
+          "--toast-solid": "var(--colors-yellow-s30)",
           "--toast-text-color": "var(--colors-yellow-fg-on-solid)",
           "--toast-dismiss-hover-color": "var(--colors-yellow-fg-on-solid)",
-          "--toast-dismiss-hover-bg": "[rgba(0, 0, 0, 0.05)]",
+          "--toast-dismiss-hover-bg":
+            "color-mix(in srgb, var(--colors-black), transparent 95%)",
         },
       },
     },
@@ -373,7 +376,10 @@ export const styles = sva({
       tone: "neutral",
       variant: "soft",
       css: {
-        root: { "--toast-dismiss-hover-color": "var(--colors-fg-max)" },
+        root: {
+          backgroundColor: "neutral.s15",
+          "--toast-dismiss-hover-color": "var(--colors-fg-max)",
+        },
       },
     },
   ],

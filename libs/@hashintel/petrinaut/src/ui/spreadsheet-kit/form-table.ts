@@ -25,11 +25,11 @@ export const tableContainerStyle = css({
   position: "relative",
   borderWidth: "[1px]",
   borderStyle: "solid",
-  borderColor: "neutral.a45",
+  borderColor: "neutral.a30",
   borderRadius: "md",
   overflowX: "auto",
   width: "[100%]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 // The min width keeps a narrow container from crushing the flexible value
@@ -87,10 +87,10 @@ export const gutterButtonStyle = css({
   padding: "[0]",
   fontFamily: "mono",
   textStyle: "xxs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   cursor: "pointer",
   _hover: {
-    color: "neutral.s120",
+    color: "neutral.s90",
     backgroundColor: "[rgb(var(--adhoc-accent-rgb, 100 116 139) / 0.10)]",
   },
   _focus: {
@@ -120,12 +120,12 @@ export const gutterMenuButtonStyle = css({
   padding: "[0]",
   textStyle: "xs",
   lineHeight: "[1]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   cursor: "pointer",
   opacity: "[0]",
   transition: "[opacity 0.12s ease]",
   "tr:hover &, tr:focus-within &": { opacity: "[0.7]" },
-  _hover: { opacity: "[1!]", backgroundColor: "neutral.s20" },
+  _hover: { opacity: "[1!]", backgroundColor: "neutral.s15" },
 });
 
 /**
@@ -143,7 +143,7 @@ export const cellButtonStyle = css({
   padding: "[4px 8px]",
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s110",
+  color: "neutral.s80",
   backgroundColor: "[transparent]",
   cursor: "pointer",
   textAlign: "left",
@@ -165,7 +165,7 @@ export const cellErrorUnderlineStyle = css({
   "& input, & span": {
     textDecorationLine: "underline",
     textDecorationStyle: "wavy",
-    textDecorationColor: "red.s90",
+    textDecorationColor: "red.s50",
     textUnderlineOffset: "[3px]",
   },
 });
@@ -220,17 +220,17 @@ export const phantomCellButtonStyle = css({
   padding: "[4px 8px]",
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s60",
+  color: "neutral.s40",
   opacity: "[0.55]",
   cursor: "text",
   transition: "[opacity 0.12s ease, color 0.12s ease]",
-  "tr:hover &, tr:focus-within &": { opacity: "[1]", color: "neutral.s90" },
+  "tr:hover &, tr:focus-within &": { opacity: "[1]", color: "neutral.s60" },
   _hover: { backgroundColor: "neutral.s10" },
   _focus: {
-    outline: "[2px solid {colors.blue.s70}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[-2px]",
-    backgroundColor: "blue.s05",
-    color: "neutral.s90",
+    backgroundColor: "white",
+    color: "neutral.s60",
     opacity: "[1]",
   },
 });
@@ -249,24 +249,24 @@ export const phantomGutterButtonStyle = css({
   padding: "[0]",
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s60",
+  color: "neutral.s40",
   opacity: "[0.55]",
   cursor: "pointer",
   transition: "[opacity 0.12s ease, color 0.12s ease]",
   "tr:hover &, tr:focus-within &": {
     opacity: "[1]",
-    color: "neutral.s120",
+    color: "neutral.s90",
     fontWeight: "semibold",
   },
   _hover: {
-    color: "neutral.s120",
+    color: "neutral.s90",
     backgroundColor: "neutral.s10",
   },
   _focus: {
-    outline: "[2px solid {colors.blue.s70}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[-2px]",
-    backgroundColor: "blue.s05",
-    color: "neutral.s120",
+    backgroundColor: "white",
+    color: "neutral.s90",
     opacity: "[1]",
   },
 });
@@ -284,7 +284,7 @@ export const cellSelectStyle = css({
     minHeight: "[0!]",
     "--form-min-width": "0px",
     "--base-input-border-radius": "0px",
-    "--base-input-background-color": "transparent",
+    "--form-bg": "transparent",
     _hover: {
       backgroundColor: "[rgb(var(--adhoc-accent-rgb, 100 116 139) / 0.10)]",
     },
@@ -309,7 +309,7 @@ export const cellSelectStyle = css({
       height: "[5px]",
       marginLeft: "[6px]",
       marginRight: "[8px]",
-      color: "neutral.s60",
+      color: "neutral.s40",
     },
   },
   "& [data-part='trigger']": {
@@ -349,7 +349,7 @@ export const labelHeaderStyle = css({
   fontWeight: "medium",
   letterSpacing: "smallCaps",
   textTransform: "uppercase",
-  color: "neutral.s80",
+  color: "neutral.s50",
   whiteSpace: "nowrap",
   _last: { borderRight: "none" },
 });

@@ -15,7 +15,7 @@ export const fieldLabelStyle = css({
 });
 
 export const fieldValueStyle = css({
-  color: "neutral.s115",
+  color: "neutral.s80",
   fontFamily: "mono",
   minWidth: "[0]",
   overflowWrap: "anywhere",

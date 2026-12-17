@@ -19,7 +19,7 @@ const outlineStyle = css({
   fontFamily: "mono",
   textStyle: "xs",
   lineHeight: "[20px]",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const lineStyle = css({
@@ -30,7 +30,7 @@ const lineStyle = css({
   "& svg": {
     alignSelf: "center",
     flexShrink: 0,
-    color: "neutral.s90",
+    color: "neutral.s60",
   },
 });
 
@@ -40,19 +40,19 @@ const indentWidth = 16;
 
 const labelStyle = css({ flexShrink: 0, whiteSpace: "nowrap" });
 
-const punctuationStyle = css({ color: "neutral.s90" });
+const punctuationStyle = css({ color: "neutral.s60" });
 
 const valueStyle = cva({
   base: { minWidth: "[0]", overflowWrap: "anywhere" },
   variants: {
     type: {
-      string: { color: "green.s100" },
-      number: { color: "blue.s100" },
-      boolean: { color: "purple.s100" },
-      null: { color: "neutral.s90" },
-      empty: { color: "neutral.s90" },
+      string: { color: "green.s50" },
+      number: { color: "blue.s50" },
+      boolean: { color: "purple.s50" },
+      null: { color: "neutral.s60" },
+      empty: { color: "neutral.s60" },
       summary: {
-        color: "neutral.s90",
+        color: "neutral.s60",
         whiteSpace: "nowrap",
         overflow: "hidden",
         textOverflow: "ellipsis",
@@ -67,9 +67,9 @@ const blockStyle = css({
   paddingX: "2",
   borderLeftWidth: "[2px]",
   borderLeftStyle: "solid",
-  borderLeftColor: "neutral.s40",
+  borderLeftColor: "neutral.s30",
   font: "[inherit]",
-  color: "green.s100",
+  color: "green.s50",
   whiteSpace: "pre-wrap",
   overflowWrap: "anywhere",
 });

@@ -37,8 +37,8 @@ export const styles = sva({
       paddingY: "[var(--selectable-list-item-padding-y)]",
 
       "&[data-highlighted]": {
-        backgroundColor: "neutral.a35",
-        "--item-bg": "{colors.neutral.s35}",
+        backgroundColor: "neutral.a30",
+        "--item-bg": "{colors.neutral.s30}",
       },
       "&[data-disabled]:not([data-loading])": {
         cursor: "default",
@@ -67,7 +67,7 @@ export const styles = sva({
       flexShrink: "0",
     },
     spinner: {
-      color: "neutral.s90",
+      color: "neutral.s60",
       marginBlock: "[calc((1lh - var(--form-inline-size)) / 2)]",
       "&&": { "--loading-spinner-size": "var(--form-inline-size)" },
     },
@@ -78,7 +78,7 @@ export const styles = sva({
     suffix: {
       marginLeft: "auto",
       flexShrink: "0",
-      color: "neutral.s80",
+      color: "neutral.s50",
       alignSelf: "flex-start",
       fontWeight: "normal",
       fontSize: "[0.85em]",
@@ -113,14 +113,14 @@ export const styles = sva({
     },
     collapseChevron: {
       position: "relative",
-      color: "neutral.s110",
+      color: "neutral.s80",
       borderRadius: "sm",
       transition:
         "[transform 0.15s ease, background-color 0.1s ease, box-shadow 0.1s ease]",
       "[data-collapsible-toggle]:hover &": {
         background: "neutral.a30",
         boxShadow: "[0 0 0 2px {colors.neutral.a30}]",
-        color: "neutral.s120",
+        color: "neutral.s90",
       },
       "[data-collapsible-toggle]:active &": {
         background: "neutral.a40",
@@ -142,10 +142,10 @@ export const styles = sva({
     checkbox: {
       borderWidth: "1px",
       borderStyle: "solid",
-      borderColor: "neutral.a60",
+      borderColor: "neutral.a40",
       borderRadius: "sm",
       backgroundColor: "white",
-      color: "neutral.s00",
+      color: "white",
       boxShadow: "[inset 0 1px 1px var(--colors-neutral-a30)]",
       transition: "[background-color 0.07s ease, border-color 0.07s ease]",
     },
@@ -291,26 +291,26 @@ export const styles = sva({
         item: {
           color: "fg.heading",
           "&[data-highlighted]": {
-            backgroundColor: "neutral.a25",
-            "--item-bg": "{colors.neutral.s25}",
+            backgroundColor: "neutral.a20",
+            "--item-bg": "{colors.neutral.s20}",
           },
         },
       },
       brand: {
         item: {
-          color: "blue.s90",
+          color: "blue.s50",
           "&[data-highlighted]": {
-            backgroundColor: "blue.a25",
-            "--item-bg": "{colors.blue.s25}",
+            backgroundColor: "blue.a20",
+            "--item-bg": "{colors.blue.s20}",
           },
         },
       },
       error: {
         item: {
-          color: "red.s90",
+          color: "red.s50",
           "&[data-highlighted]": {
-            backgroundColor: "red.a25",
-            "--item-bg": "{colors.red.s25}",
+            backgroundColor: "red.a20",
+            "--item-bg": "{colors.red.s20}",
           },
         },
       },
@@ -329,8 +329,8 @@ export const styles = sva({
     selected: {
       true: {
         checkbox: {
-          backgroundColor: "neutral.s120",
-          borderColor: "neutral.s120",
+          backgroundColor: "neutral.s90",
+          borderColor: "neutral.s90",
           boxShadow: "[none]",
         },
         radio: {
@@ -345,8 +345,8 @@ export const styles = sva({
         radio: {
           "[data-part=item][data-highlighted]:not(:has([data-collapsible-toggle]:hover)) &":
             {
-              backgroundColor: "neutral.s50",
-              borderColor: "neutral.s50",
+              backgroundColor: "neutral.s40",
+              borderColor: "neutral.s40",
               "&::after": {
                 opacity: "[1]",
               },
@@ -380,8 +380,8 @@ export const styles = sva({
       css: {
         item: {
           "&[data-highlighted]": {
-            backgroundColor: "neutral.a25",
-            "--item-bg": "{colors.neutral.s25}",
+            backgroundColor: "neutral.a20",
+            "--item-bg": "{colors.neutral.s20}",
           },
         },
       },
@@ -392,8 +392,8 @@ export const styles = sva({
       css: {
         item: {
           "&[data-highlighted]": {
-            backgroundColor: "blue.a25",
-            "--item-bg": "{colors.blue.s25}",
+            backgroundColor: "blue.a20",
+            "--item-bg": "{colors.blue.s20}",
           },
         },
       },
@@ -404,8 +404,8 @@ export const styles = sva({
       css: {
         item: {
           "&[data-highlighted]": {
-            backgroundColor: "red.a25",
-            "--item-bg": "{colors.red.s25}",
+            backgroundColor: "red.a20",
+            "--item-bg": "{colors.red.s20}",
           },
         },
       },
@@ -420,20 +420,20 @@ export const styles = sva({
       selected: true,
       css: {
         item: {
-          backgroundColor: "neutral.a35",
-          "--item-bg": "{colors.neutral.s35}",
+          backgroundColor: "neutral.a30",
+          "--item-bg": "{colors.neutral.s30}",
           "&[data-highlighted]": {
-            backgroundColor: "neutral.a35",
-            "--item-bg": "{colors.neutral.s35}",
+            backgroundColor: "neutral.a30",
+            "--item-bg": "{colors.neutral.s30}",
           },
           "[data-highlight-navigated] &": {
             "&[data-highlighted]": {
-              backgroundColor: "neutral.a25",
+              backgroundColor: "neutral.a20",
             },
           },
           "&[data-highlighted]:hover": {
-            backgroundColor: "neutral.a25",
-            "--item-bg": "{colors.neutral.s25}",
+            backgroundColor: "neutral.a20",
+            "--item-bg": "{colors.neutral.s20}",
           },
         },
       },
@@ -444,20 +444,21 @@ export const styles = sva({
       selected: true,
       css: {
         item: {
-          backgroundColor: "blue.a40",
-          "--item-bg": "{colors.blue.s40}",
+          backgroundColor: "blue.a30",
+          "--item-bg": "{colors.blue.s30}",
+          color: "blue.s30.fg",
           "&[data-highlighted]": {
-            backgroundColor: "blue.a40",
-            "--item-bg": "{colors.blue.s40}",
+            backgroundColor: "blue.a30",
+            "--item-bg": "{colors.blue.s30}",
           },
           "[data-highlight-navigated] &": {
             "&[data-highlighted]": {
-              backgroundColor: "blue.a30",
+              backgroundColor: "blue.a20",
             },
           },
           "&[data-highlighted]:hover": {
-            backgroundColor: "blue.a30",
-            "--item-bg": "{colors.blue.s30}",
+            backgroundColor: "blue.a20",
+            "--item-bg": "{colors.blue.s20}",
           },
         },
       },
@@ -468,20 +469,21 @@ export const styles = sva({
       selected: true,
       css: {
         item: {
-          backgroundColor: "red.a40",
-          "--item-bg": "{colors.red.s40}",
+          backgroundColor: "red.a30",
+          "--item-bg": "{colors.red.s30}",
+          color: "red.s30.fg",
           "&[data-highlighted]": {
-            backgroundColor: "red.a40",
-            "--item-bg": "{colors.red.s40}",
+            backgroundColor: "red.a30",
+            "--item-bg": "{colors.red.s30}",
           },
           "[data-highlight-navigated] &": {
             "&[data-highlighted]": {
-              backgroundColor: "red.a30",
+              backgroundColor: "red.a20",
             },
           },
           "&[data-highlighted]:hover": {
-            backgroundColor: "red.a30",
-            "--item-bg": "{colors.red.s30}",
+            backgroundColor: "red.a20",
+            "--item-bg": "{colors.red.s20}",
           },
         },
       },
@@ -497,28 +499,28 @@ export const styles = sva({
       selectedTone: "brand",
       containsSelection: true,
       css: {
-        collapseChevron: { "&::before": { backgroundColor: "blue.s90" } },
+        collapseChevron: { "&::before": { backgroundColor: "blue.s50" } },
       },
     },
     {
       selectedTone: "error",
       containsSelection: true,
       css: {
-        collapseChevron: { "&::before": { backgroundColor: "red.s90" } },
+        collapseChevron: { "&::before": { backgroundColor: "red.s50" } },
       },
     },
     {
       selectedTone: "brand",
       selected: true,
       css: {
-        tick: { color: "blue.s90" },
+        tick: { color: "blue.s50" },
         checkbox: {
-          backgroundColor: "blue.s85",
-          borderColor: "blue.s85",
+          backgroundColor: "blue.s40",
+          borderColor: "blue.s40",
         },
         radio: {
-          backgroundColor: "blue.s90",
-          borderColor: "blue.s90",
+          backgroundColor: "blue.s50",
+          borderColor: "blue.s50",
         },
       },
     },
@@ -526,14 +528,14 @@ export const styles = sva({
       selectedTone: "error",
       selected: true,
       css: {
-        tick: { color: "red.s90" },
+        tick: { color: "red.s50" },
         checkbox: {
-          backgroundColor: "red.s90",
-          borderColor: "red.s90",
+          backgroundColor: "red.s50",
+          borderColor: "red.s50",
         },
         radio: {
-          backgroundColor: "red.s90",
-          borderColor: "red.s90",
+          backgroundColor: "red.s50",
+          borderColor: "red.s50",
         },
       },
     },

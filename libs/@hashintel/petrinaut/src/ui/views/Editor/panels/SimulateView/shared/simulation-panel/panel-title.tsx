@@ -57,7 +57,7 @@ export const SimulationPanelTitle = ({ title }: { title: string }) => {
               paddingRight: "3",
               whiteSpace: "nowrap",
               fontWeight: "normal",
-              color: "neutral.s90",
+              color: "neutral.s60",
             })}
           >
             <button
@@ -90,7 +90,7 @@ export const SimulationPanelTitle = ({ title }: { title: string }) => {
                   },
                 },
                 _hover: {
-                  color: "neutral.s120",
+                  color: "neutral.s90",
                   textDecorationColor: "[currentColor]",
                 },
                 _focusVisible: {

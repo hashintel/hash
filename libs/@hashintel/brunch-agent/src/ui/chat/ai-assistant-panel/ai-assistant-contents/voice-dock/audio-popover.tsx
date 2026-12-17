@@ -19,7 +19,7 @@ import type { VoiceAudioSettingsState } from "../../../voice-session/types";
 const popoverStyle = css({
   width: "[236px]",
   maxWidth: "[calc(100vw - 32px)]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const popoverBodyStyle = css({
@@ -69,7 +69,7 @@ const speakerControlsStyle = css({
 
 const volumeTextStyle = css({
   minWidth: "[34px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   textAlign: "right",
@@ -88,7 +88,7 @@ const advancedControlsStyle = cva({
         paddingTop: "2",
         borderTopWidth: "thin",
         borderTopStyle: "solid",
-        borderTopColor: "neutral.a20",
+        borderTopColor: "neutral.a15",
       },
     },
   },
@@ -171,7 +171,7 @@ export const AudioPopover = ({
                   <span
                     className={css({
                       textStyle: "xs",
-                      color: "neutral.s90",
+                      color: "neutral.s60",
                       padding: "[0 8px 4px]",
                     })}
                   >
@@ -233,7 +233,7 @@ export const AudioPopover = ({
                   className={css({
                     borderTopWidth: "thin",
                     borderTopStyle: "solid",
-                    borderTopColor: "neutral.a20",
+                    borderTopColor: "neutral.a15",
                     marginTop: "2",
                     padding: "2",
                   })}

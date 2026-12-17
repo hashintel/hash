@@ -32,7 +32,7 @@ const stripNamesStyle = css({
   // fade, so it needs no equivalent.
   paddingLeft: "[2px]",
   whiteSpace: "nowrap",
-  color: "neutral.s100",
+  color: "neutral.s70",
   textStyle: "xs",
   fontWeight: "medium",
   lineHeight: "[30px]",
@@ -114,7 +114,7 @@ const stripActionStyle = css({
   flexShrink: 0,
   width: "[16px]",
   height: "[16px]",
-  color: "neutral.s110",
+  color: "neutral.s80",
 });
 
 const stripSwatchStyle = css({

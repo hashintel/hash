@@ -22,10 +22,10 @@ const objectiveStyle = css({
   borderTopWidth: "[1px]",
   borderTopStyle: "solid",
   borderTopColor: "neutral.bd.subtle",
-  backgroundColor: "neutral.s20",
+  backgroundColor: "neutral.s15",
   "&[data-objective=true]": {
-    borderTopColor: "purple.s40",
-    backgroundColor: "purple.s30",
+    borderTopColor: "purple.s30",
+    backgroundColor: "purple.s20",
   },
 });
 
@@ -47,8 +47,8 @@ const helperStyle = css({
   textStyle: "xs",
   lineHeight: "[16px]",
   minHeight: "[16px]",
-  color: "neutral.s80",
-  "&[data-tone='error']": { color: "red.s100" },
+  color: "neutral.s50",
+  "&[data-tone='error']": { color: "red.s50" },
 });
 
 const directionItems: {

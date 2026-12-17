@@ -58,18 +58,18 @@ const timeReadoutStyle = cva({
 const elapsedTimeStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s110",
+  color: "neutral.s80",
 });
 
 const timeUnitStyle = css({
   textStyle: "xxs",
   fontWeight: "normal",
-  color: "neutral.s95",
+  color: "neutral.s60",
 });
 
 const totalTimeStyle = css({
   textStyle: "xxs",
-  color: "neutral.s95",
+  color: "neutral.s60",
 });
 
 const scrubberStyle = cva({

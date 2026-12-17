@@ -72,10 +72,10 @@ const ShadowSwatch = ({
           width: "[80px]",
           height: "[80px]",
           borderRadius: "lg",
-          bg: "neutral.s00",
+          bg: "white",
           _dark: {
             bg: "neutral.s15",
-            border: "[1px solid {colors.neutral.s40}]",
+            border: "[1px solid {colors.neutral.s30}]",
           },
         })}
         style={{ boxShadow: shadowValue }}
@@ -105,7 +105,7 @@ const InsetSwatch = ({
           bg: "neutral.s10",
           _dark: {
             bg: "neutral.s15",
-            border: "[1px solid {colors.neutral.s40}]",
+            border: "[1px solid {colors.neutral.s30}]",
           },
         })}
         style={{ boxShadow: shadowValue }}
@@ -133,10 +133,10 @@ const ElevationSwatch = ({
       <div
         className={css({
           borderRadius: "lg",
-          bg: "neutral.s00",
+          bg: "white",
           _dark: {
             bg: "neutral.s15",
-            border: "[1px solid {colors.neutral.s40}]",
+            border: "[1px solid {colors.neutral.s30}]",
           },
         })}
         style={{

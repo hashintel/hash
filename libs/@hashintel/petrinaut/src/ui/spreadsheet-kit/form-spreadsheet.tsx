@@ -31,7 +31,7 @@ const raisedContainerStyle = css({
 // The light frame is one step quieter than the regular one, so an auxiliary
 // table (a place's local Variables) recedes next to the actual data.
 const lightFrameContainerStyle = css({
-  borderColor: "[{colors.neutral.a35}!]",
+  borderColor: "[{colors.neutral.a30}!]",
 });
 
 interface FormSpreadsheetProps {

@@ -20,7 +20,7 @@ import type {
 const sectionStyle = css({
   borderTopWidth: "thin",
   borderTopStyle: "solid",
-  borderTopColor: "neutral.a20",
+  borderTopColor: "neutral.a15",
   marginTop: "2",
   paddingTop: "2",
 });
@@ -36,7 +36,7 @@ const fieldsStyle = css({
   gap: "2",
   padding: "2",
 });
-const labelStyle = css({ fontSize: "sm", color: "neutral.s100" });
+const labelStyle = css({ fontSize: "sm", color: "neutral.s70" });
 const labelRowStyle = css({
   display: "flex",
   alignItems: "center",
@@ -45,7 +45,7 @@ const labelRowStyle = css({
 });
 const helpStyle = css({
   fontSize: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   lineHeight: "relaxed",
 });
 const sliderRowStyle = css({
@@ -57,7 +57,7 @@ const sliderRowStyle = css({
 });
 const speedTextStyle = css({
   minWidth: "[34px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   textAlign: "right",
@@ -122,7 +122,7 @@ export const AudioSettings = ({
               >
                 <Popover.Container
                   className={css({
-                    backgroundColor: "neutral.s00",
+                    backgroundColor: "white",
                     width: "[220px]",
                     maxWidth: "[calc(100vw - 24px)]",
                   })}
@@ -172,7 +172,7 @@ export const AudioSettings = ({
                       alignItems: "center",
                       gap: "1",
                       textStyle: "xs",
-                      color: "neutral.s90",
+                      color: "neutral.s60",
                     })}
                   >
                     <LoadingSpinner size="xs" /> Loading…

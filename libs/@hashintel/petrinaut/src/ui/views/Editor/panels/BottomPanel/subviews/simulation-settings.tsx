@@ -84,7 +84,7 @@ const scenarioLabelStyle = css({
   textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
-  color: "neutral.a100",
+  color: "neutral.a70",
   letterSpacing: "smallCaps",
   flexShrink: 0,
 });
@@ -155,7 +155,7 @@ const quietClearButtonStyle = css({
 
 const emptyMessageStyle = css({
   textStyle: "xs",
-  color: "neutral.s85",
+  color: "neutral.s50",
   fontStyle: "italic",
 });
 
@@ -163,10 +163,10 @@ const emptyMessageStyle = css({
 // is not (fully) showing yet — compiling, a compilation error, or a row cap.
 const runNoticeStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
-  backgroundColor: "[rgb(217 119 6 / 0.08)]",
+  color: "orange.s20.fg",
+  backgroundColor: "orange.a20",
   border: "1px solid",
-  borderColor: "[rgb(217 119 6 / 0.35)]",
+  borderColor: "orange.a30",
   borderRadius: "sm",
   paddingX: "2",
   paddingY: "1.5",

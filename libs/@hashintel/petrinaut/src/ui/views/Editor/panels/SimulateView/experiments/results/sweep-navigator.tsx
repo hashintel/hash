@@ -64,7 +64,7 @@ const labelStyle = cva({
     minWidth: "[0]",
     textStyle: "sm",
     fontWeight: "medium",
-    color: "neutral.s110",
+    color: "neutral.s80",
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
@@ -81,15 +81,15 @@ const readoutStyle = cva({
     paddingX: "2",
     minWidth: "[56px]",
     borderRadius: "md",
-    backgroundColor: "neutral.s20",
+    backgroundColor: "neutral.s15",
     lineHeight: "[20px]",
     fontWeight: "medium",
-    color: "neutral.s120",
+    color: "neutral.s90",
     textAlign: "right",
   },
   variants: {
     disabled: {
-      true: { color: "neutral.s110" },
+      true: { color: "neutral.s80" },
     },
   },
 });
@@ -100,7 +100,7 @@ const statusStyle = css({
   gap: "[6px]",
   minWidth: "[0]",
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   fontVariantNumeric: "tabular-nums",
   height: "[16px]",
   "& > span:last-child": {

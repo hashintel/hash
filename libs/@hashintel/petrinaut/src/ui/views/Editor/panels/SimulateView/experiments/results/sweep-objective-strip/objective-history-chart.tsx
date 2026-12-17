@@ -51,7 +51,7 @@ const waitingStyle = css({
   alignItems: "center",
   justifyContent: "center",
   textStyle: "xs",
-  color: "neutral.s70",
+  color: "neutral.s40",
   pointerEvents: "none",
 });
 

@@ -638,9 +638,9 @@ const runStatuses = [
 type RunStatus = (typeof runStatuses)[number]["value"];
 
 const statusColor: Record<RunStatus, string> = {
-  running: "#0775e3",
-  succeeded: "#1a9338",
-  failed: "#d13617",
+  running: "var(--colors-blue-s50)",
+  succeeded: "var(--colors-green-s50)",
+  failed: "var(--colors-red-s50)",
 };
 
 const renderStatus = (value: RunStatus) => (
@@ -694,10 +694,10 @@ export const CustomRenderingDemo = () => (
               borderRadius: "50%",
               background:
                 value === "running"
-                  ? "#0775e3"
+                  ? "var(--colors-blue-s50)"
                   : value === "succeeded"
-                    ? "#1a9338"
-                    : "#d13617",
+                    ? "var(--colors-green-s50)"
+                    : "var(--colors-red-s50)",
             }}
           />
           {value === "running"

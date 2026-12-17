@@ -36,7 +36,7 @@ const stripStyle = css({
   minWidth: "[0]",
   borderTopWidth: "[1px]",
   borderTopStyle: "solid",
-  borderTopColor: "purple.s40",
+  borderTopColor: "purple.s20",
 });
 
 // One control the width of the strip; its text is its name.
@@ -53,13 +53,13 @@ const rowStyle = css({
   borderWidth: "[0]",
   borderRadius: "md",
   backgroundColor: "[transparent]",
-  color: "purple.s115",
+  color: "purple.s60",
   font: "[inherit]",
   textAlign: "left",
   cursor: "pointer",
   "&:hover": { backgroundColor: "purple.s20" },
   "&:focus-visible": {
-    outline: "[2px solid var(--colors-purple-s80)]",
+    outline: "[2px solid var(--colors-purple-s30)]",
     outlineOffset: "[-2px]",
   },
   "[data-animate=true] &": {
@@ -70,7 +70,7 @@ const rowStyle = css({
 const chevronStyle = css({
   display: "inline-flex",
   flexShrink: "0",
-  color: "purple.s100",
+  color: "purple.s50",
   "&[data-open=false]": { transform: "rotate(-90deg)" },
   "[data-animate=true] &": { transition: "[transform 160ms ease-out]" },
 });
@@ -83,15 +83,15 @@ const dotStyle = css({
   height: "[6px]",
   flexShrink: "0",
   borderRadius: "full",
-  backgroundColor: "purple.s60",
-  "&[data-driving=true]": { backgroundColor: "purple.s90" },
+  backgroundColor: "purple.s30",
+  "&[data-driving=true]": { backgroundColor: "purple.s50" },
   "&[data-driving=true]::after": {
     content: '""',
     position: "absolute",
     inset: "[0]",
     borderRadius: "[inherit]",
     boxShadow:
-      "[0 0 0 3px var(--colors-purple-a40), 0 0 8px var(--colors-purple-a60)]",
+      "[0 0 0 3px var(--colors-purple-a20), 0 0 8px var(--colors-purple-a20)]",
     opacity: "[0]",
     "[data-animate=true] &": {
       animationName: "[petrinautOptimizingGlow]",
@@ -116,7 +116,7 @@ const summaryStyle = css({
   whiteSpace: "nowrap",
   textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
-  color: "purple.s100",
+  color: "purple.s50",
 });
 
 const contentStyle = css({
@@ -136,7 +136,7 @@ const chartWrapStyle = css({
 const chartTitleStyle = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "purple.s110",
+  color: "purple.s60",
   marginBottom: "1",
 });
 

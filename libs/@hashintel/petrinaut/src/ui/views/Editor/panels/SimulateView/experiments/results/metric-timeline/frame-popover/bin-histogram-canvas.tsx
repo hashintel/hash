@@ -47,7 +47,7 @@ const containerStyle = css({
   backgroundColor: "neutral.s10",
   // The canvas reads this to draw with; every part of the histogram is this
   // colour at some alpha.
-  color: "neutral.s120",
+  color: "neutral.s90",
   overflow: "hidden",
 });
 

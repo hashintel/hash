@@ -14,7 +14,7 @@ export const styles = sva({
       cursor: "pointer",
       "&:has(input:disabled)": {
         cursor: "unset",
-        color: "neutral.s75",
+        color: "neutral.s40",
       },
     },
     firstLine: {
@@ -30,10 +30,10 @@ export const styles = sva({
       width: "var(--radio-size)",
       height: "var(--radio-size)",
       marginBlock: "[calc((1lh - var(--radio-size)) / 2)]",
-      color: "neutral.s00",
+      color: "white",
       backgroundColor: "white",
       borderRadius: "[50%]",
-      border: "[1px solid var(--colors-neutral-a60)]",
+      border: "[1px solid var(--colors-neutral-a40)]",
       transition: "[background-color 0.07s ease, border-color 0.07s ease]",
       // Zero-width strut: the radio's baseline is its label's, not the dot's bottom edge
       _before: { content: "'\\200B'", width: "0" },
@@ -52,16 +52,16 @@ export const styles = sva({
         boxShadow: "[inset 0 1px 1px var(--colors-neutral-a30)]",
       },
       "input:focus-visible ~ &": {
-        outline: "[1px solid var(--colors-neutral-s80)]",
+        outline: "[1px solid var(--colors-neutral-s50)]",
       },
       "input:disabled ~ &": {
-        backgroundColor: "neutral.a20",
-        borderColor: "neutral.a45",
+        backgroundColor: "neutral.a15",
+        borderColor: "neutral.a30",
         boxShadow: "[none]",
       },
       "label:not(:has(input:disabled)):hover input:not(:checked) ~ &": {
-        backgroundColor: "neutral.a25",
-        borderColor: "neutral.a70",
+        backgroundColor: "neutral.a20",
+        borderColor: "neutral.a50",
       },
     },
     label: {
@@ -106,36 +106,36 @@ export const styles = sva({
       neutral: {
         control: {
           "input:checked ~ &": {
-            backgroundColor: "neutral.s120",
-            borderColor: "neutral.s120",
-          },
-          "input:checked:disabled ~ &": {
             backgroundColor: "neutral.s90",
             borderColor: "neutral.s90",
+          },
+          "input:checked:disabled ~ &": {
+            backgroundColor: "neutral.s60",
+            borderColor: "neutral.s60",
           },
         },
       },
       brand: {
         control: {
           "input:checked ~ &": {
-            backgroundColor: "blue.s85",
-            borderColor: "blue.s85",
+            backgroundColor: "blue.s40",
+            borderColor: "blue.s40",
           },
           "input:checked:disabled ~ &": {
-            backgroundColor: "blue.s55",
-            borderColor: "blue.s55",
+            backgroundColor: "blue.s20",
+            borderColor: "blue.s20",
           },
         },
       },
       success: {
         control: {
           "input:checked ~ &": {
-            backgroundColor: "green.s85",
-            borderColor: "green.s85",
+            backgroundColor: "green.s40",
+            borderColor: "green.s40",
           },
           "input:checked:disabled ~ &": {
-            backgroundColor: "green.s55",
-            borderColor: "green.s55",
+            backgroundColor: "green.s20",
+            borderColor: "green.s20",
           },
         },
       },
@@ -143,15 +143,15 @@ export const styles = sva({
     invalid: {
       true: {
         control: {
-          borderColor: "red.s70 !important",
+          borderColor: "red.s30 !important",
           "input:not(:checked) ~ &": {
-            boxShadow: "[inset 0px 1px 1px var(--colors-red-a30)]",
+            boxShadow: "[inset 0px 1px 1px var(--colors-red-a20)]",
           },
           "input:focus-visible ~ &": {
-            outline: "[1px solid var(--colors-red-s50)]",
+            outline: "[1px solid var(--colors-red-s20)]",
           },
           "label:not(:has(input:disabled)):hover input:not(:checked) ~ &": {
-            borderColor: "red.a60 !important",
+            borderColor: "red.a20 !important",
           },
         },
       },

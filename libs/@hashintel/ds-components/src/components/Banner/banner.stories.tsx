@@ -187,7 +187,7 @@ export const Content: Story = {
           icon={false}
           dismissible={{ onDismiss: noop }}
         >
-          <div className={css({ fontWeight: "medium", color: "neutral.s120" })}>
+          <div className={css({ fontWeight: "medium", color: "neutral.s90" })}>
             <Icon
               name="sparkles"
               size="sm"

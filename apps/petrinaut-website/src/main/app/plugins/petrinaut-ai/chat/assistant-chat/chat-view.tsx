@@ -32,9 +32,9 @@ type ChatViewProps = {
 
 const titleButtonStyle = css({
   position: "relative",
-  color: "neutral.s90",
+  color: "neutral.s60",
   _hover: {
-    color: "neutral.s110",
+    color: "neutral.s80",
   },
 });
 
@@ -56,7 +56,7 @@ const emptyStyle = css({
   alignItems: "center",
   justifyContent: "center",
   minHeight: "[240px]",
-  color: "neutral.s90",
+  color: "neutral.s60",
   textAlign: "center",
   textStyle: "sm",
   fontWeight: "medium",
@@ -70,7 +70,7 @@ const composerWrapStyle = css({
   gap: "2",
   padding: "3",
   borderTop: "[1px solid {colors.neutral.bd.subtle}]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   flexShrink: 0,
   boxSizing: "border-box",
   minHeight: "[56px]",

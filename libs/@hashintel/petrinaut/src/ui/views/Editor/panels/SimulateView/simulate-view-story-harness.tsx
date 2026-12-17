@@ -57,7 +57,7 @@ const rootStyle = css({
   width: "full",
   height: "[100vh]",
   overflow: "hidden",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 // Covers the story, so presses fall through to it — but the portalled

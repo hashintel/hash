@@ -22,9 +22,9 @@ const widgetStyle = css({
   borderRadius: "lg",
   borderWidth: "thin",
   borderStyle: "solid",
-  borderColor: "[#bee6ff]",
-  backgroundColor: "[#eff9ff]",
-  color: "[#0666c6]",
+  borderColor: "blue.a30",
+  backgroundColor: "blue.s20",
+  color: "blue.s20.fg",
   fontSize: "sm",
   fontWeight: "medium",
 });
@@ -32,7 +32,7 @@ const widgetStyle = css({
 const summaryStyle = css({
   fontSize: "sm",
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const ApplyAutoLayoutWidget = ({

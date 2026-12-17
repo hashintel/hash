@@ -222,12 +222,12 @@ const examples: Example[] = [
 const headingClass = css({
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s90",
+  color: "neutral.s60",
 });
 
 const labelClass = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const variants = ["line", "pill", "folder"] as const;

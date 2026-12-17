@@ -41,7 +41,7 @@ const containerStyle = css({
   height: "full",
   flex: "[1]",
   minHeight: "[0]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
 });
 
 const bodyStyle = css({
@@ -94,8 +94,8 @@ const explorerColumnStyle = css({
   zIndex: "[1]",
   borderLeftWidth: "[1px]",
   borderLeftStyle: "solid",
-  borderLeftColor: "neutral.s40",
-  backgroundColor: "neutral.s00",
+  borderLeftColor: "neutral.s30",
+  backgroundColor: "white",
 });
 
 // The strip that shows lies over the explorer's border, so over the explorer.

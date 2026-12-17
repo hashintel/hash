@@ -28,7 +28,7 @@ const controlsStyle = css({
 const controlLabelStyle = css({
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
   flexShrink: 0,
 });
 

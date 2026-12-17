@@ -14,25 +14,25 @@ const buttonStyle = cva({
     cursor: "pointer",
     transition: "[all 0.2s ease]",
     backgroundColor: "[transparent]",
-    color: "neutral.s110",
+    color: "neutral.s80",
     width: "8",
     height: "8",
     textStyle: "xl",
     _hover: {
       transform: "[scale(1.1)]",
-      color: "neutral.s120",
+      color: "neutral.s90",
     },
     _active: {
       transform: "[scale(0.95)]",
-      color: "neutral.s120",
+      color: "neutral.s90",
     },
   },
   variants: {
     isSelected: {
       true: {
-        color: "[#3b82f6]",
+        color: "blue.s50",
         _hover: {
-          color: "[#2563eb]",
+          color: "blue.s60",
         },
       },
     },

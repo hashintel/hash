@@ -20,9 +20,9 @@ import type {
 
 const sweepSummaryStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   fontVariantNumeric: "tabular-nums",
-  "&[data-tone='error']": { color: "red.s100" },
+  "&[data-tone='error']": { color: "red.s50" },
 });
 
 const noScenarioIconStyle = css({ opacity: "[0.4]" });

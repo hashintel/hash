@@ -46,7 +46,7 @@ export const styles = sva({
       alignItems: "center",
       minWidth: "0",
       flexShrink: "0",
-      color: "neutral.s105",
+      color: "neutral.s70",
       fontWeight: "[450]",
       // Zero-width strut: the trail's baseline stays on its text, not an icon's bottom edge
       _before: { content: "'\\200B'", width: "0" },
@@ -76,18 +76,18 @@ export const styles = sva({
         cursor: "pointer",
       },
       "&:is(a, button):not([aria-disabled=true]):hover": {
-        color: "neutral.s110",
+        color: "neutral.s80",
         background: "neutral.a30",
       },
       // A menu crumb stays highlighted while its dropdown is open.
       "&[aria-expanded=true]": {
-        color: "neutral.s110",
+        color: "neutral.s80",
         background: "neutral.a30",
       },
       "&:focus-visible": {
         outlineWidth: "2px",
         outlineStyle: "solid",
-        outlineColor: "black.a60",
+        outlineColor: "[color-mix(in srgb, {colors.black}, transparent 60%)]",
         outlineOffset: "[-2px]",
       },
     },
@@ -103,16 +103,16 @@ export const styles = sva({
       minWidth: "0",
     },
     icon: {
-      color: "neutral.s85",
+      color: "neutral.s50",
     },
     // The chevron-down marking a crumb that opens a dropdown menu.
     dropdownIcon: {
-      color: "neutral.s85",
+      color: "neutral.s50",
     },
     separator: {
       boxSizing: "content-box",
       flexShrink: "0",
-      color: "neutral.s85",
+      color: "neutral.s50",
       userSelect: "none",
     },
     ellipsisTrigger: {
@@ -120,7 +120,7 @@ export const styles = sva({
       alignItems: "center",
       justifyContent: "center",
       flexShrink: "0",
-      color: "neutral.s100",
+      color: "neutral.s70",
       cursor: "pointer",
       background: "[none]",
       border: "0",
@@ -139,17 +139,17 @@ export const styles = sva({
       borderRadius: "md",
       transition: "colors",
       "&:hover": {
-        color: "neutral.s110",
+        color: "neutral.s80",
         background: "neutral.a30",
       },
       "&[aria-expanded=true]": {
-        color: "neutral.s110",
+        color: "neutral.s80",
         background: "neutral.a30",
       },
       "&:focus-visible": {
         outlineWidth: "2px",
         outlineStyle: "solid",
-        outlineColor: "black.a60",
+        outlineColor: "[color-mix(in srgb, {colors.black}, transparent 60%)]",
         outlineOffset: "[-2px]",
       },
     },

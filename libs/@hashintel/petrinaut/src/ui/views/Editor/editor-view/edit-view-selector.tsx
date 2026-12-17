@@ -16,7 +16,7 @@ const selectorStyle = css({
   width: "[fit-content]",
   zIndex: "[calc(var(--z-index-sticky) + 1)]",
   borderRadius: "[6px]",
-  backgroundColor: "white.a95",
+  backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 25%)]",
 });
 
 const controlStyle = cva({
@@ -38,12 +38,13 @@ const controlStyle = cva({
         "&&": {
           backgroundColor: "[transparent]",
           boxShadow: "[none]",
-          outline: "[1px solid {colors.neutral.a60}]",
+          outline: "[1px solid {colors.neutral.a40}]",
           outlineOffset: "[-1px]",
         },
         "& [data-part='indicator']": {
-          backgroundColor: "white/60",
-          borderColor: "neutral.a70",
+          backgroundColor:
+            "[color-mix(in srgb, {colors.white}, transparent 40%)]",
+          borderColor: "neutral.a50",
           boxShadow: "[none]",
         },
       },
@@ -56,7 +57,8 @@ const placementStyle = cva({
   variants: {
     floating: {
       true: {
-        backgroundColor: "white/35",
+        backgroundColor:
+          "[color-mix(in srgb, {colors.white}, transparent 65%)]",
         backdropFilter: "[blur(8px)]",
       },
     },

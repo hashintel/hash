@@ -128,7 +128,7 @@ export const colorIconCode = `import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 export const FailedRunLabel = () => (
-  <span className={css({ color: "red.s100" })}>
+  <span className={css({ color: "red.s50" })}>
     <Icon name="warning" size="sm" /> Run failed
   </span>
 );`;
@@ -137,7 +137,7 @@ export const FailedRunLabel = () => (
     a css() call from MDX, while the Code tab shows the canonical form. */}
 
 <Stage code={colorIconCode}>
-  <span style={{ color: "var(--colors-red-s100)" }}>
+  <span style={{ color: "var(--colors-red-s50)" }}>
     <Icon name="warning" size="sm" /> Run failed
   </span>
 </Stage>

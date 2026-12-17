@@ -7,7 +7,7 @@ export const styles = sva({
       display: "flex",
       alignItems: "center",
       gap: "1",
-      color: "red.s100",
+      color: "red.s50",
       fontFamily: "body",
       fontWeight: "normal",
       textStyle: "xs",
@@ -37,7 +37,7 @@ export const styles = sva({
     disabled: {
       true: {
         error: {
-          color: "[color-mix(in oklab, {colors.red.s110}, white 40%)]",
+          color: "[color-mix(in oklab, {colors.red.s60}, white 40%)]",
         },
       },
     },

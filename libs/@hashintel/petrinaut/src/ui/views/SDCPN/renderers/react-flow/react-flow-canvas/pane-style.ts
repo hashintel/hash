@@ -95,17 +95,17 @@ export const paneStyle = css({
   "&[data-focus-active] .react-flow__node:not(.canvas-focus-role):not(.selected) .node-cover":
     {
       backgroundColor:
-        "[color-mix(in srgb, var(--node-fill) 25%, var(--colors-neutral-s25))]",
+        "[color-mix(in srgb, var(--node-fill) 25%, var(--colors-neutral-s20))]",
     },
   "&[data-focus-active] .react-flow__node:not(.canvas-focus-role):not(.selected) .node-cover.node-text":
     {
       color:
-        "[color-mix(in srgb, var(--node-text, currentColor) 25%, var(--colors-neutral-s25))]",
+        "[color-mix(in srgb, var(--node-text, currentColor) 25%, var(--colors-neutral-s20))]",
     },
   "&[data-focus-active] .react-flow__node:not(.canvas-focus-role):not(.selected) .node-cover.node-border":
     {
       borderColor:
-        "[color-mix(in srgb, var(--node-border) 25%, var(--colors-neutral-s25))]",
+        "[color-mix(in srgb, var(--node-border) 25%, var(--colors-neutral-s20))]",
     },
   // The outline of a node an arc is being drawn onto, found by an attribute
   // one handle has: no rule ends in a class every handle has.

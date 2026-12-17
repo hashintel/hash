@@ -20,7 +20,7 @@ const rowStyle = cva({
     borderRadius: "lg",
     textStyle: "sm",
     fontWeight: "medium",
-    color: "neutral.s115",
+    color: "neutral.s80",
     backgroundColor: "[transparent]",
     cursor: "pointer",
     transition: "[background-color 100ms ease-out, opacity 150ms ease-out]",
@@ -36,7 +36,7 @@ const rowStyle = cva({
     /* Focus shows as a background change, like hover. */
     _focus: {
       outline: "none",
-      backgroundColor: "neutral.s25",
+      backgroundColor: "neutral.s20",
     },
 
     /* The action button shows on hover, while the row or the button holds
@@ -56,12 +56,12 @@ const rowStyle = cva({
   variants: {
     isSelected: {
       true: {
-        backgroundColor: "blue.s30",
+        backgroundColor: "blue.s20",
         _focus: {
-          backgroundColor: "blue.s40",
+          backgroundColor: "blue.s30",
         },
         "&:has([data-row-action] [data-state=open])": {
-          backgroundColor: "blue.s40",
+          backgroundColor: "blue.s30",
         },
       },
       false: {
@@ -81,7 +81,7 @@ const nameStyle = css({
   minWidth: "[0]",
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s115",
+  color: "neutral.s80",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -95,7 +95,7 @@ const nameStyle = css({
 });
 
 const ENTITY_ICON_SIZE = 12;
-const ENTITY_ICON_COLOR = "#9ca3af";
+const ENTITY_ICON_COLOR = "var(--colors-neutral-s50)";
 
 const iconStyle = css({
   flexShrink: 0,
@@ -111,7 +111,7 @@ const chevronStyle = cva({
     alignItems: "center",
     justifyContent: "center",
     transition: "[transform 150ms ease-out]",
-    color: "neutral.s80",
+    color: "neutral.s50",
   },
   variants: {
     expanded: {
@@ -125,13 +125,13 @@ const emptyGroupStyle = css({
   pt: "1",
   px: "1",
   textStyle: "sm",
-  color: "neutral.s65",
+  color: "neutral.s40",
 });
 
 const parameterVarNameStyle = css({
   margin: "0",
   textStyle: "xs",
-  color: "neutral.s85",
+  color: "neutral.s50",
   fontFamily: "mono",
 });
 

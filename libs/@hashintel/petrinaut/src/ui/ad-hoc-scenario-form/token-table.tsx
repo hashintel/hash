@@ -59,7 +59,7 @@ import { ValueEditor } from "./value-editor";
 // A background image, not a solid color, so it composites over row tints.
 const sharedWashStyle = css({
   backgroundImage:
-    "[linear-gradient(rgba(120, 120, 130, 0.07), rgba(120, 120, 130, 0.07))]",
+    "[linear-gradient({colors.neutral.a20}, {colors.neutral.a20})]",
 });
 
 const headerButtonStyle = css({
@@ -73,26 +73,26 @@ const headerButtonStyle = css({
   fontFamily: "mono",
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s70",
   cursor: "pointer",
   overflow: "hidden",
   whiteSpace: "nowrap",
   textOverflow: "ellipsis",
-  _hover: { color: "neutral.s120", backgroundColor: "neutral.s20" },
+  _hover: { color: "neutral.s90", backgroundColor: "neutral.s15" },
   _focus: {
-    outline: "[2px solid {colors.blue.s70}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[-2px]",
-    backgroundColor: "blue.s05",
+    backgroundColor: "white",
   },
 });
 
 const dynamicGutterTextStyle = css({
-  color: "blue.s100",
+  color: "blue.s50",
   fontStyle: "italic",
 });
 
 const optimizedGutterTextStyle = css({
-  color: "purple.s100",
+  color: "purple.s50",
   fontStyle: "italic",
 });
 
@@ -112,7 +112,7 @@ const stripInnerStyle = css({
 });
 
 const stripMarkStyle = css({
-  color: "neutral.s70",
+  color: "neutral.s40",
 });
 
 const stripEditorStyle = css({
@@ -120,12 +120,12 @@ const stripEditorStyle = css({
   height: "[16px!]",
   paddingY: "[0]",
   textStyle: "xxs",
-  color: "blue.s110",
+  color: "blue.s60",
   width: "auto",
 });
 
 const stripEditorOptimizedStyle = css({
-  color: "purple.s110",
+  color: "purple.s60",
   backgroundColor: "[transparent]",
 });
 

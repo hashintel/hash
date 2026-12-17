@@ -68,7 +68,7 @@ export const columnHeaderStyle = css({
  */
 export const dependencyHighlightStyle = css({
   backgroundImage:
-    "[linear-gradient(rgba(100, 116, 139, 0.12), rgba(100, 116, 139, 0.12))]",
+    "[linear-gradient({colors.neutral.a30}, {colors.neutral.a30})]",
 });
 
 /**
@@ -82,7 +82,7 @@ export const staticNameCellStyle = css({
   paddingX: "2",
   textStyle: "xs",
   fontWeight: "medium",
-  color: "neutral.s110",
+  color: "neutral.s80",
   overflow: "hidden",
   whiteSpace: "nowrap",
   maskImage:
@@ -99,7 +99,7 @@ export const staticTypeCellStyle = css({
   height: "[28px]",
   paddingX: "2",
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textTransform: "capitalize",
 });
 

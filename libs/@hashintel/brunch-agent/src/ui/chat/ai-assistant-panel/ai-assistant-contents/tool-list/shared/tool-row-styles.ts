@@ -21,7 +21,7 @@ export const toolTextStyle = css({
 
 export const toolDetailStyle = css({
   display: "block",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
 });
 
@@ -30,7 +30,7 @@ export const toolSubItemListStyle = css({
   flexDirection: "column",
   gap: "1",
   padding: "[4px 8px 8px 30px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
   textStyle: "xs",
   fontWeight: "medium",
 });

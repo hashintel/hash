@@ -424,7 +424,7 @@ export const styles = sva({
       css: {
         root: {
           borderColor: "colorPalette.bd.subtle.hover",
-          "--chip-hover-ink": "var(--colors-yellow-s90)",
+          "--chip-hover-ink": "var(--colors-yellow-s30)",
           "--chip-hover-strength": "25%",
         },
       },
@@ -434,7 +434,7 @@ export const styles = sva({
       variant: "outline",
       css: {
         root: {
-          "--chip-hover-ink": "var(--colors-yellow-s90)",
+          "--chip-hover-ink": "var(--colors-yellow-s30)",
           "--chip-hover-strength": "12%",
         },
       },

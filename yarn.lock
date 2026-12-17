@@ -6973,7 +6973,6 @@ __metadata:
     "@pandacss/dev": "npm:1.11.1"
     "@pandacss/preset-panda": "npm:1.11.1"
     "@playwright/test": "npm:1.65.0"
-    "@radix-ui/colors": "npm:3.0.0"
     "@storybook/addon-docs": "npm:10.4.6"
     "@storybook/icons": "npm:^2.1.0"
     "@storybook/react-vite": "npm:10.4.6"
@@ -12642,13 +12641,6 @@ __metadata:
   dependencies:
     quansync: "npm:^1.0.0"
   checksum: 10c0/fa7bca4eae8ec036bfe3181304bf827f10f798ac485d698e7d72fde98c5786f8685aecf2c0f8d5f7fdff8608487c9d62794ba5f4def02518d6835ecda6d8e4cc
-  languageName: node
-  linkType: hard
-
-"@radix-ui/colors@npm:3.0.0":
-  version: 3.0.0
-  resolution: "@radix-ui/colors@npm:3.0.0"
-  checksum: 10c0/612c6bb4efe987f2d49aaca2f785687d08150da59a248328bc2b4e187ece4ef731c1dc5c6a9430fffcac4af9e65cf2f89ceb9806f8809940c9eb238b79d2cf2f
   languageName: node
   linkType: hard
 

@@ -26,12 +26,13 @@ export const styles = sva({
       padding: "[calc(var(--toggle-padding) + 1px)]",
       borderRadius: "full",
       boxShadow:
-        "[inset 0 2px 4px rgba(0, 0, 0, 0.03), inset 0 0 0 1px var(--colors-black-a05)]",
-      outlineColor: "black.a40",
+        "[inset 0 2px 4px rgba(0, 0, 0, 0.03), inset 0 0 0 1px color-mix(in srgb, var(--colors-black), transparent 97.5%)]",
+      outlineColor: "[color-mix(in srgb, {colors.black}, transparent 80%)]",
       transition:
         "[background-color 0.15s ease, outline 0.15s ease, box-shadow 0.15s ease]",
       "&:has(~ input:focus-visible)": {
-        outline: "[2px solid var(--colors-black-a40)]",
+        outline:
+          "[2px solid color-mix(in srgb, var(--colors-black), transparent 80%)]",
         outlineOffset: "[2px]",
       },
       // On hover, subtly slide the thumb part-way towards the opposite state as
@@ -65,7 +66,7 @@ export const styles = sva({
         backgroundColor: "neutral.s30 !important",
       },
       "&[data-disabled][data-state='unchecked']": {
-        backgroundColor: "neutral.s25 !important",
+        backgroundColor: "neutral.s20 !important",
         boxShadow:
           "[0 1px 3px 0 rgba(0, 0, 0, 0.15), 0 1px 2px -1px rgba(0, 0, 0, 0.15)]",
       },
@@ -77,7 +78,7 @@ export const styles = sva({
       color: "fg.heading",
 
       "&[data-disabled]": {
-        color: "neutral.s75",
+        color: "neutral.s40",
       },
     },
   },
@@ -141,39 +142,39 @@ export const styles = sva({
       neutral: {
         control: {
           "&[data-state='checked']": {
-            backgroundColor: "neutral.s115",
+            backgroundColor: "neutral.s80",
           },
           "&[data-state='checked']:hover:not([data-disabled])": {
-            backgroundColor: "neutral.s110",
+            backgroundColor: "neutral.s70",
           },
           "&[data-disabled][data-state='checked']": {
-            backgroundColor: "neutral.s55 !important",
+            backgroundColor: "neutral.s40 !important",
           },
         },
       },
       brand: {
         control: {
           "&[data-state='checked']": {
-            backgroundColor: "blue.s85",
+            backgroundColor: "blue.s40",
           },
           "&[data-state='checked']:hover:not([data-disabled])": {
-            backgroundColor: "blue.s80",
+            backgroundColor: "blue.s30",
           },
           "&[data-disabled][data-state='checked']": {
-            backgroundColor: "blue.s55 !important",
+            backgroundColor: "blue.s20 !important",
           },
         },
       },
       success: {
         control: {
           "&[data-state='checked']": {
-            backgroundColor: "green.s80",
+            backgroundColor: "green.s40",
           },
           "&[data-state='checked']:hover:not([data-disabled])": {
-            backgroundColor: "green.s75",
+            backgroundColor: "green.s30",
           },
           "&[data-disabled][data-state='checked']": {
-            backgroundColor: "green.s55 !important",
+            backgroundColor: "green.s20 !important",
           },
         },
       },
@@ -182,10 +183,10 @@ export const styles = sva({
       neutral: {
         control: {
           "&[data-state='unchecked']": {
-            backgroundColor: "neutral.s60",
+            backgroundColor: "neutral.s40",
           },
           "&[data-state='unchecked']:hover:not([data-disabled])": {
-            backgroundColor: "neutral.s65",
+            backgroundColor: "neutral.s50",
           },
           "&[data-disabled][data-state='unchecked']": {
             backgroundColor: "neutral.s30 !important",
@@ -195,13 +196,13 @@ export const styles = sva({
       error: {
         control: {
           "&[data-state='unchecked']": {
-            backgroundColor: "red.s60",
+            backgroundColor: "red.s30",
           },
           "&[data-state='unchecked']:hover:not([data-disabled])": {
-            backgroundColor: "red.s65",
+            backgroundColor: "red.s40",
           },
           "&[data-disabled][data-state='unchecked']": {
-            backgroundColor: "red.s30 !important",
+            backgroundColor: "red.s20 !important",
           },
         },
       },
@@ -210,13 +211,13 @@ export const styles = sva({
       true: {
         control: {
           boxShadow:
-            "[0 0 0 1px var(--colors-red-s70), inset 0 2px 4px rgba(0, 0, 0, 0.03)]",
+            "[0 0 0 1px var(--colors-red-s30), inset 0 2px 4px rgba(0, 0, 0, 0.03)]",
           "&::after": {
             content: '""',
             position: "absolute",
             inset: "0",
             borderRadius: "[inherit]",
-            border: "[1px solid {colors.red.s70}]",
+            border: "[1px solid {colors.red.s30}]",
             pointerEvents: "none",
           },
         },

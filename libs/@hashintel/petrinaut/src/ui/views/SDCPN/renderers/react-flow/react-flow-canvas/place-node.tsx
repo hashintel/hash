@@ -37,7 +37,7 @@ const placeIconContainerStyle = css({
 });
 
 const dynamicsBadgeStyle = css({
-  color: "blue.s110",
+  color: "blue.s60",
 });
 
 const tokenCountBadgeStyle = css({
@@ -48,8 +48,8 @@ const tokenCountBadgeStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  "--node-text": "var(--colors-neutral-s00)",
-  "--node-fill": "black",
+  "--node-text": "var(--colors-white)",
+  "--node-fill": "var(--colors-black)",
   color: "[var(--node-text)]",
   backgroundColor: "[var(--node-fill)]",
   minWidth: "[20px]",

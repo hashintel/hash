@@ -26,7 +26,7 @@ const launchHandleStyle = css({
     position: "absolute",
     inset: "[0]",
     borderRadius: "full",
-    background: "blue.s80",
+    background: "blue.s30",
     border: "[1px solid white]",
     pointerEvents: "none",
   },
@@ -36,7 +36,7 @@ const launchHandleStyle = css({
 // arcs. The handle names the colour of its outline: the pane of the canvas
 // reads it to draw the outline of a node outside the focused neighbourhood.
 const targetHandleStyle = css({
-  "--node-outline": "var(--colors-blue-s80)",
+  "--node-outline": "var(--colors-blue-s30)",
   _after: {
     content: '""',
     position: "absolute",

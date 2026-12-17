@@ -39,8 +39,8 @@ const fitButtonStyle = css({
 
 const messageStyle = css({
   textStyle: "xs",
-  color: "neutral.s85",
-  "&[data-tone='error']": { color: "red.s100" },
+  color: "neutral.s50",
+  "&[data-tone='error']": { color: "red.s50" },
 });
 
 const NO_FIRINGS: readonly FiringMark[] = [];

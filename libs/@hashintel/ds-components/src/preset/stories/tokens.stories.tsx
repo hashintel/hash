@@ -24,7 +24,7 @@ export const ColorPalettes: StoryObj = {
   render: () => <ColorPalettesDemo />,
 };
 
-// Semantic color variants (bg/fg/bd under colorPalette)
+// Appearance variants (ghost/outline/soft/defined/solid) per colorPalette
 export const ColorVariants: StoryObj = {
   name: "Color Variants",
   render: () => <ColorVariantsDemo />,

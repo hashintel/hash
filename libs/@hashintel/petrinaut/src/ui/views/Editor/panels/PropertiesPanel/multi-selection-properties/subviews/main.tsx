@@ -12,7 +12,7 @@ export const MultipleIcon = () => <Icon name="layer" />;
 
 const summaryStyle = css({
   textStyle: "sm",
-  color: "neutral.s110",
+  color: "neutral.s80",
 });
 
 const TYPE_LABELS: Record<string, string> = {

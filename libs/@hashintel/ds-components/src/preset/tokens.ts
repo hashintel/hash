@@ -5,10 +5,10 @@ import {
   fontSizes,
   fontWeights,
   green,
-  orange,
   palettes as basePalettes,
   red,
   staticColors,
+  yellow,
 } from "./tokens/gen";
 import { durations } from "./tokens/stubs/durations";
 import { zIndex } from "./tokens/stubs/z-index";
@@ -123,10 +123,16 @@ export const semanticTokens = {
     DEFAULT: createSemanticSet("colors.neutral", "neutral"),
     ...staticColors,
     ...basePalettes,
+    text: {
+      dark: { value: "{colors.neutral.s90}" },
+      base: { value: "{colors.neutral.s80}" },
+      light: { value: "{colors.neutral.s70}" },
+      lighter: { value: "{colors.neutral.s60}" },
+    },
     status: {
       info: blue,
       success: green,
-      warning: orange,
+      warning: yellow,
       error: red,
     },
   },

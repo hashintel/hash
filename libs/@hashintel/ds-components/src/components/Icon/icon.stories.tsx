@@ -47,7 +47,7 @@ const iconGrid = (args: React.ComponentProps<typeof Icon>, styles?: Styles) => (
         <span
           className={css({
             textStyle: "xxs",
-            color: "neutral.s80",
+            color: "neutral.s50",
             textAlign: "center",
             wordBreak: "break-all",
           })}
@@ -83,7 +83,7 @@ export const Sizes: Story = {
           })}
         >
           <Icon {...args} size={size} />
-          <span className={css({ textStyle: "xs", color: "neutral.s80" })}>
+          <span className={css({ textStyle: "xs", color: "neutral.s50" })}>
             {size}
           </span>
         </div>
@@ -94,5 +94,5 @@ export const Sizes: Story = {
 
 export const ColoredIcons: Story = {
   render: (args: React.ComponentProps<typeof Icon>) =>
-    iconGrid(args, { color: "red.s80" }),
+    iconGrid(args, { color: "red.s30" }),
 };

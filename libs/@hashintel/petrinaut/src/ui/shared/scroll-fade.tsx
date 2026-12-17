@@ -19,7 +19,7 @@ const layerStyle = css({
   inset: "[0]",
 });
 
-const fadeColor = "var(--colors-neutral-s00)";
+const fadeColor = "var(--colors-white)";
 
 export const ScrollFade: React.FC<{
   edge: "top" | "bottom";

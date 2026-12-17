@@ -41,7 +41,7 @@ const ports = css({
     height: "[7px]",
     minWidth: "0",
     minHeight: "0",
-    bg: "neutral.s00",
+    bg: "white",
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: "bd.strong",
@@ -58,8 +58,8 @@ const solidOutline = css({ borderStyle: "solid" });
 const dashedOutline = css({ borderStyle: "dashed" });
 const unselectedOutline = css({ borderColor: "bd.subtle" });
 const selectedOutline = css({
-  borderColor: "neutral.s110",
-  boxShadow: "[inset 0 0 0 0.5px {colors.neutral.s110}]",
+  borderColor: "neutral.s80",
+  boxShadow: "[inset 0 0 0 0.5px {colors.neutral.s80}]",
 });
 
 const getOutline = (selected: boolean, dashed = false) =>
@@ -116,7 +116,7 @@ const PortAdd = ({
       style={{
         borderRadius: 10,
         border: "1px solid var(--colors-neutral-bd-solid)",
-        background: "var(--colors-neutral-s00)",
+        background: "var(--colors-white)",
         color: "var(--colors-neutral-fg-body)",
       }}
     >
@@ -177,7 +177,7 @@ const card = css({
   flexDirection: "column",
   boxSizing: "border-box",
   borderRadius: "lg",
-  bg: "neutral.s00",
+  bg: "white",
 });
 const cardHeader = css({
   display: "flex",

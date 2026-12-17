@@ -18,7 +18,7 @@ const contentWidthStyle = css({
 const triggerCountStyle = css({
   textStyle: "xs",
   fontWeight: "semibold",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const listStyle = css({
@@ -65,7 +65,7 @@ const rowMainStyle = css({
 const experimentNameStyle = css({
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s120",
+  color: "neutral.s90",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -73,7 +73,7 @@ const experimentNameStyle = css({
 
 const experimentMetaStyle = css({
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -90,7 +90,7 @@ const progressBarStyle = css({
 
 const progressFillStyle = css({
   height: "full",
-  backgroundColor: "blue.s60",
+  backgroundColor: "blue.s20",
 });
 
 function formatStatus(status: ExperimentRecord["status"]): string {

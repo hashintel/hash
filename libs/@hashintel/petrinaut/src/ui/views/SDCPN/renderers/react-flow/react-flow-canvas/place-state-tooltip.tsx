@@ -38,7 +38,7 @@ const triggerStyle = css({
   width: "[22px]",
   height: "[22px]",
   borderRadius: "full",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   border: "[1px solid {colors.neutral.bd.subtle}]",
   boxShadow: "[0 1px 4px rgba(0, 0, 0, 0.18)]",
   "&[data-animated='true']": {
@@ -55,7 +55,7 @@ const triggerStyle = css({
     boxShadow: "[0 2px 6px rgba(0, 0, 0, 0.22)]",
   },
   "&:has(:focus-visible)": {
-    outline: "[2px solid {colors.blue.s80}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[2px]",
   },
 });

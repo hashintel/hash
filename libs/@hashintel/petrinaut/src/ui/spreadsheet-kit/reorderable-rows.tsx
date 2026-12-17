@@ -136,7 +136,7 @@ const rowStyle = css({
   },
   "&[data-dragging] > td": {
     boxShadow:
-      "[inset 0 1px 0 {colors.blue.s50}, inset 0 -1px 0 {colors.blue.s50}]",
+      "[inset 0 1px 0 {colors.blue.s20}, inset 0 -1px 0 {colors.blue.s20}]",
   },
 });
 

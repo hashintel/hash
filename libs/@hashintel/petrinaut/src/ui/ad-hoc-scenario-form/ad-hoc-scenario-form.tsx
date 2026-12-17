@@ -375,7 +375,7 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
         <p
           className={css({
             textStyle: "xs",
-            color: "neutral.s90",
+            color: "neutral.s60",
             paddingY: "2",
           })}
         >

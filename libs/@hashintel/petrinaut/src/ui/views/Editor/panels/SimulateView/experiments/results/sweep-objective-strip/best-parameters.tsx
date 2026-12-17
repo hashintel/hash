@@ -20,9 +20,9 @@ const panelStyle = css({
   minWidth: "[0]",
   padding: "3",
   borderRadius: "md",
-  backgroundColor: "purple.s10",
+  backgroundColor: "purple.s20",
   textStyle: "xs",
-  color: "purple.s110",
+  color: "purple.s20.fg",
 });
 
 const headerStyle = css({
@@ -35,7 +35,7 @@ const headerStyle = css({
 });
 
 const summaryStyle = css({
-  color: "purple.s100",
+  color: "purple.s50",
   fontVariantNumeric: "tabular-nums",
 });
 
@@ -46,7 +46,7 @@ const listStyle = css({
   rowGap: "2",
   margin: "[0]",
   marginTop: "3",
-  color: "neutral.s110",
+  color: "neutral.s80",
   "& dt": { overflowWrap: "anywhere" },
   "& dd": {
     margin: "[0]",

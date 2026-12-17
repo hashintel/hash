@@ -66,7 +66,7 @@ const nameButtonStyle = css({
   border: "none",
   padding: "[4px 8px]",
   textStyle: "xs",
-  color: "neutral.s110",
+  color: "neutral.s80",
   backgroundColor: "[transparent]",
   cursor: "pointer",
   textAlign: "left",
@@ -78,8 +78,8 @@ const nameButtonStyle = css({
     outlineOffset: "[-2px]",
     backgroundColor: "[rgb(var(--adhoc-accent-rgb, 37 99 235) / 0.08)]",
   },
-  "&[aria-disabled=true]": { color: "neutral.s80", cursor: "default" },
-  "& [data-open-hint]": { display: "none", color: "neutral.s70" },
+  "&[aria-disabled=true]": { color: "neutral.s50", cursor: "default" },
+  "& [data-open-hint]": { display: "none", color: "neutral.s40" },
   "&:is(tr:hover *) [data-open-hint], &:focus [data-open-hint]": {
     display: "flex",
   },
@@ -97,7 +97,7 @@ const tokensCellStyle = css({
   height: "[28px]",
   paddingX: "2",
   textStyle: "xs",
-  color: "neutral.s80",
+  color: "neutral.s50",
   whiteSpace: "nowrap",
 });
 

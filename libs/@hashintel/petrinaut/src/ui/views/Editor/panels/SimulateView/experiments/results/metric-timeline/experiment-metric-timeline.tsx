@@ -37,7 +37,7 @@ const chartWaitingStyle = css({
   alignItems: "center",
   justifyContent: "center",
   textStyle: "sm",
-  color: "neutral.s80",
+  color: "neutral.s50",
   pointerEvents: "none",
 });
 
@@ -55,9 +55,9 @@ const legendStyle = css({
   paddingX: "1.5",
   paddingY: "0.5",
   borderRadius: "sm",
-  backgroundColor: "[rgba(255, 255, 255, 0.85)]",
+  backgroundColor: "[color-mix(in srgb, {colors.white}, transparent 15%)]",
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   pointerEvents: "none",
 });
 
@@ -84,7 +84,7 @@ const aggregateNumberStyle = css({
   textStyle: "4xl",
   fontWeight: "semibold",
   fontVariantNumeric: "tabular-nums",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 const BandLegend = () => (

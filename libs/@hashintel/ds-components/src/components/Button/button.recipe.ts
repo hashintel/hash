@@ -20,7 +20,7 @@ export const styles = sva({
       borderColor: "[var(--button-border-color)]",
       background: "[var(--button-bg)]",
       "& > svg": { "--icon-size": "var(--form-inline-size)" },
-      "--button-bg": "{colors.neutral.s00}",
+      "--button-bg": "{colors.white}",
       textAlign: "center",
       transition:
         "[background 0.15s ease, color 0.15s ease, border 0.15s ease]",
@@ -108,21 +108,22 @@ export const styles = sva({
       neutral: {
         button: {
           "&:focus-visible": {
-            outlineColor: "black.a60",
+            outlineColor:
+              "[color-mix(in srgb, {colors.black}, transparent 60%)]",
           },
         },
       },
       brand: {
         button: {
           "&:focus-visible": {
-            outlineColor: "blue.a60",
+            outlineColor: "blue.a40",
           },
         },
       },
       error: {
         button: {
           "&:focus-visible": {
-            outlineColor: "red.a60",
+            outlineColor: "red.a40",
           },
         },
       },
@@ -301,12 +302,12 @@ export const styles = sva({
       tone: "neutral",
       css: {
         button: {
-          "--button-bg": "{colors.neutral.s120}",
-          "--button-border-color": "{colors.neutral.s120}",
+          "--button-bg": "{colors.neutral.s90}",
+          "--button-border-color": "{colors.neutral.s90}",
           color: "fg.onSolid",
           "&:not([aria-disabled=true]):hover": {
-            "--button-bg": "{colors.neutral.s110}",
-            "--button-border-color": "{colors.neutral.s110}",
+            "--button-bg": "{colors.neutral.s80}",
+            "--button-border-color": "{colors.neutral.s80}",
           },
         },
       },
@@ -317,8 +318,8 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          "--button-bg": "{colors.neutral.s115}",
-          "--button-border-color": "{colors.neutral.s115}",
+          "--button-bg": "{colors.neutral.s90}",
+          "--button-border-color": "{colors.neutral.s90}",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.35)]",
         },
       },
@@ -329,9 +330,9 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          color: "neutral.s20",
-          "--button-bg": "{colors.neutral.s80}",
-          "--button-border-color": "{colors.neutral.s80}",
+          color: "neutral.s15",
+          "--button-bg": "{colors.neutral.s50}",
+          "--button-border-color": "{colors.neutral.s50}",
         },
       },
     },
@@ -342,12 +343,12 @@ export const styles = sva({
       tone: "brand",
       css: {
         button: {
-          "--button-bg": "{colors.blue.s90}",
-          "--button-border-color": "{colors.blue.s90}",
-          color: "fg.onSolid",
+          "--button-bg": "{colors.blue.s50}",
+          "--button-border-color": "{colors.blue.s50}",
+          color: "blue.s50.fg",
           "&:not([aria-disabled=true]):hover": {
-            "--button-bg": "{colors.blue.s85}",
-            "--button-border-color": "{colors.blue.s85}",
+            "--button-bg": "{colors.blue.s60}",
+            "--button-border-color": "{colors.blue.s60}",
           },
         },
       },
@@ -358,8 +359,8 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          "--button-bg": "{colors.blue.s95}",
-          "--button-border-color": "{colors.blue.s95}",
+          "--button-bg": "{colors.blue.s70}",
+          "--button-border-color": "{colors.blue.s70}",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.15)]",
         },
       },
@@ -370,8 +371,8 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          "--button-bg": "{colors.blue.s60}",
-          "--button-border-color": "{colors.blue.s60}",
+          "--button-bg": "{colors.blue.s30}",
+          "--button-border-color": "{colors.blue.s30}",
         },
       },
     },
@@ -382,12 +383,12 @@ export const styles = sva({
       tone: "error",
       css: {
         button: {
-          "--button-bg": "{colors.red.s90}",
-          "--button-border-color": "{colors.red.s90}",
-          color: "fg.onSolid",
+          "--button-bg": "{colors.red.s50}",
+          "--button-border-color": "{colors.red.s50}",
+          color: "red.s50.fg",
           "&:not([aria-disabled=true]):hover": {
-            "--button-bg": "{colors.red.s85}",
-            "--button-border-color": "{colors.red.s85}",
+            "--button-bg": "{colors.red.s60}",
+            "--button-border-color": "{colors.red.s60}",
           },
         },
       },
@@ -398,8 +399,8 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          "--button-bg": "{colors.red.s95}",
-          "--button-border-color": "{colors.red.s95}",
+          "--button-bg": "{colors.red.s70}",
+          "--button-border-color": "{colors.red.s70}",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.15)]",
         },
       },
@@ -410,8 +411,8 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          "--button-bg": "{colors.red.s60}",
-          "--button-border-color": "{colors.red.s60}",
+          "--button-bg": "{colors.red.s30}",
+          "--button-border-color": "{colors.red.s30}",
         },
       },
     },
@@ -421,13 +422,13 @@ export const styles = sva({
       tone: "neutral",
       css: {
         button: {
-          background: "neutral.a00",
-          "--button-border-color": "{colors.neutral.a60}",
-          color: "neutral.s120",
+          background: "[transparent]",
+          "--button-border-color": "{colors.neutral.a40}",
+          color: "neutral.s90",
           "&:not([aria-disabled=true]):hover": {
-            background: "neutral.a20",
-            "--button-bg": "{colors.neutral.s20}",
-            "--button-border-color": "{colors.neutral.a80}",
+            background: "neutral.a15",
+            "--button-bg": "{colors.neutral.s15}",
+            "--button-border-color": "{colors.neutral.a50}",
           },
         },
       },
@@ -440,7 +441,7 @@ export const styles = sva({
         button: {
           background: "neutral.a05",
           "--button-bg": "{colors.neutral.s05}",
-          color: "neutral.s115",
+          color: "neutral.s80",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.05)]",
         },
       },
@@ -451,10 +452,10 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          background: "neutral.a20",
-          "--button-bg": "{colors.neutral.s20}",
-          "--button-border-color": "{colors.neutral.a50}",
-          color: "neutral.s80",
+          background: "neutral.a15",
+          "--button-bg": "{colors.neutral.s15}",
+          "--button-border-color": "{colors.neutral.a40}",
+          color: "neutral.s50",
         },
       },
     },
@@ -464,14 +465,14 @@ export const styles = sva({
       tone: "brand",
       css: {
         button: {
-          background: "blue.a20",
-          "--button-bg": "{colors.blue.s20}",
-          "--button-border-color": "{colors.blue.a60}",
-          color: "blue.s90",
+          background: "blue.a10",
+          "--button-bg": "{colors.blue.s10}",
+          "--button-border-color": "{colors.blue.a30}",
+          color: "blue.s10.fg",
           "&:not([aria-disabled=true]):hover": {
-            background: "blue.a30",
-            "--button-bg": "{colors.blue.s30}",
-            "--button-border-color": "{colors.blue.a70}",
+            background: "blue.a20",
+            "--button-bg": "{colors.blue.s20}",
+            "--button-border-color": "{colors.blue.a40}",
           },
         },
       },
@@ -482,9 +483,9 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "blue.s85",
-          background: "blue.a25",
-          "--button-bg": "{colors.blue.s25}",
+          color: "blue.s20.fg",
+          background: "blue.a20",
+          "--button-bg": "{colors.blue.s20}",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.05)]",
         },
       },
@@ -495,10 +496,10 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          background: "blue.a20",
-          "--button-bg": "{colors.blue.s20}",
-          "--button-border-color": "{colors.blue.a40}",
-          color: "blue.s70",
+          background: "blue.a10",
+          "--button-bg": "{colors.blue.s10}",
+          "--button-border-color": "{colors.blue.a30}",
+          color: "blue.s40",
         },
       },
     },
@@ -508,14 +509,14 @@ export const styles = sva({
       tone: "error",
       css: {
         button: {
-          background: "red.a20",
-          "--button-bg": "{colors.red.s20}",
-          "--button-border-color": "{colors.red.a60}",
-          color: "red.s90",
+          background: "red.a10",
+          "--button-bg": "{colors.red.s10}",
+          "--button-border-color": "{colors.red.a30}",
+          color: "red.s10.fg",
           "&:not([aria-disabled=true]):hover": {
-            background: "red.a25",
-            "--button-bg": "{colors.red.s25}",
-            "--button-border-color": "{colors.red.a70}",
+            background: "red.a20",
+            "--button-bg": "{colors.red.s20}",
+            "--button-border-color": "{colors.red.a40}",
           },
         },
       },
@@ -526,7 +527,7 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "red.s85",
+          color: "red.s10.fg",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.05)]",
         },
       },
@@ -537,10 +538,10 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          background: "red.a15",
-          "--button-bg": "{colors.red.s15}",
+          background: "red.a10",
+          "--button-bg": "{colors.red.s10}",
           "--button-border-color": "{colors.red.a30}",
-          color: "red.s70",
+          color: "red.s40",
         },
       },
     },
@@ -551,11 +552,11 @@ export const styles = sva({
       tone: "neutral",
       css: {
         button: {
-          color: "neutral.s120",
+          color: "neutral.s90",
           "&:not([aria-disabled=true]):hover": {
-            background: "neutral.a20",
-            "--button-bg": "{colors.neutral.s20}",
-            "--button-border-color": "{colors.neutral.a60}",
+            background: "neutral.a15",
+            "--button-bg": "{colors.neutral.s15}",
+            "--button-border-color": "{colors.neutral.a40}",
           },
         },
       },
@@ -566,10 +567,10 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "neutral.s115",
+          color: "neutral.s80",
           background: "neutral.a10",
           "--button-bg": "{colors.neutral.s10}",
-          "--button-border-color": "{colors.neutral.a50}",
+          "--button-border-color": "{colors.neutral.a40}",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.05)]",
         },
       },
@@ -580,7 +581,7 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          color: "neutral.s70",
+          color: "neutral.s40",
         },
       },
     },
@@ -591,11 +592,11 @@ export const styles = sva({
       tone: "brand",
       css: {
         button: {
-          color: "blue.s105",
+          color: "blue.s60",
           "&:not([aria-disabled=true]):hover": {
-            background: "blue.a30",
-            "--button-bg": "{colors.blue.s30}",
-            "--button-border-color": "{colors.blue.a70}",
+            background: "blue.a20",
+            "--button-bg": "{colors.blue.s20}",
+            "--button-border-color": "{colors.blue.a30}",
           },
         },
       },
@@ -606,10 +607,10 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "blue.s85",
-          background: "blue.a25",
-          "--button-bg": "{colors.blue.s25}",
-          "--button-border-color": "{colors.blue.a50}",
+          color: "blue.s30.fg",
+          background: "blue.a30",
+          "--button-bg": "{colors.blue.s30}",
+          "--button-border-color": "{colors.blue.a40}",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.05)]",
         },
       },
@@ -620,7 +621,7 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          color: "blue.s70",
+          color: "blue.s30",
         },
       },
     },
@@ -630,11 +631,11 @@ export const styles = sva({
       tone: "error",
       css: {
         button: {
-          color: "red.s105",
+          color: "red.s60",
           "&:not([aria-disabled=true]):hover": {
-            background: "red.a25",
-            "--button-bg": "{colors.red.s25}",
-            "--button-border-color": "{colors.red.a70}",
+            background: "red.a20",
+            "--button-bg": "{colors.red.s20}",
+            "--button-border-color": "{colors.red.a30}",
           },
         },
       },
@@ -645,10 +646,10 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "red.s85",
-          background: "red.a20",
-          "--button-bg": "{colors.red.s20}",
-          "--button-border-color": "{colors.red.a60}",
+          color: "red.s30.fg",
+          background: "red.a30",
+          "--button-bg": "{colors.red.s30}",
+          "--button-border-color": "{colors.red.a40}",
           boxShadow: "[inset 0 2px 4px rgba(0,0,0,0.05)]",
         },
       },
@@ -659,7 +660,7 @@ export const styles = sva({
       isDisabled: true,
       css: {
         button: {
-          color: "red.s70",
+          color: "red.s30",
         },
       },
     },
@@ -699,7 +700,7 @@ export const styles = sva({
       tone: "brand",
       css: {
         button: {
-          color: "blue.s105",
+          color: "blue.s60",
         },
       },
     },
@@ -709,7 +710,7 @@ export const styles = sva({
       tone: "error",
       css: {
         button: {
-          color: "red.s100",
+          color: "red.s50",
         },
       },
     },
@@ -730,9 +731,9 @@ export const styles = sva({
       tone: "neutral",
       css: {
         button: {
-          color: "neutral.s120",
+          color: "neutral.s90",
           "&:not([aria-disabled=true]):hover": {
-            color: "neutral.s100",
+            color: "neutral.s70",
           },
         },
       },
@@ -743,7 +744,7 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "neutral.s110",
+          color: "neutral.s80",
         },
       },
     },
@@ -753,9 +754,9 @@ export const styles = sva({
       tone: "brand",
       css: {
         button: {
-          color: "blue.s105",
+          color: "blue.s60",
           "&:not([aria-disabled=true]):hover": {
-            color: "blue.s80",
+            color: "blue.s50",
           },
         },
       },
@@ -766,7 +767,7 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "blue.s115",
+          color: "blue.s70",
         },
       },
     },
@@ -776,9 +777,9 @@ export const styles = sva({
       tone: "error",
       css: {
         button: {
-          color: "red.s100",
+          color: "red.s50",
           "&:not([aria-disabled=true]):hover": {
-            color: "red.s80",
+            color: "red.s40",
           },
         },
       },
@@ -789,7 +790,7 @@ export const styles = sva({
       isPressed: true,
       css: {
         button: {
-          color: "red.s115",
+          color: "red.s60",
         },
       },
     },

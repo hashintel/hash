@@ -45,20 +45,20 @@ const colorDotStyle = css({
 
 const confirmTextStyle = css({
   textStyle: "sm",
-  color: "neutral.s90",
+  color: "neutral.s60",
   marginBottom: "3",
 });
 
 const confirmListStyle = css({
   textStyle: "sm",
-  color: "neutral.s90",
+  color: "neutral.s60",
   marginBottom: "3",
   paddingLeft: "[20px]",
 });
 
 const confirmHintStyle = css({
   textStyle: "sm",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const typeOptionStyle = css({

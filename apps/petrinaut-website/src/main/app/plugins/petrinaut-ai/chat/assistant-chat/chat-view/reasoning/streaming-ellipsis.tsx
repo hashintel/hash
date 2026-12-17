@@ -5,7 +5,7 @@ const ellipsisStyle = css({
   alignItems: "center",
   gap: "[3px]",
   marginLeft: "[2px]",
-  color: "neutral.s70",
+  color: "neutral.s40",
   "& > span": {
     display: "inline-block",
     width: "[3px]",

@@ -59,7 +59,7 @@ const stepHintStyle = css({
   height: "[16px]",
   textStyle: "xs",
   lineHeight: "[16px]",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const stepNumberStyle = css({
@@ -82,17 +82,17 @@ const stepStateStyle = css({
   color: "white",
   flexShrink: "0",
   "&[data-state='complete']": {
-    backgroundColor: "green.s90",
+    backgroundColor: "green.s50",
   },
   "&[data-state='pruned']": {
-    backgroundColor: "orange.s80",
+    backgroundColor: "orange.s30",
   },
   "&[data-state='failed']": {
-    backgroundColor: "red.s90",
+    backgroundColor: "red.s50",
   },
   // Optuna's grey for a step whose parameters broke a constraint.
   "&[data-state='infeasible']": {
-    backgroundColor: "[#cccccc]",
+    backgroundColor: "neutral.s40",
   },
   "& svg": {
     width: "[9px]",
@@ -108,7 +108,7 @@ const infeasibleTextStyle = css({
   whiteSpace: "nowrap",
   textStyle: "sm",
   fontWeight: "medium",
-  color: "neutral.s70",
+  color: "neutral.s40",
 });
 
 const stepStatePresentation = {

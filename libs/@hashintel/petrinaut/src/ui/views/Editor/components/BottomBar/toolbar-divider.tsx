@@ -1,7 +1,7 @@
 import { css } from "@hashintel/ds-helpers/css";
 
 const dividerStyle = css({
-  background: "neutral.a40",
+  background: "neutral.a30",
   boxShadow: "[1px 0 0 0 rgba(255, 255, 255, 0.6)]",
   width: "[1px]",
   height: "3",

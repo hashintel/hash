@@ -81,7 +81,7 @@ const rowClass = css({
 const labelClass = css({
   justifySelf: "end",
   textStyle: "xs",
-  color: "neutral.s70",
+  color: "neutral.s40",
   whiteSpace: "nowrap",
 });
 

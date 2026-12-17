@@ -50,9 +50,9 @@ const iconPreviewStyle = css({
   height: "[28px]",
   flexShrink: "0",
   borderRadius: "sm",
-  border: "[1px solid rgba(0,0,0,0.06)]",
+  border: "[1px solid color-mix(in srgb, {colors.black}, transparent 95%)]",
   backgroundColor: "neutral.s10",
-  color: "neutral.s80",
+  color: "neutral.s50",
 });
 
 const checkboxListStyle = css({

@@ -21,12 +21,12 @@ export const onlyButton = cva({
   variants: {
     tone: {
       neutral: {
-        color: "neutral.s110",
-        _hover: { color: "neutral.s125" },
+        color: "neutral.s80",
+        _hover: { color: "black" },
       },
       brand: {
-        color: "blue.s100",
-        _hover: { color: "blue.s110" },
+        color: "blue.s50",
+        _hover: { color: "blue.s60" },
       },
     },
   },

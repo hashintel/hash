@@ -41,7 +41,8 @@ export const styles = sva({
         color: "fg.muted.hover",
       },
       "&:focus-visible": {
-        outline: "[2px solid {colors.black.a40}]",
+        outline:
+          "[2px solid color-mix(in srgb, {colors.black}, transparent 80%)]",
         outlineOffset: "0",
       },
       "&[data-dragging]": {

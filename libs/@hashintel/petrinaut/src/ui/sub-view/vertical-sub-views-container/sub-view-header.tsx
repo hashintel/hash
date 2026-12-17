@@ -18,7 +18,7 @@ const breadcrumbStyle = css({
   textStyle: "base",
   "[data-compact] &": { textStyle: "sm" },
   fontWeight: "medium",
-  color: "neutral.s100",
+  color: "neutral.s70",
 });
 
 const parentTitleStyle = css({
@@ -36,7 +36,7 @@ const parentTitleStyle = css({
   textAlign: "left",
   font: "[inherit]",
   fontWeight: "normal",
-  color: "neutral.s85",
+  color: "neutral.s50",
   cursor: "pointer",
   textDecoration: "underline",
   textDecorationColor: "[transparent]",
@@ -46,11 +46,11 @@ const parentTitleStyle = css({
     "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
   },
   _hover: {
-    color: "neutral.s120",
+    color: "neutral.s90",
     textDecorationColor: "[currentColor]",
   },
   _focusVisible: {
-    outline: "[2px solid {colors.blue.s70}]",
+    outline: "[2px solid {colors.blue.s30}]",
     outlineOffset: "[3px]",
     borderRadius: "[2px]",
   },
@@ -64,7 +64,7 @@ const parentTitleTextStyle = css({
 
 const breadcrumbSeparatorStyle = css({
   display: "flex",
-  color: "neutral.s65",
+  color: "neutral.s40",
   flexShrink: 0,
 });
 
@@ -87,7 +87,7 @@ const headerRowStyle = cva({
     alignItems: "center",
 
     borderBottomWidth: "thin",
-    borderBottomColor: "neutral.a20",
+    borderBottomColor: "neutral.a15",
   },
   variants: {
     isCollapsed: {
@@ -108,7 +108,7 @@ const mainHeaderRowStyle = css({
   alignItems: "center",
 
   borderBottomWidth: "thin",
-  borderBottomColor: "neutral.a20",
+  borderBottomColor: "neutral.a15",
 });
 
 const headerActionsStyle = css({
@@ -143,7 +143,7 @@ const sectionToggleStyle = css({
   fontWeight: "medium",
   textStyle: "base",
   "[data-compact] &": { textStyle: "sm" },
-  color: "neutral.s100",
+  color: "neutral.s70",
   cursor: "pointer",
   flex: "[1]",
   minWidth: "[0]",
@@ -202,14 +202,14 @@ const headerIconStyle = css({
   alignItems: "center",
   justifyContent: "center",
   width: "5",
-  color: "neutral.s85",
+  color: "neutral.s50",
 });
 
 const mainTitleStyle = css({
   fontWeight: "medium",
   textStyle: "base",
   "[data-compact] &": { textStyle: "sm" },
-  color: "neutral.s100",
+  color: "neutral.s70",
   minWidth: "0",
   overflow: "hidden",
   whiteSpace: "nowrap",

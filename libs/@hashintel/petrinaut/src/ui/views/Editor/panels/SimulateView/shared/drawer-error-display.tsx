@@ -15,8 +15,8 @@ const badgeStyle = css({
   width: "[18px]",
   height: "[18px]",
   borderRadius: "full",
-  backgroundColor: "red.s100",
-  color: "neutral.s00",
+  backgroundColor: "red.s50",
+  color: "red.s50.fg",
   textStyle: "xxs",
   fontWeight: "semibold",
   flexShrink: 0,
@@ -24,7 +24,7 @@ const badgeStyle = css({
 
 const messageStyle = css({
   textStyle: "xs",
-  color: "red.s100",
+  color: "red.s50",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",

@@ -37,10 +37,10 @@ const topBarStyle = css({
   height: "[58px]",
   boxSizing: "border-box",
   padding: "[16px]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   outlineWidth: "[1px]",
   outlineStyle: "solid",
-  outlineColor: "neutral.s40",
+  outlineColor: "neutral.s30",
   flexShrink: 0,
   zIndex: "sticky",
 });

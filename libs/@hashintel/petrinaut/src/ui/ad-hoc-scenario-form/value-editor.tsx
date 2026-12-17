@@ -70,9 +70,9 @@ const triggerTextStyle = css({
 });
 
 const optimizedTriggerStyle = css({
-  backgroundColor: "purple.s10",
-  color: "purple.s110",
-  _hover: { backgroundColor: "purple.s20" },
+  backgroundColor: "purple.s20",
+  color: "purple.s20.fg",
+  _hover: { backgroundColor: "purple.s30" },
 });
 
 const derivedTriggerStyle = css({
@@ -80,7 +80,7 @@ const derivedTriggerStyle = css({
 });
 
 const placeholderTriggerStyle = css({
-  color: "neutral.s70",
+  color: "neutral.s40",
 });
 
 /** Only one editor may be open; opening one announces itself to the rest. */
@@ -106,9 +106,9 @@ const overlayStyle = css({
 const overlayBodyStyle = css({
   position: "relative",
   zIndex: "[1]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   boxShadow:
-    "[0 0 0 1px {colors.neutral.s110}, 0 4px 12px -4px rgba(0,0,0,0.25)]",
+    "[0 0 0 1px {colors.neutral.s80}, 0 4px 12px -4px rgba(0,0,0,0.25)]",
   display: "flex",
 });
 
@@ -131,10 +131,10 @@ const pathLabelStyle = css({
   animation: "[fadeIn 0.12s ease-out both]",
   paddingX: "1.5",
   paddingY: "[3px]",
-  backgroundColor: "neutral.s110",
+  backgroundColor: "neutral.s80",
   // The same 1px ring as the editor body, so the bar and the cell share one
   // frame width; rounded only where it does not touch the cell.
-  boxShadow: "[0 0 0 1px {colors.neutral.s110}]",
+  boxShadow: "[0 0 0 1px {colors.neutral.s80}]",
   borderTopLeftRadius: "[3px]",
   borderTopRightRadius: "[3px]",
   textStyle: "xxs",
@@ -157,8 +157,8 @@ const belowStripStyle = css({
   gap: "1.5",
   paddingX: "1",
   paddingY: "[3px]",
-  backgroundColor: "neutral.s110",
-  boxShadow: "[0 0 0 1px {colors.neutral.s110}]",
+  backgroundColor: "neutral.s80",
+  boxShadow: "[0 0 0 1px {colors.neutral.s80}]",
   borderBottomLeftRadius: "[3px]",
   borderBottomRightRadius: "[3px]",
 });
@@ -186,7 +186,7 @@ const boundsLabelStyle = css({
   fontFamily: "mono",
   textStyle: "xxs",
   fontWeight: "medium",
-  color: "neutral.s80",
+  color: "neutral.s50",
   backgroundColor: "neutral.s15",
   borderBottom: "[1px solid {colors.neutral.a05}]",
 });
@@ -208,8 +208,8 @@ const fieldErrorStyle = css({
   marginTop: "[3px]",
   maxWidth: "[100%]",
   textStyle: "xxs",
-  color: "red.s100",
-  backgroundColor: "neutral.s00",
+  color: "red.s50",
+  backgroundColor: "white",
   paddingX: "1",
 });
 

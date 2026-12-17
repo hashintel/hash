@@ -21,7 +21,7 @@ For new internal work, treat `ds-components` as the only source of truth.
 | Component docs             | `src/components/<Component>/<component>.docs.mdx`                                 | Authoring guidance lives in `docs/component-docs-guidelines.md`.                                    |
 | Panda preset source        | `src/preset.ts`, `src/preset/**`                                                  | This is the live preset consumed by `@hashintel/ds-components/preset`.                              |
 | Package-owned token facade | `src/tokens.ts`, `src/preset/tokens.ts`                                           | This is the public `@hashintel/ds-components/tokens` surface and its internal source of truth.      |
-| Token and color generators | `scripts/**`                                                                      | Reads `scripts/figma-variables.json` and writes generated preset files under `src/preset/theme/**`. |
+| Token and color generators | `scripts/**`                                                                      | Hold the palette colors, read `scripts/figma-variables.json`, and write `src/preset/tokens/gen/**`. |
 | Token demo stories         | `src/tokens/**`                                                                   | Token reference and migration/demo stories live here now.                                           |
 | Local demo config          | `panda.local.config.ts`                                                           | Shared Panda config for local demo surfaces such as Storybook.                                      |
 | Storybook harness          | `.storybook/**`                                                                   | Used for the token/demo surface and Playwright snapshots.                                           |
@@ -135,8 +135,8 @@ yarn test:snapshots
 ### Source Of Truth
 
 - Preset source lives in `src/preset.ts` and `src/preset/**`.
-- Codegen inputs live in `scripts/figma-variables.json` and the generator scripts in `scripts/**`.
-- Generated preset outputs are committed under `src/preset/theme/**`.
+- Codegen inputs live in the generator scripts in `scripts/**`: the palette colors are listed in `scripts/generate-colors.ts`, and `scripts/generate-tokens.ts` reads `scripts/figma-variables.json`.
+- Generated preset outputs are written to `src/preset/tokens/gen/**`, which is not committed.
 - The publish/runtime styled-system is generated into `../ds-helpers/styled-system`.
 
 ### Regeneration Commands
@@ -171,7 +171,7 @@ Color tokens should come from the semantic palette already defined in the preset
 ### Finding The Right Token
 
 - Start with the Figma variable or screenshot.
-- Check the preset sources under `src/preset/theme/**`.
+- Check the preset sources under `src/preset/tokens/**`.
 - Use `@hashintel/ds-helpers/tokens` in stories or small probes when you need to inspect the resolved token values.
 - Search existing components and token stories before creating a new naming pattern.
 

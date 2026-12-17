@@ -80,7 +80,9 @@ const StyledNumberInput = ({
       clearable={clearable}
       styledValue={
         value === null ? null : (
-          <span style={{ color: "green", fontWeight: "bold" }}>
+          <span
+            style={{ color: "var(--colors-green-s60)", fontWeight: "bold" }}
+          >
             {value.toLocaleString()}
           </span>
         )
@@ -115,7 +117,7 @@ const headingStyle: React.CSSProperties = {
 const subheadingStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 500,
-  color: "#666",
+  color: "var(--colors-neutral-s80)",
 };
 
 const stateRows = [

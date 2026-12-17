@@ -65,7 +65,7 @@ const memberButtonStyle = css({
   background: "[transparent]",
   cursor: "pointer",
   textAlign: "left",
-  color: "neutral.s115",
+  color: "neutral.s80",
   textStyle: "sm",
   fontWeight: "medium",
 });

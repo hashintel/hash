@@ -93,14 +93,14 @@ const ribbonStyle = cva({
   },
   variants: {
     phase: {
-      connected: { color: "blue.s90" },
-      connecting: { color: "neutral.s80" },
-      error: { color: "red.s90" },
-      listening: { color: "blue.s90" },
-      muted: { color: "neutral.s80" },
-      paused: { color: "neutral.s80" },
-      speaking: { color: "neutral.s115" },
-      thinking: { color: "neutral.s90" },
+      connected: { color: "blue.s50" },
+      connecting: { color: "neutral.s50" },
+      error: { color: "red.s50" },
+      listening: { color: "blue.s50" },
+      muted: { color: "neutral.s50" },
+      paused: { color: "neutral.s50" },
+      speaking: { color: "neutral.s80" },
+      thinking: { color: "neutral.s60" },
     },
   },
 });

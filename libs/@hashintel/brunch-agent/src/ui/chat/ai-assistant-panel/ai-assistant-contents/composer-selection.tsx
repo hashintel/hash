@@ -15,7 +15,7 @@ const selectionStyle = css({
   gap: "1",
   minWidth: "[0]",
   paddingLeft: "2",
-  color: "neutral.s90",
+  color: "neutral.s60",
   textStyle: "xs",
 });
 

@@ -47,7 +47,7 @@ type KitchenSinkValues = {
 };
 
 const operatorDescriptionStyle: React.CSSProperties = {
-  color: "#999",
+  color: "var(--colors-neutral-s60)",
   fontSize: "0.85em",
   marginLeft: 6,
 };
@@ -286,7 +286,7 @@ const columnStyle: React.CSSProperties = {
 
 const stateLabelStyle: React.CSSProperties = {
   fontSize: 12,
-  color: "#999",
+  color: "var(--colors-neutral-s60)",
   marginTop: 8,
 };
 
@@ -294,7 +294,7 @@ const changeLogStyle: React.CSSProperties = {
   margin: 0,
   fontSize: 12,
   fontFamily: "monospace",
-  color: "#667",
+  color: "var(--colors-neutral-s80)",
 };
 
 /** Controlled harness: the Filter plus a log of onChange/onInput calls. */
@@ -859,7 +859,15 @@ export const Sizes: Story = {
           key={size}
           style={{ display: "flex", gap: 8, alignItems: "center" }}
         >
-          <span style={{ width: 32, fontSize: 12, color: "#999" }}>{size}</span>
+          <span
+            style={{
+              width: 32,
+              fontSize: 12,
+              color: "var(--colors-neutral-s60)",
+            }}
+          >
+            {size}
+          </span>
           <Filter<KitchenSinkValues>
             {...args}
             property="value"

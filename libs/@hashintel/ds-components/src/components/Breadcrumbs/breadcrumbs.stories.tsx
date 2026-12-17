@@ -114,7 +114,7 @@ const example = css({
 const label = css({
   textStyle: "xs",
   fontFamily: "[sans-serif]",
-  color: "[#666]",
+  color: "neutral.s80",
 });
 
 type Args = { size: FormInputSize; maxItems: number };

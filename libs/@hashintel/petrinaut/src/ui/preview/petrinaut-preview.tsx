@@ -71,7 +71,7 @@ const previewRootStyle = css({
   minWidth: "0",
   minHeight: "0",
   overflow: "hidden",
-  backgroundColor: "neutral.s25",
+  backgroundColor: "neutral.s20",
   color: "neutral.fg.body",
   // A drag on an embed pans the canvas or draws a selection box, so a text
   // highlight is always accidental. A field that still takes typing keeps its
@@ -97,10 +97,10 @@ const previewHeaderStyle = css({
   flexShrink: "0",
   boxSizing: "border-box",
   paddingX: "[16px]",
-  backgroundColor: "neutral.s00",
+  backgroundColor: "white",
   outlineWidth: "[1px]",
   outlineStyle: "solid",
-  outlineColor: "neutral.s40",
+  outlineColor: "neutral.s30",
 });
 
 const previewTitleStyle = css({

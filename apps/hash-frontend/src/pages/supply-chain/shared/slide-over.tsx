@@ -64,7 +64,7 @@ interface SlideOverProps {
 const backdropBase = css({
   position: "fixed",
   inset: "0",
-  bg: "neutral.a80",
+  bg: "neutral.a50",
   zIndex: "overlay",
   transition: "[opacity 200ms ease-out]",
 });

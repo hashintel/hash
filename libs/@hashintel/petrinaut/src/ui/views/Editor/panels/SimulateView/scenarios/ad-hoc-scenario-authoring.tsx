@@ -38,7 +38,7 @@ const fieldsStyle = css({
 
 const codeNoteStyle = css({
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   margin: "[0]",
   marginBottom: "3",
 });

@@ -8,7 +8,7 @@ import type { DocChangeEvent, PetrinautPatch } from "../../../plugin";
 const listStyle = css({
   fontFamily: "mono",
   textStyle: "xs",
-  color: "neutral.s120",
+  color: "neutral.s90",
 });
 
 /**
@@ -37,10 +37,10 @@ const opStyle = cva({
   base: { fontWeight: "medium" },
   variants: {
     op: {
-      add: { color: "green.s100" },
-      replace: { color: "blue.s100" },
-      remove: { color: "red.s100" },
-      restore: { color: "purple.s100" },
+      add: { color: "green.s50" },
+      replace: { color: "blue.s50" },
+      remove: { color: "red.s50" },
+      restore: { color: "purple.s50" },
     },
   },
 });
@@ -51,7 +51,7 @@ const pathStyle = css({ overflow: "hidden", textOverflow: "ellipsis" });
 const valueStyle = css({
   gridColumn: "2",
   textStyle: "xs",
-  color: "neutral.s90",
+  color: "neutral.s60",
   overflow: "hidden",
   textOverflow: "ellipsis",
 });

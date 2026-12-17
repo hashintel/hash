@@ -45,12 +45,12 @@ import type { Color, Place, TokenRecord } from "@hashintel/petrinaut-core";
 const messageStyle = css({
   padding: "[12px]",
   textStyle: "xs",
-  color: "[#666]",
+  color: "neutral.s80",
 });
 
 const visualizerErrorStyle = css({
   padding: "[12px]",
-  color: "[#d32f2f]",
+  color: "red.s60",
   whiteSpace: "pre-wrap",
 });
 

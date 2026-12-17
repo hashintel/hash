@@ -28,8 +28,8 @@ const fullWidthSegmentedControlStyle = css({
 
 const infoBoxStyle = css({
   textStyle: "xs",
-  color: "[#666]",
-  backgroundColor: "[rgba(0, 0, 0, 0.03)]",
+  color: "neutral.s80",
+  backgroundColor: "[color-mix(in srgb, {colors.black}, transparent 97.5%)]",
   padding: "[8px]",
   borderRadius: "sm",
   marginBottom: "[8px]",

@@ -97,14 +97,14 @@ const rowStyle = cva({
   variants: {
     isSelected: {
       true: { backgroundColor: "blue.bg.min" },
-      false: { backgroundColor: "neutral.s00" },
+      false: { backgroundColor: "white" },
     },
     isSticky: {
       true: {
         position: "sticky",
         bottom: "[0]",
         zIndex: "[1]",
-        backgroundColor: "neutral.s00",
+        backgroundColor: "white",
         boxShadow: "[0 -1px 4px rgba(0, 0, 0, 0.1)]",
       },
     },
@@ -126,8 +126,8 @@ const rowNumberCellStyle = cva({
       false: { backgroundColor: "neutral.s10" },
     },
     isPhantom: {
-      true: { color: "neutral.s70" },
-      false: { color: "neutral.s105" },
+      true: { color: "neutral.s40" },
+      false: { color: "neutral.s70" },
     },
     isReadOnly: {
       true: { cursor: "default" },
@@ -151,7 +151,7 @@ const cellContainerStyle = cva({
       true: {
         position: "sticky",
         bottom: "[0]",
-        backgroundColor: "neutral.s00",
+        backgroundColor: "white",
       },
     },
   },
@@ -177,7 +177,7 @@ const editingInputStyle = css({
   fontFamily: "mono",
   textStyle: "xs",
   backgroundColor: "blue.bg.min",
-  outline: "[2px solid {colors.blue.s50}]",
+  outline: "[2px solid {colors.blue.s20}]",
   outlineOffset: "[-2px]",
   boxSizing: "border-box",
 });
@@ -199,7 +199,7 @@ const cellButtonStyle = css({
   display: "flex",
   alignItems: "center",
   _focus: {
-    outline: "[2px solid {colors.blue.s50}]",
+    outline: "[2px solid {colors.blue.s20}]",
   },
 });
 
@@ -226,8 +226,8 @@ const uuidExpandedOverlayStyle = cva({
     whiteSpace: "nowrap",
     width: "[max-content]",
     minWidth: "[100%]",
-    backgroundColor: "neutral.s00",
-    outline: "[2px solid {colors.blue.s50}]",
+    backgroundColor: "white",
+    outline: "[2px solid {colors.blue.s20}]",
     outlineOffset: "[-2px]",
     zIndex: "[2]",
     pointerEvents: "none",

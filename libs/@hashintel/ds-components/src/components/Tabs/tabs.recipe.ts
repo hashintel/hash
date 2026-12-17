@@ -88,7 +88,8 @@ export const styles = sva({
         color: "fg.body.disabled",
       },
       "&:focus-visible": {
-        outline: "[2px solid {colors.black.a60}]",
+        outline:
+          "[2px solid color-mix(in srgb, {colors.black}, transparent 60%)]",
         outlineOffset: "[-2px]",
       },
     },
@@ -123,7 +124,7 @@ export const styles = sva({
         },
         indicator: {
           borderRadius: "full",
-          backgroundColor: "neutral.s110",
+          backgroundColor: "neutral.s80",
         },
       },
       pill: {
@@ -165,7 +166,7 @@ export const styles = sva({
           '&[data-align="bottom"]': { alignSelf: "flex-end" },
         },
         indicator: {
-          backgroundColor: "neutral.s00",
+          backgroundColor: "white",
           borderWidth: "[1px]",
           borderStyle: "solid",
           borderColor: "bd.subtle",
@@ -437,7 +438,7 @@ export const styles = sva({
               left: "[-1px]",
               width: "[calc(var(--tabs-corner-start) + 1px)]",
               height: "[calc(var(--tabs-corner-start) + 1px)]",
-              backgroundColor: "neutral.s00",
+              backgroundColor: "white",
               borderWidth: "[0px]",
               borderTopWidth: "[1px]",
               borderLeftWidth: "[1px]",
@@ -453,7 +454,7 @@ export const styles = sva({
               right: "[-1px]",
               width: "[calc(var(--tabs-corner-end) + 1px)]",
               height: "[calc(var(--tabs-corner-end) + 1px)]",
-              backgroundColor: "neutral.s00",
+              backgroundColor: "white",
               borderWidth: "[0px]",
               borderTopWidth: "[1px]",
               borderRightWidth: "[1px]",
@@ -484,7 +485,7 @@ export const styles = sva({
             left: "0",
             right: "0",
             zIndex: "[1]",
-            backgroundColor: "neutral.s00",
+            backgroundColor: "white",
             boxShadow:
               "[inset 1px 0 0 {colors.bd.subtle}, inset -1px 0 0 {colors.bd.subtle}, inset 0 1px 0 {colors.bd.subtle}]",
             transition:
@@ -541,7 +542,7 @@ export const styles = sva({
               left: "[-1px]",
               width: "[calc(var(--tabs-corner-start) + 1px)]",
               height: "[calc(var(--tabs-corner-start) + 1px)]",
-              backgroundColor: "neutral.s00",
+              backgroundColor: "white",
               borderWidth: "[0px]",
               borderTopWidth: "[1px]",
               borderLeftWidth: "[1px]",
@@ -557,7 +558,7 @@ export const styles = sva({
               left: "[-1px]",
               width: "[calc(var(--tabs-corner-end) + 1px)]",
               height: "[calc(var(--tabs-corner-end) + 1px)]",
-              backgroundColor: "neutral.s00",
+              backgroundColor: "white",
               borderWidth: "[0px]",
               borderBottomWidth: "[1px]",
               borderLeftWidth: "[1px]",
@@ -581,7 +582,7 @@ export const styles = sva({
             top: "0",
             bottom: "0",
             zIndex: "[1]",
-            backgroundColor: "neutral.s00",
+            backgroundColor: "white",
             boxShadow:
               "[inset 0 1px 0 {colors.bd.subtle}, inset 0 -1px 0 {colors.bd.subtle}, inset 1px 0 0 {colors.bd.subtle}]",
             transition:

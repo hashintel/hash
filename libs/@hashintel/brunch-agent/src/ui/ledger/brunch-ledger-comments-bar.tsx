@@ -38,7 +38,7 @@ export const BrunchLedgerCommentsBar = ({
         alignItems: "center",
         gap: "2",
         textStyle: "xs",
-        color: "neutral.s100",
+        color: "neutral.s70",
       })}
     >
       <span>

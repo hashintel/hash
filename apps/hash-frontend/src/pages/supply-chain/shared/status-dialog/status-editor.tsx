@@ -86,8 +86,8 @@ const editor = css({
   cursor: "text",
   outline: "none",
   _focus: {
-    borderColor: "neutral.s80",
-    outline: "[1px solid var(--colors-neutral-s80)]",
+    borderColor: "neutral.s50",
+    outline: "[1px solid var(--colors-neutral-s50)]",
     outlineOffset: "0",
   },
   whiteSpace: "pre-wrap",
