@@ -248,6 +248,21 @@ pub enum FromItem<'id> {
     },
 }
 
+/// [`FromItem`] on the null-padded side of an outer join.
+///
+/// An [`Aliased`] relation converts only when marked with [`Aliased::nullable`]. A [`FromItem`]
+/// converts unchanged.
+///
+/// [`Aliased`]: super::super::Aliased
+/// [`Aliased::nullable`]: super::super::Aliased::nullable
+pub struct NullPadded<'id>(FromItem<'id>);
+
+impl<'id> From<FromItem<'id>> for NullPadded<'id> {
+    fn from(from: FromItem<'id>) -> Self {
+        Self(from)
+    }
+}
+
 impl fmt::Debug for FromItem<'_> {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.transpile(fmt)
@@ -371,21 +386,31 @@ impl<'id> FromItem<'id> {
         }
     }
 
-    /// Joins with ON conditions, keeping every left row: `self LEFT OUTER JOIN <from> ON
-    /// <conditions>`.
+    /// Left-joins with `ON` conditions (`self LEFT OUTER JOIN <from> ON <conditions>`).
     ///
-    /// An empty condition list transpiles to `ON TRUE`, which keeps exactly one right row per
-    /// left row when the right side delivers one, as a `LATERAL` subquery does.
+    /// Keeps every left row, padding unmatched right rows with `NULL`. An empty condition list
+    /// transpiles to `ON TRUE`, which keeps one right row per left row when the right side
+    /// delivers one (as a `LATERAL` subquery does).
+    ///
+    /// # Panics
+    ///
+    /// Panics in debug builds if `from` is an [`Aliased`] relation not marked with
+    /// [`Aliased::nullable`].
+    ///
+    /// [`Aliased`]: super::super::Aliased
+    /// [`Aliased::nullable`]: super::super::Aliased::nullable
     #[must_use]
     pub fn left_join_on(
         self,
-        from: impl Into<Self>,
+        from: impl Into<NullPadded<'id>>,
         conditions: impl IntoIterator<Item: Into<Expression>>,
     ) -> Self {
+        let NullPadded(from) = from.into();
+
         Self::JoinOn {
             left: Box::new(self),
             join_type: JoinType::LeftOuter,
-            right: Box::new(from.into()),
+            right: Box::new(from),
             condition: conditions.into_iter().map(Into::into).collect(),
         }
     }
@@ -1300,7 +1325,7 @@ mod tests {
         let from_item = FromItem::table(Table::DataTypes)
             .tablesample(TableSample {
                 method: SamplingMethod::Bernoulli {
-                    percentage: SamplePercentage::try_from(10.0).expect("finite"),
+                    percentage: SamplePercentage::try_from(10.0).expect("should be in range"),
                 },
                 repeatable_seed: None,
             })
@@ -1317,7 +1342,7 @@ mod tests {
         let from_item = FromItem::table(Table::DataTypes)
             .tablesample(TableSample {
                 method: SamplingMethod::System {
-                    percentage: SamplePercentage::try_from(5.0).expect("finite"),
+                    percentage: SamplePercentage::try_from(5.0).expect("should be in range"),
                 },
                 repeatable_seed: Some(42),
             })

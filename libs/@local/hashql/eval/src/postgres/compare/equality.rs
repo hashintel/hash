@@ -1,6 +1,6 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    BinaryOperator, Constant, EqualityOperator, Expression, ExpressionInfo, ExpressionKind,
-    ExpressionNullability, ExpressionType, PostgresType,
+    BinaryOperator, Constant, EqualityOperator, Expression, ExpressionKind, ExpressionNullability,
+    ExpressionType, PostgresType,
 };
 
 use super::{OperandPlacement, binary, coerce_to, is_comparable, is_lossless_numeric_pair};
@@ -117,17 +117,16 @@ fn native_equality(
             // Keep the equality as a top-level `AND` conjunct rather than wrapping it in
             // `COALESCE(..., FALSE)`. In a `WHERE` clause, Postgres can then satisfy it with an
             // index on `native`.
-            let equality =
+            let mut equality =
                 Expression::all(vec![binary(BinaryOperator::Equal, left, right), is_decided]);
 
             // `Expression::all` marks this expression nullable because `coerced` can be `NULL`.
             // When `coerced` is `NULL` due to a failed coercion on a non-`NULL` input, `is_decided`
             // is `FALSE`, making `NULL AND FALSE` evaluate to `FALSE`. The result is therefore
             // `NULL` only when `native` or `candidate` itself is `NULL`.
-            Expression {
-                info: ExpressionInfo::new(ExpressionType::Bool, nullability),
-                ..equality
-            }
+            equality.info.nullability = nullability;
+
+            equality
         }
         EqualityOperator::NotEqual => {
             let (left, right) = placement.orient(native, coerce_to(candidate, target));

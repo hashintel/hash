@@ -1,5 +1,6 @@
 use core::{
     fmt::{self, Display, Formatter, Write as _},
+    mem,
     num::NonZero,
     ops::{ControlFlow, Try as _},
 };
@@ -7,18 +8,16 @@ use core::{
 use hash_graph_store::filter::PathToken;
 
 use super::{
-    ColumnName, ColumnReference, Fold, JoinType, ParameterIndex, TableReference, Visitor,
+    ColumnName, ColumnReference, Fold, Parameter, ParameterIndex, TableReference, Visitor,
     VisitorMut, fold::Absurd, visit,
 };
-use crate::store::postgres::query::{
-    SelectStatement, Transpile, postgres_type::PostgresType, table::DatabaseColumn,
-};
+use crate::store::postgres::query::{SelectStatement, Transpile, postgres_type::PostgresType};
 
 mod binary;
 mod constant;
-mod derive;
 mod function;
 mod info;
+mod quantified;
 mod unary;
 mod variadic;
 mod window;
@@ -26,13 +25,19 @@ mod window;
 pub use self::{
     binary::{BinaryExpression, BinaryOperator},
     constant::{Constant, TextLiteral},
-    function::Function,
-    info::{ExpressionInfo, ExpressionNullability, ExpressionType, TextFormat},
+    function::{Function, FunctionKind},
+    info::{
+        ExpressionCardinality, ExpressionCollation, ExpressionFallibility, ExpressionInfo,
+        ExpressionNullability, ExpressionReferences, ExpressionType, ExpressionVolatility,
+        TextFormat,
+    },
+    quantified::{QuantifiedExpression, QuantifiedOperand, QuantifiedOperator, Quantifier},
     unary::{UnaryExpression, UnaryOperator},
     variadic::{VariadicExpression, VariadicOperator},
     window::WindowDefinition,
 };
 
+/// Equality comparison operator (`=` or `!=`).
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum EqualityOperator {
     Equal,
@@ -59,10 +64,12 @@ impl Transpile for Collation {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExpressionKind {
     ColumnReference(ColumnReference<'static>),
-    /// A parameter are transpiled as a placeholder, e.g. `$1`, in order to prevent SQL injection.
-    Parameter(ParameterIndex),
-    /// [`Constant`]s are directly transpiled into the SQL query. Caution has to be taken to
-    /// prevent SQL injection and no user input should ever be used as a [`Constant`].
+    /// Bound query parameter transpiled as a placeholder with its type (such as `($1::uuid)`).
+    Parameter(Parameter),
+    /// Literal value transpiled directly into SQL.
+    ///
+    /// Never construct a [`Constant`] from untrusted user input. Bind parameters instead to prevent
+    /// SQL injection.
     Constant(Constant),
     Function(Function),
     Window(Box<Expression>, WindowDefinition),
@@ -115,8 +122,8 @@ pub enum ExpressionKind {
     Select(Box<SelectStatement>),
     /// Subquery existence test.
     ///
-    /// Transpiles to `EXISTS (SELECT ...)`, which is true when the subquery delivers at least
-    /// one row. Negate with [`not`](Expression::not) for `NOT(EXISTS (...))`.
+    /// Transpiles to `EXISTS (SELECT ...)`, which is true when the subquery delivers at least one
+    /// row. Negate with [`Expression::not`] for `NOT(EXISTS (...))`.
     Exists(Box<SelectStatement>),
     /// Conditional expression.
     ///
@@ -131,6 +138,7 @@ pub enum ExpressionKind {
 
     Unary(UnaryExpression),
     Binary(BinaryExpression),
+    Quantified(QuantifiedExpression),
     Variadic(VariadicExpression),
     /// Wraps an expression in parentheses to enforce evaluation order.
     ///
@@ -146,81 +154,128 @@ pub enum ExpressionKind {
 /// A compiled expression in Postgres.
 ///
 /// This type unifies both value expressions and boolean conditions. In SQL, conditions are
-/// boolean-valued expressions — there is no fundamental distinction between a "condition" and
-/// an "expression". This allows natural composition, e.g. negating any boolean expression.
+/// boolean-valued expressions: there is no fundamental distinction between a "condition" and an
+/// "expression", which allows natural composition such as negating any boolean expression.
 ///
-/// Every expression carries its type and its nullability in [`info`](Self::info). The
-/// constructors derive both from the info of the operands. Nothing compares the info with
-/// [`kind`](Self::kind) afterwards, and an info that claims more than holds can produce wrong SQL.
-/// Code that changes an expression in place assigns the info of that expression and of every
-/// expression that contains it, by hand or through [`recompute_info`](Self::recompute_info).
+/// Every expression tracks the static facts of [`ExpressionInfo`] in [`Self::info`], derived from
+/// its operands at construction. Downstream passes trust [`Self::info`] without re-checking
+/// [`Self::kind`], and stale or overly narrow info can produce wrong SQL. Any in-place mutation
+/// must update [`Self::info`] on the modified node and its ancestors, either directly or via
+/// [`Self::recompute_info`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expression {
     pub kind: ExpressionKind,
     pub info: ExpressionInfo,
 }
 
-/// Convenience constructors for condition variants to avoid `Box::new()` boilerplate.
-const fn is_bool(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::Bool)
-}
-
-const fn is_jsonb(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::JsonB)
-}
-
-const fn is_bits(r#type: &ExpressionType) -> bool {
-    matches!(
-        r#type,
-        ExpressionType::Int4 | ExpressionType::Int8 | ExpressionType::Bit
-    )
-}
-
-const fn is_array(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::Array(_))
-}
-
-const fn is_timestamp(r#type: &ExpressionType) -> bool {
-    matches!(r#type, ExpressionType::TimestampTz)
-}
-
 impl Expression {
     #[track_caller]
     fn debug_assert_type(&self, operator: &'static str, accepts: fn(&ExpressionType) -> bool) {
         debug_assert!(
-            matches!(self.info.r#type, ExpressionType::Unknown) || accepts(&self.info.r#type),
+            matches!(
+                self.info.r#type,
+                ExpressionType::Unknown | ExpressionType::Untyped
+            ) || accepts(&self.info.r#type),
             "`{operator}` does not take an operand of type {:?}",
             self.info.r#type
         );
     }
 
-    /// Builds an expression of `kind` and derives its info from the info of its operands.
+    /// Builds an expression of `kind` and derives its [`Self::info`] from its operands.
     ///
-    /// A column reference and a parameter say nothing about their type and get
-    /// [`ExpressionInfo::UNKNOWN`]. Use [`typed_column`](Self::typed_column) and
-    /// [`typed_parameter`](Self::typed_parameter) to state it.
+    /// Column references carry no operand types, defaulting to [`ExpressionType::Unknown`],
+    /// [`ExpressionNullability::Nullable`], and [`ExpressionCollation::Unknown`]. Use
+    /// [`Self::column`] to supply their type, nullability, and collation.
     #[must_use]
     pub fn new(kind: ExpressionKind) -> Self {
-        let info = derive::derive(&kind).unwrap_or(ExpressionInfo::UNKNOWN);
+        let info = ExpressionInfo::of(&kind);
 
         Self { kind, info }
     }
 
-    /// Derives the info of this expression again from its kind and the info of its operands.
+    /// Recomputes [`Self::info`] from [`Self::kind`] and its operands' info.
     ///
-    /// The info of a column reference and of a parameter is stated where the expression is built,
-    /// and this method leaves it as it is.
+    /// Re-resolves [`BinaryExpression::operator`] and [`QuantifiedExpression::operator`] first.
+    /// Leaves the type, nullability, and collation of column references and parameters unchanged
+    /// because they are supplied at construction.
     pub fn recompute_info(&mut self) {
-        if let Some(info) = derive::derive(&self.kind) {
-            self.info = info;
+        match &mut self.kind {
+            ExpressionKind::Binary(binary) => {
+                binary.operator = binary
+                    .op
+                    .resolve(&binary.left.info.r#type, &binary.right.info.r#type);
+            }
+            ExpressionKind::Quantified(quantified) => {
+                quantified.operator = QuantifiedExpression::resolve(
+                    quantified.op,
+                    &quantified.left,
+                    &quantified.right,
+                );
+            }
+            ExpressionKind::ColumnReference(_)
+            | ExpressionKind::Parameter(_)
+            | ExpressionKind::Constant(_)
+            | ExpressionKind::Function(_)
+            | ExpressionKind::Window(..)
+            | ExpressionKind::Cast(..)
+            | ExpressionKind::Collate(..)
+            | ExpressionKind::FieldAccess { .. }
+            | ExpressionKind::ArrayElement { .. }
+            | ExpressionKind::ArraySlice { .. }
+            | ExpressionKind::Row(_)
+            | ExpressionKind::Select(_)
+            | ExpressionKind::Exists(_)
+            | ExpressionKind::CaseWhen { .. }
+            | ExpressionKind::Unary(_)
+            | ExpressionKind::Variadic(_)
+            | ExpressionKind::Grouped(_)
+            | ExpressionKind::StartsWith(..)
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..) => {}
         }
+
+        let mut info = ExpressionInfo::of(&self.kind);
+
+        match &self.kind {
+            // a column reference holds none of the three, and a parameter can have a narrower type
+            // stated than it is declared as, such as a text format.
+            ExpressionKind::ColumnReference(_) | ExpressionKind::Parameter(_) => {
+                mem::swap(&mut info.r#type, &mut self.info.r#type);
+                info.collation = self.info.collation;
+                info.nullability = self.info.nullability;
+            }
+            ExpressionKind::Constant(_)
+            | ExpressionKind::Function(_)
+            | ExpressionKind::Window(..)
+            | ExpressionKind::Cast(..)
+            | ExpressionKind::Collate(..)
+            | ExpressionKind::FieldAccess { .. }
+            | ExpressionKind::ArrayElement { .. }
+            | ExpressionKind::ArraySlice { .. }
+            | ExpressionKind::Row(_)
+            | ExpressionKind::Select(_)
+            | ExpressionKind::Exists(_)
+            | ExpressionKind::CaseWhen { .. }
+            | ExpressionKind::Unary(_)
+            | ExpressionKind::Binary(_)
+            | ExpressionKind::Quantified(_)
+            | ExpressionKind::Variadic(_)
+            | ExpressionKind::Grouped(_)
+            | ExpressionKind::StartsWith(..)
+            | ExpressionKind::EndsWith(..)
+            | ExpressionKind::ContainsSegment(..) => {}
+        }
+
+        self.info = info;
     }
 
-    /// References the column `name` of the table that `correlation` names.
+    /// References column `name` on `correlation` without static type information.
     ///
-    /// Transpiles to `<correlation>.<name>`.
+    /// Transpiles to `<correlation>.<name>` with [`ExpressionType::Unknown`],
+    /// [`ExpressionNullability::Nullable`], and [`ExpressionCollation::Unknown`]. Prefer
+    /// [`Self::column`] when the column's type, nullability, and collation are known.
     #[must_use]
-    pub fn column(
+    pub fn untyped_column(
         correlation: TableReference<'static>,
         name: impl Into<ColumnName<'static>>,
     ) -> Self {
@@ -230,49 +285,49 @@ impl Expression {
         })
     }
 
-    /// References `column` of the table that `correlation` names, with the type and the
-    /// nullability that the schema gives the column.
+    /// References column `name` on `correlation` with known `type`, `nullability`, and `collation`.
     ///
-    /// `join_type` is the join through which the statement reads the table. A join that pads the
-    /// table's side with `NULL` makes each of its columns nullable.
+    /// Transpiles to `<correlation>.<name>`.
     #[must_use]
-    pub fn typed_column<C>(
+    pub fn column(
         correlation: TableReference<'static>,
-        column: &C,
-        join_type: JoinType,
-    ) -> Self
-    where
-        C: DatabaseColumn<'static>,
-    {
-        Self {
-            kind: ExpressionKind::ColumnReference(ColumnReference {
-                correlation: Some(correlation),
-                name: column.name(),
-            }),
-            info: ExpressionInfo::new(
-                ExpressionType::from(&column.postgres_type()),
-                column.nullability().join(join_type).into(),
-            ),
-        }
+        name: impl Into<ColumnName<'static>>,
+        r#type: &PostgresType,
+        nullability: ExpressionNullability,
+        collation: ExpressionCollation,
+    ) -> Self {
+        let kind = ExpressionKind::ColumnReference(ColumnReference {
+            correlation: Some(correlation),
+            name: name.into(),
+        });
+        let info = ExpressionInfo {
+            r#type: ExpressionType::from(r#type),
+            collation,
+            nullability,
+            ..ExpressionInfo::of(&kind)
+        };
+
+        Self { kind, info }
     }
 
-    /// References parameter `index` with an explicit cast to `type` and known `nullability`.
+    /// References parameter `index` declared as `type` with known `nullability`.
     ///
     /// ```sql
     /// ($<index>::<type>)
     /// ```
     #[must_use]
-    pub fn typed_parameter(
+    pub fn parameter(
         index: ParameterIndex,
         r#type: PostgresType,
         nullability: ExpressionNullability,
     ) -> Self {
-        let parameter = Self {
-            kind: ExpressionKind::Parameter(index),
-            info: ExpressionInfo::new(ExpressionType::from(&r#type), nullability),
+        let kind = ExpressionKind::Parameter(Parameter { index, r#type });
+        let info = ExpressionInfo {
+            nullability,
+            ..ExpressionInfo::of(&kind)
         };
 
-        parameter.cast(r#type)
+        Self { kind, info }
     }
 
     /// Selects the result of the first condition that holds.
@@ -286,7 +341,7 @@ impl Expression {
     ) -> Self {
         let conditions: Vec<_> = conditions.into_iter().collect();
         for (condition, _) in &conditions {
-            condition.debug_assert_type("CASE WHEN", is_bool);
+            condition.debug_assert_type("CASE WHEN", ExpressionType::is_bool);
         }
 
         Self::new(ExpressionKind::CaseWhen {
@@ -303,10 +358,40 @@ impl Expression {
         Self::from(Function::JsonBuildObject(pairs.into_iter().collect()))
     }
 
+    /// Builds a `jsonb` array from `elements`.
+    ///
+    /// Transpiles to `jsonb_build_array(<element>, ...)`.
+    #[must_use]
+    pub fn json_build_array(elements: impl IntoIterator<Item = Self>) -> Self {
+        Self::from(Function::JsonBuildArray(elements.into_iter().collect()))
+    }
+
+    /// Builds an array of `element_type` from `elements`.
+    ///
+    /// Transpiles to `ARRAY[<element>, ...]::<element_type>[]`.
+    #[must_use]
+    pub fn array_literal(
+        elements: impl IntoIterator<Item = Self>,
+        element_type: PostgresType,
+    ) -> Self {
+        Self::from(Function::ArrayLiteral {
+            elements: elements.into_iter().collect(),
+            element_type,
+        })
+    }
+
+    /// Builds a composite row value from `fields`.
+    ///
+    /// Transpiles to `ROW(<field>, ...)`.
+    #[must_use]
+    pub fn row(fields: impl IntoIterator<Item = Self>) -> Self {
+        Self::new(ExpressionKind::Row(fields.into_iter().collect()))
+    }
+
     #[must_use]
     pub fn all(conditions: Vec<Self>) -> Self {
         for condition in &conditions {
-            condition.debug_assert_type("AND", is_bool);
+            condition.debug_assert_type("AND", ExpressionType::is_bool);
         }
 
         Self::new(ExpressionKind::Variadic(VariadicExpression {
@@ -318,7 +403,7 @@ impl Expression {
     #[must_use]
     pub fn any(conditions: Vec<Self>) -> Self {
         for condition in &conditions {
-            condition.debug_assert_type("OR", is_bool);
+            condition.debug_assert_type("OR", ExpressionType::is_bool);
         }
 
         Self::new(ExpressionKind::Variadic(VariadicExpression {
@@ -350,7 +435,7 @@ impl Expression {
     #[must_use]
     #[expect(clippy::should_implement_trait)]
     pub fn not(self) -> Self {
-        self.debug_assert_type("NOT", is_bool);
+        self.debug_assert_type("NOT", ExpressionType::is_bool);
 
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::Not,
@@ -360,20 +445,29 @@ impl Expression {
 
     #[must_use]
     pub fn equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Equal,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Equal,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn not_equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::NotEqual,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::NotEqual,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
+    }
+
+    /// Evaluates `statement` as a scalar subquery.
+    ///
+    /// Transpiles to the statement without parentheses. Wrap it with [`Self::grouped`] where the
+    /// surrounding SQL does not delimit it.
+    #[must_use]
+    pub fn select(statement: SelectStatement) -> Self {
+        Self::new(ExpressionKind::Select(Box::new(statement)))
     }
 
     #[must_use]
@@ -381,6 +475,12 @@ impl Expression {
         Self::new(ExpressionKind::Exists(Box::new(statement)))
     }
 
+    /// Tests whether this expression is `NULL`.
+    ///
+    /// Transpiles to `<self> IS NULL`. An [`ExpressionType::Row`] or
+    /// [`ExpressionType::Continuation`] operand, whose fields `IS NULL` would test, transpiles to
+    /// `<self> IS NOT DISTINCT FROM NULL`, which is `FALSE` for a row of `NULL` fields. An operand
+    /// of [`ExpressionType::Unknown`] transpiles to `IS NULL`.
     #[must_use]
     #[expect(
         clippy::wrong_self_convention,
@@ -403,31 +503,47 @@ impl Expression {
         self.is_null().not()
     }
 
+    /// Tests whether this boolean expression is `TRUE` or `NULL` (`<self> IS NOT FALSE`).
+    #[must_use]
+    #[expect(
+        clippy::wrong_self_convention,
+        reason = "the SQL predicate is named `IS NOT FALSE`, and the builder consumes its \
+                  expression"
+    )]
+    pub fn is_not_false(self) -> Self {
+        self.debug_assert_type("IS NOT FALSE", ExpressionType::is_bool);
+
+        Self::new(ExpressionKind::Unary(UnaryExpression {
+            op: UnaryOperator::IsNotFalse,
+            expr: Box::new(self),
+        }))
+    }
+
     #[must_use]
     pub fn less(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Less,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Less,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn less_or_equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::LessOrEqual,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::LessOrEqual,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn greater(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Greater,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Greater,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     /// Creates an `expression OVER ( window_definition )` window function call.
@@ -438,77 +554,74 @@ impl Expression {
 
     #[must_use]
     pub fn greater_or_equal(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::GreaterOrEqual,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::GreaterOrEqual,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
+    /// Tests whether this expression equals an element of an array or a row of a subquery.
+    ///
+    /// ```sql
+    /// <self> = ANY(<rhs>)
+    /// ```
+    ///
+    /// SQL defines `IN` as `= ANY` (ISO/IEC 9075:1992, 8.4 `<in predicate>`, Syntax Rule 4).
+    ///
+    /// Pass the array as an [`Expression`] and the subquery as a [`SelectStatement`]. An
+    /// [`ExpressionKind::Row`] is compared field by field with the output columns of a subquery.
     #[must_use]
-    pub fn r#in(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::In,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+    pub fn r#in(self, rhs: impl Into<QuantifiedOperand>) -> Self {
+        Self::new(ExpressionKind::Quantified(QuantifiedExpression::new(
+            QuantifiedOperator::Equal,
+            Quantifier::Any,
+            Box::new(self),
+            rhs.into(),
+        )))
     }
 
     #[must_use]
     pub fn regex_match(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::RegexMatch,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
-    }
-
-    #[must_use]
-    pub fn time_interval_contains_timestamp(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::TimeIntervalContainsTimestamp,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::RegexMatch,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn overlap(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Overlap,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Overlap,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
-    pub fn array_contains(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::ArrayContains,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+    pub fn contains(self, rhs: impl Into<Self>) -> Self {
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Contains,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     /// Hamming distance between two `bit` expressions of equal width.
     #[must_use]
     pub fn hamming_distance(lhs: Self, rhs: Self) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::HammingDistance,
-            left: Box::new(lhs),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::HammingDistance,
+            Box::new(lhs),
+            Box::new(rhs),
+        )))
     }
 
     /// Reduces a vector expression to one bit per dimension.
-    ///
-    /// The argument is pinned to `vector`: `binary_quantize` is overloaded per vector type, so an
-    /// untyped parameter fails Postgres' overload resolution.
     #[must_use]
     pub fn binary_quantize(expression: Self) -> Self {
-        Self::from(Function::BinaryQuantize(Box::new(
-            expression.cast(PostgresType::Vector { dimensions: None }),
-        )))
+        Self::from(Function::BinaryQuantize(Box::new(expression)))
     }
 
     #[must_use]
@@ -518,20 +631,20 @@ impl Expression {
         self.debug_assert_type("+", ExpressionType::is_numeric);
         rhs.debug_assert_type("+", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Add,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Add,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
     pub fn subtract(self, rhs: impl Into<Self>) -> Self {
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Subtract,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Subtract,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
@@ -540,11 +653,11 @@ impl Expression {
         self.debug_assert_type("*", ExpressionType::is_numeric);
         rhs.debug_assert_type("*", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Multiply,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Multiply,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
@@ -553,11 +666,11 @@ impl Expression {
         self.debug_assert_type("/", ExpressionType::is_numeric);
         rhs.debug_assert_type("/", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Divide,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Divide,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
@@ -566,59 +679,59 @@ impl Expression {
         self.debug_assert_type("%", ExpressionType::is_numeric);
         rhs.debug_assert_type("%", ExpressionType::is_numeric);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::Modulo,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Modulo,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
     pub fn bitwise_and(self, rhs: impl Into<Self>) -> Self {
         let rhs = rhs.into();
-        self.debug_assert_type("&", is_bits);
-        rhs.debug_assert_type("&", is_bits);
+        self.debug_assert_type("&", ExpressionType::is_bits);
+        rhs.debug_assert_type("&", ExpressionType::is_bits);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::BitwiseAnd,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::BitwiseAnd,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
     pub fn bitwise_or(self, rhs: impl Into<Self>) -> Self {
         let rhs = rhs.into();
-        self.debug_assert_type("|", is_bits);
-        rhs.debug_assert_type("|", is_bits);
+        self.debug_assert_type("|", ExpressionType::is_bits);
+        rhs.debug_assert_type("|", ExpressionType::is_bits);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::BitwiseOr,
-            left: Box::new(self),
-            right: Box::new(rhs),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::BitwiseOr,
+            Box::new(self),
+            Box::new(rhs),
+        )))
     }
 
     #[must_use]
     pub fn json_access(self, rhs: impl Into<Self>) -> Self {
-        self.debug_assert_type("->", is_jsonb);
+        self.debug_assert_type("->", ExpressionType::is_jsonb);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::JsonAccess,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::JsonAccess,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
     pub fn json_access_as_text(self, rhs: impl Into<Self>) -> Self {
-        self.debug_assert_type("->>", is_jsonb);
+        self.debug_assert_type("->>", ExpressionType::is_jsonb);
 
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::JsonAccessAsText,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::JsonAccessAsText,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     /// Reads a field or an array element of a JSON value, keeping the `jsonb` type.
@@ -626,7 +739,7 @@ impl Expression {
     /// Transpiles to `<expr>->'<field>'` or `<expr>-><index>`.
     #[must_use]
     pub fn json_extract(self, key: impl Into<PathToken<'static>>) -> Self {
-        self.debug_assert_type("->", is_jsonb);
+        self.debug_assert_type("->", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonExtract(Box::new(self), key.into()))
     }
@@ -636,28 +749,18 @@ impl Expression {
     /// Transpiles to `<expr>->>'<field>'` or `<expr>->><index>`.
     #[must_use]
     pub fn json_extract_as_text(self, key: impl Into<PathToken<'static>>) -> Self {
-        self.debug_assert_type("->>", is_jsonb);
+        self.debug_assert_type("->>", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonExtractAsText(Box::new(self), key.into()))
     }
 
     #[must_use]
-    pub fn json_delete(self, rhs: impl Into<Self>) -> Self {
-        self.debug_assert_type("-", is_jsonb);
-
-        Self::new(ExpressionKind::Binary(BinaryExpression {
-            op: BinaryOperator::JsonDelete,
-            left: Box::new(self),
-            right: Box::new(rhs.into()),
-        }))
-    }
-
-    #[must_use]
-    pub fn concatenate(exprs: Vec<Self>) -> Self {
-        Self::new(ExpressionKind::Variadic(VariadicExpression {
-            op: VariadicOperator::Concatenate,
-            exprs,
-        }))
+    pub fn concatenate(self, rhs: impl Into<Self>) -> Self {
+        Self::new(ExpressionKind::Binary(BinaryExpression::new(
+            BinaryOperator::Concatenate,
+            Box::new(self),
+            Box::new(rhs.into()),
+        )))
     }
 
     #[must_use]
@@ -672,7 +775,7 @@ impl Expression {
 
     #[must_use]
     pub fn bitwise_not(self) -> Self {
-        self.debug_assert_type("~", is_bits);
+        self.debug_assert_type("~", ExpressionType::is_bits);
 
         Self::new(ExpressionKind::Unary(UnaryExpression {
             op: UnaryOperator::BitwiseNot,
@@ -697,17 +800,25 @@ impl Expression {
         current
     }
 
-    /// Unwraps outer [`ExpressionKind::Grouped`] wrappers by value.
+    /// Unwraps outer [`ExpressionKind::Grouped`] wrappers while preserving stricter nullability.
+    ///
+    /// An outer wrapper may record [`ExpressionNullability::NonNull`] or
+    /// [`ExpressionNullability::Null`] where the wrapped expression only knows
+    /// [`ExpressionNullability::Nullable`].
     #[must_use]
     pub fn into_ungrouped(mut self) -> Self {
+        let mut stated = self.info.nullability;
+
         while let ExpressionKind::Grouped(inner) = self.kind {
             self = *inner;
+            stated = stated.meet(self.info.nullability);
         }
 
+        self.info.nullability = self.info.nullability.meet(stated);
         self
     }
 
-    /// Returns the [`Constant`] of a literal, ignoring outer [`ExpressionKind::Grouped`] wrappers.
+    /// Extracts the [`Constant`] of a literal, ignoring outer [`ExpressionKind::Grouped`] wrappers.
     #[must_use]
     pub const fn as_constant(&self) -> Option<&Constant> {
         if let ExpressionKind::Constant(constant) = &self.ungrouped().kind {
@@ -717,8 +828,9 @@ impl Expression {
         }
     }
 
-    /// Reports whether this expression is a SQL [`Constant::Null`] literal, ignoring outer
-    /// [`ExpressionKind::Grouped`] and [`ExpressionKind::Cast`] wrappers.
+    /// Reports whether this expression is a SQL [`Constant::Null`] literal.
+    ///
+    /// Looks through outer [`ExpressionKind::Grouped`] and [`ExpressionKind::Cast`] wrappers.
     #[must_use]
     pub const fn is_null_constant(&self) -> bool {
         let mut current = self;
@@ -729,6 +841,15 @@ impl Expression {
         }
 
         matches!(current.kind, ExpressionKind::Constant(Constant::Null))
+    }
+
+    /// Reports whether Postgres must infer this expression's type from its context.
+    ///
+    /// True for untyped `NULL` literals, looking through [`ExpressionKind::Grouped`] and
+    /// [`ExpressionKind::Collate`] wrappers.
+    #[must_use]
+    pub const fn is_sql_unknown(&self) -> bool {
+        matches!(self.info.r#type, ExpressionType::Untyped)
     }
 
     #[must_use]
@@ -800,6 +921,16 @@ impl Expression {
         Self::from(Function::PgInputIsValid(Box::new(self), target_type))
     }
 
+    /// Converts this value to `jsonb` via `to_jsonb(<self>)`.
+    #[must_use]
+    #[expect(
+        clippy::wrong_self_convention,
+        reason = "the SQL function is named `to_jsonb`, and the builder consumes its expression"
+    )]
+    pub fn to_jsonb(self) -> Self {
+        Self::from(Function::ToJson(Box::new(self)))
+    }
+
     #[must_use]
     pub fn json_scalar(self) -> Self {
         Self::from(Function::JsonScalar(Box::new(self)))
@@ -808,7 +939,7 @@ impl Expression {
     /// Reads the `jsonb` type name of this expression via `jsonb_typeof(<self>)`.
     #[must_use]
     pub fn json_typeof(self) -> Self {
-        self.debug_assert_type("jsonb_typeof", is_jsonb);
+        self.debug_assert_type("jsonb_typeof", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonTypeof(Box::new(self)))
     }
@@ -816,7 +947,7 @@ impl Expression {
     /// Unquotes a scalar `jsonb` value as SQL `text` via `((<self>) #>> '{}'::text[])`.
     #[must_use]
     pub fn json_extract_text(self) -> Self {
-        self.debug_assert_type("#>>", is_jsonb);
+        self.debug_assert_type("#>>", ExpressionType::is_jsonb);
 
         Self::from(Function::JsonExtractText(Box::new(self)))
     }
@@ -826,46 +957,53 @@ impl Expression {
     /// Transpiles to `(extract(epoch from <expr>) * 1000)::int8`.
     #[must_use]
     pub fn extract_epoch_ms(self) -> Self {
-        self.debug_assert_type("extract", is_timestamp);
+        self.debug_assert_type("extract", ExpressionType::is_timestamp);
 
         Self::from(Function::ExtractEpochMs(Box::new(self)))
     }
 
     #[must_use]
     pub fn array_element(self, index: NonZero<usize>) -> Self {
-        self.debug_assert_type("[]", is_array);
+        self.debug_assert_type("[]", ExpressionType::is_array);
 
         Self::new(ExpressionKind::ArrayElement {
             expr: Box::new(self),
             index,
         })
     }
-}
 
-impl From<ColumnReference<'static>> for Expression {
-    fn from(value: ColumnReference<'static>) -> Self {
-        Self::new(ExpressionKind::ColumnReference(value))
+    /// Slices this array from `lower` to `upper`, both 1-based and inclusive.
+    ///
+    /// Transpiles to `(<self>)[<lower>:<upper>]`.
+    #[must_use]
+    pub fn array_slice(self, lower: impl Into<Self>, upper: impl Into<Self>) -> Self {
+        self.debug_assert_type("[:]", ExpressionType::is_array);
+
+        Self::new(ExpressionKind::ArraySlice {
+            expr: Box::new(self),
+            lower: Box::new(lower.into()),
+            upper: Box::new(upper.into()),
+        })
     }
-}
 
-impl From<Function> for Expression {
-    fn from(value: Function) -> Self {
-        Self::new(ExpressionKind::Function(value))
-    }
-}
-
-impl From<Constant> for Expression {
-    fn from(value: Constant) -> Self {
-        Self::new(ExpressionKind::Constant(value))
+    /// Reads `field` of this composite value.
+    ///
+    /// Transpiles to `(<self>)."<field>"`.
+    #[must_use]
+    pub fn field_access(self, field: impl Into<ColumnName<'static>>) -> Self {
+        Self::new(ExpressionKind::FieldAccess {
+            expr: Box::new(self),
+            field: field.into(),
+        })
     }
 }
 
 /// Expression-local closure traversal.
 ///
-/// [`visit`](Self::visit) and [`visit_mut`](Self::visit_mut) run in pre-order (visiting an
-/// expression before its children) and stop at [`ExpressionKind::Select`] and
-/// [`ExpressionKind::Exists`] subquery boundaries. A caller with no answer for tables inside a
-/// subquery matches on either variant and returns [`ControlFlow::Break`]. For traversal that
+/// [`Self::visit`] and [`Self::visit_mut`] run in pre-order (visiting an expression before its
+/// children) and stop at [`ExpressionKind::Select`], [`ExpressionKind::Exists`], and
+/// [`QuantifiedOperand::Subquery`] subquery boundaries. A caller with no answer for tables inside a
+/// subquery matches on these variants and returns [`ControlFlow::Break`]. For traversal that
 /// crosses into subqueries and statement clauses, implement [`Visitor`] or [`VisitorMut`].
 impl Expression {
     /// Visits this expression and nested sub-expressions in pre-order, stopping at subqueries.
@@ -942,6 +1080,62 @@ impl Expression {
     }
 }
 
+impl Expression {
+    /// Transpiles this expression as a key of `ORDER BY`, `GROUP BY`, or `DISTINCT ON`.
+    ///
+    /// A constant key transpiles with a cast, such as `2::int4`.
+    // these clauses read a bare integer constant as the position of an output column and reject
+    // every other bare constant. a cast keeps the constant a value.
+    // - https://www.postgresql.org/docs/current/sql-select.html#SQL-ORDERBY
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "every other expression transpiles as it is"
+    )]
+    pub(crate) fn transpile_key(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
+        let key = self.ungrouped();
+
+        match &key.kind {
+            ExpressionKind::Constant(
+                constant @ (Constant::Null
+                | Constant::Boolean(_)
+                | Constant::U32(_)
+                | Constant::U128(_)
+                | Constant::I128(_)),
+            ) => {
+                constant.transpile(fmt)?;
+                fmt.write_str("::")?;
+
+                // Postgres resolves an untyped `NULL` key to `text`.
+                // - https://www.postgresql.org/docs/current/typeconv-select.html
+                key.info
+                    .r#type
+                    .to_postgres_type()
+                    .unwrap_or(PostgresType::Text)
+                    .transpile(fmt)
+            }
+            _ => self.transpile(fmt),
+        }
+    }
+}
+
+impl From<ColumnReference<'static>> for Expression {
+    fn from(value: ColumnReference<'static>) -> Self {
+        Self::new(ExpressionKind::ColumnReference(value))
+    }
+}
+
+impl From<Function> for Expression {
+    fn from(value: Function) -> Self {
+        Self::new(ExpressionKind::Function(value))
+    }
+}
+
+impl From<Constant> for Expression {
+    fn from(value: Constant) -> Self {
+        Self::new(ExpressionKind::Constant(value))
+    }
+}
+
 impl Transpile for Expression {
     #[expect(
         clippy::too_many_lines,
@@ -949,7 +1143,6 @@ impl Transpile for Expression {
     )]
     fn transpile(&self, fmt: &mut fmt::Formatter) -> fmt::Result {
         match &self.kind {
-            // --- Value expressions ---
             ExpressionKind::FieldAccess { expr, field } => {
                 fmt.write_char('(')?;
                 expr.transpile(fmt)?;
@@ -971,7 +1164,7 @@ impl Transpile for Expression {
                 fmt.write_char(']')
             }
             ExpressionKind::ColumnReference(column) => column.transpile(fmt),
-            ExpressionKind::Parameter(index) => index.transpile(fmt),
+            ExpressionKind::Parameter(parameter) => parameter.transpile(fmt),
             ExpressionKind::Constant(constant) => constant.transpile(fmt),
             ExpressionKind::Function(function) => function.transpile(fmt),
             ExpressionKind::Window(expression, window) => {
@@ -1030,6 +1223,7 @@ impl Transpile for Expression {
 
             ExpressionKind::Unary(unary) => unary.transpile(fmt),
             ExpressionKind::Binary(binary) => binary.transpile(fmt),
+            ExpressionKind::Quantified(quantified) => quantified.transpile(fmt),
             ExpressionKind::Variadic(variadic) => variadic.transpile(fmt),
             ExpressionKind::Grouped(inner) => {
                 fmt.write_char('(')?;
@@ -1063,6 +1257,7 @@ impl Transpile for Expression {
     }
 }
 
+/// [`Display`] adapter for any [`Transpile`] value.
 pub struct Transpiler<'t, T>(pub &'t T);
 impl<T> Display for Transpiler<'_, T>
 where
@@ -1094,7 +1289,14 @@ mod tests {
 
     macro_rules! param {
         ($index:expr) => {
-            const { ParameterIndex::from_usize(NonZero::new($index).unwrap()).into_expr() }
+            param!($index, PostgresType::Text)
+        };
+        ($index:expr, $type:expr) => {
+            Expression::parameter(
+                ParameterIndex::from_usize(const { NonZero::new($index).unwrap() }),
+                $type,
+                ExpressionNullability::Nullable,
+            )
         };
     }
 
@@ -1109,7 +1311,7 @@ mod tests {
         assert_eq!(Expression::conjunction(vec![]), None);
         assert_eq!(Expression::disjunction(vec![]), None);
 
-        let condition = param!(1);
+        let condition = param!(1, PostgresType::Bool);
         assert_eq!(
             Expression::conjunction(vec![condition.clone()]),
             Some(condition.clone())
@@ -1118,20 +1320,20 @@ mod tests {
             Expression::disjunction(vec![condition.clone()])
                 .expect("a lone condition should fold to itself")
                 .transpile_to_string(),
-            "$1"
+            "($1::bool)"
         );
 
         assert_eq!(
-            Expression::conjunction(vec![condition.clone(), param!(2)])
+            Expression::conjunction(vec![condition.clone(), param!(2, PostgresType::Bool)])
                 .expect("two conditions should fold to an `AND` expression")
                 .transpile_to_string(),
-            "($1) AND ($2)"
+            "(($1::bool)) AND (($2::bool))"
         );
         assert_eq!(
-            Expression::disjunction(vec![condition, param!(2)])
+            Expression::disjunction(vec![condition, param!(2, PostgresType::Bool)])
                 .expect("two conditions should fold to an `OR` expression")
                 .transpile_to_string(),
-            "(($1) OR ($2))"
+            "((($1::bool)) OR (($2::bool)))"
         );
     }
 
@@ -1177,7 +1379,7 @@ mod tests {
                 WindowDefinition::builder().partition_by(param!(1)).build(),
             ))
             .transpile_to_string(),
-            "row_number() OVER (PARTITION BY $1)"
+            "row_number() OVER (PARTITION BY ($1::text))"
         );
     }
 
@@ -1197,7 +1399,7 @@ mod tests {
                 ),
             })
             .transpile_to_string(),
-            "array_agg($1 ORDER BY $1 ASC)"
+            "array_agg(($1::text) ORDER BY ($1::text) ASC)"
         );
     }
 
@@ -1209,7 +1411,7 @@ mod tests {
                 order_by: None,
             })
             .transpile_to_string(),
-            "array_agg($1)"
+            "array_agg(($1::text))"
         );
     }
 
@@ -1227,7 +1429,7 @@ mod tests {
                 dimensions: Some(512),
             })
             .transpile_to_string(),
-            "(l2_normalize(subvector($1, 1, 512))::vector(512))"
+            "(l2_normalize(subvector(($1::text), 1, 512))::vector(512))"
         );
     }
 
@@ -1236,12 +1438,12 @@ mod tests {
         assert_eq!(
             Expression::from(Function::JsonArrayElements(Box::new(param!(1))))
                 .transpile_to_string(),
-            "jsonb_array_elements($1)"
+            "jsonb_array_elements(($1::text))"
         );
         assert_eq!(
             Expression::from(Function::JsonArrayElementsText(Box::new(param!(1))))
                 .transpile_to_string(),
-            "jsonb_array_elements_text($1)"
+            "jsonb_array_elements_text(($1::text))"
         );
     }
 
@@ -1249,7 +1451,7 @@ mod tests {
     fn transpile_json_typeof() {
         assert_eq!(
             Expression::from(Function::JsonTypeof(Box::new(param!(1)))).transpile_to_string(),
-            "jsonb_typeof($1)"
+            "jsonb_typeof(($1::text))"
         );
     }
 
@@ -1261,7 +1463,7 @@ mod tests {
                 Box::new(param!(2)),
             ))
             .transpile_to_string(),
-            "jsonb_path_query_array($1, $2)"
+            "jsonb_path_query_array(($1::text), ($2::text))"
         );
     }
 
@@ -1273,7 +1475,7 @@ mod tests {
                 value: Box::new(param!(2)),
             })
             .transpile_to_string(),
-            "jsonb_object_agg($1, $2)"
+            "jsonb_object_agg(($1::text), ($2::text))"
         );
     }
 
@@ -1290,11 +1492,11 @@ mod tests {
                     .build(),
             ))
             .transpile_to_string(),
-            "count(*) OVER (PARTITION BY $1, $2)"
+            "count(*) OVER (PARTITION BY ($1::text), ($2::text))"
         );
         assert_eq!(
             Expression::from(Function::Count(Some(Box::new(param!(1))))).transpile_to_string(),
-            "count($1)"
+            "count(($1::text))"
         );
     }
 
@@ -1302,18 +1504,18 @@ mod tests {
     fn transpile_text_functions() {
         assert_eq!(
             Expression::from(Function::Ln(Box::new(param!(1)))).transpile_to_string(),
-            "ln($1)"
+            "ln(($1::text))"
         );
         assert_eq!(
             Expression::from(Function::Md5(Box::new(param!(1)))).transpile_to_string(),
-            "md5($1)"
+            "md5(($1::text))"
         );
         assert_eq!(
             Expression::from(Function::CharLength(Box::new(Expression::from(
                 Function::Btrim(Box::new(param!(1)))
             ))))
             .transpile_to_string(),
-            "char_length(btrim($1))"
+            "char_length(btrim(($1::text)))"
         );
         assert_eq!(
             Expression::from(Function::ConcatWs {
@@ -1321,18 +1523,18 @@ mod tests {
                 expressions: vec![param!(2), param!(3)],
             })
             .transpile_to_string(),
-            "concat_ws($1, $2, $3)"
+            "concat_ws(($1::text), ($2::text), ($3::text))"
         );
         assert_eq!(
             Expression::from(Function::Substring {
                 string: Box::new(param!(1)),
                 start: Box::new(Expression::add(
-                    param!(2),
+                    param!(2, PostgresType::Int4),
                     Expression::from(Constant::U32(1)),
                 )),
             })
             .transpile_to_string(),
-            "substring($1 FROM $2 + 1)"
+            "substring(($1::text) FROM ($2::int4) + 1)"
         );
         assert_eq!(
             Expression::from(Function::RegexpReplace {
@@ -1341,7 +1543,7 @@ mod tests {
                 replacement: Box::new(param!(3)),
             })
             .transpile_to_string(),
-            "regexp_replace($1, $2, $3)"
+            "regexp_replace(($1::text), ($2::text), ($3::text))"
         );
         assert_eq!(
             Expression::from(Function::StringToArray(
@@ -1350,7 +1552,7 @@ mod tests {
             ))
             .array_element(nz!(3))
             .transpile_to_string(),
-            "(string_to_array($1, $2))[3]"
+            "(string_to_array(($1::text), ($2::text)))[3]"
         );
     }
 
@@ -1358,20 +1560,17 @@ mod tests {
     fn transpile_regex_match() {
         assert_eq!(
             Expression::regex_match(param!(1), param!(2)).transpile_to_string(),
-            "$1 ~ $2"
+            "($1::text) ~ ($2::text)"
         );
     }
 
     #[test]
     fn transpile_array_slice() {
         assert_eq!(
-            Expression::new(ExpressionKind::ArraySlice {
-                expr: Box::new(param!(1)),
-                lower: Box::new(Expression::from(Constant::U32(1))),
-                upper: Box::new(param!(2)),
-            })
-            .transpile_to_string(),
-            "($1)[1:$2]"
+            param!(1, PostgresType::Array(Box::new(PostgresType::Text)))
+                .array_slice(Constant::U32(1), param!(2, PostgresType::Int4))
+                .transpile_to_string(),
+            "(($1::text[]))[1:($2::int4)]"
         );
     }
 
@@ -1383,7 +1582,7 @@ mod tests {
                 PathToken::Field(Cow::Borrowed("allOf")),
             ))
             .transpile_to_string(),
-            "$1->'allOf'"
+            "($1::text)->'allOf'"
         );
     }
 
@@ -1445,41 +1644,27 @@ mod tests {
     fn transpile_subtract() {
         let subtract_expr = Expression::subtract(
             param!(1),
-            Expression::from(Function::ArrayLiteral {
-                elements: vec![param!(2), param!(3)],
-                element_type: PostgresType::Text,
-            }),
+            Expression::array_literal([param!(2), param!(3)], PostgresType::Text),
         );
         assert_eq!(
             subtract_expr.transpile_to_string(),
-            "$1 - ARRAY[$2, $3]::text[]"
+            "($1::text) - ARRAY[($2::text), ($3::text)]::text[]"
         );
     }
 
     #[test]
     fn transpile_concatenate() {
-        let concat_expr = Expression::concatenate(vec![
-            Expression::from(Function::ArrayLiteral {
-                elements: vec![param!(1)],
-                element_type: PostgresType::Text,
-            }),
-            Expression::from(Function::ArrayLiteral {
-                elements: vec![param!(2)],
-                element_type: PostgresType::Text,
-            }),
-        ]);
+        let concat_expr = Expression::array_literal([param!(1)], PostgresType::Text)
+            .concatenate(Expression::array_literal([param!(2)], PostgresType::Text));
         assert_eq!(
             concat_expr.transpile_to_string(),
-            "(ARRAY[$1]::text[] || ARRAY[$2]::text[])"
+            "ARRAY[($1::text)]::text[] || ARRAY[($2::text)]::text[]"
         );
     }
 
     #[test]
     fn transpile_empty_array() {
-        let empty_array = Expression::from(Function::ArrayLiteral {
-            elements: vec![],
-            element_type: PostgresType::Text,
-        });
+        let empty_array = Expression::array_literal([], PostgresType::Text);
         assert_eq!(empty_array.transpile_to_string(), "ARRAY[]::text[]");
     }
 
@@ -1504,7 +1689,7 @@ mod tests {
     fn transpile_json_agg() {
         assert_eq!(
             Expression::from(Function::JsonAgg(Box::new(param!(1)))).transpile_to_string(),
-            "jsonb_agg($1)"
+            "jsonb_agg(($1::text))"
         );
     }
 
@@ -1513,51 +1698,49 @@ mod tests {
         assert_eq!(
             Expression::from(Function::Unnest(vec![param!(1), param!(2), param!(3),]))
                 .transpile_to_string(),
-            "UNNEST($1, $2, $3)"
+            "UNNEST(($1::text), ($2::text), ($3::text))"
         );
     }
 
     #[test]
     fn transpile_field_access() {
         assert_eq!(
-            Expression::new(ExpressionKind::FieldAccess {
-                expr: Box::new(param!(1)),
-                field: ColumnName::from(Identifier::from("filter")),
-            })
-            .transpile_to_string(),
-            r#"($1)."filter""#
+            param!(1, PostgresType::Continuation)
+                .field_access(Identifier::from("filter"))
+                .transpile_to_string(),
+            r#"(($1::continuation))."filter""#
         );
     }
 
     #[test]
     fn transpile_is_not_false() {
         assert_eq!(
-            Expression::new(ExpressionKind::Unary(UnaryExpression {
-                op: UnaryOperator::IsNotFalse,
-                expr: Box::new(param!(1)),
-            }))
-            .transpile_to_string(),
-            "$1 IS NOT FALSE"
+            param!(1, PostgresType::Bool)
+                .is_not_false()
+                .transpile_to_string(),
+            "($1::bool) IS NOT FALSE"
         );
     }
 
     #[test]
     fn transpile_cast_types() {
         assert_eq!(
-            param!(1).cast(PostgresType::JsonB).transpile_to_string(),
+            param!(1, PostgresType::JsonB).transpile_to_string(),
             "($1::jsonb)"
         );
         assert_eq!(
-            param!(1).cast(PostgresType::Numeric).transpile_to_string(),
+            param!(1, PostgresType::Numeric).transpile_to_string(),
             "($1::numeric)"
         );
         assert_eq!(
             param!(1).cast(PostgresType::Int4).transpile_to_string(),
-            "($1::int4)"
+            "(($1::text)::int4)"
         );
         assert_eq!(
-            param!(1).cast(PostgresType::Int8).transpile_to_string(),
-            "($1::int8)"
+            param!(1, PostgresType::Int4)
+                .cast(PostgresType::Int8)
+                .transpile_to_string(),
+            "(($1::int4)::int8)"
         );
     }
 
@@ -1588,21 +1771,167 @@ mod tests {
 
     #[test]
     fn transpile_row_constructor() {
+        assert_eq!(Expression::row([]).transpile_to_string(), "ROW()");
         assert_eq!(
-            Expression::new(ExpressionKind::Row(vec![])).transpile_to_string(),
-            "ROW()"
+            Expression::row([param!(1)]).transpile_to_string(),
+            "ROW(($1::text))"
         );
         assert_eq!(
-            Expression::new(ExpressionKind::Row(vec![param!(1)])).transpile_to_string(),
-            "ROW($1)"
+            Expression::row([param!(1), Expression::from(Constant::from(42_u32))])
+                .transpile_to_string(),
+            "ROW(($1::text), 42)"
+        );
+    }
+
+    #[test]
+    fn transpile_in_subquery() {
+        let select = || {
+            SelectStatement::from(
+                SimpleSelect::builder()
+                    .selects(vec![SelectExpression::new(param!(3))])
+                    .build(),
+            )
+        };
+
+        assert_eq!(
+            param!(1).r#in(select()).transpile_to_string(),
+            "($1::text) = ANY(SELECT ($3::text))"
         );
         assert_eq!(
-            Expression::new(ExpressionKind::Row(vec![
-                param!(1),
-                Expression::from(Constant::from(42_u32)),
-            ]))
-            .transpile_to_string(),
-            "ROW($1, 42)"
+            Expression::row([param!(1), param!(2)])
+                .r#in(select())
+                .transpile_to_string(),
+            "ROW(($1::text), ($2::text)) = ANY(SELECT ($3::text))"
+        );
+    }
+
+    #[test]
+    fn transpile_quantified_all() {
+        let quantified = |op, right: QuantifiedOperand| {
+            Expression::new(ExpressionKind::Quantified(QuantifiedExpression::new(
+                op,
+                Quantifier::All,
+                Box::new(param!(1, PostgresType::Int4)),
+                right,
+            )))
+            .transpile_to_string()
+        };
+        let array = || param!(2, PostgresType::Array(Box::new(PostgresType::Int4)));
+        let select = || {
+            SelectStatement::from(
+                SimpleSelect::builder()
+                    .selects(vec![SelectExpression::new(array())])
+                    .build(),
+            )
+        };
+
+        assert_eq!(
+            quantified(QuantifiedOperator::Less, array().into()),
+            "($1::int4) < ALL(($2::int4[]))"
+        );
+        assert_eq!(
+            quantified(QuantifiedOperator::NotEqual, select().into()),
+            "($1::int4) != ALL(SELECT ($2::int4[]))"
+        );
+        assert_eq!(
+            quantified(
+                QuantifiedOperator::NotEqual,
+                Expression::select(select()).into()
+            ),
+            "($1::int4) != ALL((SELECT ($2::int4[]))::anyarray)"
+        );
+    }
+
+    #[test]
+    fn transpile_in_scalar_subquery() {
+        let array = || {
+            Expression::select(SelectStatement::from(
+                SimpleSelect::builder()
+                    .selects(vec![SelectExpression::new(param!(
+                        2,
+                        PostgresType::Array(Box::new(PostgresType::Text))
+                    ))])
+                    .build(),
+            ))
+        };
+
+        // `ANY((SELECT ...))` would read the subquery as the set of its rows.
+        assert_eq!(
+            param!(1).r#in(array()).transpile_to_string(),
+            "($1::text) = ANY((SELECT ($2::text[]))::anyarray)"
+        );
+        assert_eq!(
+            param!(1).r#in(array().grouped()).transpile_to_string(),
+            "($1::text) = ANY((SELECT ($2::text[]))::anyarray)"
+        );
+    }
+
+    #[test]
+    fn transpile_row_comparison() {
+        let row = || Expression::row([param!(1), Expression::from(Constant::Null)]);
+
+        // two row constructors would compare field by field.
+        assert_eq!(
+            row().equal(row()).transpile_to_string(),
+            "ROW(($1::text), NULL)::record = ROW(($1::text), NULL)"
+        );
+        assert_eq!(
+            row().grouped().less(row().grouped()).transpile_to_string(),
+            "(ROW(($1::text), NULL))::record < (ROW(($1::text), NULL))"
+        );
+        assert_eq!(
+            row()
+                .equal(param!(2, PostgresType::Continuation))
+                .transpile_to_string(),
+            "ROW(($1::text), NULL) = ($2::continuation)"
+        );
+    }
+
+    #[test]
+    fn transpile_row_null_test() {
+        let row = || Expression::row([param!(1), Expression::from(Constant::Null)]);
+
+        // `IS NULL` on a row tests its fields rather than the row.
+        assert_eq!(
+            row().is_null().transpile_to_string(),
+            "ROW(($1::text), NULL) IS NOT DISTINCT FROM NULL"
+        );
+        assert_eq!(
+            row().is_not_null().transpile_to_string(),
+            "ROW(($1::text), NULL) IS DISTINCT FROM NULL"
+        );
+        assert_eq!(
+            param!(1, PostgresType::Continuation)
+                .is_null()
+                .transpile_to_string(),
+            "($1::continuation) IS NOT DISTINCT FROM NULL"
+        );
+        assert_eq!(
+            param!(1).is_null().transpile_to_string(),
+            "($1::text) IS NULL"
+        );
+        assert_eq!(
+            param!(1).is_not_null().transpile_to_string(),
+            "($1::text) IS NOT NULL"
+        );
+    }
+
+    #[test]
+    fn transpile_double_negation() {
+        assert_eq!(
+            param!(1, PostgresType::Bool)
+                .not()
+                .not()
+                .transpile_to_string(),
+            "($1::bool)"
+        );
+        // an untyped `NULL` on its own would no longer be a `bool`.
+        assert_eq!(
+            Expression::from(Constant::Null)
+                .not()
+                .not()
+                .transpile_to_string(),
+            "NOT(NOT(NULL))"
         );
     }
 
@@ -1655,7 +1984,7 @@ mod tests {
                     convert: None,
                 },
             )]),
-            r#""data_types_0_1_0"."schema"->>'$id' = $1"#,
+            r#""data_types_0_1_0"."schema"->>'$id' = ($1::text)"#,
             &[&"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"],
         );
 
@@ -1682,7 +2011,7 @@ mod tests {
                     },
                 ),
             ]),
-            r#"("ontology_ids_0_1_0"."base_url" = $1) AND ("ontology_ids_0_1_0"."version" = $2)"#,
+            r#"("ontology_ids_0_1_0"."base_url" = ($1::text)) AND ("ontology_ids_0_1_0"."version" = ($2::float8))"#,
             &[
                 &"https://blockprotocol.org/@blockprotocol/types/data-type/text/",
                 &Real::from_natural(1, 1),
@@ -1704,7 +2033,7 @@ mod tests {
                     convert: None,
                 },
             )]),
-            r#""data_types_0_1_0"."schema"->>'$id' = $1"#,
+            r#""data_types_0_1_0"."schema"->>'$id' = ($1::text)"#,
             &[&"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"],
         );
 
@@ -1731,7 +2060,7 @@ mod tests {
                     },
                 ),
             ]),
-            r#"(("ontology_ids_0_1_0"."base_url" = $1) OR ("ontology_ids_0_1_0"."version" = $2))"#,
+            r#"(("ontology_ids_0_1_0"."base_url" = ($1::text)) OR ("ontology_ids_0_1_0"."version" = ($2::float8)))"#,
             &[
                 &"https://blockprotocol.org/@blockprotocol/types/data-type/text/",
                 &Real::from_natural(1, 1),
@@ -1753,7 +2082,7 @@ mod tests {
                     convert: None,
                 },
             ))),
-            r#"NOT("data_types_0_1_0"."schema"->>'$id' = $1)"#,
+            r#"NOT("data_types_0_1_0"."schema"->>'$id' = ($1::text))"#,
             &[&"https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1"],
         );
     }
@@ -1770,7 +2099,7 @@ mod tests {
                     convert: None,
                 },
             ),
-            r#"starts_with("data_types_0_1_0"."schema"->>'title', $1)"#,
+            r#"starts_with("data_types_0_1_0"."schema"->>'title', ($1::text))"#,
             &[&"foo"],
         );
     }
@@ -1787,7 +2116,7 @@ mod tests {
                     convert: None,
                 },
             ),
-            r#"right("data_types_0_1_0"."schema"->>'title', length($1)) = $1"#,
+            r#"right("data_types_0_1_0"."schema"->>'title', length(($1::text))) = ($1::text)"#,
             &[&"bar"],
         );
     }
@@ -1804,7 +2133,7 @@ mod tests {
                     convert: None,
                 },
             ),
-            r#"strpos("data_types_0_1_0"."schema"->>'title', $1) > 0"#,
+            r#"strpos("data_types_0_1_0"."schema"->>'title', ($1::text)) > 0"#,
             &[&"baz"],
         );
     }
@@ -1829,23 +2158,37 @@ mod tests {
     fn transpile_collate_and_functions() {
         assert_eq!(
             param!(1).collate(Collation::C).transpile_to_string(),
-            r#"($1 COLLATE "C")"#
+            r#"(($1::text) COLLATE "C")"#
         );
-        assert_eq!(param!(1).floor().transpile_to_string(), "floor($1)");
-        assert_eq!(param!(1).trunc().transpile_to_string(), "trunc($1)");
+        assert_eq!(
+            param!(1, PostgresType::Float8)
+                .floor()
+                .transpile_to_string(),
+            "floor(($1::float8))"
+        );
+        assert_eq!(
+            param!(1, PostgresType::Numeric)
+                .trunc()
+                .transpile_to_string(),
+            "trunc(($1::numeric))"
+        );
         assert_eq!(
             param!(1)
                 .pg_input_is_valid(PostgresType::Uuid)
                 .transpile_to_string(),
-            "pg_input_is_valid($1, 'uuid')"
+            "pg_input_is_valid(($1::text), 'uuid')"
         );
         assert_eq!(
-            param!(1).json_typeof().transpile_to_string(),
-            "jsonb_typeof($1)"
+            param!(1, PostgresType::JsonB)
+                .json_typeof()
+                .transpile_to_string(),
+            "jsonb_typeof(($1::jsonb))"
         );
         assert_eq!(
-            param!(1).json_extract_text().transpile_to_string(),
-            "(($1) #>> '{}'::text[])"
+            param!(1, PostgresType::JsonB)
+                .json_extract_text()
+                .transpile_to_string(),
+            "((($1::jsonb)) #>> '{}'::text[])"
         );
     }
 
@@ -1885,7 +2228,9 @@ mod tests {
             param!(1)
                 .collate(Collation::C)
                 .equal(Expression::from(Constant::Text(ALPHA))),
-            param!(2).floor().equal(param!(3).trunc()),
+            param!(2, PostgresType::Float8)
+                .floor()
+                .equal(param!(3, PostgresType::Float8).trunc()),
             param!(4).pg_input_is_valid(PostgresType::Numeric),
         ]);
 
@@ -1898,8 +2243,8 @@ mod tests {
         let Ok(()) = ParameterOffset(10).visit_expression(&mut expression);
         assert_eq!(
             expression.transpile_to_string(),
-            "(($11 COLLATE \"C\") = 'alpha'::text) AND (floor($12) = trunc($13)) AND \
-             (pg_input_is_valid($14, 'numeric'))"
+            "((($11::text) COLLATE \"C\") = 'alpha'::text) AND (floor(($12::float8)) = \
+             trunc(($13::float8))) AND (pg_input_is_valid(($14::text), 'numeric'))"
         );
     }
 
@@ -1914,8 +2259,8 @@ mod tests {
             fn fold_expression(&mut self, expression: Expression) -> Result<Expression, !> {
                 let Ok(expression) = fold::walk_expression(self, expression);
 
-                if let ExpressionKind::Parameter(index) = expression.kind {
-                    let signed = i128::try_from(index.as_usize())
+                if let ExpressionKind::Parameter(parameter) = &expression.kind {
+                    let signed = i128::try_from(parameter.index.as_usize())
                         .expect("parameter index should fit into `i128`");
 
                     Ok(Expression::from(Constant::I128(-signed)))
@@ -1978,6 +2323,13 @@ mod tests {
 
         assert_eq!(grouped_parameter.ungrouped(), &parameter);
         assert_eq!(grouped_parameter.into_ungrouped(), parameter);
+
+        let mut non_null = parameter.clone().grouped();
+        non_null.info.nullability = ExpressionNullability::NonNull;
+        assert_eq!(
+            non_null.into_ungrouped().info.nullability,
+            ExpressionNullability::NonNull
+        );
 
         assert_eq!(
             Expression::from(Constant::Boolean(true))

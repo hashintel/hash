@@ -32,7 +32,7 @@ impl Transpile for GroupingElement {
         match self {
             Self::Empty => fmt.write_str("()"),
             Self::Expressions(expressions) => match &**expressions {
-                [expression] => expression.transpile(fmt),
+                [expression] => expression.transpile_key(fmt),
                 expressions => {
                     fmt.write_str("(")?;
                     for (idx, expression) in expressions.iter().enumerate() {
@@ -71,7 +71,7 @@ mod tests {
     use hash_graph_store::entity::EntityQueryPath;
 
     use super::*;
-    use crate::store::postgres::query::{Alias, PostgresQueryPath as _};
+    use crate::store::postgres::query::{Alias, Constant, PostgresQueryPath as _};
 
     fn web_id() -> Expression {
         Expression::from(
@@ -109,6 +109,18 @@ mod tests {
             clause.transpile_to_string(),
             r#"GROUP BY "entity_temporal_metadata_1_2_3"."web_id", "entity_temporal_metadata_4_5_6"."entity_uuid""#
         );
+    }
+
+    #[test]
+    fn transpile_constant_element() {
+        let clause = GroupByClause::builder()
+            .grouping_elements(GroupingElement::Expressions(NonEmptyVec::from(
+                Expression::from(Constant::U32(2)),
+            )))
+            .build();
+
+        // a bare `2` names the second output column.
+        assert_eq!(clause.transpile_to_string(), "GROUP BY 2::int4");
     }
 
     #[test]

@@ -2,9 +2,8 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, CommonTableExpression, Constant, Correlation,
-    Expression, ExpressionKind, FromItem, Function, NonEmptyVec, ParameterIndex, PostgresType,
-    ReferenceTable, SelectExpression, SelectList, SelectStatement, SimpleSelect, SortBy, Table,
-    WindowDefinition, WithClause,
+    Expression, FromItem, Function, NonEmptyVec, PostgresType, ReferenceTable, SelectExpression,
+    SelectList, SelectStatement, SimpleSelect, SortBy, Table, WindowDefinition, WithClause,
     table::{
         DatabaseColumn, EntityEdge, EntityEditionCache, EntityEditions, EntityIsOfType,
         EntityTemporalMetadata, EntityTypeInheritsFrom, OntologyIds,
@@ -18,7 +17,7 @@ use super::{
         LINK_ENTITY_TYPE_BASE_URL,
         sql::{
             AttachmentVocabulary, Axes, MAPPING, Mapping, current_identity_join,
-            edition_conjunction, time_axis_conjunction, type_mapping,
+            edition_conjunction, time_axis_conjunction, type_mapping, uuid_array,
         },
     },
     CardParameters, OwnedExample, RelationFacts, fact_at,
@@ -146,7 +145,7 @@ const STRATIFIED_EXAMPLES: Correlation<Example> = Correlation::new("stratified_e
 const RANKED_EXAMPLES: Correlation<Example> = Correlation::new("ranked_examples");
 
 /// Builds the `relations` table: the type-table rows descending from the link root.
-fn relations(types: ParameterIndex, link_root: ParameterIndex) -> SelectStatement {
+fn relations(types: Expression, link_root: Expression) -> SelectStatement {
     const INHERITS: Correlation<EntityTypeInheritsFrom> = Correlation::new("inherits");
     const ROOT: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "root");
 
@@ -181,7 +180,7 @@ fn relations(types: ParameterIndex, link_root: ParameterIndex) -> SelectStatemen
                             ],
                         )
                         .inner_join_on(
-                            ROOT.from_item(),
+                            ROOT,
                             vec![
                                 ROOT.column(&OntologyIds::OntologyId).equal(
                                     INHERITS.column(
@@ -197,7 +196,7 @@ fn relations(types: ParameterIndex, link_root: ParameterIndex) -> SelectStatemen
 }
 
 /// Builds the `links` table: each relation's current non-draft instances.
-fn instances(axes: Axes) -> SelectStatement {
+fn instances(axes: &Axes) -> SelectStatement {
     const IS_OF_TYPE: Aliased<EntityIsOfType> = Aliased::of(Table::EntityIsOfType, "is_of_type");
     const TEMPORAL: Aliased<EntityTemporalMetadata> =
         Aliased::of(Table::EntityTemporalMetadata, "temporal");
@@ -248,7 +247,7 @@ fn instances(axes: Axes) -> SelectStatement {
                     FromItem::table(RELATIONS)
                         .build()
                         .inner_join_on(
-                            IS_OF_TYPE.from_item(),
+                            IS_OF_TYPE,
                             vec![
                                 IS_OF_TYPE
                                     .column(&EntityIsOfType::EntityTypeOntologyId)
@@ -258,9 +257,9 @@ fn instances(axes: Axes) -> SelectStatement {
                                     .equal(Constant::U32(0)),
                             ],
                         )
-                        .inner_join_on(TEMPORAL.from_item(), instance_gates)
+                        .inner_join_on(TEMPORAL, instance_gates)
                         .inner_join_on(
-                            EDITION.from_item(),
+                            EDITION,
                             edition_conjunction(
                                 EDITION,
                                 IS_OF_TYPE.column(&EntityIsOfType::EntityEditionId),
@@ -295,19 +294,18 @@ fn first_label(cache: Aliased<EntityEditionCache>) -> Expression {
 
 /// Builds the outputs of one raw example row.
 fn raw_example_outputs(
-    field_separator: ParameterIndex,
-    no_direct_type: ParameterIndex,
+    field_separator: Expression,
+    no_direct_type: Expression,
 ) -> Vec<SelectExpression> {
     // The base ids of the source's direct types lead its closure array, `direct_types` many. The
     // slice's first element is the representative type, and NULL when the edition lists none.
-    let direct_type = Expression::new(ExpressionKind::ArrayElement {
-        expr: Box::new(Expression::new(ExpressionKind::ArraySlice {
-            expr: Box::new(SOURCE_CACHE.column(&EntityEditionCache::BaseUrls)),
-            lower: Box::new(Constant::U32(1).into()),
-            upper: Box::new(SOURCE_CACHE.column(&EntityEditionCache::DirectTypes)),
-        })),
-        index: nz!(1),
-    });
+    let direct_type = SOURCE_CACHE
+        .column(&EntityEditionCache::BaseUrls)
+        .array_slice(
+            Constant::U32(1),
+            SOURCE_CACHE.column(&EntityEditionCache::DirectTypes),
+        )
+        .array_element(nz!(1));
 
     vec![
         // SELECT
@@ -364,7 +362,7 @@ fn raw_example_outputs(
         SelectExpression::aliased(
             Function::Md5(Box::new(
                 Function::ConcatWs {
-                    separator: Box::new(field_separator.into()),
+                    separator: Box::new(field_separator),
                     expressions: vec![
                         LINKS.column(&Example::RelationId),
                         LINKS.column(&Example::WebId),
@@ -387,10 +385,10 @@ fn raw_example_outputs(
 /// Both endpoints pass their own currency filters and resolve their edition-cache rows, and only
 /// instances whose endpoints both carry a visible display label survive.
 fn raw_examples(
-    axes: Axes,
-    attachments: AttachmentVocabulary,
-    field_separator: ParameterIndex,
-    no_direct_type: ParameterIndex,
+    axes: &Axes,
+    attachments: &AttachmentVocabulary,
+    field_separator: Expression,
+    no_direct_type: Expression,
 ) -> SelectStatement {
     const SOURCE_META: Aliased<EntityTemporalMetadata> =
         Aliased::of(Table::EntityTemporalMetadata, "source_meta");
@@ -398,7 +396,7 @@ fn raw_examples(
         Aliased::of(Table::EntityTemporalMetadata, "target_meta");
 
     // <edge>.source names the link instance, with the wanted kind, outgoing
-    let attachment_join = |edge: Aliased<EntityEdge>, kind: ParameterIndex| {
+    let attachment_join = |edge: Aliased<EntityEdge>, kind: Expression| {
         vec![
             edge.column(&EntityEdge::SourceWebId)
                 .equal(LINKS.column(&Example::WebId)),
@@ -406,7 +404,7 @@ fn raw_examples(
                 .equal(LINKS.column(&Example::EntityUuid)),
             edge.column(&EntityEdge::Kind).equal(kind),
             edge.column(&EntityEdge::Direction)
-                .equal(attachments.outgoing),
+                .equal(attachments.outgoing.clone()),
         ]
     };
 
@@ -437,15 +435,15 @@ fn raw_examples(
                     FromItem::table(LINKS)
                         .build()
                         .inner_join_on(
-                            LEFT_EDGE.from_item(),
-                            attachment_join(LEFT_EDGE, attachments.has_left),
+                            LEFT_EDGE,
+                            attachment_join(LEFT_EDGE, attachments.has_left.clone()),
                         )
                         .inner_join_on(
-                            RIGHT_EDGE.from_item(),
-                            attachment_join(RIGHT_EDGE, attachments.has_right),
+                            RIGHT_EDGE,
+                            attachment_join(RIGHT_EDGE, attachments.has_right.clone()),
                         )
                         .inner_join_on(
-                            SOURCE_META.from_item(),
+                            SOURCE_META,
                             current_identity_join(
                                 SOURCE_META,
                                 axes,
@@ -454,7 +452,7 @@ fn raw_examples(
                             ),
                         )
                         .inner_join_on(
-                            TARGET_META.from_item(),
+                            TARGET_META,
                             current_identity_join(
                                 TARGET_META,
                                 axes,
@@ -463,7 +461,7 @@ fn raw_examples(
                             ),
                         )
                         .inner_join_on(
-                            SOURCE_CACHE.from_item(),
+                            SOURCE_CACHE,
                             vec![
                                 SOURCE_CACHE
                                     .column(&EntityEditionCache::EntityEditionId)
@@ -471,7 +469,7 @@ fn raw_examples(
                             ],
                         )
                         .inner_join_on(
-                            TARGET_CACHE.from_item(),
+                            TARGET_CACHE,
                             vec![
                                 TARGET_CACHE
                                     .column(&EntityEditionCache::EntityEditionId)
@@ -608,21 +606,17 @@ fn stratified_examples() -> SelectStatement {
 }
 
 /// Builds the `ranked_examples` table: each relation's pool in deterministic order.
-fn ranked_examples(
-    field_separator: ParameterIndex,
-    subgroup_pool: ParameterIndex,
-) -> SelectStatement {
+fn ranked_examples(field_separator: Expression, subgroup_pool: Expression) -> SelectStatement {
     // md5(relation_id::text || <separator> || source_direct_type): hashing the relation and
     // subgroup ids interleaves subgroups in an order that is deterministic yet uncorrelated
     // with subgroup names.
-    let subgroup_shuffle =
-        Expression::from(Function::Md5(Box::new(Expression::concatenate(vec![
-            STRATIFIED_EXAMPLES
-                .column(&Example::RelationId)
-                .cast(PostgresType::Text),
-            field_separator.into(),
-            STRATIFIED_EXAMPLES.column(&Example::SourceDirectType),
-        ]))));
+    let subgroup_shuffle = Expression::from(Function::Md5(Box::new(
+        STRATIFIED_EXAMPLES
+            .column(&Example::RelationId)
+            .cast(PostgresType::Text)
+            .concatenate(field_separator)
+            .concatenate(STRATIFIED_EXAMPLES.column(&Example::SourceDirectType)),
+    )));
 
     // row_number() OVER (
     //     PARTITION BY ordinality
@@ -706,14 +700,14 @@ fn example_statement<'params>(
     pool: &'params i64,
 ) -> BoundStatement<'params, ExampleColumns> {
     let mut binder = Binder::default();
-    let types_placeholder = binder.bind(types);
+    let types_placeholder = binder.bind(types, uuid_array());
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
     let attachments = AttachmentVocabulary::bind(&mut binder);
-    let field_separator = binder.bind(&FIELD_SEPARATOR);
-    let no_direct_type = binder.bind(&NO_DIRECT_TYPE);
-    let subgroup_pool_placeholder = binder.bind(subgroup_pool);
-    let pool_placeholder = binder.bind(pool);
+    let field_separator = binder.bind(&FIELD_SEPARATOR, PostgresType::Text);
+    let no_direct_type = binder.bind(&NO_DIRECT_TYPE, PostgresType::Text);
+    let subgroup_pool_placeholder = binder.bind(subgroup_pool, PostgresType::Int8);
+    let pool_placeholder = binder.bind(pool, PostgresType::Int8);
 
     // SELECT the identity, label, closure, and frequency columns of each pooled row
     let mut select = SelectList::default();
@@ -745,13 +739,13 @@ fn example_statement<'params>(
                     .statement(relations(types_placeholder, link_root)),
                 CommonTableExpression::builder()
                     .name(LINKS)
-                    .statement(instances(axes_points)),
+                    .statement(instances(&axes_points)),
                 CommonTableExpression::builder()
                     .name(RAW_EXAMPLES)
                     .statement(raw_examples(
-                        axes_points,
-                        attachments,
-                        field_separator,
+                        &axes_points,
+                        &attachments,
+                        field_separator.clone(),
                         no_direct_type,
                     )),
                 CommonTableExpression::builder()
