@@ -1358,3 +1358,58 @@ test("a send after leaving withdraws the leave's Stop and gives the pressed Stop
   expect(withdrawn.state.stop).toBe(pressed.state.stop);
   expect(withdrawn.state.overtakenStop).toBeUndefined();
 });
+
+test("only a pending Stop's answer that nothing was running keeps leaving off its submissions", () => {
+  // `page-1` and `page-3` unconfirmed; `page-2` running at the press;
+  // `page-1` retried and admitted after it; the page then left, and the
+  // retry of `page-3` withdrew the leave's Stop.
+  const pressed = run(
+    [
+      { type: "sendRequested", messageId: "page-3", text: "Add an arc." },
+      { type: "sendRefused", messageId: "page-3", reason: "unconfirmed" },
+      { type: "sendRefused", messageId: "page-3", reason: "unconfirmed" },
+      another,
+      {
+        type: "sendAdmitted",
+        messageId: "page-2",
+        submissionId: "submission-2",
+      },
+      { type: "stopRequested" },
+      { type: "sendRetried", messageId: "page-1" },
+      {
+        type: "sendAdmitted",
+        messageId: "page-1",
+        submissionId: "submission-1",
+      },
+      { type: "pageLeft" },
+      { type: "sendRetried", messageId: "page-3" },
+    ],
+    unconfirmed,
+  );
+  expect(pressed.state.stop).toMatchObject({ id: 1, reason: "user" });
+
+  // The withdrawn leave's late answer changes nothing.
+  const late = reduceConversation(
+    pressed.state,
+    { type: "stopAnswered", stopId: 2, result: "already-settled" },
+    tools,
+  );
+  expect(late.state).toBe(pressed.state);
+
+  // The pressed Stop's own answer ends it and spares its submission on leaving.
+  const answered = reduceConversation(
+    pressed.state,
+    { type: "stopAnswered", stopId: 1, result: "already-settled" },
+    tools,
+  );
+  expect(answered.state.stop).toBeUndefined();
+  expect(answered.state.answeredNotRunning).toEqual(new Set(["submission-2"]));
+  const left = reduceConversation(answered.state, { type: "pageLeft" }, tools);
+  expect(left.state.stop).toEqual({
+    id: 3,
+    submissionIds: ["submission-1"],
+    awaiting: ["page-3"],
+    reason: "leave",
+    state: "requested",
+  });
+});

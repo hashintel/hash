@@ -1050,3 +1050,162 @@ describe("a pressed Stop whose pending send loses both answers, with a retry mad
     backend.close();
   });
 });
+
+// Leaving after a Stop the server answered with nothing running.
+
+/** `submissionId`, settled in the record. */
+const ownReplySettled = (submissionId: string): FlueConversationState => ({
+  ...ownReplyRunning(submissionId),
+  settlements: [{ submissionId, outcome: "aborted", timestamp: "t" }],
+});
+
+/**
+ * `page-0` sent with both answers lost (attempts 0 and 1), then `page-1`
+ * admitted as `submission-1` (attempt 2) and shown running; Stop pressed.
+ */
+const pressOverOwnReply = async (
+  held: HeldSends,
+  { store, show }: HeldStore,
+) => {
+  store.dispatch(sendText("page-0"));
+  await loseBothAnswers(held, 0);
+  store.dispatch(sendText("page-1"));
+  held.attempt(2).resolve(admittedAs("submission-1"));
+  await settle();
+  show(ownReplyRunning("submission-1"));
+  store.dispatch({ type: "stopRequested" });
+};
+
+/** As `session.end()` leaves. */
+const leave = ({ store, backend }: HeldStore) => {
+  store.dispatch({ type: "pageLeft" });
+  store.close();
+  backend.close();
+};
+
+test("leaving after this page's reply was answered with nothing running, before the record shows it settled, aborts nothing more", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort } = setup;
+  const aborts = heldAborts(setup);
+  await pressOverOwnReply(held, setup);
+  expect(abort).toHaveBeenCalledOnce();
+  aborts[0]?.resolve({ aborted: false });
+  await settle();
+  expect(store.getState().stop).toBeUndefined();
+
+  leave(setup);
+  await settle();
+  expect(abort).toHaveBeenCalledOnce();
+});
+
+describe.each(["before", "after"] as const)(
+  "a retry made %s the answer that nothing was running",
+  (when) => {
+    test.each(["before", "after"] as const)(
+      "is still stopped on leaving, alone, admitted %s the leave",
+      async (order) => {
+        const held = heldSends();
+        const setup = storeOn(held.send);
+        const { store, abort } = setup;
+        const aborts = heldAborts(setup);
+        await pressOverOwnReply(held, setup);
+        const retry = () =>
+          store.dispatch({ type: "sendRetried", messageId: "page-0" });
+        if (when === "before") retry();
+        aborts[0]?.resolve({ aborted: false });
+        await settle();
+        if (when === "after") retry();
+        if (order === "before") {
+          held.attempt(3).resolve(admittedAs("submission-a"));
+          await settle();
+        }
+        expect(abort).toHaveBeenCalledOnce();
+
+        leave(setup);
+        if (order === "after") {
+          await settle();
+          expect(abort).toHaveBeenCalledOnce();
+          held.attempt(3).resolve(admittedAs("submission-a"));
+        }
+        await settle();
+        expect(abort).toHaveBeenCalledTimes(2);
+        expect(store.getState().stop).toMatchObject({
+          submissionIds: ["submission-a"],
+          reason: "leave",
+        });
+        await settle();
+        expect(abort).toHaveBeenCalledTimes(2);
+      },
+    );
+  },
+);
+
+test("leaving after the person's abort failed still stops this page's reply", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort } = setup;
+  const aborts = heldAborts(setup);
+  await pressOverOwnReply(held, setup);
+  aborts[0]?.reject(abortFailure());
+  await settle();
+  expect(store.getState().stop).toMatchObject({ state: "failed" });
+
+  leave(setup);
+  await settle();
+  expect(abort).toHaveBeenCalledTimes(2);
+  expect(store.getState().stop).toMatchObject({
+    submissionIds: ["submission-1"],
+    reason: "leave",
+  });
+});
+
+test("Stop pressed again after nothing was running goes out, and leaving then aborts nothing more", async () => {
+  const held = heldSends();
+  const setup = storeOn(held.send);
+  const { store, abort } = setup;
+  const aborts = heldAborts(setup);
+  await pressOverOwnReply(held, setup);
+  aborts[0]?.resolve({ aborted: false });
+  await settle();
+  expect(mayStop(store.getState())).toBe(true);
+  store.dispatch({ type: "stopRequested" });
+  await settle();
+  expect(abort).toHaveBeenCalledTimes(2);
+  aborts[1]?.resolve({ aborted: false });
+  await settle();
+
+  leave(setup);
+  await settle();
+  expect(abort).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ["with no work since", false],
+  ["with a retry admitted since", true],
+])(
+  "a reply answered with nothing running and then shown settled is forgotten, %s",
+  async (_case, retried) => {
+    const held = heldSends();
+    const setup = storeOn(held.send);
+    const { store, abort, show } = setup;
+    const aborts = heldAborts(setup);
+    await pressOverOwnReply(held, setup);
+    aborts[0]?.resolve({ aborted: false });
+    await settle();
+    expect(store.getState().answeredNotRunning).toEqual(
+      new Set(["submission-1"]),
+    );
+    if (retried) {
+      store.dispatch({ type: "sendRetried", messageId: "page-0" });
+      held.attempt(3).resolve(admittedAs("submission-a"));
+      await settle();
+    }
+    show(ownReplySettled("submission-1"));
+    expect(store.getState().answeredNotRunning).toEqual(new Set());
+
+    leave(setup);
+    await settle();
+    expect(abort).toHaveBeenCalledTimes(retried ? 2 : 1);
+  },
+);

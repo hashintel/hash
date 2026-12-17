@@ -112,6 +112,13 @@ export type ConversationState<Context = unknown> = {
    * replaces once that one ends or is withdrawn.
    */
   readonly overtakenStop: ConversationStop | undefined;
+  /**
+   * The submissions of a Stop the server answered with nothing running, so
+   * that leaving does not ask again for what is known to have ended before
+   * the record shows it settled. Each is dropped once the record shows it
+   * settled. A Stop that failed adds none.
+   */
+  readonly answeredNotRunning: ReadonlySet<string>;
   /** The `id` of the latest Stop asked for; the next one takes the one after. */
   readonly lastStopId: number;
   readonly notice: ConversationNotice | undefined;
@@ -206,6 +213,7 @@ export const initialConversationState: ConversationState<never> = {
   calls: new Map(),
   stop: undefined,
   overtakenStop: undefined,
+  answeredNotRunning: new Set(),
   lastStopId: 0,
   notice: undefined,
 };
@@ -556,13 +564,15 @@ const stopTargetsOf = (state: ConversationState<unknown>) => {
 };
 
 /**
- * The submissions leaving ends: only the running ones this page started.
- * Another page's reply runs on.
+ * The submissions leaving ends: only the running ones this page started,
+ * less those a Stop's answer said were not running. Another page's reply
+ * runs on.
  */
 const leaveTargetsOf = (state: ConversationState<unknown>) => {
   const settled = settledSubmissionsOf(state);
   return [...state.submissionsStartedHere].filter(
-    (submissionId) => !settled.has(submissionId),
+    (submissionId) =>
+      !settled.has(submissionId) && !state.answeredNotRunning.has(submissionId),
   );
 };
 
@@ -658,6 +668,21 @@ const stopsWithAdmission = <Context>(
   );
 };
 
+/** `answeredNotRunning` without the submissions the record shows settled. */
+const withoutSettledAnswered = <Context>(
+  state: ConversationState<Context>,
+): ConversationState<Context> => {
+  const settled = settledSubmissionsOf(state);
+  const answeredNotRunning = new Set(
+    [...state.answeredNotRunning].filter(
+      (submissionId) => !settled.has(submissionId),
+    ),
+  );
+  return answeredNotRunning.size === state.answeredNotRunning.size
+    ? state
+    : { ...state, answeredNotRunning };
+};
+
 /**
  * Each Stop without the submissions the record shows settled. One ends with
  * the last of them, unless it still awaits a send that may start another.
@@ -719,7 +744,10 @@ const reduceEvent = <Context>(
         observation: event.observation,
       });
       // However a submission settled, the record now says how it ended.
-      return reconcileCalls(stopsWithoutSettled(next), tools);
+      return reconcileCalls(
+        stopsWithoutSettled(withoutSettledAnswered(next)),
+        tools,
+      );
     }
     case "sendRequested": {
       if (replyRunning(state)) {
@@ -859,19 +887,30 @@ const reduceEvent = <Context>(
         sendsBeingAdmitted(state),
       );
     }
-    case "stopAnswered":
+    case "stopAnswered": {
       // The server had nothing running to stop: the Stop it answers no
-      // longer waits, even before the record shows the settlement. An answer
-      // to an earlier Stop, withdrawn or ended, changes nothing.
+      // longer waits, even before the record shows the settlement, and its
+      // submissions are not asked for again on leaving. An answer to an
+      // earlier Stop, withdrawn or ended, changes nothing.
+      const answered = pendingStopsOf(state).find(
+        ({ id }) => id === event.stopId,
+      );
+      if (event.result !== "already-settled" || answered === undefined) {
+        return { state, commands: [] };
+      }
       return {
-        state:
-          event.result === "already-settled"
-            ? withEachStop(state, (stop) =>
-                stop.id === event.stopId ? undefined : stop,
-              )
-            : state,
+        state: {
+          ...withEachStop(state, (stop) =>
+            stop === answered ? undefined : stop,
+          ),
+          answeredNotRunning: new Set([
+            ...state.answeredNotRunning,
+            ...answered.submissionIds,
+          ]),
+        },
         commands: [],
       };
+    }
     case "stopFailed": {
       // Always reported; only the pending Stop it answers is marked failed
       // and shown, never a later Stop that replaced it, nor a leave's Stop
