@@ -20,6 +20,7 @@ import { createFlueClient } from "@flue/sdk";
 
 import {
   browserToolFacts,
+  brunchSignals,
   canonicalContent,
   draftPetrinautExperimentRequiresNetReadRefusal,
   parsePetrinautUserMessageBody,
@@ -53,7 +54,10 @@ const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
 
 const commitCheckEnabled = process.env[brunchEnv.commitCheck] !== "false";
-const continuingSignalTypes = new Set([commitCheckSignalType]);
+const continuingSignalTypes = new Set<string>([
+  commitCheckSignalType,
+  brunchSignals.unexplainedChanges,
+]);
 
 const testCompactionConfig = loadTestCompactionConfig();
 const chatModelOptions = {

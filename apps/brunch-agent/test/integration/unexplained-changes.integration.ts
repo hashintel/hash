@@ -5,7 +5,9 @@
  * reflection; the host appends one signal listing the place; the model
  * records a reflection and ends the turn. A place added after the signal
  * brings a second signal that lists only it, as does an arc added under a
- * transition the first signal listed with another arc. The HASH agent, reached as HASH's
+ * transition the first signal listed with another arc. Every continuation the
+ * signal starts, alone or beside the commit check's in one finish, still reads
+ * the allowance and selection the person's message carried. The HASH agent, reached as HASH's
  * page reaches it with a stand-in for hash-api, appends the same signal.
  * Prints the facts the test checks.
  */
@@ -21,6 +23,7 @@ import {
   fauxProvider,
   fauxText,
   fauxToolCall,
+  getCurrentSystemPrompt,
   type JsonObject,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
@@ -34,6 +37,8 @@ import {
   canonicalContent,
   foldCommits,
   hashProcessEditorId,
+  petrinautContextualUserMessageBody,
+  petrinautSubmissionContext,
   turnIdsOf,
   type BrowserCallClaim,
 } from "@hashintel/brunch-agent";
@@ -44,6 +49,7 @@ import {
 import { createFlueAiSdkAdapter } from "@local/flue-aisdk-transport";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
+import { commitCheckSignalType } from "../../src/agents/petrinaut/commit-check.ts";
 import { brunchEnv } from "../../src/env.ts";
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
@@ -558,6 +564,271 @@ try {
     5,
     "A stop with no new change ends the turn.",
   );
+
+  // The person's message carries an interview allowance and a selection.
+  // Flue re-renders the agent at each tool step from the latest delivery,
+  // which after an append is the last signal appended, so every request after
+  // a tool step in the end-of-turn signal's continuation must still read
+  // both, whether the signal comes alone, beside the commit check's in one
+  // finish, or alone again in a later finish of the same response.
+  const selected = "place-selected";
+  const allowanceInstruction = "Interview length:";
+  const contextualBody = (userText: string) =>
+    petrinautContextualUserMessageBody({
+      userText,
+      diagnosticsContext: "",
+      submissionContext: petrinautSubmissionContext({
+        interviewBudget: {
+          level: "standard",
+          questionCap: 6,
+          asked: 2,
+          remaining: 4,
+        },
+        selection: [{ type: "place", id: selected }],
+      }),
+    });
+  const contextualConversation = (name: string) => {
+    const contextualIdentity = {
+      actorKey: "unexplained-owner",
+      conversationId: `unexplained-${name}-${crypto.randomUUID()}`,
+    };
+    const target: BrowserTarget = {
+      url: `http://brunch.local/agents/petrinaut/${flueConversationId(contextualIdentity)}`,
+      headers: agentOwnershipHeaders(contextualIdentity),
+      binding: {
+        conversationId: contextualIdentity.conversationId,
+        documentId: "X",
+      },
+    };
+    return {
+      target,
+      client: createFlueClient({
+        url: target.url,
+        headers: target.headers,
+        fetch: routerFetch,
+      }),
+    };
+  };
+  /** Each request's system prompt and context, recorded as the faux model answers it. */
+  const recordingRequests = (
+    responses: (() => ReturnType<typeof fauxAssistantMessage>)[],
+  ) => {
+    const requests: { system: string; context: string }[] = [];
+    faux.setResponses(
+      [
+        ...responses,
+        () => fauxAssistantMessage([fauxText("An unscripted extra step.")]),
+      ].map((respond) => (context: TranscriptContext) => {
+        requests.push({
+          system: getCurrentSystemPrompt(context.messages),
+          context: contextText(context),
+        });
+        return respond();
+      }),
+    );
+    return requests;
+  };
+  const keepsSubmissionContext = (system: string) =>
+    system.includes(allowanceInstruction) &&
+    system.includes("remaining: 4") &&
+    system.includes(selected);
+  const signalTagsOf = (messages: { signal?: { tagName?: string } }[]) =>
+    messages.flatMap((message) =>
+      message.signal?.tagName === undefined ? [] : [message.signal.tagName],
+    );
+  const pingCall = (callId: string) =>
+    fauxAssistantMessage([fauxToolCall(brunchTools.ping, {}, { id: callId })], {
+      stopReason: "toolUse",
+    });
+  const readNet = (callId: string) =>
+    fauxAssistantMessage(
+      [fauxToolCall(getLatestNetDefinitionToolName, {}, { id: callId })],
+      { stopReason: "toolUse" },
+    );
+
+  // The end-of-turn signal alone: the turn committed before it changed the
+  // net, so the commit check stays silent and only this signal continues it,
+  // with a tool step before the reply that ends the turn.
+  const alone = contextualConversation("alone");
+  const aloneRequests = recordingRequests([
+    () =>
+      fauxAssistantMessage(
+        [
+          fauxToolCall(
+            brunchTools.ledgerCommit,
+            {
+              entries: [
+                [
+                  "entity/create",
+                  {
+                    name: "Queue",
+                    kind: "resource",
+                    origin: "stated",
+                    status: "confirmed",
+                  },
+                ],
+              ],
+            } as unknown as JsonObject,
+            { id: "alone-commit" },
+          ),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    () => readNet("alone-read"),
+    () => addPlaceCall("queue", "Queue", "alone-add-queue"),
+    () => fauxAssistantMessage([fauxText("I added a Queue place.")]),
+    () => pingCall("alone-ping"),
+    () => fauxAssistantMessage([fauxText("Nothing more to add.")]),
+  ]);
+  const aloneAdmission = await alone.client.send({
+    initialData: { binding: alone.target.binding },
+    message: { kind: "user", body: contextualBody("Cases wait in a queue.") },
+  });
+  await settle(
+    "alone-read",
+    () => ({
+      output: { title: "Net", definition: net([]) },
+      metadata: { documentRevision: { before: "revision-1" } },
+    }),
+    alone.target,
+  );
+  await settle(
+    "alone-add-queue",
+    () => ({
+      output: { title: "Added place Queue", applied: true },
+      metadata: {
+        documentRevision: { before: "revision-1", after: "revision-2" },
+        readBack: net([queue]),
+      },
+    }),
+    alone.target,
+  );
+  await alone.client.wait(aloneAdmission);
+  const aloneHistory = await alone.client.history();
+  const aloneFacts = {
+    modelCalls: aloneRequests.length,
+    signalTags: signalTagsOf(aloneHistory.messages),
+    keptBySignalRequest: aloneRequests.map(({ system }) =>
+      keepsSubmissionContext(system),
+    ),
+    settlements: aloneHistory.settlements.map(({ outcome }) => outcome),
+  };
+  process.stdout.write(
+    `UNEXPLAINED_ALONE_FACTS ${JSON.stringify(aloneFacts)}\n`,
+  );
+  assert.deepEqual(
+    aloneFacts.signalTags,
+    [brunchSignals.unexplainedChanges],
+    "Only the end-of-turn signal speaks in a turn that committed.",
+  );
+  assert.equal(
+    aloneFacts.modelCalls,
+    6,
+    "One continuation with a tool step, then the end.",
+  );
+  assert(
+    aloneRequests[4]?.context.includes(brunchSignals.unexplainedChanges),
+    "The continuation reads the signal.",
+  );
+  assert.deepEqual(
+    aloneFacts.keptBySignalRequest,
+    [true, true, true, true, true, true],
+    "Every request, the continuation's included, reads the allowance and the selection.",
+  );
+  assert.deepEqual(aloneFacts.settlements, ["completed"]);
+
+  // Both checks in one finish: the turn changed the net and committed
+  // nothing. Flue runs both hooks in that finish, in declaration order, and
+  // continues once with both signals. A place added in that continuation
+  // brings the end-of-turn signal alone in the next finish, since the commit
+  // check does not repeat itself; that continuation takes a tool step, and a
+  // stop with nothing new ends the turn.
+  const paired = contextualConversation("paired");
+  const pairedRequests = recordingRequests([
+    () => readNet("paired-read"),
+    () => addPlaceCall("queue", "Queue", "paired-add-queue"),
+    () => fauxAssistantMessage([fauxText("I added a Queue place.")]),
+    () => addPlaceCall("desk", "Desk", "paired-add-desk"),
+    () => fauxAssistantMessage([fauxText("I added a Desk place too.")]),
+    () => pingCall("paired-ping"),
+    () => fauxAssistantMessage([fauxText("Nothing more to add.")]),
+  ]);
+  const pairedAdmission = await paired.client.send({
+    initialData: { binding: paired.target.binding },
+    message: { kind: "user", body: contextualBody("Cases wait in a queue.") },
+  });
+  await settle(
+    "paired-read",
+    () => ({
+      output: { title: "Net", definition: net([]) },
+      metadata: { documentRevision: { before: "revision-1" } },
+    }),
+    paired.target,
+  );
+  await settle(
+    "paired-add-queue",
+    () => ({
+      output: { title: "Added place Queue", applied: true },
+      metadata: {
+        documentRevision: { before: "revision-1", after: "revision-2" },
+        readBack: net([queue]),
+      },
+    }),
+    paired.target,
+  );
+  await settle(
+    "paired-add-desk",
+    () => ({
+      output: { title: "Added place Desk", applied: true },
+      metadata: {
+        documentRevision: { before: "revision-2", after: "revision-3" },
+        readBack: net([queue, desk]),
+      },
+    }),
+    paired.target,
+  );
+  await paired.client.wait(pairedAdmission);
+  const pairedHistory = await paired.client.history();
+  const pairedFacts = {
+    modelCalls: pairedRequests.length,
+    signalTags: signalTagsOf(pairedHistory.messages),
+    firstContinuationReadsBoth: [
+      brunchSignals.unexplainedChanges,
+      commitCheckSignalType,
+    ].map((tag) => pairedRequests[3]?.context.includes(tag) === true),
+    keptBySignalRequest: pairedRequests.map(({ system }) =>
+      keepsSubmissionContext(system),
+    ),
+    settlements: pairedHistory.settlements.map(({ outcome }) => outcome),
+  };
+  process.stdout.write(
+    `UNEXPLAINED_PAIRED_FACTS ${JSON.stringify(pairedFacts)}\n`,
+  );
+  assert.deepEqual(
+    pairedFacts.signalTags,
+    [
+      brunchSignals.unexplainedChanges,
+      commitCheckSignalType,
+      brunchSignals.unexplainedChanges,
+    ],
+    "Both checks speak in the first finish, in declaration order; only the end-of-turn check speaks of the later change.",
+  );
+  assert.deepEqual(
+    pairedFacts.firstContinuationReadsBoth,
+    [true, true],
+    "One continuation reads both signals.",
+  );
+  assert.equal(
+    pairedFacts.modelCalls,
+    7,
+    "Each finish that appended continues once, and a stop with nothing new ends the turn.",
+  );
+  assert.deepEqual(
+    pairedFacts.keptBySignalRequest,
+    [true, true, true, true, true, true, true],
+    "Every request, each continuation's included, reads the allowance and the selection.",
+  );
+  assert.deepEqual(pairedFacts.settlements, ["completed"]);
 
   // The HASH agent: HASH's page sends its session cookie, and the agent's own
   // Petrinaut tools read the net and add a place.
