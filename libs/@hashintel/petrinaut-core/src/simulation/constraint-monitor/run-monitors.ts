@@ -1,6 +1,9 @@
 import { createUserKeyedRecord, getOwn } from "../../validation/record-keys";
-import { createHirMetricEvaluator } from "../frames/hir-metric";
-import { createMonteCarloFrameReader } from "../monte-carlo/frame-reader";
+import {
+  createHirMetricEvaluator,
+  type HirMetricFrame,
+} from "../frames/hir-metric";
+import { createMonteCarloRunFrameView } from "../monte-carlo/frame-reader";
 import { marginOf } from "./margin";
 import {
   createConstraintMonitor,
@@ -11,7 +14,6 @@ import { planConstraint } from "./plan";
 
 import type { HirArtifacts, HirConstraintArtifact } from "../../hir-runtime";
 import type { ModelConstraint, Place } from "../../types/sdcpn";
-import type { SimulationFrameReader } from "../api";
 import type { SimulationCompletionReason } from "../engine/compute-next-frame";
 import type { MonteCarloRunState } from "../monte-carlo/internal-types";
 
@@ -69,7 +71,7 @@ export type MonitoredRun = {
 
 type Entry = {
   id: string;
-  observe(time: number, frame: SimulationFrameReader): void;
+  observe(time: number, frame: HirMetricFrame): void;
   finish(time: number, forEver: boolean): void;
   read(): ConstraintRunResult;
 };
@@ -138,7 +140,8 @@ const createEntry = (
     id,
     observe: (time, frame) =>
       guarded(time, () => {
-        for (const [index, atom] of atoms.entries()) {
+        for (let index = 0; index < atoms.length; index += 1) {
+          const atom = atoms[index]!;
           margins[index] = marginOf(atom.evaluate(frame), atom.holdsAtZero);
         }
         monitor.observe(time, margins);
@@ -184,14 +187,11 @@ export const createRunConstraintMonitors = (args: {
     return null;
   }
 
+  // One view of the run's buffers for every observation: a comparison is
+  // read where the run stands, and reading it builds nothing.
+  const frame = createMonteCarloRunFrameView(position.run);
   const observe = (): void => {
     const { time } = position;
-    // A run reuses its buffers, so each observation reads through a reader
-    // of its own.
-    const frame = createMonteCarloFrameReader(position.run, {
-      number: position.run.frameNumber,
-      time,
-    });
     for (const entry of entries) {
       entry.observe(time, frame);
     }

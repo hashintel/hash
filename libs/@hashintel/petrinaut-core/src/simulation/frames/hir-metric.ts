@@ -9,6 +9,9 @@ import { cloneUserKeyedRecord } from "../../validation/record-keys";
 import type { Place } from "../../types/sdcpn";
 import type { SimulationFrameReader } from "../api";
 
+/** What an evaluator reads of a frame: its raw buffers, and nothing else. */
+export type HirMetricFrame = Pick<SimulationFrameReader, "getRawView">;
+
 /**
  * Binds a compiled HIR metric artifact to frame readers.
  *
@@ -31,7 +34,7 @@ export function createHirMetricEvaluator(args: {
   /** Resolved net parameter values bound to ambient `parameters.<name>`
    * reads. Defaults to `{}` (no parameters / parameters extension off). */
   parameterValues?: HirParameterValues;
-}): (frame: SimulationFrameReader) => number {
+}): (frame: HirMetricFrame) => number {
   const { metricName, artifact, places, parameterValues = {} } = args;
   const subject = `${args.kind ?? "Metric"} "${metricName}"`;
   // Last place wins for duplicate names, matching the HIR metric context.
