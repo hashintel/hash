@@ -2147,7 +2147,7 @@ export const usePanelConversation = ({
         setMessages: updateMessages,
         status: currentStatus,
       } = composerSubmissionStateRef.current;
-      if (currentStatus === "submitted" || currentStatus === "streaming") {
+      if (isBusy(currentStatus)) {
         const submissionError = busySubmissionRefusal();
         setStreamError(submissionError);
         throw submissionError;
@@ -2415,7 +2415,7 @@ export const usePanelConversation = ({
       status: currentStatus,
       stop: stopCurrentResponse,
     } = stopStateRef.current;
-    if (currentStatus !== "submitted" && currentStatus !== "streaming") {
+    if (!isBusy(currentStatus)) {
       return;
     }
 
@@ -2628,7 +2628,7 @@ export const usePanelConversation = ({
     // as an incidental abort and doesn't repopulate or persist the
     // transcript we're about to wipe.
     setStopRequested(false);
-    if (status === "submitted" || status === "streaming") {
+    if (isBusy(status)) {
       void stop();
     }
     setInput("");
