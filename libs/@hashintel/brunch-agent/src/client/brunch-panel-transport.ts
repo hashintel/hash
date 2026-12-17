@@ -41,7 +41,7 @@ import type { UIMessageChunk } from "ai";
 
 /**
  * A message the server admitted, by the submission it became. A submission
- * conflict shows only that submission's id, and the durable agents server
+ * conflict shows only that submission's id, and the HASH agent server
  * names a submission by the message's request ID alone, so nothing here
  * reads more of it.
  */
@@ -537,7 +537,7 @@ export const createBrunchPanelTransport = (
 });
 
 /**
- * Adapt one conversation on the durable agents server to Petrinaut's AI SDK
+ * Adapt one conversation on the HASH agent server to Petrinaut's AI SDK
  * rendering contract. Each send delivers the user's message alone, under its
  * own ID, with its submission context framed into its body; a send with no
  * user message last (a continuation after client tool results) sends nothing,

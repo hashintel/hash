@@ -8,7 +8,7 @@ import type { PetrinautAiStopResult } from "../../ui/chat/petrinaut";
 import type { BrunchPanelConversationTracker } from "../brunch-panel-transport";
 
 /**
- * Stop the conversation on the durable agents server: its running turn and
+ * Stop the conversation on the HASH agent server: its running turn and
  * its queued inputs. The server's abort is conversation-wide and always
  * succeeds, so it cannot say whether anything was still running; a stop
  * reports only that it was requested. A Stop pressed while a send is in

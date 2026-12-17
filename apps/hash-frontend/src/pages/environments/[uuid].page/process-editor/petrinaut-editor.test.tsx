@@ -179,10 +179,10 @@ vi.mock("./petrinaut-editor/process-petrinaut/top-bar-plugin", () => ({
 const deployment = vi.hoisted(
   (): {
     brunchAgentOrigin: string | null;
-    durableAgentsOrigin: string | null;
+    hashAgentOrigin: string | null;
   } => ({
     brunchAgentOrigin: "https://brunch.test",
-    durableAgentsOrigin: null,
+    hashAgentOrigin: null,
   }),
 );
 
@@ -190,8 +190,8 @@ vi.mock("../../../../lib/public-env", () => ({
   get brunchAgentOrigin() {
     return deployment.brunchAgentOrigin;
   },
-  get durableAgentsOrigin() {
-    return deployment.durableAgentsOrigin;
+  get hashAgentOrigin() {
+    return deployment.hashAgentOrigin;
   },
 }));
 
@@ -276,7 +276,7 @@ beforeEach(() => {
   observed.subjectSaved.mockClear();
   observed.conversationInputs.length = 0;
   deployment.brunchAgentOrigin = "https://brunch.test";
-  deployment.durableAgentsOrigin = null;
+  deployment.hashAgentOrigin = null;
   identityRequests.length = 0;
   sentry.captureException.mockClear();
   onDirtyChange.mockClear();
@@ -381,9 +381,9 @@ test("Brunch's runner gets the handle the editor shows, a new one on every load,
   expect(identityRequests).toHaveLength(1);
 });
 
-test("with only the durable agents server named, the editor reads the open net's conversation and offers Brunch on that server", async () => {
+test("with only the HASH agent server named, the editor reads the open net's conversation and offers Brunch on that server", async () => {
   deployment.brunchAgentOrigin = null;
-  deployment.durableAgentsOrigin = "https://durable.test";
+  deployment.hashAgentOrigin = "https://durable.test";
   renderEditor({ load: savedLoad() });
 
   await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));
@@ -402,22 +402,22 @@ test.each([
     agentId: "brunch/hash",
   },
   {
-    deployed: "only the durable agents server",
+    deployed: "only the HASH agent server",
     brunchOrigin: null,
     durableOrigin: "https://durable.test",
-    agentId: "durable-agents/hash",
+    agentId: "hash-agent/hash",
   },
   {
     deployed: "both servers",
     brunchOrigin: "https://brunch.test",
     durableOrigin: "https://durable.test",
-    agentId: "durable-agents/hash",
+    agentId: "hash-agent/hash",
   },
 ])(
   "with $deployed named, the conversation is kept under $agentId, the agent of the server Brunch runs on",
   async ({ brunchOrigin, durableOrigin, agentId }) => {
     deployment.brunchAgentOrigin = brunchOrigin;
-    deployment.durableAgentsOrigin = durableOrigin;
+    deployment.hashAgentOrigin = durableOrigin;
     renderEditor({ load: savedLoad() });
 
     await waitFor(() => expect(lastBrunchInput()?.selected).toBe(true));

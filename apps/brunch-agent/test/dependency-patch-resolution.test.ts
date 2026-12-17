@@ -21,11 +21,11 @@ const patchedPackages = [
 ];
 
 /**
- * The durable agents spike deliberately runs an unpatched newer Pi beside
+ * The HASH agent server deliberately runs an unpatched newer Pi beside
  * Brunch's patched one, so its edges are not Brunch's.
  */
-const isDurableAgentsSpike = (dependent: string) =>
-  dependent === "@apps/durable-agents@workspace:apps/durable-agents" ||
+const isHashAgentServer = (dependent: string) =>
+  dependent === "@apps/hash-agent@workspace:apps/hash-agent" ||
   dependent.startsWith("@earendil-works/pi-durable@npm:");
 
 type WhyLine = {
@@ -44,7 +44,7 @@ const resolvedEdges = async (ident: string) => {
     .filter((line) => line.trim() !== "")
     .flatMap((line) => {
       const { value: dependent, children } = JSON.parse(line) as WhyLine;
-      if (isDurableAgentsSpike(dependent)) return [];
+      if (isHashAgentServer(dependent)) return [];
       return Object.values(children).map(({ locator }) => ({
         dependent,
         locator,

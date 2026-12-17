@@ -2,7 +2,7 @@
   "name": "@hashintel/brunch-agent",
   "version": "0.0.0-private",
   "private": true,
-  "description": "Brunch's shared contracts (the root entry) and its browser client: the runtime (./client), the React plugin, chat and cards (./ui), and the server's Voice handlers and HASH session middleware (./server). Used by the Brunch agent app (the root and ./server), the durable agents server and the Petrinaut website.",
+  "description": "Brunch's shared contracts (the root entry) and its browser client: the runtime (./client), the React plugin, chat and cards (./ui), and the server's Voice handlers and HASH session middleware (./server). Used by the Brunch agent app (the root and ./server), the HASH agent server and the Petrinaut website.",
   "license": "AGPL-3.0",
   "type": "module",
   "exports": {

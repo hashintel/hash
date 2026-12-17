@@ -275,10 +275,10 @@ vi.mock("../../../shared/layout", () => ({
 const deployment = vi.hoisted(
   (): {
     brunchAgentOrigin: string | null;
-    durableAgentsOrigin: string | null;
+    hashAgentOrigin: string | null;
   } => ({
     brunchAgentOrigin: "https://brunch.test",
-    durableAgentsOrigin: null,
+    hashAgentOrigin: null,
   }),
 );
 
@@ -286,8 +286,8 @@ vi.mock("../../../lib/public-env", () => ({
   get brunchAgentOrigin() {
     return deployment.brunchAgentOrigin;
   },
-  get durableAgentsOrigin() {
-    return deployment.durableAgentsOrigin;
+  get hashAgentOrigin() {
+    return deployment.hashAgentOrigin;
   },
 }));
 
@@ -971,7 +971,7 @@ beforeEach(() => {
   graph.editableAfterWrite = null;
   graph.realConversations = false;
   deployment.brunchAgentOrigin = "https://brunch.test";
-  deployment.durableAgentsOrigin = null;
+  deployment.hashAgentOrigin = null;
   graph.conversations.length = 0;
   graph.conversationLinks.length = 0;
   graph.writes.length = 0;
@@ -2088,9 +2088,9 @@ test("a net the user may not edit reads no conversation", async () => {
   ).toHaveLength(1);
 });
 
-test("with only the durable agents server named, the open net's conversation is read and Brunch gets past connecting", async () => {
+test("with only the HASH agent server named, the open net's conversation is read and Brunch gets past connecting", async () => {
   deployment.brunchAgentOrigin = null;
-  deployment.durableAgentsOrigin = "https://durable.test";
+  deployment.hashAgentOrigin = "https://durable.test";
   graph.realConversations = true;
   await renderRoute(`/environments/${uuidA}`);
 
@@ -2103,7 +2103,7 @@ test("with only the durable agents server named, the open net's conversation is 
 
 test.each([
   {
-    deployed: "only the durable agents server",
+    deployed: "only the HASH agent server",
     brunchOrigin: null,
     otherAgentId: "brunch/hash",
   },
@@ -2113,10 +2113,10 @@ test.each([
     otherAgentId: "brunch/hash",
   },
 ])(
-  "with $deployed named, the open net's conversation is read and recorded under the durable agents server's agent, never another's",
+  "with $deployed named, the open net's conversation is read and recorded under the HASH agent server's agent, never another's",
   async ({ brunchOrigin, otherAgentId }) => {
     deployment.brunchAgentOrigin = brunchOrigin;
-    deployment.durableAgentsOrigin = "https://durable.test";
+    deployment.hashAgentOrigin = "https://durable.test";
     graph.realConversations = true;
     // A conversation another server keeps on the same net.
     graph.conversations.push({
@@ -2140,7 +2140,7 @@ test.each([
 
     expect(
       graph.conversations.map(({ properties }) => properties[agentIdUrl]),
-    ).toEqual([otherAgentId, "durable-agents/hash"]);
+    ).toEqual([otherAgentId, "hash-agent/hash"]);
   },
 );
 
