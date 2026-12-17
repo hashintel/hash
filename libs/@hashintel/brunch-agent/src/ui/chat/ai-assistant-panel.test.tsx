@@ -29,6 +29,7 @@ import {
   type PetrinautExperimentResult,
   createPetrinaut,
   getLatestNetDefinitionToolName,
+  petrinautExperimentRequestSchema,
   setNetTitleToolName,
   type LanguageClient,
   type SDCPN,
@@ -7912,7 +7913,13 @@ describe("AiAssistantPanel host interactive tools", () => {
   });
 });
 
-describe("AI experiment requests", () => {
+/**
+ * A checked run calls the host only once it has imported the code check,
+ * which brings the TypeScript compiler; the first import takes seconds in CI.
+ */
+const checkedRunStartTimeout = 15_000;
+
+describe("AI experiment requests", { timeout: 20_000 }, () => {
   const request: PetrinautExperimentRequest = {
     name: "Chat experiment",
     scenarioId: "scenario-1",
@@ -7979,6 +7986,9 @@ describe("AI experiment requests", () => {
     const card = await screen.findByRole("region", {
       name: "Experiment: Chat experiment",
     });
+    await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     await waitFor(() =>
       expect(within(card).getByText("3 of 8 runs")).not.toBeNull(),
     );
@@ -7997,6 +8007,91 @@ describe("AI experiment requests", () => {
       expect.objectContaining({
         type: "tool-createExperiment",
         output: result,
+      }),
+    );
+  });
+
+  /** One place, the request's scenario, and its metric with `metricCode`. */
+  const measuredNet = (metricCode: string): SDCPN => ({
+    ...emptySDCPN,
+    places: [
+      {
+        id: "queue",
+        name: "Queue",
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+      },
+    ],
+    scenarios: [
+      {
+        id: "scenario-1",
+        name: "Base",
+        scenarioParameters: [],
+        parameterOverrides: {},
+        initialState: { type: "per_place", content: { queue: "3" } },
+      },
+    ],
+    metrics: [{ id: "metric-1", name: "Count", code: metricCode }],
+  });
+
+  test("runs a request whose code compiles, unchanged", async () => {
+    const runExperiment = vi.fn<PetrinautExperimentHost["runExperiment"]>(
+      async () => result,
+    );
+    const { transport } = createTransport();
+    renderTestPanel({
+      aiAssistant: { transport },
+      initialMessage: "Run an experiment",
+      petriNetDefinition: measuredNet("return state.places.Queue.count;"),
+      experimentHost: { runExperiment },
+    });
+
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
+    await screen.findByText("Result received");
+    expect(runExperiment).toHaveBeenCalledExactlyOnceWith(
+      petrinautExperimentRequestSchema.parse(request),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
+    );
+  });
+
+  test("starts nothing for a request whose metric doesn't compile, and sends the errors as its result", async () => {
+    const runExperiment = vi.fn<PetrinautExperimentHost["runExperiment"]>(
+      async () => result,
+    );
+    const { transport, sendMessages } = createTransport();
+    renderTestPanel({
+      aiAssistant: { transport },
+      initialMessage: "Run an experiment",
+      petriNetDefinition: measuredNet("return state.places.Queue.count +;"),
+      experimentHost: { runExperiment },
+    });
+
+    // Nothing starts, so wait for the check's result to be sent instead.
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
+    await screen.findByText("Result received");
+    expect(runExperiment).not.toHaveBeenCalled();
+    expect(
+      sendMessages.mock.calls[1]?.[0].messages.flatMap(
+        (message) => message.parts,
+      ),
+    ).toContainEqual(
+      expect.objectContaining({
+        type: "tool-createExperiment",
+        output: {
+          status: "error",
+          experimentId: null,
+          name: request.name,
+          message:
+            'The experiment did not start because its code does not compile:\nMetric "Count" did not compile: Expression expected.',
+          runsCompleted: 0,
+          metrics: [],
+        },
       }),
     );
   });
@@ -8047,6 +8142,9 @@ describe("AI experiment requests", () => {
       experimentHost: { runExperiment },
     });
 
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     await waitFor(() => expect(outputs.has("read-call")).toBe(true));
     expect(runExperiment).toHaveBeenCalledOnce();
     expect(outputs.has("experiment-call")).toBe(false);
@@ -8102,6 +8200,9 @@ describe("AI experiment requests", () => {
       experimentHost: { runExperiment },
     });
 
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     await waitFor(() => expect(outputs.has("read-call")).toBe(true));
     expect(runExperiment).toHaveBeenCalledOnce();
     expect(outputs.has("experiment-call")).toBe(false);
@@ -8149,7 +8250,9 @@ describe("AI experiment requests", () => {
       experimentHost: { runExperiment },
     });
 
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce());
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     await screen.findByText("Experiment running");
 
     await act(async () => completion.resolve(result));
@@ -8189,7 +8292,9 @@ describe("AI experiment requests", () => {
     const card = await screen.findByRole("region", {
       name: "Experiment: Chat experiment",
     });
-    await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce());
+    await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     fireEvent.click(within(card).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(within(card).getByText("Cancelled")).not.toBeNull(),
@@ -8260,6 +8365,9 @@ describe("AI experiment requests", () => {
     await waitFor(() =>
       expect(within(card).getByText("Validating")).not.toBeNull(),
     );
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     fireEvent.click(within(card).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(within(card).getByText("Cancelled")).not.toBeNull(),
@@ -8284,6 +8392,9 @@ describe("AI experiment requests", () => {
     await waitFor(() =>
       expect(within(card).getByText("Validating")).not.toBeNull(),
     );
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     await act(async () => completion.reject(new Error("Host failed")));
     await waitFor(() => expect(card.getAttribute("aria-busy")).toBe("false"));
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
@@ -8339,9 +8450,13 @@ describe("AI experiment requests", () => {
       aiAssistant: config("Previous experiment"),
       experimentHost: { runExperiment: createExperiment },
     });
-    await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce());
+    await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce(), {
+      timeout: checkedRunStartTimeout,
+    });
     rerenderPanel(config("Current experiment"));
-    await waitFor(() => expect(createExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(createExperiment).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
     expect(createExperiment.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     const card = await screen.findByRole("region", {
       name: "Experiment: Current experiment",

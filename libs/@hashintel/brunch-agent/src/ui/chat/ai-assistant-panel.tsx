@@ -54,6 +54,7 @@ import {
 
 import { hashPetrinautPrimaryOperation } from "../../hash/petrinaut-tools";
 import { browserToolFacts } from "../../petrinaut/browser-executed-tools";
+import { runCheckedExperiment } from "../../petrinaut/experiments/run-checked-experiment";
 import { withRequestInputMode } from "../../shared/request-input-mode";
 import { useTemporaryEditRefusal } from "../temporary-editor-compat";
 import {
@@ -1129,16 +1130,20 @@ const ConversationAiAssistantPanel = ({
           controller;
       // eslint-disable-next-line react/todo -- the build skips this panel, which opts out with "use no memo"; oxlint reports bailouts in opted-out functions anyway.
       try {
-        const result = await experiments.run(request, {
-          signal: controller.signal,
-          onProgress: (progress) => {
-            if (!isCurrentRequest()) return;
-            setExperimentStates((states) => ({
-              ...states,
-              [toolCall.toolCallId]: { active: true, progress },
-            }));
+        const result = await runCheckedExperiment(
+          { document, experiments },
+          request,
+          {
+            signal: controller.signal,
+            onProgress: (progress) => {
+              if (!isCurrentRequest()) return;
+              setExperimentStates((states) => ({
+                ...states,
+                [toolCall.toolCallId]: { active: true, progress },
+              }));
+            },
           },
-        });
+        );
         if (isCurrentRequest()) {
           setExperimentStates((states) => ({
             ...states,

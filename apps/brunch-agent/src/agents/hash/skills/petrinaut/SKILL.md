@@ -27,7 +27,7 @@ You can check current TypeScript compilation diagnostics at any point using `pet
 - `structure` adds that code and those expressions.
 - `full` returns the complete definition, including positions and visualizer code.
 
-A change is refused unless a read of the net is in context, so read it before the first change. Don't reread at the start of an exchange in case the USER edited the net: a change against an edited net is refused without starting, and the refusal tells you to read again. After a step of changes, use the last result's `netAfterChanges` instead of rereading. Read again only for code or fields `netAfterChanges` omits, before a live explanation, and at delivery. Consult `extensions` before authoring extension-specific content, and `title` when deciding whether the net needs a more descriptive name.
+A change is refused unless a read of the net is in context, so read it before the first change. Don't reread at the start of an exchange in case the USER edited the net: a change against an edited net is refused without starting, and the refusal tells you to read again. After a step of changes, use `netAfterChanges` instead of rereading: it is in the `net` section at the end of your context or else in the last change result that has it. Only the latest is the net now; anything older shows it as it was then. Read again only for code or fields `netAfterChanges` omits, before a live explanation, and at delivery. Consult `extensions` before authoring extension-specific content, and `title` when deciding whether the net needs a more descriptive name.
 
 ### Making changes
 
@@ -99,7 +99,7 @@ This needs `extensions.colors` and `extensions.dynamics`, and `extensions.stocha
 
 ### After a code change
 
-Validate every code-writing change. After the step that writes code — lambda, transition kernel, dynamics, visualizer, metric, or scenario code-mode initial state — call `petrinaut_get_diagnostics` once for the whole step, and send every repair it calls for in one further step before relying on the new code. Mutations validate only the schema, not the runtime contract. Saved scenario and metric code is compiled separately, when an experiment is created, so a clean diagnostic does not prove it.
+Validate every code-writing change. After the step that writes code — lambda, transition kernel, dynamics, visualizer, metric, or scenario code-mode initial state — call `petrinaut_get_diagnostics` once for the whole step, and send every repair it calls for in one further step before relying on the new code. Mutations validate only the schema, not the runtime contract. Saved scenario and metric code is checked separately, before an experiment's run starts, so a clean diagnostic does not prove it.
 
 A `name` is what code reads, so it is an identifier of at most 32 characters, in the case of its kind. A place, transition, token type, differential equation, component, component instance, metric and scenario take PascalCase: a capital letter, then letters and digits (`TankLevel`, `Bay2`; never `Tank_Level` or `Last reading`). A parameter, a token type's element and a scenario parameter take snake_case (`arrival_rate`, `cut_out_level_m`). A change that carries any other name is refused. Text for a reader, with spaces and punctuation, goes in the optional `title`, which every one of these takes except an element and a scenario parameter; lists and charts show the title where there is one.
 

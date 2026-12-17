@@ -1,6 +1,4 @@
 import {
-  type ArcElement,
-  type NetElementAddress,
   browserToolEnvelopeOf,
   browserToolFacts,
   parseClientToolResultMetadata,
@@ -13,8 +11,6 @@ import { netResultView } from "./net-view.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
 import type { SDCPN } from "@hashintel/petrinaut-core";
-
-export type NetElement = NetElementAddress & { readonly arc?: ArcElement };
 
 export interface NetCall {
   readonly toolCallId: string;

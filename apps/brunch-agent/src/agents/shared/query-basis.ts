@@ -13,7 +13,6 @@ import {
   netElementParentIn,
   parentChainOf,
   recordedNetChanges,
-  reflectionNamesElement,
   traceLedger,
   turnIdsOf,
   unexplainedChangesTo,
@@ -25,7 +24,6 @@ import {
   latestNetDefinition,
   netCalls,
   type NetCall,
-  type NetElement,
 } from "../../shared/conversation/net-changes.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
@@ -75,7 +73,11 @@ const elementSchema = v.object({
 type Selector = v.InferOutput<typeof elementSchema>["selector"];
 
 /** A net element the selector can match: by ID, by name, or by its arc's endpoints. */
-type ElementCandidate = Omit<NetElement, "kind"> & { readonly name: string };
+interface ElementCandidate {
+  readonly id: string;
+  readonly name: string;
+  readonly arc?: ArcElement;
+}
 
 /** The root net and each component: places, transitions and their other items can sit in either. */
 const netsOf = (definition: NetStructure) => [
@@ -266,11 +268,9 @@ export const queryBasis = (input: {
     };
   // A stored view can list its components under `subnets`, as a document
   // written with that key does: it is read the way a file is.
-  const candidates = latest
-    ? elements(
-        migrateLegacyComponentKeys(latest.definition),
-        input.query.kind,
-      ).filter(
+  const net = latest && migrateLegacyComponentKeys(latest.definition);
+  const candidates = net
+    ? elements(net, input.query.kind).filter(
         (element) =>
           namesId(input.query.id, element.id) ||
           (input.query.name !== undefined &&
@@ -283,7 +283,7 @@ export const queryBasis = (input: {
       )
     : [];
   const target = candidates.length === 1 ? candidates.at(0) : undefined;
-  if (!target)
+  if (!net || !target)
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
@@ -298,18 +298,17 @@ export const queryBasis = (input: {
   const recorded = recordedNetChanges(input.snapshot);
   const changes = recordedChangesOf(input.snapshot, element, recorded);
   const state = foldCommits(input.snapshot).state;
+  // A reflection joins the basis when one of its addresses names the target's
+  // ID. An address carries only an ID, so where elements of two kinds share
+  // it, a reflection naming it is the basis of both.
   const own = traceLedger(state, {
-    netElement: (address) =>
-      reflectionNamesElement(address, {
-        kind: input.query.kind,
-        id: target.id,
-      }),
+    netElement: (address) => namesId(address.id, target.id),
   });
   // Petrinaut stores an arc on its transition, a type element on its type, and
   // a component's contents in the component: a reflection naming the nearest
   // of those names the element, as the commit receipt counts it.
   const through =
-    own.reflections.length > 0 || latest === undefined
+    own.reflections.length > 0
       ? undefined
       : parentChainOf(
           netElementParentIn(latest.definition, {
@@ -320,7 +319,7 @@ export const queryBasis = (input: {
           .map((parent) => ({
             parent,
             trace: traceLedger(state, {
-              netElement: (address) => reflectionNamesElement(address, parent),
+              netElement: (address) => namesId(address.id, parent.id),
             }),
           }))
           .find(({ trace }) => trace.reflections.length > 0);
@@ -363,7 +362,7 @@ export const queryBasis = (input: {
               : { name: through.parent.name }),
           },
         }),
-    readToolCallId: latest?.call.toolCallId,
+    readToolCallId: latest.call.toolCallId,
     basis: declared === undefined ? undefined : basisContent(trace),
     changes,
     ...(withoutReasoning.length === 0

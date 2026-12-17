@@ -1,14 +1,15 @@
 import {
+  addressNamesElement,
   isSameElement,
+  namesId,
   netElementParentIn,
   parentChainOf,
-  reflectionNamesElement,
-  storedNetElementId,
   traceLedger,
   unexplainedChangesTo,
   type LedgerState,
   type LedgerTrace,
   type NetElementAddress,
+  type NetElementLookup,
   type NetElementParent,
   type RecordedElementChange,
   type RecordedNetChange,
@@ -26,21 +27,25 @@ const isSelectionItemType = (kind: string): kind is SelectionItemType =>
   selectable.has(kind);
 
 /**
- * The editor selection a net element address stands for, with its ID as the
- * document stores it; absent for kinds the editor cannot select.
+ * The editor selections a net element address stands for in the net: every
+ * element the lookup finds for it whose kind the editor can select, with its
+ * kind and ID as the net holds them.
  */
-export const netElementSelectionItem = (
+export const netElementSelectionItems = (
+  netElements: NetElementLookup,
   address: NetElementAddress,
-): SelectionItem | undefined =>
-  isSelectionItemType(address.kind)
-    ? { type: address.kind, id: storedNetElementId(address) }
-    : undefined;
+): SelectionItem[] =>
+  netElements(address).flatMap(({ kind, id }) =>
+    isSelectionItemType(kind) ? [{ type: kind, id }] : [],
+  );
 
-/** Whether a net element address names a selected editor item. */
+/** Whether a net element address names a selected editor item, by the net's lookup. */
 export const namesSelectionItem = (
+  netElements: NetElementLookup,
   address: NetElementAddress,
   item: SelectionItem,
-): boolean => reflectionNamesElement(address, { kind: item.type, id: item.id });
+): boolean =>
+  addressNamesElement(netElements, address, { kind: item.type, id: item.id });
 
 /** A conversation turn, by its ID and the opening of the user's words. */
 type Turn = LedgerTrace["turns"][number];
@@ -70,7 +75,8 @@ export type CanvasSelectionBasis = {
  * The basis of the editor's selection, as `query_basis` answers it for one
  * element: the reflections naming each selected element or, failing those,
  * the nearest parent along the chain Petrinaut stores it on; else the turn
- * that last changed it. Absent while nothing is selected.
+ * that last changed it. A reflection names an element by its ID alone, so
+ * where two kinds share an ID it names both. Absent while nothing is selected.
  */
 export const canvasSelectionBasis = (input: {
   /** The folded Ledger; absent before the first commit. */
@@ -99,7 +105,7 @@ export const canvasSelectionBasis = (input: {
   const parents: NetElementParent[] = [];
   const uncovered: SelectionItem[] = [];
   for (const item of input.selection) {
-    if (named((address) => namesSelectionItem(address, item))) {
+    if (named((address) => namesId(address.id, item.id))) {
       direct.push(item);
       continue;
     }
@@ -109,28 +115,28 @@ export const canvasSelectionBasis = (input: {
         : netElementParentIn(input.net, { kind: item.type, id: item.id })) ??
       changesOf(item).at(-1)?.parent;
     const parent = parentChainOf(storedOn).find((candidate) =>
-      named((address) => reflectionNamesElement(address, candidate)),
+      named((address) => namesId(address.id, candidate.id)),
     );
     if (parent === undefined) uncovered.push(item);
     else parents.push(parent);
   }
 
   const namesDirect = (address: NetElementAddress) =>
-    direct.some((item) => namesSelectionItem(address, item));
+    direct.some((item) => namesId(address.id, item.id));
   const trace =
     input.ledger === undefined || direct.length + parents.length === 0
       ? undefined
       : traceLedger(input.ledger, {
           netElement: (address) =>
             namesDirect(address) ||
-            parents.some((parent) => reflectionNamesElement(address, parent)),
+            parents.some((parent) => namesId(address.id, parent.id)),
         });
   const namedThrough = new Map<string, NetElementParent>();
   for (const reflection of trace?.reflections ?? []) {
     const addresses = reflection.netElements ?? [];
     if (addresses.some(namesDirect)) continue;
     const parent = parents.find((candidate) =>
-      addresses.some((address) => reflectionNamesElement(address, candidate)),
+      addresses.some((address) => namesId(address.id, candidate.id)),
     );
     if (parent !== undefined) namedThrough.set(reflection.address, parent);
   }
@@ -179,10 +185,19 @@ export const tracedAddresses = (
         ].map(({ address }) => address),
   );
 
-/** The editor items a reflection names, for selecting them on the canvas. */
+/**
+ * The editor items a reflection names in the open net, found through that
+ * net's lookup, for selecting them on the canvas, each once.
+ */
 export const reflectionSelection = (
   reflection: ReflectionRecord,
-): SelectionItem[] =>
-  (reflection.netElements ?? []).flatMap(
-    (address) => netElementSelectionItem(address) ?? [],
-  );
+  openNetElements: NetElementLookup,
+): SelectionItem[] => {
+  const items = new Map<string, SelectionItem>();
+  for (const address of reflection.netElements ?? []) {
+    for (const item of netElementSelectionItems(openNetElements, address)) {
+      items.set(`${item.type}:${item.id}`, item);
+    }
+  }
+  return [...items.values()];
+};
