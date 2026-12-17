@@ -277,30 +277,30 @@ export const queryBasis = (input: {
   // A reflection joins the basis when one of its addresses names the target's
   // ID. An address carries only an ID, so where elements of two kinds share
   // it, a reflection naming it is the basis of both.
-  const own = traceLedger(state, {
-    netElement: (address) => namesId(address.id, target.id),
-  });
+  const isNamed = (named: { readonly id: string }) =>
+    state.reflections.some((reflection) =>
+      (reflection.netElements ?? []).some((address) =>
+        namesId(address.id, named.id),
+      ),
+    );
   // Petrinaut stores an arc on its transition, a type element on its type, and
-  // a component's contents in the component: a reflection naming the nearest
-  // of those names the element, as the commit receipt counts it.
-  const through =
-    own.reflections.length > 0
+  // a component's contents in the component: a reflection naming any of those
+  // names the element, as the commit receipt counts it, whether or not one
+  // names the element itself, so a later one explaining a later change joins
+  // the basis beside an earlier one naming the element.
+  const namedParents = parentChainOf(
+    netElementParentIn(latest.definition, element),
+  ).filter(isNamed);
+  const through = namedParents.at(0);
+  const trace = traceLedger(state, {
+    netElement: (address) =>
+      [target, ...namedParents].some(({ id }) => namesId(address.id, id)),
+  });
+  const declared = isNamed(target)
+    ? ("itself" as const)
+    : through === undefined
       ? undefined
-      : parentChainOf(netElementParentIn(latest.definition, element))
-          .map((parent) => ({
-            parent,
-            trace: traceLedger(state, {
-              netElement: (address) => namesId(address.id, parent.id),
-            }),
-          }))
-          .find(({ trace }) => trace.reflections.length > 0);
-  const trace = through?.trace ?? own;
-  const declared =
-    own.reflections.length > 0
-      ? ("itself" as const)
-      : through === undefined
-        ? undefined
-        : ("through-parent" as const);
+      : ("through-parent" as const);
   const { disposition, reason } = undeclaredOutcome(declared, changes);
   // Reflections explain a change only from its own turn on, as the commit
   // receipt counts them: a later change none names carries no reasoning.
@@ -326,11 +326,9 @@ export const queryBasis = (input: {
       ? {}
       : {
           namedThrough: {
-            kind: through.parent.kind,
-            id: through.parent.id,
-            ...(through.parent.name === undefined
-              ? {}
-              : { name: through.parent.name }),
+            kind: through.kind,
+            id: through.id,
+            ...(through.name === undefined ? {} : { name: through.name }),
           },
         }),
     readToolCallId: latest.call.toolCallId,

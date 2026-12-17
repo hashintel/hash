@@ -47,7 +47,8 @@ export type CanvasSelectionBasis = {
   readonly trace: LedgerTrace | undefined;
   /**
    * For each traced reflection that names no selected element itself, the
-   * parent of one it names instead, by the reflection's address.
+   * parent of one it names instead, by the reflection's address. A selected
+   * element a reflection names can have reflections naming its parents too.
    */
   readonly namedThrough: ReadonlyMap<string, NetElementParent>;
   /**
@@ -64,10 +65,12 @@ export type CanvasSelectionBasis = {
 
 /**
  * The basis of the editor's selection, as `query_basis` answers it for one
- * element: the reflections naming each selected element or, failing those,
- * the nearest parent along the chain Petrinaut stores it on; else the turn
- * that last changed it. A reflection names an element by its ID alone, so
- * where two kinds share an ID it names both. Absent while nothing is selected.
+ * element: the reflections naming each selected element and those naming any
+ * parent along the chain Petrinaut stores it on, as coverage counts them, so a
+ * later reflection on a parent that explains a later change is never hidden
+ * behind an earlier one on the element; else the turn that last changed it. A
+ * reflection names an element by its ID alone, so where two kinds share an ID
+ * it names both. Absent while nothing is selected.
  */
 export const canvasSelectionBasis = (input: {
   /** The folded Ledger; absent before the first commit. */
@@ -100,20 +103,18 @@ export const canvasSelectionBasis = (input: {
   const parents: NetElementParent[] = [];
   const uncovered: SelectionItem[] = [];
   for (const item of input.selection) {
-    if (named((address) => namesId(address.id, item.id))) {
-      direct.push(item);
-      continue;
-    }
+    const namedItself = named((address) => namesId(address.id, item.id));
+    if (namedItself) direct.push(item);
     const storedOn =
       (input.net === undefined
         ? undefined
         : netElementParentIn(input.net, { kind: item.type, id: item.id })) ??
       changesOf(item).at(-1)?.parent;
-    const parent = parentChainOf(storedOn).find((candidate) =>
+    const namedParents = parentChainOf(storedOn).filter((candidate) =>
       named((address) => namesId(address.id, candidate.id)),
     );
-    if (parent === undefined) uncovered.push(item);
-    else parents.push(parent);
+    parents.push(...namedParents);
+    if (!namedItself && namedParents.length === 0) uncovered.push(item);
   }
 
   const namesDirect = (address: NetElementAddress) =>

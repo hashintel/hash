@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { foldCommits, netElementLookupOf } from "@hashintel/brunch-agent";
+import {
+  foldCommits,
+  generatedArcId,
+  netElementLookupOf,
+} from "@hashintel/brunch-agent";
 import { toPetrinautId } from "@hashintel/petrinaut-core";
 
 import {
@@ -153,6 +157,82 @@ test("selecting either element holding a shared ID traces back to the reflection
 
 test("a reflection is marked as not in the net when any element it names is missing", () => {
   expect([...reflectionsNotInNet(ledger, netElements)]).toEqual(["r2"]);
+});
+
+test("a selected arc a reflection names keeps a later reflection naming its transition, which explains its later change", () => {
+  const arcId = generatedArcId({
+    transitionId: toPetrinautId("serve"),
+    arcDirection: "input",
+    placeId: toPetrinautId(sharedId),
+  });
+  const reflected = (
+    turn: string,
+    commitId: string,
+    revision: number,
+    address: string,
+    id: string,
+  ) => [
+    {
+      id: turn,
+      role: "user" as const,
+      purpose: "user" as const,
+      parts: [{ type: "text", text: `Turn ${turn}.` }],
+    },
+    {
+      id: `assistant-${turn}`,
+      role: "assistant" as const,
+      purpose: "assistant" as const,
+      parts: [
+        {
+          type: "dynamic-tool",
+          toolName: "ledger_commit",
+          toolCallId: commitId,
+          state: "output-available",
+          input: {
+            entries: [
+              [
+                "reflection/create",
+                { text: `Reflection ${address}.`, netElements: [{ id }] },
+              ],
+            ],
+          },
+          output: { status: "recorded", commitId, revision, ids: [address] },
+        },
+      ],
+    },
+  ];
+  const turnLedger = foldCommits({
+    messages: [
+      ...reflected("user-1", "ledger-1", 1, "r1", arcId),
+      ...reflected("user-2", "ledger-2", 2, "r2", "serve"),
+    ],
+  }).state;
+  const reweighed: RecordedNetChange = {
+    element: { kind: "arc", id: arcId },
+    parent: { kind: "transition", id: toPetrinautId("serve"), name: "Serve" },
+    change: "updated",
+    toolCallId: "weigh",
+    operation: "updateArcWeight",
+    revision: "r3",
+    turn: { id: "user-2", excerpt: "Turn user-2." },
+  };
+  const basis = canvasSelectionBasis({
+    ledger: turnLedger,
+    selection: [{ type: "arc", id: arcId }],
+    changes: [reweighed],
+    turns: ["user-1", "user-2"],
+    net: sharedIdNet,
+  });
+  expect(basis?.trace?.reflections.map(({ address }) => address)).toEqual([
+    "r1",
+    "r2",
+  ]);
+  expect(basis?.namedThrough.get("r2")).toMatchObject({
+    kind: "transition",
+    id: toPetrinautId("serve"),
+  });
+  expect(basis?.changedIn).toEqual([]);
+  expect(basis?.changedAgainIn).toEqual([]);
 });
 
 test("the basis of a place and a type holding one ID is the reflection naming that ID, which explains the changes to both", () => {
