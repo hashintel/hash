@@ -25,6 +25,7 @@ import { RunValue } from "./step-run-panel/run-value";
 import { getItemTotal, getStatusLine } from "./step-run-panel/status-lines";
 import { StepRunError } from "./step-run-panel/step-run-error";
 import {
+  getCollectedOutput,
   getCommonInputs,
   getLastError,
   getRunsOfStep,
@@ -267,7 +268,7 @@ export const StepRunPanel = ({
     setHighlightingOutput(stepId === null ? null : outputName);
     onHighlightStep(stepId);
   };
-  const hasItems = perItem && !!mark.items && getItemTotal(mark.items) > 0;
+  const itemCount = mark.items ? getItemTotal(mark.items) : 0;
 
   const usesOf = useMemo(
     () => indexValueUses(flowDefinition.steps),
@@ -277,6 +278,21 @@ export const StepRunPanel = ({
     () => createStepShapeResolver(flowDefinition),
     [flowDefinition],
   );
+  const collected = useMemo(() => {
+    if (step.kind !== "for-each" || !step.collect) {
+      return undefined;
+    }
+
+    /* A skipped or unreached loop also has zero items, but never produced a list. */
+    if (itemCount === 0 && mark.state !== "done") {
+      return undefined;
+    }
+
+    const shape = shapes.getStepOutputShape(step.stepId, step.collect.as);
+    return shape
+      ? getCollectedOutput(step.collect, itemCount, stepRuns, shape.payloadKind)
+      : undefined;
+  }, [step, itemCount, mark.state, shapes, stepRuns]);
 
   const getItemName = useItemNames(flowDefinition);
   const { icon, tone } = getStepDisplay(step);
@@ -336,24 +352,31 @@ export const StepRunPanel = ({
     getStepOutputLabel(step, outputName, propertyTitles);
 
   const renderOutputValue = (outputName: string) => {
-    if (perItem) {
+    if (inner) {
       return null;
     }
 
-    const output = onlyRun?.stepRun.outputs?.find(
-      (stepOutput) => stepOutput.outputName === outputName,
-    );
+    const payload =
+      step.kind === "for-each"
+        ? collected
+        : onlyRun?.stepRun.outputs?.find(
+            (stepOutput) => stepOutput.outputName === outputName,
+          )?.payload;
 
-    if (output) {
+    if (payload) {
       return renderValue(
         labelOutput(outputName),
-        getValueDisplay(output.payload, propertyTitles),
+        getValueDisplay(payload, propertyTitles),
       );
     }
 
+    const pending =
+      step.kind === "for-each"
+        ? running || mark.state === "notReached"
+        : !onlyRun?.stepRun.closedAt;
     return (
       <span className={note}>
-        {live && !onlyRun?.stepRun.closedAt ? "Not given yet" : "Not given"}
+        {live && pending ? "Not given yet" : "Not given"}
       </span>
     );
   };
@@ -397,7 +420,7 @@ export const StepRunPanel = ({
             Answer on the run's page
           </Button>
         )}
-        {hasItems && (
+        {inner && itemCount > 0 && (
           <span className={note}>
             Each item has its own values, which aren't shown here.
           </span>
