@@ -83,8 +83,7 @@ test("an incomplete count by links that also carries the total, groups and examp
     )?.output;
   };
   const text = await published(incomplete);
-  expect(text).toEqual(expect.any(String));
-  expect(String(text).split("\n").slice(0, 2)).toEqual([
+  expect(typeof text === "string" && text.split("\n").slice(0, 2)).toEqual([
     graphTextHeader,
     expect.stringMatching(
       /^Incomplete: no count\. Reading the labelled entities/u,
