@@ -51,12 +51,6 @@ export const approvedByKind: Record<ApprovalOptionKind, boolean> = {
   "reject-once": false,
 };
 
-/** An approval without options is a plain decision: allow once or refuse once. */
-const plainDecision = [
-  { id: "allow-once", kind: "allow-once" },
-  { id: "reject-once", kind: "reject-once" },
-] as const;
-
 export const isApprovalOptionKind = (
   kind: string,
 ): kind is ApprovalOptionKind => Object.hasOwn(approvedByKind, kind);
@@ -109,7 +103,7 @@ const toApprovalResponse = (
       }`,
     );
   }
-  const offers = call.approval.options ?? plainDecision;
+  const offers = call.approval.options ?? [];
   const offered = offers.map((option) => option.id);
   const answered = optionId ?? (approved ? "allow-once" : "reject-once");
   const kind = offers.find((option) => option.id === answered)?.kind;
