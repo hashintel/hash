@@ -562,9 +562,12 @@ class BufferEmitter {
         // Every other operator evaluates both operands: the statements of
         // the right one stay where they were emitted.
         this.lines.push(...rightLines);
+        // JavaScript takes no unary minus straight before `**`, so a negative
+        // number as the base is written in parentheses.
+        const base = op === "**" && left.startsWith("-") ? `(${left})` : left;
         return {
           kind: "scalar",
-          code: `(${left} ${op} ${right})`,
+          code: `(${base} ${op} ${right})`,
         };
       }
       case "cond": {

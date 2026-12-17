@@ -751,6 +751,26 @@ return state.places.Pool.count * weight;`,
     ).toBe(7 - 30);
   });
 
+  it("writes a negative base of a power in parentheses", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return (-2) ** state.places.Pool.count;`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool holds three tokens.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(-8);
+  });
+
   it("compiles reduce over a concat as sequential loops with a running index", () => {
     const pool = new StringPool();
     const frame = makeMetricFrame(pool);
