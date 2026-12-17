@@ -135,19 +135,32 @@ outside the supported HIR subset is a blocking diagnostic.
     outputByteCount: number;
   }>,
   metrics: Record<string, { source: string; placeNames: string[] }>,
+  constraints: Record<string,
+    | { compiled: true; atoms: HirConstraintAtomArtifact[]; formula: ConstraintNode }
+    | { compiled: false; reason: string }
+  >,
 }
 ```
 
-A metric written as an expression stores its text and no code. `compile.ts`
-takes the body the text lowers to against the net it is given, from
-`metricBodiesOf` of [`../expression/`](layer:core.expression), and compiles
-it. Where the text does not check there is no body: the metric gets no
-artifact and an entry of `failures` with what the text does not check for, as
-a metric written in TypeScript that does not compile has.
+A constraint is written in the expression language, so `compile.ts` reads it
+through `analyzeExpression` of [`../expression/`](layer:core.expression). Each
+comparison becomes an atom: the metric program that gives its margin, with
+whether the comparison holds where its two sides are equal. A parameter that
+is true or false is an atom too. A constraint that does not check or does not
+compile is no entry of `failures`. Its artifact carries the reason, and the
+net runs.
+
+A metric written as an expression is read the same way. It stores its text
+and no code. `compile.ts` takes the body the text lowers to against the net
+it is given, from `metricBodiesOf` of the expression layer, and compiles it.
+Where the text does not check there is no body: the metric gets no artifact
+and an entry of `failures` with what the text does not check for, as a metric
+written in TypeScript that does not compile has.
 
 With `includeHir`, every artifact also carries the lowered `hir` tree it was
 emitted from, so the WebGPU backend can generate a shader without lowering the
-net in the browser. Metric artifacts carry it too, for the same consumer.
+net in the browser. Metric artifacts carry it too, for the same consumer, and
+so does each comparison of a constraint.
 
 The engine validates the artifact version and compilation-input fingerprint
 before running, then checks per-program metadata. Missing or stale artifacts
