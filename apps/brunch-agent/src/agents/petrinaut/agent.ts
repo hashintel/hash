@@ -46,9 +46,9 @@ import { ping } from "../../shared/ping.ts";
 import { loadTestCompactionConfig } from "../../shared/test-compaction-config.ts";
 import { useWords } from "../../shared/words.ts";
 import { useTurnEndCheck } from "../shared/turn-end-check.ts";
+import { useTurnSubmissionContext } from "../shared/turn-submission-context.ts";
 import { commitCheckSignalType, useCommitCheck } from "./commit-check.ts";
 import { useGuidance } from "./guidance.ts";
-import { useTurnSubmissionContext } from "./turn-submission-context.ts";
 
 const CHAT_MODEL_SPECIFIER = selectChatModelSpecifier();
 const chatThinkingLevel = selectChatThinking();
