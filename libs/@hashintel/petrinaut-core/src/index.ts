@@ -936,6 +936,8 @@ export type {
 
 export {
   analyzeExpression,
+  assistExpression,
+  canAssist,
   evaluateExpression,
   expressionFunctions,
   expressionModelOfNet,
@@ -954,11 +956,14 @@ export {
   writeName,
 } from "./expression";
 export type {
+  AssistReply,
+  AssistRequest,
   CallNode,
   ExpressionAnalysis,
   ExpressionDiagnostic,
   ExpressionFunction,
   ExpressionModel,
+  ExpressionModelCall,
   ExpressionNode,
   ExpressionRenames,
   ExpressionTarget,

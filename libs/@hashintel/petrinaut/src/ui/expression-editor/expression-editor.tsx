@@ -2,20 +2,46 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
+import { Icon } from "@hashintel/ds-components";
+import { css } from "@hashintel/ds-helpers/css";
+import { analyzeExpression } from "@hashintel/petrinaut-core";
+
 import {
   applySettings,
   expressionExtensions,
   replaceText,
 } from "./expression-editor/extensions";
+import { iconButtonStyle } from "./expression-editor/icon-button";
+import { PromptBar } from "./expression-editor/prompt-bar";
 import { errorDelay, resultOf, useSettled } from "./expression-editor/result";
 import { ResultRow } from "./expression-editor/result-row";
 import { contextField, setContext } from "./expression-editor/state";
 
+import type { ExpressionAssistant } from "./assistant";
 import type {
   ExpressionDiagnostic,
   ExpressionModel,
   ExpressionTarget,
 } from "@hashintel/petrinaut-core";
+
+const fieldStyle = css({
+  position: "relative",
+  // The text ends before the button that stands at the end of the field.
+  '&[data-assist="true"] .cm-content': { paddingRight: "[38px]" },
+  // On the text, the button takes a stronger hover than in the request bar.
+  "& > button": {
+    position: "absolute",
+    top: "[8px]",
+    right: "[8px]",
+    _hover: { backgroundColor: "neutral.a30" },
+  },
+});
+
+/** Whether a text checks against the model and the target an editor holds. */
+const checksIn = (view: EditorView, text: string): boolean => {
+  const { model, target } = view.state.field(contextField);
+  return analyzeExpression(text, model, target).lowered !== null;
+};
 
 /**
  * A text field for an expression: a metric or a constraint, by `target`.
@@ -34,6 +60,12 @@ export const ExpressionEditor: React.FC<{
   valueContext: string;
   readOnly?: boolean;
   label: string;
+  /**
+   * Who writes the expression from a request in words. With one, a button
+   * at the end of the field turns the field into the request. None where it
+   * is not given.
+   */
+  assistant?: ExpressionAssistant;
 }> = ({
   value,
   onChange,
@@ -42,14 +74,26 @@ export const ExpressionEditor: React.FC<{
   valueContext,
   readOnly = false,
   label,
+  assistant,
 }) => {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const refocusRef = useRef(false);
   const settledText = useSettled(value, errorDelay);
   const [typingAt, setTypingAt] = useState<number | null>(null);
   const [focused, setFocused] = useState(false);
+  const [promptRequested, setPromptRequested] = useState(false);
   const rowId = useId();
   const targetKind = target.kind;
+  const assists = assistant !== undefined && !readOnly;
+  // A field that turns read-only while the request is open shows its text,
+  // and the request does not come back when it can be edited again.
+  const [assisted, setAssisted] = useState(assists);
+  if (assists !== assisted) {
+    setAssisted(assists);
+    setPromptRequested(false);
+  }
+  const prompting = assists && promptRequested;
 
   const reportChange = useEffectEvent(onChange);
   /** The editor, made from the props of the render that mounts it. */
@@ -139,23 +183,87 @@ export const ExpressionEditor: React.FC<{
         view.focus();
       };
 
+  // The keyboard goes back to the text once the request is gone and the
+  // text is drawn again: a hidden text cannot take it.
+  useEffect(() => {
+    if (!prompting && refocusRef.current) {
+      refocusRef.current = false;
+      viewRef.current?.focus();
+    }
+  }, [prompting]);
+
+  const showText = () => {
+    refocusRef.current = true;
+    setPromptRequested(false);
+  };
+
+  /**
+   * Takes the expression the assistant wrote for the text `askedFor`: it
+   * replaces the text, as one edit that can be undone. It is refused where
+   * the field holds another text by then, or names the expression does not
+   * check against.
+   */
+  const applyWritten = (expression: string, askedFor: string): boolean => {
+    const view = viewRef.current;
+    if (
+      !view ||
+      view.state.doc.toString() !== askedFor ||
+      !checksIn(view, expression)
+    ) {
+      return false;
+    }
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: expression },
+      selection: { anchor: expression.length },
+      userEvent: "input.assist",
+    });
+    showText();
+    return true;
+  };
+
   return (
     <div>
-      <div ref={hostRef} />
-      <ResultRow
-        id={rowId}
-        result={resultOf({
-          text: value,
-          model,
-          target,
-          valueContext,
-          // A field that is left is judged at once: only writing waits.
-          errorsShown: !focused || settledText === value,
-          typingAt,
-          focused,
-        })}
-        onFix={applyFix}
-      />
+      <div className={fieldStyle} data-assist={assists}>
+        {/* The text stays mounted under the request: its history is what undoes an expression that was written. */}
+        <div ref={hostRef} hidden={prompting} />
+        {assists && !prompting ? (
+          <button
+            type="button"
+            className={iconButtonStyle}
+            aria-label="Write with the assistant"
+            title="Write with the assistant"
+            onClick={() => setPromptRequested(true)}
+          >
+            <Icon name="sparkles" size="xs" />
+          </button>
+        ) : null}
+        {prompting ? (
+          <PromptBar
+            assistant={assistant}
+            current={value}
+            model={model}
+            target={target}
+            onWritten={applyWritten}
+            onClose={showText}
+          />
+        ) : null}
+      </div>
+      {prompting ? null : (
+        <ResultRow
+          id={rowId}
+          result={resultOf({
+            text: value,
+            model,
+            target,
+            valueContext,
+            // A field that is left is judged at once: only writing waits.
+            errorsShown: !focused || settledText === value,
+            typingAt,
+            focused,
+          })}
+          onFix={applyFix}
+        />
+      )}
     </div>
   );
 };

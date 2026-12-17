@@ -52,6 +52,13 @@ export type {
   PluginNotifications,
 } from "./plugins/plugin-access";
 export { usePluginService } from "./plugins/running-plugins";
+export { assistantEditMessages } from "./plugins/assistant-edit";
+export type {
+  AssistantEditMessage,
+  AssistantEditReply,
+  AssistantEditRequest,
+  CheckedText,
+} from "./plugins/assistant-edit";
 export { AssistantPanelTitle } from "./plugins/assistant-panel-title";
 export { useAssistantPanel } from "./plugins/plugin-assistant";
 export type { AssistantPanel } from "./plugins/plugin-assistant";

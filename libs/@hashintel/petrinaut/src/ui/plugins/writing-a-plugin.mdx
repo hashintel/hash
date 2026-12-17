@@ -267,6 +267,37 @@ const useChatPlugin: PluginHook<typeof ChatPlugin> = () => {
 export const chatPlugin = ChatPlugin(useChatPlugin);
 ```
 
+An input of the editor, such as the field a metric or a constraint is written
+in, offers to be asked in words while the assistant returns `edit`. The editor
+calls it with an `AssistantEditRequest`: the user's `instruction`, the `text`
+of the input, the `selection` inside it or `null`, and `guidance`, which the
+editor writes and which holds the language and the names the text can use.
+`edit` answers `{ kind: "edit", text, note }`, or `{ kind: "declined", note }`
+where the instruction cannot be followed.
+
+The editor checks each text and calls `edit` again with the same request and
+the failed texts under `previous`, each with what the check said, so `edit`
+keeps nothing between calls and only a text that passes reaches the input.
+`assistantEditMessages(request)` gives the request as a system prompt and
+messages for a language model. `askModel` is the plugin's own: it reaches the
+model through the plugin's server and reads its answer.
+
+```ts
+const edit = async (
+  request: AssistantEditRequest,
+): Promise<AssistantEditReply> => {
+  const { system, messages } = assistantEditMessages(request);
+  const { text, note } = await askModel({
+    system,
+    messages,
+    signal: request.signal,
+  });
+  return text === null
+    ? { kind: "declined", note }
+    : { kind: "edit", text, note };
+};
+```
+
 For a second tab, the content draws the tabs in the title bar and switches its
 own body. `LedgerPane` is the plugin's own.
 

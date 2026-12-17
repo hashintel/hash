@@ -58,3 +58,7 @@ export { staleMetricCodes } from "./metric-updates";
 export { expressionModelOfNet } from "./net-model";
 export { renameInExpression } from "./rename";
 export type { ExpressionRenames } from "./rename";
+
+// Writing an expression from a request in words.
+export { assistExpression, canAssist } from "./assist";
+export type { AssistReply, AssistRequest, ExpressionModelCall } from "./assist";
