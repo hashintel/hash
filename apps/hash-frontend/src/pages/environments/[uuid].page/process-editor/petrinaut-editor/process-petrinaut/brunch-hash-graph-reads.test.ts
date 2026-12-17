@@ -4280,7 +4280,7 @@ test("an entity type read is returned at and one byte under the 12 MiB wire limi
   );
 });
 
-test("entity type reads exceeding 12 MiB settle a structured oversized refusal, and count tools bound join labels and guard raw payload size", async () => {
+test("entity type reads exceeding 12 MiB settle a structured oversized refusal, and count tools bound join labels", async () => {
   const hugeTypeResponse = {
     queryEntityTypes: {
       entityTypes: [
@@ -4363,27 +4363,6 @@ test("entity type reads exceeding 12 MiB settle a structured oversized refusal, 
   } finally {
     stringifySpy.mockRestore();
   }
-
-  // A count whose result would cross the transport limit settles a refusal,
-  // as a read does, not an error.
-  const hugeCountOutput = await count(
-    () =>
-      Promise.resolve(
-        summary({
-          count: 1,
-          typeIds: { [supplierTypeId]: 1 },
-          typeTitles: { [supplierTypeId]: "t".repeat(12 * 1024 * 1024 + 1024) },
-        }),
-      ),
-    {},
-  );
-  expect(hugeCountOutput).toEqual({
-    refused: true,
-    payloadBytes: expect.any(Number),
-  });
-  expect(
-    (hugeCountOutput as { payloadBytes: number }).payloadBytes,
-  ).toBeGreaterThan(hashEntityReadMaxPayloadBytes);
 
   // A prototype key in webIds is refused as not a web id, so it never reaches
   // the per-web count lookup (which would otherwise read an inherited method).

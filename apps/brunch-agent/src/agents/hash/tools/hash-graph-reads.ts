@@ -51,7 +51,6 @@ import {
   hashReadLabelPreviewLength,
   hashReadMaxMaxTokens,
   hashReadMinMaxTokens,
-  hashReadOversizedSchema,
   hashWebReadInputSchema,
   hashWebReadResultSchema,
   type HashEntityCountInput,
@@ -1698,7 +1697,7 @@ export const createHashWebReadTool = (execute: BrowserToolExecutor) =>
 export const hashEntityCountDescription = [
   `Count the HASH entities that match the filters, as the signed-in user: an exact count, with no ${formattedQueryLimit}-match limit, of only the entities they may see. By default archived entities and drafts are excluded; pass includeArchived: true or includeDrafts: true to include them. An entity must match every filter given. A link is an entity too, so a link type can be counted. It lists no entities. Count before reading: when the question is how many, or what a web holds, count rather than read the entities with ${brunchTools.hashQueryEntities}.`,
   `Web scope: without webIds it counts only in the user's own web and their organizations' webs, as ${brunchTools.hashQueryWebs} lists them; name webIds to count in others. propertyEquals counts only the entities whose properties equal the primitive values given.`,
-  `Returns compact text: the total, which webs and draft/archived filters were applied; the property values counted, if any; each direct entity type the counted entities carry, by its count, title and entityTypeId (an entity of several types is counted under each); and each web counted, by its count, kind, name and webId. Output exceeding maxTokens (default ${formattedDefaultMaxTokens}, range ${formattedMinMaxTokens}–${formattedMaxMaxTokens}) is refused with narrowing advice, and so is a count whose result would exceed the browser's ${formattedMaxPayloadBytes} raw transport guard. A count that failed returns { error }.`,
+  `Returns compact text: the total, which webs and draft/archived filters were applied; the property values counted, if any; each direct entity type the counted entities carry, by its count, title and entityTypeId (an entity of several types is counted under each); and each web counted, by its count, kind, name and webId. Output exceeding maxTokens (default ${formattedDefaultMaxTokens}, range ${formattedMinMaxTokens}–${formattedMaxMaxTokens}) is refused with narrowing advice. A count that failed returns { error }.`,
   `To count across links, which plain filters can't (such as "has no such link"), give where, groupBy or both (optionally scoped by entityTypes and propertyEquals). where takes one { path, exists } condition or a list of conditions (all must hold), where path is one or more { linkType, direction } steps. groupBy groups qualifying entities by the entity reached along one step or a multi-step { path: [...] }: an entity reaching several is counted under each, one reaching none under (none). For example, sales orders with nothing delivered, by customer: entityTypes ["Sales Order"], where { path: [{ linkType: "Has Line Item", direction: "outgoing" }, { linkType: "Fulfills", direction: "incoming" }], exists: false }, groupBy { linkType: "Has Customer", direction: "outgoing" }. A link reaches its other end even when that entity is archived (includeArchived applies to the counted entities and the links, not to the entities links reach) or otherwise can't be read: an order whose only customer is archived still has a customer.`,
   `A count across links reads the counted entities (propertyEquals narrows them) and the links of each type followed only within the counted webs (so links stored in other webs are not seen when evaluating where or groupBy), up to maxJoinEntities counted + link entities (default ${formattedDefaultJoinEntities}, max ${formattedMaxJoinEntities}); over that it is refused before reading, so narrow it or raise maxJoinEntities. Labels are fetched only for the displayed top maxGroups groups (default ${hashEntityCountDefaultGroups}, max ${hashEntityCountMaxGroups}; the rest are summed, except (none), which is always listed) and up to maxExamples qualifying entities (default ${hashEntityCountDefaultExamples}, range 0–${hashEntityCountMaxExamples}) listed to cite or read. Labels are display text, from an entity's properties or its type's title. Known limit: a link hidden from the user is not seen either, so exists: false means only that no matching link the user can see exists in the counted webs, not that none exists. If a read fails or paging exceeds the limit part-way, it returns Incomplete with no count: that is not an answer, so report no count, group or example from it; narrow it, raise maxJoinEntities, or tell the user it couldn't be completed.`,
 ].join("\n\n");
@@ -2213,45 +2212,14 @@ export const hashEntityCountJoinForModel = (
 };
 
 /**
- * What the model is shown of a count, plain or by links, refused because its
- * result would exceed the browser-to-agent transport limit: nothing of it,
- * and how to narrow it.
- */
-export const hashEntityCountOversizedForModel = (
-  output: unknown,
-  { where, groupBy }: Pick<HashEntityCountInput, "where" | "groupBy"> = {},
-) => {
-  const parsed = v.safeParse(hashReadOversizedSchema, output);
-  if (!parsed.success)
-    throw new Error(
-      "HASH's page returned an entity count in an unknown shape.",
-    );
-  const byLinks = where !== undefined || groupBy !== undefined;
-  return underGraphTextHeader(
-    [
-      `Refused: this count's raw payload was ${formatBytes(parsed.output.payloadBytes)}, over the browser-to-agent transport limit (${formattedMaxPayloadBytes}), so none of it is shown.`,
-      "Narrow it and count again:",
-      ...(byLinks
-        ? ["- lower maxGroups or maxExamples (0 for no examples)"]
-        : []),
-      "- filter by entityTypes, webIds or propertyEquals",
-    ].join("\n"),
-  );
-};
-
-/**
- * Formats any `hash_count_entities` result: a refusal over the transport
- * limit (`refused`), a count by links (`outcome`), or a plain count. Each
- * formatter validates the shape it is handed.
+ * Formats any `hash_count_entities` result: a count by links (`outcome`), or
+ * a plain count. Each formatter validates the shape it is handed.
  */
 export const hashEntityCountToolResultForModel = (
   output: unknown,
   input: HashEntityCountInput = {},
 ) => {
-  const discriminated = typeof output === "object" && output !== null;
-  if (discriminated && "refused" in output)
-    return hashEntityCountOversizedForModel(output, input);
-  if (discriminated && "outcome" in output)
+  if (typeof output === "object" && output !== null && "outcome" in output)
     return hashEntityCountJoinForModel(output, input);
   return hashEntityCountForModel(output, {
     propertyEquals: input.propertyEquals,

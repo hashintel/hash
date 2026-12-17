@@ -827,10 +827,10 @@ export type HashWebScope = v.InferOutput<typeof hashWebScopeSchema>;
 const countSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
 
 /**
- * Settled by HASH's page when a read's or count's serialized payload would
- * exceed the browser-to-agent transport limit, so the model receives a
- * refusal instead of an HTTP 413 transport failure. A count settles exactly
- * this; each read adds what it held.
+ * Settled by HASH's page when an entity or entity type read's serialized
+ * payload would exceed the browser-to-agent transport limit, so the model
+ * receives a refusal instead of an HTTP 413 transport failure. Each read adds
+ * what it held.
  */
 export const hashReadOversizedSchema = v.object({
   refused: v.literal(true),

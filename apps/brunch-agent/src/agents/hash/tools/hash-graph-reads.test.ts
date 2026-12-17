@@ -1746,6 +1746,10 @@ test("a count in an unknown shape fails the read rather than reaching the model"
   expect(() => hashEntityCountForModel({ count: 3 })).toThrow(
     "HASH's page returned an entity count in an unknown shape.",
   );
+  // The page sends no size refusal for a count, so one is an unknown shape too.
+  expect(() =>
+    hashEntityCountToolResultForModel({ refused: true, payloadBytes: 1 }),
+  ).toThrow("HASH's page returned an entity count in an unknown shape.");
 });
 
 const defaultScopeLine =
@@ -2424,27 +2428,6 @@ test("a browser transport-ceiling refusal renders narrowing advice and no cursor
   expect(text).toContain("fewer properties");
   expect(text).toContain("drop the bare entityId from fullValuesFor");
   expect(text).not.toContain("cursor:");
-});
-
-test("a count over the browser transport limit is refused with narrowing advice, not reported as a failed count", () => {
-  const refused = { refused: true, payloadBytes: 13_400_000 };
-  const plain = hashEntityCountToolResultForModel(refused, {});
-  expect(plain).toContain("Refused: this count's raw payload was 13.4 MB");
-  expect(plain).toContain(
-    "over the browser-to-agent transport limit (12.6 MB), so none of it is shown",
-  );
-  expect(plain).toContain("- filter by entityTypes, webIds or propertyEquals");
-  expect(plain).not.toContain("maxGroups");
-  const grouped = hashEntityCountToolResultForModel(refused, {
-    entityTypes: ["Sales Order"],
-    groupBy: { linkType: "Has Customer", direction: "outgoing" },
-  });
-  expect(grouped).toContain(
-    "- lower maxGroups or maxExamples (0 for no examples)",
-  );
-  expect(grouped).toContain(
-    "- filter by entityTypes, webIds or propertyEquals",
-  );
 });
 
 test("multi-hop traversalDepth BFS stamps hop-2 traversed links without stamping hop-2 frontier link targets", () => {

@@ -27,7 +27,6 @@ import {
   type HashJoinGraph,
   type HashJoinTypeSelector,
   type HashReadFailure,
-  type HashReadOversized,
   type HashWebReadResult,
   type HashWebScope,
   hashBaseEntityId,
@@ -1599,26 +1598,13 @@ const hashJoinGraph = (
 };
 
 /**
- * A count's result, or a refusal when its serialized payload would exceed
- * the browser-to-agent transport limit, as a read over it is refused.
- */
-const guardCountPayload = <Result>(
-  result: Result,
-): Result | HashReadOversized => {
-  const payloadBytes = serializedPayloadBytes(result);
-  return payloadBytes > hashEntityReadMaxPayloadBytes
-    ? { refused: true, payloadBytes }
-    : result;
-};
-
-/**
  * Brunch's HASH entity count, run in the page: one `summarizeEntities`
  * request over the webs in scope, or with `where` or `groupBy` a count by
  * links (`runHashEntityJoinCount`), read page by page in the same webs and
  * joined here. An input the agent's contract doesn't allow rejects; a failed
- * query, or no user to scope to, settles `{ error }`; a serialized result
- * over `hashEntityReadMaxPayloadBytes`, the browser-to-agent transport limit,
- * settles `{ refused: true, ... }`.
+ * query, or no user to scope to, settles `{ error }`. A count's result is
+ * returned whole, with no size check: one that crossed the browser-to-agent
+ * transport limit would fail as that transport's error.
  */
 export const createHashEntityCountTool = (
   summarizeEntities: SummarizeEntities,
@@ -1637,33 +1623,29 @@ export const createHashEntityCountTool = (
     }
     if (countInput.where !== undefined || countInput.groupBy !== undefined) {
       return settlingQueryFailure(signal, async () =>
-        guardCountPayload(
-          await runHashEntityJoinCount(
-            countInput,
-            webScope.scope,
-            hashJoinGraph(
-              summarizeEntities,
-              queryEntitySubgraph,
-              webScope,
-              user,
-              {
-                includeDrafts: countInput.includeDrafts === true,
-                includeArchived: countInput.includeArchived === true,
-              },
-            ),
-            signal,
+        runHashEntityJoinCount(
+          countInput,
+          webScope.scope,
+          hashJoinGraph(
+            summarizeEntities,
+            queryEntitySubgraph,
+            webScope,
+            user,
+            {
+              includeDrafts: countInput.includeDrafts === true,
+              includeArchived: countInput.includeArchived === true,
+            },
           ),
+          signal,
         ),
       );
     }
     const request = hashEntityCountRequest(countInput, webScope.webIds);
     return settlingQueryFailure(signal, async () =>
-      guardCountPayload(
-        hashEntityCountResult(
-          await summarizeEntities(request, signal),
-          webScope,
-          user,
-        ),
+      hashEntityCountResult(
+        await summarizeEntities(request, signal),
+        webScope,
+        user,
       ),
     );
   },
