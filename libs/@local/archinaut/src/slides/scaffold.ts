@@ -62,6 +62,7 @@ export const deckTsconfig = (root: string, siteRoot: string): string => {
         "**/*.tsx",
         site("src/vite-env.d.ts"),
         site("src/content.d.ts"),
+        site("src/css-custom-properties.d.ts"),
       ],
       exclude: ["**/node_modules"],
     },
