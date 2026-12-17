@@ -12,6 +12,7 @@ describe("describePluginContributions", () => {
         access: { document: "write", experiments: "read" },
         buttons: { mute: { label: "Mute", place: "viewport-controls" } },
         topBarItems: { status: { place: "top-bar-end" } },
+        menuItems: { open: { label: "Open" } },
         bottomPanelViews: { log: { title: "Log" } },
         readOnlyAction: { label: "Make a copy" },
         commands: {
@@ -34,6 +35,7 @@ describe("describePluginContributions", () => {
       { kind: "access", subject: "experiments", detail: "Read" },
       { kind: "button", subject: "Mute", detail: "Viewport controls" },
       { kind: "top-bar-item", subject: "status", detail: "End of the top bar" },
+      { kind: "menu-item", subject: "Open", detail: "Menu" },
       { kind: "bottom-panel-view", subject: "Log", detail: "Bottom panel" },
       { kind: "read-only-action", subject: "Make a copy" },
       { kind: "command", subject: "Mute the assistant", shortcut: "f2" },

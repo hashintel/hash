@@ -11,6 +11,7 @@ import { createContext, use } from "react";
 import {
   createReadableStore,
   type DiagnosticsSnapshot,
+  type MinimalNetMetadata,
   type Petrinaut,
 } from "@hashintel/petrinaut-core";
 
@@ -35,7 +36,25 @@ export interface PluginEditorSnapshot {
   readonly records: readonly ExperimentRecord[];
   readonly optimizationUnavailableReason: string | null;
   readonly navigation: PetrinautNavigationState;
+  readonly existingNets: readonly MinimalNetMetadata[];
 }
+
+/** Whether two lists name the same nets, so a host's new array wakes no subscriber. */
+const netListsMatch = (
+  left: readonly MinimalNetMetadata[],
+  right: readonly MinimalNetMetadata[],
+): boolean =>
+  left.length === right.length &&
+  left.every((net, index) => {
+    const other = right[index];
+
+    return (
+      other !== undefined &&
+      other.netId === net.netId &&
+      other.title === net.title &&
+      other.lastUpdated === net.lastUpdated
+    );
+  });
 
 /** The editor as plugins see it, one per core instance. */
 export interface PluginEditorRuntime {
@@ -64,6 +83,7 @@ export const createPluginEditor = (
     snapshot.optimizationUnavailableReason,
   );
   const navigation = createReadableStore(snapshot.navigation);
+  const existingNets = createReadableStore(snapshot.existingNets);
 
   return {
     generation,
@@ -77,7 +97,9 @@ export const createPluginEditor = (
       records,
       optimizationUnavailableReason,
       navigation,
+      existingNets,
       frameSceneAfterRender: canvas.frameSceneAfterRender,
+      requestFrameOnNextRegistration: canvas.requestFrameOnNextRegistration,
     }),
     notifications: { add: (input) => latest.get().addNotification(input) },
     errorsFor: (pluginId) => ({
@@ -97,6 +119,9 @@ export const createPluginEditor = (
       // host; subscribers wake only when the location changed.
       if (!petrinautNavigationStatesMatch(navigation.get(), next.navigation)) {
         navigation.set(next.navigation);
+      }
+      if (!netListsMatch(existingNets.get(), next.existingNets)) {
+        existingNets.set(next.existingNets);
       }
     },
   };

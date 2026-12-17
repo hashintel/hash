@@ -10,6 +10,7 @@ export type PluginContributionKind =
   | "access"
   | "button"
   | "top-bar-item"
+  | "menu-item"
   | "bottom-panel-view"
   | "read-only-action"
   | "command"
@@ -57,6 +58,11 @@ export const describePluginContributions = (
     kind: "top-bar-item" as const,
     subject: key,
     detail: placeText[spec.place],
+  })),
+  ...Object.values(manifest.menuItems ?? {}).map((spec) => ({
+    kind: "menu-item" as const,
+    subject: spec.label,
+    detail: "Menu",
   })),
   ...Object.values(manifest.bottomPanelViews ?? {}).map((spec) => ({
     kind: "bottom-panel-view" as const,
