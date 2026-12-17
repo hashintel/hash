@@ -3,7 +3,10 @@ import { startTransition, use, useState } from "react";
 import {
   getDocumentUri,
   getEffectiveTransitionLambdaType,
+  getMetricDocumentUri,
   getTransitionLogicAvailability,
+  isTypeScriptMetric,
+  parseDocumentUri,
 } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../react/document/active-net-context";
@@ -20,6 +23,16 @@ import type {
   CodeNavigation,
 } from "../../../monaco/code-navigation-context";
 import type { PropsWithChildren } from "react";
+
+/**
+ * The path of the entry a request is for. The diagnostics of a metric name
+ * its document in the net, and its code is open in a document named after
+ * the metric: a request for the first is one for the second.
+ */
+const entryPathOf = (path: string): string => {
+  const item = parseDocumentUri(path);
+  return item?.itemType === "metric" ? getMetricDocumentUri(item.itemId) : path;
+};
 
 export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
   const navigate = usePetrinautNavigate();
@@ -102,6 +115,17 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
             },
           ],
     ),
+    // A metric written in TypeScript has code to open, in a document named
+    // after the metric. One written as an expression has none.
+    ...(petriNetDefinition.metrics ?? [])
+      .filter((metric) => isTypeScriptMetric(metric.code))
+      .map((metric): CodeEntry => ({
+        path: getMetricDocumentUri(metric.id),
+        label: "Metric code",
+        selection: { type: "metric", id: metric.id },
+        panel: "metric-properties",
+        section: "metric-main-content",
+      })),
   ];
 
   const value: CodeNavigation = {
@@ -110,7 +134,8 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
     focusRequest,
     acknowledgeFocus: (path) =>
       setFocusRequest((request) => (request?.path === path ? null : request)),
-    open: (path, options) => {
+    open: (requestedPath, options) => {
+      const path = entryPathOf(requestedPath);
       const entry = entries.find((candidate) => candidate.path === path);
       if (!enabled || !entry) return false;
       const expandSection = () =>

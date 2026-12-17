@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 
-import type { Metric } from "@hashintel/petrinaut-core";
+import { readMetricExpression, type Metric } from "@hashintel/petrinaut-core";
 
 interface MetricFormState {
   name: string;
@@ -29,9 +29,14 @@ export const buildMetricFromFormState = (
   code: state.code,
 });
 
-/** Empty code could never compile to a runnable program. */
+/**
+ * A metric with nothing written computes nothing. Code that holds an
+ * expression is judged by its text: the lines around it are never empty.
+ */
 const validateMetricCode = (code: string): string | undefined =>
-  code.trim() === "" ? "Metric code is required." : undefined;
+  (readMetricExpression(code) ?? code).trim() === ""
+    ? "The metric needs an expression."
+    : undefined;
 
 export const useMetricForm = (
   defaultValues: MetricFormState,

@@ -3,7 +3,10 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { use } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
+import {
+  DEFAULT_PETRINAUT_EXTENSIONS,
+  getDocumentUri,
+} from "@hashintel/petrinaut-core";
 import { productionMachines } from "@hashintel/petrinaut-core/examples";
 
 import { ActiveNetContext } from "../../../../react/document/active-net-context";
@@ -19,6 +22,7 @@ import { useCodeNavigation } from "../../../monaco/code-navigation-context";
 import { PetrinautPresentationProvider } from "../../../presentation/presentation-provider";
 import { CodeNavigationProvider } from "./code-navigation-provider";
 
+import type { Metric } from "@hashintel/petrinaut-core";
 import type { PropsWithChildren } from "react";
 
 const selectItem = vi.fn();
@@ -33,14 +37,19 @@ const activeNet = {
 const Harness = ({
   children,
   profile = "editor",
-}: PropsWithChildren<{ profile?: "editor" | "preview" }>) => {
+  metrics,
+}: PropsWithChildren<{
+  profile?: "editor" | "preview";
+  /** The metrics of the net, in place of the ones the example has. */
+  metrics?: Metric[];
+}>) => {
   const sdcpn = use(SDCPNContext);
   const editor = use(EditorContext);
   return (
     <SDCPNContext
       value={{
         ...sdcpn,
-        petriNetDefinition: definition,
+        petriNetDefinition: metrics ? { ...definition, metrics } : definition,
         extensions: DEFAULT_PETRINAUT_EXTENSIONS,
       }}
     >
@@ -92,6 +101,82 @@ it("opens the matching property section and preserves its saved size", () => {
     "transition-results",
     { collapsed: false, height: 420 },
   );
+});
+
+it("has code to open for a metric written in TypeScript, and none for one written as an expression", () => {
+  const metrics: Metric[] = [
+    {
+      id: "metric-expression",
+      name: "Doubled",
+      code: "// expression: 1 + 1\nreturn 1 + 1;",
+    },
+    { id: "metric-code", name: "Counted", code: "return 2;" },
+  ];
+  const { result } = renderHook(useCodeNavigation, {
+    wrapper: ({ children }) => <Harness metrics={metrics}>{children}</Harness>,
+  });
+  expect(
+    result.current.entries
+      .filter((entry) => entry.selection.type === "metric")
+      .map((entry) => entry.selection.id),
+  ).toEqual(["metric-code"]);
+});
+
+it("opens the code of a metric written in TypeScript from the path its diagnostics name", () => {
+  const metrics: Metric[] = [
+    {
+      id: "metric-expression",
+      name: "Doubled",
+      code: "// expression: 1 + 1\nreturn 1 + 1;",
+    },
+    { id: "metric-code", name: "Counted", code: "return 2;" },
+  ];
+  const { result } = renderHook(
+    () => ({ code: useCodeNavigation(), navigation: usePetrinautNavigation() }),
+    {
+      wrapper: ({ children }) => (
+        <PetrinautNavigationProvider>
+          <Harness metrics={metrics}>{children}</Harness>
+        </PetrinautNavigationProvider>
+      ),
+    },
+  );
+  const entry = result.current.code.entries.find(
+    (candidate) => candidate.selection.id === "metric-code",
+  );
+  expect(entry).toBeDefined();
+  const position = { line: 0, character: 7 };
+
+  const opened: boolean[] = [];
+  act(() => {
+    opened.push(
+      result.current.code.open(getDocumentUri("metric", "metric-code"), {
+        maximize: true,
+        position,
+      }),
+    );
+  });
+  expect(opened).toEqual([true]);
+  expect(result.current.navigation.state).toMatchObject({
+    selection: [entry?.selection],
+    expandedSubView: { container: entry?.panel, id: entry?.section },
+  });
+  // The editor that holds the code is the one asked to take the caret.
+  expect(result.current.code.focusRequest).toEqual({
+    path: entry?.path,
+    position,
+  });
+
+  // A metric written as an expression has no code to open.
+  act(() => {
+    opened.push(
+      result.current.code.open(getDocumentUri("metric", "metric-expression"), {
+        maximize: true,
+        position,
+      }),
+    );
+  });
+  expect(opened).toEqual([true, false]);
 });
 
 it("does not navigate to unavailable functions or reveal code in a preview", () => {

@@ -60,14 +60,25 @@ describe("revealOfEntityNameProblem", () => {
     ).toEqual({ componentId: "stage" });
   });
 
-  it("leads nowhere from what Simulate mode edits", () => {
-    for (const entityKind of ["metric", "scenario"] as const) {
+  it("selects a metric and a constraint of the document", () => {
+    for (const entityKind of ["metric", "constraint"] as const) {
       expect(
         revealOfEntityNameProblem(
           problem({ entityKind, componentId: null, id: "any" }),
         ),
-      ).toBeNull();
+      ).toEqual({
+        componentId: null,
+        selection: { type: entityKind, id: "any" },
+      });
     }
+  });
+
+  it("leads nowhere from what Simulate mode edits", () => {
+    expect(
+      revealOfEntityNameProblem(
+        problem({ entityKind: "scenario", componentId: null, id: "any" }),
+      ),
+    ).toBeNull();
     expect(
       revealOfEntityNameProblem(
         problem({
