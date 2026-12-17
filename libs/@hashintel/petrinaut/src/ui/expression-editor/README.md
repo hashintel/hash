@@ -13,6 +13,16 @@ role: A text field for a metric or a constraint in the expression language, wher
 
 `metric-editor.stories.tsx` and `constraint-editor.stories.tsx` show the editor beside the model it reads, with what the text becomes. `story-playground.tsx` is the page they share and `story-presets.ts` the models they open with.
 
+`use-net-expression-model.ts` gives the model of the open net with the values of the initial marking, and `use-expression-assistant.ts` the `edit` of the running plugin that writes text as the field's assistant, or none where no plugin does. `assistant.ts` exports `ExpressionAssistant`, the type of the `assistant` prop.
+
+## In the editor
+
+A metric and a constraint are written in this field: in the properties panel, and for a metric in the drawer of the Simulate view too.
+
+- **A metric keeps its expression in its `expression` field**: an edit writes the text, and Core lowers the body it compiles from when the net is compiled.
+- **A constraint keeps its text.** The document holds the condition as it is written.
+- **A metric written in TypeScript is shown and not edited.** Its panel shows the code read-only, and it can still be deleted.
+
 ## Rules
 
 **The text is the value.** Chips, marks, the hint and the result row are all computed from the text, the model and the target by `analyzeExpression` of Core. Nothing else is stored.

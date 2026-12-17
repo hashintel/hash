@@ -154,6 +154,8 @@ const categories: Record<EntityItem["type"], string> = {
   type: "Type",
   differentialEquation: "Equation",
   parameter: "Parameter",
+  metric: "Metric",
+  constraint: "Constraint",
 };
 
 interface SearchResult {
@@ -326,15 +328,19 @@ const SearchResultsList: React.FC<{ results: SearchResult[] }> = ({
 };
 
 export const SearchContent: React.FC = () => {
-  // The root net's entities, whichever net is open.
+  // The root net's entities, whichever net is open, with the metrics and the
+  // constraints of the document, which read that net.
   const petriNetDefinition = useSDCPNState(
     (document) => document.petriNetDefinition,
   );
   const extensions = useSDCPNState((document) => document.extensions);
   const { query } = use(SearchQueryContext);
-  const allItems = entityGroups(petriNetDefinition, extensions).flatMap(
-    (group) => group.children,
-  );
+  const allItems = entityGroups(
+    petriNetDefinition,
+    extensions,
+    petriNetDefinition.metrics ?? [],
+    petriNetDefinition.constraints ?? [],
+  ).flatMap((group) => group.children);
 
   const trimmed = query.trim();
   const results: SearchResult[] =

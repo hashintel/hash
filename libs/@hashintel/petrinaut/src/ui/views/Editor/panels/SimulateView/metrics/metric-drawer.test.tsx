@@ -14,6 +14,7 @@ import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   generatePetrinautId,
 } from "@hashintel/petrinaut-core";
+import { compileHirArtifacts } from "@hashintel/petrinaut-core/hir";
 
 import { SDCPNContext } from "../../../../../../react/document/sdcpn-context";
 import {
@@ -38,17 +39,26 @@ vi.mock("../../../../../../react/editing/use-petrinaut-mutations", () => ({
 
 // Monaco cannot run in jsdom: the code editor becomes a plain textarea.
 vi.mock("../../../../../monaco/code-editor", () => ({
-  CodeEditor: ({
+  CodeEditor: ({ value }: { value?: string }) => (
+    <textarea aria-label="Metric code" value={value ?? ""} readOnly />
+  ),
+}));
+
+// Nor can CodeMirror measure there: the expression field becomes one too.
+vi.mock("../../../../../expression-editor/expression-editor", () => ({
+  ExpressionEditor: ({
+    label,
     onChange,
     value,
   }: {
-    onChange?: (value: string | undefined) => void;
-    value?: string;
+    label: string;
+    onChange: (value: string) => void;
+    value: string;
   }) => (
     <textarea
-      aria-label="Metric code"
-      value={value ?? ""}
-      onChange={(event) => onChange?.(event.target.value)}
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
     />
   ),
 }));
@@ -63,24 +73,44 @@ vi.mock("@hashintel/ds-components", async (importOriginal) => {
     {
       Header: ({ title }: { title: string }) => <h2>{title}</h2>,
       Body: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-      Footer: ({ actions }: { actions: ReactNode }) => <div>{actions}</div>,
+      Footer: ({
+        actions,
+        secondaryActions,
+      }: {
+        actions: ReactNode;
+        secondaryActions: ReactNode;
+      }) => (
+        <div>
+          {secondaryActions}
+          {actions}
+        </div>
+      ),
     },
   );
   return { ...actual, Drawer };
 });
 
 afterEach(cleanup);
-beforeEach(() => {
-  mutations.addMetric.mockReset();
-  mutations.updateMetric.mockReset();
-  mutations.removeMetric.mockReset();
-});
 
 const queueLength: Metric = {
   id: generatePetrinautId(),
   name: "QueueLength",
   title: "Queue length",
-  code: "return state.places.Queue.count;",
+  expression: "Queue.count",
+};
+
+/** A metric from a model saved before metrics were expressions. */
+const handwritten: Metric = {
+  id: generatePetrinautId(),
+  name: "Handwritten",
+  code: "return state.places.Queue.count * 2;",
+};
+
+/** A metric that reads another by its name. */
+const doubled: Metric = {
+  id: generatePetrinautId(),
+  name: "Doubled",
+  expression: "QueueLength * 2",
 };
 
 const sdcpnContextValue: SDCPNContextValue = {
@@ -100,12 +130,18 @@ const sdcpnContextValue: SDCPNContextValue = {
     types: [],
     parameters: [],
     differentialEquations: [],
-    metrics: [queueLength],
+    metrics: [queueLength, handwritten, doubled],
   },
   readonly: false,
   extensions: DEFAULT_PETRINAUT_EXTENSIONS,
   getItemType: () => null,
 };
+
+beforeEach(() => {
+  mutations.addMetric.mockReset();
+  mutations.updateMetric.mockReset();
+  mutations.removeMetric.mockReset();
+});
 
 // The default client compiles nothing; here every submitted metric compiles.
 const requestHirArtifacts: LanguageClientContextValue["requestHirArtifacts"] =
@@ -120,10 +156,17 @@ const requestHirArtifacts: LanguageClientContextValue["requestHirArtifacts"] =
     return { ...result, artifacts: { ...result.artifacts, metrics } };
   };
 
-const renderDrawer = (metric?: Metric) => {
+/** The compiler itself, in place of the language worker that runs it. */
+const compileInline: LanguageClientContextValue["requestHirArtifacts"] = (
+  sdcpn,
+  extensions,
+  options,
+) => Promise.resolve(compileHirArtifacts(sdcpn, extensions, options));
+
+const renderDrawer = (metric?: Metric, compile = requestHirArtifacts) => {
   const client = {
     ...DEFAULT_LANGUAGE_CLIENT_CONTEXT,
-    requestHirArtifacts,
+    requestHirArtifacts: compile,
     initializeMetricSession:
       vi.fn<LanguageClientContextValue["initializeMetricSession"]>(),
     killMetricSession: vi.fn<LanguageClientContextValue["killMetricSession"]>(),
@@ -146,7 +189,7 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe("MetricDrawer", () => {
-  it("creates a metric from a name and code, in a language session of its own", async () => {
+  it("creates a metric from a name and an expression, in a language session of its own", async () => {
     const { client, onClose, view } = renderDrawer();
 
     expect(client.initializeMetricSession).toHaveBeenCalledOnce();
@@ -154,18 +197,22 @@ describe("MetricDrawer", () => {
       client.initializeMetricSession.mock.lastCall?.[0].sessionId;
 
     expect(screen.queryByRole("button", { name: /Delete$/ })).toBeNull();
+    expect(screen.queryByLabelText("Metric code")).toBeNull();
     expect(button(/Cancel$/)).toBeDefined();
     expect(button(/Create$/).disabled).toBe(true);
 
     type("Name", "Throughput");
-    type("Metric code", "return 1;");
+    // An expression that does not check keeps the metric from being made.
+    type("Metric expression", "Queue.count + Nowhere");
+    expect(button(/Create$/).disabled).toBe(true);
+    type("Metric expression", "Queue.count + 1");
     expect(button(/Create$/).disabled).toBe(false);
 
     fireEvent.click(button(/Create$/));
     await waitFor(() => expect(mutations.addMetric).toHaveBeenCalledOnce());
     expect(mutations.addMetric.mock.lastCall?.[0]).toMatchObject({
       name: "Throughput",
-      code: "return 1;",
+      expression: "Queue.count + 1",
     });
     expect(onClose).toHaveBeenCalledOnce();
 
@@ -175,7 +222,7 @@ describe("MetricDrawer", () => {
 
   it("refuses a name another entity of the net has, whatever its kind", () => {
     renderDrawer();
-    type("Metric code", "return 1;");
+    type("Metric expression", "Queue.count");
 
     type("Name", "Queue");
     expect(
@@ -197,24 +244,27 @@ describe("MetricDrawer", () => {
     expect(button(/Create$/).disabled).toBe(false);
   });
 
-  it("saves a change to a metric under its own name, and deletes it", async () => {
+  it("saves a change to a metric in one update, and deletes it", async () => {
     const { onClose } = renderDrawer(queueLength);
 
     expect(button(/Close$/)).toBeDefined();
     expect(button(/Save$/).disabled).toBe(true);
 
-    type("Metric code", "return 2;");
+    // A text that does not check is not saved.
+    type("Metric expression", "Queue.count +");
+    expect(button(/Save$/).disabled).toBe(true);
+    type("Metric expression", "Queue.count + 3");
     fireEvent.click(button(/Save$/));
-    await waitFor(() =>
-      expect(mutations.updateMetric).toHaveBeenCalledExactlyOnceWith({
-        metricId: queueLength.id,
-        update: {
-          name: "QueueLength",
-          title: "Queue length",
-          code: "return 2;",
-        },
-      }),
-    );
+    await waitFor(() => expect(mutations.updateMetric).toHaveBeenCalledOnce());
+    // A metric that reads this one reads it by name: nothing else is written.
+    expect(mutations.updateMetric).toHaveBeenCalledWith({
+      metricId: queueLength.id,
+      update: {
+        name: "QueueLength",
+        title: "Queue length",
+        expression: "Queue.count + 3",
+      },
+    });
     expect(onClose).toHaveBeenCalledOnce();
 
     fireEvent.click(button(/Delete$/));
@@ -224,22 +274,86 @@ describe("MetricDrawer", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("shows a metric that holds an expression as written, and deletes it", () => {
-    const load: Metric = {
-      id: generatePetrinautId(),
-      name: "Load",
-      expression: "Queue * 2",
-    };
-    const { onClose } = renderDrawer(load);
+  it("saves a new name with the rest of the metric, in one change", async () => {
+    const { onClose } = renderDrawer(queueLength);
 
-    expect(screen.getByText("Queue * 2")).toBeDefined();
-    expect(screen.queryByLabelText("Metric code")).toBeNull();
+    // The name of another metric is not free, and the metric's own is.
+    type("Name", "Doubled");
+    expect(button(/Save$/).disabled).toBe(true);
+    type("Name", "QueueLength");
+    expect(button(/Save$/).disabled).toBe(true);
+
+    type("Name", "Backlog");
+    type("Metric expression", "Queue.count + 3");
+    fireEvent.click(button(/Save$/));
+    await waitFor(() =>
+      expect(mutations.updateMetric).toHaveBeenCalledWith({
+        metricId: queueLength.id,
+        update: {
+          name: "Backlog",
+          title: "Queue length",
+          expression: "Queue.count + 3",
+        },
+      }),
+    );
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("creates a metric that reads another metric of the net, compiled among them", async () => {
+    const { onClose } = renderDrawer(undefined, compileInline);
+
+    type("Name", "Tripled");
+    type("Metric expression", "QueueLength * 3");
+    fireEvent.click(button(/Create$/));
+    await waitFor(() => expect(mutations.addMetric).toHaveBeenCalledOnce());
+    expect(mutations.addMetric.mock.lastCall?.[0]).toMatchObject({
+      name: "Tripled",
+      expression: "QueueLength * 3",
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("saves a metric that reads another metric of the net, compiled among them", async () => {
+    const { onClose } = renderDrawer(doubled, compileInline);
+
+    type("Metric expression", "QueueLength * 4");
+    fireEvent.click(button(/Save$/));
+    await waitFor(() => expect(mutations.updateMetric).toHaveBeenCalledOnce());
+    expect(mutations.updateMetric.mock.lastCall?.[0]).toMatchObject({
+      metricId: doubled.id,
+      update: {
+        name: "Doubled",
+        expression: "QueueLength * 4",
+      },
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a metric with no expression from being saved", () => {
+    renderDrawer(queueLength);
+
+    type("Metric expression", "Queue.count + 3");
+    expect(button(/Save$/).disabled).toBe(false);
+    type("Metric expression", "  ");
+    expect(button(/Save$/).disabled).toBe(true);
+    expect(screen.getByText("The metric needs an expression.")).toBeDefined();
+  });
+
+  it("shows a metric written in TypeScript without a way to change it, and deletes it", () => {
+    renderDrawer(handwritten);
+
+    expect(screen.queryByLabelText("Metric expression")).toBeNull();
+    expect(
+      (screen.getByLabelText("Metric code") as HTMLTextAreaElement).value,
+    ).toBe(handwritten.code);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).disabled).toBe(
+      true,
+    );
     expect(screen.queryByRole("button", { name: /Save$/ })).toBeNull();
 
     fireEvent.click(button(/Delete$/));
     expect(mutations.removeMetric).toHaveBeenCalledExactlyOnceWith({
-      metricId: load.id,
+      metricId: handwritten.id,
     });
-    expect(onClose).toHaveBeenCalledOnce();
   });
 });
