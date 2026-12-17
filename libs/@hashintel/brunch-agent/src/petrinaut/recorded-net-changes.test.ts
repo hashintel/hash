@@ -619,6 +619,60 @@ test.for([
   },
 );
 
+test.for([
+  ["structure", "outline"],
+  ["outline", "structure"],
+] as const)(
+  "reads of one revision in %s then %s keep the structure as the net before, so the scenario rows a removal migrates are recorded",
+  (levels) => {
+    const before = net({
+      places: [coloredQueue],
+      types: [storedOrder(["size", "weight"])],
+      scenarios: [rushScenario([[1, 2]])],
+    });
+    const readAt = (level: "structure" | "outline") =>
+      level === "structure"
+        ? read(level, "r1", before, "readNetStructure")
+        : read(
+            level,
+            "r1",
+            projectNetDefinition(before, "outline") as object,
+            "readNetOutline",
+          );
+    const changes = recordedNetChanges({
+      messages: [
+        user("user-1", "Drop the size."),
+        assistant("assistant-1", [
+          ...levels.map(readAt),
+          change(
+            "remove",
+            "removeTypeElement",
+            { typeId: "order", elementId: "size" },
+            { before: "r1", after: "r2" },
+            net({
+              places: [coloredQueue],
+              types: [storedOrder(["weight"])],
+              scenarios: [rushScenario([[2]])],
+            }),
+            orderSelected,
+          ),
+        ]),
+      ],
+    });
+    expect(
+      changes.map(({ element, parent, change: kind }) => [
+        element?.kind,
+        element?.id,
+        parent?.id,
+        kind,
+      ]),
+    ).toEqual([
+      ["scenario", stored.rush, undefined, "updated"],
+      ["typeElement", stored.size, stored.order, "removed"],
+    ]);
+  },
+);
+
 test("a change the comparison shows, made by a call or result naming its element by another ID form, is recorded once", () => {
   const queue = place(stored.queue, "Queue");
   const serve = (name: string, extra: object = {}) =>

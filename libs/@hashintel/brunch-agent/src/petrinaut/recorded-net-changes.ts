@@ -655,14 +655,18 @@ export const placedNetChanges = (history: LedgerHistory): PlacedNetChange[] => {
       const { before, after } = metadata?.documentRevision ?? {};
       if (facts.observesNet) {
         const read = v.safeParse(definitionOutputSchema, envelope.output);
+        const level = readLevel(toolName, input);
+        // An outline of a revision history already holds in structure
+        // would only hide what the structure shows.
         if (
           before !== undefined &&
           read.success &&
-          isRecord(read.output.definition)
+          isRecord(read.output.definition) &&
+          !(level === "outline" && views.get(before)?.level === "structure")
         )
           views.set(before, {
             net: structureOf(read.output.definition),
-            level: readLevel(toolName, input),
+            level,
           });
         continue;
       }
