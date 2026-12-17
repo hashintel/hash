@@ -33,6 +33,7 @@ tokio-postgres    = { workspace = true }
 tracing           = { workspace = true }
 url               = { workspace = true }
 uuid              = { workspace = true }
+zerocopy          = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 error-stack            = { workspace = true }
