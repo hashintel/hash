@@ -726,10 +726,11 @@ export const useBrunchAssistant = ({
             legacyActorHeader,
             fetch: hostFetch,
             binding: constructionBrowser.binding,
-            metadataFor: (toolCallId, output) =>
+            metadataFor: (toolCallId, output, handed) =>
               canonicalHostTools?.clientToolResultMetadataFor(
                 toolCallId,
                 output,
+                handed,
               ),
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);

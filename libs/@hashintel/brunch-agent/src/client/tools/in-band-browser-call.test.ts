@@ -71,7 +71,7 @@ test("an unknown mutation record is submitted without failing the call", async (
         input,
         signal: new AbortController().signal,
       },
-      async () => ({ applied: true }),
+      async () => ({ output: { applied: true } }),
     ),
   ).resolves.toBeUndefined();
   expect(posted).toEqual([
@@ -116,7 +116,7 @@ test("the binding matches the issued call whatever its key order", async () => {
       input,
       signal: new AbortController().signal,
     },
-    async () => ({ applied: true }),
+    async () => ({ output: { applied: true } }),
   );
 
   expect(new URL(claimUrls[0] ?? "").searchParams.get("binding")).toBe(
@@ -224,7 +224,7 @@ test.each([
         input,
         signal: new AbortController().signal,
       },
-      async () => output,
+      async () => ({ output }),
     );
 
     expect(posted).toStrictEqual([
@@ -247,7 +247,7 @@ test.each([undefined, [undefined], [NaN], new Date()])(
           input,
           signal: new AbortController().signal,
         },
-        async () => output,
+        async () => ({ output }),
       ),
     ).rejects.toThrow("Expected a JSON value");
     expect(posted).toEqual([
@@ -286,7 +286,7 @@ test("a call that throws once executed is reported failed", async () => {
 
 test("a call that cannot be prepared is reported unstarted without executing", async () => {
   const posted = stubIssuingFetch();
-  const execute = vi.fn(async () => ({ applied: true }));
+  const execute = vi.fn(async () => ({ output: { applied: true } }));
 
   await expect(
     createCalls(() => {
@@ -313,9 +313,12 @@ test("a call that cannot be prepared is reported unstarted without executing", a
 test.each<{
   outcome: string;
   prepareInput?: () => void;
-  execute: () => Promise<unknown>;
+  execute: () => Promise<{ readonly output: unknown }>;
 }>([
-  { outcome: "is submitted", execute: async () => ({ applied: true }) },
+  {
+    outcome: "is submitted",
+    execute: async () => ({ output: { applied: true } }),
+  },
   {
     outcome: "fails once executed",
     execute: async () => {
@@ -327,7 +330,7 @@ test.each<{
     prepareInput: () => {
       throw new Error("input mapping failed");
     },
-    execute: async () => ({ applied: true }),
+    execute: async () => ({ output: { applied: true } }),
   },
 ])(
   "the host forgets a call once it settles: one that $outcome",
@@ -353,7 +356,7 @@ test.each<{
 test("a call stopped during its claim neither executes nor reports", async () => {
   const posted = stubIssuingFetch();
   const stop = new AbortController();
-  const execute = vi.fn(async () => ({ applied: true }));
+  const execute = vi.fn(async () => ({ output: { applied: true } }));
   const calls = createCalls(() => {});
   const running = calls.run(
     { toolCallId: "call", toolName: "addPlace", input, signal: stop.signal },
@@ -363,6 +366,65 @@ test("a call stopped during its claim neither executes nor reports", async () =>
 
   await running.catch(() => {});
   expect(execute).not.toHaveBeenCalled();
+  expect(posted).toEqual([]);
+});
+
+const createCallsWithMetadata = (
+  metadataFor: Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"],
+) =>
+  createInBandBrowserCalls({
+    client: Promise.resolve({
+      url: "http://brunch.local/agents/petrinaut/instance",
+    } as FlueClient),
+    actorKey: "owner",
+    binding,
+    metadataFor,
+    prepareInput: () => {},
+    admit: async () => ({ admitted: true }),
+    acceptsRevision: () => true,
+  });
+
+test("the fields an execution resolves beside its output reach the metadata builder", async () => {
+  stubIssuingFetch();
+  const metadataFor = vi.fn(() => undefined);
+
+  await createCallsWithMetadata(metadataFor).run(
+    {
+      toolCallId: "call",
+      toolName: "addPlace",
+      input,
+      signal: new AbortController().signal,
+    },
+    async () => ({
+      output: { applied: true },
+      metadata: { run: { format: "test" } },
+    }),
+  );
+
+  expect(metadataFor).toHaveBeenCalledExactlyOnceWith(
+    "call",
+    { applied: true },
+    { run: { format: "test" } },
+  );
+});
+
+test("a call stopped after its execution resolves submits nothing and builds no metadata", async () => {
+  const posted = stubIssuingFetch();
+  const stop = new AbortController();
+  const metadataFor = vi.fn(() => undefined);
+
+  await createCallsWithMetadata(metadataFor).run(
+    { toolCallId: "call", toolName: "addPlace", input, signal: stop.signal },
+    async () => {
+      stop.abort();
+      return {
+        output: { applied: true },
+        metadata: { run: { format: "test" } },
+      };
+    },
+  );
+
+  expect(metadataFor).not.toHaveBeenCalled();
   expect(posted).toEqual([]);
 });
 
@@ -387,7 +449,7 @@ test("a call the server issues after a few refused claims is still claimed and r
           });
     }),
   );
-  const execute = vi.fn(async () => ({ applied: true }));
+  const execute = vi.fn(async () => ({ output: { applied: true } }));
 
   await createCalls().run(
     {
@@ -494,7 +556,7 @@ test("HASH's entity read is claimed for the input the server issued and settles 
     },
     async (issuedInput) => {
       expect(issuedInput).toEqual(hashRead.input);
-      return output;
+      return { output };
     },
   );
 

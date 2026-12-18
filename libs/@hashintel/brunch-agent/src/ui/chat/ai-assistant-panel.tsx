@@ -95,6 +95,7 @@ import { LocalToolCallAuthorityContext } from "./local-tool-call-authority";
 import { VoiceSessionContext } from "./voice-session/context";
 import { VoiceSessionProvider } from "./voice-session/provider";
 
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
 import type {
   PetrinautAiComposerControlContext,
   PetrinautAiComposerStatus,
@@ -1039,18 +1040,23 @@ const ConversationAiAssistantPanel = ({
 
   const executeToolCall = async (
     { toolCall }: Parameters<ChatOnToolCallCallback<PetrinautAiMessage>>[0],
-    captureInBandOutput?: (output: unknown) => void,
+    captureInBandOutput?: (
+      output: unknown,
+      metadata?: HostToolResultMetadata,
+    ) => void,
   ) => {
     const generation = submissionGenerationRef.current;
     const executionConversationId = toolHostIdentityRef.current;
     if (executionConversationId === null) {
       throw new Error("The AI assistant tool host is not ready.");
     }
+    // Only an in-band result carries metadata; `addToolOutput` has no place for it.
     const addAutomaticToolOutput = (
       params: Parameters<typeof addAutomaticToolOutputForGeneration>[0],
+      metadata?: HostToolResultMetadata,
     ) =>
       captureInBandOutput
-        ? Promise.resolve(captureInBandOutput(params.output))
+        ? Promise.resolve(captureInBandOutput(params.output, metadata))
         : addAutomaticToolOutputForGeneration(
             params,
             generation,
@@ -1089,6 +1095,7 @@ const ConversationAiAssistantPanel = ({
             [toolCall.toolCallId]: { active: false },
           }));
         };
+        let handedMetadata: HostToolResultMetadata | undefined;
         let output: unknown;
         try {
           const toolInput = automaticTool.inputParser.parse(toolCall.input);
@@ -1102,6 +1109,9 @@ const ConversationAiAssistantPanel = ({
               readDiagnosticsContext,
               toolCallId: toolCall.toolCallId,
               signal: abortController.signal,
+              handResultMetadata: (fields) => {
+                handedMetadata = fields;
+              },
             }),
           );
         } catch (error) {
@@ -1117,11 +1127,14 @@ const ConversationAiAssistantPanel = ({
           );
           return;
         }
-        await addAutomaticToolOutput({
-          tool: toolCall.toolName,
-          toolCallId: toolCall.toolCallId,
-          output,
-        } as never);
+        await addAutomaticToolOutput(
+          {
+            tool: toolCall.toolName,
+            toolCallId: toolCall.toolCallId,
+            output,
+          } as never,
+          handedMetadata,
+        );
         return;
       }
       if (!aiAssistant.inBandBrowserTools?.has(toolCall.toolName)) {
@@ -1340,11 +1353,16 @@ const ConversationAiAssistantPanel = ({
     unstartedBrowserCallsRef.current.set(toolCall.toolCallId, controller);
     const execute = async (issuedInput: unknown) => {
       forgetUnstarted();
-      const outputs: unknown[] = [];
+      const outputs: {
+        readonly output: unknown;
+        readonly metadata?: HostToolResultMetadata;
+      }[] = [];
       const execution = executeToolCall(
         { toolCall: { ...toolCall, input: issuedInput } as typeof toolCall },
-        (output) => {
-          outputs.push(output);
+        (output, metadata) => {
+          outputs.push(
+            metadata === undefined ? { output } : { output, metadata },
+          );
         },
       );
       // A run that captured its source on entry need not hold the lane.
@@ -1357,7 +1375,7 @@ const ConversationAiAssistantPanel = ({
         throw new Error(
           `In-band tool ${toolCall.toolName} settled without an output.`,
         );
-      return outputs[0];
+      return outputs[0] ?? { output: undefined };
     };
     // Run at the start of this call's document-lane turn, so a Stop while it
     // waits behind another call aborts it before the host lets it start.
