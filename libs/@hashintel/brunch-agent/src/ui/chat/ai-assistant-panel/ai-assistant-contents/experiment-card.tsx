@@ -1,11 +1,14 @@
 import {
-  useToolArgsStatus,
   type ToolCallMessagePartProps,
   type Toolkit,
 } from "@assistant-ui/react";
+import { getPartialJsonObjectMeta } from "assistant-stream/utils";
 import { createContext, use } from "react";
 
-import { createExperimentToolName } from "@hashintel/petrinaut-core";
+import {
+  createExperimentToolName,
+  petrinautExperimentRequestSchema,
+} from "@hashintel/petrinaut-core";
 import { useStoreSelector } from "@hashintel/petrinaut/ui/plugin";
 
 import { useAiAssistantEditorApi } from "../editor-api";
@@ -20,19 +23,35 @@ import type {
 } from "@hashintel/petrinaut-core";
 
 /**
- * What the card reads of a `createExperiment` call. A failed call's result is
- * its error's text.
+ * What the card reads of a `createExperiment` call. Its args are the model's
+ * input as it streamed, which may stop short of a request. A failed call's
+ * result is its error's text.
  */
 type ExperimentCallProps = ToolCallMessagePartProps<
-  PetrinautExperimentRequest,
+  Record<string, unknown>,
   PetrinautExperimentResult | string
 >;
 
 /** A `createExperiment` call, as the card reads it from assistant-ui's part. */
 export type ExperimentToolCall = Pick<
-  ToolCallFacts<PetrinautExperimentRequest, PetrinautExperimentResult | string>,
-  "toolCallId" | "args" | "argsStatus" | "result" | "isError"
+  ToolCallFacts<Record<string, unknown>, PetrinautExperimentResult | string>,
+  "toolCallId" | "args" | "result" | "isError"
 >;
+
+/**
+ * A call's request, once the thread has marked its input complete and the
+ * input parses as a request. A call cut off or held while its input streamed,
+ * or one whose input was rejected, has none.
+ */
+const requestOf = (
+  args: ExperimentToolCall["args"],
+): PetrinautExperimentRequest | undefined => {
+  if (getPartialJsonObjectMeta(args)?.state !== "complete") {
+    return undefined;
+  }
+  const parsed = petrinautExperimentRequestSchema.safeParse(args);
+  return parsed.success ? parsed.data : undefined;
+};
 
 export type AiExperimentState = {
   active: boolean;
@@ -66,7 +85,7 @@ export const ExperimentCard = ({
 
   return (
     <ExperimentExecutionCard
-      request={part.argsStatus === "complete" ? part.args : undefined}
+      request={requestOf(part.args)}
       active={state?.active === true}
       progress={state?.progress}
       result={result}
@@ -99,10 +118,9 @@ export const ExperimentCardsContext = createContext<ExperimentCards>({});
 /** A `createExperiment` call's card, drawn from assistant-ui's part. */
 const ExperimentToolCallCard = (part: ExperimentCallProps) => {
   const { states, onCancel, onSelectToolTarget } = use(ExperimentCardsContext);
-  const { argsStatus } = useToolArgsStatus();
   return (
     <ExperimentCard
-      part={{ ...part, argsStatus }}
+      part={part}
       state={states?.[part.toolCallId]}
       onCancel={onCancel}
       onSelectToolTarget={onSelectToolTarget}

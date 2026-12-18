@@ -2639,7 +2639,10 @@ describe("AiAssistantContents", () => {
       />,
     );
 
-    expect(parseInput).toHaveBeenCalledOnce();
+    expect(parseInput).toHaveBeenCalled();
+    for (const [raw] of parseInput.mock.calls) {
+      expect(raw).toMatchObject({ question: "Ship this change?" });
+    }
     expect(screen.getByText("Ship this change?")).not.toBeNull();
     expect(screen.queryByText("Running…")).toBeNull();
   });
@@ -5243,6 +5246,55 @@ describe("interactive ending", () => {
       );
     },
   );
+
+  test("interactive ending: a work decision whose input its parser rejects does not wait on the person", async () => {
+    render(
+      <AiAssistantContents
+        interactiveTools={[
+          definePetrinautAiInteractiveTool({
+            toolName: "decide",
+            inputParser: {
+              parse: (value: unknown) => {
+                if (
+                  typeof (value as { scenarioId?: unknown }).scenarioId !==
+                  "string"
+                ) {
+                  throw new Error("Expected a scenarioId");
+                }
+                return value;
+              },
+            },
+            outputParser: { parse: (value: unknown) => value },
+            component: () => <button type="button">Answer decision</button>,
+          }),
+        ]}
+        onInteractiveToolSubmit={noop}
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+        messages={[
+          {
+            id: "asking",
+            role: "assistant",
+            parts: [
+              {
+                type: "dynamic-tool",
+                toolName: "decide",
+                toolCallId: "decision",
+                state: "input-available",
+                input: { title: "Peak" },
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    await expandWork();
+    expect(screen.queryByRole("button", { name: "Answer decision" })).toBe(
+      null,
+    );
+    expect(screen.queryByText("Waiting for your decision")).toBeNull();
+  });
 
   test.each(["work", "card"] as const)(
     "interactive ending: a succeeded %s decision keeps its result",
