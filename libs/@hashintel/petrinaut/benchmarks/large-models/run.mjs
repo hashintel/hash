@@ -14,22 +14,16 @@ import { resolve } from "node:path";
 
 import { chromium } from "playwright";
 
-const args = Object.fromEntries(
-  process.argv.slice(2).map((argument) => argument.split("=")),
-);
 const {
   origin = "http://127.0.0.1:6031",
   models = "",
   scenes = "",
   limits = "prototype,lifted",
-  // Installed Chrome draws on the graphics card. Playwright's own build
-  // draws in software when headless, which measures nothing useful here.
-  channel = "chrome",
-  headless = "true",
-  timeoutMinutes = "20",
   output: outputArgument,
   ...pageArguments
-} = args;
+} = Object.fromEntries(
+  process.argv.slice(2).map((argument) => argument.split("=")),
+);
 const output = resolve(
   outputArgument ?? new URL("./results", import.meta.url).pathname,
 );
@@ -48,32 +42,19 @@ if (subjects.length === 0) {
 }
 const megabytes = (bytes) => Math.round(bytes / 1e6);
 
-/** The memory macOS charges to a process, which unlike its resident size counts what it holds on the graphics card. */
-const footprintBytes = (pid) => {
+/** What macOS charges to Chrome's GPU process, which unlike its resident size counts what it holds on the graphics card. */
+const gpuProcessBytes = async (browser) => {
   try {
-    const text = execFileSync("footprint", [String(pid)], { encoding: "utf8" });
-    const match = /Footprint: ([\d.]+) (KB|MB|GB)/u.exec(text);
+    const session = await browser.newBrowserCDPSession();
+    const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+    const { id } = processInfo.find(({ type }) => type === "GPU");
+    const text = execFileSync("footprint", [String(id)], { encoding: "utf8" });
+    const [, amount, unit] = /Footprint: ([\d.]+) (KB|MB|GB)/u.exec(text);
     const units = { KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
-    return match ? Math.round(Number(match[1]) * units[match[2]]) : null;
+    return Math.round(Number(amount) * units[unit]);
   } catch {
     return null;
   }
-};
-
-const processMemory = async (browser) => {
-  const session = await browser.newBrowserCDPSession();
-  const { processInfo } = await session.send("SystemInfo.getProcessInfo");
-  const memory = {};
-  for (const { type, id } of processInfo) {
-    if (type === "renderer" || type === "GPU") {
-      // A browser has spare renderers; the page's is the largest.
-      memory[type] = Math.max(memory[type] ?? 0, footprintBytes(id) ?? 0);
-    }
-  }
-  return {
-    rendererBytes: memory.renderer ?? null,
-    gpuBytes: memory.GPU ?? null,
-  };
 };
 
 for (const subject of subjects) {
@@ -86,10 +67,11 @@ for (const subject of subjects) {
       [subject.key]: `/models/${subject.file}`,
       limits: limit,
     });
+    // Installed Chrome draws on the graphics card. Playwright's own build
+    // draws in software when headless, which measures nothing useful here.
     const browser = await chromium.launch({
-      channel,
-      headless: headless === "true",
-      args: ["--enable-precise-memory-info", "--ignore-gpu-blocklist"],
+      channel: "chrome",
+      args: ["--ignore-gpu-blocklist"],
     });
     let row;
     try {
@@ -99,12 +81,12 @@ for (const subject of subjects) {
       const crashed = new Promise((_resolve, reject) => {
         page.on("crash", () => reject(new Error("The page crashed.")));
       });
-      // A texture the graphics card refuses leaves the model drawn without
-      // it and the page none the wiser: the console is the only witness.
-      const complaints = [];
+      // three logs a texture it could not load and draws the mesh without
+      // it. The page is told nothing: the console is the only witness.
+      let texturesNotLoaded = 0;
       page.on("console", (message) => {
-        if (["error", "warning"].includes(message.type())) {
-          complaints.push(message.text());
+        if (message.text().includes("Couldn't load texture")) {
+          texturesNotLoaded++;
         }
       });
       await page.goto(
@@ -113,14 +95,14 @@ for (const subject of subjects) {
       const report = await Promise.race([
         page
           .waitForFunction(() => globalThis.__largeModelsReport, undefined, {
-            timeout: Number(timeoutMinutes) * 60_000,
+            timeout: 20 * 60_000,
             polling: 250,
           })
           .then((handle) => handle.jsonValue()),
         crashed,
       ]);
-      const memory = await processMemory(browser);
-      if (report.firstDraw) {
+      const gpuBytes = await gpuProcessBytes(browser);
+      if (report.frame) {
         await page
           .locator("#picture")
           .screenshot({ path: `${output}/${label}.png` });
@@ -128,12 +110,8 @@ for (const subject of subjects) {
       row = {
         label,
         loadAverage: loadavg()[0],
-        ...memory,
-        // three reports a texture it could not decode and draws without it.
-        texturesNotLoaded: complaints.filter((text) =>
-          text.includes("Couldn't load texture"),
-        ).length,
-        complaints: complaints.slice(0, 5),
+        gpuBytes,
+        texturesNotLoaded,
         ...report,
       };
     } catch (error) {
@@ -144,7 +122,9 @@ for (const subject of subjects) {
     await writeFile(`${output}/${label}.json`, JSON.stringify(row, null, 2));
 
     const loaded = row.models ?? [];
-    const failures = loaded.filter((model) => model.failure);
+    const failures = loaded
+      .filter((model) => model.failure)
+      .map((model) => `${model.name}: ${model.failure}`);
     const bytes = loaded.reduce(
       (total, model) => total + (model.bytes ?? 0),
       0,
@@ -152,12 +132,7 @@ for (const subject of subjects) {
     console.log(
       [
         label,
-        row.error ??
-          (failures.length > 0
-            ? failures
-                .map((model) => `${model.name}: ${model.failure.message}`)
-                .join("; ")
-            : "loaded"),
+        row.error ?? (failures.join("; ") || "loaded"),
         bytes > 0
           ? `${megabytes(bytes)} MB in ${loaded.length} ${loaded.length === 1 ? "file" : "files"}`
           : "",
@@ -168,11 +143,9 @@ for (const subject of subjects) {
           ? `${row.frame.triangles} triangles in ${row.frame.drawCalls} draws`
           : "",
         row.loadMs ? `load ${Math.round(row.loadMs)} ms` : "",
-        row.firstDraw
-          ? `first draw ${Math.round(row.firstDraw.finishedMs)} ms`
-          : "",
+        row.firstDrawMs ? `first draw ${Math.round(row.firstDrawMs)} ms` : "",
         row.draw
-          ? `draw ${row.draw.call.median.toFixed(1)} ms, ${row.draw.finished.median.toFixed(1)} ms with the graphics card`
+          ? `draw ${row.draw.callMs.toFixed(1)} ms, ${row.draw.finishedMs.toFixed(1)} ms with the graphics card`
           : "",
         row.gpuBytes ? `GPU process ${megabytes(row.gpuBytes)} MB` : "",
         row.environment?.webglRenderer ?? "",

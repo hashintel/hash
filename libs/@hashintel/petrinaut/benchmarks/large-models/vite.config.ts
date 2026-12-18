@@ -1,9 +1,8 @@
 import { createReadStream, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, extname, resolve, sep } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import MagicString from "magic-string";
 import { defineConfig } from "vite";
 
 import type { Connect, Plugin } from "vite";
@@ -24,13 +23,6 @@ const threeLibs = resolve(
   dirname(createRequire(import.meta.url).resolve("three")),
   "../examples/jsm/libs",
 );
-
-const contentTypes: Record<string, string> = {
-  ".glb": "model/gltf-binary",
-  ".json": "application/json",
-  ".js": "text/javascript",
-  ".wasm": "application/wasm",
-};
 
 /** Serves the files of `directory` under `prefix`, uncached, with their length. */
 const serveDirectory =
@@ -60,10 +52,6 @@ const serveDirectory =
       return;
     }
     response.setHeader("Content-Length", size);
-    response.setHeader(
-      "Content-Type",
-      contentTypes[extname(file)] ?? "application/octet-stream",
-    );
     response.setHeader("Cache-Control", "no-store");
     if (request.method === "HEAD") {
       response.end();
@@ -123,36 +111,26 @@ const hooksPlugin: Plugin = {
     if (file === undefined) {
       return null;
     }
-    const source = new MagicString(code);
+    let patched = code;
     for (const [search, replacement] of patches[file] ?? []) {
-      if (!code.includes(search)) {
+      if (!patched.includes(search)) {
         throw new Error(`large-models: ${file} no longer holds "${search}".`);
       }
-      source.replace(search, replacement);
+      patched = patched.replace(search, replacement);
     }
-    return {
-      code: source.toString(),
-      map: source.generateMap({
-        source: id,
-        includeContent: true,
-        hires: true,
-      }),
-    };
+    return { code: patched, map: null };
   },
 };
 
+const serveFiles = (server: { middlewares: Connect.Server }) => {
+  for (const middleware of middlewares) {
+    server.middlewares.use(middleware);
+  }
+};
 const modelsPlugin: Plugin = {
   name: "large-models-files",
-  configureServer(server) {
-    for (const middleware of middlewares) {
-      server.middlewares.use(middleware);
-    }
-  },
-  configurePreviewServer(server) {
-    for (const middleware of middlewares) {
-      server.middlewares.use(middleware);
-    }
-  },
+  configureServer: serveFiles,
+  configurePreviewServer: serveFiles,
 };
 
 export default defineConfig({
@@ -161,7 +139,6 @@ export default defineConfig({
   build: {
     outDir: "benchmarks/large-models/output",
     emptyOutDir: true,
-    sourcemap: true,
     rolldownOptions: { input: [resolve(here, "large-models.html")] },
   },
   server: { host: "127.0.0.1", port: 6030, strictPort: true },

@@ -3,24 +3,20 @@
  * through the viewer's own loader, draws them through the viewer's own
  * renderer, and reports file size, triangles, load time and draw time.
  *
- * Serve it with `yarn exec vite build` then `vite preview`, both with
- * `--config benchmarks/large-models/vite.config.ts`, and put the models in
- * `benchmarks/large-models/models` or the folder `LARGE_MODELS_DIR` names.
- * `run.mjs` opens the page once per model in a fresh Chrome and collects the
- * reports; `prepare/` holds the scripts that made the models measured.
+ * `vite.config.ts` builds and serves it, `run.mjs` opens it once per model in
+ * a fresh Chrome, and `prepare/` holds the scripts that made the models.
  *
  * The run is set in the query string:
  *
  * - `model`: the URL of one `.glb`, drawn `copies` (1) times in a square,
- *   `pitch` (5) apart, each fitted to a length of `fit` (4). `fit=0` keeps
- *   the units of the file.
+ *   each fitted to a length of 4.
  * - `scene`: instead, the URL of a JSON file with `models` (name to URL) and
  *   `nodes` (the nodes of a `VisualizerScene`).
  * - `limits`: `prototype` (the default) measures the viewer as it ships.
  *   `lifted` removes its 16 MiB limit and gives its loader the Draco,
  *   Meshopt and Basis Universal decoders, to measure what it refuses.
- * - `width` (800), `height` (500), `pixelRatio` (2): the picture, as in the
- *   measurements of the pull request that added the viewer.
+ * - `width` (800) and `height` (500): the picture, at a pixel ratio of 2 as
+ *   in the measurements of the pull request that added the viewer.
  * - `camera` and `target`, each `x,y,z`: a fixed view, to compare pictures.
  *   Without them the viewer fits its camera to what is drawn.
  * - `draws` (30): how many draws are timed, after the first.
@@ -31,8 +27,8 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 
 import { measure } from "./measure";
 
-import type { LargeModelsHooks, Stage } from "./hooks";
-import type { Report, SceneDescription, Settings } from "./measure";
+import type { Stage } from "./hooks";
+import type { Report, SceneDescription, Settings, Viewer } from "./measure";
 import type { SceneNode, SceneVector } from "@hashintel/petrinaut-core";
 import type { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
@@ -47,7 +43,7 @@ const numberOf = (name: string, fallback: number): number =>
 const settings: Settings = {
   limits: query.get("limits") === "lifted" ? "lifted" : "prototype",
   size: { width: numberOf("width", 800), height: numberOf("height", 500) },
-  pixelRatio: numberOf("pixelRatio", 2),
+  pixelRatio: 2,
   draws: numberOf("draws", 30),
 };
 
@@ -59,19 +55,13 @@ const vectorOf = (name: string): SceneVector | undefined => {
 };
 
 const copiesOf = (url: string, copies: number): SceneDescription => {
-  const fit = numberOf("fit", 4);
-  /** The room each copy stands in. */
-  const copyPitch = numberOf("pitch", 5);
   const side = Math.ceil(Math.sqrt(copies));
   const nodes: SceneNode[] = Array.from({ length: copies }, (_, index) => ({
     kind: "model",
     name: "Model",
-    size: fit === 0 ? null : fit,
-    position: [
-      (index % side) * copyPitch,
-      0,
-      Math.floor(index / side) * copyPitch,
-    ],
+    size: 4,
+    // Each copy stands in a room of 5 by 5.
+    position: [(index % side) * 5, 0, Math.floor(index / side) * 5],
     rotation: [0, 0, 0],
     scale: [1, 1, 1],
   }));
@@ -92,11 +82,8 @@ const describeScene = async (): Promise<SceneDescription> => {
 
 const run = async (): Promise<Report> => {
   let stage: Stage | null = null;
-  let contexts = 0;
   let loader: GLTFLoader | null = null;
-  let parseModel: Parameters<
-    NonNullable<LargeModelsHooks["onModelStore"]>
-  >[0]["parseModel"] = () => {
+  let parseModel: Viewer["parseModel"] = () => {
     throw new Error("The model store did not hand over its parser.");
   };
   const lifted = settings.limits === "lifted";
@@ -120,7 +107,15 @@ const run = async (): Promise<Report> => {
     },
     onStage: (made) => {
       stage = made;
-      contexts++;
+      if (lifted) {
+        // Which compressed texture formats the graphics card takes is
+        // asked of the renderer, so the transcoder waits for the stage.
+        loader?.setKTX2Loader(
+          new KTX2Loader()
+            .setTranscoderPath("/decoders/basis/")
+            .detectSupport(made.renderer),
+        );
+      }
     },
   };
   const [{ fetchGlb }, { drawScene }] = await Promise.all([
@@ -139,18 +134,6 @@ const run = async (): Promise<Report> => {
       parseModel: async (data) => parseModel(data),
       drawScene,
       stage: () => stage,
-      contexts: () => contexts,
-      onStageReady: (ready) => {
-        if (lifted) {
-          // Which compressed texture formats the graphics card takes is
-          // asked of the renderer, so the transcoder waits for the stage.
-          loader?.setKTX2Loader(
-            new KTX2Loader()
-              .setTranscoderPath("/decoders/basis/")
-              .detectSupport(ready.renderer),
-          );
-        }
-      },
     },
     target,
     {

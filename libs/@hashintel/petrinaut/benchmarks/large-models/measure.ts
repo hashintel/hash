@@ -12,7 +12,7 @@ import type {
   SceneVector,
   VisualizerScene,
 } from "@hashintel/petrinaut-core";
-import type { BufferGeometry, Material, Texture } from "three";
+import type { BufferGeometry, Texture } from "three";
 
 /** A scene as a file describes it: the models it declares and where each is drawn. */
 export type SceneDescription = {
@@ -32,26 +32,12 @@ export type Settings = {
   draws: number;
 };
 
-type Spread = { median: number; p90: number; max: number };
-
-export type ModelReport = {
-  name: string;
-  url: string;
-  /** The size of the file, as its host declares it. */
-  bytes: number | null;
-  /** The step the model stopped at, and the message the viewer would show. */
-  failure: { step: "fetch" | "parse"; message: string } | null;
-  /** Request, download into memory, and the file check. */
-  fetchMs: number | null;
-  /** three's parser, with every texture decoded. */
-  parseMs: number | null;
+type ModelContents = {
   /** The sides of the box around the model, in the units of its file. */
   extent: [x: number, y: number, z: number];
   triangles: number;
-  vertices: number;
   /** Meshes after flattening: each is one draw call, however many copies are drawn. */
   primitives: number;
-  materials: number;
   textures: number;
   /** The side of the largest texture, in pixels. */
   largestTexture: number;
@@ -61,33 +47,29 @@ export type ModelReport = {
   textureBytes: number;
 };
 
+export type ModelReport = ModelContents & {
+  name: string;
+  url: string;
+  /** The size of the file, as its host declares it. */
+  bytes: number | null;
+  /** The message the viewer would show for a file it did not load. */
+  failure: string | null;
+};
+
 export type Report = {
   settings: Settings;
-  environment: {
-    userAgent: string;
-    webglRenderer: string;
-    webglVendor: string;
-    hardwareConcurrency: number;
-    maxTextureSize: number;
-  };
-  /** The renderer's first frame of an empty scene: context, environment map, lights. */
-  stageSetupMs: number;
+  environment: { userAgent: string; webglRenderer: string };
   models: ModelReport[];
   /** From the first request to the last model parsed, all models at once. */
   loadMs: number;
-  /** How many `model` nodes the scene draws. */
-  placements: number;
-  /** The first frame with the models: uploads every buffer and texture and compiles the shaders. */
-  firstDraw: { callMs: number; finishedMs: number } | null;
+  /** The first frame with the models, which uploads every buffer and texture and compiles the shaders. */
+  firstDrawMs: number | null;
   /** One frame as the renderer counts it. */
   frame: { drawCalls: number; triangles: number } | null;
-  /** The call that draws a frame, and the same call until the graphics card is done. */
-  draw: { call: Spread; finished: Spread } | null;
+  /** The median call that draws a frame, and the same call until the graphics card is done. */
+  draw: { callMs: number; finishedMs: number } | null;
   /** The share of the picture the models cover: zero means nothing was drawn. */
   coverage: number | null;
-  /** How often the WebGL context was made. More than once means it was lost. */
-  contexts: number;
-  jsHeapBytes: { start: number; loaded: number; drawn: number } | null;
 };
 
 export type Viewer = {
@@ -96,22 +78,12 @@ export type Viewer = {
   drawScene: (target: HTMLCanvasElement, frame: SceneFrame) => void;
   /** The renderer's stage, once the first frame has made it. */
   stage: () => Stage | null;
-  /** How many stages the renderer has made. */
-  contexts: () => number;
-  /** Called once the stage exists and before any model is parsed. */
-  onStageReady?: (stage: Stage) => void;
 };
 
-const spreadOf = (values: number[]): Spread => {
-  const sorted = [...values].sort((left, right) => left - right);
-  const at = (share: number) =>
-    sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0;
-  return { median: at(0.5), p90: at(0.9), max: sorted.at(-1) ?? 0 };
-};
-
-const jsHeap = (): number =>
-  (performance as { memory?: { usedJSHeapSize: number } }).memory
-    ?.usedJSHeapSize ?? 0;
+const median = (values: number[]): number =>
+  [...values].sort((left, right) => left - right)[
+    Math.floor(values.length / 2)
+  ] ?? 0;
 
 const isTexture = (value: unknown): value is Texture =>
   (value as Partial<Texture> | null)?.isTexture === true;
@@ -157,34 +129,16 @@ const geometryBytesOf = (geometry: BufferGeometry): number => {
   return bytes;
 };
 
-const describeModel = (
-  model: LoadedModel,
-): Pick<
-  ModelReport,
-  | "extent"
-  | "triangles"
-  | "vertices"
-  | "primitives"
-  | "materials"
-  | "textures"
-  | "largestTexture"
-  | "geometryBytes"
-  | "textureBytes"
-> => {
+const describeModel = (model: LoadedModel): ModelContents => {
   const geometries = new Set<BufferGeometry>();
-  const materials = new Set<Material>();
   const textures = new Map<string, Texture>();
   let triangles = 0;
-  let vertices = 0;
-  for (const primitive of model.primitives) {
-    const { geometry } = primitive;
-    const positions = geometry.attributes.position?.count ?? 0;
-    triangles += (geometry.index?.count ?? positions) / 3;
-    vertices += positions;
+  for (const { geometry, material } of model.primitives) {
+    triangles +=
+      (geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3;
     geometries.add(geometry);
-    for (const material of [primitive.material].flat()) {
-      materials.add(material);
-      for (const value of Object.values(material)) {
+    for (const part of [material].flat()) {
+      for (const value of Object.values(part)) {
         if (isTexture(value)) {
           textures.set(value.source.uuid, value);
         }
@@ -209,14 +163,22 @@ const describeModel = (
   return {
     extent: [extent.x, extent.y, extent.z],
     triangles: Math.round(triangles),
-    vertices,
     primitives: model.primitives.length,
-    materials: materials.size,
     textures: textures.size,
     largestTexture,
     geometryBytes,
     textureBytes,
   };
+};
+
+const nothing: ModelContents = {
+  extent: [0, 0, 0],
+  triangles: 0,
+  primitives: 0,
+  textures: 0,
+  largestTexture: 0,
+  geometryBytes: 0,
+  textureBytes: 0,
 };
 
 const declaredBytes = async (url: string): Promise<number | null> => {
@@ -229,86 +191,26 @@ const declaredBytes = async (url: string): Promise<number | null> => {
   }
 };
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-
 const loadModel = async (
   viewer: Viewer,
   name: string,
   url: string,
 ): Promise<{ report: ModelReport; model: LoadedModel | null }> => {
-  const empty = {
-    extent: [0, 0, 0] as [number, number, number],
-    triangles: 0,
-    vertices: 0,
-    primitives: 0,
-    materials: 0,
-    textures: 0,
-    largestTexture: 0,
-    geometryBytes: 0,
-    textureBytes: 0,
-  };
   const bytes = await declaredBytes(url);
-  const started = performance.now();
-  let data: ArrayBuffer;
   try {
-    data = await viewer.fetchGlb(url);
-  } catch (error) {
-    return {
-      model: null,
-      report: {
-        name,
-        url,
-        bytes,
-        failure: { step: "fetch", message: messageOf(error) },
-        fetchMs: performance.now() - started,
-        parseMs: null,
-        ...empty,
-      },
-    };
-  }
-  const fetched = performance.now();
-  try {
-    const model = await viewer.parseModel(data);
+    const model = await viewer.parseModel(await viewer.fetchGlb(url));
     return {
       model,
-      report: {
-        name,
-        url,
-        bytes,
-        failure: null,
-        fetchMs: fetched - started,
-        parseMs: performance.now() - fetched,
-        ...describeModel(model),
-      },
+      report: { name, url, bytes, failure: null, ...describeModel(model) },
     };
   } catch (error) {
-    return {
-      model: null,
-      report: {
-        name,
-        url,
-        bytes,
-        failure: { step: "parse", message: messageOf(error) },
-        fetchMs: fetched - started,
-        parseMs: performance.now() - fetched,
-        ...empty,
-      },
-    };
+    const failure =
+      error instanceof Error
+        ? `${error.name}: ${error.message}`
+        : String(error);
+    return { model: null, report: { name, url, bytes, failure, ...nothing } };
   }
 };
-
-const countPlacements = (nodes: readonly SceneNode[]): number =>
-  nodes.reduce(
-    (total, node) =>
-      total +
-      (node.kind === "model"
-        ? 1
-        : node.kind === "group"
-          ? countPlacements(node.children)
-          : 0),
-    0,
-  );
 
 export const measure = async (
   viewer: Viewer,
@@ -338,7 +240,7 @@ export const measure = async (
     pixelRatio: settings.pixelRatio,
   });
 
-  const setupStarted = performance.now();
+  // The first frame, of an empty scene, makes the renderer's stage.
   viewer.drawScene(target, {
     ...frameOf(new Map(), 0),
     scene: { ...scene, nodes: [] },
@@ -354,28 +256,23 @@ export const measure = async (
    * not wait for them either. Reading a pixel back does: the answer exists
    * only once the graphics card has drawn the frame.
    */
-  const waitForGraphicsCard = () => {
-    const context = viewer.stage()?.renderer.getContext();
-    context?.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel);
-  };
+  const waitForGraphicsCard = () =>
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  // What setting up the stage left queued is not charged to the first draw.
   waitForGraphicsCard();
-  const stageSetupMs = performance.now() - setupStarted;
-  viewer.onStageReady?.(stage);
-  const debug = gl.getExtension("WEBGL_debug_renderer_info");
 
-  const heapStart = jsHeap();
   const loadStarted = performance.now();
   const loaded = await Promise.all(
     [...models].map(async ([name, url]) => loadModel(viewer, name, url)),
   );
   const loadMs = performance.now() - loadStarted;
-  const heapLoaded = jsHeap();
 
   const modelStates: SceneFrame["modelStates"] = new Map(
     loaded.flatMap(({ report, model }) =>
       model ? [[report.url, { status: "ready", model }] as const] : [],
     ),
   );
+  const debug = gl.getExtension("WEBGL_debug_renderer_info");
   const report: Report = {
     settings,
     environment: {
@@ -383,22 +280,13 @@ export const measure = async (
       webglRenderer: String(
         debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : "unknown",
       ),
-      webglVendor: String(
-        debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : "unknown",
-      ),
-      hardwareConcurrency: navigator.hardwareConcurrency,
-      maxTextureSize: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
     },
-    stageSetupMs,
     models: loaded.map((entry) => entry.report),
     loadMs,
-    placements: countPlacements(description.nodes),
-    firstDraw: null,
+    firstDrawMs: null,
     frame: null,
     draw: null,
     coverage: null,
-    contexts: viewer.contexts(),
-    jsHeapBytes: null,
   };
   // A scene none of whose models loaded would time a draw of placeholders.
   if (models.size > 0 && modelStates.size === 0) {
@@ -416,7 +304,7 @@ export const measure = async (
     };
   };
 
-  report.firstDraw = timeDraw(0);
+  report.firstDrawMs = timeDraw(0).finishedMs;
   const { render } = stage.renderer.info;
   report.frame = { drawCalls: render.calls, triangles: render.triangles };
 
@@ -424,8 +312,8 @@ export const measure = async (
     timeDraw((index + 1) * 0.02),
   );
   report.draw = {
-    call: spreadOf(draws.map((draw) => draw.callMs)),
-    finished: spreadOf(draws.map((draw) => draw.finishedMs)),
+    callMs: median(draws.map((draw) => draw.callMs)),
+    finishedMs: median(draws.map((draw) => draw.finishedMs)),
   };
 
   viewer.drawScene(target, frameOf(modelStates, 0));
@@ -441,11 +329,5 @@ export const measure = async (
     }
     report.coverage = covered / (pixels.length / 4);
   }
-  report.contexts = viewer.contexts();
-  report.jsHeapBytes = {
-    start: heapStart,
-    loaded: heapLoaded,
-    drawn: jsHeap(),
-  };
   return report;
 };
