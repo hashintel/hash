@@ -17,6 +17,7 @@ import { PanelSection, PanelTitle, SidePanel } from "./shared/side-panel";
 import {
   getActionDefinition,
   getStepDisplay,
+  getStepOutputNames,
   startDisplay,
 } from "./shared/step-display";
 import { StepIconTile } from "./shared/step-icon-tile";
@@ -39,6 +40,7 @@ import { InputField } from "./step-panel/input-field";
 import { getNewFlowInput } from "./step-panel/input-sources";
 import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
+import { PeopleField } from "./step-panel/people-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
@@ -317,12 +319,7 @@ const SelectedStepPanel = ({
 
   /* Which outputs can be flow outputs is checked once per edit, as the editor checks the definition, not per render. */
   const { outputNames, availableToFlow } = useMemo(() => {
-    const names =
-      step.kind === "for-each"
-        ? step.collect
-          ? [step.collect.as]
-          : []
-        : (actionDefinition?.outputs.map(({ name }) => name) ?? []);
+    const names = getStepOutputNames(step);
 
     return {
       outputNames: names,
@@ -332,7 +329,7 @@ const SelectedStepPanel = ({
         names,
       ),
     };
-  }, [actionDefinition, flowDefinition, step]);
+  }, [flowDefinition, step]);
 
   /* Picking a property sets the step's type arguments, as Read entity's does, and names its output. */
   const propertyInput = actionDefinition?.inputs.find((input) =>
@@ -367,6 +364,11 @@ const SelectedStepPanel = ({
       )
     : undefined;
 
+  const peopleInput =
+    actionDefinition?.actionDefinitionId === "askAPerson"
+      ? actionDefinition.inputs.find(({ name }) => name === "assignees")
+      : undefined;
+
   const renderField = (input: InputDefinition) => {
     if (!actionDefinition) {
       return null;
@@ -382,6 +384,18 @@ const SelectedStepPanel = ({
       return null;
     }
 
+    const source = step.kind === "action" ? step.inputs[input.name] : undefined;
+    if (input === peopleInput && (!source || source.kind === "constant")) {
+      return (
+        <PeopleField
+          editor={editor}
+          stepId={step.stepId}
+          source={source}
+          problems={byInputName.get(input.name) ?? []}
+        />
+      );
+    }
+
     const Field =
       classify && input.name === "text"
         ? ClassifySubjectField
@@ -395,7 +409,7 @@ const SelectedStepPanel = ({
         stepId={step.stepId}
         input={input}
         actionDefinition={actionDefinition}
-        source={step.kind === "action" ? step.inputs[input.name] : undefined}
+        source={source}
         problems={
           /* The subject field separates these by the active input. */
           classify && input.name === "text"
@@ -440,8 +454,12 @@ const SelectedStepPanel = ({
       {step.kind === "action" && actionDefinition && (
         <PanelSection title="Inputs">
           <Form.Section>
+            {peopleInput && renderField(peopleInput)}
             {actionDefinition.inputs
-              .filter((input) => input !== pathConditionInput)
+              .filter(
+                (input) =>
+                  input !== pathConditionInput && input !== peopleInput,
+              )
               .map(renderField)}
             {actionDefinition.actionDefinitionId === "classify" && (
               <VendorField />
