@@ -1,11 +1,16 @@
 /**
- * Types for the fake GitHub integration: the GitHub data an integration reads,
- * and the HASH types that data can be imported into.
+ * The two models of the fake GitHub integration: the GitHub data an integration
+ * reads, and the HASH types that data can be imported into. The mapping
+ * between them is in `fixtures.mapping.ts`.
  */
+import type { JsonObject } from "type-fest";
 
 /**
  * GitHub model, shaped after the objects in GitHub's GraphQL API. Relations
  * are flattened to node IDs so that the records can be held in flat lists.
+ *
+ * The model is not faithful to GitHub: some fields are invented or reshaped to
+ * give the mapping harder cases, and their comments say what they hold.
  */
 
 /** ISO 8601 timestamp. */
@@ -14,14 +19,21 @@ export type GitHubDateTime = string;
 export type GitHubUser = {
   id: string;
   login: string;
-  /** A bot is an app that acts through an account, such as Dependabot. */
-  type: "User" | "Bot";
   name: string | null;
   email: string | null;
   bio: string | null;
   company: string | null;
   location: string | null;
   websiteUrl: string | null;
+  avatarUrl: string;
+  url: string;
+  createdAt: GitHubDateTime;
+};
+
+/** An app that acts through an account of its own, such as Dependabot. */
+export type GitHubBot = {
+  id: string;
+  login: string;
   avatarUrl: string;
   url: string;
   createdAt: GitHubDateTime;
@@ -42,6 +54,13 @@ export type GitHubOrganization = {
   createdAt: GitHubDateTime;
 };
 
+/** A row of the lookup table that `GitHubRepository.licenseKey` points into. */
+export type GitHubLicense = {
+  key: string;
+  name: string;
+  spdxId: string;
+};
+
 export type GitHubRepository = {
   id: string;
   ownerId: string;
@@ -55,9 +74,13 @@ export type GitHubRepository = {
   isFork: boolean;
   defaultBranch: string;
   primaryLanguage: string | null;
+  licenseKey: string | null;
   topics: string[];
-  stargazerCount: number;
+  /** A number below a thousand, and an abbreviation such as `1.6k` above. */
+  stargazerCount: number | string;
   forkCount: number;
+  /** Free-form values that an organization sets on its repositories. */
+  customProperties: JsonObject;
   createdAt: GitHubDateTime;
   updatedAt: GitHubDateTime;
   pushedAt: GitHubDateTime;
@@ -94,6 +117,11 @@ export type GitHubIssue = {
   url: string;
   state: "OPEN" | "CLOSED";
   stateReason: "COMPLETED" | "NOT_PLANNED" | null;
+  /** Story points as a number, or a relative size such as `M`. */
+  size: number | string | null;
+  /** Free text: a rank such as `2`, or a word such as `urgent`. */
+  priority: string | null;
+  /** A user or a bot. */
   authorId: string;
   assigneeIds: string[];
   labelIds: string[];
@@ -102,6 +130,12 @@ export type GitHubIssue = {
   createdAt: GitHubDateTime;
   updatedAt: GitHubDateTime;
   closedAt: GitHubDateTime | null;
+};
+
+export type GitHubBranch = {
+  /** The branch's name. */
+  ref: string;
+  sha: string;
 };
 
 export type GitHubPullRequest = {
@@ -114,6 +148,7 @@ export type GitHubPullRequest = {
   state: "OPEN" | "CLOSED" | "MERGED";
   isDraft: boolean;
   reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null;
+  /** A user or a bot. */
   authorId: string;
   assigneeIds: string[];
   /** Users whose review was requested. */
@@ -122,8 +157,10 @@ export type GitHubPullRequest = {
   milestoneId: string | null;
   /** Issues that merging the pull request closes. */
   closingIssueIds: string[];
-  headRefName: string;
-  baseRefName: string;
+  /** The branch that holds the changes. */
+  head: GitHubBranch;
+  /** The branch that the changes are merged into. */
+  base: GitHubBranch;
   additions: number;
   deletions: number;
   changedFiles: number;
@@ -155,6 +192,10 @@ export type GitHubProjectItemStatus =
   | "In Review"
   | "Done";
 
+/**
+ * A row of the join table between projects and the issues and pull requests
+ * they track. One issue or pull request can be in several projects.
+ */
 export type GitHubProjectItem = {
   id: string;
   projectId: string;
@@ -162,6 +203,9 @@ export type GitHubProjectItem = {
   /** The issue or pull request that the item tracks. */
   contentId: string;
   status: GitHubProjectItemStatus;
+  estimate: number | null;
+  /** The unit that `estimate` is measured in. */
+  estimateUnit: "HOURS" | "DAYS";
   createdAt: GitHubDateTime;
   updatedAt: GitHubDateTime;
 };
@@ -169,6 +213,8 @@ export type GitHubProjectItem = {
 export type GitHubFixtures = {
   organization: GitHubOrganization;
   users: GitHubUser[];
+  bots: GitHubBot[];
+  licenses: GitHubLicense[];
   repositories: GitHubRepository[];
   labels: GitHubLabel[];
   milestones: GitHubMilestone[];
@@ -176,6 +222,291 @@ export type GitHubFixtures = {
   pullRequests: GitHubPullRequest[];
   projects: GitHubProject[];
   projectItems: GitHubProjectItem[];
+};
+
+/** Each kind of GitHub record, by name. */
+export type GitHubRecordTypes = {
+  user: GitHubUser;
+  bot: GitHubBot;
+  organization: GitHubOrganization;
+  license: GitHubLicense;
+  repository: GitHubRepository;
+  label: GitHubLabel;
+  milestone: GitHubMilestone;
+  issue: GitHubIssue;
+  pullRequest: GitHubPullRequest;
+  project: GitHubProject;
+  projectItem: GitHubProjectItem;
+};
+
+export type GitHubRecordType = keyof GitHubRecordTypes;
+
+/**
+ * GitHub schema: what the types above say, as data a UI can read. TypeScript
+ * checks that every field of a record has an entry, but not that the entry
+ * matches the field's type.
+ */
+
+export type SourceFieldSchema = { nullable?: boolean } & (
+  | {
+      type: "string";
+      format?: "date-time" | "email" | "uri";
+      enum?: string[];
+      /** The kinds of record whose ID the field holds. */
+      references?: GitHubRecordType[];
+    }
+  | { type: "number" }
+  | { type: "boolean" }
+  | { type: "array"; items: SourceFieldSchema }
+  | { type: "object"; fields: Record<string, SourceFieldSchema> }
+  /** Any JSON value, of no known shape. */
+  | { type: "json" }
+  | { type: "union"; anyOf: SourceFieldSchema[] }
+);
+
+export type SourceRecordSchema<Source> = {
+  title: string;
+  titlePlural: string;
+  fields: { [Field in keyof Source]: SourceFieldSchema };
+};
+
+export type GitHubSchema = {
+  [RecordType in GitHubRecordType]: SourceRecordSchema<
+    GitHubRecordTypes[RecordType]
+  >;
+};
+
+const text: SourceFieldSchema = { type: "string" };
+const nullableText: SourceFieldSchema = { type: "string", nullable: true };
+const uri: SourceFieldSchema = { type: "string", format: "uri" };
+const nullableUri: SourceFieldSchema = { ...uri, nullable: true };
+const email: SourceFieldSchema = {
+  type: "string",
+  format: "email",
+  nullable: true,
+};
+const dateTime: SourceFieldSchema = { type: "string", format: "date-time" };
+const nullableDateTime: SourceFieldSchema = { ...dateTime, nullable: true };
+const number: SourceFieldSchema = { type: "number" };
+const boolean: SourceFieldSchema = { type: "boolean" };
+
+const idOf = (...references: GitHubRecordType[]): SourceFieldSchema => ({
+  type: "string",
+  references,
+});
+
+const branch: SourceFieldSchema = {
+  type: "object",
+  fields: { ref: text, sha: text },
+};
+
+export const githubSchema: GitHubSchema = {
+  user: {
+    title: "User",
+    titlePlural: "Users",
+    fields: {
+      id: text,
+      login: text,
+      name: nullableText,
+      email,
+      bio: nullableText,
+      company: nullableText,
+      location: nullableText,
+      websiteUrl: nullableUri,
+      avatarUrl: uri,
+      url: uri,
+      createdAt: dateTime,
+    },
+  },
+  bot: {
+    title: "Bot",
+    titlePlural: "Bots",
+    fields: {
+      id: text,
+      login: text,
+      avatarUrl: uri,
+      url: uri,
+      createdAt: dateTime,
+    },
+  },
+  organization: {
+    title: "Organization",
+    titlePlural: "Organizations",
+    fields: {
+      id: text,
+      login: text,
+      name: text,
+      description: nullableText,
+      email,
+      location: nullableText,
+      websiteUrl: nullableUri,
+      avatarUrl: uri,
+      url: uri,
+      isVerified: boolean,
+      memberIds: { type: "array", items: idOf("user") },
+      createdAt: dateTime,
+    },
+  },
+  license: {
+    title: "License",
+    titlePlural: "Licenses",
+    fields: {
+      key: text,
+      name: text,
+      spdxId: text,
+    },
+  },
+  repository: {
+    title: "Repository",
+    titlePlural: "Repositories",
+    fields: {
+      id: text,
+      ownerId: idOf("organization"),
+      name: text,
+      nameWithOwner: text,
+      description: nullableText,
+      url: uri,
+      homepageUrl: nullableUri,
+      visibility: { type: "string", enum: ["PUBLIC", "PRIVATE", "INTERNAL"] },
+      isArchived: boolean,
+      isFork: boolean,
+      defaultBranch: text,
+      primaryLanguage: nullableText,
+      licenseKey: { ...idOf("license"), nullable: true },
+      topics: { type: "array", items: text },
+      stargazerCount: { type: "union", anyOf: [number, text] },
+      forkCount: number,
+      customProperties: { type: "json" },
+      createdAt: dateTime,
+      updatedAt: dateTime,
+      pushedAt: dateTime,
+    },
+  },
+  label: {
+    title: "Label",
+    titlePlural: "Labels",
+    fields: {
+      id: text,
+      repositoryId: idOf("repository"),
+      name: text,
+      color: text,
+      description: nullableText,
+    },
+  },
+  milestone: {
+    title: "Milestone",
+    titlePlural: "Milestones",
+    fields: {
+      id: text,
+      repositoryId: idOf("repository"),
+      number,
+      title: text,
+      description: nullableText,
+      state: { type: "string", enum: ["OPEN", "CLOSED"] },
+      dueOn: nullableDateTime,
+      createdAt: dateTime,
+      closedAt: nullableDateTime,
+    },
+  },
+  issue: {
+    title: "Issue",
+    titlePlural: "Issues",
+    fields: {
+      id: text,
+      repositoryId: idOf("repository"),
+      number,
+      title: text,
+      body: text,
+      url: uri,
+      state: { type: "string", enum: ["OPEN", "CLOSED"] },
+      stateReason: {
+        type: "string",
+        enum: ["COMPLETED", "NOT_PLANNED"],
+        nullable: true,
+      },
+      size: { type: "union", anyOf: [number, text], nullable: true },
+      priority: nullableText,
+      authorId: idOf("user", "bot"),
+      assigneeIds: { type: "array", items: idOf("user") },
+      labelIds: { type: "array", items: idOf("label") },
+      milestoneId: { ...idOf("milestone"), nullable: true },
+      commentCount: number,
+      createdAt: dateTime,
+      updatedAt: dateTime,
+      closedAt: nullableDateTime,
+    },
+  },
+  pullRequest: {
+    title: "Pull request",
+    titlePlural: "Pull requests",
+    fields: {
+      id: text,
+      repositoryId: idOf("repository"),
+      number,
+      title: text,
+      body: text,
+      url: uri,
+      state: { type: "string", enum: ["OPEN", "CLOSED", "MERGED"] },
+      isDraft: boolean,
+      reviewDecision: {
+        type: "string",
+        enum: ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"],
+        nullable: true,
+      },
+      authorId: idOf("user", "bot"),
+      assigneeIds: { type: "array", items: idOf("user") },
+      reviewerIds: { type: "array", items: idOf("user") },
+      labelIds: { type: "array", items: idOf("label") },
+      milestoneId: { ...idOf("milestone"), nullable: true },
+      closingIssueIds: { type: "array", items: idOf("issue") },
+      head: branch,
+      base: branch,
+      additions: number,
+      deletions: number,
+      changedFiles: number,
+      commitCount: number,
+      commentCount: number,
+      createdAt: dateTime,
+      updatedAt: dateTime,
+      mergedAt: nullableDateTime,
+      closedAt: nullableDateTime,
+    },
+  },
+  project: {
+    title: "Project",
+    titlePlural: "Projects",
+    fields: {
+      id: text,
+      ownerId: idOf("organization"),
+      number,
+      title: text,
+      shortDescription: nullableText,
+      url: uri,
+      isPublic: boolean,
+      isClosed: boolean,
+      createdAt: dateTime,
+      updatedAt: dateTime,
+      closedAt: nullableDateTime,
+    },
+  },
+  projectItem: {
+    title: "Project item",
+    titlePlural: "Project items",
+    fields: {
+      id: text,
+      projectId: idOf("project"),
+      contentType: { type: "string", enum: ["ISSUE", "PULL_REQUEST"] },
+      contentId: idOf("issue", "pullRequest"),
+      status: {
+        type: "string",
+        enum: ["Todo", "In Progress", "In Review", "Done"],
+      },
+      estimate: { type: "number", nullable: true },
+      estimateUnit: { type: "string", enum: ["HOURS", "DAYS"] },
+      createdAt: dateTime,
+      updatedAt: dateTime,
+    },
+  },
 };
 
 /**
@@ -195,7 +526,7 @@ export type HashDataType = {
   title: string;
   description: string;
   /** The JSON type that values are stored as. */
-  type: "boolean" | "number" | "string";
+  type: "boolean" | "number" | "string" | "object";
   format?: "date" | "date-time" | "email" | "uri";
 };
 
@@ -203,7 +534,8 @@ export type HashPropertyType = {
   $id: VersionedUrl;
   title: string;
   description: string;
-  dataTypeId: VersionedUrl;
+  /** The data types a value can have. Most property types allow one. */
+  dataTypeIds: [VersionedUrl, ...VersionedUrl[]];
 };
 
 export type HashEntityTypeProperty = {
@@ -253,11 +585,29 @@ export const hashDataTypes = {
     description: "A True or False value",
     type: "boolean",
   },
+  object: {
+    $id: "https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1",
+    title: "Object",
+    description: "An opaque, untyped JSON object",
+    type: "object",
+  },
   integer: {
     $id: "https://hash.ai/@h/types/data-type/integer/v/1",
     title: "Integer",
     description:
       "The number zero (0), a positive natural number (e.g. 1, 2, 3), or the negation of a positive natural number (e.g. -1, -2, -3).",
+    type: "number",
+  },
+  hours: {
+    $id: "https://hash.ai/@h/types/data-type/hours/v/2",
+    title: "Hours",
+    description: "A unit of time equal to 60 minutes.",
+    type: "number",
+  },
+  days: {
+    $id: "https://hash.ai/@h/types/data-type/days/v/2",
+    title: "Days",
+    description: "A unit of time equal to 24 hours.",
     type: "number",
   },
   date: {
@@ -300,62 +650,80 @@ export const hashPropertyTypes = {
     title: "Name",
     description:
       "A word or set of words by which something is known, addressed, or referred to.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   description: {
     $id: "https://blockprotocol.org/@blockprotocol/types/property-type/description/v/1",
     title: "Description",
     description:
       "A piece of text that tells you about something or someone. This can include explaining what they look like, what its purpose is for, what they’re like, etc.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   title: {
     $id: "https://hash.ai/@h/types/property-type/title/v/1",
     title: "Title",
     description: "The title of something.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
+  },
+  shortname: {
+    $id: "https://hash.ai/@h/types/property-type/shortname/v/1",
+    title: "Shortname",
+    description: "A unique identifier for something, in the form of a slug",
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   email: {
     $id: "https://hash.ai/@h/types/property-type/email/v/1",
     title: "Email",
     description: "An email address",
-    dataTypeId: hashDataTypes.email.$id,
+    dataTypeIds: [hashDataTypes.email.$id],
   },
   location: {
     $id: "https://hash.ai/@h/types/property-type/location/v/1",
     title: "Location",
     description: "A location for something, expressed as a single string",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   websiteUrl: {
     $id: "https://hash.ai/@h/types/property-type/website-url/v/1",
     title: "Website URL",
     description: "A URL for a website",
-    dataTypeId: hashDataTypes.uri.$id,
+    dataTypeIds: [hashDataTypes.uri.$id],
   },
   profileUrl: {
     $id: "https://hash.ai/@h/types/property-type/profile-url/v/1",
     title: "Profile URL",
     description: "A URL to a profile",
-    dataTypeId: hashDataTypes.uri.$id,
+    dataTypeIds: [hashDataTypes.uri.$id],
   },
   archived: {
     $id: "https://hash.ai/@h/types/property-type/archived/v/1",
     title: "Archived",
     description: "Whether or not something has been archived.",
-    dataTypeId: hashDataTypes.boolean.$id,
+    dataTypeIds: [hashDataTypes.boolean.$id],
   },
   status: {
     $id: "https://hash.ai/@h/types/property-type/status/v/1",
     title: "Status",
     description: "The status of something.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
+  },
+  startedAt: {
+    $id: "https://hash.ai/@h/types/property-type/started-at/v/1",
+    title: "Started At",
+    description: "When something started.",
+    dataTypeIds: [hashDataTypes.datetime.$id],
   },
   closedAt: {
     $id: "https://hash.ai/@h/types/property-type/closed-at/v/1",
     title: "Closed At",
     description: "When something closed, however it ended.",
-    dataTypeId: hashDataTypes.datetime.$id,
+    dataTypeIds: [hashDataTypes.datetime.$id],
+  },
+  customMetadata: {
+    $id: "https://hash.ai/@h/types/property-type/custom-metadata/v/1",
+    title: "Custom Metadata",
+    description: "Additional information about something.",
+    dataTypeIds: [hashDataTypes.object.$id],
   },
 
   // New
@@ -363,85 +731,139 @@ export const hashPropertyTypes = {
     $id: "https://hash.ai/@h/types/property-type/username/v/1",
     title: "Username",
     description: "The name that identifies an account on a service.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   avatarUrl: {
     $id: "https://hash.ai/@h/types/property-type/avatar-url/v/1",
     title: "Avatar URL",
     description: "A URL to an image that represents someone or something.",
-    dataTypeId: hashDataTypes.uri.$id,
+    dataTypeIds: [hashDataTypes.uri.$id],
   },
   url: {
     $id: "https://hash.ai/@h/types/property-type/url/v/1",
     title: "URL",
     description: "A URL at which something can be found.",
-    dataTypeId: hashDataTypes.uri.$id,
+    dataTypeIds: [hashDataTypes.uri.$id],
   },
   number: {
     $id: "https://hash.ai/@h/types/property-type/number/v/1",
     title: "Number",
     description: "The number that identifies something within a sequence.",
-    dataTypeId: hashDataTypes.integer.$id,
+    dataTypeIds: [hashDataTypes.integer.$id],
   },
   visibility: {
     $id: "https://hash.ai/@h/types/property-type/visibility/v/1",
     title: "Visibility",
     description: "Who is able to see something.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   programmingLanguage: {
     $id: "https://hash.ai/@h/types/property-type/programming-language/v/1",
     title: "Programming Language",
     description: "A programming language that something is written in.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
+  },
+  license: {
+    $id: "https://hash.ai/@h/types/property-type/license/v/1",
+    title: "License",
+    description: "The license that something is released under.",
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   topic: {
     $id: "https://hash.ai/@h/types/property-type/topic/v/1",
     title: "Topic",
     description: "A subject that something relates to.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   starCount: {
     $id: "https://hash.ai/@h/types/property-type/star-count/v/1",
     title: "Star Count",
     description: "The number of times something has been starred.",
-    dataTypeId: hashDataTypes.integer.$id,
+    dataTypeIds: [hashDataTypes.integer.$id],
   },
   color: {
     $id: "https://hash.ai/@h/types/property-type/color/v/1",
     title: "Color",
     description: "A color, expressed as a hex code.",
-    dataTypeId: hashDataTypes.text.$id,
+    dataTypeIds: [hashDataTypes.text.$id],
   },
   dueDate: {
     $id: "https://hash.ai/@h/types/property-type/due-date/v/1",
     title: "Due Date",
     description: "The date by which something is due.",
-    dataTypeId: hashDataTypes.date.$id,
+    dataTypeIds: [hashDataTypes.date.$id],
+  },
+  storyPoints: {
+    $id: "https://hash.ai/@h/types/property-type/story-points/v/1",
+    title: "Story Points",
+    description: "A measure of the effort that something is expected to take.",
+    dataTypeIds: [hashDataTypes.integer.$id],
+  },
+  size: {
+    $id: "https://hash.ai/@h/types/property-type/size/v/1",
+    title: "Size",
+    description: "How large something is, relative to similar things.",
+    dataTypeIds: [hashDataTypes.text.$id],
+  },
+  priority: {
+    $id: "https://hash.ai/@h/types/property-type/priority/v/1",
+    title: "Priority",
+    description: "The rank of something by importance, where 1 is the highest.",
+    dataTypeIds: [hashDataTypes.integer.$id],
+  },
+  priorityLabel: {
+    $id: "https://hash.ai/@h/types/property-type/priority-label/v/1",
+    title: "Priority Label",
+    description: "The importance of something, in words.",
+    dataTypeIds: [hashDataTypes.text.$id],
+  },
+  estimate: {
+    $id: "https://hash.ai/@h/types/property-type/estimate/v/1",
+    title: "Estimate",
+    description: "How long something is expected to take.",
+    dataTypeIds: [hashDataTypes.hours.$id, hashDataTypes.days.$id],
   },
   draft: {
     $id: "https://hash.ai/@h/types/property-type/draft/v/1",
     title: "Draft",
     description: "Whether or not something is a draft.",
-    dataTypeId: hashDataTypes.boolean.$id,
+    dataTypeIds: [hashDataTypes.boolean.$id],
+  },
+  sourceBranch: {
+    $id: "https://hash.ai/@h/types/property-type/source-branch/v/1",
+    title: "Source Branch",
+    description: "The branch that a set of changes comes from.",
+    dataTypeIds: [hashDataTypes.text.$id],
+  },
+  targetBranch: {
+    $id: "https://hash.ai/@h/types/property-type/target-branch/v/1",
+    title: "Target Branch",
+    description: "The branch that a set of changes is merged into.",
+    dataTypeIds: [hashDataTypes.text.$id],
+  },
+  linesChanged: {
+    $id: "https://hash.ai/@h/types/property-type/lines-changed/v/1",
+    title: "Lines Changed",
+    description: "The number of lines that something adds or removes.",
+    dataTypeIds: [hashDataTypes.integer.$id],
   },
   createdAt: {
     $id: "https://hash.ai/@h/types/property-type/created-at/v/1",
     title: "Created At",
     description: "When something was created.",
-    dataTypeId: hashDataTypes.datetime.$id,
+    dataTypeIds: [hashDataTypes.datetime.$id],
   },
   updatedAt: {
     $id: "https://hash.ai/@h/types/property-type/updated-at/v/1",
     title: "Updated At",
     description: "When something was last updated.",
-    dataTypeId: hashDataTypes.datetime.$id,
+    dataTypeIds: [hashDataTypes.datetime.$id],
   },
   mergedAt: {
     $id: "https://hash.ai/@h/types/property-type/merged-at/v/1",
     title: "Merged At",
     description: "When something was merged.",
-    dataTypeId: hashDataTypes.datetime.$id,
+    dataTypeIds: [hashDataTypes.datetime.$id],
   },
 } satisfies Record<string, HashPropertyType>;
 
@@ -459,6 +881,13 @@ export const hashLinkEntityTypes = {
     title: "Is Member Of",
     inverseTitle: "Has Member",
     description: "Something that someone or something is a member of.",
+    properties: [],
+  },
+  affiliatedWith: {
+    $id: "https://hash.ai/@h/types/entity-type/affiliated-with/v/1",
+    title: "Affiliated With",
+    inverseTitle: "Affiliated With",
+    description: "Something that something is affiliated with.",
     properties: [],
   },
   has: {
@@ -517,11 +946,16 @@ export const hashLinkEntityTypes = {
     title: "Tracks",
     inverseTitle: "Tracked By",
     description: "Something whose progress something tracks.",
-    properties: [{ propertyTypeId: hashPropertyTypes.status.$id }],
+    properties: [
+      { propertyTypeId: hashPropertyTypes.status.$id },
+      { propertyTypeId: hashPropertyTypes.estimate.$id },
+    ],
   },
 } satisfies Record<string, HashLinkEntityType>;
 
 const entityTypeIds = {
+  person: "https://hash.ai/@h/types/entity-type/person/v/1",
+  institution: "https://hash.ai/@h/types/entity-type/institution/v/1",
   githubAccount: "https://hash.ai/@h/types/entity-type/github-account/v/2",
   repository: "https://hash.ai/@h/types/entity-type/repository/v/1",
   label: "https://hash.ai/@h/types/entity-type/label/v/1",
@@ -532,8 +966,42 @@ const entityTypeIds = {
 } satisfies Record<string, VersionedUrl>;
 
 export const hashEntityTypes = {
+  // Existing
+  person: {
+    $id: entityTypeIds.person,
+    title: "Person",
+    titlePlural: "People",
+    description:
+      "An individual, typically characterized by self-awareness, reasoning, and the capacity for relationships and culture.",
+    icon: "/icons/types/person.svg",
+    properties: [
+      { propertyTypeId: hashPropertyTypes.name.$id, required: true },
+      { propertyTypeId: hashPropertyTypes.description.$id },
+      { propertyTypeId: hashPropertyTypes.email.$id, array: true },
+    ],
+    links: [
+      {
+        linkEntityTypeId: hashLinkEntityTypes.affiliatedWith.$id,
+        destinationEntityTypeIds: [entityTypeIds.institution],
+      },
+    ],
+  },
+  institution: {
+    $id: entityTypeIds.institution,
+    title: "Institution",
+    titlePlural: "Institutions",
+    description:
+      "An organization dedicated to a specific purpose, such as education, research, or public service, and structured with formal systems of governance and operation.",
+    icon: "/icons/types/building-columns.svg",
+    properties: [
+      { propertyTypeId: hashPropertyTypes.name.$id, required: true },
+      { propertyTypeId: hashPropertyTypes.description.$id },
+    ],
+    links: [],
+  },
+
   // Existing as v/1, which has only Profile URL. v/2 adds the other properties
-  // and the link.
+  // and the links.
   githubAccount: {
     $id: entityTypeIds.githubAccount,
     title: "GitHub Account",
@@ -555,6 +1023,11 @@ export const hashEntityTypes = {
         linkEntityTypeId: hashLinkEntityTypes.isMemberOf.$id,
         destinationEntityTypeIds: [entityTypeIds.githubAccount],
       },
+      {
+        linkEntityTypeId: hashLinkEntityTypes.ownedBy.$id,
+        destinationEntityTypeIds: [entityTypeIds.person],
+        maxItems: 1,
+      },
     ],
   },
 
@@ -568,14 +1041,17 @@ export const hashEntityTypes = {
     icon: "/icons/types/book.svg",
     properties: [
       { propertyTypeId: hashPropertyTypes.name.$id, required: true },
+      { propertyTypeId: hashPropertyTypes.shortname.$id },
       { propertyTypeId: hashPropertyTypes.description.$id },
       { propertyTypeId: hashPropertyTypes.url.$id },
       { propertyTypeId: hashPropertyTypes.websiteUrl.$id },
       { propertyTypeId: hashPropertyTypes.visibility.$id },
       { propertyTypeId: hashPropertyTypes.archived.$id },
       { propertyTypeId: hashPropertyTypes.programmingLanguage.$id },
+      { propertyTypeId: hashPropertyTypes.license.$id },
       { propertyTypeId: hashPropertyTypes.topic.$id, array: true },
       { propertyTypeId: hashPropertyTypes.starCount.$id },
+      { propertyTypeId: hashPropertyTypes.customMetadata.$id },
       { propertyTypeId: hashPropertyTypes.createdAt.$id },
       { propertyTypeId: hashPropertyTypes.updatedAt.$id },
     ],
@@ -619,6 +1095,7 @@ export const hashEntityTypes = {
       { propertyTypeId: hashPropertyTypes.title.$id, required: true },
       { propertyTypeId: hashPropertyTypes.description.$id },
       { propertyTypeId: hashPropertyTypes.status.$id },
+      { propertyTypeId: hashPropertyTypes.startedAt.$id },
       { propertyTypeId: hashPropertyTypes.dueDate.$id },
       { propertyTypeId: hashPropertyTypes.createdAt.$id },
       { propertyTypeId: hashPropertyTypes.closedAt.$id },
@@ -637,6 +1114,10 @@ export const hashEntityTypes = {
       { propertyTypeId: hashPropertyTypes.description.$id },
       { propertyTypeId: hashPropertyTypes.url.$id },
       { propertyTypeId: hashPropertyTypes.status.$id },
+      { propertyTypeId: hashPropertyTypes.storyPoints.$id },
+      { propertyTypeId: hashPropertyTypes.size.$id },
+      { propertyTypeId: hashPropertyTypes.priority.$id },
+      { propertyTypeId: hashPropertyTypes.priorityLabel.$id },
       { propertyTypeId: hashPropertyTypes.createdAt.$id },
       { propertyTypeId: hashPropertyTypes.updatedAt.$id },
       { propertyTypeId: hashPropertyTypes.closedAt.$id },
@@ -675,6 +1156,9 @@ export const hashEntityTypes = {
       { propertyTypeId: hashPropertyTypes.url.$id },
       { propertyTypeId: hashPropertyTypes.status.$id },
       { propertyTypeId: hashPropertyTypes.draft.$id },
+      { propertyTypeId: hashPropertyTypes.sourceBranch.$id },
+      { propertyTypeId: hashPropertyTypes.targetBranch.$id },
+      { propertyTypeId: hashPropertyTypes.linesChanged.$id },
       { propertyTypeId: hashPropertyTypes.createdAt.$id },
       { propertyTypeId: hashPropertyTypes.updatedAt.$id },
       { propertyTypeId: hashPropertyTypes.mergedAt.$id },
@@ -717,6 +1201,7 @@ export const hashEntityTypes = {
     icon: "/icons/types/objects-column.svg",
     properties: [
       { propertyTypeId: hashPropertyTypes.title.$id, required: true },
+      { propertyTypeId: hashPropertyTypes.status.$id, required: true },
       { propertyTypeId: hashPropertyTypes.description.$id },
       { propertyTypeId: hashPropertyTypes.url.$id },
       { propertyTypeId: hashPropertyTypes.createdAt.$id },
@@ -739,387 +1224,3 @@ export const hashEntityTypes = {
     ],
   },
 } satisfies Record<string, HashEntityType>;
-
-/**
- * Mapping model: how each kind of GitHub record becomes HASH entities and
- * links. A field that no mapping names is not imported.
- */
-
-/** Each kind of GitHub record, by name. */
-export type GitHubRecordTypes = {
-  user: GitHubUser;
-  organization: GitHubOrganization;
-  repository: GitHubRepository;
-  label: GitHubLabel;
-  milestone: GitHubMilestone;
-  issue: GitHubIssue;
-  pullRequest: GitHubPullRequest;
-  project: GitHubProject;
-  projectItem: GitHubProjectItem;
-};
-
-export type PropertyMapping<Source> = {
-  sourceField: keyof Source & string;
-  propertyTypeId: VersionedUrl;
-  /** How the value is converted. Without one, the value is copied as it is. */
-  transform?: "dateTimeToDate";
-};
-
-export type LinkMapping<Source> = {
-  /** The field that holds the ID, or IDs, of the records to link with. */
-  sourceField: keyof Source & string;
-  linkEntityTypeId: VersionedUrl;
-  /**
-   * An outgoing link runs from the record's entity to the entity of the record
-   * that `sourceField` names. An incoming link runs the other way.
-   */
-  direction: "outgoing" | "incoming";
-};
-
-/** Each record becomes an entity. */
-export type EntityMapping<Source> = {
-  kind: "entity";
-  entityTypeId: VersionedUrl;
-  properties: PropertyMapping<Source>[];
-  links: LinkMapping<Source>[];
-};
-
-/** Each record becomes a link between the entities of two other records. */
-export type LinkEntityMapping<Source> = {
-  kind: "link";
-  linkEntityTypeId: VersionedUrl;
-  /** The fields that hold the IDs of the records the link runs from and to. */
-  fromField: keyof Source & string;
-  toField: keyof Source & string;
-  properties: PropertyMapping<Source>[];
-};
-
-export type RecordMapping<Source> =
-  | EntityMapping<Source>
-  | LinkEntityMapping<Source>;
-
-export type GitHubMapping = {
-  [RecordType in keyof GitHubRecordTypes]: RecordMapping<
-    GitHubRecordTypes[RecordType]
-  >;
-};
-
-export const githubMapping: GitHubMapping = {
-  user: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.githubAccount.$id,
-    properties: [
-      { sourceField: "url", propertyTypeId: hashPropertyTypes.profileUrl.$id },
-      { sourceField: "login", propertyTypeId: hashPropertyTypes.username.$id },
-      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
-      { sourceField: "bio", propertyTypeId: hashPropertyTypes.description.$id },
-      { sourceField: "email", propertyTypeId: hashPropertyTypes.email.$id },
-      {
-        sourceField: "location",
-        propertyTypeId: hashPropertyTypes.location.$id,
-      },
-      {
-        sourceField: "websiteUrl",
-        propertyTypeId: hashPropertyTypes.websiteUrl.$id,
-      },
-      {
-        sourceField: "avatarUrl",
-        propertyTypeId: hashPropertyTypes.avatarUrl.$id,
-      },
-    ],
-    links: [],
-  },
-  organization: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.githubAccount.$id,
-    properties: [
-      { sourceField: "url", propertyTypeId: hashPropertyTypes.profileUrl.$id },
-      { sourceField: "login", propertyTypeId: hashPropertyTypes.username.$id },
-      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
-      {
-        sourceField: "description",
-        propertyTypeId: hashPropertyTypes.description.$id,
-      },
-      { sourceField: "email", propertyTypeId: hashPropertyTypes.email.$id },
-      {
-        sourceField: "location",
-        propertyTypeId: hashPropertyTypes.location.$id,
-      },
-      {
-        sourceField: "websiteUrl",
-        propertyTypeId: hashPropertyTypes.websiteUrl.$id,
-      },
-      {
-        sourceField: "avatarUrl",
-        propertyTypeId: hashPropertyTypes.avatarUrl.$id,
-      },
-    ],
-    links: [
-      {
-        sourceField: "memberIds",
-        linkEntityTypeId: hashLinkEntityTypes.isMemberOf.$id,
-        direction: "incoming",
-      },
-    ],
-  },
-  repository: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.repository.$id,
-    properties: [
-      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
-      {
-        sourceField: "description",
-        propertyTypeId: hashPropertyTypes.description.$id,
-      },
-      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
-      {
-        sourceField: "homepageUrl",
-        propertyTypeId: hashPropertyTypes.websiteUrl.$id,
-      },
-      {
-        sourceField: "visibility",
-        propertyTypeId: hashPropertyTypes.visibility.$id,
-      },
-      {
-        sourceField: "isArchived",
-        propertyTypeId: hashPropertyTypes.archived.$id,
-      },
-      {
-        sourceField: "primaryLanguage",
-        propertyTypeId: hashPropertyTypes.programmingLanguage.$id,
-      },
-      { sourceField: "topics", propertyTypeId: hashPropertyTypes.topic.$id },
-      {
-        sourceField: "stargazerCount",
-        propertyTypeId: hashPropertyTypes.starCount.$id,
-      },
-      {
-        sourceField: "createdAt",
-        propertyTypeId: hashPropertyTypes.createdAt.$id,
-      },
-      {
-        sourceField: "updatedAt",
-        propertyTypeId: hashPropertyTypes.updatedAt.$id,
-      },
-    ],
-    links: [
-      {
-        sourceField: "ownerId",
-        linkEntityTypeId: hashLinkEntityTypes.ownedBy.$id,
-        direction: "outgoing",
-      },
-    ],
-  },
-  label: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.label.$id,
-    properties: [
-      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
-      {
-        sourceField: "description",
-        propertyTypeId: hashPropertyTypes.description.$id,
-      },
-      { sourceField: "color", propertyTypeId: hashPropertyTypes.color.$id },
-    ],
-    links: [
-      {
-        sourceField: "repositoryId",
-        linkEntityTypeId: hashLinkEntityTypes.has.$id,
-        direction: "incoming",
-      },
-    ],
-  },
-  milestone: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.milestone.$id,
-    properties: [
-      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
-      {
-        sourceField: "description",
-        propertyTypeId: hashPropertyTypes.description.$id,
-      },
-      { sourceField: "state", propertyTypeId: hashPropertyTypes.status.$id },
-      {
-        sourceField: "dueOn",
-        propertyTypeId: hashPropertyTypes.dueDate.$id,
-        transform: "dateTimeToDate",
-      },
-      {
-        sourceField: "createdAt",
-        propertyTypeId: hashPropertyTypes.createdAt.$id,
-      },
-      {
-        sourceField: "closedAt",
-        propertyTypeId: hashPropertyTypes.closedAt.$id,
-      },
-    ],
-    links: [
-      {
-        sourceField: "repositoryId",
-        linkEntityTypeId: hashLinkEntityTypes.has.$id,
-        direction: "incoming",
-      },
-    ],
-  },
-  issue: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.issue.$id,
-    properties: [
-      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
-      { sourceField: "number", propertyTypeId: hashPropertyTypes.number.$id },
-      {
-        sourceField: "body",
-        propertyTypeId: hashPropertyTypes.description.$id,
-      },
-      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
-      { sourceField: "state", propertyTypeId: hashPropertyTypes.status.$id },
-      {
-        sourceField: "createdAt",
-        propertyTypeId: hashPropertyTypes.createdAt.$id,
-      },
-      {
-        sourceField: "updatedAt",
-        propertyTypeId: hashPropertyTypes.updatedAt.$id,
-      },
-      {
-        sourceField: "closedAt",
-        propertyTypeId: hashPropertyTypes.closedAt.$id,
-      },
-    ],
-    links: [
-      {
-        sourceField: "repositoryId",
-        linkEntityTypeId: hashLinkEntityTypes.has.$id,
-        direction: "incoming",
-      },
-      {
-        sourceField: "authorId",
-        linkEntityTypeId: hashLinkEntityTypes.authoredBy.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "assigneeIds",
-        linkEntityTypeId: hashLinkEntityTypes.hasAssignee.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "labelIds",
-        linkEntityTypeId: hashLinkEntityTypes.hasLabel.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "milestoneId",
-        linkEntityTypeId: hashLinkEntityTypes.hasMilestone.$id,
-        direction: "outgoing",
-      },
-    ],
-  },
-  pullRequest: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.pullRequest.$id,
-    properties: [
-      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
-      { sourceField: "number", propertyTypeId: hashPropertyTypes.number.$id },
-      {
-        sourceField: "body",
-        propertyTypeId: hashPropertyTypes.description.$id,
-      },
-      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
-      { sourceField: "state", propertyTypeId: hashPropertyTypes.status.$id },
-      { sourceField: "isDraft", propertyTypeId: hashPropertyTypes.draft.$id },
-      {
-        sourceField: "createdAt",
-        propertyTypeId: hashPropertyTypes.createdAt.$id,
-      },
-      {
-        sourceField: "updatedAt",
-        propertyTypeId: hashPropertyTypes.updatedAt.$id,
-      },
-      {
-        sourceField: "mergedAt",
-        propertyTypeId: hashPropertyTypes.mergedAt.$id,
-      },
-      {
-        sourceField: "closedAt",
-        propertyTypeId: hashPropertyTypes.closedAt.$id,
-      },
-    ],
-    links: [
-      {
-        sourceField: "repositoryId",
-        linkEntityTypeId: hashLinkEntityTypes.has.$id,
-        direction: "incoming",
-      },
-      {
-        sourceField: "authorId",
-        linkEntityTypeId: hashLinkEntityTypes.authoredBy.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "assigneeIds",
-        linkEntityTypeId: hashLinkEntityTypes.hasAssignee.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "reviewerIds",
-        linkEntityTypeId: hashLinkEntityTypes.hasReviewer.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "labelIds",
-        linkEntityTypeId: hashLinkEntityTypes.hasLabel.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "milestoneId",
-        linkEntityTypeId: hashLinkEntityTypes.hasMilestone.$id,
-        direction: "outgoing",
-      },
-      {
-        sourceField: "closingIssueIds",
-        linkEntityTypeId: hashLinkEntityTypes.closes.$id,
-        direction: "outgoing",
-      },
-    ],
-  },
-  project: {
-    kind: "entity",
-    entityTypeId: hashEntityTypes.project.$id,
-    properties: [
-      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
-      {
-        sourceField: "shortDescription",
-        propertyTypeId: hashPropertyTypes.description.$id,
-      },
-      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
-      {
-        sourceField: "createdAt",
-        propertyTypeId: hashPropertyTypes.createdAt.$id,
-      },
-      {
-        sourceField: "updatedAt",
-        propertyTypeId: hashPropertyTypes.updatedAt.$id,
-      },
-      {
-        sourceField: "closedAt",
-        propertyTypeId: hashPropertyTypes.closedAt.$id,
-      },
-    ],
-    links: [
-      {
-        sourceField: "ownerId",
-        linkEntityTypeId: hashLinkEntityTypes.ownedBy.$id,
-        direction: "outgoing",
-      },
-    ],
-  },
-  projectItem: {
-    kind: "link",
-    linkEntityTypeId: hashLinkEntityTypes.tracks.$id,
-    fromField: "projectId",
-    toField: "contentId",
-    properties: [
-      { sourceField: "status", propertyTypeId: hashPropertyTypes.status.$id },
-    ],
-  },
-};

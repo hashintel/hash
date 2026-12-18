@@ -7,9 +7,11 @@
 import { faker } from "@faker-js/faker/locale/en";
 
 import type {
+  GitHubBot,
   GitHubFixtures,
   GitHubIssue,
   GitHubLabel,
+  GitHubLicense,
   GitHubMilestone,
   GitHubOrganization,
   GitHubProject,
@@ -62,6 +64,17 @@ const defaultLabels = [
   },
 ];
 
+const licenses: GitHubLicense[] = [
+  { key: "mit", name: "MIT License", spdxId: "MIT" },
+  { key: "apache-2.0", name: "Apache License 2.0", spdxId: "Apache-2.0" },
+  {
+    key: "gpl-3.0",
+    name: "GNU General Public License v3.0",
+    spdxId: "GPL-3.0",
+  },
+  { key: "mpl-2.0", name: "Mozilla Public License 2.0", spdxId: "MPL-2.0" },
+];
+
 const languages = ["TypeScript", "Rust", "Python", "Go"];
 const topics = [
   "api",
@@ -71,12 +84,48 @@ const topics = [
   "infrastructure",
   "sdk",
 ];
+const teams = ["design", "growth", "platform"];
 const packageNames = ["eslint", "react", "typescript", "vite", "zod"];
 const issueTitlePatterns = [
   "Cannot {{hacker.verb}} the {{hacker.adjective}} {{hacker.noun}}",
   "Add support for the {{hacker.adjective}} {{hacker.noun}}",
   "{{hacker.ingverb}} the {{hacker.noun}} fails with the {{hacker.adjective}} {{hacker.noun}}",
   "Document how to {{hacker.verb}} the {{hacker.noun}}",
+];
+
+/**
+ * The variants below are dealt out in turn rather than picked at random, so
+ * that a sample this small is certain to hold each of them.
+ */
+
+const memberVariants = [
+  { hasName: true, hasEmail: true },
+  { hasName: true, hasEmail: false },
+  { hasName: false, hasEmail: true },
+  { hasName: true, hasEmail: true },
+];
+
+const issueVariants: Pick<GitHubIssue, "stateReason" | "size" | "priority">[] =
+  [
+    { stateReason: null, size: 3, priority: "2" },
+    { stateReason: null, size: "M", priority: "urgent" },
+    { stateReason: "COMPLETED", size: 5, priority: null },
+    { stateReason: null, size: null, priority: "1" },
+    { stateReason: null, size: "S", priority: "low" },
+    { stateReason: "NOT_PLANNED", size: 8, priority: null },
+    { stateReason: null, size: "L", priority: "3" },
+    { stateReason: null, size: null, priority: "urgent" },
+  ];
+
+const pullRequestVariants: (Pick<GitHubPullRequest, "state" | "isDraft"> & {
+  isByBot: boolean;
+})[] = [
+  { state: "MERGED", isDraft: false, isByBot: false },
+  { state: "OPEN", isDraft: false, isByBot: false },
+  { state: "MERGED", isDraft: false, isByBot: true },
+  { state: "OPEN", isDraft: true, isByBot: false },
+  { state: "CLOSED", isDraft: false, isByBot: false },
+  { state: "OPEN", isDraft: false, isByBot: false },
 ];
 
 const referenceDate = new Date("2026-12-01T12:00:00.000Z");
@@ -113,6 +162,18 @@ const pickWeighted = <Value>(values: Value[]) =>
     values.map((value, index) => ({ weight: values.length - index, value })),
   );
 
+// Repeats the variants until there are enough, then shuffles them.
+const deal = <Variant>(variants: Variant[], count: number) =>
+  faker.helpers.shuffle(
+    Array.from({ length: Math.ceil(count / variants.length) }, () => variants)
+      .flat()
+      .slice(0, count),
+  );
+
+// Counts are abbreviated from a thousand up.
+const formatCount = (count: number) =>
+  count < 1000 ? count : `${(count / 1000).toFixed(1)}k`;
+
 const createOrganization = (): GitHubOrganization => {
   const name = faker.company.name();
   const login = slugify(name);
@@ -137,7 +198,10 @@ const createOrganization = (): GitHubOrganization => {
   };
 };
 
-const createMember = (organization: GitHubOrganization): GitHubUser => {
+const createMember = (
+  organization: GitHubOrganization,
+  { hasName, hasEmail }: { hasName: boolean; hasEmail: boolean },
+): GitHubUser => {
   const sex = faker.person.sexType();
   const firstName = faker.person.firstName(sex);
   const lastName = faker.person.lastName();
@@ -146,12 +210,10 @@ const createMember = (organization: GitHubOrganization): GitHubUser => {
   return {
     id: nodeId("U"),
     login,
-    type: "User",
-    name: maybe(() => `${firstName} ${lastName}`, 0.85),
-    email: maybe(
-      () => faker.internet.exampleEmail({ firstName, lastName }).toLowerCase(),
-      0.6,
-    ),
+    name: hasName ? `${firstName} ${lastName}` : null,
+    email: hasEmail
+      ? faker.internet.exampleEmail({ firstName, lastName }).toLowerCase()
+      : null,
     bio: maybe(() => faker.person.bio(), 0.7),
     company: maybe(() => `@${organization.login}`, 0.7),
     location: maybe(() => faker.location.city(), 0.7),
@@ -162,31 +224,32 @@ const createMember = (organization: GitHubOrganization): GitHubUser => {
   };
 };
 
-const createBot = (): GitHubUser => ({
+const createBot = (): GitHubBot => ({
   id: nodeId("BOT"),
   login: "dependabot",
-  type: "Bot",
-  name: null,
-  email: null,
-  bio: null,
-  company: null,
-  location: null,
-  websiteUrl: null,
   avatarUrl: "https://avatars.githubusercontent.com/in/29110?v=4",
   url: "https://github.com/apps/dependabot",
   createdAt: dateBetween(daysFromReference(-3000), daysFromReference(-2000)),
 });
 
+/**
+ * Creates a repository. The flagship is the organization's main open-source
+ * project: public, licensed, and starred often enough to abbreviate the count.
+ */
 const createRepository = (
   organization: GitHubOrganization,
   name: string,
+  isFlagship: boolean,
 ): GitHubRepository => {
-  const visibility = faker.helpers.weightedArrayElement([
-    { weight: 3, value: "PUBLIC" },
-    { weight: 2, value: "PRIVATE" },
-    { weight: 1, value: "INTERNAL" },
-  ]);
+  const visibility = isFlagship
+    ? "PUBLIC"
+    : faker.helpers.weightedArrayElement([
+        { weight: 2, value: "PUBLIC" },
+        { weight: 2, value: "PRIVATE" },
+        { weight: 1, value: "INTERNAL" },
+      ]);
   const isPublic = visibility === "PUBLIC";
+  const team = faker.helpers.arrayElement(teams);
   const updatedAt = dateBetween(activityStart, referenceDate);
 
   return {
@@ -205,9 +268,25 @@ const createRepository = (
     isFork: false,
     defaultBranch: "main",
     primaryLanguage: maybe(() => faker.helpers.arrayElement(languages), 0.9),
+    licenseKey: maybe(
+      () => faker.helpers.arrayElement(licenses).key,
+      isFlagship ? 1 : 0.5,
+    ),
     topics: faker.helpers.arrayElements(topics, { min: 0, max: 3 }),
-    stargazerCount: isPublic ? faker.number.int({ max: 2500 }) : 0,
+    stargazerCount: formatCount(
+      isPublic
+        ? faker.number.int(
+            isFlagship ? { min: 1000, max: 9000 } : { min: 1, max: 900 },
+          )
+        : 0,
+    ),
     forkCount: isPublic ? faker.number.int({ max: 200 }) : 0,
+    customProperties: {
+      team,
+      tier: faker.number.int({ min: 1, max: 3 }),
+      onCall: faker.datatype.boolean(),
+      contacts: { slack: `#${team}` },
+    },
     createdAt: dateBetween(organization.createdAt, activityStart),
     updatedAt,
     pushedAt: dateBetween(activityStart, updatedAt),
@@ -248,11 +327,7 @@ const createMilestones = (repository: GitHubRepository): GitHubMilestone[] => {
         description: maybe(() => faker.lorem.sentence(), 0.6),
         state: isClosed ? "CLOSED" : "OPEN",
         dueOn:
-          closedAt ??
-          maybe(
-            () => dateBetween(daysFromReference(10), daysFromReference(90)),
-            0.8,
-          ),
+          closedAt ?? dateBetween(daysFromReference(10), daysFromReference(90)),
         createdAt: dateBetween(activityStart, daysFromReference(-60)),
         closedAt,
       };
@@ -269,7 +344,7 @@ const createDependencyBump = () => {
 
   return {
     title: `Bump ${packageName} from ${major}.${minor}.0 to ${version}`,
-    headRefName: `dependabot/npm_and_yarn/${packageName}-${version}`,
+    branch: `dependabot/npm_and_yarn/${packageName}-${version}`,
   };
 };
 
@@ -285,11 +360,7 @@ const pickReviewDecision = (
     return null;
   }
 
-  return faker.helpers.arrayElement([
-    "REVIEW_REQUIRED",
-    "CHANGES_REQUESTED",
-    "APPROVED",
-  ]);
+  return faker.helpers.arrayElement(["REVIEW_REQUIRED", "CHANGES_REQUESTED"]);
 };
 
 /**
@@ -308,7 +379,7 @@ const createIssuesAndPullRequests = ({
   labels: GitHubLabel[];
   milestones: GitHubMilestone[];
   members: GitHubUser[];
-  bot: GitHubUser;
+  bot: GitHubBot;
 }) => {
   const issues: GitHubIssue[] = [];
   const pullRequests: GitHubPullRequest[] = [];
@@ -320,19 +391,22 @@ const createIssuesAndPullRequests = ({
     ]),
   );
 
-  const kinds = faker.helpers.shuffle([
-    ...Array.from({ length: counts.issues }, () => "issue" as const),
-    ...Array.from(
-      { length: counts.pullRequests },
-      () => "pullRequest" as const,
-    ),
+  const plans = faker.helpers.shuffle([
+    ...deal(issueVariants, counts.issues).map((variant) => ({
+      kind: "issue" as const,
+      variant,
+    })),
+    ...deal(pullRequestVariants, counts.pullRequests).map((variant) => ({
+      kind: "pullRequest" as const,
+      variant,
+    })),
   ]);
 
   // One slot of the period per record keeps the creation dates in order.
   const slotMs =
-    (referenceDate.getTime() - activityStart.getTime()) / kinds.length;
+    (referenceDate.getTime() - activityStart.getTime()) / plans.length;
 
-  for (const [index, kind] of kinds.entries()) {
+  for (const [index, plan] of plans.entries()) {
     const createdAt = new Date(
       activityStart.getTime() + (index + faker.number.float()) * slotMs,
     ).toISOString();
@@ -370,22 +444,18 @@ const createIssuesAndPullRequests = ({
       createdAt,
     };
 
-    if (kind === "issue") {
-      const isClosed = faker.datatype.boolean({ probability: 0.3 });
-      const closedAt = isClosed ? dateBetween(createdAt, referenceDate) : null;
+    if (plan.kind === "issue") {
+      const closedAt = plan.variant.stateReason
+        ? dateBetween(createdAt, referenceDate)
+        : null;
 
       issues.push({
         ...shared,
+        ...plan.variant,
         id: nodeId("I"),
         title: capitalize(faker.helpers.fake(issueTitlePatterns)),
         url: `${repository.url}/issues/${number}`,
-        state: isClosed ? "CLOSED" : "OPEN",
-        stateReason: isClosed
-          ? faker.helpers.weightedArrayElement([
-              { weight: 3, value: "COMPLETED" },
-              { weight: 1, value: "NOT_PLANNED" },
-            ])
-          : null,
+        state: closedAt ? "CLOSED" : "OPEN",
         authorId: faker.helpers.arrayElement(members).id,
         updatedAt: closedAt ?? dateBetween(createdAt, referenceDate),
         closedAt,
@@ -394,19 +464,14 @@ const createIssuesAndPullRequests = ({
       continue;
     }
 
-    const author = faker.helpers.weightedArrayElement([
-      ...members.map((member) => ({ weight: 3, value: member })),
-      { weight: 2, value: bot },
-    ]);
-    const isBot = author.type === "Bot";
-
-    const state = faker.helpers.weightedArrayElement([
-      { weight: 4, value: "MERGED" },
-      { weight: 3, value: "OPEN" },
-      { weight: 1, value: "CLOSED" },
-    ]);
-    const isDraft =
-      state === "OPEN" && faker.datatype.boolean({ probability: 0.3 });
+    const { state, isDraft, isByBot } = plan.variant;
+    const author = isByBot ? bot : faker.helpers.arrayElement(members);
+    const { title, branch } = isByBot
+      ? createDependencyBump()
+      : {
+          title: capitalize(faker.git.commitMessage()),
+          branch: faker.git.branch(),
+        };
     const closedAt =
       state === "OPEN" ? null : dateBetween(createdAt, referenceDate);
 
@@ -419,7 +484,7 @@ const createIssuesAndPullRequests = ({
         ),
     );
     const closingIssue =
-      !isBot &&
+      !isByBot &&
       state !== "CLOSED" &&
       faker.datatype.boolean({ probability: 0.7 })
         ? faker.helpers.arrayElements(closableIssues, 1)[0]
@@ -434,13 +499,8 @@ const createIssuesAndPullRequests = ({
 
     pullRequests.push({
       ...shared,
-      ...(isBot
-        ? createDependencyBump()
-        : {
-            title: capitalize(faker.git.commitMessage()),
-            headRefName: faker.git.branch(),
-          }),
       id: nodeId("PR"),
+      title,
       url: `${repository.url}/pull/${number}`,
       state,
       isDraft,
@@ -452,13 +512,14 @@ const createIssuesAndPullRequests = ({
           { min: isDraft ? 0 : 1, max: 2 },
         ),
       ),
-      labelIds: isBot
+      labelIds: isByBot
         ? idsOf(
             repositoryLabels.filter((label) => label.name === "dependencies"),
           )
         : shared.labelIds,
       closingIssueIds: closingIssue ? [closingIssue.id] : [],
-      baseRefName: repository.defaultBranch,
+      head: { ref: branch, sha: faker.git.commitSha() },
+      base: { ref: repository.defaultBranch, sha: faker.git.commitSha() },
       additions: faker.number.int({ min: 1, max: 600 }),
       deletions: faker.number.int({ max: 300 }),
       changedFiles: faker.number.int({ min: 1, max: 24 }),
@@ -506,27 +567,37 @@ const pickStatus = (
 const createProjectItem = (
   project: GitHubProject,
   content: GitHubIssue | GitHubPullRequest,
-): GitHubProjectItem => ({
-  id: nodeId("PVTI"),
-  projectId: project.id,
-  contentType: "isDraft" in content ? "PULL_REQUEST" : "ISSUE",
-  contentId: content.id,
-  status: pickStatus(content),
-  createdAt: dateBetween(content.createdAt, content.updatedAt),
-  updatedAt: content.updatedAt,
-});
+): GitHubProjectItem => {
+  const estimateUnit = faker.helpers.arrayElement(["HOURS", "DAYS"]);
 
-// With this seed, every state of an issue, pull request and project item
-// appears in the data at least once.
-const defaultSeed = 422;
+  return {
+    id: nodeId("PVTI"),
+    projectId: project.id,
+    contentType: "isDraft" in content ? "PULL_REQUEST" : "ISSUE",
+    contentId: content.id,
+    status: pickStatus(content),
+    estimate: maybe(
+      () =>
+        faker.number.int({ min: 1, max: estimateUnit === "HOURS" ? 16 : 5 }),
+      0.75,
+    ),
+    estimateUnit,
+    createdAt: dateBetween(content.createdAt, content.updatedAt),
+    updatedAt: content.updatedAt,
+  };
+};
+
+// The variants are dealt out whatever the seed. With this one, the cases left
+// to chance appear as well, such as an issue that two projects track.
+const defaultSeed = 3;
 
 export const createGitHubFixtures = (seed = defaultSeed): GitHubFixtures => {
   faker.seed(seed);
 
   const organization = createOrganization();
-  const members = faker.helpers.multiple(() => createMember(organization), {
-    count: counts.members,
-  });
+  const members = deal(memberVariants, counts.members).map((variant) =>
+    createMember(organization, variant),
+  );
   const bot = createBot();
 
   const repositories = faker.helpers
@@ -534,7 +605,7 @@ export const createGitHubFixtures = (seed = defaultSeed): GitHubFixtures => {
       () => slugify(`${faker.hacker.adjective()} ${faker.hacker.noun()}`),
       counts.repositories,
     )
-    .map((name) => createRepository(organization, name));
+    .map((name, index) => createRepository(organization, name, index === 0));
   const labels = createLabels(repositories);
   const milestones = createMilestones(pickWeighted(repositories));
 
@@ -550,13 +621,21 @@ export const createGitHubFixtures = (seed = defaultSeed): GitHubFixtures => {
     (_, index) => createProject(organization, index + 1),
     { count: counts.projects },
   );
+  // Any issue or pull request can be in any project, and in more than one.
   const projectItems = faker.helpers
-    .arrayElements([...issues, ...pullRequests], counts.projectItems)
-    .map((content) => createProjectItem(pickWeighted(projects), content));
+    .arrayElements(
+      projects.flatMap((project) =>
+        [...issues, ...pullRequests].map((content) => ({ project, content })),
+      ),
+      counts.projectItems,
+    )
+    .map(({ project, content }) => createProjectItem(project, content));
 
   return {
     organization: { ...organization, memberIds: idsOf(members) },
-    users: [...members, bot],
+    users: members,
+    bots: [bot],
+    licenses,
     repositories,
     labels,
     milestones,
