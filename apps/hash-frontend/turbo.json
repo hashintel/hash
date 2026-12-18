@@ -68,7 +68,15 @@
       "passThroughEnv": ["HASH_BRUNCH_AGENT_ORIGIN", "PORT"]
     },
     "test:unit": {
-      "dependsOn": ["codegen", "^build"]
+      "dependsOn": ["codegen", "^build"],
+      // The count tool's request capture test checks the requests it records
+      // against the fixture the backend integration test replays, which lives
+      // in `@local/hash-isomorphic-utils`, outside this package, so a change
+      // to that fixture alone reruns it too.
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/libs/@local/hash-isomorphic-utils/tests/fixtures/entity-count-endpoint-anchor.requests.json"
+      ]
     },
     "start": {
       "dependsOn": ["build", "@apps/hash-api#start:healthcheck"]
