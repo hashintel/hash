@@ -328,6 +328,7 @@ const canBeTyped = {
   ProposedEntity: false,
   ProposedEntityWithResolvedLinks: false,
   SortKey: false,
+  TextTransform: false,
   VersionedUrl: false,
   WebPage: false,
   WebSearchResult: false,
