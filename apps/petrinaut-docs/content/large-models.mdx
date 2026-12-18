@@ -14,8 +14,8 @@ limits a scene should stay within.
 Three results decide how models are packaged. A model has to be prepared
 before it is uploaded, whatever the loader accepts: its textures, not its
 meshes, are what make it large, and unprepared textures fill the graphics
-card. The viewer's draw time grows with the square of the number of meshes
-it draws, so a scene is limited by draw calls long before triangles. And a
+card. The viewer's draw time grows faster than the number of meshes it
+draws, so a scene is limited by draw calls long before triangles. And a
 scene is one file per model: a file that holds a whole scene loses its
 camera, its lights and every copy the file itself instances.
 
@@ -23,10 +23,20 @@ The measurements describe the viewer at `ebab92e61f` on one machine: a
 MacBook Pro with an Apple M5 Max (18 cores, 40 GPU cores, 128 GB), macOS
 27.2.1, headless Chrome 159, three 0.187.0. WebGL reports the renderer as
 `ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)`.
+A megabyte is 10^6 bytes throughout, which makes the viewer's limit 16.8 MB.
+
 Other work ran on the machine during the runs, at a load average of 5 to 24,
-so each time is one cold run, and repeats of the largest files differed by
-up to 70 percent. Sizes, counts and memory are exact. A megabyte is 10^6 bytes
-throughout, which makes the viewer's limit 16.8 MB.
+and each time in a table is one cold run. Runs repeated later show how far
+to trust one:
+
+- Sizes, triangles and draw calls are exact, and memory repeated within 5
+  percent.
+- Load and first draw of one file differed by up to 80 percent. A first draw
+  taken straight after a run of a file of hundreds of megabytes once took
+  nearly five times as long.
+- The draw call itself repeated within 0.4 ms for the prepared line. The
+  time with the graphics card moved more: the prepared line read 3.6 ms in
+  the run of the table and 4.4 to 8.1 ms in five later ones.
 
 ## How it is measured
 
@@ -52,11 +62,16 @@ Each run reports four times.
 Pictures are 800 × 500 CSS pixels at a pixel ratio of 2 unless a table says
 otherwise, as in the measurements of the pull request that added the viewer.
 Memory is the footprint macOS charges to Chrome's GPU process, which is
-about 500 MB with an empty scene.
+about 500 MB with an empty scene. "Textures on the card" is not read from
+the graphics card. It is worked out from each texture: four bytes a pixel
+and a third more for its mipmaps, or the bytes of a texture that stays
+compressed.
 
-The same harness draws the sphere scenes of that pull request, which reports
-them on an M1 Max. Its numbers are 2.5 to 11 times the ones here. How they
-were taken is not recorded, so the ratio is a guide and not a conversion.
+That pull request reports scenes of 1,000 and 10,000 spheres on an M1 Max,
+as the median of 30 draws. The harness draws as many spheres in a cube. The
+numbers of the pull request are 2.5 to 11 times the ones here. It records
+neither how its spheres were laid out nor whether a draw waited for the
+graphics card, so the ratio is a guide and not a conversion.
 
 | Scene          | Picture   | Pull request, M1 Max | Here, draw | Here, with the graphics card |
 | -------------- | --------- | -------------------: | ---------: | ---------------------------: |
@@ -111,10 +126,11 @@ failures appear past that point, and most are silent.
   and `gltf-transform optimize` unless told otherwise.
 - A mesh under a rotated node gets a box that is too large. The viewer takes
   a model's box with three's `Box3.setFromObject`, which turns the box of
-  each mesh and not its vertices. One version of the workstation measured
-  4.0 × 3.7 × 3.9 m against 2.2 × 3.3 × 3.1 m, so `size` fitted it a fifth
-  too small and the automatic camera stood too far back. A file written by
-  gltfpack has no such nodes.
+  each mesh and not its vertices. The workstation as `gltf-transform
+optimize` wrote it measured 4.0 × 3.7 × 3.9 m against 2.2 × 3.3 × 3.1 m,
+  so `size` fitted it a fifth too small and the automatic camera stood too
+  far back. Every file in the tables below measures right, to the
+  centimetre.
 - Compressed files are refused by name: "compressed with Meshopt", "with
   Draco". A file with KTX2 textures from gltfpack is refused as Meshopt,
   since it uses both. With three's decoders given to the loader, all load.
@@ -125,7 +141,7 @@ draws one copy of each mesh, with no message.
 Tracked in [FE-2520](https://linear.app/hash/issue/FE-2520).
 :::
 
-:::danger[A model under rotated nodes is measured too large]
+:::danger[A model under rotated nodes can be measured too large]
 `size` and the automatic camera fit the box the viewer measures, so such a
 model is drawn smaller than asked for and from further away.
 Tracked in [FE-2521](https://linear.app/hash/issue/FE-2521).
@@ -196,12 +212,14 @@ with two machines filling the picture, the flat side rails of the conveyor
 are visibly dented. A model the camera comes close to wants a quarter of its
 triangles, which differed in 0.1 to 1.0 percent of pixels.
 
-gltfpack keeps more of the picture than `gltf-transform optimize` at the
-same size. On three models from two cameras, gltfpack at a tenth of the
-triangles differed from the original in 0.5 to 4.0 percent of covered
-pixels. glTF Transform 4.5.1 differed in 2.3 to 15.6 percent while keeping
-between a third and a half of them, and in 10.0 to 32.4 percent while
-keeping 4 to 7 percent.
+gltfpack keeps more of the picture than `gltf-transform optimize` did at
+two settings. On the junction, the conveyor and the workstation, from two
+cameras, gltfpack at a tenth of the triangles differed from the original in
+0.5 to 4.0 percent of covered pixels, in files of 6.2 to 13.3 MB. glTF
+Transform 4.5.1 at its own error limit of 0.0001 kept between a third and a
+half of the triangles and differed in 2.3 to 15.6 percent, in files of 14.9
+to 36.3 MB. At an error limit of 0.001 it kept 4 to 7 percent of them and
+differed in 10.0 to 32.4 percent, in files of 3.5 to 7.2 MB.
 
 ## A whole scene
 
@@ -235,17 +253,19 @@ line from 56.3 to 22.4 MB and changes nothing once loaded. KTX2 textures
 stay compressed on the graphics card: 139 MB of textures in place of 1,116
 MB, half the GPU process, and a first draw of 115 ms in place of 581 ms. The
 line loads no slower for it, in 181 ms against 249 ms, though a model on its
-own takes 12 to 37 ms longer. Draco files are up to a quarter smaller than
-Meshopt ones and load 3 to 34 ms slower. The decoders are files the viewer would have to ship:
-29 kB for Meshopt, 585 kB for Basis Universal, 251 kB for Draco.
+own takes 13 to 37 ms longer. Draco files are 2 to 22 percent smaller than
+Meshopt ones and load 3 to 34 ms slower. The decoders are files the viewer
+would have to ship: 29 kB for Meshopt, 585 kB for Basis Universal, 251 kB
+for Draco.
 
 ## What limits a frame
 
 Draw calls limit a frame, and not triangles. The viewer builds one instanced
 mesh for each mesh of each model on every frame and disposes of it after the
-draw. The time that takes grows with the square of the number of meshes.
-Below, one conveyor with its 277 meshes left apart is declared under 1 to 32
-URLs, at 1,920 × 1,080:
+draw. The time that takes grows faster than the number of meshes, and nearer
+its square the more there are: each doubling below multiplies it by 2.5 to
+3.4, and 32 times the meshes take 240 times as long. One conveyor with its
+277 meshes left apart is declared under 1 to 32 URLs, at 1,920 × 1,080:
 
 | Draw calls | Triangles drawn |    Draw | With the graphics card |
 | ---------: | --------------: | ------: | ---------------------: |
@@ -256,15 +276,16 @@ URLs, at 1,920 × 1,080:
 |      4,432 |       2,731,488 |  206 ms |                 220 ms |
 |      8,864 |       5,462,976 |  699 ms |                 722 ms |
 
-A profile of the 4,432 draw calls on a development build names the cause.
-three's `releaseStatesOfObject`, which runs for every instanced mesh
-disposed of and walks every geometry the renderer knows, took 3.7 s of the
-run. Its event listeners and `Object3D.remove`, which the same teardown
-calls, took another 3.0 s. `renderBufferDirect`, which issues the draws,
-took 0.08 s of its own. A renderer that kept its meshes between frames would
-not run that teardown.
+A profile of 42 draws of the 4,432 draw calls, about 10 s on a development
+build, names the cause. three's `releaseStatesOfObject`, which runs for
+every instanced mesh disposed of and walks every geometry the renderer
+knows, took 4.3 s of its own. That walk is the part that grows with the
+square. three's event listeners and `Object3D.remove`, which the same
+teardown calls, took another 3.7 s. `renderBufferDirect`, which issues the
+draws, took 0.09 s. A renderer that kept its meshes between frames would not
+run that teardown.
 
-:::danger[Draw time grows with the square of the draw calls]
+:::danger[Draw time grows faster than the draw calls]
 The viewer rebuilds and disposes of every mesh on every frame. A scene that
 draws on every animation frame, as one that moves its shapes does, reaches
 this limit sooner.
@@ -303,9 +324,9 @@ imported once, each further copy sharing its meshes, with a camera and a sun.
 One file for each model is the only packaging that draws the right picture
 with few draw calls and no larger file. A model the scene places many times
 is one instanced draw for each of its meshes. In one file with shared meshes
-every copy is its own draw, 576 in place of 125, and the square law above
-makes that the expensive direction. Merging the copies brings the draw calls
-back down by writing every copy's triangles into the file, which makes it
+every copy is its own draw, 576 in place of 125, and the growth above makes
+that the expensive direction. Merging the copies brings the draw calls back
+down by writing every copy's triangles into the file, which makes it nearly
 four times the size. The two instanced files draw too little: Blender's
 drops 10,740 triangles of small parts repeated inside each rack, and
 gltfpack's draws one of each machine, 1,045,338 of 4,624,995 triangles, at
@@ -332,8 +353,9 @@ the least certain: no slower machine was measured.
   triangles, or a quarter for a model the camera comes close to. No
   instancing extension in the file.
 - A model stays within 25 MB and 500,000 triangles, and within 64 draw
-  calls. The largest prepared model here is 25.4 MB, 455,124 triangles and
-  64 draw calls.
+  calls. The largest prepared model here, the rack, is 455,124 triangles
+  and 64 draw calls. At 25.4 MB it is the one file just over the first
+  limit, and it is 21.9 MB with textures of 512 pixels.
 - A scene stays within 100 MB of files, 5 million triangles drawn and 500
   draw calls. The line is 56.3 MB, 4.6 million and 125. At 554 draw calls a
   frame already takes 7.3 ms on this machine.
@@ -348,22 +370,39 @@ refuses every unprepared one, the smallest of which is 159 MB.
 ## Reproduce
 
 The models are not in the repository. `prepare/` in the harness holds what
-made them: `usd-to-glb.py` converts a package in Blender, `variants.sh`
-writes the variants of the tables with gltfpack and glTF Transform,
-`line-scene.mjs` writes the line, `assemble-scene.py` assembles it into one
-file and `pad-glb.mjs` pads a file to a size. From
-`libs/@hashintel/petrinaut`:
+made them, and each script states its arguments:
+
+- `usd-to-glb.py` converts a package in Blender to `<name>-raw.glb`.
+- `variants.sh` writes the variants of the tables with gltfpack and glTF
+  Transform. The rack of 16.0 MB is its `prepared` variant with
+  `SIMPLIFY_RATIO=0.05 TEXTURE_SIZE=512`.
+- `line-scene.mjs` writes the line, and `assemble-scene.py` assembles it
+  into one file. `gltfpack -noq -mm` and `gltfpack -noq -mi` wrote the
+  merged and the instanced file from that one.
+- `scaling-scenes.mjs` writes the scenes of spheres, and the scenes that
+  declare the `nodes` variant of the conveyor under many URLs.
+- `pad-glb.mjs` pads a file to a size.
+
+The glTF Transform files of the comparison came from `gltf-transform
+optimize --compress false --texture-compress webp --texture-size 1024`, the
+second with `--simplify-error 0.001`. The pictures the harness wrote were
+compared with pixelmatch, which is no part of it.
+
+With `@hashintel/petrinaut-core` built, from `libs/@hashintel/petrinaut`:
 
 ```sh
 export LARGE_MODELS_DIR=/path/to/models
 yarn exec vite build --config benchmarks/large-models/vite.config.ts
+# Leave this one running, and run the rest from a second terminal.
 yarn exec vite preview --config benchmarks/large-models/vite.config.ts
 
 node benchmarks/large-models/run.mjs models=workstation-raw.glb,workstation-prepared.glb
 node benchmarks/large-models/run.mjs scenes=line-prepared.json limits=lifted width=1920 height=1080
-node benchmarks/large-models/run.mjs models=workstation-tex1k.glb limits=lifted copies=64
+node benchmarks/large-models/run.mjs scenes=draws-16.json limits=lifted width=1920 height=1080
+node benchmarks/large-models/run.mjs models=workstation-tex1k.glb limits=lifted copies=64 width=1920 height=1080
 ```
 
 `run.mjs` drives the installed Chrome, which draws on the graphics card when
-headless. Each run writes its report and a picture of what was drawn to
-`benchmarks/large-models/results`.
+headless. It reads the memory of Chrome's processes with `footprint`, which
+only macOS has. Each run writes its report and a picture of what was drawn
+to `benchmarks/large-models/results`, and prints one line.
