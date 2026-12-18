@@ -983,13 +983,13 @@ describe("buildFlowRunEvents", () => {
             : [];
         }),
       ).toStrictEqual([
-        /* Only the third item was answered before its activity completed. */
-        ["53.0", "inputResolved", stepRun("ask", 2)],
-        ["56.0", "attemptSucceeded", stepRun("ask", 2)],
-        ["79.0", "inputResolved", stepRun("ask", 0)],
-        ["79.1", "attemptSucceeded", stepRun("ask", 0)],
-        ["97.0", "inputResolved", stepRun("ask", 1)],
-        ["97.1", "attemptSucceeded", stepRun("ask", 1)],
+        /* Each answer counts where the workflow records taking it. The third item's came first. */
+        ["61.0", "inputResolved", stepRun("ask", 2)],
+        ["61.1", "attemptSucceeded", stepRun("ask", 2)],
+        ["90.0", "inputResolved", stepRun("ask", 0)],
+        ["90.1", "attemptSucceeded", stepRun("ask", 0)],
+        ["109.0", "inputResolved", stepRun("ask", 1)],
+        ["109.1", "attemptSucceeded", stepRun("ask", 1)],
       ]);
     });
 
@@ -999,7 +999,7 @@ describe("buildFlowRunEvents", () => {
       );
       /* After every activity has completed and the third item is answered, before anyone answers the others. */
       const beforeSecondAnswer = events.filter(
-        ({ position }) => Number(position.split(".")[0]) < 75,
+        ({ position }) => Number(position.split(".")[0]) < 85,
       );
 
       const statuses = Object.fromEntries(
@@ -1017,7 +1017,7 @@ describe("buildFlowRunEvents", () => {
         getOpenInputRequests(beforeSecondAnswer).map(
           ({ requestId }) => requestId,
         ),
-      ).toStrictEqual(["ask~0", "ask~1"]);
+      ).toStrictEqual(["ask~1", "ask~0"]);
     });
 
     it("closes the request of a step that failed after raising it, once, without timing the step out", () => {
@@ -1092,7 +1092,7 @@ describe("buildFlowRunEvents", () => {
               : [],
         ),
       ).toStrictEqual(
-        [1, 2, 0].flatMap((itemIndex) => [
+        [2, 1, 0].flatMap((itemIndex) => [
           ["inputClosed", stepRun("ask", itemIndex), "expired"],
           ["stepGaveUp", stepRun("ask", itemIndex), "timedOut"],
         ]),
@@ -1104,27 +1104,44 @@ describe("buildFlowRunEvents", () => {
       ).toStrictEqual([]);
     });
 
-    /* Repeating the earlier closures in each update would grow the history with the square of the closures. */
-    it("finds each closure in the history once", () => {
-      const recordedClosures = loadFixture(
-        "decision-for-each-expired",
-      ).history.flatMap((event) => {
-        const payload =
-          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
-            ?.closedInputRequest;
-
-        return payload?.data
-          ? [JSON.parse(new TextDecoder().decode(payload.data)) as unknown]
-          : [];
-      });
-
-      expect(recordedClosures).toStrictEqual(
-        ["ask~1", "ask~2", "ask~0"].map((requestId) => ({
-          requestId,
-          reason: "expired",
-          closedAt: expect.any(String) as string,
-        })),
+    it("takes no answer that arrives after the request expires, before the step's activity completes", () => {
+      const events = buildFlowRunEvents(
+        loadFixture("decision-answered-late").history,
       );
+
+      expect(
+        events.flatMap((event): string[][] =>
+          event.kind === "inputResolved" ||
+          event.kind === "attemptSucceeded" ||
+          event.kind === "stepGaveUp" ||
+          event.kind === "inputClosed"
+            ? [["reason" in event ? `${event.kind} ${event.reason}` : event.kind]]
+            : [],
+        ),
+      ).toStrictEqual([["inputClosed expired"], ["stepGaveUp timedOut"]]);
+    });
+
+    it("reports an answer only once the workflow has taken it, as a run that ends first never does", () => {
+      const { history } = loadFixture("decision-for-each");
+      const firstTaken = history.findIndex(
+        (event) =>
+          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
+            ?.answeredInputRequest,
+      );
+      const signalled = history.findIndex(
+        (event) =>
+          event.workflowExecutionSignaledEventAttributes?.signalName ===
+          "externalInputResponse",
+      );
+
+      expect(signalled).toBeGreaterThan(-1);
+      expect(signalled).toBeLessThan(firstTaken);
+      expect(
+        buildFlowRunEvents(history.slice(0, firstTaken)).filter(
+          ({ kind }) =>
+            kind === "inputResolved" || kind === "attemptSucceeded",
+        ),
+      ).toStrictEqual([]);
     });
   });
 

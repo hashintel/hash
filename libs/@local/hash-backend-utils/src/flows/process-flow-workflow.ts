@@ -814,7 +814,11 @@ const processFlow = async (
         );
 
         processStepErrors[currentStepId] = {
-          code: StatusCode.Internal,
+          /* A decision that expired keeps its code, as the step's events report it and the run fails with it. */
+          code:
+            awaitsDecision && actionResponse.code === StatusCode.DeadlineExceeded
+              ? StatusCode.DeadlineExceeded
+              : StatusCode.Internal,
           message: `Action ${currentStep.actionDefinitionId} failed with status code ${actionResponse.code}: ${actionResponse.message}`,
         };
 
@@ -1187,6 +1191,27 @@ const processFlow = async (
   const stepErrors = Object.entries(processStepErrors).map(
     ([stepId, status]) => ({ ...status, contents: [{ stepId }] }),
   );
+
+  /*
+   * A decision no one made in time fails the run once its other steps finish, even if no output needs the step and the
+   * steps after it never ran, as the run didn't do what was asked of it.
+   */
+  const expiredDecision = stepErrors.find(
+    ({ code }) => code === StatusCode.DeadlineExceeded,
+  );
+
+  if (expiredDecision) {
+    throw ApplicationFailure.create({
+      message: expiredDecision.message,
+      details: [
+        {
+          code: StatusCode.DeadlineExceeded,
+          message: expiredDecision.message,
+          contents: [{ flow, stepErrors }],
+        },
+      ],
+    });
+  }
 
   /** @todo this is not necessarily an error once there are branches */
   if (processedStepIds.size !== stepsById.size) {
