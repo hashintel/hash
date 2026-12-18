@@ -29,6 +29,11 @@ export type BinaryOperator =
   | "and"
   | "or";
 
+/** Whether an operator computes a number from two numbers. */
+export const isArithmetic = (
+  operator: BinaryOperator,
+): operator is ArithmeticOperator => "+-*/^".includes(operator);
+
 export type Span = { from: number; to: number };
 
 /** A time window as the text writes it, brackets included: `[0, 10]`. */
