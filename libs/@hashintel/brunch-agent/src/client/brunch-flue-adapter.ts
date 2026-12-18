@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import {
-  browserToolOutput,
   brunchSignals,
   petrinautUserMessageText,
   projectBrunchMessageMetadata,
@@ -66,7 +65,6 @@ export const createBrunchFlueAdapter = (
   const adapter = createFlueAiSdkAdapter<PetrinautAiMessage>({
     ...tools,
     ...reporting,
-    mapToolOutput: browserToolOutput,
     metadataSchema: petrinautMessageMetadataSchema,
     projectMetadata: projectBrunchMessageMetadata,
     userSignalTags: new Set([brunchSignals.ledgerComments]),

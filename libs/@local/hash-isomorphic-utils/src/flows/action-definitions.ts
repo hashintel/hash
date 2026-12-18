@@ -21,6 +21,7 @@ import {
 import { readEntityKinds } from "./read-entity.js";
 import { checkSortKeyInput } from "./sort-key.js";
 import { checkTakeCountInput } from "./take-count.js";
+import { checkTextTransformInput } from "./text-transform.js";
 import { allPayloadKinds } from "./types.js";
 
 import type { InferenceModelName } from "../ai-inference-types.js";
@@ -68,6 +69,7 @@ export type AiFlowActionDefinitionId =
   | "researchEntities"
   | "sendEmail"
   | "takeFirst"
+  | "transformText"
   | "updateEntity"
   | "webSearch"
   | "writeGoogleSheet";
@@ -1489,6 +1491,39 @@ const aiFlowActionDefinitionsAsConst = {
       },
     ],
     check: checkTakeCountInput,
+  },
+  transformText: {
+    actionDefinitionId: "transformText",
+    activitySettings: defaultActivitySettings,
+    name: "Transform Text",
+    description:
+      "Get the domain of an email address, keep the first or last part of a text around a separator, trim its surrounding whitespace, or change its case.",
+    kind: "action",
+    inputs: [
+      {
+        oneOfPayloadKinds: ["Text"],
+        name: "text",
+        required: true,
+        array: false,
+      },
+      {
+        oneOfPayloadKinds: ["TextTransform"],
+        name: "transform",
+        required: true,
+        array: false,
+      },
+    ],
+    outputs: [
+      {
+        payloadKind: "Text",
+        name: "result",
+        description:
+          "The transformed text. Missing if it would be empty, or if the text to get a domain from isn't one email address.",
+        array: false,
+        required: false,
+      },
+    ],
+    check: checkTextTransformInput,
   },
 } as const satisfies Record<
   AiFlowActionDefinitionId,

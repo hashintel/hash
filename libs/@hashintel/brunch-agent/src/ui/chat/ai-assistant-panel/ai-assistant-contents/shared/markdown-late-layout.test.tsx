@@ -2,10 +2,10 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { markdownPlainTextStyle } from "../../../thread/markdown-style";
 import { Markdown } from "./markdown";
 import { MarkdownCodeHighlightingContext } from "./markdown-code-block";
 import { MarkdownLateLayoutContext } from "./markdown-late-layout";
-import { markdownPlainTextStyle } from "./markdown-style";
 
 import type { ReactNode } from "react";
 

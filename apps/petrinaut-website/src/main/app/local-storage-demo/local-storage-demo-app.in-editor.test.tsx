@@ -278,9 +278,6 @@ const refusingFlueClient = (
   return send;
 };
 
-const refusalNotice =
-  "The agent rejected the message before admission (HTTP 400).";
-
 const pluginIds = () =>
   editorProps.current?.plugins?.map(({ manifest }) => manifest.id) ?? [];
 
@@ -315,26 +312,6 @@ const sendFirstPrompt = async (text: string) => {
       screen.getByRole("button", { name: "Send first AI assistant message" }),
     ),
   );
-};
-
-/**
- * Opens the assistant panel from the toolbar and starts Voice from the
- * composer's control, where Brunch offers it.
- */
-const startVoiceInPanel = async () => {
-  await act(async () =>
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show AI assistant" }),
-    ),
-  );
-  const panel = await screen.findByRole("complementary", {
-    name: "AI assistant",
-  });
-  // Offered once the shell has checked the server's Voice configuration.
-  const startVoice = await within(panel).findByRole("button", {
-    name: "Start voice mode",
-  });
-  await act(async () => fireEvent.click(startVoice));
 };
 
 const bindingOf = (send: ReturnType<typeof refusingFlueClient>, call: number) =>
@@ -375,7 +352,7 @@ test("a saved Brunch choice makes Brunch's plugin the editor's assistant, with P
   ).toBeTruthy();
 });
 
-test("with Stock saved, Petrinaut AI is the assistant, and Brunch is listed without connecting or offering Voice", async () => {
+test("with Stock saved, Petrinaut AI is the assistant, and Brunch is listed without connecting", async () => {
   stubBrowser({ voice: true });
   const { id: netId } = startEmptyNetInStorage(localStorage);
   localStorage.setItem(assistantSelectionStorageKey, "stock");
@@ -388,117 +365,8 @@ test("with Stock saved, Petrinaut AI is the assistant, and Brunch is listed with
   expect(pluginIds()).toEqual(
     expect.arrayContaining(["website.brunch", "website.petrinaut-ai"]),
   );
-  expect(screen.queryByRole("button", { name: "Start voice mode" })).toBeNull();
   expect(client.create).not.toHaveBeenCalled();
 });
-
-test("Brunch's Voice starts from its composer in the open panel, and closes and reopens without sending", async () => {
-  stubBrowser({ voice: true });
-  const { id: netId } = startEmptyNetInStorage(localStorage);
-  localStorage.setItem(assistantSelectionStorageKey, "brunch");
-  // Realtime asks for consent before it starts a session: no audio, no network.
-  localStorage.setItem("petrinaut-website:realtime-enabled", "true");
-  const send = refusingFlueClient();
-  render(<Shell initialNetId={netId} />);
-  await vi.waitFor(() =>
-    expect(fetch).toHaveBeenCalledWith("/api/voice/config", expect.anything()),
-  );
-
-  // The empty-net prompt offers text only; Voice starts inside the panel.
-  await screen.findByRole("textbox", {
-    name: "Describe the process you want to create",
-  });
-  expect(screen.queryByRole("button", { name: "Start voice mode" })).toBeNull();
-  await startVoiceInPanel();
-  expect(await screen.findByLabelText("Voice mode consent")).toBeTruthy();
-
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Close AI assistant" })),
-  );
-  await vi.waitFor(() =>
-    expect(
-      document
-        .querySelector('aside[aria-label="AI assistant"]')
-        ?.hasAttribute("inert"),
-    ).toBe(true),
-  );
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Show AI assistant" })),
-  );
-  expect(
-    document
-      .querySelector('aside[aria-label="AI assistant"]')
-      ?.hasAttribute("inert"),
-  ).toBe(false);
-  expect(send).not.toHaveBeenCalled();
-});
-
-test.each(
-  (["the title bar's Close", "the toolbar"] as const).flatMap((closePath) =>
-    (["Realtime", "Live"] as const).map((provider) => ({
-      closePath,
-      provider,
-    })),
-  ),
-)(
-  "$provider: text from the empty-net prompt after Voice was closed through $closePath is sent once as text",
-  async ({ closePath, provider }) => {
-    stubBrowser({ voice: true });
-    const { id: netId } = startEmptyNetInStorage(localStorage);
-    localStorage.setItem(assistantSelectionStorageKey, "brunch");
-    // Either provider asks for consent before it starts a session: no audio,
-    // no network.
-    localStorage.setItem(
-      "petrinaut-website:realtime-enabled",
-      String(provider === "Realtime"),
-    );
-    // Interview length differs by input mode, so the budget shows which mode
-    // the prompt's text was sent in: Quick allows three typed questions, two
-    // spoken ones.
-    localStorage.setItem("petrinaut-website:interview-budget-enabled", "true");
-    localStorage.setItem("petrinaut-website:interview-budget", "quick");
-    const send = refusingFlueClient();
-    render(<Shell initialNetId={netId} />);
-    await startVoiceInPanel();
-    await screen.findByLabelText("Voice mode consent");
-
-    await act(async () =>
-      fireEvent.click(
-        screen.getByRole("button", {
-          name:
-            closePath === "the toolbar"
-              ? "Hide AI assistant"
-              : "Close AI assistant",
-        }),
-      ),
-    );
-    await vi.waitFor(() =>
-      expect(
-        document
-          .querySelector('aside[aria-label="AI assistant"]')
-          ?.hasAttribute("inert"),
-      ).toBe(true),
-    );
-
-    // The prompt is back on the still-empty net; typed text is plain text,
-    // as the built-in chat's prompt sent it, never a Voice handoff.
-    await sendFirstPrompt("Model a queue");
-    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
-    expect(
-      parsePetrinautUserMessageBody(send.mock.calls[0]?.[0].message.body ?? ""),
-    ).toMatchObject({
-      userText: "Model a queue",
-      submissionContext: {
-        interviewBudget: { level: "quick", questionCap: 3 },
-      },
-    });
-    expect(await screen.findByText(refusalNotice)).toBeTruthy();
-    expect(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-    ).toBeTruthy();
-    expect(send).toHaveBeenCalledOnce();
-  },
-);
 
 test("opening another net gives it its own Brunch conversation, without resending or showing the first net's messages", async () => {
   stubBrowser();

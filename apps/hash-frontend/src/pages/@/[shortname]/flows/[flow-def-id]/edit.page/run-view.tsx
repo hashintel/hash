@@ -284,7 +284,7 @@ export const RunView = ({
             </div>
           </div>
         )}
-        <CanvasNotices overNet={!!netDefinition}>
+        <CanvasNotices>
           {notices}
           {/* Without a net, its message says why, which the run's banners would contradict. */}
           {netDefinition ? noticeBanners : null}

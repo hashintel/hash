@@ -65,6 +65,7 @@ const emptyValues = {
   ProposedEntity: null,
   ProposedEntityWithResolvedLinks: null,
   SortKey: null,
+  TextTransform: null,
   VersionedUrl: null,
   WebPage: null,
   WebSearchResult: null,
