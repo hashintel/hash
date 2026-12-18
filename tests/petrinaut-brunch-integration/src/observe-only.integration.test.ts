@@ -1487,7 +1487,12 @@ const approvalGateFor = () => {
     coordinator,
     approvals,
     answers,
-    admit: createBrunchMutationAdmission(coordinator, () => undefined),
+    admit: createBrunchMutationAdmission({
+      approval: coordinator,
+      readDefinition: () => undefined,
+      netIsAsModelBuiltIt: () => false,
+      forgetModelChange: () => {},
+    }),
     // A read carries the revision it saw, which the server issues a change against.
     metadataFor: () => ({ documentRevision: { before: "revision-1" } }),
   };
@@ -1874,7 +1879,12 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
         },
         optionsFor: approvalOptionsFor,
         admissionFor: (coordinator) =>
-          createBrunchMutationAdmission(coordinator, () => undefined),
+          createBrunchMutationAdmission({
+            approval: coordinator,
+            readDefinition: () => undefined,
+            netIsAsModelBuiltIt: () => false,
+            forgetModelChange: () => {},
+          }),
       },
       restoreDraft: (text) => restored.push(text),
       report: (error) => reported.push(error),

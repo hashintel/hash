@@ -38,6 +38,8 @@ import type { ObservedLiveConversation } from "@hashintel/brunch-agent/testing/c
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
 process.env.BRUNCH_CHAT_THINKING = "low";
 process.env.BRUNCH_DEV_DB_PATH = ":memory:";
+// Scripted turns here end without a commit; the commit check has its own test.
+process.env.BRUNCH_COMMIT_CHECK = "false";
 process.env.NODE_ENV = "test";
 process.env.OTEL_SDK_DISABLED = "true";
 
