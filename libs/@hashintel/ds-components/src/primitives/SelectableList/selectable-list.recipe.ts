@@ -299,6 +299,10 @@ export const styles = sva({
           '&[data-state="closed"]': {
             animation: "fadeOut 50ms ease-in",
           },
+          '[data-skip-fade-in] > &[data-state="open"], [data-skip-fade-out] > &[data-state="closed"]':
+            {
+              animation: "none",
+            },
         },
       },
     },
