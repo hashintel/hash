@@ -2,7 +2,7 @@ use alloc::{alloc::Global, rc::Rc};
 use core::assert_matches;
 
 use hashql_core::{
-    heap::Heap,
+    heap::{Heap, SymbolAllocator as _},
     symbol::sym,
     r#type::{TypeId, builder::TypeBuilder, environment::Environment},
 };
@@ -244,6 +244,63 @@ fn struct_matching_fields() {
     assert_eq!(fields.len(), 2);
     assert_eq!(fields.values()[0], Value::Integer(value::Int::from(1_i128)));
     assert_eq!(fields.values()[1], str_value("two"));
+}
+
+#[test]
+fn struct_empty() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let types = TypeBuilder::synthetic(&env);
+    let decoder = decoder(&env, &interner);
+
+    let struct_type = types.r#struct([] as [(&str, TypeId); 0]);
+    let object = serde_json::Map::new();
+
+    let result = decoder
+        .decode(struct_type, JsonValueRef::Object(&object))
+        .expect("should decode empty struct");
+    let Value::Struct(fields) = &result else {
+        panic!("expected Value::Struct, got {result:?}");
+    };
+    assert_eq!(fields.len(), 0);
+}
+
+#[test]
+fn struct_wide_fallback() {
+    let heap = Heap::new();
+    let env = Environment::new(&heap);
+    let interner = Interner::testing(&heap);
+    let types = TypeBuilder::synthetic(&env);
+    let decoder = decoder(&env, &interner);
+
+    let field_names: Vec<String> = (0..20).map(|index| format!("f{index:02}")).collect();
+    let struct_type = types.r#struct(
+        field_names
+            .iter()
+            .map(|name| (name.as_str(), types.integer())),
+    );
+
+    let mut object = serde_json::Map::new();
+    for (index, name) in field_names.iter().enumerate() {
+        object.insert(name.clone(), serde_json::Value::Number(index.into()));
+    }
+
+    let result = decoder
+        .decode(struct_type, JsonValueRef::Object(&object))
+        .expect("should decode struct with more than 16 fields");
+    let Value::Struct(fields) = &result else {
+        panic!("expected Value::Struct, got {result:?}");
+    };
+    assert_eq!(fields.len(), 20);
+    for (index, name) in field_names.iter().enumerate() {
+        assert_eq!(
+            fields.get_by_name(heap.alloc_symbol(name)),
+            Some(&Value::Integer(value::Int::from(
+                i128::try_from(index).expect("index fits in i128")
+            )))
+        );
+    }
 }
 
 #[test]
@@ -895,10 +952,10 @@ mod miri {
         let structure = types.r#struct([("a", string), ("b", string), ("c", string)]);
 
         // permit the aggregate buffer and first string to be allocated before the next clone
-        // panics. Structs also allocate a field-name buffer.
+        // panics. Unknown-typed structs also allocate a field-name buffer.
         for (type_id, input, permitted_clones) in [
             (types.tuple([string; 3]), json!(["one", "two", "three"]), 2),
-            (structure, json!({"c": "three", "a": "one", "b": "two"}), 3),
+            (structure, json!({"c": "three", "a": "one", "b": "two"}), 2),
             (
                 types.unknown(),
                 json!({
