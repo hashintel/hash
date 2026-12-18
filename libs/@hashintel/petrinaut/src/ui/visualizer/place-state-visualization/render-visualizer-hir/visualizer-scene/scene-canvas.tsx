@@ -19,6 +19,7 @@ import { drawScene } from "./scene-renderer";
 
 import type { FramePlayback } from "./frame-playback";
 import type { SceneMotion } from "./scene-motion";
+import type { SceneFrame } from "./scene-renderer";
 import type { SceneModels, VisualizerScene } from "@hashintel/petrinaut-core";
 import type { PointerEvent } from "react";
 
@@ -52,6 +53,16 @@ const failureStyle = css({
 const turnPerPixel = 0.008;
 const turnPerKey = Math.PI / 24;
 
+/** Whether `next` is made of the very parts `drawn` was drawn from. */
+const sameFrame = (drawn: SceneFrame | null, next: SceneFrame): boolean =>
+  drawn !== null &&
+  drawn.scene === next.scene &&
+  drawn.models === next.models &&
+  drawn.modelStates === next.modelStates &&
+  drawn.orbit === next.orbit &&
+  drawn.size === next.size &&
+  drawn.pixelRatio === next.pixelRatio;
+
 export type SceneCanvasProps = {
   scene: VisualizerScene;
   /** The file of each model the scene's code declares. */
@@ -84,6 +95,8 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
   const shown = useRef<{ motion: SceneMotion; playback: FramePlayback } | null>(
     null,
   );
+  /** What the canvas shows. */
+  const drawn = useRef<SceneFrame | null>(null);
   const [failure, setFailure] = useState<Error | null>(null);
   const { seeks, firing, speed, stopped } = useFramePlayback();
   const navigable = scene.options.navigation === "orbit";
@@ -124,14 +137,21 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
 
     let nextDraw: number | null = null;
     const draw = (now: number) => {
-      drawScene(canvas, {
+      const frame: SceneFrame = {
         scene: sceneInMotion(motion, now),
         models,
         modelStates,
         orbit,
         size,
         pixelRatio: window.devicePixelRatio,
-      });
+      };
+      // The playback changes without the picture: each move of a drag
+      // between two firings puts the view where it is. A scene at rest is
+      // its frame itself, so what the canvas shows is told by identity.
+      if (!sameFrame(drawn.current, frame)) {
+        drawScene(canvas, frame);
+        drawn.current = frame;
+      }
       nextDraw = isSceneMoving(motion, now)
         ? requestAnimationFrame(() => {
             try {

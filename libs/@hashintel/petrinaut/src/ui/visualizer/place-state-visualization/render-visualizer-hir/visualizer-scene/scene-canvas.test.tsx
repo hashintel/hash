@@ -188,6 +188,23 @@ it("draws a frame the view was put at as it is, and ends the movement under way"
   expect(drawn()).toHaveLength(draws);
 });
 
+it("draws once more for a view put where it already is only to end a movement", () => {
+  const { playTo, seekTo, wait, drawn } = view();
+  playTo(1);
+  wait(100);
+  expect(drawn().at(-1)).toBeLessThan(8);
+
+  // A pause puts the view at the time it is at.
+  seekTo(1);
+  expect(drawn().at(-1)).toBe(8);
+
+  // Each move of a drag between two firings does, too: the picture stands.
+  const draws = drawn().length;
+  seekTo(1);
+  seekTo(1);
+  expect(drawn()).toHaveLength(draws);
+});
+
 it.each([
   ["Animations is off", false, false],
   ["the system asks for reduced motion", true, true],
