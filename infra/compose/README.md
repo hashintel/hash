@@ -11,6 +11,7 @@ This directory contains external services used throughout HASH, including authen
 - **PostgreSQL** - Primary database for user data, graph data, and application state
 - **MinIO** - S3-compatible object storage for file uploads and assets
 - **Redis** - Caching and session storage
+- **RabbitMQ** - Job queues. The management UI is at http://localhost:15672 (user `guest`, password `guest`).
 - **Vault** - Secrets management and secure storage
 
 ### Authentication & Authorization
