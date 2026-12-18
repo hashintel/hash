@@ -9,8 +9,8 @@
 //!
 //! # Subquery descent
 //!
-//! Default expression folding ([`Fold::fold_expression`]) enters [`Expression::Select`] and
-//! [`Expression::Exists`] through [`Fold::fold_select_statement`], as the visitors do. For
+//! Default expression folding ([`Fold::fold_expression`]) enters [`ExpressionKind::Select`] and
+//! [`ExpressionKind::Exists`] through [`Fold::fold_select_statement`], as the visitors do. For
 //! expression-local folding that stops at subquery boundaries, override `fold_select_statement` to
 //! return the statement unchanged. Whole-statement folds observe the SQL scoping rules listed in
 //! [`visit`](super::visit#subquery-descent-and-scoping).
@@ -24,10 +24,10 @@ use crate::store::postgres::query::{
     ParameterIndex,
     ast::{
         BinaryExpression, ColumnName, ColumnReference, CommonTableExpression, Constant, Expression,
-        FromItem, Function, GroupByClause, GroupingElement, Identifier, NonEmptyVec, OrderByClause,
-        SelectClause, SelectExpression, SelectQuantifier, SelectStatement, SimpleSelect, SortBy,
-        Statement, TableName, TableReference, UnaryExpression, VariadicExpression,
-        WindowDefinition, WithClause,
+        ExpressionKind, FromItem, Function, GroupByClause, GroupingElement, Identifier,
+        NonEmptyVec, OrderByClause, SelectClause, SelectExpression, SelectQuantifier,
+        SelectStatement, SimpleSelect, SortBy, Statement, TableName, TableReference,
+        UnaryExpression, VariadicExpression, WindowDefinition, WithClause,
     },
 };
 
@@ -112,13 +112,7 @@ where
 /// }
 ///
 /// assert_eq!(
-///     shift(
-///         ParameterIndex::MIN
-///             .into_expr()
-///             .equal(Expression::Constant(Constant::U32(5))),
-///         2,
-///     )?
-///     .transpile_to_string(),
+///     shift(ParameterIndex::MIN.into_expr().equal(Constant::U32(5)), 2)?.transpile_to_string(),
 ///     "$3 = 5"
 /// );
 /// # Ok::<_, ParameterOverflowError>(())
@@ -139,8 +133,8 @@ pub trait Fold {
 
     /// Folds a [`SelectStatement`], folding its `WITH`, select, and `ORDER BY` clauses by default.
     ///
-    /// Subqueries in [`Expression::Select`], [`Expression::Exists`] and [`FromItem::Subquery`]
-    /// reach this method.
+    /// Subqueries in [`ExpressionKind::Select`], [`ExpressionKind::Exists`] and
+    /// [`FromItem::Subquery`] reach this method.
     fn fold_select_statement(&mut self, select: SelectStatement) -> Self::Output<SelectStatement> {
         walk_select_statement(self, select)
     }
@@ -675,52 +669,65 @@ where
 
 /// Folds the direct children of `expression` using `folder` and reassembles the node.
 ///
-/// Subqueries inside [`Expression::Select`] and [`Expression::Exists`] enter
+/// The reassembled expression derives its info again from the folded children. A column reference
+/// and a parameter keep the info that was stated for them.
+///
+/// Subqueries inside [`ExpressionKind::Select`] and [`ExpressionKind::Exists`] enter
 /// [`Fold::fold_select_statement`].
 pub fn walk_expression<F>(folder: &mut F, expression: Expression) -> F::Output<Expression>
 where
     F: Fold + ?Sized,
 {
-    let rebuilt = match expression {
-        Expression::ColumnReference(column) => {
-            Expression::ColumnReference(folder.fold_column_reference(column)?)
+    let Expression { kind, info } = expression;
+
+    let kind = match kind {
+        ExpressionKind::ColumnReference(column) => {
+            ExpressionKind::ColumnReference(folder.fold_column_reference(column)?)
         }
-        Expression::Parameter(index) => Expression::Parameter(folder.fold_parameter(index)?),
-        Expression::Constant(constant) => Expression::Constant(folder.fold_constant(constant)?),
-        Expression::Function(function) => Expression::Function(folder.fold_function(function)?),
-        Expression::Window(target, window) => Expression::Window(
+        ExpressionKind::Parameter(index) => {
+            ExpressionKind::Parameter(folder.fold_parameter(index)?)
+        }
+        ExpressionKind::Constant(constant) => {
+            ExpressionKind::Constant(folder.fold_constant(constant)?)
+        }
+        ExpressionKind::Function(function) => {
+            ExpressionKind::Function(folder.fold_function(function)?)
+        }
+        ExpressionKind::Window(target, window) => ExpressionKind::Window(
             try_map_box(folder, target, Fold::fold_expression)?,
             folder.fold_window_definition(window)?,
         ),
-        Expression::Cast(inner, target_type) => Expression::Cast(
+        ExpressionKind::Cast(inner, target_type) => ExpressionKind::Cast(
             try_map_box(folder, inner, Fold::fold_expression)?,
             target_type,
         ),
-        Expression::Collate(inner, collation) => Expression::Collate(
+        ExpressionKind::Collate(inner, collation) => ExpressionKind::Collate(
             try_map_box(folder, inner, Fold::fold_expression)?,
             collation,
         ),
-        Expression::FieldAccess { expr, field } => Expression::FieldAccess {
+        ExpressionKind::FieldAccess { expr, field } => ExpressionKind::FieldAccess {
             expr: try_map_box(folder, expr, Fold::fold_expression)?,
             field: folder.fold_column_name(field)?,
         },
-        Expression::ArrayElement { expr, index } => Expression::ArrayElement {
+        ExpressionKind::ArrayElement { expr, index } => ExpressionKind::ArrayElement {
             expr: try_map_box(folder, expr, Fold::fold_expression)?,
             index,
         },
-        Expression::ArraySlice { expr, lower, upper } => Expression::ArraySlice {
+        ExpressionKind::ArraySlice { expr, lower, upper } => ExpressionKind::ArraySlice {
             expr: try_map_box(folder, expr, Fold::fold_expression)?,
             lower: try_map_box(folder, lower, Fold::fold_expression)?,
             upper: try_map_box(folder, upper, Fold::fold_expression)?,
         },
-        Expression::Row(expressions) => Expression::Row(fold_expression_vec(folder, expressions)?),
-        Expression::Select(subquery) => {
-            Expression::Select(try_map_box(folder, subquery, Fold::fold_select_statement)?)
+        ExpressionKind::Row(expressions) => {
+            ExpressionKind::Row(fold_expression_vec(folder, expressions)?)
         }
-        Expression::Exists(subquery) => {
-            Expression::Exists(try_map_box(folder, subquery, Fold::fold_select_statement)?)
+        ExpressionKind::Select(subquery) => {
+            ExpressionKind::Select(try_map_box(folder, subquery, Fold::fold_select_statement)?)
         }
-        Expression::CaseWhen {
+        ExpressionKind::Exists(subquery) => {
+            ExpressionKind::Exists(try_map_box(folder, subquery, Fold::fold_select_statement)?)
+        }
+        ExpressionKind::CaseWhen {
             conditions,
             else_result,
         } => {
@@ -740,32 +747,37 @@ where
                 None => None,
             };
 
-            Expression::CaseWhen {
+            ExpressionKind::CaseWhen {
                 conditions: folded_conditions,
                 else_result: folded_else,
             }
         }
-        Expression::Unary(unary) => Expression::Unary(folder.fold_unary_expression(unary)?),
-        Expression::Binary(binary) => Expression::Binary(folder.fold_binary_expression(binary)?),
-        Expression::Variadic(variadic) => {
-            Expression::Variadic(folder.fold_variadic_expression(variadic)?)
+        ExpressionKind::Unary(unary) => ExpressionKind::Unary(folder.fold_unary_expression(unary)?),
+        ExpressionKind::Binary(binary) => {
+            ExpressionKind::Binary(folder.fold_binary_expression(binary)?)
         }
-        Expression::Grouped(inner) => {
-            Expression::Grouped(try_map_box(folder, inner, Fold::fold_expression)?)
+        ExpressionKind::Variadic(variadic) => {
+            ExpressionKind::Variadic(folder.fold_variadic_expression(variadic)?)
         }
-        Expression::StartsWith(left, right) => Expression::StartsWith(
+        ExpressionKind::Grouped(inner) => {
+            ExpressionKind::Grouped(try_map_box(folder, inner, Fold::fold_expression)?)
+        }
+        ExpressionKind::StartsWith(left, right) => ExpressionKind::StartsWith(
             try_map_box(folder, left, Fold::fold_expression)?,
             try_map_box(folder, right, Fold::fold_expression)?,
         ),
-        Expression::EndsWith(left, right) => Expression::EndsWith(
+        ExpressionKind::EndsWith(left, right) => ExpressionKind::EndsWith(
             try_map_box(folder, left, Fold::fold_expression)?,
             try_map_box(folder, right, Fold::fold_expression)?,
         ),
-        Expression::ContainsSegment(left, right) => Expression::ContainsSegment(
+        ExpressionKind::ContainsSegment(left, right) => ExpressionKind::ContainsSegment(
             try_map_box(folder, left, Fold::fold_expression)?,
             try_map_box(folder, right, Fold::fold_expression)?,
         ),
     };
+
+    let mut rebuilt = Expression { kind, info };
+    rebuilt.recompute_info();
 
     Try::from_output(rebuilt)
 }

@@ -2,8 +2,8 @@ use core::alloc::Allocator;
 
 use hash_graph_authorization::policies::PolicyComponents;
 use hash_graph_postgres_store::store::postgres::query::{
-    Column, ColumnReference, Constant, Expression, Function, PostgresType, UnaryExpression,
-    UnaryOperator, table,
+    Column, ColumnReference, Constant, Expression, ExpressionKind, Function, PostgresType,
+    UnaryExpression, UnaryOperator, table,
 };
 use hash_graph_store::filter::{
     Parameter,
@@ -26,17 +26,15 @@ fn resolve_path<A: Allocator>(
 ) -> Expression {
     match path {
         // base.entity_uuid
-        PropertyFilterEntityQueryPath::Uuid => Expression::ColumnReference(ColumnReference {
+        PropertyFilterEntityQueryPath::Uuid => Expression::from(ColumnReference {
             correlation: Some(unit.projections.temporal_metadata()),
             name: Column::EntityTemporalMetadata(table::EntityTemporalMetadata::EntityUuid).into(),
         }),
         // eec.base_urls
-        PropertyFilterEntityQueryPath::TypeBaseUrls => {
-            Expression::ColumnReference(ColumnReference {
-                correlation: Some(unit.projections.entity_edition_cache()),
-                name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls).into(),
-            })
-        }
+        PropertyFilterEntityQueryPath::TypeBaseUrls => Expression::from(ColumnReference {
+            correlation: Some(unit.projections.entity_edition_cache()),
+            name: Column::EntityEditionCache(table::EntityEditionCache::BaseUrls).into(),
+        }),
     }
 }
 
@@ -63,12 +61,12 @@ fn resolve_expression<A: Allocator + Clone>(
                 &Parameter::Timestamp(timestamp) => unit.parameters.push(timestamp),
             };
 
-            Some(Expression::Parameter(index))
+            Some(index.into_expr())
         }
         PropertyFilterExpression::ActorId => {
             let index = unit.parameters.push(unit.actor_id?);
 
-            Some(Expression::Parameter(index))
+            Some(index.into_expr())
         }
     }
 }
@@ -110,18 +108,18 @@ fn lower_filter<A: Allocator + Clone>(
         ),
         // anonymous requests have no actor identity to match. Equality is false and inequality is
         // true to preserve non-owner masking.
-        PropertyFilter::Equal(lhs, rhs) => resolve_operands(unit, [lhs, rhs]).map_or(
-            Expression::Constant(Constant::Boolean(false)),
-            |[lhs, rhs]| Expression::equal(lhs, rhs),
-        ),
-        PropertyFilter::NotEqual(lhs, rhs) => resolve_operands(unit, [lhs, rhs]).map_or(
-            Expression::Constant(Constant::Boolean(true)),
-            |[lhs, rhs]| Expression::not_equal(lhs, rhs),
-        ),
+        PropertyFilter::Equal(lhs, rhs) => resolve_operands(unit, [lhs, rhs])
+            .map_or(Expression::from(Constant::Boolean(false)), |[lhs, rhs]| {
+                Expression::equal(lhs, rhs)
+            }),
+        PropertyFilter::NotEqual(lhs, rhs) => resolve_operands(unit, [lhs, rhs])
+            .map_or(Expression::from(Constant::Boolean(true)), |[lhs, rhs]| {
+                Expression::not_equal(lhs, rhs)
+            }),
         // $lhs = ANY($rhs)
         PropertyFilter::In(lhs, rhs) => {
             let Some(lhs) = resolve_expression(unit, lhs) else {
-                return Expression::Constant(Constant::Boolean(false));
+                return Expression::from(Constant::Boolean(false));
             };
 
             let rhs = match rhs {
@@ -152,22 +150,22 @@ fn lower_property_filter<A: Allocator + Clone>(
     let condition = lower_filter(unit, filter);
     let url_index = unit.parameters.push(property_url);
 
-    Expression::CaseWhen {
+    Expression::new(ExpressionKind::CaseWhen {
         conditions: vec![(
-            Expression::Unary(UnaryExpression {
+            Expression::new(ExpressionKind::Unary(UnaryExpression {
                 op: UnaryOperator::IsNotFalse,
                 expr: Box::new(condition.grouped()),
-            }),
-            Expression::Function(Function::ArrayLiteral {
-                elements: vec![Expression::Parameter(url_index)],
+            })),
+            Expression::from(Function::ArrayLiteral {
+                elements: vec![url_index.into_expr()],
                 element_type: PostgresType::Text,
             }),
         )],
-        else_result: Some(Box::new(Expression::Function(Function::ArrayLiteral {
+        else_result: Some(Box::new(Expression::from(Function::ArrayLiteral {
             elements: vec![],
             element_type: PostgresType::Text,
         }))),
-    }
+    })
 }
 
 /// The mask expression produced by lowering property protection rules.

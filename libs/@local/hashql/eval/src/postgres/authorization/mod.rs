@@ -215,7 +215,7 @@ impl<A: Allocator + Clone, S: Allocator> PatchPreparedQueryLayer<A, S>
             let is_metadata =
                 alias.as_ref() == table::EntityEditions::PropertyMetadata.name().as_str();
             if alias.as_ref() == table::EntityEditions::Properties.name().as_str() || is_metadata {
-                let base = mem::replace(expression, Expression::Parameter(ParameterIndex::MIN));
+                let base = mem::replace(expression, ParameterIndex::MIN.into_expr());
 
                 *expression = if is_metadata {
                     // `property_metadata` has some indirection. values live under `value`.
@@ -228,7 +228,7 @@ impl<A: Allocator + Clone, S: Allocator> PatchPreparedQueryLayer<A, S>
                     let path = query.auxiliary_parameters.push(["value"].as_slice());
                     Expression::from(Function::JsonSet {
                         target: Box::new(base),
-                        path: Box::new(Expression::Parameter(path)),
+                        path: Box::new(path.into_expr()),
                         value: Box::new(values.subtract(keys_to_remove.clone())),
                     })
                 } else {

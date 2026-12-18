@@ -81,10 +81,10 @@ pub enum Function {
     ArrayPositions(Box<Expression>, Box<Expression>),
     /// The `row_number` window function: the 1-based position of the row within its window.
     ///
-    /// Transpiles to `row_number()`. Wrap the resulting expression in [`Expression::Window`] to
+    /// Transpiles to `row_number()`. Wrap the resulting expression in [`ExpressionKind::Window`] to
     /// supply the `OVER (...)` clause the function requires.
     ///
-    /// [`Expression::Window`]: crate::store::postgres::query::Expression::Window
+    /// [`ExpressionKind::Window`]: crate::store::postgres::query::ExpressionKind::Window
     RowNumber,
     /// Aggregates the expression's values into an array.
     ///
@@ -537,12 +537,12 @@ mod tests {
 
     use super::Function;
     use crate::store::postgres::query::{
-        Expression, Fold, ParameterIndex, PostgresType, Transpile as _,
+        Expression, ExpressionKind, Fold, ParameterIndex, PostgresType, Transpile as _,
     };
 
     macro_rules! param {
         ($index:expr) => {
-            const { Expression::Parameter(ParameterIndex::from_usize(NonZero::new($index).unwrap())) }
+            const { ParameterIndex::from_usize(NonZero::new($index).unwrap()).into_expr() }
         };
     }
 
@@ -555,7 +555,7 @@ mod tests {
         });
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
-            if let &Expression::Parameter(index) = child {
+            if let ExpressionKind::Parameter(index) = child.kind {
                 parameters.push(index.as_usize());
             }
 
@@ -565,7 +565,7 @@ mod tests {
         assert_eq!(parameters, [1, 2, 3]);
 
         let rewritten: ControlFlow<()> = expression.visit_mut(&mut |child| {
-            if let Expression::Parameter(index) = child {
+            if let ExpressionKind::Parameter(index) = &mut child.kind {
                 index.increment_by(3);
             }
 
@@ -595,7 +595,7 @@ mod tests {
 
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
-            if let &Expression::Parameter(index) = child {
+            if let ExpressionKind::Parameter(index) = child.kind {
                 parameters.push(index.as_usize());
             }
 

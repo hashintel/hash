@@ -136,7 +136,7 @@ mod tests {
     };
 
     fn column(path: &DataTypeQueryPath, number: usize) -> Expression {
-        Expression::ColumnReference(path.terminating_column().0.aliased(Alias {
+        Expression::from(path.terminating_column().0.aliased(Alias {
             condition_index: 1,
             chain_depth: 2,
             number,
