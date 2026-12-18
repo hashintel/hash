@@ -20,6 +20,7 @@ use uuid::Uuid;
 use super::{
     id::ArchivedEntityId,
     requests::{REQUEST, Request, request_pair},
+    sql::uuid_array,
     vector::{PgVector, normalized_prefix},
 };
 use crate::{
@@ -60,8 +61,8 @@ fn embedding_lookup<'params>(
     const EMBEDDING: Aliased<EntityEmbeddings> = Aliased::of(Table::EntityEmbeddings, "embeddings");
 
     let mut binder = Binder::default();
-    let web_ids = binder.bind(web_ids);
-    let entity_uuids = binder.bind(entity_uuids);
+    let web_ids = binder.bind(web_ids, uuid_array());
+    let entity_uuids = binder.bind(entity_uuids, uuid_array());
 
     // SELECT embeddings.web_id, embeddings.entity_uuid, <projection>
     let mut select = SelectList::default();
@@ -81,7 +82,7 @@ fn embedding_lookup<'params>(
                     //   ON embeddings.web_id = request.web_id
                     //  AND embeddings.entity_uuid = request.entity_uuid
                     request_pair(web_ids, entity_uuids).inner_join_on(
-                        EMBEDDING.from_item(),
+                        EMBEDDING,
                         vec![
                             EMBEDDING
                                 .column(&EntityEmbeddings::WebId)

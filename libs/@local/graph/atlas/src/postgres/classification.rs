@@ -6,7 +6,7 @@
 //! answers against its requests.
 
 use hash_graph_postgres_store::store::postgres::query::{
-    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, ParameterIndex,
+    Aliased, Binder, BoundStatement, CommonTableExpression, Expression, FromItem, PostgresType,
     SelectList, SelectStatement, SimpleSelect, Table, WithClause, table::EntityEdge,
 };
 use tokio_postgres::{Row, types::ToSql};
@@ -16,7 +16,7 @@ use super::{
     LINK_ENTITY_TYPE_BASE_URL, corpus,
     id::ArchivedEntityId,
     requests::requests,
-    sql::{AttachmentVocabulary, Axes},
+    sql::{AttachmentVocabulary, Axes, uuid_array},
     vocabulary::{CorpusTable, Requests},
 };
 use crate::dataset::{TemporalAxes, postgres::PostgresDatasetError};
@@ -82,15 +82,15 @@ pub(crate) fn classification_statement<'params>(
     web_ids: &'params (impl ToSql + Sync),
     entity_uuids: &'params (impl ToSql + Sync),
 ) -> BoundStatement<'params, ClassificationColumns> {
-    const LEFT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "left_edge");
-    const RIGHT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "right_edge");
+    const LEFT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "left_edge").nullable();
+    const RIGHT_EDGE: Aliased<EntityEdge> = Aliased::of(Table::EntityEdge, "right_edge").nullable();
 
     let mut binder = Binder::default();
     let axes_points = Axes::bind(&mut binder, axes);
-    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL);
+    let link_root = binder.bind(&LINK_ENTITY_TYPE_BASE_URL, PostgresType::Text);
     let attachments = AttachmentVocabulary::bind(&mut binder);
-    let web_ids = binder.bind(web_ids);
-    let entity_uuids = binder.bind(entity_uuids);
+    let web_ids = binder.bind(web_ids, uuid_array());
+    let entity_uuids = binder.bind(entity_uuids, uuid_array());
 
     // SELECT
     //     requests.web_id,
@@ -115,7 +115,7 @@ pub(crate) fn classification_statement<'params>(
     };
 
     // Joins one outgoing attachment edge by its kind, keeping identities without one.
-    let attachment_join = |edge: Aliased<EntityEdge>, kind: ParameterIndex| {
+    let attachment_join = |edge: Aliased<EntityEdge>, kind: Expression| {
         vec![
             edge.column(&EntityEdge::SourceWebId)
                 .equal(CorpusTable::Requests.column(Requests::WebId)),
@@ -123,7 +123,7 @@ pub(crate) fn classification_statement<'params>(
                 .equal(CorpusTable::Requests.column(Requests::EntityUuid)),
             edge.column(&EntityEdge::Kind).equal(kind),
             edge.column(&EntityEdge::Direction)
-                .equal(attachments.outgoing),
+                .equal(attachments.outgoing.clone()),
         ]
     };
 
@@ -133,7 +133,7 @@ pub(crate) fn classification_statement<'params>(
             WithClause::builder().common_table_expressions(
                 CommonTableExpression::builder()
                     .name(CorpusTable::Requests)
-                    .statement(requests(axes_points, web_ids, entity_uuids)),
+                    .statement(requests(&axes_points, web_ids, entity_uuids)),
             )
         })
         .select_clause(
@@ -148,12 +148,12 @@ pub(crate) fn classification_statement<'params>(
                     FromItem::table(CorpusTable::Requests)
                         .build()
                         .left_join_on(
-                            LEFT_EDGE.from_item(),
-                            attachment_join(LEFT_EDGE, attachments.has_left),
+                            LEFT_EDGE,
+                            attachment_join(LEFT_EDGE, attachments.has_left.clone()),
                         )
                         .left_join_on(
-                            RIGHT_EDGE.from_item(),
-                            attachment_join(RIGHT_EDGE, attachments.has_right),
+                            RIGHT_EDGE,
+                            attachment_join(RIGHT_EDGE, attachments.has_right.clone()),
                         )
                 }),
         )

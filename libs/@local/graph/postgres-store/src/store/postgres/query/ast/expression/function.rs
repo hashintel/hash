@@ -2,8 +2,26 @@ use core::fmt::{self, Write as _};
 
 use hash_graph_store::filter::PathToken;
 
-use crate::store::postgres::query::{Expression, OrderByClause, PostgresType, Transpile};
+use crate::store::postgres::query::{
+    Expression, ExpressionVolatility, OrderByClause, PostgresType, Transpile,
+};
 
+/// Postgres function kind classifying input scope and output cardinality.
+///
+/// Mirrors `pg_proc.prokind` and `pg_proc.proretset`.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum FunctionKind {
+    /// Produces one value per input row.
+    Scalar,
+    /// Combines a group of rows into one value.
+    Aggregate,
+    /// Computes one value per row over its window frame.
+    Window,
+    /// Produces zero or more rows per call.
+    SetReturning,
+}
+
+/// Built-in or extension SQL function call.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Function {
     Min(Box<Expression>),
@@ -14,7 +32,7 @@ pub enum Function {
     /// Extracts a JSON field or array element, keeping the `jsonb` type.
     ///
     /// Transpiles to `<expr>->'field'` or `<expr>->index`. The text-returning counterpart is
-    /// [`JsonExtractAsText`](Self::JsonExtractAsText).
+    /// [`Self::JsonExtractAsText`].
     JsonExtract(Box<Expression>, PathToken<'static>),
     JsonExtractPath(Vec<Expression>),
     /// Replaces a JSON value at a `text[]` path, creating the final entry if absent.
@@ -48,11 +66,10 @@ pub enum Function {
     },
     /// Converts any SQL value to jsonb.
     ///
-    /// Transpiles to `to_jsonb(<expr>)` in PostgreSQL. Passes through jsonb
-    /// values unchanged; wraps text, uuid, integer, boolean, etc. as jsonb
-    /// scalars.
+    /// Transpiles to `to_jsonb(<expr>)` in PostgreSQL. Passes `jsonb` values through unchanged and
+    /// wraps `text`, `uuid`, integer, `boolean`, and other scalars as `jsonb` scalars.
     ToJson(Box<Expression>),
-    /// Returns the first non-NULL argument.
+    /// Yields the first non-NULL argument.
     ///
     /// Transpiles to `COALESCE(expr, fallback)`.
     Coalesce(Box<Expression>, Box<Expression>),
@@ -74,7 +91,7 @@ pub enum Function {
     /// [`BinaryOperator::HammingDistance`]: super::BinaryOperator::HammingDistance
     BinaryQuantize(Box<Expression>),
     Unnest(Vec<Expression>),
-    /// Returns all subscript positions where the array element equals the given value.
+    /// Subscript positions where the array element equals the given value.
     ///
     /// Transpiles to `array_positions(<array>, <value>)` in PostgreSQL.
     /// Returns an integer array (e.g. `{1,3}`) or an empty array if no match.
@@ -97,9 +114,8 @@ pub enum Function {
     },
     /// Aggregates key-value pairs into one `jsonb` object.
     ///
-    /// Transpiles to `jsonb_object_agg(<key>, <value>)`. Aggregating zero rows reads SQL
-    /// `NULL`, so restricting the aggregated set is the surrounding statement's WHERE clause's
-    /// job.
+    /// Transpiles to `jsonb_object_agg(<key>, <value>)`. Aggregating zero rows returns SQL `NULL`.
+    /// Restrict the input rows in the enclosing `WHERE` clause when needed.
     JsonObjectAgg {
         key: Box<Expression>,
         value: Box<Expression>,
@@ -189,6 +205,138 @@ pub enum Function {
         count: usize,
     },
     Now,
+}
+
+impl Function {
+    /// Postgres [`FunctionKind`] classifying this call's input scope and cardinality.
+    #[must_use]
+    pub const fn kind(&self) -> FunctionKind {
+        match self {
+            Self::Min(_)
+            | Self::Max(_)
+            | Self::Count(_)
+            | Self::JsonAgg(_)
+            | Self::ArrayAgg { .. }
+            | Self::JsonObjectAgg { .. } => FunctionKind::Aggregate,
+
+            Self::RowNumber => FunctionKind::Window,
+
+            Self::Unnest(_)
+            | Self::JsonArrayElements(_)
+            | Self::JsonArrayElementsText(_)
+            | Self::JsonEach(_) => FunctionKind::SetReturning,
+
+            Self::JsonExtractText(_)
+            | Self::JsonExtractAsText(..)
+            | Self::JsonExtract(..)
+            | Self::JsonExtractPath(_)
+            | Self::JsonSet { .. }
+            | Self::JsonContains(..)
+            | Self::JsonTypeof(_)
+            | Self::JsonScalar(_)
+            | Self::JsonBuildArray(_)
+            | Self::JsonBuildObject(_)
+            | Self::JsonPathQueryFirst(..)
+            | Self::JsonPathQueryArray(..)
+            | Self::ArrayLiteral { .. }
+            | Self::ToJson(_)
+            | Self::Coalesce(..)
+            | Self::Lower(_)
+            | Self::Upper(_)
+            | Self::LowerInc(_)
+            | Self::UpperInc(_)
+            | Self::LowerInf(_)
+            | Self::UpperInf(_)
+            | Self::ExtractEpochMs(_)
+            | Self::BinaryQuantize(_)
+            | Self::ArrayPositions(..)
+            | Self::Ln(_)
+            | Self::Floor(_)
+            | Self::Trunc(_)
+            | Self::PgInputIsValid(..)
+            | Self::Md5(_)
+            | Self::Btrim(_)
+            | Self::CharLength(_)
+            | Self::ConcatWs { .. }
+            | Self::Substring { .. }
+            | Self::StringToArray(..)
+            | Self::RegexpReplace { .. }
+            | Self::L2Normalize(_)
+            | Self::Subvector { .. }
+            | Self::Now => FunctionKind::Scalar,
+        }
+    }
+
+    /// Postgres [`ExpressionVolatility`] category for this call.
+    ///
+    /// Matches `pg_proc.provolatile` for built-in functions, with the highest category among the
+    /// overloads of a function whose argument types this AST does not tell apart.
+    #[must_use]
+    #[expect(
+        clippy::match_same_arms,
+        reason = "the arms with a comment state the grounds of their own answer"
+    )]
+    pub const fn volatility(&self) -> ExpressionVolatility {
+        match self {
+            Self::Min(_)
+            | Self::Max(_)
+            | Self::JsonExtractText(_)
+            | Self::JsonExtractAsText(..)
+            | Self::JsonExtract(..)
+            | Self::JsonExtractPath(_)
+            | Self::JsonSet { .. }
+            | Self::JsonContains(..)
+            | Self::JsonTypeof(_)
+            | Self::JsonPathQueryFirst(..)
+            | Self::JsonPathQueryArray(..)
+            | Self::Lower(_)
+            | Self::Upper(_)
+            | Self::LowerInc(_)
+            | Self::UpperInc(_)
+            | Self::LowerInf(_)
+            | Self::UpperInf(_)
+            | Self::BinaryQuantize(_)
+            | Self::Unnest(_)
+            | Self::ArrayPositions(..)
+            | Self::RowNumber
+            | Self::ArrayAgg { .. }
+            | Self::JsonObjectAgg { .. }
+            | Self::JsonArrayElements(_)
+            | Self::JsonArrayElementsText(_)
+            | Self::Count(_)
+            | Self::Ln(_)
+            | Self::Floor(_)
+            | Self::Trunc(_)
+            | Self::Md5(_)
+            | Self::Btrim(_)
+            | Self::CharLength(_)
+            | Self::Substring { .. }
+            | Self::StringToArray(..)
+            | Self::RegexpReplace { .. }
+            | Self::JsonEach(_)
+            | Self::L2Normalize(_)
+            | Self::Subvector { .. } => ExpressionVolatility::Immutable,
+
+            // `ARRAY[...]` and `COALESCE` are SQL syntax rather than function calls.
+            Self::ArrayLiteral { .. } | Self::Coalesce(..) => ExpressionVolatility::Immutable,
+
+            Self::JsonAgg(_)
+            | Self::JsonBuildArray(_)
+            | Self::JsonBuildObject(_)
+            | Self::ToJson(_)
+            | Self::PgInputIsValid(..)
+            | Self::ConcatWs { .. }
+            | Self::Now => ExpressionVolatility::Stable,
+
+            // `extract` is `STABLE` for a `timestamptz`. Its other overloads (`timestamp`, `date`,
+            // `time`, `interval`) are `IMMUTABLE`, and none of them has an `ExpressionType`.
+            Self::ExtractEpochMs(_) => ExpressionVolatility::Stable,
+
+            // `json_scalar` is syntax without a `pg_proc` entry. Postgres accepts it as an index
+            // condition, which rules out `VOLATILE`.
+            Self::JsonScalar(_) => ExpressionVolatility::Stable,
+        }
+    }
 }
 
 impl Transpile for Function {
@@ -537,12 +685,20 @@ mod tests {
 
     use super::Function;
     use crate::store::postgres::query::{
-        Expression, ExpressionKind, Fold, ParameterIndex, PostgresType, Transpile as _,
+        Expression, ExpressionKind, ExpressionNullability, Fold, ParameterIndex, PostgresType,
+        Transpile as _,
     };
 
     macro_rules! param {
         ($index:expr) => {
-            const { ParameterIndex::from_usize(NonZero::new($index).unwrap()).into_expr() }
+            param!($index, PostgresType::Text)
+        };
+        ($index:expr, $type:expr) => {
+            Expression::parameter(
+                ParameterIndex::from_usize(const { NonZero::new($index).unwrap() }),
+                $type,
+                ExpressionNullability::Nullable,
+            )
         };
     }
 
@@ -555,8 +711,8 @@ mod tests {
         });
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
-            if let ExpressionKind::Parameter(index) = child.kind {
-                parameters.push(index.as_usize());
+            if let ExpressionKind::Parameter(parameter) = &child.kind {
+                parameters.push(parameter.index.as_usize());
             }
 
             ControlFlow::Continue(())
@@ -565,14 +721,17 @@ mod tests {
         assert_eq!(parameters, [1, 2, 3]);
 
         let rewritten: ControlFlow<()> = expression.visit_mut(&mut |child| {
-            if let ExpressionKind::Parameter(index) = &mut child.kind {
-                index.increment_by(3);
+            if let ExpressionKind::Parameter(parameter) = &mut child.kind {
+                parameter.index.increment_by(3);
             }
 
             ControlFlow::Continue(())
         });
         assert_eq!(rewritten, ControlFlow::Continue(()));
-        assert_eq!(expression.transpile_to_string(), "jsonb_set($4, $5, $6)");
+        assert_eq!(
+            expression.transpile_to_string(),
+            "jsonb_set(($4::text), ($5::text), ($6::text))"
+        );
     }
 
     #[test]
@@ -589,14 +748,16 @@ mod tests {
         }
 
         let expression = Expression::all(vec![
-            param!(1).floor().equal(param!(2).trunc()),
+            param!(1, PostgresType::Float8)
+                .floor()
+                .equal(param!(2, PostgresType::Float8).trunc()),
             param!(3).pg_input_is_valid(PostgresType::Float8),
         ]);
 
         let mut parameters = Vec::new();
         let visited: ControlFlow<()> = expression.visit(&mut |child| {
-            if let ExpressionKind::Parameter(index) = child.kind {
-                parameters.push(index.as_usize());
+            if let ExpressionKind::Parameter(parameter) = &child.kind {
+                parameters.push(parameter.index.as_usize());
             }
 
             ControlFlow::Continue(())
@@ -607,7 +768,8 @@ mod tests {
         let folded = expression.fold(&mut IncrementParameters);
         assert_eq!(
             folded.transpile_to_string(),
-            "(floor($2) = trunc($3)) AND (pg_input_is_valid($4, 'float8'))"
+            "(floor(($2::float8)) = trunc(($3::float8))) AND (pg_input_is_valid(($4::text), \
+             'float8'))"
         );
     }
 }

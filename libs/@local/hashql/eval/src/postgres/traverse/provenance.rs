@@ -239,7 +239,7 @@ pub(super) fn eval_sources<A: Allocator>(
     let ordinality = ColumnName::from(Identifier::from("ordinality"));
 
     let column = |name: &ColumnName<'static>| {
-        Expression::column(
+        Expression::untyped_column(
             TableReference {
                 schema: None,
                 name: alias.clone(),
