@@ -492,6 +492,7 @@ async fn initial_person() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
+                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 decision_time: None,
                 entity_type_ids: HashSet::from([person_entity_type_id(), org_entity_type_id()]),
@@ -664,6 +665,7 @@ async fn create_multi() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
+                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 decision_time: None,
                 entity_type_ids: HashSet::from([person_entity_type_id()]),

@@ -35,7 +35,7 @@ describe("open request Graph patches", () => {
       >();
     vi.mocked(getFlowRunEntityByWorkflowId).mockResolvedValue({
       properties: { [property]: saved },
-      metadata: { recordId: { entityId: "run" } },
+      metadata: { recordId: { entityId: "run", editionId: "edition-1" } },
       patch,
     } as never);
     await saveOpenInputRequests({
@@ -77,5 +77,36 @@ describe("open request Graph patches", () => {
       { op: "remove", path: [property, 1] },
     ]);
     expect(await write([decision("b")], change)).toBeUndefined();
+  });
+  it("rechecks the request ID when reset changes the edition before a removal", async () => {
+    const stale = vi.fn().mockRejectedValue(
+      Object.assign(new Error("edition changed"), {
+        status: { code: "ABORTED", contents: [] },
+      }),
+    );
+    const current = vi.fn();
+    const getEntity = vi.mocked(getFlowRunEntityByWorkflowId);
+    getEntity
+      .mockResolvedValueOnce({
+        properties: { [property]: [decision("a"), decision("b")] },
+        metadata: { recordId: { entityId: "run", editionId: "old" } },
+        patch: stale,
+      } as never)
+      .mockResolvedValueOnce({
+        properties: { [property]: [decision("b")] },
+        metadata: { recordId: { entityId: "run", editionId: "new" } },
+        patch: current,
+      } as never);
+    await saveOpenInputRequests({
+      graphApiClient: {} as never,
+      temporalWorkflowId: "run",
+      userAuthentication: { actorId: "actor" as never },
+      change: { removedRequestId: "a" },
+    });
+    expect(stale.mock.calls[0]?.[2]).toMatchObject({
+      expectedEditionId: "old",
+      propertyPatches: [{ op: "remove", path: [property, 0] }],
+    });
+    expect(current).not.toHaveBeenCalled();
   });
 });
