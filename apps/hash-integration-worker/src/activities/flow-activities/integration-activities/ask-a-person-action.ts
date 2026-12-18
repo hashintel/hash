@@ -32,7 +32,7 @@ import type {
   UserId,
 } from "@blockprotocol/type-system";
 import type { FlowActionActivity } from "@local/hash-backend-utils/flows";
-import type { GraphApi } from "@local/hash-graph-client";
+import type { EntityQueryCursor, GraphApi } from "@local/hash-graph-client";
 import type { OutputNameForFlowAction } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import type {
   DecisionChoice,
@@ -89,38 +89,50 @@ const getUserAccountIds = async ({
   actorId: UserId;
   entityIds: EntityId[];
 }): Promise<Map<EntityId, ActorEntityUuid>> => {
-  const { entities } = await queryEntities(
-    { graphApi: graphApiClient },
-    { actorId },
-    {
-      filter: {
-        all: [
-          {
-            any: entityIds.map((entityId) =>
-              generateEntityIdFilter({ entityId, includeArchived: false }),
-            ),
-          },
-          {
-            equal: [
-              { path: ["type", "baseUrl"] },
-              { parameter: systemEntityTypes.user.entityTypeBaseUrl },
-            ],
-          },
+  const requested = new Set(entityIds);
+  const userFilters = [...requested].map((entityId) =>
+    generateEntityIdFilter({ entityId, includeArchived: false }),
+  );
+  const accounts = new Map<EntityId, ActorEntityUuid>();
+  let cursor: EntityQueryCursor | null | undefined;
+  do {
+    const response = await queryEntities(
+      { graphApi: graphApiClient },
+      { actorId },
+      {
+        filter: {
+          all: [
+            { any: userFilters },
+            {
+              equal: [
+                { path: ["type", "baseUrl"] },
+                { parameter: systemEntityTypes.user.entityTypeBaseUrl },
+              ],
+            },
+          ],
+        },
+        temporalAxes: currentTimeInstantTemporalAxes,
+        includeDrafts: false,
+        includePermissions: false,
+        sortingPaths: [
+          { path: ["uuid"], ordering: "ascending", nulls: "last" },
         ],
+        cursor,
       },
-      temporalAxes: currentTimeInstantTemporalAxes,
-      includeDrafts: false,
-      includePermissions: false,
-    },
-  );
-
-  /* A user's entity has their account's id as its own (see `getDecisionOutputs`). */
-  return new Map(
-    entities.map(({ metadata: { recordId } }) => [
-      recordId.entityId,
-      extractEntityUuidFromEntityId(recordId.entityId) as ActorEntityUuid,
-    ]),
-  );
+    );
+    for (const {
+      metadata: {
+        recordId: { entityId },
+      },
+    } of response.entities) {
+      accounts.set(
+        entityId,
+        extractEntityUuidFromEntityId(entityId) as ActorEntityUuid,
+      );
+    }
+    cursor = response.cursor;
+  } while (cursor && accounts.size < requested.size);
+  return accounts;
 };
 
 /**
