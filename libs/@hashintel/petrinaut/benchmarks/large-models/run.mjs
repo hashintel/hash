@@ -1,6 +1,6 @@
 // Opens the large-model harness once per model in a fresh Chrome, so every
-// load is cold, and writes each report, a picture of what was drawn and one
-// table of all runs.
+// load is cold. Each run writes its report and a picture of what was drawn,
+// and prints one line.
 //
 //   node benchmarks/large-models/run.mjs models=a.glb,b.glb limits=prototype,lifted
 //   node benchmarks/large-models/run.mjs scenes=line.json limits=lifted
@@ -40,6 +40,12 @@ const subjects = [
   ...list(models).map((file) => ({ key: "model", file })),
   ...list(scenes).map((file) => ({ key: "scene", file })),
 ];
+if (subjects.length === 0) {
+  console.error(
+    "Name what to measure: models=a.glb,b.glb or scenes=line.json.",
+  );
+  process.exitCode = 1;
+}
 const megabytes = (bytes) => Math.round(bytes / 1e6);
 
 /** The memory macOS charges to a process, which unlike its resident size counts what it holds on the graphics card. */
@@ -70,7 +76,6 @@ const processMemory = async (browser) => {
   };
 };
 
-const rows = [];
 for (const subject of subjects) {
   for (const limit of list(limits)) {
     const label = `${subject.file.replace(/\.(glb|json)$/u, "")}.${limit}${
@@ -137,7 +142,6 @@ for (const subject of subjects) {
       await browser.close();
     }
     await writeFile(`${output}/${label}.json`, JSON.stringify(row, null, 2));
-    rows.push(row);
 
     const loaded = row.models ?? [];
     const failures = loaded.filter((model) => model.failure);
@@ -154,7 +158,9 @@ for (const subject of subjects) {
                 .map((model) => `${model.name}: ${model.failure.message}`)
                 .join("; ")
             : "loaded"),
-        bytes > 0 ? `${megabytes(bytes)} MB in ${loaded.length} files` : "",
+        bytes > 0
+          ? `${megabytes(bytes)} MB in ${loaded.length} ${loaded.length === 1 ? "file" : "files"}`
+          : "",
         row.texturesNotLoaded
           ? `${row.texturesNotLoaded} textures not loaded`
           : "",
