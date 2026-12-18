@@ -7187,6 +7187,7 @@ dependencies = [
  "type-system",
  "url",
  "uuid",
+ "zerocopy",
 ]
 
 [[package]]

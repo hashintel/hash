@@ -269,6 +269,18 @@ pub enum DecodeError<'heap> {
     },
 }
 
+impl DecodeError<'_> {
+    pub(crate) const fn type_mismatch(
+        expected: TypeId,
+        received: impl [const] Into<JsonValueKind>,
+    ) -> Self {
+        Self::TypeMismatch {
+            expected,
+            received: received.into(),
+        }
+    }
+}
+
 /// Errors from the bridge while fulfilling a [`GraphRead`] suspension.
 ///
 /// All variants represent internal failures. The user wrote HashQL, not SQL;
