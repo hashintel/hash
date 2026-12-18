@@ -733,7 +733,8 @@ const processFlow = async (
         processStepErrors[currentStepId] = {
           /* A decision that expired keeps its code, as the step's events report it and the run fails with it. */
           code:
-            awaitsDecision && actionResponse.code === StatusCode.DeadlineExceeded
+            awaitsDecision &&
+            actionResponse.code === StatusCode.DeadlineExceeded
               ? StatusCode.DeadlineExceeded
               : StatusCode.Internal,
           message: `Action ${currentStep.actionDefinitionId} failed with status code ${actionResponse.code}: ${actionResponse.message}`,
