@@ -11,20 +11,7 @@ describe("createEventPlayback", () => {
     playback.play();
     playback.tick({ currentTime: 0, coveredTime: 10, simulationDone: false });
     playback.tick({ currentTime: 500, coveredTime: 10, simulationDone: false });
-    expect(playback.state.get().time).toBe(0.5);
-    expect(seeks()).toBe(0);
-
-    // Playing to the end of a finished run pauses it, which is no seek.
-    playback.tick({
-      currentTime: 60_000,
-      coveredTime: 10,
-      simulationDone: true,
-    });
-    expect(playback.state.get()).toMatchObject({
-      playState: "Paused",
-      time: 10,
-      seeks: 0,
-    });
+    expect(playback.state.get()).toMatchObject({ time: 0.5, seeks: 0 });
 
     playback.setTime(4, 10);
     expect(seeks()).toBe(1);

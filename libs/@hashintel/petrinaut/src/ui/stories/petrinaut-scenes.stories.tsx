@@ -49,13 +49,9 @@ export const SatelliteLauncher: Story = {
 
 /**
  * Three machines that hand numbered boxes on, opened on its scene. Start a
- * simulation: a box glides from one machine to the next when a transition
- * moves its token, because the scene keys each box by the token's UUID.
- * Machine B hands a box on quickly, so a box is often sent on to C before it
- * has arrived at B. Raise the speed and the glide shortens with it. Drag the
- * timeline, or step from firing to firing, and the boxes are where that
- * moment has them, with no glide. Switching Animations off in the user
- * settings draws every frame that way.
+ * simulation: a box glides to the machine a transition moved its token to,
+ * because the scene keys each box by the token's UUID. Drag the timeline, or
+ * step from firing to firing, and the boxes are drawn with no glide.
  */
 export const ThreeMachineHandoff: Story = {
   name: "Three-machine handoff",

@@ -63,38 +63,30 @@ type Placed = {
 
 type Painted = { color: string; opacity: number };
 
-type Keyed = {
-  /**
-   * The element's `key`, when its code gives one: what tells the same shape
-   * in two frames from another shape in its place. A scene draws without
-   * it; whatever moves a shape from one frame to the next needs it.
-   */
-  key?: string;
-};
+type Shape =
+  | (Placed & { kind: "group"; children: readonly SceneNode[] })
+  | (Placed & Painted & { kind: "box"; size: SceneVector })
+  | (Placed & Painted & { kind: "sphere"; radius: number })
+  | (Placed &
+      Painted & { kind: "cylinder" | "cone"; radius: number; height: number })
+  | (Placed & {
+      kind: "model";
+      /** The name the scene's root declares the model under. */
+      name: string;
+      /** The length of its longest side, or `null` to keep the file's units. */
+      size: number | null;
+    })
+  | {
+      kind: "label";
+      position: SceneVector;
+      text: string;
+      color: string;
+      /** In pixels of the picture, whatever the distance. */
+      fontSize: number;
+    };
 
-export type SceneNode = Keyed &
-  (
-    | (Placed & { kind: "group"; children: readonly SceneNode[] })
-    | (Placed & Painted & { kind: "box"; size: SceneVector })
-    | (Placed & Painted & { kind: "sphere"; radius: number })
-    | (Placed &
-        Painted & { kind: "cylinder" | "cone"; radius: number; height: number })
-    | (Placed & {
-        kind: "model";
-        /** The name the scene's root declares the model under. */
-        name: string;
-        /** The length of its longest side, or `null` to keep the file's units. */
-        size: number | null;
-      })
-    | {
-        kind: "label";
-        position: SceneVector;
-        text: string;
-        color: string;
-        /** In pixels of the picture, whatever the distance. */
-        fontSize: number;
-      }
-  );
+/** A shape, with the `key` of its element as text when its code gives one. */
+export type SceneNode = Shape & { key?: string };
 
 /** One frame of a 3D visualizer. */
 export type VisualizerScene = {
@@ -435,29 +427,14 @@ const readNodes = (children: readonly ViewValue[]): SceneNode[] =>
     return [readNode(child)];
   });
 
-/** An element's `key` as text, as React reads one: a UUID is a `bigint` here. */
-const readKey = (key: HirValue | undefined): Keyed => {
-  switch (typeof key) {
-    case "string":
-      return { key };
-    case "number":
-    case "bigint":
-      return { key: String(key) };
-    default:
-      return {};
-  }
-};
-
-const readNode = (element: ViewElementValue): SceneNode => {
+const readShape = (element: ViewElementValue): Shape => {
   const { tag } = element;
   if (!isSceneElementTag(tag)) {
     throw new Error(`\`<${tag}>\` cannot be drawn in a Visualizer.Scene.`);
   }
   const attributes = new SceneAttributes(tag, element.attributes);
-  const keyed = readKey(element.key);
   if (tag === "label") {
     return {
-      ...keyed,
       kind: "label",
       position: attributes.vector("position", origin),
       text: labelText(element.children),
@@ -467,7 +444,6 @@ const readNode = (element: ViewElementValue): SceneNode => {
   }
   if (tag === "group") {
     return {
-      ...keyed,
       kind: "group",
       ...attributes.placed(),
       children: readNodes(element.children),
@@ -481,7 +457,6 @@ const readNode = (element: ViewElementValue): SceneNode => {
   switch (tag) {
     case "box":
       return {
-        ...keyed,
         kind: "box",
         ...attributes.placed(),
         ...attributes.painted(),
@@ -489,7 +464,6 @@ const readNode = (element: ViewElementValue): SceneNode => {
       };
     case "sphere":
       return {
-        ...keyed,
         kind: "sphere",
         ...attributes.placed(),
         ...attributes.painted(),
@@ -498,7 +472,6 @@ const readNode = (element: ViewElementValue): SceneNode => {
     case "cylinder":
     case "cone":
       return {
-        ...keyed,
         kind: tag,
         ...attributes.placed(),
         ...attributes.painted(),
@@ -507,13 +480,23 @@ const readNode = (element: ViewElementValue): SceneNode => {
       };
     case "model":
       return {
-        ...keyed,
         kind: "model",
         ...attributes.placed(),
         name: attributes.modelName("name"),
         size: attributes.number("size", null),
       };
   }
+};
+
+/** A UUID is a `bigint` in a visualizer's code: a key is read as React reads one. */
+const readNode = (element: ViewElementValue): SceneNode => {
+  const { key } = element;
+  const shape = readShape(element);
+  return typeof key === "string" ||
+    typeof key === "number" ||
+    typeof key === "bigint"
+    ? { ...shape, key: String(key) }
+    : shape;
 };
 
 /**

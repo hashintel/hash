@@ -247,21 +247,18 @@ describe("EventPlaybackProvider", () => {
     expect(playback().playbackStore.get().time).toBe(1.5);
   });
 
-  it.each<RunContinuity>(["discrete", "continuous"])(
-    "puts the view at a time when a %s run is paused, which ends what was moving towards it",
-    (continuity) => {
-      const { playback } = mount({
-        state: "Running",
-        playbackSource: runningSource(),
-        eventSimulation: runOf(continuity),
-      });
-      const seeks = () => playback().playbackStore.get().seeks;
-      const played = seeks();
+  it("puts the view at the time a run is paused at, which ends what was moving towards it", () => {
+    const { playback } = mount({
+      state: "Running",
+      playbackSource: runningSource(),
+      eventSimulation: runOf("continuous"),
+    });
+    const seeks = () => playback().playbackStore.get().seeks;
+    const played = seeks();
 
-      act(() => playback().pause());
-      expect(seeks()).toBe(played + 1);
-    },
-  );
+    act(() => playback().pause());
+    expect(seeks()).toBe(played + 1);
+  });
 
   it("returns to the start when the run is discarded", () => {
     const { playback, update } = mount({

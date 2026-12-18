@@ -275,8 +275,7 @@ return (
 - A token has an identity to key by when its type has a **UUID** dimension and every kernel that moves the token forwards the value: `{ B: [{ id: input.A[0].id }] }`. A kernel that leaves it out gives the token a new one, and its shape appears in the new place with no glide.
 - The token's index in the list is a key that follows the list and not the token: when a token leaves, each later shape glides to the position of the token after it. Key by index only where a shape's position depends on nothing but its index.
 - A `key` tells shapes apart among the elements beside them, as in React. A shape drawn in another `<group>` than before is a new shape, so draw the shapes that change place side by side, at the root of the scene or in one group.
-- A glide lasts 0.6 seconds of simulated time. It is shorter on screen as the playback speed rises, and at **Max** shapes are drawn in place.
-- A firing that moves a shape again before it has arrived sends it on from where it is.
+- A glide lasts 0.6 seconds of simulated time. It is shorter on screen as the playback speed rises, and at **Max** shapes are drawn in place. A firing that moves a shape again before it has arrived sends it on from where it is.
 - Dragging the timeline, stepping to a firing, pausing and stopping show the state as it is, with no glide. So does every frame when **Animations** is off in Settings, or when your system asks for reduced motion.
 - Shapes with no `key`, and values that [dynamics](#differential-equations-dynamics) change between firings, are drawn where each frame has them.
 

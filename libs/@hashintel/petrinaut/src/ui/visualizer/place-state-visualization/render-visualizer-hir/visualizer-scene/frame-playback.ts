@@ -1,9 +1,6 @@
 /**
- * What the editor knows about the frame on screen that the frame's scene
- * does not hold, and the reason a frame is shown that follows from it.
- *
- * This is all of the editor that the movement of a scene reads. A scene
- * drawn anywhere else needs the same four facts from its host.
+ * What the movement of a scene reads of the editor: the playback of the
+ * frame on screen, and the reason a frame is shown that follows from it.
  */
 import { use } from "react";
 
@@ -16,15 +13,10 @@ import type { FrameCause } from "./scene-motion";
 export type FramePlayback = {
   /** How many times the view was put at a time rather than played to it. */
   seeks: number;
-  /**
-   * The last firing at or before the viewed time, by its place in the run,
-   * or `null` with no run to read. It changes when play passes a firing.
-   */
+  /** The last firing at or before the viewed time, or `null` with no run. */
   firing: number | null;
   /** Simulated seconds played per second. */
   speed: number;
-  /** Whether no run is being viewed. */
-  stopped: boolean;
 };
 
 /**
@@ -36,39 +28,27 @@ export const useFramePlayback = (): FramePlayback => {
   const { eventSimulation } = use(SimulationContext);
   const seeks = useStoreSelector(playbackStore, (playback) => playback.seeks);
   const speed = useStoreSelector(playbackStore, (playback) => playback.speed);
-  const stopped = useStoreSelector(
+  const firing = useStoreSelector(
     playbackStore,
-    (playback) => playback.playState === "Stopped",
+    (playback) =>
+      eventSimulation?.findDiscreteEventAtOrBefore(
+        eventSimulation.findEventIndexAt(playback.time),
+      ) ?? null,
   );
-  const firing = useStoreSelector(playbackStore, (playback) =>
-    eventSimulation
-      ? eventSimulation.findDiscreteEventAtOrBefore(
-          eventSimulation.findEventIndexAt(playback.time),
-        )
-      : null,
-  );
-  return { seeks, firing, speed, stopped };
+  return { seeks, firing, speed };
 };
 
 /**
- * Why the frame of `next` is shown after the frame of `previous`.
- *
- * Only a frame that play reached by passing a firing moves a shape. A frame
- * the view was put at is shown as it is: the first one, any frame with no
- * run under it, and any frame when movement is switched off, too. The rest
- * is time passing, where the state already says where each shape is.
+ * Why the frame of `next` is shown after the frame of `previous`. Only a
+ * frame that play reached by passing a firing moves a shape, and none does
+ * with movement switched off.
  */
 export const frameCauseOf = (
   previous: FramePlayback | null,
   next: FramePlayback,
   animated: boolean,
 ): FrameCause => {
-  if (
-    !animated ||
-    previous === null ||
-    next.stopped ||
-    next.seeks !== previous.seeks
-  ) {
+  if (!animated || previous?.seeks !== next.seeks) {
     return "seek";
   }
   return next.firing === previous.firing ? "flow" : "event";

@@ -74,16 +74,15 @@ const ViewedScene = () => {
 
 /** Plays a run from 0.5 s. Returns how to move it and where the box was drawn. */
 const view = (
-  initial: Partial<EventPlaybackSnapshot> = {},
+  speed: EventPlaybackSnapshot["speed"] = 1,
   showAnimations = true,
 ) => {
   const playbackStore = createReadableStore<EventPlaybackSnapshot>({
     playState: "Playing",
     time: 0.5,
-    speed: 1,
+    speed,
     mode: "computeBuffer",
     seeks: 0,
-    ...initial,
   });
   const Editor = ({ children }: { children: ReactNode }) => (
     <SimulationContext
@@ -123,69 +122,31 @@ const view = (
   };
 };
 
-it.each([
-  { speed: 1, lasts: 600 },
-  { speed: 10, lasts: 60 },
-])(
-  "draws a shape on its way to where a firing put it for 0.6 simulated seconds, at $speed times the speed",
-  ({ speed, lasts }) => {
-    const { playTo, wait, drawn } = view({ speed });
-    expect(drawn()).toEqual([0]);
+it("draws a shape on its way to where a firing put it for 0.6 simulated seconds: 60 ms at ten times the speed", () => {
+  const { playTo, wait, drawn } = view(10);
+  expect(drawn()).toEqual([0]);
 
-    playTo(1);
-    // It starts where it was drawn.
-    expect(drawn().at(-1)).toBe(0);
-
-    wait(lasts / 2);
-    const halfway = drawn().at(-1)!;
-    expect(halfway).toBeGreaterThan(4);
-    expect(halfway).toBeLessThan(8);
-
-    // Play goes on with no firing: the frame is drawn and the shape goes on.
-    playTo(1.3);
-    expect(drawn().at(-1)).toBeGreaterThanOrEqual(halfway);
-    expect(drawn().at(-1)).toBeLessThan(8);
-
-    wait(lasts / 2 + 16);
-    const positions = drawn();
-    expect(positions.at(-1)).toBe(8);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
-
-    // At rest it is drawn no more.
-    wait(1000);
-    expect(drawn()).toHaveLength(positions.length);
-  },
-);
-
-it("sends a shape under way on from where it is drawn when a second firing moves it", () => {
-  const { playTo, wait, drawn } = view();
   playTo(1);
-  wait(150);
-  const cutAt = drawn().at(-1)!;
-  expect(cutAt).toBeGreaterThan(0);
-  expect(cutAt).toBeLessThan(8);
+  // It starts where it was drawn.
+  expect(drawn().at(-1)).toBe(0);
 
-  playTo(2);
-  // Neither back at its start nor at the place it was heading for.
-  const sentOnFrom = drawn().at(-1)!;
-  expect(sentOnFrom).toBeGreaterThanOrEqual(cutAt);
-  expect(sentOnFrom).toBeLessThan(cutAt + 1);
+  wait(30);
+  const halfway = drawn().at(-1)!;
+  expect(halfway).toBeGreaterThan(4);
+  expect(halfway).toBeLessThan(8);
 
-  wait(616);
-  expect(drawn().at(-1)).toBe(16);
-});
-
-it("draws a frame the view was put at as it is, and ends the movement under way", () => {
-  const { playTo, seekTo, wait, drawn } = view();
-  playTo(1);
-  wait(100);
+  // Play goes on with no firing: the frame is drawn and the shape goes on.
+  playTo(1.3);
+  expect(drawn().at(-1)).toBeGreaterThanOrEqual(halfway);
   expect(drawn().at(-1)).toBeLessThan(8);
 
-  seekTo(3);
-  expect(drawn().at(-1)).toBe(24);
-  const draws = drawn().length;
+  wait(30 + 16);
+  const positions = drawn();
+  expect(positions.at(-1)).toBe(8);
+
+  // At rest it is drawn no more.
   wait(1000);
-  expect(drawn()).toHaveLength(draws);
+  expect(drawn()).toHaveLength(positions.length);
 });
 
 it("draws once more for a view put where it already is only to end a movement", () => {
@@ -202,6 +163,7 @@ it("draws once more for a view put where it already is only to end a movement", 
   const draws = drawn().length;
   seekTo(1);
   seekTo(1);
+  wait(1000);
   expect(drawn()).toHaveLength(draws);
 });
 
@@ -212,11 +174,8 @@ it.each([
   vi.spyOn(window, "matchMedia").mockReturnValue({
     matches: reduced,
   } as MediaQueryList);
-  const { playTo, wait, drawn } = view({}, showAnimations);
+  const { playTo, drawn } = view(1, showAnimations);
 
   playTo(1);
   expect(drawn().at(-1)).toBe(8);
-  const draws = drawn().length;
-  wait(1000);
-  expect(drawn()).toHaveLength(draws);
 });

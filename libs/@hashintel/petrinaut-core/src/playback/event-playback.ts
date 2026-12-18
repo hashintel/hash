@@ -22,8 +22,7 @@ export type EventPlaybackSnapshot = {
   /**
    * How many times the view was put at a time rather than played to it: by
    * `setTime` and by `stop`, never by `tick`. A reader that keeps the count
-   * it last saw can tell a frame the view jumped to from one it played to,
-   * and show the first with no movement from the frame before.
+   * it last saw can tell a frame the view jumped to from one it played to.
    */
   seeks: number;
 };

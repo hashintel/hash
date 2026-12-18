@@ -55,13 +55,9 @@ const turnPerKey = Math.PI / 24;
 
 /** Whether `next` is made of the very parts `drawn` was drawn from. */
 const sameFrame = (drawn: SceneFrame | null, next: SceneFrame): boolean =>
-  drawn !== null &&
-  drawn.scene === next.scene &&
-  drawn.models === next.models &&
-  drawn.modelStates === next.modelStates &&
-  drawn.orbit === next.orbit &&
-  drawn.size === next.size &&
-  drawn.pixelRatio === next.pixelRatio;
+  (Object.keys(next) as (keyof SceneFrame)[]).every(
+    (part) => drawn?.[part] === next[part],
+  );
 
 export type SceneCanvasProps = {
   scene: VisualizerScene;
@@ -97,16 +93,9 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
   );
   /** What the canvas shows. */
   const drawn = useRef<SceneFrame | null>(null);
-  const [failure, setFailure] = useState<Error | null>(null);
-  const { seeks, firing, speed, stopped } = useFramePlayback();
+  const { seeks, firing, speed } = useFramePlayback();
   const navigable = scene.options.navigation === "orbit";
   const notices = modelNotices(models, modelStates);
-
-  // A draw between two frames fails outside of React: it is thrown here, for
-  // the boundary that a draw from the effect reaches by itself.
-  if (failure) {
-    throw failure;
-  }
 
   useEffect(() => {
     for (const url of models.values()) {
@@ -121,13 +110,10 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
     }
     // One clock for a frame's arrival and for every draw after it.
     const arrivedAt = performance.now();
-    const playback = { seeks, firing, speed, stopped };
+    const playback = { seeks, firing, speed };
     const animated =
       showAnimations &&
-      !(
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      );
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const motion = advanceSceneMotion(shown.current?.motion ?? null, scene, {
       at: arrivedAt,
       cause: frameCauseOf(shown.current?.playback ?? null, playback, animated),
@@ -145,23 +131,15 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
         size,
         pixelRatio: window.devicePixelRatio,
       };
-      // The playback changes without the picture: each move of a drag
-      // between two firings puts the view where it is. A scene at rest is
-      // its frame itself, so what the canvas shows is told by identity.
+      // Each move of a drag between two firings puts the view where it
+      // already is. A scene at rest is its frame itself, so identity tells
+      // that the canvas shows it.
       if (!sameFrame(drawn.current, frame)) {
         drawScene(canvas, frame);
         drawn.current = frame;
       }
       nextDraw = isSceneMoving(motion, now)
-        ? requestAnimationFrame(() => {
-            try {
-              draw(performance.now());
-            } catch (error) {
-              setFailure(
-                error instanceof Error ? error : new Error(String(error)),
-              );
-            }
-          })
+        ? requestAnimationFrame(() => draw(performance.now()))
         : null;
     };
     draw(arrivedAt);
@@ -179,7 +157,6 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
     seeks,
     firing,
     speed,
-    stopped,
     showAnimations,
   ]);
 

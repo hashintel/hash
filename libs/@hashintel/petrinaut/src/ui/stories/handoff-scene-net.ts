@@ -5,18 +5,11 @@ const boxTypeId = "handoff_box";
 /** The id of the scene, for a story to open it in place of the canvas. */
 export const handoffSceneId = "handoff_floor";
 
-/**
- * Six boxes, each with an identity that outlives every firing and the number
- * it is drawn with. A UUID is kept as text in a document.
- */
-const boxes: [id: string, number: number][] = [
-  ["0b0e6a52-7f0c-4c1e-9d55-1f1f6f2a0001", 1],
-  ["0b0e6a52-7f0c-4c1e-9d55-1f1f6f2a0002", 2],
-  ["0b0e6a52-7f0c-4c1e-9d55-1f1f6f2a0003", 3],
-  ["0b0e6a52-7f0c-4c1e-9d55-1f1f6f2a0004", 4],
-  ["0b0e6a52-7f0c-4c1e-9d55-1f1f6f2a0005", 5],
-  ["0b0e6a52-7f0c-4c1e-9d55-1f1f6f2a0006", 6],
-];
+/** Six boxes, each a UUID that outlives every firing and the number it is drawn with. */
+const boxes = [1, 2, 3, 4, 5, 6].map((number) => [
+  `0b0e6a52-7f0c-4c1e-9d55-1f1f6f2a000${number}`,
+  number,
+]);
 
 const place = (
   id: string,
@@ -62,11 +55,9 @@ const machineB = { id: "handoff_b", name: "B" };
 const machineC = { id: "handoff_c", name: "C" };
 
 /**
- * The boxes of one place. A box is keyed by its `id`, so it is the same
- * shape wherever a firing puts it, and it is drawn at the root of the scene,
- * so its position is one the scene can move it from. It keeps a lane of its
- * own, `lane` across the floor, which leaves it one way to move: its own
- * handoffs.
+ * The boxes of one place, each keyed by its `id` and drawn at the root of the
+ * scene, so it is the same shape wherever a firing puts it. A box keeps a
+ * lane of its own, so nothing moves it but its own handoffs.
  */
 const boxesOf = (
   placeName: string,
@@ -109,11 +100,9 @@ return (
 );`;
 
 /**
- * Three machines that hand boxes on, drawn in 3D: the net behind the
- * animated moves of a scene. Each box carries a UUID through every firing,
- * the scene keys its shape by it, and the scene's engine moves the shape
- * from one machine to the next. B hands a box on after 0.4 s on average and
- * a movement lasts 0.6 s, so a second handoff often cuts the first.
+ * Three machines that hand boxes on, drawn in 3D. B hands a box on after
+ * 0.4 s on average and a movement lasts 0.6 s, so a second handoff often
+ * cuts the first.
  */
 export const handoffSceneNet: SDCPN = {
   places: [

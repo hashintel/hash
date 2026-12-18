@@ -291,7 +291,6 @@ describe("a visualizer that returns a scene", () => {
           {places.Boxes.tokens.map((box) => (
             <group key={box.id}>
               <box key="body" />
-              <label key={1}>{box.weight}</label>
             </group>
           ))}
         </Visualizer.Scene>
@@ -300,15 +299,7 @@ describe("a visualizer that returns a scene", () => {
         surface: "visualizer",
         subject: "net",
         parameters: [],
-        places: [
-          {
-            name: "Boxes",
-            elements: [
-              { name: "id", type: "uuid" },
-              { name: "weight", type: "real" },
-            ],
-          },
-        ],
+        places: [{ name: "Boxes", elements: [{ name: "id", type: "uuid" }] }],
       },
     );
     if (!lowered.ok) {
@@ -316,7 +307,7 @@ describe("a visualizer that returns a scene", () => {
     }
     const places: Record<string, ViewPlaces[string]> = createUserKeyedRecord();
     // A UUID is a `bigint` in a visualizer's code.
-    places.Boxes = { count: 1, tokens: [{ id: 2n ** 100n + 7n, weight: 3 }] };
+    places.Boxes = { count: 1, tokens: [{ id: 2n ** 100n + 7n }] };
     const picture = interpretViewHir(lowered.view, {
       places,
       parameters: {},
@@ -329,10 +320,7 @@ describe("a visualizer that returns a scene", () => {
     expect(nodes[1]).toMatchObject({
       kind: "group",
       key: "1267650600228229401496703205383",
-      children: [
-        { kind: "box", key: "body" },
-        { kind: "label", key: "1", text: "3" },
-      ],
+      children: [{ kind: "box", key: "body" }],
     });
   });
 });
