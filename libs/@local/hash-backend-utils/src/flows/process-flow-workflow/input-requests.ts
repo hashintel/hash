@@ -17,6 +17,7 @@ import { StatusCode } from "@local/status";
 import {
   externalInputRequestSignal,
   getExternalInputResponseQuery,
+  maxInputRequestLength,
 } from "../input-request-signals.js";
 
 import type { SentrySinks } from "../../temporal/sinks/sentry.js";
@@ -32,6 +33,9 @@ import type {
 import type { Status } from "@local/status";
 
 const sinks = proxySinks<SentrySinks>();
+
+/** The most requests one save sends, as JSON characters: two of the longest, still under Temporal's message limit. */
+const maxSavedRequestsLength = 2 * maxInputRequestLength;
 
 /** Retried until it succeeds, as lists show a run's open input requests only once they're saved. */
 const { saveOpenInputRequestsActivity } = proxyActivities<
@@ -95,12 +99,36 @@ export const setInputRequestHandlers = ({
         .map(({ request, raisedAt }) => ({ ...request, raisedAt }))
         .reverse();
 
+      /*
+       * Sent in parts that each fit in one Temporal message, the first replacing the requests saved and the rest adding
+       * to them. A request is never longer than a part (see `maxInputRequestLength`).
+       */
+      let part: ExternalInputRequest[] = [];
+      let partLength = 0;
+      const parts = [part];
+
+      for (const openInputRequest of openInputRequests) {
+        const length = JSON.stringify(openInputRequest).length;
+
+        if (partLength + length > maxSavedRequestsLength && partLength > 0) {
+          part = [];
+          partLength = 0;
+          parts.push(part);
+        }
+
+        part.push(openInputRequest);
+        partLength += length;
+      }
+
       try {
-        await saveOpenInputRequestsActivity({
-          openInputRequests,
-          temporalWorkflowId: workflowInfo().workflowId,
-          userAuthentication,
-        });
+        for (const [index, partToSave] of parts.entries()) {
+          await saveOpenInputRequestsActivity({
+            openInputRequests: partToSave,
+            append: index > 0,
+            temporalWorkflowId: workflowInfo().workflowId,
+            userAuthentication,
+          });
+        }
       } catch (error) {
         sinks.sentry.captureException(error);
       }
