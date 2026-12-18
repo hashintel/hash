@@ -11,6 +11,7 @@ use hashql_core::{
         kind::{IntrinsicType, TypeKind},
         visit::{RecursiveVisitorGuard, Visitor as _},
     },
+    value::Primitive,
 };
 
 use super::{
@@ -156,6 +157,26 @@ fn is_equality_safe_operand<'heap, A: Allocator>(
                 Constant::Int(_) | Constant::Primitive(_) | Constant::Unit | Constant::FnPtr(_),
             ),
         ) => true,
+    }
+}
+
+/// Checks whether a dict key serializes to the key of a jsonb object.
+///
+/// Peels the type of a place like [`SupportedVisitor`] does for the dicts of the environment.
+fn is_string_key<'heap>(
+    env: &Environment<'heap>,
+    locals: &LocalSlice<LocalDecl>,
+    key: &Operand<'heap>,
+) -> bool {
+    match key {
+        Operand::Place(place) => matches!(
+            Peel::structural(env, place.type_id(locals)).kind,
+            TypeKind::Primitive(r#type::kind::PrimitiveType::String)
+        ),
+        Operand::Constant(Constant::Primitive(Primitive::String(_))) => true,
+        Operand::Constant(
+            Constant::Int(_) | Constant::Primitive(_) | Constant::Unit | Constant::FnPtr(_),
+        ) => false,
     }
 }
 
@@ -419,6 +440,16 @@ impl<'heap, A: Allocator> Supported<'heap> for PostgresSupported<'_, 'heap, A> {
             }
             RValue::Aggregate(Aggregate { kind, operands }) => {
                 if *kind == AggregateKind::Closure {
+                    return false;
+                }
+
+                // jsonb object keys must be strings; a dict with any other key cannot be built
+                if *kind == AggregateKind::Dict
+                    && !operands
+                        .iter()
+                        .step_by(2)
+                        .all(|key| is_string_key(context.env, &body.local_decls, key))
+                {
                     return false;
                 }
 

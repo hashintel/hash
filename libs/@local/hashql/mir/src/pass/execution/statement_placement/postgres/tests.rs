@@ -737,6 +737,87 @@ fn env_dict_string_key_accepted() {
     );
 }
 
+/// Dict aggregate with a non-string key is rejected.
+///
+/// jsonb object keys must be strings, and `jsonb_build_object` refuses a `NULL` key.
+#[test]
+fn aggregate_dict_non_string_key_rejected() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (Int), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             key: Int, by_place: [Dict Int Int], by_constant: [Dict Null Int], result: Bool;
+        @proj env_int = env.0: Int;
+
+        bb0() {
+            key = load env_int;
+            by_place = dict key: 1;
+            by_constant = dict null: 1;
+            result = load true;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "aggregate_dict_non_string_key_rejected",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
+/// Dict aggregate with string keys is accepted.
+#[test]
+fn aggregate_dict_string_key_accepted() {
+    let heap = Heap::new();
+    let interner = Interner::new(&heap);
+    let env = Environment::new(&heap);
+
+    let body = body!(interner, env; [graph::read::filter]@0/2 -> Bool {
+        decl env: (String), vertex: [Opaque sym::path::graph::types::knowledge::entity::Entity; ?],
+             key: String, by_place: [Dict String Int], result: Bool;
+        @proj env_string = env.0: String;
+
+        bb0() {
+            key = load env_string;
+            by_place = dict key: 1;
+            result = load true;
+            return result;
+        }
+    });
+
+    let context = MirContext {
+        heap: &heap,
+        env: &env,
+        interner: &interner,
+        diagnostics: DiagnosticIssues::new(),
+    };
+
+    let mut placement = PostgresStatementPlacement::new_in(Global);
+    let (body, statement_costs) = run_placement(&context, &mut placement, body);
+
+    assert_placement(
+        "aggregate_dict_string_key_accepted",
+        "postgres",
+        &body,
+        &context,
+        &statement_costs,
+    );
+}
+
 /// Dict with opaque string key is accepted after peeling.
 ///
 /// The key type is `Opaque<String>`. The `peel` method strips the opaque wrapper

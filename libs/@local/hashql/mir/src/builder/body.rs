@@ -198,6 +198,7 @@ impl<'env, 'heap> Deref for BodyBuilder<'env, 'heap> {
 /// | `x = apply <func>, <arg1>, <arg2>;` | Call function with args |
 /// | `x = tuple <a>, <b>, ...;` | Create tuple aggregate |
 /// | `x = struct a: <v1>, b: <v2>;` | Create struct aggregate |
+/// | `x = dict <k1>: <v1>, <k2>: <v2>;` | Create dict aggregate |
 /// | `x = closure <def> <env>;` | Create closure aggregate |
 /// | `x = bin.<op> <lhs> <rhs>;` | Binary operation (e.g., `bin.== x y`) |
 /// | `x = un.<op> <operand>;` | Unary operation (e.g., `un.neg x`) |

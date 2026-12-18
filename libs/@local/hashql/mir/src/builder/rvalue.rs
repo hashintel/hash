@@ -272,6 +272,16 @@ macro_rules! rvalue {
             rv.r#struct(fields)
         }; $payload; $($rest)*)
     };
+    ($resume:path; $payload:tt; dict $($key:tt : $value:tt),+ $(,)?; $($rest:tt)*) => {
+        $resume!(@rvalue |rv| {
+            let pairs = [$((
+                $crate::builder::_private::operand!(rv; $key),
+                $crate::builder::_private::operand!(rv; $value),
+            )),*];
+
+            rv.dict(pairs)
+        }; $payload; $($rest)*)
+    };
     ($resume:path; $payload:tt; input.load! $name:tt; $($rest:tt)*) => {
         $resume!(@rvalue |rv| {
             rv.input(hashql_hir::node::operation::InputOp::Load {required: true}, $name)
