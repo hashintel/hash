@@ -4,7 +4,14 @@ import { Combobox } from "@ark-ui/react/combobox";
 import { Menu, useMenuContext } from "@ark-ui/react/menu";
 import { Portal } from "@ark-ui/react/portal";
 import { Select } from "@ark-ui/react/select";
-import { createContext, use, useEffect, useMemo, useRef } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
@@ -50,6 +57,8 @@ type RenderCtx = {
   size: FormInputSize;
   selectedSet: Set<string>;
   expansion: CollapsibleExpansion;
+  onSubmenuOpen: (id: string) => boolean;
+  onTriggerLeave: (event: React.PointerEvent, open: boolean) => boolean;
   /** Whether this list has collapsible rows, so every row keeps a chevron column */
   hasCollapsibleRows: boolean;
 };
@@ -77,6 +86,8 @@ const NestedMenu = ({
   const depth = parentDepth + 1;
   const positioner = useRef<HTMLDivElement>(null);
   const bridge = useRef<HTMLSpanElement>(null);
+  const [skipFadeIn, setSkipFadeIn] = useState(false);
+  const [skipFadeOut, setSkipFadeOut] = useState(false);
 
   // Ark closes 100ms after leaving the trigger, even inside its intent polygon.
   // Extend the trigger only between the mouse and the submenu's near edge, so
@@ -109,6 +120,12 @@ const NestedMenu = ({
     <Menu.Root
       loopFocus={false}
       ids={{ trigger: getItemId(item) }}
+      onOpenChange={({ open }) => {
+        if (open) {
+          setSkipFadeIn(ctx.onSubmenuOpen(getItemId(item)));
+          setSkipFadeOut(false);
+        }
+      }}
       positioning={{
         placement: "right-start",
         offset: { mainAxis: 0 },
@@ -152,9 +169,13 @@ const NestedMenu = ({
                 parentMenu.setHighlightedValue(value);
                 row.click();
               }}
-              onPointerLeave={() => {
+              onPointerLeave={(event) => {
                 if (bridge.current) {
                   bridge.current.style.clipPath = "inset(100%)";
+                }
+                const switching = ctx.onTriggerLeave(event, menu.open);
+                if (menu.open) {
+                  setSkipFadeOut(switching);
                 }
               }}
             >
@@ -175,6 +196,8 @@ const NestedMenu = ({
             <Portal container={portalContainerRef}>
               <Menu.Positioner
                 ref={positioner}
+                data-skip-fade-in={skipFadeIn || undefined}
+                data-skip-fade-out={skipFadeOut || undefined}
                 style={{
                   zIndex: `calc(var(--z-index-popover) + ${depth})`,
                 }}
@@ -604,11 +627,32 @@ export const SelectableList = ({
     return () => observer.disconnect();
   }, [hasHeader, hasFooter]);
 
+  // Ark closes the old panel before the next trigger's hover delay ends.
+  // Carry the switch across intermediate triggers within this list only.
+  const [pendingSubmenu, setPendingSubmenu] = useState<string | null>(null);
   const ctx: RenderCtx = {
     as,
     size,
     selectedSet,
     expansion,
+    onSubmenuOpen: (id) => {
+      setPendingSubmenu(null);
+      return pendingSubmenu === id;
+    },
+    onTriggerLeave: ({ currentTarget, relatedTarget }, open) => {
+      if (!open && pendingSubmenu !== currentTarget.id) {
+        return false;
+      }
+      const next =
+        relatedTarget instanceof Element
+          ? relatedTarget.closest('[data-part="trigger-item"]')
+          : null;
+      const sibling =
+        next?.closest('[role="menu"]') ===
+        currentTarget.closest('[role="menu"]');
+      setPendingSubmenu(sibling ? next.id : null);
+      return sibling;
+    },
     hasCollapsibleRows,
   };
 
