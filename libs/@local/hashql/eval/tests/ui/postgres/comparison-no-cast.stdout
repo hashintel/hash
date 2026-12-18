@@ -1,9 +1,8 @@
 ════ SQL ═══════════════════════════════════════════════════════════════════════
 
-SELECT ("continuation_4_0"."row")."block" AS "continuation_4_0_block", ("continuation_4_0"."row")."locals" AS "continuation_4_0_locals", ("continuation_4_0"."row")."values" AS "continuation_4_0_values"
+SELECT 1 AS "placeholder"
 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
-CROSS JOIN LATERAL (SELECT (ROW(COALESCE(CASE WHEN jsonb_typeof(($3::jsonb)) = 'number'::text THEN (($3::jsonb)::numeric) END > CASE WHEN jsonb_typeof(($4::jsonb)) = 'number'::text THEN (($4::jsonb)::numeric) END, FALSE), NULL, NULL, NULL)::continuation) AS "row") AS "continuation_4_0"
-WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange)) AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)) AND (("continuation_4_0"."row")."filter" IS NOT FALSE)
+WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange)) AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)) AND (CASE WHEN jsonb_typeof(($3::jsonb)) = 'number'::text THEN (($3::jsonb)::numeric) END > CASE WHEN jsonb_typeof(($4::jsonb)) = 'number'::text THEN (($4::jsonb)::numeric) END)
 
 ════ Parameters ════════════════════════════════════════════════════════════════
 

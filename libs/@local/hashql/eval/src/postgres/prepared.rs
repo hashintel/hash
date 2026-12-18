@@ -44,13 +44,22 @@ impl<A: Allocator> PreparedQuery<'_, A> {
     ) -> impl IntoIterator<Item = &(dyn ToSql + Sync), IntoIter: ExactSizeIterator> {
         self.auxiliary_parameters.iter()
     }
+
+    /// Reports whether the query projects any continuation columns for island exits.
+    ///
+    /// Pure-filter queries inline predicates directly into `WHERE` and return `false`.
+    #[must_use]
+    pub fn has_continuations(&self) -> bool {
+        self.columns
+            .iter()
+            .any(|column| matches!(column, ColumnDescriptor::Continuation { .. }))
+    }
 }
 
 /// Cons cell for the patch layer list.
 ///
-/// Layers are pushed via [`PreparedQueryPatch::layer`] and execute
-/// outermost-first: the last layer added runs first and receives the
-/// rest of the list as its `next` continuation.
+/// [`PreparedQueryPatch::layer`] prepends layers that execute outermost-first: the last layer
+/// added runs first and receives the rest of the list as its `next` continuation.
 pub struct HCons<H, T> {
     head: H,
     tail: T,
@@ -65,20 +74,18 @@ pub struct HNil;
 
 /// Shared mutable context threaded through every patch layer.
 ///
-/// Layers register projection demands (auxiliary joins) here; `HNil`
-/// materializes them into the query's FROM clause at the end of the
-/// chain.
+/// Layers register projection demands (auxiliary joins) here, and [`HNil`] materializes them into
+/// the query's `FROM` clause at the end of the chain.
 pub struct PatchContext<'ctx, A: Allocator> {
     pub projections: AuxiliaryProjections,
     pub alloc: A,
     _marker: PhantomData<&'ctx ()>,
 }
 
-/// A composed patch chain that can be applied to a [`PreparedQuery`].
+/// Composed patch chain applicable to a [`PreparedQuery`].
 ///
-/// The terminal element materializes all auxiliary joins; composite
-/// elements delegate to their head layer, passing the remaining
-/// chain as the `next` continuation.
+/// The terminal element materializes all auxiliary joins. Composite elements delegate to their
+/// head layer and pass the remaining chain as the `next` continuation.
 pub trait PatchPreparedQuery<A: Allocator, S: Allocator> {
     fn patch_query(
         &self,
@@ -106,11 +113,9 @@ where
 
 /// A single patch layer in the continuation-passing pipeline.
 ///
-/// Each layer receives a `next` continuation and must call
-/// `next.patch_query()` exactly once. Work done before that call
-/// can register projection demands and modify the WHERE clause;
-/// work done after can inspect and rewrite the materialized FROM
-/// tree.
+/// Each layer receives a `next` continuation and must call `next.patch_query()` exactly once. Work
+/// before that call can register projection demands and modify the `WHERE` clause, and work after
+/// it can inspect and rewrite the materialized `FROM` tree.
 ///
 /// Skipping the `next` call prevents join materialization and
 /// blocks all inner layers. Calling it more than once duplicates
@@ -157,7 +162,7 @@ impl<A: Allocator, S: Allocator> PatchPreparedQuery<A, S> for HNil {
             .select_clause
             .as_simple_mut()
             .unwrap_or_else(|| {
-                unreachable!("every prepared query is a simple query at the top-level")
+                unreachable!("every prepared query has a top-level SimpleSelect clause")
             });
 
         let from = simple
@@ -188,9 +193,8 @@ where
 
 /// Builder for a [`PatchPreparedQueryLayer`] pipeline.
 ///
-/// Layers are added with [`layer`](Self::layer) and execute outermost-first:
-/// the last layer added runs first. The pipeline terminates by
-/// materializing all auxiliary joins accumulated by the layers.
+/// [`Self::layer`] prepends layers that execute outermost-first: the last layer added runs first.
+/// The pipeline finishes by materializing all auxiliary joins accumulated by the layers.
 ///
 /// ```text
 /// PreparedQueryPatch::new()
@@ -250,11 +254,9 @@ impl Default for PreparedQueryPatch<HNil> {
 
 /// Registry of compiled SQL queries, indexed by definition and basic block.
 ///
-/// The SQL lowering pass produces one [`PreparedQuery`] per [`GraphRead`]
-/// terminator in the MIR. This struct stores them contiguously in `queries`
-/// with `offsets` providing per-definition starting positions, so
-/// [`find`](Self::find) can locate the correct query for a given `(DefId,
-/// BasicBlockId)` pair.
+/// The SQL lowering pass produces one [`PreparedQuery`] per [`GraphRead`] terminator in the MIR.
+/// This struct stores them contiguously in `queries` with per-definition starting positions in
+/// `offsets` for [`Self::find`] lookups by `(DefId, BasicBlockId)`.
 ///
 /// [`GraphRead`]: hashql_mir::body::terminator::GraphRead
 pub struct PreparedQueries<'heap, A: Allocator> {
