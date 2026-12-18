@@ -136,6 +136,9 @@ describe("findDangerousSdcpnKeys", () => {
         },
       ],
       metrics: [{ id: "__defineGetter__", name: "Metric 1", code: "" }],
+      constraints: [
+        { id: "propertyIsEnumerable", name: "Constraint 1", expression: "" },
+      ],
       scenarios: [
         {
           id: "isPrototypeOf",
@@ -180,6 +183,10 @@ describe("findDangerousSdcpnKeys", () => {
     expect(found).toContainEqual({
       location: "metric id",
       key: "__defineGetter__",
+    });
+    expect(found).toContainEqual({
+      location: "constraint id",
+      key: "propertyIsEnumerable",
     });
     expect(found).toContainEqual({
       location: "scenario id",
