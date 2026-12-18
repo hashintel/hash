@@ -36,6 +36,7 @@ const inferEntitiesMessageHandler = async ({
   storageProvider,
   temporalClient,
   message,
+  receivedAt,
   user,
 }: {
   graphApiClient: GraphApi;
@@ -43,6 +44,7 @@ const inferEntitiesMessageHandler = async ({
   storageProvider: FileStorageProvider;
   temporalClient: Client;
   message: InferenceWebsocketClientMessage;
+  receivedAt: number;
   user: User;
 }) => {
   switch (message.type) {
@@ -128,7 +130,7 @@ const inferEntitiesMessageHandler = async ({
       const handle = temporalClient.workflow.getHandle(flowRun.workflowId);
       await handle.signal<[ExternalInputResponseSignal]>(
         externalInputResponseSignal,
-        { ...payload, resolvedBy: user.accountId },
+        { ...payload, resolvedBy: user.accountId, submittedAt: receivedAt },
       );
       return;
     }
@@ -392,6 +394,7 @@ export const openInferEntitiesWebSocket = ({
             socket,
             temporalClient,
             message: parsedMessage,
+            receivedAt: now,
             user,
           });
         },
