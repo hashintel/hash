@@ -1,6 +1,6 @@
 import { css } from "@hashintel/ds-helpers/css";
 
-/** A button that holds one icon: the one that opens the request, and those of the request bar. */
+/** A button that holds one icon: the one that opens a request for the assistant, and those of the request line. */
 export const iconButtonStyle = css({
   display: "flex",
   alignItems: "center",
