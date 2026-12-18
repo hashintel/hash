@@ -102,3 +102,106 @@ references:
     columns: [deleted_by]
     referenced_table: users
     referenced_columns: [id]
+
+# The entity types that Slack's tables are mapped to. Every type that is defined here is new.
+types:
+  property_types:
+    https://hash.ai/@slack/types/property-type/name/v/1:
+      title: Name
+      description: The name of a channel, or the name a user is mentioned by.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@slack/types/property-type/private/v/1:
+      title: Private
+      description: Whether a channel is private.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@slack/types/property-type/archived/v/1:
+      title: Archived
+      description: Whether a channel is archived.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@slack/types/property-type/real-name/v/1:
+      title: Real Name
+      description: The full name of a user.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@slack/types/property-type/bot/v/1:
+      title: Bot
+      description: Whether a user is a bot.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@slack/types/property-type/deleted/v/1:
+      title: Deleted
+      description: Whether a user's account is deactivated.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@slack/types/property-type/profile/v/1:
+      title: Profile
+      description: The profile of a user as Slack gives it, which holds the display name, the email address and the pictures.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1
+    https://hash.ai/@slack/types/property-type/text/v/1:
+      title: Text
+      description: The text of a message, in Slack's own markup.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@slack/types/property-type/timestamp/v/1:
+      title: Timestamp
+      description: The time of a message as Slack writes it, in seconds with six decimals. It tells one message of a channel from another.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@slack/types/property-type/subtype/v/1:
+      title: Subtype
+      description: The kind of a message that is no plain one, such as channel_join or bot_message.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+
+  link_types:
+    https://hash.ai/@slack/types/entity-type/belongs-to-channel/v/1:
+      title: Belongs To Channel
+      description: The channel a message was sent to.
+    https://hash.ai/@slack/types/entity-type/belongs-to-thread/v/1:
+      title: Belongs To Thread
+      description: The message that started the thread a message is part of. The message that started it names itself.
+    https://hash.ai/@slack/types/entity-type/has-author/v/1:
+      title: Has Author
+      description: The user who sent a message.
+    https://hash.ai/@slack/types/entity-type/has-creator/v/1:
+      title: Has Creator
+      description: The user who created a channel.
+
+  entity_types:
+    https://hash.ai/@slack/types/entity-type/message/v/1:
+      title: Message
+      description: A message of a channel, or a reply in a thread.
+      table: messages
+      key: [channel_id, ts]
+      properties:
+        https://hash.ai/@slack/types/property-type/text/v/1: text
+        https://hash.ai/@slack/types/property-type/timestamp/v/1: ts
+        https://hash.ai/@slack/types/property-type/subtype/v/1: subtype
+      links:
+        - type: https://hash.ai/@slack/types/entity-type/belongs-to-channel/v/1
+          column: channel_id
+          to: https://hash.ai/@slack/types/entity-type/channel/v/1
+        - type: https://hash.ai/@slack/types/entity-type/belongs-to-thread/v/1
+          columns: [channel_id, thread_ts]
+          to: https://hash.ai/@slack/types/entity-type/message/v/1
+        - type: https://hash.ai/@slack/types/entity-type/has-author/v/1
+          column: user
+          to: https://hash.ai/@slack/types/entity-type/user/v/1
+    https://hash.ai/@slack/types/entity-type/channel/v/1:
+      title: Channel
+      description: A channel of a Slack workspace.
+      table: channels
+      key: [id]
+      properties:
+        https://hash.ai/@slack/types/property-type/name/v/1: name
+        https://hash.ai/@slack/types/property-type/private/v/1: is_private
+        https://hash.ai/@slack/types/property-type/archived/v/1: is_archived
+      links:
+        - type: https://hash.ai/@slack/types/entity-type/has-creator/v/1
+          column: creator
+          to: https://hash.ai/@slack/types/entity-type/user/v/1
+    https://hash.ai/@slack/types/entity-type/user/v/1:
+      title: User
+      description: A user of a Slack workspace, a person or a bot.
+      table: users
+      key: [id]
+      properties:
+        https://hash.ai/@slack/types/property-type/name/v/1: name
+        https://hash.ai/@slack/types/property-type/real-name/v/1: real_name
+        https://hash.ai/@slack/types/property-type/bot/v/1: is_bot
+        https://hash.ai/@slack/types/property-type/deleted/v/1: deleted
+        https://hash.ai/@slack/types/property-type/profile/v/1: profile

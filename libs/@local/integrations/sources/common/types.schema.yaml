@@ -85,13 +85,15 @@ $defs:
     description: >-
       A link from an entity of the type to another entity. It is read in one of two ways. With
       `column`, the row of the entity holds the key of the entity it links to, as an issue
-      holds its milestone. With `table`, the rows of another table each hold the two keys, as
+      holds its milestone. `columns` says the same for a key of several columns, as the key of
+      a Slack message is. With `table`, the rows of another table each hold the two keys, as
       the labels of an issue do. Either way the source file has to state the references.
     type: object
     additionalProperties: false
     required: [type, to]
     oneOf:
       - required: [column]
+      - required: [columns]
       - required: [table, left, right]
     properties:
       type: { description: The address of the link type., type: string }
@@ -102,6 +104,12 @@ $defs:
       column:
         description: The column of the entity's table that holds the key of the other entity.
         type: string
+      columns:
+        description: >-
+          The columns of the entity's table that hold the key of the other entity, where that
+          key has several columns. They are in the order of the reference.
+        type: array
+        items: { type: string }
       table:
         description: The table whose rows are the links.
         type: string
@@ -115,6 +123,9 @@ $defs:
       - type: https://hash.ai/@linear/types/entity-type/has-assignee/v/1
         column: assignee_id
         to: https://hash.ai/@linear/types/entity-type/user/v/1
+      - type: https://hash.ai/@slack/types/entity-type/belongs-to-thread/v/1
+        columns: [channel_id, thread_ts]
+        to: https://hash.ai/@slack/types/entity-type/message/v/1
       - type: https://hash.ai/@github/types/entity-type/has-label/v/1
         table: issue_labels
         left: issue_id
