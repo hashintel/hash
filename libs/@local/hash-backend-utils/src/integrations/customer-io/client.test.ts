@@ -373,6 +373,22 @@ describe("retries", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("retries when a successful response body cannot be read", async () => {
+    vi.useFakeTimers();
+    const interrupted = reply(200, {});
+    vi.spyOn(interrupted, "text").mockRejectedValue(
+      new TypeError("Stream closed"),
+    );
+    const { client, requests } = clientWith([
+      interrupted,
+      reply(200, fixture("person-attributes.json")),
+    ]);
+    const result = client.getPerson("a3000001");
+    await vi.runAllTimersAsync();
+    await expect(result).resolves.toMatchObject({ email: "ada@example.com" });
+    expect(requests).toHaveLength(2);
+  });
+
   it("sends a search again after a server error or a dropped connection", async () => {
     vi.useFakeTimers();
     const { client, requests } = clientWith([

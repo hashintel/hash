@@ -212,6 +212,7 @@ export const createCustomerIoClient = ({
     const backoffMs = baseRetryDelayMs * 2 ** (attempt - 1);
 
     let response: Response;
+    let text: string;
     try {
       response = await fetchImpl(url, {
         method,
@@ -224,6 +225,12 @@ export const createCustomerIoClient = ({
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(requestTimeoutMs),
+      });
+      text = await response.text().catch((error: unknown) => {
+        if (response.ok) {
+          throw error;
+        }
+        return "";
       });
     } catch (error) {
       return {
@@ -238,7 +245,7 @@ export const createCustomerIoClient = ({
 
     let replyBody: unknown;
     try {
-      replyBody = JSON.parse(await response.text());
+      replyBody = JSON.parse(text);
     } catch {
       /* Left undefined: an unreadable reply is judged by its status, and a successful one by its shape. */
     }
