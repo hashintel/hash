@@ -6,6 +6,7 @@ import {
   ledgerAppendOutputSchema,
   listsChange,
   netChangeCoverage,
+  netElementKey,
   recordedNetChanges,
   signalUnexplainedChanges,
   turnIdsOf,
@@ -89,7 +90,7 @@ interface PlacedList {
 const elementKeyOf = (change: RecordedNetChange): string =>
   change.element === undefined
     ? `call\u0000${change.toolCallId}`
-    : `${change.element.kind}\u0000${change.element.id}`;
+    : netElementKey(change);
 
 /**
  * Each exchange's account of its net changes, by submission ID, from the

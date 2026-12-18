@@ -136,6 +136,7 @@ export {
 } from "./petrinaut/net-readers";
 export {
   isSameElement,
+  netElementKey,
   netElementParentIn,
   parentChainOf,
   recordedNetChanges,

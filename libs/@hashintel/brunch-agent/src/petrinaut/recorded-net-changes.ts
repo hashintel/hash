@@ -147,11 +147,15 @@ type NetLike = NetStructure | NonNullable<NetStructure["components"]>[number];
 /**
  * An element's identity in one net: its kind and ID, and for a type element
  * the type it is stored on, as two types can each hold an element with one ID.
+ * Every map or set of changes keyed by element keys it this way.
  */
-const keyOf = ({
+export const netElementKey = ({
   element: { kind, id },
   parent,
-}: Pick<ComparedElement, "element" | "parent">) =>
+}: {
+  readonly element: NetElement;
+  readonly parent?: NetElement;
+}): string =>
   kind === "typeElement"
     ? `${kind}\u0000${parent?.id ?? ""}\u0000${id}`
     : `${kind}\u0000${id}`;
@@ -321,7 +325,7 @@ const netElementsIn = (
   }),
 ];
 
-/** Every element the document holds, in the root net and in each component, by `keyOf`. */
+/** Every element the document holds, in the root net and in each component, by `netElementKey`. */
 const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
   const all = [
     ...netElementsIn(net, net),
@@ -338,7 +342,7 @@ const collectElements = (net: NetStructure): Map<string, ComparedElement> => {
       }),
     ),
   ];
-  return new Map(all.map((entry) => [keyOf(entry), entry]));
+  return new Map(all.map((entry) => [netElementKey(entry), entry]));
 };
 
 /**
@@ -682,7 +686,7 @@ export const netElementParentIn = (
 ): NetElementParent | undefined => {
   const elements = definitionElementsOf(definition);
   if (element.kind !== "typeElement")
-    return elements.get(keyOf({ element }))?.parent;
+    return elements.get(netElementKey({ element }))?.parent;
   const [found, ...others] = [...elements.values()].filter((candidate) =>
     isSameElement(element, candidate.element, candidate.parent),
   );

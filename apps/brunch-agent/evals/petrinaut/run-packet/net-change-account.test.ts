@@ -460,6 +460,36 @@ test("an arc added by a call that ran beside a commit counts as neither, though 
   });
 });
 
+const withSizedTypes = (sizeType: string) => ({
+  ...net([]),
+  types: ["order", "package"].map((id) => ({
+    id,
+    name: id,
+    elements: [{ id: "size", name: "size", type: sizeType }],
+  })),
+});
+
+test("type elements with one ID in two types count as two elements, each named or not by its own type", () => {
+  const resized = [
+    opened,
+    assistant("assistant-1", "sub-1", [
+      read("r0", withSizedTypes("real")),
+      change("resize", "updateTypeElement", "r0", "r1", withSizedTypes("int")),
+    ]),
+  ];
+  const typeHistory = {
+    messages: withCommit(resized, "commit-1", [
+      reflectionOf([{ id: "order" }]),
+    ]),
+  };
+  expect(netChangeAccountsOf(typeHistory).get("sub-1")).toEqual({
+    ...zero,
+    elementsChanged: 2,
+    namedThroughParent: 1,
+    listedInReceipt: 1,
+  });
+});
+
 const packetInput = {
   label: "run-test",
   metadata: null,
