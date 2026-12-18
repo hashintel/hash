@@ -1,3 +1,5 @@
+import { animatedScenePlugin } from "../plugins/optional/animated-scene-plugin";
+import { factoryLineNet } from "./factory-line-net";
 import debrisUrl from "./models/satellites/debris.glb?url";
 import earthUrl from "./models/satellites/earth.glb?url";
 import marsUrl from "./models/satellites/mars.glb?url";
@@ -9,7 +11,7 @@ import { satellitesSceneNet } from "./satellites-scene-net";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-/** Nets whose visualizer is a 3D scene of models loaded from files of this package. */
+/** Nets whose visualizer is a 3D scene. */
 const meta = {
   title: "Editor/3D scenes",
   component: PetrinautStoryProvider,
@@ -43,5 +45,23 @@ export const SatelliteLauncher: Story = {
       debris: debrisUrl,
       sky: skyUrl,
     }),
+  },
+};
+
+/**
+ * The Animated Factory Line, whose visualizer the Animated 3D scene plugin
+ * draws. Open Factory floor in the left sidebar's Visualizers section and
+ * start a simulation: a part travels from one station to the next when a
+ * transition moves its token, a crate comes out of the packing table, and a
+ * truck drives off with two of them. Drag the scene to turn it. In the
+ * timeline, a move forward over one firing is animated; a jump over several,
+ * or a move back, lands at once.
+ */
+export const FactoryLine: Story = {
+  name: "Factory line",
+  args: {
+    initialTitle: "Animated Factory Line",
+    initialDefinition: factoryLineNet(),
+    plugins: [animatedScenePlugin],
   },
 };
