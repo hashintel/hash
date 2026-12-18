@@ -127,11 +127,11 @@ const tabStyle = css({
     paddingX: "3",
     paddingY: "2",
     borderRadius: "lg",
-    fontSize: "sm",
+    textStyle: "sm",
     color: "neutral.fg.body",
     transition:
       "[background-color 140ms ease, color 140ms ease, box-shadow 140ms ease]",
-    "@media (max-width: 600px)": { paddingX: "2", gap: "2", fontSize: "xs" },
+    "@media (max-width: 600px)": { paddingX: "2", gap: "2", textStyle: "xs" },
     "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
   },
   "&&:hover:not([data-disabled]):not([data-selected])": {
@@ -151,9 +151,8 @@ const tabStyle = css({
 });
 
 const descriptionStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.body",
-  lineHeight: "[1.6]",
 });
 const groupStyle = css({
   border: "[1px solid {colors.neutral.s40}]",
@@ -163,10 +162,10 @@ const groupStyle = css({
 });
 const groupTitleStyle = css({
   paddingX: "3",
-  paddingY: "1.5",
+  paddingY: "2",
   background: "neutral.s10",
   borderBottom: "[1px solid {colors.neutral.s40}]",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.fg.subtle",
 });
@@ -188,11 +187,10 @@ const labelStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "1.5",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.fg.heading",
   marginBottom: "0.5",
-  lineHeight: "[1.4]",
 });
 
 const SettingsGroup = ({
@@ -308,13 +306,13 @@ const SettingToggle = ({
   onChange: (value: boolean) => void;
 }) => (
   <SettingRow label={label} description={description}>
-    {(aria) => <Toggle {...aria} value={value} onChange={onChange} size="sm" />}
+    {(aria) => <Toggle {...aria} value={value} onChange={onChange} size="md" />}
   </SettingRow>
 );
 
 const pluginRowComponents = { Group: SettingsGroup, Row: SettingRow };
 
-const selectStyle = css({ width: "[156px]", maxWidth: "[100%]" });
+const selectStyle = css({ width: "[176px]", maxWidth: "[100%]" });
 
 /** Which plugin's assistant the editor shows, once several provide one. */
 const AssistantGroup = () => {
@@ -330,7 +328,7 @@ const AssistantGroup = () => {
         {(aria) => (
           <Select
             {...aria}
-            size="sm"
+            size="md"
             className={selectStyle}
             required
             value={shownId}

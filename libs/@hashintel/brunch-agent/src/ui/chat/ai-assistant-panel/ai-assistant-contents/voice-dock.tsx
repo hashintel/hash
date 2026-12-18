@@ -79,11 +79,11 @@ const indicatorStyle = css({
 
 const statusStyle = cva({
   base: {
-    fontSize: "xs",
+    textStyle: "xs",
     fontWeight: "medium",
     minWidth: "[0]",
     overflow: "hidden",
-    letterSpacing: "[0.04em]",
+    letterSpacing: "smallCaps",
     textOverflow: "ellipsis",
     textTransform: "uppercase",
     whiteSpace: "nowrap",
@@ -284,12 +284,7 @@ export const VoiceDock = ({
             {assistantBusy && (
               <Button
                 aria-label={voiceSessionActionLabels.stop}
-                className={css({
-                  width: "[28px]",
-                  height: "[28px]",
-                  minWidth: "[28px]",
-                  borderRadius: "md",
-                })}
+                className={css({ borderRadius: "md" })}
                 onClick={onStop}
                 prefix={<StopIcon />}
                 size="sm"

@@ -2,8 +2,8 @@
 
 /** The plot's height in pixels inside a surface card. */
 export const SURFACE_PLOT_HEIGHT = 280;
-/** The footer's content height for one row of controls: an extra-small Select. */
-const SURFACE_FOOTER_HEIGHT = 24;
+/** The footer's content height for one row of controls: a small Select. */
+const SURFACE_FOOTER_HEIGHT = 26;
 /** The footer's content height for two rows of controls and the gap between them. */
 export const SURFACE_FOOTER_TWO_ROW_HEIGHT = SURFACE_FOOTER_HEIGHT * 2 + 6;
 

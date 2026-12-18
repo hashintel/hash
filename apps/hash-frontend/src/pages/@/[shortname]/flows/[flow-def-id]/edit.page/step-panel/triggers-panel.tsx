@@ -124,7 +124,7 @@ export const TriggersPanelBody = ({
                 </span>
               )}
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 tone="neutral"
                 iconName="close"
@@ -149,7 +149,7 @@ export const TriggersPanelBody = ({
                 onChange={setState}
               />
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 tone="neutral"
                 iconName="search"

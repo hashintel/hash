@@ -4,7 +4,6 @@ use alloc::borrow::Cow;
 use core::error::Error;
 
 use aide::transform::TransformOperation;
-use axum::extract::State;
 use error_stack::{Report, ResultExt as _};
 use hash_graph_store::{entity::EntityStore as _, pool::StorePool};
 use hash_middleware::problem::{InternalServerError, ServiceUnavailable};
@@ -14,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use type_system::{
     knowledge::entity::{EntityId, id::EntityUuid},
-    principal::actor_group::WebId,
+    principal::{actor::ActorId, actor_group::WebId},
 };
 use uuid::Uuid;
 
@@ -25,6 +24,7 @@ use crate::rest::{
     extract::{Json, Path},
     public::Credentials,
     routing::{self, Route},
+    stores::RequestStores,
 };
 
 /// The path of one entity.
@@ -100,19 +100,20 @@ impl Expose<GetEntityProblem> for Report<GetEntityError> {
 }
 
 async fn get_entity<S>(
-    State(state): State<ApiState<S>>,
+    stores: RequestStores<S>,
     actor: Actor<Credentials>,
     Path(EntityPath { entity_id }): Path<EntityPath>,
 ) -> Result<Json<Entity>, Rejection<GetEntityProblem>>
 where
     S: StorePool + Send + Sync + 'static,
 {
-    let mut store = state
+    let mut store = stores
         .acquire()
+        .actor(ActorId::from(actor))
         .await
         .change_context(GetEntityError::Unavailable)?;
     let entity = store
-        .get_entity_by_id(Some(actor.into()), EntityId::from(entity_id), None, None)
+        .get_entity_by_id(EntityId::from(entity_id), None, None)
         .await
         .change_context(GetEntityError::Store)?
         .ok_or_else(|| Report::new(GetEntityError::NotFound(entity_id)))?;

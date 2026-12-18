@@ -24,7 +24,7 @@ export const CodeTemplateMenu: React.FC<{
         aria-label="More options"
         tooltip="More options"
         variant="ghost"
-        size="xs"
+        size="sm"
         iconName="ellipsisVertical"
       />
     }

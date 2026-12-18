@@ -3,7 +3,7 @@ import { css } from "@hashintel/ds-helpers/css";
 /**
  * A bar centred over the bottom of the preview's canvas. An opaque bordered
  * box with no shadow, like the editor's panels, but rounded: it floats over
- * the canvas rather than framing the embed, and `lg` is the `md` of the
+ * the canvas rather than framing the embed, and `xl` is the `lg` of the
  * controls it wraps plus the padding around them.
  */
 export const floatingBarStyle = css({
@@ -16,6 +16,6 @@ export const floatingBarStyle = css({
   overflow: "hidden",
   borderWidth: "thin",
   borderColor: "neutral.s40",
-  borderRadius: "lg",
+  borderRadius: "xl",
   backgroundColor: "neutral.s00",
 });

@@ -8,6 +8,7 @@ import {
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 
+import { applyPetrinautAiCommand } from "../chat/ai-assistant-panel/editor-commands";
 import { createTestEditorApi } from "../chat/testing/create-test-editor-api";
 import {
   createCanonicalPetrinautHostTools,
@@ -353,6 +354,293 @@ describe("net freshness", () => {
   });
 });
 
+describe("whether the model built the net from empty, with nothing else since", () => {
+  const addByModel = (
+    { adapter, tool, params }: ReturnType<typeof setup>,
+    toolCallId: string,
+    added = place,
+  ) => {
+    adapter.mapClientToolInput({
+      toolName: "addPlace",
+      toolCallId,
+      input: added,
+    });
+    const output = tool("addPlace").execute(params(added, toolCallId));
+    adapter.clientToolResultMetadataFor(toolCallId, output);
+    // As the page does once the call settles.
+    adapter.forgetCall(toolCallId);
+  };
+  const moveQueue = (
+    { instance }: ReturnType<typeof setup>,
+    position: { x: number; y: number },
+  ) =>
+    instance.mutations.updatePlacePosition({
+      placeId: toPetrinautId("queue"),
+      position,
+      targetComponentId: null,
+    });
+  /** The model's auto layout: `layout` stands for what it does to the document. */
+  const layoutByModel = (
+    net: ReturnType<typeof setup>,
+    toolCallId: string,
+    layout: () => void,
+    output: unknown = { applied: true, title: "Auto-laid out 1 node" },
+  ) => {
+    net.adapter.mapClientToolInput({
+      toolName: "applyAutoLayout",
+      toolCallId,
+      input: { askUserFirst: false },
+    });
+    layout();
+    const metadata = net.adapter.clientToolResultMetadataFor(
+      toolCallId,
+      output,
+    );
+    net.adapter.forgetCall(toolCallId);
+    return metadata;
+  };
+  const waiting = { ...place, id: "waiting", name: "Waiting" };
+  /**
+   * What the panel's own command reports for an auto layout that found every
+   * node in place, run over a net with nothing to move.
+   */
+  const movedNothing = () =>
+    applyPetrinautAiCommand({
+      aiToolCall: {
+        toolName: "applyAutoLayout",
+        input: { askUserFirst: false },
+      },
+      applyAutoLayout: setup().edit.applyAutoLayout,
+    });
+
+  test("is true once the model builds the net from empty, with nothing since", () => {
+    const net = setup();
+    addByModel(net, "create");
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(true);
+  });
+
+  test("is false after the person's own edit", () => {
+    const net = setup();
+    addByModel(net, "create");
+    net.instance.mutations.addPlace({ ...place, id: "hand", name: "Hand" });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("is false after the person only moves a node", () => {
+    const net = setup();
+    addByModel(net, "create");
+    moveQueue(net, { x: 120, y: 80 });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test.each<{
+    part: string;
+    change: (definition: SDCPN) => void;
+  }>([
+    {
+      part: "a description",
+      change: (definition) => {
+        for (const netPlace of definition.places) {
+          netPlace.description = "Customers waiting to be served.";
+        }
+      },
+    },
+    {
+      part: "how a node looks",
+      change: (definition) => {
+        for (const netPlace of definition.places) {
+          netPlace.showAsInitialState = true;
+        }
+      },
+    },
+  ])("is false after the person only changes $part", ({ change }) => {
+    const net = setup();
+    addByModel(net, "create");
+    net.instance.handle.change(change);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("stays false when the model changes the net after the person has", () => {
+    const net = setup();
+    addByModel(net, "create");
+    moveQueue(net, { x: 120, y: 80 });
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("is false when the model changes a net it didn't start from empty", () => {
+    const net = setup();
+    net.instance.mutations.addPlace(place);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("is true right after the model's own auto layout of a net it built, though the revision doesn't move", () => {
+    const net = setup();
+    addByModel(net, "create");
+    const before = net.revision();
+    expect(
+      layoutByModel(net, "layout", () => moveQueue(net, { x: 300, y: 200 })),
+    ).toEqual({ documentRevision: { before } });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(true);
+  });
+
+  test("records the net as the model's own change committed it, not a move the person makes before the call reports", () => {
+    const net = setup();
+    addByModel(net, "create");
+    layoutByModel(net, "layout", () => {
+      moveQueue(net, { x: 300, y: 200 });
+      // The person drags while the layout waits for the canvas to draw it.
+      moveQueue(net, { x: 10, y: 10 });
+    });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("doesn't claim a move the person makes during an auto layout that moved nothing", async () => {
+    const net = setup();
+    addByModel(net, "create");
+    layoutByModel(
+      net,
+      "layout",
+      () => moveQueue(net, { x: 10, y: 10 }),
+      await movedNothing(),
+    );
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("an auto layout that moved nothing leaves the model's net standing", async () => {
+    const net = setup();
+    addByModel(net, "create");
+    layoutByModel(net, "layout", () => {}, await movedNothing());
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(true);
+  });
+
+  test("a call that reports without having been watched doesn't let a later call claim the person's move", () => {
+    const net = setup();
+    addByModel(net, "create");
+    const prepare = (toolName: string, toolCallId: string) =>
+      net.adapter.mapClientToolInput({
+        toolName,
+        toolCallId,
+        input: { askUserFirst: false },
+      });
+    prepare("applyAutoLayout", "first");
+    // A second call takes over the watch before the first reports.
+    prepare("applyAutoLayout", "second");
+    moveQueue(net, { x: 10, y: 10 });
+    net.adapter.clientToolResultMetadataFor("first", {
+      applied: true,
+      title: "Auto-laid out 1 node",
+    });
+    net.adapter.clientToolResultMetadataFor("second", {
+      applied: true,
+      title: "Auto-laid out 1 node",
+    });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("a call that never reports leaves nothing a later change of the model's can claim", () => {
+    const net = setup();
+    addByModel(net, "create");
+    net.adapter.mapClientToolInput({
+      toolName: "applyAutoLayout",
+      toolCallId: "stuck",
+      input: { askUserFirst: false },
+    });
+    // The call fails before reporting; the person moves a node meanwhile.
+    moveQueue(net, { x: 10, y: 10 });
+    addByModel(net, "more", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("is false once the model's changes are forgotten, even after the model changes the net again", () => {
+    const net = setup();
+    addByModel(net, "create");
+    net.adapter.forgetModelChange();
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+    layoutByModel(net, "layout", () => moveQueue(net, { x: 300, y: 200 }));
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("a call the model makes that changes nothing doesn't claim the person's moves", () => {
+    const net = setup();
+    addByModel(net, "create");
+    moveQueue(net, { x: 120, y: 80 });
+    layoutByModel(net, "layout", () => {}, { applied: false });
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+
+  test("is false after a reload, even once the model changes the net again, since history records no positions", () => {
+    const replay = {
+      calls: new Map([
+        [
+          "create",
+          {
+            toolName: "addPlace",
+            input: place,
+            output: {},
+            metadata: {
+              documentRevision: {
+                before: documentRevisionOf(emptyNet),
+                after: "r-with-queue",
+              },
+            },
+          },
+        ],
+      ]),
+    };
+    const net = setup(replay);
+    // The reloaded document holds what the replayed call added.
+    net.instance.mutations.addPlace(place);
+    // The replayed call's result is reported again without running it.
+    net.adapter.clientToolResultMetadataFor("create", {});
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+    addByModel(net, "again", waiting);
+    expect(net.adapter.netIsAsModelBuiltIt()).toBe(false);
+  });
+});
+
+describe("the watch on the document while a call runs", () => {
+  /** Counts the adapter's subscriptions to the document that have ended. */
+  const countUnsubscribes = ({ instance }: ReturnType<typeof setup>) => {
+    const unsubscribed = vi.fn();
+    const subscribe = instance.handle.subscribe.bind(instance.handle);
+    vi.spyOn(instance.handle, "subscribe").mockImplementation((listener) => {
+      const stop = subscribe(listener);
+      return () => {
+        unsubscribed();
+        stop();
+      };
+    });
+    return unsubscribed;
+  };
+  const startLayout = (net: ReturnType<typeof setup>, toolCallId: string) =>
+    net.adapter.mapClientToolInput({
+      toolName: "applyAutoLayout",
+      toolCallId,
+      input: { askUserFirst: false },
+    });
+
+  test("ends when a call that never reported is forgotten", () => {
+    const net = setup();
+    const unsubscribed = countUnsubscribes(net);
+    startLayout(net, "failed");
+    expect(unsubscribed).not.toHaveBeenCalled();
+    net.adapter.forgetCall("failed");
+    expect(unsubscribed).toHaveBeenCalledOnce();
+  });
+
+  test("ends when the tools are disposed", () => {
+    const net = setup();
+    const unsubscribed = countUnsubscribes(net);
+    startLayout(net, "running");
+    net.adapter.dispose();
+    expect(unsubscribed).toHaveBeenCalledOnce();
+  });
+});
+
 describe("a read of the net", () => {
   const read = (libraries: readonly string[]) => {
     const instance = createPetrinaut({
@@ -405,7 +693,9 @@ describe("a read of the net", () => {
 /**
  * Petrinaut converts an ID the model writes to a UUID, the same one every
  * time, and refuses an action that gives an ID the document already holds to
- * another object, of any kind and in any of its nets.
+ * another object, of any kind and in any of its nets. Brunch refuses an add
+ * whose own ID the net already holds before Petrinaut sees it, and answers
+ * with a reason that names the stored ID.
  */
 describe("IDs the model writes", () => {
   const transition = {
@@ -430,37 +720,22 @@ describe("IDs the model writes", () => {
     parameters: [],
   };
 
-  const sharing = (other: string) =>
-    `The ID \`${toPetrinautId("queue")}\` would name place \`Queue\` of the net and ${other}. Every object of a document has its own ID.`;
-
   test.each([
-    [
-      "a transition",
-      "addTransition",
-      transition,
-      sharing("transition `Serve` of the net"),
-    ],
-    [
-      "a second place",
-      "addPlace",
-      { ...place, name: "Backlog" },
-      sharing("place `Backlog` of the net"),
-    ],
+    ["a transition", "addTransition", transition],
+    ["a second place", "addPlace", { ...place, name: "Backlog" }],
     [
       "a second place written with the UUID",
       "addPlace",
       { ...place, id: toPetrinautId("queue"), name: "Backlog" },
-      sharing("place `Backlog` of the net"),
     ],
     [
       "a place of a component",
       "addPlace",
       { ...place, name: "Backlog", targetComponentId: component.id },
-      sharing("place `Backlog` of component Line"),
     ],
   ] as const)(
-    "%s written with the ID of a place is refused, and the place keeps it",
-    (_, toolName, input, refusal) => {
+    "%s written with the ID of a place is refused by Brunch, and the place keeps it",
+    (_, toolName, input) => {
       const { adapter, instance, tool, params } = setup(
         EMPTY_CANONICAL_PETRINAUT_REPLAY,
         () => null,
@@ -475,9 +750,10 @@ describe("IDs the model writes", () => {
         tool("addPlace").execute(params(place, "place")),
       ).not.toMatchObject({ applied: false });
       adapter.mapClientToolInput({ toolName, toolCallId: "second", input });
-      expect(() => tool(toolName).execute(params(input, "second"))).toThrow(
-        refusal,
-      );
+      expect(tool(toolName).execute(params(input, "second"))).toEqual({
+        applied: false,
+        reason: `Not added: the ID "${toPetrinautId("queue")}" already belongs to a place. Give the new element a different ID.`,
+      });
       const net = instance.handle.doc();
       expect(net?.places.map(({ id }) => id)).toEqual([toPetrinautId("queue")]);
       expect(net?.transitions).toEqual([]);

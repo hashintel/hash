@@ -322,6 +322,7 @@ export const useBrunchAssistant = ({
   hostSave,
   versionLoad,
   starterChips,
+  highlightCode,
 }: BrunchConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
@@ -360,6 +361,11 @@ export const useBrunchAssistant = ({
    * agent once, and the Ledger marks reflections on elements the net lacks.
    */
   readonly versionLoad?: VersionLoad;
+  /**
+   * Highlight code blocks in the chat's replies. Off unless `true`: the
+   * highlighter is then never loaded and code draws as plain text.
+   */
+  readonly highlightCode?: boolean;
 }): BrunchSessionAssistant => {
   const currentNetId = openDocument?.documentId ?? null;
   const editor = openDocument?.editor ?? null;
@@ -716,6 +722,7 @@ export const useBrunchAssistant = ({
       replayReadiness: canonicalReplayReadiness,
     });
   }, [editor, canonicalReplayReadiness, constructionBrowser]);
+  useEffect(() => () => canonicalHostTools?.dispose(), [canonicalHostTools]);
   const mediationHistory = useVoiceMediationHistory(conversationId);
   const mapVoiceMessages = useSyncExternalStore(
     mediationHistory?.subscribe ?? subscribeToNothing,
@@ -878,11 +885,16 @@ export const useBrunchAssistant = ({
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);
             },
-            admit: createBrunchMutationAdmission(
-              mutationApproval.coordinator,
-              () => editor?.handle.doc(),
+            forgetCall: (toolCallId) =>
+              canonicalHostTools?.forgetCall(toolCallId),
+            admit: createBrunchMutationAdmission({
+              approval: mutationApproval.coordinator,
+              readDefinition: () => editor?.handle.doc(),
+              netIsAsModelBuiltIt: () =>
+                canonicalHostTools?.netIsAsModelBuiltIt() ?? false,
+              forgetModelChange: () => canonicalHostTools?.forgetModelChange(),
               hostSave,
-            ),
+            }),
             acceptsRevision: (expected) =>
               canonicalHostTools?.acceptsRevision(expected) ?? false,
           })
@@ -977,6 +989,7 @@ export const useBrunchAssistant = ({
       },
       resolveToolPresentation: resolveBrunchToolPresentation,
       workingLabel: "Working…",
+      highlightCode,
       renderComposerControl: (context: PetrinautAiComposerControlContext) => {
         const admittedContext: PetrinautAiComposerControlContext = {
           ...context,
@@ -1100,6 +1113,7 @@ export const useBrunchAssistant = ({
     flueHistory.ready,
     flueHistory.snapshot,
     highlightChanges,
+    highlightCode,
     hostTools,
     hostSaveTool,
     inBandBrowserTools,

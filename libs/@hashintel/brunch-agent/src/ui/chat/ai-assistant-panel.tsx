@@ -22,6 +22,8 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
+import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
 import {
   AiAssistantEditorApiContext,
   type AiAssistantEditorApi,
@@ -96,6 +98,15 @@ const ConversationAiAssistantPanel = ({
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
+
+  // Replies need Streamdown, which loads on demand: start it when the panel
+  // first opens, not while the editor keeps it closed. It loads once a page;
+  // a failure reaches the host's tracker.
+  useEffect(() => {
+    if (isAiAssistantOpen) {
+      void preloadMarkdown(api.errors);
+    }
+  }, [isAiAssistantOpen, api.errors]);
   const { source, panel } = usePanelConversation({
     aiAssistant,
     api,
@@ -293,9 +304,13 @@ const ConversationAiAssistantPanel = ({
         deliveries: panel.toolCallDeliveries,
       }}
     >
-      <ConversationRuntimeProvider source={source}>
-        <WithRuntimeSendAndStop>{renderContents}</WithRuntimeSendAndStop>
-      </ConversationRuntimeProvider>
+      <MarkdownCodeHighlightingContext
+        value={aiAssistant.highlightCode ?? false}
+      >
+        <ConversationRuntimeProvider source={source}>
+          <WithRuntimeSendAndStop>{renderContents}</WithRuntimeSendAndStop>
+        </ConversationRuntimeProvider>
+      </MarkdownCodeHighlightingContext>
     </LocalToolCallAuthorityContext>
   );
 };
