@@ -556,6 +556,7 @@ export {
   parseAdHocDocumentUri,
   parseConstraintDocumentUri,
   parseDocumentUri,
+  withDocumentText,
 } from "./lsp/document-uris";
 
 // --- Simulation: core.simulation ---
