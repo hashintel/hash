@@ -30,6 +30,12 @@ export type CompositionStateIndex = {
    */
   flatPlaceId: (path: readonly ID[], placeId: ID) => ID;
   /**
+   * The flat transition of a run that `transitionId` becomes, a transition
+   * of the net the instances of `path` lead to: what an event of the run
+   * names when it fires.
+   */
+  flatTransitionId: (path: readonly ID[], transitionId: ID) => ID;
+  /**
    * The parameter values the instance at `path` runs with, by variable name.
    * `null` for the root net, which runs with the run's own values, and for a
    * path that leads to no instance.
@@ -66,6 +72,7 @@ export const indexCompositionState = (
       const id = scopedId([...path, placeId]);
       return fusedPlaceAliases.get(id) ?? id;
     },
+    flatTransitionId: (path, transitionId) => scopedId([...path, transitionId]),
     instanceParameterValues: (path) =>
       parameterValuesByPath.get(instancePathKey(path)) ?? null,
   };

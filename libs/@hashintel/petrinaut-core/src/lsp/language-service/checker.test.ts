@@ -2095,6 +2095,36 @@ return true;`;
       ).toEqual([2322, 2322]);
     });
 
+    it("leaves a visualizer a plugin handles to that plugin", () => {
+      const sdcpn = withNetVisualizers({
+        root: `return <Visualizer.Svg><text>{places.Space.count}</text></Visualizer.Svg>;`,
+      });
+      const withPluginVisualizer: SDCPN = {
+        ...sdcpn,
+        visualizers: [
+          ...sdcpn.visualizers!,
+          {
+            id: "floor",
+            name: "Floor",
+            plugin: "example.floor",
+            // Another language: neither an element nor a name the editor knows.
+            code: `return <Floor.Plan>{places.Nowhere.count}</Floor.Plan>;`,
+          },
+        ],
+      };
+      const servers = createLanguageServers();
+      syncLanguageServers(servers, withPluginVisualizer);
+      const result = checkSDCPN(withPluginVisualizer, servers);
+
+      expect(result.itemDiagnostics).toHaveLength(0);
+      expect(
+        servers.visualizer.getFileContent("/net_visualizers/overview/code.jsx"),
+      ).toBeDefined();
+      expect(
+        servers.visualizer.getFileContent("/net_visualizers/floor/code.jsx"),
+      ).toBeUndefined();
+    });
+
     it("does not let a net's visualizer read `tokens`", () => {
       const result = check(
         withNetVisualizers({

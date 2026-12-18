@@ -27,6 +27,7 @@ import type {
   AdHocSynthesisContext,
 } from "../../scenario/ad-hoc/ad-hoc-scenario";
 import type { Scenario, ScenarioParameter, SDCPN } from "../../types/sdcpn";
+import type { ViewLanguage } from "../../view-hir/view-language";
 import type {
   Diagnostic,
   DocumentUri,
@@ -262,6 +263,8 @@ type ClientRequest =
         code: string;
         /** The place's colour and the net's parameters it is checked against. */
         context: HirVisualizerContext;
+        /** The elements the code is written with, for a plugin's language. */
+        language?: ViewLanguage;
       };
     };
 
