@@ -1,5 +1,6 @@
 import { createReadStream, statSync } from "node:fs";
-import { extname, join, normalize, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import MagicString from "magic-string";
@@ -8,7 +9,7 @@ import { defineConfig } from "vite";
 import type { Connect, Plugin } from "vite";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const here = `${root}/benchmarks/large-models`;
+const here = fileURLToPath(new URL("./", import.meta.url));
 
 /**
  * The folder of `.glb` files and scene descriptions the harness measures,
@@ -16,12 +17,12 @@ const here = `${root}/benchmarks/large-models`;
  * prepared locally (see `prepare/`) and never committed.
  */
 const modelsDirectory = resolve(
-  process.env.LARGE_MODELS_DIR ?? `${here}/models`,
+  process.env.LARGE_MODELS_DIR ?? resolve(here, "models"),
 );
 /** The decoders three ships for compressed files, which the viewer does not load. */
 const threeLibs = resolve(
-  root,
-  "../../../node_modules/three/examples/jsm/libs",
+  dirname(createRequire(import.meta.url).resolve("three")),
+  "../examples/jsm/libs",
 );
 
 const contentTypes: Record<string, string> = {
@@ -35,18 +36,25 @@ const contentTypes: Record<string, string> = {
 const serveDirectory =
   (prefix: string, directory: string): Connect.NextHandleFunction =>
   (request, response, next) => {
-    const path = decodeURIComponent((request.url ?? "").split("?")[0] ?? "");
+    const [path = ""] = (request.url ?? "").split("?");
     if (!path.startsWith(prefix)) {
       next();
       return;
     }
-    const file = normalize(join(directory, path.slice(prefix.length)));
+    let file: string;
     let size: number;
     try {
-      if (!file.startsWith(directory)) {
-        throw new Error("outside the directory");
+      // `resolve` folds every `..`, so a path that leaves the directory no
+      // longer starts with it. The separator keeps a sibling folder whose
+      // name starts the same way out as well.
+      file = resolve(directory, decodeURIComponent(path.slice(prefix.length)));
+      const stats = file.startsWith(directory + sep)
+        ? statSync(file)
+        : undefined;
+      if (!stats?.isFile()) {
+        throw new Error("not a file of the directory");
       }
-      size = statSync(file).size;
+      size = stats.size;
     } catch {
       response.writeHead(404).end();
       return;
@@ -61,13 +69,15 @@ const serveDirectory =
       response.end();
       return;
     }
-    createReadStream(file).pipe(response);
+    createReadStream(file)
+      .on("error", () => response.destroy())
+      .pipe(response);
   };
 
 const middlewares = [
   serveDirectory("/models/", modelsDirectory),
-  serveDirectory("/decoders/draco/", `${threeLibs}/draco/gltf`),
-  serveDirectory("/decoders/basis/", `${threeLibs}/basis`),
+  serveDirectory("/decoders/draco/", resolve(threeLibs, "draco/gltf")),
+  serveDirectory("/decoders/basis/", resolve(threeLibs, "basis")),
 ];
 
 /**
@@ -152,7 +162,7 @@ export default defineConfig({
     outDir: "benchmarks/large-models/output",
     emptyOutDir: true,
     sourcemap: true,
-    rolldownOptions: { input: [`${here}/large-models.html`] },
+    rolldownOptions: { input: [resolve(here, "large-models.html")] },
   },
   server: { host: "127.0.0.1", port: 6030, strictPort: true },
   preview: { host: "127.0.0.1", port: 6031, strictPort: true },
