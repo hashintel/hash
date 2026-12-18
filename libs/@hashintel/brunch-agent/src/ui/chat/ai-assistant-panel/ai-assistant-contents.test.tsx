@@ -77,20 +77,33 @@ vi.mock("streamdown", async (importOriginal) => {
   };
 });
 
-// Holds the diagram renderer's load until a late-diagram test has set up
-// its scroll position: with a warm module cache the renderer could otherwise
-// load, and the diagram draw, before the test pins the transcript.
+// Holds the diagram renderer's load, and each diagram type's, until a
+// late-diagram test has set up its scroll position: with a warm module cache
+// either could otherwise load, and the diagram draw, before the test pins the
+// transcript. Pele stays loaded once one test has opened the gate, so each
+// test arms it again for its own diagram type.
 const peleGate = vi.hoisted(() => {
   let open = () => {};
-  const opened = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { open: () => open(), opened };
+  let opened = Promise.resolve();
+  const arm = () => {
+    opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+  };
+  arm();
+  return { arm, open: () => open(), opened: () => opened };
 });
 
 vi.mock("pele/lazy", async (importOriginal) => {
-  await peleGate.opened;
-  return importOriginal();
+  await peleGate.opened();
+  const pele = await importOriginal<typeof import("pele/lazy")>();
+  return {
+    ...pele,
+    load: async (type: Parameters<typeof pele.load>[0]) => {
+      await peleGate.opened();
+      return pele.load(type);
+    },
+  };
 });
 
 const noop = () => {};
@@ -3770,6 +3783,7 @@ describe("AiAssistantContents", () => {
     const scrollTo = vi.fn();
 
     beforeEach(() => {
+      peleGate.arm();
       scrollTo.mockReset();
       window.HTMLElement.prototype.scrollTo = scrollTo;
       // A frame runs after requestAnimationFrame returns, as in a browser.
