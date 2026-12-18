@@ -77,7 +77,7 @@ export type SceneMotion = {
 };
 
 /** Simulated seconds a movement lasts. */
-export const defaultMovementDuration = 0.6;
+const movementDuration = 0.6;
 
 const noMovements: ReadonlyMap<string, Movement> = new Map();
 const still: SceneVector = [0, 0, 0];
@@ -209,9 +209,8 @@ export const advanceSceneMotion = (
   motion: SceneMotion | null,
   scene: VisualizerScene,
   arrival: FrameArrival,
-  duration: number = defaultMovementDuration,
 ): SceneMotion => {
-  const lasts = (duration * 1000) / arrival.speed;
+  const lasts = (movementDuration * 1000) / arrival.speed;
   if (
     motion === null ||
     arrival.cause === "seek" ||
