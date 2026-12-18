@@ -51,7 +51,7 @@
     "test:unit": "vitest --run"
   },
   "dependencies": {
-    "semver": "7.8.5",
+    "semver": "7.8.6",
     "uuid": "14.0.0"
   },
   "devDependencies": {
