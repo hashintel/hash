@@ -34,7 +34,7 @@ const disconnectCustomerIo = createDisconnectHandler(redis);
 
 const mocks = vi.hoisted(() => ({
   createEntity: vi.fn(),
-  createUserSecret: vi.fn(),
+  createUserSecretEntities: vi.fn(),
   getCustomerIoConnection: vi.fn(),
   getCustomerIoIntegrations: vi.fn(),
   getSecretEntitiesForIntegration: vi.fn(),
@@ -62,7 +62,7 @@ vi.mock("../../graph/knowledge/primitive/entity", () => ({
 }));
 
 vi.mock("../../graph/knowledge/system-types/user-secret", () => ({
-  createUserSecret: mocks.createUserSecret,
+  createUserSecretEntities: mocks.createUserSecretEntities,
 }));
 
 const accountId = "00000000-0000-0000-0000-000000000001";
@@ -140,6 +140,7 @@ const fetchStub = vi.fn((input: string, init?: RequestInit) => {
 let events: string[];
 
 const vault = {
+  write: vi.fn().mockResolvedValue({}),
   delete: vi.fn(({ path }: { path: string }) => {
     events.push(`erase ${path}`);
     return Promise.resolve();
@@ -216,6 +217,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", fetchStub);
   mocks.getCustomerIoIntegrations.mockResolvedValue([]);
+  mocks.getSecretEntitiesForIntegration.mockResolvedValue([]);
   mocks.getCustomerIoConnection.mockResolvedValue(null);
   mocks.createEntity.mockResolvedValue(entity("new-integration"));
 });
@@ -228,7 +230,7 @@ describe("connectCustomerIo", () => {
   it("rejects a removal while a save is writing, then allows a retry", async () => {
     const writing = Promise.withResolvers<void>();
     const finish = Promise.withResolvers<void>();
-    mocks.createUserSecret.mockImplementationOnce(() => {
+    mocks.createUserSecretEntities.mockImplementationOnce(() => {
       writing.resolve();
       return finish.promise;
     });
@@ -264,7 +266,7 @@ describe("connectCustomerIo", () => {
       ).resolves.toMatchObject({ status });
 
       expect(requests).toEqual([]);
-      expect(mocks.createUserSecret).not.toHaveBeenCalled();
+      expect(mocks.createUserSecretEntities).not.toHaveBeenCalled();
     },
   );
 
@@ -285,7 +287,7 @@ describe("connectCustomerIo", () => {
         },
       });
       expect(requests).toEqual([]);
-      expect(mocks.createUserSecret).not.toHaveBeenCalled();
+      expect(mocks.createUserSecretEntities).not.toHaveBeenCalled();
     },
   );
 
@@ -311,11 +313,10 @@ describe("connectCustomerIo", () => {
       { actorId: accountId },
       expect.objectContaining({ webId: accountId }),
     );
-    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+    expect(mocks.createUserSecretEntities).toHaveBeenCalledWith(
       expect.objectContaining({
-        archiveExistingSecrets: true,
+        archiveExistingSecrets: false,
         restOfPath: "private-key",
-        secretData: { privateKey: euKey, workspace: sandboxWorkspace },
         service: "customerio",
         sourceIntegrationEntityId: `${accountId}~new-integration`,
         userAccountId: accountId,
@@ -326,9 +327,9 @@ describe("connectCustomerIo", () => {
   it("checks a US key against the US hosts and records the US region", async () => {
     await connect({ privateKey: usKey });
 
-    expect(mocks.createUserSecret).toHaveBeenCalledWith(
+    expect(vault.write).toHaveBeenCalledWith(
       expect.objectContaining({
-        secretData: {
+        data: {
           privateKey: usKey,
           workspace: { ...sandboxWorkspace, region: "us" },
         },
@@ -340,20 +341,46 @@ describe("connectCustomerIo", () => {
     ]);
   });
 
-  it("replaces the secret of an existing connection, keeping its integration", async () => {
+  it("keeps the existing secret link when replacing a key", async () => {
+    const patch = vi.fn().mockResolvedValue({});
+    const path = `users/${accountId}/customerio/private-key`;
     mocks.getCustomerIoIntegrations.mockResolvedValue([entity("integration")]);
-
+    mocks.getSecretEntitiesForIntegration.mockResolvedValue([
+      {
+        userSecret: {
+          ...entity("secret", {
+            "https://hash.ai/@h/types/property-type/vault-path/": path,
+          }),
+          patch,
+        },
+      },
+    ]);
     await expect(connect({ privateKey: euKey })).resolves.toMatchObject({
       status: 200,
     });
+    expect(mocks.createUserSecretEntities).not.toHaveBeenCalled();
+    expect(patch).toHaveBeenCalledOnce();
+    expect(vault.write).toHaveBeenCalledWith({
+      path,
+      data: { privateKey: euKey, workspace: sandboxWorkspace },
+    });
+  });
 
-    expect(mocks.createEntity).not.toHaveBeenCalled();
-    expect(mocks.createUserSecret).toHaveBeenCalledWith(
-      expect.objectContaining({
-        archiveExistingSecrets: true,
-        sourceIntegrationEntityId: `${accountId}~integration`,
-      }),
+  it("leaves the key untouched if a replacement lookup or a first link fails", async () => {
+    mocks.getCustomerIoIntegrations.mockResolvedValueOnce([
+      entity("integration"),
+    ]);
+    mocks.getSecretEntitiesForIntegration.mockRejectedValueOnce(
+      new Error("lookup failed"),
     );
+    await expect(connect({ privateKey: euKey })).rejects.toThrow(
+      "lookup failed",
+    );
+    mocks.createUserSecretEntities.mockRejectedValueOnce(
+      new Error("link failed"),
+    );
+    await expect(connect({ privateKey: euKey })).rejects.toThrow("link failed");
+    expect(vault.write).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -391,7 +418,7 @@ describe("connectCustomerIo", () => {
       expect(JSON.stringify(reply.body)).not.toContain(euKey);
 
       expect(mocks.createEntity).not.toHaveBeenCalled();
-      expect(mocks.createUserSecret).not.toHaveBeenCalled();
+      expect(mocks.createUserSecretEntities).not.toHaveBeenCalled();
       expect(events).toEqual([]);
     },
   );
@@ -433,7 +460,7 @@ describe("connectCustomerIo", () => {
 
         expect(reply.status).toBe(status);
         expect((reply.body as { error: string }).error).toContain(errorSnippet);
-        expect(mocks.createUserSecret).not.toHaveBeenCalled();
+        expect(mocks.createUserSecretEntities).not.toHaveBeenCalled();
       } finally {
         fixtures.workspaces.workspaces = listed;
       }
@@ -545,6 +572,28 @@ describe("disconnectCustomerIo", () => {
       "archive secret",
       "archive integration",
     ]);
+  });
+
+  it("keeps the lock until both archives settle when one fails", async () => {
+    const integration = entity("integration");
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    integration.archive.mockImplementationOnce(() => {
+      started.resolve();
+      return finish.promise;
+    });
+    const secret = entity("secret", { [vaultPathProperty]: vaultPath });
+    secret.archive.mockRejectedValueOnce(new Error("archive failed"));
+    mocks.getCustomerIoIntegrations.mockResolvedValue([integration]);
+    mocks.getSecretEntitiesForIntegration.mockResolvedValue([
+      { usesUserSecretLink: entity("link"), userSecret: secret },
+    ]);
+    const removal = call(disconnectCustomerIo);
+    const rejected = expect(removal).rejects.toThrow("archive failed");
+    await started.promise;
+    expect((await connect({ privateKey: euKey })).status).toBe(409);
+    finish.resolve();
+    await rejected;
   });
 
   it("leaves the connection in place when the key can't be erased", async () => {
