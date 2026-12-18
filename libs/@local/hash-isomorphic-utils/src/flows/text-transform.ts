@@ -48,10 +48,12 @@ export const checkTextTransformInput: ActionStepCheck = ({ step, report }) => {
 
 /**
  * The address in a formatted one: in angle brackets after an optional display name, as in `Ada <ada@hash.ai>`, or
- * after `mailto:`, without the link's `?subject=…`. The parts can't overlap, so matching takes linear time.
+ * after `mailto:`, without the link's `?subject=…`. A name with a comma or semicolon must be quoted, as in
+ * `"Lovelace, Ada" <ada@hash.ai>`, so that a list of recipients doesn't pass as one name. The parts can't overlap, so
+ * matching takes linear time.
  */
 const formattedEmailAddressPattern =
-  /^(?:[^<>]*<([^<>]*)>|mailto:([^?]*)(?:\?.*)?)$/i;
+  /^(?:(?:"(?:[^"\\]|\\.)*"\s*|[^",;<>]*)<([^<>]*)>|mailto:([^?]*)(?:\?.*)?)$/i;
 
 /**
  * Transforms a text, or returns `undefined` when there's nothing to give: a text that isn't one email address, bare
