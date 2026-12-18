@@ -133,7 +133,12 @@ test("a call stopped after the person allows it, while its admission is still re
     binding,
     metadataFor: () => undefined,
     prepareInput: () => {},
-    admit: createBrunchMutationAdmission(coordinator, () => undefined),
+    admit: createBrunchMutationAdmission({
+      approval: coordinator,
+      readDefinition: () => undefined,
+      netIsAsModelBuiltIt: () => false,
+      forgetModelChange: () => {},
+    }),
     acceptsRevision: () => true,
   });
   let running: Promise<void> | undefined;
