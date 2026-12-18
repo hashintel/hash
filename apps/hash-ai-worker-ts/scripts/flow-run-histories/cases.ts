@@ -48,6 +48,8 @@ export type RecordingCase = {
   flowInputs: FlowInputValues;
   /** Stubs of the actions the flow uses, by activity name. */
   actions: Record<string, StubAction>;
+  /** Keeps the recording open until the case has delivered its last signal. */
+  beforeRecord?: () => Promise<void>;
   /** Steers the run while it runs, and records histories it needs before the run closes. */
   steer?: (run: {
     client: Client;
@@ -1013,7 +1015,9 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
     "decision-expired": (client) => {
       const raised = Promise.withResolvers<void>();
 
+      const lateAnswer = Promise.withResolvers<void>();
       return {
+        beforeRecord: () => lateAnswer.promise,
         workflowType: "processFlowWorkflow",
         flow: askFlow,
         flowInputs: {},
@@ -1024,20 +1028,22 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
           }),
         },
         steer: async ({ handle }) => {
-          await raised.promise;
-          await waitForHistory(
-            handle,
-            (events) =>
-              events.find(
-                (event) =>
-                  event.workflowPropertiesModifiedEventAttributes?.upsertedMemo
-                    ?.fields?.closedInputRequest,
-              ),
-            "the request to expire",
-          );
-          await answerDecision(handle, "ask", "approved").catch(() => {
-            /* The run may have closed already. */
-          });
+          try {
+            await raised.promise;
+            await waitForHistory(
+              handle,
+              (events) =>
+                events.find(
+                  (event) =>
+                    event.workflowPropertiesModifiedEventAttributes
+                      ?.upsertedMemo?.fields?.closedInputRequest,
+                ),
+              "the request to expire",
+            );
+            await answerDecision(handle, "ask", "approved");
+          } finally {
+            lateAnswer.resolve();
+          }
         },
       };
     },
