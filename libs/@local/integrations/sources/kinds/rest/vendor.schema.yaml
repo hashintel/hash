@@ -196,6 +196,12 @@ properties:
           type: array
           items: { type: string }
 
+  types:
+    description: >-
+      The entity types that the vendor's tables are mapped to, and the property types and link
+      types they need. `common/types.schema.yaml` says what the block can hold.
+    type: object
+
 $defs:
   answer:
     description: An answer of the API, named by its status code and a part of its text.

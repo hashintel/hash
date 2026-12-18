@@ -211,6 +211,16 @@ types:
 - **Every type is named by its whole address.** A type that the block defines is new. Any other address names a type that exists, such as the title above.
 - **A property is the address of a property type and the column that holds its value.**
 - **A link says which column holds the key of the entity it links to,** and which entity type that is. The type alone says that an issue can have an assignee. The column says which user it is for one issue.
+- **A link whose rows are in a table of their own names that table and both of its columns.** The labels of a GitHub issue are the rows of `issue_labels`:
+
+  ```yaml
+  - type: https://hash.ai/@github/types/entity-type/has-label/v/1
+    table: issue_labels
+    left: issue_id
+    right: label_id
+    to: https://hash.ai/@github/types/entity-type/label/v/1
+  ```
+
 - **The types of a vendor live in a web of the vendor,** such as `@linear`.
 
 ```sh
@@ -221,9 +231,9 @@ This prints the property types, the link types and the entity types in the form 
 
 - **The table exists,** and `key` is its key.
 - **Every column exists.** A new property type has a data type that the column's type fits.
-- **Every link is a reference of the table,** from its column to the table of the entity type it links to.
+- **Every link is a reference of the table,** from its column to the table of the entity type it links to. A link with a table of its own is two references of that table, one to each side.
 
-The check on the definitions runs the same checks. Only a GraphQL vendor can have the block yet. Nothing registers the types with the Graph, and nothing makes entities from rows.
+`common/types.schema.yaml` has every setting of the block. The check on the definitions runs the same checks. Nothing registers the types with the Graph, and nothing makes entities from rows.
 
 ## Tests
 
