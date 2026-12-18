@@ -39,6 +39,7 @@ const modelFileLoaders: Record<
   ModelFileExampleSlug,
   () => Promise<{ default: unknown }>
 > = {
+  "animated-factory-line": () => import("./models/animated-factory-line.json"),
   "gases-1-pn-consumption-trigger": () =>
     import("./models/gases-1-pn-consumption-trigger.json"),
   "gases-1-pn": () => import("./models/gases-1-pn.json"),
@@ -55,6 +56,8 @@ const modelFileLoaders: Record<
 
 const runtimeLoaders: Record<ExampleSlug, () => Promise<{ default: unknown }>> =
   {
+    "animated-factory-line": () =>
+      import("./generated/animated-factory-line.json"),
     "deployment-pipeline": () => import("./generated/deployment-pipeline.json"),
     "gases-1-pn-consumption-trigger": () =>
       import("./generated/gases-1-pn-consumption-trigger.json"),
