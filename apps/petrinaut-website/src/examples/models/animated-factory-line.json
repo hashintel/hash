@@ -1,0 +1,665 @@
+{
+  "version": 1,
+  "meta": {
+    "generator": "Petrinaut"
+  },
+  "title": "Animated Factory Line",
+  "description": "A factory line in simulated time. Blanks are delivered, stamped, painted blue or amber, dried and inspected; approved parts are packed three to a crate, crates leave two to a truck, and rejected parts go to the scrap bin. Each part keeps its `id` from one place to the next, which the visualizer uses to move it across the floor.",
+  "parameters": [
+    {
+      "name": "delivery_rate",
+      "title": "Deliveries per second",
+      "type": "real",
+      "defaultValue": "0.6"
+    },
+    {
+      "name": "stamp_rate",
+      "title": "Parts stamped per second",
+      "type": "real",
+      "defaultValue": "1.4"
+    },
+    {
+      "name": "paint_rate",
+      "title": "Parts painted per second",
+      "type": "real",
+      "defaultValue": "1.2"
+    },
+    {
+      "name": "blue_share",
+      "title": "Share of parts painted blue",
+      "type": "real",
+      "defaultValue": "0.5"
+    },
+    {
+      "name": "inspection_rate",
+      "title": "Parts inspected per second",
+      "type": "real",
+      "defaultValue": "1.6"
+    },
+    {
+      "name": "reject_share",
+      "title": "Share of parts rejected",
+      "type": "real",
+      "defaultValue": "0.12"
+    },
+    {
+      "name": "truck_rate",
+      "title": "Trucks per second",
+      "type": "real",
+      "defaultValue": "0.3"
+    }
+  ],
+  "types": [
+    {
+      "name": "Part",
+      "description": "One part on the line. `id` stays the same from the dock to the crate, and `finish` is `raw` until the booth paints the part `blue` or `amber`.",
+      "iconSlug": "square",
+      "displayColor": "#3b82f6",
+      "elements": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "finish",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "Crate",
+      "description": "A crate of three parts, with how many of them are blue.",
+      "iconSlug": "square",
+      "displayColor": "#d6b88a",
+      "elements": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "blue",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "name": "Truck",
+      "description": "A truck at the loading bay.",
+      "iconSlug": "square",
+      "displayColor": "#0ea5e9",
+      "elements": [
+        {
+          "name": "id",
+          "type": "uuid"
+        }
+      ]
+    }
+  ],
+  "differentialEquations": [],
+  "places": [
+    {
+      "name": "Inbound",
+      "description": "Blanks waiting on the inbound dock. Deliver stops while it is full.",
+      "type": "Part",
+      "dynamicsEnabled": false,
+      "capacity": 4,
+      "showAsInitialState": true,
+      "x": 240,
+      "y": 0
+    },
+    {
+      "name": "Pressing",
+      "description": "The blank under the press, which stamps one at a time.",
+      "type": "Part",
+      "dynamicsEnabled": false,
+      "capacity": 1,
+      "x": 720,
+      "y": 0
+    },
+    {
+      "name": "Conveyor",
+      "description": "Stamped parts on the conveyor to the paint booth.",
+      "type": "Part",
+      "dynamicsEnabled": false,
+      "capacity": 3,
+      "x": 1200,
+      "y": 0
+    },
+    {
+      "name": "Painting",
+      "description": "The part in the paint booth, which paints one at a time.",
+      "type": "Part",
+      "dynamicsEnabled": false,
+      "capacity": 1,
+      "x": 1680,
+      "y": 0
+    },
+    {
+      "name": "Drying",
+      "description": "Painted parts on the drying rack. The one at its head is inspected next.",
+      "type": "Part",
+      "dynamicsEnabled": false,
+      "capacity": 3,
+      "x": 2160,
+      "y": 0
+    },
+    {
+      "name": "Approved",
+      "description": "Parts that passed inspection, waiting to be packed.",
+      "type": "Part",
+      "dynamicsEnabled": false,
+      "capacity": 4,
+      "x": 1920,
+      "y": 450
+    },
+    {
+      "name": "Scrap",
+      "description": "Rejected parts in the scrap bin, cleared three at a time.",
+      "type": "Part",
+      "dynamicsEnabled": false,
+      "capacity": 4,
+      "x": 2400,
+      "y": 450
+    },
+    {
+      "name": "Crates",
+      "description": "Packed crates on the shipping dock.",
+      "type": "Crate",
+      "dynamicsEnabled": false,
+      "capacity": 3,
+      "x": 1440,
+      "y": 450
+    },
+    {
+      "name": "Bay",
+      "description": "The truck at the loading bay, which holds one.",
+      "type": "Truck",
+      "dynamicsEnabled": false,
+      "capacity": 1,
+      "x": 1200,
+      "y": 675
+    },
+    {
+      "name": "Shipped",
+      "description": "The crates that have left, as a count.",
+      "dynamicsEnabled": false,
+      "x": 720,
+      "y": 450
+    }
+  ],
+  "transitions": [
+    {
+      "name": "Deliver",
+      "description": "A blank arrives on the inbound dock, with a new id.",
+      "inputArcs": [],
+      "outputArcs": [
+        {
+          "place": "Inbound",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.delivery_rate;",
+      "transitionKernelCode": "// The id is left out, so the blank gets a new one.\nreturn {\n  Inbound: [{ finish: \"raw\" }],\n};",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "name": "LoadPress",
+      "description": "The press takes the next blank when it is free.",
+      "inputArcs": [
+        {
+          "place": "Inbound",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Pressing",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "// Loading takes a quarter of a second on average.\nreturn 4;",
+      "transitionKernelCode": "const part = input.Inbound[0];\nreturn {\n  Pressing: [{ id: part.id, finish: part.finish }],\n};",
+      "x": 480,
+      "y": 0
+    },
+    {
+      "name": "Stamp",
+      "description": "The press finishes a part and puts it on the conveyor.",
+      "inputArcs": [
+        {
+          "place": "Pressing",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Conveyor",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.stamp_rate;",
+      "transitionKernelCode": "const part = input.Pressing[0];\nreturn {\n  Conveyor: [{ id: part.id, finish: part.finish }],\n};",
+      "x": 960,
+      "y": 0
+    },
+    {
+      "name": "LoadBooth",
+      "description": "The paint booth takes the next part when it is free.",
+      "inputArcs": [
+        {
+          "place": "Conveyor",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Painting",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 4;",
+      "transitionKernelCode": "const part = input.Conveyor[0];\nreturn {\n  Painting: [{ id: part.id, finish: part.finish }],\n};",
+      "x": 1440,
+      "y": 0
+    },
+    {
+      "name": "PaintBlue",
+      "description": "The booth paints the part blue.",
+      "inputArcs": [
+        {
+          "place": "Painting",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Drying",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.paint_rate * parameters.blue_share;",
+      "transitionKernelCode": "const part = input.Painting[0];\nreturn {\n  Drying: [{ id: part.id, finish: \"blue\" }],\n};",
+      "x": 1920,
+      "y": -75
+    },
+    {
+      "name": "PaintAmber",
+      "description": "The booth paints the part amber.",
+      "inputArcs": [
+        {
+          "place": "Painting",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Drying",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.paint_rate * (1 - parameters.blue_share);",
+      "transitionKernelCode": "const part = input.Painting[0];\nreturn {\n  Drying: [{ id: part.id, finish: \"amber\" }],\n};",
+      "x": 1920,
+      "y": 75
+    },
+    {
+      "name": "Approve",
+      "description": "The part at the head of the rack passes inspection.",
+      "inputArcs": [
+        {
+          "place": "Drying",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Approved",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.inspection_rate * (1 - parameters.reject_share);",
+      "transitionKernelCode": "const part = input.Drying[0];\nreturn {\n  Approved: [{ id: part.id, finish: part.finish }],\n};",
+      "x": 2160,
+      "y": 225
+    },
+    {
+      "name": "Reject",
+      "description": "The part at the head of the rack fails inspection.",
+      "inputArcs": [
+        {
+          "place": "Drying",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Scrap",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.inspection_rate * parameters.reject_share;",
+      "transitionKernelCode": "const part = input.Drying[0];\nreturn {\n  Scrap: [{ id: part.id, finish: part.finish }],\n};",
+      "x": 2400,
+      "y": 225
+    },
+    {
+      "name": "Pack",
+      "description": "Three approved parts go into a crate, which gets a new id.",
+      "inputArcs": [
+        {
+          "place": "Approved",
+          "weight": 3,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Crates",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 2;",
+      "transitionKernelCode": "// A crate remembers how many of its three parts are blue.\nconst parts = input.Approved;\nconst blue_parts =\n  (parts[0].finish === \"blue\" ? 1 : 0) +\n  (parts[1].finish === \"blue\" ? 1 : 0) +\n  (parts[2].finish === \"blue\" ? 1 : 0);\nreturn {\n  Crates: [{ blue: blue_parts }],\n};",
+      "x": 1680,
+      "y": 450
+    },
+    {
+      "name": "TruckArrives",
+      "description": "A truck backs up to the loading bay when it is empty.",
+      "inputArcs": [],
+      "outputArcs": [
+        {
+          "place": "Bay",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.truck_rate;",
+      "transitionKernelCode": "// A truck is its id and nothing more.\nreturn {\n  Bay: [{}],\n};",
+      "x": 1440,
+      "y": 675
+    },
+    {
+      "name": "Ship",
+      "description": "Two crates leave with the truck in the bay.",
+      "inputArcs": [
+        {
+          "place": "Crates",
+          "weight": 2,
+          "type": "standard"
+        },
+        {
+          "place": "Bay",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Shipped",
+          "weight": 2
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 1.5;",
+      "transitionKernelCode": "",
+      "x": 960,
+      "y": 450
+    },
+    {
+      "name": "ClearScrap",
+      "description": "The scrap bin is emptied of three parts.",
+      "inputArcs": [
+        {
+          "place": "Scrap",
+          "weight": 3,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return 1;",
+      "transitionKernelCode": "",
+      "x": 2400,
+      "y": 675
+    }
+  ],
+  "visualizers": [
+    {
+      "name": "FactoryFloor",
+      "title": "Factory floor",
+      "plugin": "hash.animated-scene",
+      "code": "// A factory floor. Each part is drawn with its token's id as its key, so a\n// part that a transition moves to another place travels there.\n\nconst steel = \"#cbd5e1\";\nconst blue = \"#3b82f6\";\nconst amber = \"#f59e0b\";\nconst table = \"#f8fafc\";\nconst belt = \"#94a3b8\";\nconst machine = \"#64748b\";\nconst tool = \"#f97316\";\nconst wood = \"#d6b88a\";\nconst ink = \"#475569\";\n\n// Where the parts of each place lie: the first one, the step from one to the\n// next, and how high a part is carried on its way there.\nconst stations = [\n  { parts: places.Inbound.tokens, x: -3.7, y: 0.94, z: -2.4, dx: -0.85, dy: 0, lift: 0 },\n  { parts: places.Pressing.tokens, x: -2.3, y: 0.94, z: -2.4, dx: 0, dy: 0, lift: 0 },\n  { parts: places.Conveyor.tokens, x: 1.1, y: 0.94, z: -2.4, dx: -0.85, dy: 0, lift: 0 },\n  { parts: places.Painting.tokens, x: 2.7, y: 0.94, z: -2.4, dx: 0, dy: 0, lift: 0 },\n  { parts: places.Drying.tokens, x: 6.2, y: 0.94, z: -2.4, dx: -0.85, dy: 0, lift: 0 },\n  { parts: places.Approved.tokens, x: 2.2, y: 0.94, z: 2.4, dx: 0.85, dy: 0, lift: 1.4 },\n  { parts: places.Scrap.tokens, x: 6.6, y: 0.14, z: 2.4, dx: 0, dy: 0.3, lift: 1.4 },\n];\n\nconst pressing = places.Pressing.count > 0;\nconst painting = places.Painting.count > 0;\n\nreturn (\n  <Animated.Scene projection=\"orthographic\" navigation=\"orbit\" backgroundColor=\"#f8fafc\">\n    {/* The hall. The view is fitted to what has no key, so it stays still. */}\n    <box position={[0, -0.1, 0]} size={[16.8, 0.2, 9]} color=\"#dde4ed\" />\n    <box position={[0, 1.4, -4.4]} size={[16.8, 2.8, 0.2]} color=\"#f1f5f9\" />\n\n    {/* Back row: the inbound dock, the press, the conveyor, the paint booth, the drying rack. */}\n    <box position={[-4.975, 0.4, -2.4]} size={[3.6, 0.76, 0.9]} color={table} />\n    <box position={[-4.975, 0.78, -2.4]} size={[3.6, 0.04, 0.7]} color={belt} />\n    <box position={[-2.3, 0.4, -2.4]} size={[1.3, 0.8, 1.3]} color={machine} />\n    <box position={[-2.3, 1.6, -3.15]} size={[1.3, 3.2, 0.2]} color={machine} />\n    <box position={[-2.3, 2.95, -2.6]} size={[1.3, 0.5, 1.3]} color={machine} />\n    <cylinder position={[-2.3, 2.3, -2.4]} radius={0.14} height={0.8} color=\"#334155\" />\n    <box position={[0.25, 0.4, -2.4]} size={[2.75, 0.76, 0.9]} color={table} />\n    <box position={[0.25, 0.78, -2.4]} size={[2.75, 0.04, 0.7]} color={belt} />\n    <box position={[2.7, 0.4, -2.4]} size={[1.5, 0.8, 1.5]} color={machine} />\n    <box position={[2.7, 1.65, -2.4]} size={[1.5, 1.7, 1.5]} color=\"#7dd3fc\" opacity={0.22} />\n    <box position={[5.35, 0.4, -2.4]} size={[2.75, 0.76, 0.9]} color={table} />\n    <box position={[5.35, 0.78, -2.4]} size={[2.75, 0.04, 0.7]} color={belt} />\n\n    {/* The inspection gantry over the head of the rack. */}\n    <box position={[6.2, 1.4, -3.1]} size={[0.14, 2.8, 0.14]} color={machine} />\n    <box position={[6.2, 2.73, -2.6]} size={[0.14, 0.14, 1.14]} color={machine} />\n\n    {/* Front row: the scrap bin, the approved parts, the packing table, the dock, the truck bay. */}\n    <box position={[6.6, 0.6, 2.4]} size={[1.1, 1.2, 1.1]} color=\"#fca5a5\" opacity={0.3} />\n    <box position={[3.475, 0.4, 2.4]} size={[3.6, 0.76, 0.9]} color={table} />\n    <box position={[3.475, 0.78, 2.4]} size={[3.6, 0.04, 0.7]} color={belt} />\n    <box position={[0.6, 0.4, 2.4]} size={[1.3, 0.8, 1.3]} color={machine} />\n    <box position={[0.6, 1.15, 2.4]} size={[0.9, 0.7, 0.9]} color={wood} opacity={0.45} />\n    <box position={[-2.2, 0.01, 2.4]} size={[3.5, 0.02, 1.5]} color=\"#fde68a\" />\n    <box position={[-6.1, 0.01, 2.4]} size={[4, 0.02, 2.4]} color=\"#cbd5e1\" />\n\n    {/* What the machines move. A key makes each one glide to its new place. */}\n    <box\n      key=\"press-head\"\n      position={[-2.3, pressing ? 1.58 : 2.15, -2.4]}\n      size={[1, 1, 0.9]}\n      color={tool}\n      move={{ duration: 0.2, ease: \"in\", on: { LoadPress: { delay: 0.45 } } }}\n    />\n    <cone\n      key=\"spray-nozzle\"\n      position={[2.7, painting ? 1.6 : 2.2, -2.4]}\n      rotation={[Math.PI, 0, 0]}\n      radius={0.22}\n      height={0.4}\n      color={painting ? \"#f8fafc\" : tool}\n      move={{ duration: 0.3, on: { LoadBooth: { delay: 0.4 } } }}\n    />\n    <sphere\n      key=\"inspection-lamp\"\n      position={[6.2, 2.5, -2.4]}\n      radius={0.2}\n      color={places.Drying.count > 0 ? \"#22d3ee\" : belt}\n      move={{ duration: 0.3 }}\n    />\n\n    {/* The parts. One element draws them all, from the table above. */}\n    {stations.map((station) =>\n      station.parts.map((part, index) => (\n        <box\n          key={part.id}\n          position={[\n            station.x + index * station.dx,\n            station.y + index * station.dy,\n            station.z,\n          ]}\n          size={[0.7, 0.28, 0.55]}\n          color={part.finish === \"blue\" ? blue : part.finish === \"amber\" ? amber : steel}\n          move={{\n            duration: 0.6,\n            arc: station.lift,\n            on: {\n              Stamp: { delay: 0.2 },\n              Pack: { arc: 0 },\n              ClearScrap: { arc: 0 },\n            },\n          }}\n          enter={{ position: [-7.6, 0.94, -2.4], opacity: 0, duration: 0.7, ease: \"out\" }}\n          exit={{\n            opacity: 0,\n            duration: 0.4,\n            on: { Pack: { position: [0.6, 1.2, 2.4], scale: 0.5, opacity: 1, duration: 0.5 } },\n          }}\n        />\n      )),\n    )}\n\n    {/* A crate comes out of the packing table, and leaves into the truck. */}\n    {places.Crates.tokens.map((crate, index) => (\n      <group\n        key={crate.id}\n        position={[-3.3 + index * 1.1, 0.45, 2.4]}\n        move={{ duration: 0.5 }}\n        enter={{ position: [0.6, 1.2, 2.4], scale: 0.4, duration: 0.7, arc: 0.6 }}\n        exit={{ position: [-5.5, 1.2, 2.4], scale: 0.8, duration: 0.7 }}\n      >\n        <box size={0.9} color={wood} />\n        <box position={[0, 0.18, 0]} size={[0.93, 0.18, 0.93]} color={crate.blue > 1 ? blue : amber} />\n      </group>\n    ))}\n\n    {/* A truck backs up to the dock, and drives off once it is loaded. */}\n    {places.Bay.tokens.map((truck) => (\n      <group\n        key={truck.id}\n        position={[-5.6, 0, 2.4]}\n        enter={{ position: [-22, 0, 2.4], duration: 1.6, ease: \"out\" }}\n        exit={{ position: [-22, 0, 2.4], delay: 0.9, duration: 1.6, ease: \"in\" }}\n      >\n        <box position={[0.1, 1.25, 0]} size={[2.4, 1.7, 1.7]} color=\"#ffffff\" />\n        <box position={[-1.65, 0.95, 0]} size={[0.9, 1.3, 1.6]} color=\"#0ea5e9\" />\n        <cylinder position={[0.7, 0.32, 0.8]} rotation={[Math.PI / 2, 0, 0]} radius={0.32} height={0.25} color=\"#1e293b\" />\n        <cylinder position={[0.7, 0.32, -0.8]} rotation={[Math.PI / 2, 0, 0]} radius={0.32} height={0.25} color=\"#1e293b\" />\n        <cylinder position={[-1.5, 0.32, 0.8]} rotation={[Math.PI / 2, 0, 0]} radius={0.32} height={0.25} color=\"#1e293b\" />\n        <cylinder position={[-1.5, 0.32, -0.8]} rotation={[Math.PI / 2, 0, 0]} radius={0.32} height={0.25} color=\"#1e293b\" />\n      </group>\n    ))}\n\n    <label position={[-4.975, 1.6, -2.4]} color={ink} fontSize={12}>Inbound {places.Inbound.count}</label>\n    <label position={[-2.3, 3.75, -2.4]} color={ink} fontSize={12}>Press</label>\n    <label position={[0.25, 1.6, -2.4]} color={ink} fontSize={12}>Conveyor {places.Conveyor.count}</label>\n    <label position={[2.7, 2.9, -2.4]} color={ink} fontSize={12}>Paint</label>\n    <label position={[4.9, 1.6, -2.4]} color={ink} fontSize={12}>Drying {places.Drying.count}</label>\n    <label position={[6.6, 1.7, 2.4]} color={ink} fontSize={12}>Scrap {places.Scrap.count}</label>\n    <label position={[3.475, 1.6, 2.4]} color={ink} fontSize={12}>Approved {places.Approved.count}</label>\n    <label position={[0.6, 2, 2.4]} color={ink} fontSize={12}>Packing</label>\n    <label position={[-2.2, 1.4, 2.4]} color={ink} fontSize={12}>Crates {places.Crates.count}</label>\n    <label position={[-5.6, 2.7, 2.4]} color={ink} fontSize={12}>Shipped {places.Shipped.count}</label>\n  </Animated.Scene>\n);\n"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "CratesShipped",
+      "title": "Crates shipped",
+      "description": "The crates that have left with a truck.",
+      "code": "return state.places.Shipped.count;"
+    },
+    {
+      "name": "PartsOnTheLine",
+      "title": "Parts on the line",
+      "description": "The parts between the inbound dock and the packing table.",
+      "code": "return (\n  state.places.Inbound.count +\n  state.places.Pressing.count +\n  state.places.Conveyor.count +\n  state.places.Painting.count +\n  state.places.Drying.count +\n  state.places.Approved.count\n);"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "ShiftUnderWay",
+      "title": "Shift under way",
+      "description": "Starts with parts at every stage of the line, a crate on the dock and a truck in the bay, so the first firings move something at once.",
+      "scenarioParameters": [],
+      "parameterOverrides": {},
+      "initialState": {
+        "type": "adhoc",
+        "content": {
+          "variables": [],
+          "netParameters": [],
+          "places": {
+            "Inbound": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"ba18fe91-efe2-4bcd-8354-f166209e2e20\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"raw\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"74ba0a5c-327d-449e-9b2b-aebd6beaef3f\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"raw\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"eea633c4-132b-43a1-bfcc-21857827d02e\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"raw\"",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            },
+            "Conveyor": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"9dfc7174-0ff1-4683-9819-f956094e53ab\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"raw\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"bf4b1562-f4e0-4fca-9246-b3092fb0cba9\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"raw\"",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            },
+            "Drying": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"4d88063a-76af-40bc-9b61-8fc5eb2aac2f\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"blue\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"89c91db4-7eef-43c8-804b-e139ca4c4363\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"amber\"",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            },
+            "Approved": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"d29d0203-054b-46d7-9b4b-10fcf52c7c35\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"amber\"",
+                      "optimize": null
+                    }
+                  ]
+                },
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"09044bd3-ab73-4e26-9c92-94388b2f294f\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "\"blue\"",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            },
+            "Crates": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"2000979f-104b-4924-9168-a7c3f51cf4d9\"",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "2",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            },
+            "Bay": {
+              "kind": "coloured",
+              "variables": [],
+              "rows": [
+                {
+                  "kind": "fixed",
+                  "cells": [
+                    {
+                      "expression": "\"354ab921-60fc-480e-94db-e376079c7a1a\"",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            }
+          }
+        }
+      }
+    }
+  ]
+}

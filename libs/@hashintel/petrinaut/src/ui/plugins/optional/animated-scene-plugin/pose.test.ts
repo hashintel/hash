@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+
+import { readHexColor } from "./animated-scene.test-helpers";
+import {
+  blendPoses,
+  holderOf,
+  poseOf,
+  posedNode,
+  samePose,
+  sceneHolder,
+} from "./pose";
+
+import type { SceneNode, SceneVector } from "@hashintel/petrinaut-core";
+
+const origin: SceneVector = [0, 0, 0];
+const unit: SceneVector = [1, 1, 1];
+
+const box = (
+  position: SceneVector,
+  rest: Partial<Extract<SceneNode, { kind: "box" }>> = {},
+): Extract<SceneNode, { kind: "box" }> => ({
+  kind: "box",
+  position,
+  rotation: origin,
+  scale: unit,
+  size: unit,
+  color: "#000000",
+  opacity: 1,
+  ...rest,
+});
+
+/** To three decimals. Adding zero makes a negative zero a zero. */
+const rounded = (vector: readonly number[]) =>
+  vector.map((value) => Math.round(value * 1000) / 1000 + 0);
+
+describe("the pose of a node", () => {
+  it("is counted in the scene's own space, whatever group holds the node", () => {
+    // A group two units up, turned a quarter about the vertical, twice the size.
+    const holder = holderOf(sceneHolder, {
+      position: [0, 2, 0],
+      rotation: [0, Math.PI / 2, 0],
+      scale: [2, 2, 2],
+    });
+
+    const pose = poseOf(box([1, 0, 0]), holder, readHexColor);
+
+    // One unit along the group's x is two units along the scene's -z.
+    expect(rounded(pose.position.toArray())).toEqual([0, 2, -2]);
+    expect(rounded(pose.scale.toArray())).toEqual([2, 2, 2]);
+    const placed = posedNode(box(origin), pose);
+    expect(placed.kind).toBe("box");
+    expect(rounded(placed.kind === "box" ? placed.rotation : [])).toEqual(
+      rounded([0, Math.PI / 2, 0]),
+    );
+  });
+
+  it("holds the numbers of the node's own shape, its colour and its opacity", () => {
+    const pose = poseOf(
+      box(origin, { size: [1, 2, 3], color: "#ff0000", opacity: 0.5 }),
+      sceneHolder,
+      readHexColor,
+    );
+
+    expect(pose.shape).toEqual([1, 2, 3]);
+    expect(pose.color?.getHexString()).toBe("ff0000");
+    expect(pose.opacity).toBe(0.5);
+  });
+
+  it("places a label at a point, neither turned nor scaled", () => {
+    const holder = holderOf(sceneHolder, {
+      position: [3, 0, 0],
+      rotation: origin,
+      scale: [2, 2, 2],
+    });
+    const label: SceneNode = {
+      kind: "label",
+      position: [1, 1, 0],
+      text: "Dock",
+      color: "#111827",
+      fontSize: 12,
+    };
+
+    const pose = poseOf(label, holder, readHexColor);
+
+    expect(pose.position.toArray()).toEqual([5, 2, 0]);
+    expect(pose.scale.toArray()).toEqual([1, 1, 1]);
+    expect(posedNode(label, pose)).toEqual({
+      ...label,
+      position: [5, 2, 0],
+    });
+  });
+});
+
+describe("the way from one pose to another", () => {
+  const from = poseOf(
+    box([0, 0, 0], { size: [1, 1, 1], color: "#000000", opacity: 0 }),
+    sceneHolder,
+    readHexColor,
+  );
+  const to = poseOf(
+    box([4, 0, 0], { size: [3, 1, 1], color: "#ffffff", opacity: 1 }),
+    sceneHolder,
+    readHexColor,
+  );
+
+  it("takes every number from what it was to what it is", () => {
+    const halfway = blendPoses(from, to, 0.5, 0);
+
+    expect(halfway.position.toArray()).toEqual([2, 0, 0]);
+    expect(halfway.shape).toEqual([2, 1, 1]);
+    expect(halfway.opacity).toBe(0.5);
+    // Half way from black to white, as light is counted.
+    expect(halfway.color?.r).toBeCloseTo(0.5);
+    expect(samePose(blendPoses(from, to, 0, 0), from)).toBe(true);
+    expect(samePose(blendPoses(from, to, 1, 0), to)).toBe(true);
+  });
+
+  it("raises the middle of the way by the lift, and neither end", () => {
+    expect(blendPoses(from, to, 0.5, 2).position.y).toBe(2);
+    expect(blendPoses(from, to, 0.25, 2).position.y).toBe(1.5);
+    expect(blendPoses(from, to, 0, 2).position.y).toBe(0);
+    expect(blendPoses(from, to, 1, 2).position.y).toBe(0);
+  });
+
+  it("turns the short way round", () => {
+    const turned = poseOf(
+      box(origin, { rotation: [0, Math.PI / 2, 0] }),
+      sceneHolder,
+      readHexColor,
+    );
+    const straight = poseOf(box(origin), sceneHolder, readHexColor);
+
+    const halfway = posedNode(
+      box(origin),
+      blendPoses(straight, turned, 0.5, 0),
+    );
+
+    expect(rounded(halfway.kind === "box" ? halfway.rotation : [])).toEqual(
+      rounded([0, Math.PI / 4, 0]),
+    );
+  });
+
+  it("leaves the numbers of another kind of node as they are", () => {
+    const sphere: SceneNode = {
+      kind: "sphere",
+      position: origin,
+      rotation: origin,
+      scale: unit,
+      radius: 2,
+      color: "#000000",
+      opacity: 1,
+    };
+    const round = poseOf(sphere, sceneHolder, readHexColor);
+
+    expect(blendPoses(from, round, 0.5, 0).shape).toEqual([2]);
+  });
+
+  it("takes a scale of zero, which a matrix could not be read back from", () => {
+    const hidden = poseOf(
+      box(origin, { scale: [0, 0, 0] }),
+      holderOf(sceneHolder, {
+        position: origin,
+        rotation: [0, 1, 0],
+        scale: unit,
+      }),
+      readHexColor,
+    );
+
+    const placed = posedNode(box(origin), blendPoses(hidden, to, 0.5, 0));
+
+    expect(placed.kind === "box" ? placed.scale : []).toEqual([0.5, 0.5, 0.5]);
+    expect(
+      (placed.kind === "box" ? placed.rotation : []).every(Number.isFinite),
+    ).toBe(true);
+  });
+});

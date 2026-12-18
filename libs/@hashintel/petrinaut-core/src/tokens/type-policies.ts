@@ -56,6 +56,12 @@ export type TypePolicy = {
    */
   tsKernelOutputType: string;
   /**
+   * TS type string the LSP virtual files use for a token attribute a
+   * scenario's form writes: a cell, or the value a column shares. A `uuid`
+   * is written as a string, which is what the form's placeholder shows.
+   */
+  tsScenarioValueType: string;
+  /**
    * Whether kernel outputs may omit the attribute (`uuid` values are
    * auto-generated from the seeded simulation RNG when omitted).
    */
@@ -149,6 +155,7 @@ export const TYPE_POLICIES: Record<ColorElementType, TypePolicy> = {
     defaultValueSource: "0",
     tsInputType: "number",
     tsKernelOutputType: "number",
+    tsScenarioValueType: "number",
     kernelOutputOptional: false,
     coerce: coerceNumber,
     decodeNumberSlot: (encodedValue) => encodedValue,
@@ -161,6 +168,7 @@ export const TYPE_POLICIES: Record<ColorElementType, TypePolicy> = {
     defaultValueSource: "0",
     tsInputType: "number",
     tsKernelOutputType: "number",
+    tsScenarioValueType: "number",
     kernelOutputOptional: false,
     coerce: (value, context) => Math.round(coerceNumber(value, context)),
     decodeNumberSlot: (encodedValue) => Math.round(encodedValue),
@@ -173,6 +181,7 @@ export const TYPE_POLICIES: Record<ColorElementType, TypePolicy> = {
     defaultValueSource: "false",
     tsInputType: "boolean",
     tsKernelOutputType: "boolean",
+    tsScenarioValueType: "boolean",
     kernelOutputOptional: false,
     coerce: coerceBoolean,
     decodeNumberSlot: (encodedValue) => encodedValue !== 0,
@@ -190,6 +199,9 @@ export const TYPE_POLICIES: Record<ColorElementType, TypePolicy> = {
     // uuid kernel outputs also accept UUID strings and the `Uuid.generate()`
     // / `Uuid.from(value)` sentinels.
     tsKernelOutputType: "bigint | string | PetrinautUuid",
+    // A scenario writes a uuid as a kernel does, without the sentinels:
+    // `Uuid.generate()` and `Uuid.from(value)` are the kernel's own.
+    tsScenarioValueType: "bigint | string",
     kernelOutputOptional: true,
     // Total conversion: bigints and UUID strings pass through/parse, and any
     // other value maps deterministically to a UUIDv5 — never throws.
@@ -212,6 +224,7 @@ export const TYPE_POLICIES: Record<ColorElementType, TypePolicy> = {
     defaultValueSource: '""',
     tsInputType: "string",
     tsKernelOutputType: "string",
+    tsScenarioValueType: "string",
     kernelOutputOptional: false,
     // Total conversion: any value stringifies; nullish values resolve to the
     // default ("") before reaching this.

@@ -8,6 +8,7 @@
     "build:pyodide": "rm -rf public/pyodide && cp -R ../../libs/@local/petrinaut-optimizer-core/typescript/pyodide-bundle public/pyodide",
     "codegen": "node --experimental-strip-types scripts/generate-route-tree.ts",
     "dev": "bash scripts/dev.sh",
+    "examples:animated-factory-line": "node --experimental-strip-types scripts/generate-animated-factory-line.ts",
     "examples:generate": "node --experimental-strip-types scripts/generate-example-artifacts.ts",
     "examples:satellite-launcher-3d": "node --experimental-strip-types scripts/generate-satellite-launcher-3d.ts",
     "fix:eslint": "oxlint --fix --type-aware --report-unused-disable-directives-severity=error .",

@@ -531,11 +531,21 @@ export {
   type VisualizerSvgOptions,
 } from "./view-hir/visualizer-svg";
 export {
+  SCENE_ELEMENT_ATTRIBUTES,
+  type SceneAttributeKind,
+  type SceneElementTag,
+} from "./view-hir/scene-elements";
+export {
+  parseVisualizerSceneOptions,
+  readSceneModelsOfView,
+  readSceneNodes,
   readVisualizerScene,
   sceneModelsOfView,
   visualizerSceneTag,
   type SceneModels,
+  type SceneModelsProblem,
   type SceneNode,
+  type SceneReadOptions,
   type SceneVector,
   type VisualizerScene,
   type VisualizerSceneOptions,

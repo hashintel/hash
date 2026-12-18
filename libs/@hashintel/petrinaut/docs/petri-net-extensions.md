@@ -338,6 +338,63 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 
 A saved file keeps the plugin's identifier with the visualizer, under `plugin`. Another editor without that plugin opens the file and shows the visualizer's name and code.
 
+#### Animated 3D scenes
+
+The **Animated 3D scene** plugin draws a net's visualizer as a [3D scene](#3d-scenes) whose elements move when a transition fires. An editor has it when its host passes it, as the Petrinaut website does: the **+** of the Visualizers section then offers **Animated 3D scene**.
+
+The code returns one `<Animated.Scene>`. It takes the elements and the properties of `<Visualizer.Scene>`, and every element takes four more attributes:
+
+| Attribute | Purpose                                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `key`     | Makes the element the same thing from one state of the net to the next. The `id` of a token is the usual key.                |
+| `move`    | How the element gets from where it was to where it is: `duration`, `delay`, `ease` and `arc`.                                |
+| `enter`   | Where a new element comes from: attributes of the element, such as `position` or `opacity`, and the timing fields of `move`. |
+| `exit`    | Where an element that is gone goes to, written as `enter` is.                                                                |
+
+```jsx
+return (
+  <Animated.Scene navigation="orbit">
+    <box position={[0, -0.05, 0]} size={[8, 0.1, 4]} color="#e2e8f0" />
+    {places.Dock.tokens.map((part, index) => (
+      <box
+        key={part.id}
+        position={[index - 3, 0.3, -1]}
+        size={0.6}
+        color="#94a3b8"
+        enter={{ position: [-6, 0.3, -1], opacity: 0 }}
+      />
+    ))}
+    {places.Truck.tokens.map((part, index) => (
+      <box
+        key={part.id}
+        position={[index - 3, 0.3, 1]}
+        size={0.6}
+        color="#2563eb"
+        move={{ duration: 0.8, arc: 1, on: { Load: { delay: 0.2 } } }}
+        exit={{ position: [6, 0.3, 1], opacity: 0, duration: 0.4 }}
+      />
+    ))}
+  </Animated.Scene>
+);
+```
+
+Here a part delivered to `Dock` fades in from the left. When a transition moves its token to `Truck`, the same box travels to the other row over 0.8 seconds, lifted on the way, and turns blue. When a transition consumes the token, the box slides out to the right and fades.
+
+- **Keep the identity of a token.** Give the type a **UUID** dimension and forward it in each transition kernel, as in `id: input.Dock[0].id`. A token whose kernel leaves the `id` out gets a new one, and is drawn as a new element.
+- **A key names one element in the whole scene.** An element keeps its key wherever the code draws it, under any group. A second element with the same key is drawn where the code puts it, without moving, and the picture says which key it is.
+- **`duration` and `delay` are seconds of the run.** A move takes as long on the timeline at every playback speed. Without `move`, an element with a key takes 0.6 seconds.
+- **`ease`** is `"linear"`, `"in"`, `"out"` or `"inOut"`, the default. **`arc`** raises the middle of the way by that many units, 0 by default.
+- **`on` gives other values for one transition.** Under `move`, `enter` or `exit`, the fields under a transition's name replace the ones outside when that transition fired: `on={{ Load: { delay: 0.2 } }}`. A name that is no transition of the net is an error.
+- **An element told to move again before it arrived** finishes each move in turn, and hurries while moves wait.
+- **Every number, vector and colour of an element changes on the way**: its position, rotation, scale, size, colour and opacity.
+- **An element with no key is drawn as written.** `move`, `enter` and `exit` do nothing on it, and the editor underlines them.
+
+With no `camera`, the view fits the elements that have no key, so it stays still while the others move. With `navigation="orbit"`, drag the picture to turn the scene, scroll to zoom, and double-click to restore the view.
+
+During a simulation, play and a step forward are animated. A jump over several firings, a move back and a reset show the state at once, as for [every plugin's picture](#visualizers-drawn-by-a-plugin).
+
+On the Petrinaut website, **Load example** in the menu has **Animated Factory Line**: a factory whose parts carry an `id` from delivery to shipping. Open **Factory floor** in its Visualizers section, then start a simulation.
+
 ## Transition kernel
 
 The transition kernel defines how input tokens are transformed into output tokens when a transition fires.

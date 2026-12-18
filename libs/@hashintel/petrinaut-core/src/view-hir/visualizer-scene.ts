@@ -152,18 +152,29 @@ export const readSceneModelsLiteral = (value: HirExpr): ModelsResult => {
   return { ok: true, models };
 };
 
+/** What is wrong with a model a scene declares, and where in the code. */
+export type SceneModelsProblem = { span: Span; message: string };
+
 /**
  * The models a lowered visualizer declares, read from its code without
- * running it. A model drawn under a name that is not here has no file.
+ * running it, and what is wrong with a declaration. A model drawn under a
+ * name that is not among them has no file.
+ *
+ * `root` is the root element that declares them: `Visualizer.Scene`, or the
+ * root of another language whose scenes draw models.
  */
-export const sceneModelsOfView = (view: ViewHir): SceneModels => {
+export const readSceneModelsOfView = (
+  view: ViewHir,
+  root: string = visualizerSceneTag,
+): { models: SceneModels; problems: SceneModelsProblem[] } => {
   const models = new Map<string, string>();
+  const problems: SceneModelsProblem[] = [];
   const visit = (node: ViewNode): void => {
     switch (node.kind) {
       case "element": {
         // Only a root declares models, and a root is never inside an element.
         const declared =
-          node.tag === visualizerSceneTag
+          node.tag === root
             ? node.attributes.find((attribute) => attribute.name === "models")
             : undefined;
         const read = declared ? readSceneModelsLiteral(declared.value) : null;
@@ -171,6 +182,8 @@ export const sceneModelsOfView = (view: ViewHir): SceneModels => {
           for (const [name, url] of read.models) {
             models.set(name, url);
           }
+        } else if (read) {
+          problems.push({ span: read.span, message: read.message });
         }
         return;
       }
@@ -189,8 +202,12 @@ export const sceneModelsOfView = (view: ViewHir): SceneModels => {
     }
   };
   visit(view.body);
-  return models;
+  return { models, problems };
 };
+
+/** The models a lowered `Visualizer.Scene` declares. */
+export const sceneModelsOfView = (view: ViewHir): SceneModels =>
+  readSceneModelsOfView(view).models;
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -287,14 +304,33 @@ const labelColor = "#111827";
 const origin: SceneVector = [0, 0, 0];
 const unit: SceneVector = [1, 1, 1];
 
+/** What reading the elements of a scene takes beyond the elements. */
+export type SceneReadOptions = {
+  /**
+   * Attributes an element may carry beyond its own. A language that adds
+   * some to the elements of a scene names them here, and reads their values
+   * from the element.
+   */
+  extraAttributes?: ReadonlySet<string>;
+  /**
+   * Called with each node and the element it was read from, an element
+   * inside a group before the group. It is how a language finds what the
+   * node does not hold: the element's `key`, and its extra attributes.
+   */
+  onNode?: (node: SceneNode, element: ViewElementValue) => void;
+};
+
+const noExtraAttributes: ReadonlySet<string> = new Set();
+
 /** Reads the attributes of one element, each by the kind the element declares. */
 class SceneAttributes {
   constructor(
     private readonly tag: SceneElementTag,
     private readonly values: ReadonlyMap<string, HirValue>,
+    extra: ReadonlySet<string>,
   ) {
     for (const name of values.keys()) {
-      if (sceneAttributeKind(tag, name) === null) {
+      if (sceneAttributeKind(tag, name) === null && !extra.has(name)) {
         throw new Error(`\`${name}\` is not an attribute of \`<${tag}>\`.`);
       }
     }
@@ -404,30 +440,42 @@ const labelText = (children: readonly ViewValue[]): string =>
     })
     .join("");
 
-const readNodes = (children: readonly ViewValue[]): SceneNode[] =>
+const readNodes = (
+  children: readonly ViewValue[],
+  options: SceneReadOptions,
+): SceneNode[] =>
   children.flatMap((child): SceneNode[] => {
     if (child === null || typeof child === "boolean") {
       return [];
     }
     if (Array.isArray(child)) {
-      return readNodes(child as readonly ViewValue[]);
+      return readNodes(child as readonly ViewValue[], options);
     }
     if (!(child instanceof ViewElementValue)) {
       throw new Error("A scene draws elements. Write text inside a `<label>`.");
     }
     if (child.tag === VIEW_FRAGMENT_TAG) {
-      return readNodes(child.children);
+      return readNodes(child.children, options);
     }
     // eslint-disable-next-line no-use-before-define -- mutual recursion
-    return [readNode(child)];
+    const node = readNode(child, options);
+    options.onNode?.(node, child);
+    return [node];
   });
 
-const readNode = (element: ViewElementValue): SceneNode => {
+const readNode = (
+  element: ViewElementValue,
+  options: SceneReadOptions,
+): SceneNode => {
   const { tag } = element;
   if (!isSceneElementTag(tag)) {
     throw new Error(`\`<${tag}>\` cannot be drawn in a Visualizer.Scene.`);
   }
-  const attributes = new SceneAttributes(tag, element.attributes);
+  const attributes = new SceneAttributes(
+    tag,
+    element.attributes,
+    options.extraAttributes ?? noExtraAttributes,
+  );
   if (tag === "label") {
     return {
       kind: "label",
@@ -441,10 +489,10 @@ const readNode = (element: ViewElementValue): SceneNode => {
     return {
       kind: "group",
       ...attributes.placed(),
-      children: readNodes(element.children),
+      children: readNodes(element.children, options),
     };
   }
-  if (readNodes(element.children).length > 0) {
+  if (readNodes(element.children, options).length > 0) {
     throw new Error(
       `\`<${tag}>\` holds nothing. Put elements that move together in a \`<group>\`.`,
     );
@@ -484,6 +532,18 @@ const readNode = (element: ViewElementValue): SceneNode => {
 };
 
 /**
+ * Reads the elements inside a scene's root as nodes, every default filled
+ * in. It is what `readVisualizerScene` reads a `Visualizer.Scene` with, for
+ * a language that draws the same elements under a root of its own.
+ *
+ * A value an element cannot take throws, as it does there.
+ */
+export const readSceneNodes = (
+  children: readonly ViewValue[],
+  options: SceneReadOptions = {},
+): SceneNode[] => readNodes(children, options);
+
+/**
  * Reads the element a visualizer returned as one frame of a scene.
  *
  * The checker already refused what it could see in the code; values
@@ -500,5 +560,5 @@ export const readVisualizerScene = (
   if (!parsed.ok) {
     throw new Error(parsed.message);
   }
-  return { options: parsed.options, nodes: readNodes(picture.children) };
+  return { options: parsed.options, nodes: readNodes(picture.children, {}) };
 };

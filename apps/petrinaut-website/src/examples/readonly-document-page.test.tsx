@@ -47,5 +47,5 @@ test("opens the document read-only, with Make a local copy and no Share", () => 
   });
   expect(
     editorProps.current?.plugins?.map((plugin) => plugin.manifest.id),
-  ).toEqual(["hash.menu", "website.local-copy"]);
+  ).toEqual(["hash.menu", "website.local-copy", "hash.animated-scene"]);
 });
