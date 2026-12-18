@@ -71,6 +71,20 @@ const itemScopeStyle = css({
   fontSize: "xs",
 });
 
+/**
+ * Where items would read alike even with what holds them, their place among
+ * themselves: a marker of its own, never part of the description.
+ */
+const itemOrdinalStyle = css({
+  flexShrink: 0,
+  paddingX: "1",
+  borderRadius: "sm",
+  backgroundColor: "neutral.bg.subtle",
+  color: "neutral.fg.muted",
+  fontSize: "xs",
+  fontVariantNumeric: "tabular-nums",
+});
+
 const emptyStyle = css({
   paddingX: "2",
   paddingY: "1",
@@ -121,6 +135,11 @@ export const ReferenceTrigger = ({
               <span className={itemLabelStyle}>{item.label}</span>
               {item.description !== undefined && (
                 <span className={itemScopeStyle}>{item.description}</span>
+              )}
+              {typeof item.metadata?.ordinal === "number" && (
+                <span className={itemOrdinalStyle} data-reference-ordinal>
+                  #{item.metadata.ordinal}
+                </span>
               )}
               <span className={itemTypeStyle}>{item.type}</span>
             </ComposerPrimitive.TriggerPopoverItem>

@@ -563,6 +563,170 @@ describe("netElementReferences", () => {
     expect(new Set(rows).size).toBe(rows.length);
   });
 
+  /** A small net of components, each with an inlet and a typed fluid. */
+  const componentsNet = (
+    components: readonly { id: string; name: string; title?: string }[],
+  ): SDCPN => ({
+    places: [],
+    transitions: [],
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+    components: components.map((component) => ({
+      ...component,
+      id: id(component.id),
+      places: [
+        {
+          id: id(`${component.id}-inlet`),
+          name: "Inlet",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+      transitions: [],
+      types: [
+        {
+          id: id(`${component.id}-fluid`),
+          name: "Fluid",
+          iconSlug: "circle",
+          displayColor: "#000000",
+          elements: [
+            {
+              id: id(`${component.id}-fluid-rate`),
+              name: "rate",
+              type: "real",
+            },
+          ],
+        },
+      ],
+      differentialEquations: [],
+      parameters: [],
+    })),
+  });
+
+  test("hints at a long holder title by its ends, alike for all it holds, and keeps labels, IDs and search whole", () => {
+    const title = (middle: string) =>
+      `Cooling station of block ${middle.repeat(30)}of the east wing`;
+    const net = componentsNet([
+      { id: "cooling", name: "Cooling", title: title("north ") },
+    ]);
+    const items = allItems(netElementReferences(net));
+    const hint = "Cooling station of block…f the east wing";
+
+    expect(hint).toHaveLength(40);
+    expect(items).toEqual([
+      { id: id("cooling"), type: "component", label: title("north ") },
+      {
+        id: id("cooling-inlet"),
+        type: "place",
+        label: "Inlet",
+        description: hint,
+      },
+      {
+        id: id("cooling-fluid"),
+        type: "type",
+        label: "Fluid",
+        description: hint,
+      },
+      {
+        id: id("cooling-fluid-rate"),
+        type: "typeElement",
+        label: "rate",
+        description: `${hint} › Fluid`,
+      },
+    ]);
+    // The whole title still finds its component, anywhere in it.
+    const adapter = netElementReferences(net);
+    expect(adapter.search?.(title("north "))).toEqual([items[0]]);
+    expect(
+      adapter.search?.("NORTH NORTH north").map(({ id: itemId }) => itemId),
+    ).toEqual([id("cooling")]);
+
+    // Only the title's ends make the hint: what lies between is not read into it.
+    const longer = allItems(
+      netElementReferences(
+        componentsNet([
+          { id: "cooling", name: "Cooling", title: title("south-by-west ") },
+        ]),
+      ),
+    );
+    expect(longer.slice(1)).toEqual(items.slice(1));
+  });
+
+  test("numbers rows that read alike even by their holders' hinted names, in document order, apart from their descriptions", () => {
+    // Alike at both ends, apart only in the middle.
+    const longName = (middle: string) =>
+      `${"Pump".repeat(7)}${middle}${"Unit".repeat(5)}`;
+    const longTitle = (middle: string) =>
+      `${"pump ".repeat(6)}${middle}${" unit".repeat(4)}`;
+    const net = componentsNet([
+      { id: "pump-a", name: longName("Alpha"), title: longTitle("alpha") },
+      { id: "pump-b", name: longName("Bravo"), title: longTitle("bravo") },
+      // A holder whose own title reads like a number is not one.
+      { id: "hash-two", name: "HashTwo", title: "#2" },
+    ]);
+    // A valid name is short enough to show whole, so only names longer than a
+    // valid one, as a saved document may still hold, can read alike this way.
+    expect(
+      checkEntityNames(net).map(({ name, reason }) => [name, reason]),
+    ).toEqual([
+      [longName("Alpha"), "invalid"],
+      [longName("Bravo"), "invalid"],
+    ]);
+    const adapter = netElementReferences(net);
+    const items = allItems(adapter);
+
+    const inlets = adapter.search?.("inlet");
+    expect(inlets).toEqual([
+      {
+        id: id("pump-a-inlet"),
+        type: "place",
+        label: "Inlet",
+        description: "PumpPumpPumpPumpPumpPump…nitUnitUnitUnit · Inlet",
+        metadata: { ordinal: 1 },
+      },
+      {
+        id: id("pump-b-inlet"),
+        type: "place",
+        label: "Inlet",
+        description: "PumpPumpPumpPumpPumpPump…nitUnitUnitUnit · Inlet",
+        metadata: { ordinal: 2 },
+      },
+      {
+        id: id("hash-two-inlet"),
+        type: "place",
+        label: "Inlet",
+        description: "#2",
+      },
+    ]);
+    // A narrower search keeps each row's number.
+    expect(
+      adapter.search?.("in").filter(({ type }) => type === "place"),
+    ).toEqual(inlets);
+    expect(
+      items.find(({ id: itemId }) => itemId === id("pump-b-inlet")),
+    ).toEqual(inlets?.[1]);
+    // The components themselves read apart by their whole titles.
+    expect(items.filter(({ type }) => type === "component")).toEqual([
+      { id: id("pump-a"), type: "component", label: longTitle("alpha") },
+      { id: id("pump-b"), type: "component", label: longTitle("bravo") },
+      { id: id("hash-two"), type: "component", label: "#2" },
+    ]);
+    // Every description is a few hints long, and no two rows read alike.
+    expect(
+      items.every(({ description }) => (description ?? "").length <= 3 * 43),
+    ).toBe(true);
+    const rows = items.map(({ type, label, description, metadata }) =>
+      JSON.stringify([type, label, description, metadata?.ordinal]),
+    );
+    expect(new Set(rows).size).toBe(rows.length);
+    expect(new Set(items.map(({ id: itemId }) => itemId)).size).toBe(
+      items.length,
+    );
+  });
+
   test("each element's directive reads back as its kind, ID and name", () => {
     const items = allItems(netElementReferences(stationNet()));
 

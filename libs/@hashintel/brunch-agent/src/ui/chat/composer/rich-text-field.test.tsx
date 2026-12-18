@@ -445,6 +445,50 @@ describe("ComposerRichTextField", () => {
     expect(chips().map((chip) => chip.textContent)).toEqual(["cost"]);
   });
 
+  test("$ numbers rows that would still read alike apart from what holds them, and the number stays out of the draft", async () => {
+    const firstCostId = "4f0c7c9e-0000-4000-8000-00000000c001";
+    const secondCostId = "4f0c7c9e-0000-4000-8000-00000000c002";
+    // Two types of one name, as a document that does not check may hold.
+    const shipment = (id: string, elementId: string) => ({
+      id,
+      name: "Shipment",
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [{ id: elementId, name: "cost", type: "real" as const }],
+    });
+    const { handle } = mount({
+      field: {
+        netElements: netElementReferences({
+          places: [],
+          transitions: [],
+          types: [
+            shipment("4f0c7c9e-0000-4000-8000-00000000c003", firstCostId),
+            shipment("4f0c7c9e-0000-4000-8000-00000000c004", secondCostId),
+          ],
+          differentialEquations: [],
+          parameters: [],
+        }),
+      },
+    });
+    await focusEnd(handle);
+    await type("$cost");
+    expect(
+      screen
+        .getAllByRole("option")
+        .map((option) =>
+          Array.from(option.children, (part) => part.textContent),
+        ),
+    ).toEqual([
+      ["cost", "Shipment · cost", "#1", "typeElement"],
+      ["cost", "Shipment · cost", "#2", "typeElement"],
+    ]);
+
+    await press("ArrowDown");
+    await press("Enter");
+    expect(draft.read()).toBe(`:typeElement[cost]{name=${secondCostId}} `);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["cost"]);
+  });
+
   test("arrow keys move the popover's highlight before Enter picks", async () => {
     const { handle } = mount();
     await focusEnd(handle);
