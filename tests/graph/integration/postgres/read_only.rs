@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use error_stack::Report;
 use hash_graph_store::{
-    entity::{CreateEntityParams, EntityStore as _, PatchEntityParams},
+    entity::{CreateEntityParams, PatchEntityParams},
     error::UpdateError,
 };
 use hash_graph_test_data::{data_type, entity, entity_type, property_type};

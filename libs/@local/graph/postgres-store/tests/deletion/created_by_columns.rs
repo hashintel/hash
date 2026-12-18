@@ -50,24 +50,22 @@ fn created_by_filter(actor_id: ActorId) -> Filter<'static, Entity> {
 }
 
 async fn summarize_created_by(
-    api: &DatabaseApi<'_>,
+    api: &mut DatabaseApi<'_>,
     filter: Filter<'static, Entity>,
 ) -> SummarizeEntitiesResponse {
     api.store
-        .summarize_entities(
-            api.account_id,
-            SummarizeEntitiesParams {
-                filter,
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                include_drafts: false,
-                include_count: true,
-                include_web_ids: false,
-                include_created_by_ids: true,
-                include_edition_created_by_ids: true,
-                include_type_ids: false,
-                include_type_titles: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .summarize_entities(SummarizeEntitiesParams {
+            filter,
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            include_drafts: false,
+            include_count: true,
+            include_web_ids: false,
+            include_created_by_ids: true,
+            include_edition_created_by_ids: true,
+            include_type_ids: false,
+            include_type_titles: false,
+        })
         .await
         .expect("could not summarize entities")
 }
@@ -82,22 +80,20 @@ async fn created_by_round_trips_through_columns() {
 
     let response = api
         .store
-        .query_entities(
-            Some(api.account_id),
-            QueryEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(created.metadata.record_id.entity_id),
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                sorting: EntityQuerySorting {
-                    paths: Vec::new(),
-                    cursor: None,
-                },
-                conversions: Vec::new(),
-                limit: 10,
-                include_drafts: false,
-                include_entity_types: None,
-                include_permissions: false,
+        .acting_as(Some(api.account_id))
+        .query_entities(QueryEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(created.metadata.record_id.entity_id),
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            sorting: EntityQuerySorting {
+                paths: Vec::new(),
+                cursor: None,
             },
-        )
+            conversions: Vec::new(),
+            limit: 10,
+            include_drafts: false,
+            include_entity_types: None,
+            include_permissions: false,
+        })
         .await
         .expect("could not query entity");
 
@@ -143,73 +139,67 @@ async fn creator_columns_discriminate_actors() {
         .expect("timestamp should parse");
     let created = api
         .store
-        .create_entity(
-            api.account_id,
-            CreateEntityParams {
-                web_id: WebId::new(api.account_id),
-                entity_uuid: None,
-                decision_time: Some(decision_time),
-                entity_type_ids: HashSet::from([person_type_id()]),
-                properties: PropertyObjectWithMetadata::from_parts(alice(), None)
-                    .expect("could not create property with metadata object"),
-                confidence: None,
-                link_data: None,
-                draft: false,
-                policies: vec![CreateEntityPolicyParams {
-                    name: "second-actor-update".to_owned(),
-                    effect: Effect::Permit,
-                    principal: Some(PrincipalConstraint::Actor {
-                        actor: ActorId::User(user_b),
-                    }),
-                    actions: vec![ActionName::UpdateEntity],
-                }],
-                provenance: provenance(),
-                read_only: false,
-            },
-        )
+        .acting_as(api.account_id)
+        .create_entity(CreateEntityParams {
+            web_id: WebId::new(api.account_id),
+            entity_uuid: None,
+            decision_time: Some(decision_time),
+            entity_type_ids: HashSet::from([person_type_id()]),
+            properties: PropertyObjectWithMetadata::from_parts(alice(), None)
+                .expect("could not create property with metadata object"),
+            confidence: None,
+            link_data: None,
+            draft: false,
+            policies: vec![CreateEntityPolicyParams {
+                name: "second-actor-update".to_owned(),
+                effect: Effect::Permit,
+                principal: Some(PrincipalConstraint::Actor {
+                    actor: ActorId::User(user_b),
+                }),
+                actions: vec![ActionName::UpdateEntity],
+            }],
+            provenance: provenance(),
+            read_only: false,
+        })
         .await
         .expect("could not create entity");
     let entity_id = created.metadata.record_id.entity_id;
 
     api.store
-        .patch_entity(
-            actor_b,
-            PatchEntityParams {
-                entity_id,
-                properties: vec![PropertyPatchOperation::Replace {
-                    path: PropertyPath::default(),
-                    property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
-                        .expect("could not create property with metadata"),
-                }],
-                entity_type_ids: HashSet::new(),
-                archived: None,
-                draft: None,
-                decision_time: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(actor_b)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            properties: vec![PropertyPatchOperation::Replace {
+                path: PropertyPath::default(),
+                property: PropertyWithMetadata::from_parts(Property::Object(bob()), None)
+                    .expect("could not create property with metadata"),
+            }],
+            entity_type_ids: HashSet::new(),
+            archived: None,
+            draft: None,
+            decision_time: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not patch entity as second actor");
 
     let response = api
         .store
-        .query_entities(
-            Some(api.account_id),
-            QueryEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                sorting: EntityQuerySorting {
-                    paths: Vec::new(),
-                    cursor: None,
-                },
-                conversions: Vec::new(),
-                limit: 10,
-                include_drafts: false,
-                include_entity_types: None,
-                include_permissions: false,
+        .acting_as(Some(api.account_id))
+        .query_entities(QueryEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            sorting: EntityQuerySorting {
+                paths: Vec::new(),
+                cursor: None,
             },
-        )
+            conversions: Vec::new(),
+            limit: 10,
+            include_drafts: false,
+            include_entity_types: None,
+            include_permissions: false,
+        })
         .await
         .expect("could not query entity");
     let entity = response
@@ -231,12 +221,13 @@ async fn creator_columns_discriminate_actors() {
         read.created_at_decision_time
     );
 
-    let summary_b = summarize_created_by(&api, created_by_filter(actor_b)).await;
+    let summary_b = summarize_created_by(&mut api, created_by_filter(actor_b)).await;
     assert_eq!(summary_b.count, Some(0));
 
     // Both revisions are created by the first actor, while each revision keeps its own edition
     // creator.
-    let summary_a = summarize_created_by(&api, created_by_filter(api.account_id)).await;
+    let account_id = api.account_id;
+    let summary_a = summarize_created_by(&mut api, created_by_filter(account_id)).await;
     assert_eq!(summary_a.count, Some(2));
     let created_by_ids = summary_a
         .created_by_ids
@@ -268,7 +259,8 @@ async fn created_by_summaries_use_columns() {
     create_person(&mut api, alice(), false).await;
     create_person(&mut api, bob(), false).await;
 
-    let summary = summarize_created_by(&api, created_by_filter(api.account_id)).await;
+    let account_id = api.account_id;
+    let summary = summarize_created_by(&mut api, created_by_filter(account_id)).await;
     assert_eq!(summary.count, Some(2));
     assert_eq!(
         summary

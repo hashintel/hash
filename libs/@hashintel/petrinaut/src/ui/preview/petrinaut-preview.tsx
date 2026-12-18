@@ -3,8 +3,6 @@
  * @role Composes the shared canvas and inspectors into a compact read-only embed
  */
 
-import "@fontsource-variable/inter";
-import "@fontsource-variable/inter-tight";
 import "@fontsource-variable/jetbrains-mono";
 import "@xyflow/react/dist/style.css";
 import "../index.css";
@@ -112,7 +110,7 @@ const previewTitleStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.fg.heading",
 });
@@ -155,6 +153,13 @@ export type PetrinautPreviewProps = {
   documentId?: string;
   title?: string;
   /**
+   * Whether to draw the header, with the net selector, the title, Quick
+   * Simulation's settings and Full view. A host that draws its own controls
+   * over the canvas can turn it off, and pick the net through `navigation`.
+   * Defaults to `true`.
+   */
+  header?: boolean;
+  /**
    * Where the same model can be read at full size. Given one, Preview offers a
    * link to it in the header, opened in a new tab so an embed on someone
    * else's page never navigates the page around it.
@@ -192,6 +197,7 @@ export const PetrinautPreview: FunctionComponent<PetrinautPreviewProps> = ({
   definition,
   documentId,
   fullViewUrl,
+  header = true,
   navigation,
   quickSimulation,
   title = "Petrinaut model",
@@ -294,30 +300,32 @@ export const PetrinautPreview: FunctionComponent<PetrinautPreviewProps> = ({
       initialPlaybackSpeed={playbackOptions?.defaultPlaybackSpeed}
     >
       <div className={cx(previewRootStyle, "petrinaut-root")}>
-        <header className={previewHeaderStyle}>
-          <PreviewNetNavigation />
-          <span className={previewTitleStyle} title={title}>
-            {title}
-          </span>
-          {quickSimulation && (
-            <PreviewSimulationConfiguration
-              parameterBounds={quickSimulation.parameterBounds}
-            />
-          )}
-          {fullViewUrl !== undefined && (
-            <Button
-              href={fullViewUrl}
-              target="_blank"
-              size="xs"
-              variant="ghost"
-              suffix={<Icon name="externalLink" size="xs" />}
-              tooltip="Open this model at full size in a new tab"
-              aria-label="Open full view"
-            >
-              <span className={fullViewLabelStyle}>Full view</span>
-            </Button>
-          )}
-        </header>
+        {header && (
+          <header className={previewHeaderStyle}>
+            <PreviewNetNavigation />
+            <span className={previewTitleStyle} title={title}>
+              {title}
+            </span>
+            {quickSimulation && (
+              <PreviewSimulationConfiguration
+                parameterBounds={quickSimulation.parameterBounds}
+              />
+            )}
+            {fullViewUrl !== undefined && (
+              <Button
+                href={fullViewUrl}
+                target="_blank"
+                size="sm"
+                variant="ghost"
+                suffix={<Icon name="externalLink" size="xs" />}
+                tooltip="Open this model at full size in a new tab"
+                aria-label="Open full view"
+              >
+                <span className={fullViewLabelStyle}>Full view</span>
+              </Button>
+            )}
+          </header>
+        )}
         <main className={previewMainStyle}>
           <div className={previewCanvasStyle}>
             <SDCPNView />

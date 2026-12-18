@@ -34,12 +34,13 @@ export const classicNodeRowStyle = css({
 export const classicNodeLabelStyle = cx(
   "node-text",
   css({
-    fontSize: "[13px]",
+    textStyle: "sm",
+    // Three lines fit between a place's two rows, two above a transition's type.
+    lineHeight: "[16px]",
     fontWeight: "medium",
     maxWidth: "[100%]",
     overflowWrap: "break-word",
     textOverflow: "ellipsis",
     overflow: "hidden",
-    lineHeight: "[1.2]",
   }),
 );

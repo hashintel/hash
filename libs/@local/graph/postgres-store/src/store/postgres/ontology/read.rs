@@ -59,7 +59,7 @@ pub struct OntologyEdgeTraversal<'edges, L, R> {
     pub traversal_interval: RightBoundedTemporalInterval<VariableAxis>,
 }
 
-impl<C: AsClient, S: TransactionState> PostgresStore<C, S> {
+impl<C: AsClient, S: TransactionState, A: Send + Sync> PostgresStore<C, S, A> {
     #[tracing::instrument(level = "info", skip(self, filter))]
     pub(crate) async fn read_closed_schemas<'f>(
         &self,

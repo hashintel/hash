@@ -2,20 +2,19 @@ mod credentials;
 mod hashql;
 
 use aide::{openapi::Info, transform::TransformOpenApi};
-use hash_graph_authorization::policies::store::{PolicyStore, PrincipalStore};
 use hash_graph_postgres_store::store::postgres::PostgresClient;
 use hash_graph_store::pool::StorePool;
 
 use self::credentials::Credentials;
 pub use self::hashql::CompilerState;
-use super::{Api, ApiState, documentation, openapi, routing::Routes};
+use super::{Api, ApiState, CallerContext, documentation, openapi, routing::Routes};
 
 /// The path the internal API, its documentation and the legacy document are served under.
 pub(super) const PREFIX: &str = "/_api";
 
 fn routes<S>() -> Routes<ApiState<S>>
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>>
         + Send
         + Sync
         + 'static,
@@ -27,7 +26,7 @@ where
 
 pub(super) fn api<S>() -> Api<ApiState<S>>
 where
-    S: for<'pool> StorePool<Store<'pool>: AsRef<PostgresClient> + PrincipalStore + PolicyStore>
+    S: for<'pool> StorePool<Store<'pool, CallerContext>: AsRef<PostgresClient>>
         + Send
         + Sync
         + 'static,

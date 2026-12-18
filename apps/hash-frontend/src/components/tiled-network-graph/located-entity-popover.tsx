@@ -191,10 +191,9 @@ const headerStyles = css({
 });
 
 const titleStyles = css({
-  fontSize: "base",
+  textStyle: "base",
   fontWeight: "[700]",
   color: "neutral.s120",
-  lineHeight: "tight",
   lineClamp: "2",
 });
 
@@ -278,7 +277,7 @@ const moreTypesStyles = css({
 // caption still sits snug beneath the chips rather than drifting away.
 const connectionCountStyles = css({
   marginTop: "[-2px]",
-  fontSize: "[11px]",
+  fontSize: "xxs",
   lineHeight: "none",
   color: "neutral.s90",
 });

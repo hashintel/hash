@@ -130,9 +130,9 @@ pub(super) struct EntityPatchValidation {
 
 impl EntityPatchValidation {
     /// Checks the persisted entity and combines validation results under its original input index.
-    pub(super) async fn validate<C: AsClient>(
+    pub(super) async fn validate<C: AsClient, A: Send + Sync>(
         mut self,
-        provider: &StoreProvider<'_, PostgresStore<C, InTransaction>>,
+        provider: &StoreProvider<'_, PostgresStore<C, InTransaction, A>>,
         entity: &Entity,
         index: usize,
     ) -> Result<(), Report<UpdateError>> {
@@ -226,12 +226,12 @@ fn authorize_entity_patch(
 }
 
 /// Checks permissions for changed types and their ancestors, returning whether the types change.
-async fn authorize_entity_type_changes<C: AsClient>(
+async fn authorize_entity_type_changes<C: AsClient, A: Send + Sync>(
     previous: &HashSet<VersionedUrl>,
     requested: &HashSet<VersionedUrl>,
     policy_set: &PolicySet,
     policy_components: &PolicyComponents,
-    provider: &StoreProvider<'_, PostgresStore<C, InTransaction>>,
+    provider: &StoreProvider<'_, PostgresStore<C, InTransaction, A>>,
 ) -> Result<bool, Report<UpdateError>> {
     if requested.is_empty() {
         return Ok(false);
@@ -283,7 +283,7 @@ struct PreparedPatchProperties {
     validation: EntityPatchValidation,
 }
 
-impl<C: AsClient> PostgresStore<C, InTransaction> {
+impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
     /// Locks the temporal row to patch and loads the edition it references.
     #[tracing::instrument(level = "info", skip_all)]
     pub(super) async fn load_entity_for_patch(
