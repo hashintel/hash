@@ -77,6 +77,22 @@ vi.mock("streamdown", async (importOriginal) => {
   };
 });
 
+// Holds the diagram renderer's load until a late-diagram test has set up
+// its scroll position: with a warm module cache the renderer could otherwise
+// load, and the diagram draw, before the test pins the transcript.
+const peleGate = vi.hoisted(() => {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open: () => open(), opened };
+});
+
+vi.mock("pele/lazy", async (importOriginal) => {
+  await peleGate.opened;
+  return importOriginal();
+});
+
 const noop = () => {};
 /**
  * The tool rows and reasoning inside a reply's work folds, apart from the
@@ -3766,6 +3782,7 @@ describe("AiAssistantContents", () => {
     afterEach(() => {
       window.HTMLElement.prototype.scrollTo = originalScrollTo;
       window.requestAnimationFrame = originalRequestAnimationFrame;
+      peleGate.open();
     });
 
     /** Waits for the pending diagram to draw, and for the effects after it. */
@@ -3805,6 +3822,7 @@ describe("AiAssistantContents", () => {
         value: 1300,
       });
       scrollTo.mockClear();
+      peleGate.open();
 
       await diagramDrawn(transcript);
 
@@ -3832,6 +3850,7 @@ describe("AiAssistantContents", () => {
       transcript.scrollTop = 400;
       fireEvent.scroll(transcript);
       scrollTo.mockClear();
+      peleGate.open();
 
       await diagramDrawn(transcript);
 
