@@ -8,6 +8,7 @@ import * as v from "valibot";
 
 import { brunchSignals, brunchTools } from "../constants";
 import {
+  netElementKey,
   placedNetChanges,
   type RecordedNetChange,
 } from "../petrinaut/recorded-net-changes";
@@ -70,7 +71,7 @@ export const signalUnexplainedChanges = (
 const changeIdentity = (change: RecordedNetChange) =>
   change.element === undefined
     ? change.toolCallId
-    : `${change.toolCallId}\u0000${change.element.kind}\u0000${change.element.id}`;
+    : `${change.toolCallId}\u0000${netElementKey(change)}`;
 
 /**
  * What the end of the latest turn reports: its changes that no reflection

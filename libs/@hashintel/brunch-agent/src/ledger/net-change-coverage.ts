@@ -9,6 +9,7 @@ import { namesId, storedIdForms } from "../petrinaut/net-element-ids";
 import { netElementKinds } from "../petrinaut/petrinaut-tool-effects";
 import {
   isSameElement,
+  netElementKey,
   parentChainOf,
   recordedChangeKinds,
   recordedNetChanges,
@@ -140,8 +141,6 @@ export type UnexplainedChanges = v.InferOutput<typeof unexplainedChangesSchema>;
 
 type UnexplainedElement = v.InferOutput<typeof unexplainedElementSchema>;
 
-const elementKey = ({ kind, id }: NetElement) => `${kind}\u0000${id}`;
-
 const arcFields = { count: "arcs", ids: "arcIds" } as const;
 const typeElementFields = {
   count: "typeElements",
@@ -184,7 +183,7 @@ export const unexplainedChangesOf = (
     element: NetElement,
     name: string | undefined,
   ): UnexplainedElement => {
-    const key = elementKey(element);
+    const key = netElementKey({ element });
     const existing = elements.get(key);
     if (existing !== undefined) return existing;
     const created: UnexplainedElement = {
@@ -206,7 +205,9 @@ export const unexplainedChangesOf = (
     }
     const fields = countFieldsOf(change.element.kind);
     if (fields !== undefined && change.parent !== undefined) {
-      const key = elementKey(listed(change.parent, change.parent.name));
+      const key = netElementKey({
+        element: listed(change.parent, change.parent.name),
+      });
       const byField = counted.get(key) ?? new Map<CountFields, Set<string>>();
       const ids = byField.get(fields) ?? new Set<string>();
       ids.add(change.element.id);
@@ -214,7 +215,7 @@ export const unexplainedChangesOf = (
       counted.set(key, byField);
       continue;
     }
-    const key = elementKey(change.element);
+    const key = netElementKey({ element: change.element });
     const entry = listed(change.element, change.name);
     const first = firstChanges.get(key) ?? change.change;
     firstChanges.set(key, first);
@@ -264,7 +265,7 @@ export const listsChange = (
     }
     const entryKeys = new Set(
       [...storedIdForms(entry.id)].map((id) =>
-        elementKey({ kind: entry.kind, id }),
+        netElementKey({ element: { kind: entry.kind, id } }),
       ),
     );
     if (entry.change !== undefined)
@@ -290,10 +291,10 @@ export const listsChange = (
     if (fields !== undefined && change.parent !== undefined)
       return (
         storedOnParents
-          .get(storedOnKey(elementKey(change.parent), fields))
+          .get(storedOnKey(netElementKey({ element: change.parent }), fields))
           ?.has(element.id) ?? false
       );
-    return changedElements.has(elementKey(element));
+    return changedElements.has(netElementKey({ element }));
   };
 };
 
