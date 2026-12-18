@@ -1,7 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -37,6 +43,7 @@ import {
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
 } from "./brunch-petrinaut-tools";
 
+import type { ToolApprovalResponse } from "@assistant-ui/react";
 import type { FlueClient } from "@flue/sdk";
 
 vi.hoisted(() => {
@@ -55,6 +62,32 @@ vi.hoisted(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+/**
+ * The part props of a call awaiting approval, answered as the runtime answers
+ * it: the chosen option resolves the coordinator's request.
+ */
+const awaitingApproval = (
+  toolName: string,
+  toolCallId: string,
+  coordinator = createBrunchMutationApprovalCoordinator(),
+) => ({
+  toolCallId,
+  result: undefined,
+  status: { type: "requires-action", reason: "tool-calls" } as const,
+  addResult: vi.fn(),
+  approval: {
+    id: toolCallId,
+    options: approvalOptionsFor(toolName).map((kind) => ({ id: kind, kind })),
+  },
+  respondToApproval: (response: ToolApprovalResponse) => {
+    const kind = approvalOptionsFor(toolName).find(
+      (option) => "optionId" in response && option === response.optionId,
+    );
+    if (kind !== undefined) coordinator.resolve(toolCallId, kind);
+    return Promise.resolve();
+  },
 });
 
 const destructiveInput = {
@@ -173,10 +206,7 @@ describe("approval options", () => {
 describe("Brunch destructive edit approval", () => {
   test("covers every destructive canonical tool, the updates that can prune, and no other", () => {
     const toolNames = createBrunchMutationApprovalInteractiveTools(
-      createBrunchMutationApprovalComponents(
-        createBrunchMutationApprovalCoordinator(),
-      ),
-      new Set(),
+      createBrunchMutationApprovalComponents(),
     ).map(({ toolName }) => toolName);
     expect(toolNames).toContain("deleteItemsByIds");
     expect(toolNames).toContain("removeArc");
@@ -209,18 +239,12 @@ describe("Brunch destructive edit approval", () => {
   test.each(pruningUpdateActions)(
     "says what an %s that prunes takes with it",
     (toolName) => {
-      const ApprovalWidget = createBrunchMutationApprovalWidget(
-        createBrunchMutationApprovalCoordinator(),
-        toolName,
-      );
+      const ApprovalWidget = createBrunchMutationApprovalWidget(toolName);
       render(
         <ApprovalWidget
-          input={prunedRows[toolName].input}
+          args={prunedRows[toolName].input}
           net={netWith(wiredNet)}
-          state="awaiting"
-          submit={vi.fn()}
-          submitAndWait={vi.fn()}
-          toolCallId="update-1"
+          {...awaitingApproval(toolName, "update-1")}
         />,
       );
 
@@ -229,13 +253,10 @@ describe("Brunch destructive edit approval", () => {
   );
 
   test("names a removed fusion by the place that leads it", () => {
-    const ApprovalWidget = createBrunchMutationApprovalWidget(
-      createBrunchMutationApprovalCoordinator(),
-      "removeFusion",
-    );
+    const ApprovalWidget = createBrunchMutationApprovalWidget("removeFusion");
     render(
       <ApprovalWidget
-        input={{ fusionId: "belt" }}
+        args={{ fusionId: "belt" }}
         net={netWith({
           ...wiredNet,
           places: [{ id: "buffer", name: "Buffer", x: 0, y: 0 }],
@@ -253,10 +274,7 @@ describe("Brunch destructive edit approval", () => {
             },
           ],
         })}
-        state="awaiting"
-        submit={vi.fn()}
-        submitAndWait={vi.fn()}
-        toolCallId="remove-1"
+        {...awaitingApproval("removeFusion", "remove-1")}
       />,
     );
 
@@ -265,17 +283,13 @@ describe("Brunch destructive edit approval", () => {
 
   test("names the member a fusion replacement takes out, and the one that joins", () => {
     const ApprovalWidget = createBrunchMutationApprovalWidget(
-      createBrunchMutationApprovalCoordinator(),
       "replaceFusionMember",
     );
     render(
       <ApprovalWidget
-        input={moveLine}
+        args={moveLine}
         net={netWith(fusedNet)}
-        state="awaiting"
-        submit={vi.fn()}
-        submitAndWait={vi.fn()}
-        toolCallId="replace-1"
+        {...awaitingApproval("replaceFusionMember", "replace-1")}
       />,
     );
 
@@ -305,21 +319,10 @@ describe("Brunch destructive edit approval", () => {
         },
       ],
     });
-    const ApprovalWidget = createBrunchMutationApprovalWidget(
-      coordinator,
-      "deleteItemsByIds",
-    );
-    const submit = vi.fn();
-    render(
-      <ApprovalWidget
-        input={destructiveInput}
-        net={net}
-        state="awaiting"
-        submit={submit}
-        submitAndWait={vi.fn()}
-        toolCallId="delete-1"
-      />,
-    );
+    const ApprovalWidget =
+      createBrunchMutationApprovalWidget("deleteItemsByIds");
+    const part = awaitingApproval("deleteItemsByIds", "delete-1", coordinator);
+    render(<ApprovalWidget args={destructiveInput} net={net} {...part} />);
 
     expect(screen.getByText("Remove place — Queue")).not.toBeNull();
     expect(screen.getByText("Remove arc — Queue → Serve")).not.toBeNull();
@@ -337,8 +340,100 @@ describe("Brunch destructive edit approval", () => {
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
     await expect(decision).resolves.toEqual({ decision: "allow" });
-    expect(submit).not.toHaveBeenCalled();
+    expect(part.addResult).not.toHaveBeenCalled();
   });
+
+  test("answers through the call's approval, once, until the approval changes", () => {
+    const ApprovalWidget =
+      createBrunchMutationApprovalWidget("deleteItemsByIds");
+    const net = netWith({ places: [], transitions: [] });
+    const part = awaitingApproval("deleteItemsByIds", "delete-1");
+    const respondToApproval = vi.fn(part.respondToApproval);
+    const { rerender } = render(
+      <ApprovalWidget
+        args={destructiveInput}
+        net={net}
+        {...part}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Always allow" }));
+    expect(respondToApproval).toHaveBeenCalledWith({
+      optionId: "allow-always",
+    });
+    const enabled = () =>
+      screen
+        .getAllByRole("button")
+        .map((button) => !(button as HTMLButtonElement).disabled);
+    expect(enabled()).toEqual([false, false, false]);
+    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+    expect(respondToApproval).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ApprovalWidget
+        args={destructiveInput}
+        net={net}
+        {...part}
+        approval={{ ...part.approval }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    expect(enabled()).toEqual([true, true, true]);
+  });
+
+  test.each([
+    {
+      how: "rejects",
+      refuse: () =>
+        Promise.reject(new Error("This call has no pending approval.")),
+    },
+    {
+      how: "throws",
+      refuse: () => {
+        throw new Error("This call has no pending approval.");
+      },
+    },
+  ])(
+    "lets the options be chosen again, showing nothing new, and logs the refusal, when answering $how",
+    async ({ refuse }) => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const ApprovalWidget =
+        createBrunchMutationApprovalWidget("deleteItemsByIds");
+      const respondToApproval =
+        vi.fn<(response: ToolApprovalResponse) => Promise<void>>(refuse);
+      const { container } = render(
+        <ApprovalWidget
+          args={destructiveInput}
+          net={netWith({ places: [], transitions: [] })}
+          {...awaitingApproval("deleteItemsByIds", "delete-1")}
+          respondToApproval={respondToApproval}
+        />,
+      );
+      const shown = container.textContent;
+      const enabled = () =>
+        screen
+          .getAllByRole("button")
+          .map((button) => !(button as HTMLButtonElement).disabled);
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+        await waitFor(() => expect(enabled()).toEqual([true, true, true]));
+        expect(container.textContent).toBe(shown);
+        expect(logged).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining("respondToApproval"),
+          new Error("This call has no pending approval."),
+        );
+      } finally {
+        logged.mockRestore();
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+      expect(respondToApproval).toHaveBeenCalledTimes(2);
+      expect(respondToApproval).toHaveBeenLastCalledWith({
+        optionId: "reject-once",
+      });
+    },
+  );
 
   test("Always allow is scoped to one coordinator and abort revokes stale UI authority", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
@@ -530,18 +625,17 @@ describe("Brunch destructive edit approval", () => {
 
   test("historical rendering cannot create approval authority", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
-    const ApprovalWidget = createBrunchMutationApprovalWidget(
-      coordinator,
-      "deleteItemsByIds",
-    );
+    const ApprovalWidget =
+      createBrunchMutationApprovalWidget("deleteItemsByIds");
     render(
       <ApprovalWidget
-        input={destructiveInput}
+        args={destructiveInput}
         net={netWith({ places: [], transitions: [] })}
-        state="awaiting"
-        submit={vi.fn()}
-        submitAndWait={vi.fn()}
-        toolCallId="historical-call"
+        {...awaitingApproval(
+          "deleteItemsByIds",
+          "historical-call",
+          coordinator,
+        )}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
@@ -564,13 +658,11 @@ describe("Brunch save approval card", () => {
       lastSavedTime,
       refusal: null,
     }));
-    const SaveCard = createBrunchSaveApprovalWidget(coordinator, readSaveState);
+    const SaveCard = createBrunchSaveApprovalWidget(readSaveState);
     render(
       <SaveCard
-        input={{ documentId: "web~net" }}
-        state="awaiting"
-        submit={vi.fn()}
-        toolCallId="save-1"
+        args={{ documentId: "web~net" }}
+        {...awaitingApproval(brunchTools.appSaveNet, "save-1", coordinator)}
       />,
     );
 
@@ -606,17 +698,15 @@ describe("Brunch save approval card", () => {
       toolName: brunchTools.appSaveNet,
       signal: new AbortController().signal,
     });
-    const SaveCard = createBrunchSaveApprovalWidget(coordinator, () => ({
+    const SaveCard = createBrunchSaveApprovalWidget(() => ({
       title: "Returns",
       lastSavedTime: null,
       refusal: null,
     }));
     render(
       <SaveCard
-        input={{ documentId: "web~draft" }}
-        state="awaiting"
-        submit={vi.fn()}
-        toolCallId="save-1"
+        args={{ documentId: "web~draft" }}
+        {...awaitingApproval(brunchTools.appSaveNet, "save-1", coordinator)}
       />,
     );
 
@@ -652,11 +742,9 @@ describe("Brunch save approval card", () => {
   });
 
   test("is offered only by a host that can save", () => {
-    const coordinator = createBrunchMutationApprovalCoordinator();
     const names = (hostSave?: BrunchHostSave) =>
       createBrunchMutationApprovalInteractiveTools(
-        createBrunchMutationApprovalComponents(coordinator, hostSave),
-        new Set(),
+        createBrunchMutationApprovalComponents(hostSave),
       ).map(({ toolName }) => toolName);
     expect(names()).not.toContain(brunchTools.appSaveNet);
     expect(
@@ -665,6 +753,66 @@ describe("Brunch save approval card", () => {
         save: vi.fn<BrunchHostSave["save"]>(),
       }),
     ).toContain(brunchTools.appSaveNet);
+  });
+});
+
+describe("Brunch removal approval card", () => {
+  test("draws a waiting call's card only while its part carries the approval, leaving the ordinary row otherwise", () => {
+    const tools = createBrunchMutationApprovalInteractiveTools(
+      createBrunchMutationApprovalComponents(),
+    );
+    const call = {
+      toolName: "deleteItemsByIds",
+      toolCallId: "delete-1",
+      input: destructiveInput,
+    };
+    expect(getInteractiveTool(call, tools)).toBeUndefined();
+    expect(
+      getInteractiveTool(
+        {
+          ...call,
+          approval: awaitingApproval("deleteItemsByIds", "delete-1").approval,
+        },
+        tools,
+      ),
+    ).not.toBeUndefined();
+  });
+
+  test.each([true, false])(
+    "leaves the ordinary row once the call is answered, with approved %s on its part",
+    (approved) => {
+      const tools = createBrunchMutationApprovalInteractiveTools(
+        createBrunchMutationApprovalComponents(),
+      );
+      expect(
+        getInteractiveTool(
+          {
+            toolName: "deleteItemsByIds",
+            toolCallId: "delete-1",
+            input: destructiveInput,
+            approval: { id: "delete-1", approved },
+          },
+          tools,
+        ),
+      ).toBeUndefined();
+    },
+  );
+
+  test("draws a call's card from the approval its part carries, whatever calls the coordinator holds", () => {
+    const tools = createBrunchMutationApprovalInteractiveTools(
+      createBrunchMutationApprovalComponents(),
+    );
+    expect(
+      getInteractiveTool(
+        {
+          toolName: "deleteItemsByIds",
+          toolCallId: "delete-1",
+          input: destructiveInput,
+          approval: awaitingApproval("deleteItemsByIds", "delete-1").approval,
+        },
+        tools,
+      ),
+    ).not.toBeUndefined();
   });
 });
 
@@ -919,30 +1067,25 @@ describe("Brunch auto layout approval", () => {
 
   test("shows its card only while the call waits, offering only Allow and Deny", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
-    const components = createBrunchMutationApprovalComponents(coordinator);
+    const components = createBrunchMutationApprovalComponents();
+    const tools = createBrunchMutationApprovalInteractiveTools(components);
     const call = {
       toolName: "applyAutoLayout",
       toolCallId: "layout-1",
       input: { askUserFirst: true },
     };
-    const shownFor = (pending: ReadonlySet<string>) =>
-      getInteractiveTool(
-        call,
-        createBrunchMutationApprovalInteractiveTools(components, pending),
-      ) !== undefined;
-    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
+    const part = awaitingApproval("applyAutoLayout", "layout-1", coordinator);
+    // The chat puts the approval on the call's part while the coordinator
+    // holds the call, and takes it off once the call is answered.
+    const shownFor = (approval?: { id: string; approved?: boolean }) =>
+      getInteractiveTool({ ...call, approval }, tools) !== undefined;
+    expect(shownFor()).toBe(false);
 
     const admission = admitLayout(coordinator, true);
-    expect(shownFor(coordinator.getPendingSnapshot())).toBe(true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    expect(shownFor(part.approval)).toBe(true);
     const LayoutCard = components.applyAutoLayout;
-    render(
-      <LayoutCard
-        input={{ askUserFirst: true }}
-        state="awaiting"
-        submit={vi.fn()}
-        toolCallId="layout-1"
-      />,
-    );
+    render(<LayoutCard args={call.input} {...part} />);
 
     expect(
       screen.getByRole("region", { name: "Approve auto layout" }),
@@ -955,7 +1098,8 @@ describe("Brunch auto layout approval", () => {
     ).toEqual(["Allow", "Deny"]);
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     await expect(admission).resolves.toEqual({ admitted: true });
-    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
+    expect(coordinator.hasPending("layout-1")).toBe(false);
+    expect(shownFor({ id: "layout-1", approved: true })).toBe(false);
   });
 });
 

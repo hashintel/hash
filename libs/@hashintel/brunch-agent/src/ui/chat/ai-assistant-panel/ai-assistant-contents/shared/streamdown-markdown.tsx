@@ -1,12 +1,12 @@
 import { Streamdown, type StreamdownProps } from "streamdown";
 
-import { MarkdownCodeBlock } from "./markdown-code-block";
-import { MarkdownStreamingContext } from "./markdown-diagram";
 import {
   markdownRootStyle,
   markdownTableWrapperStyle,
   markdownVisuallyHiddenStyle,
-} from "./markdown-style";
+} from "../../../thread/markdown-style";
+import { MarkdownCodeBlock } from "./markdown-code-block";
+import { MarkdownStreamingContext } from "./markdown-diagram";
 
 const linkProtocols = new Set(["https:", "http:", "mailto:"]);
 

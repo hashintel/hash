@@ -1,14 +1,17 @@
 import { createContext, use, useEffect, useRef, useState } from "react";
 
 import { useLatest } from "../../../../shared/use-latest";
-import { AiAssistantEditorApiContext } from "../../editor-api";
-import { loadOnce, type RendererErrorTracker } from "./load-once";
-import { useLateLayoutSignal } from "./markdown-late-layout";
 import {
   markdownDiagramErrorStyle,
   markdownDiagramPlaceholderStyle,
   markdownDiagramStyle,
-} from "./markdown-style";
+} from "../../../thread/markdown-style";
+import {
+  loadOnce,
+  MarkdownErrorTrackerContext,
+  type RendererErrorTracker,
+} from "./load-once";
+import { useLateLayoutSignal } from "./markdown-late-layout";
 
 import type { RenderOptions } from "pele/lazy";
 
@@ -165,7 +168,7 @@ const withOutcome = (
 export const MarkdownDiagram = ({ code }: { code: string }) => {
   const isStreaming = use(MarkdownStreamingContext);
   // Read when a draw fails, so a new tracker doesn't draw the diagram again.
-  const errorsRef = useLatest(use(AiAssistantEditorApiContext)?.errors);
+  const errorsRef = useLatest(use(MarkdownErrorTrackerContext));
   const [{ outcome, lastSvg }, setDrawing] = useState(() =>
     withOutcome({}, drawLoaded(code)),
   );

@@ -1,9 +1,12 @@
 import { use, useEffect, useState } from "react";
 
-import { AiAssistantEditorApiContext } from "../../editor-api";
-import { loadOnce, type RendererErrorTracker } from "./load-once";
+import { markdownPlainTextStyle } from "../../../thread/markdown-style";
+import {
+  loadOnce,
+  MarkdownErrorTrackerContext,
+  type RendererErrorTracker,
+} from "./load-once";
 import { useLateLayoutSignal } from "./markdown-late-layout";
-import { markdownPlainTextStyle } from "./markdown-style";
 
 /**
  * Streamdown and everything only it uses are not bundled with the panel:
@@ -48,7 +51,7 @@ export const Markdown = ({
   children: string;
   isStreaming?: boolean;
 }) => {
-  const errors = use(AiAssistantEditorApiContext)?.errors;
+  const errors = use(MarkdownErrorTrackerContext);
   const [renderer, setRenderer] = useState(() => markdownRenderer.current());
   useLateLayoutSignal(renderer);
 
