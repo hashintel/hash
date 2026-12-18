@@ -5,6 +5,7 @@ import {
   act,
   cleanup,
   render as renderWithoutPanel,
+  renderHook,
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
@@ -29,8 +30,10 @@ import {
   TestEditorApi,
 } from "../../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../../testing/test-assistant-panel";
+import { useInteractiveToolResults } from "./toolkit";
 
 import type { PetrinautAiMessage } from "../types";
+import type { AddToolResultOptions } from "@assistant-ui/react";
 import type { ReactNode } from "react";
 
 // The contents fill the plugin panel's title bar; a stand-in panel draws it.
@@ -274,5 +277,43 @@ describe("an interactive call whose input or output does not parse", () => {
     );
 
     expect(screen.getByText("Pick widget")).toBeTruthy();
+  });
+});
+
+describe("a result submitted for a host tool that replaces a built-in", () => {
+  /** Accepts only an approval, which the built-in's parser does not require. */
+  const layoutTool = definePetrinautAiInteractiveTool({
+    toolName: "applyAutoLayout",
+    replacesBuiltIn: true,
+    inputParser: { parse: (raw: unknown) => raw },
+    outputParser: z.object({ approved: z.boolean() }),
+    component: () => null,
+  });
+
+  const submission = (result: AddToolResultOptions["result"]) => ({
+    messageId: "assistant",
+    toolCallId: "layout-call",
+    toolName: "applyAutoLayout",
+    result,
+    isError: false,
+  });
+
+  test("is validated by the host tool's parser, not the built-in's", async () => {
+    const submit = vi.fn();
+    const { result: addResult } = renderHook(() =>
+      useInteractiveToolResults([layoutTool], submit),
+    );
+
+    await expect(
+      addResult.current(submission({ applied: true })),
+    ).rejects.toThrow();
+    expect(submit).not.toHaveBeenCalled();
+
+    await addResult.current(submission({ approved: true, applied: true }));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({
+      toolCallId: "layout-call",
+      toolName: "applyAutoLayout",
+      output: { approved: true },
+    });
   });
 });
