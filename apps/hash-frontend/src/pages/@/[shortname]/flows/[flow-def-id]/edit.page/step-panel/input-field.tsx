@@ -467,7 +467,9 @@ export const InputField = ({
   const fallback = source?.kind === "fallback" ? source.fallback : undefined;
   /* A run can get to this step without the value: its step didn't give it, or was skipped where this one wasn't. */
   const mayBeMissing =
-    !!missable && !!missableShape && shapes?.mayBeMissing(missable, stepId);
+    !!missable &&
+    !!missableShape &&
+    shapes?.mayBeMissing(missable, stepId, input.name);
   /*
    * A required input chooses what happens without a value that may be missing. A fallback already picked always
    * shows, so that one a later change left unusable can be seen and removed.

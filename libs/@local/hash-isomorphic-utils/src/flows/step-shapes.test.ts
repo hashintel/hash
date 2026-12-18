@@ -403,6 +403,33 @@ describe("values that may be missing", () => {
     expect(missing("rejoin", "matches")).toBe(false);
   });
 
+  it("keeps dependencies from other required inputs before and after a fallback is saved", () => {
+    const pick = testActionDefinitions.pick!;
+    const actions = {
+      ...testActionDefinitions,
+      pick: {
+        ...pick,
+        inputs: [...pick.inputs, { ...pick.inputs[0]!, name: "other" }],
+      },
+    };
+    for (const items of [
+      onPathMatches,
+      { kind: "fallback", primary: onPathMatches, fallback: entities } as const,
+    ]) {
+      const resolver = createStepShapeResolver(
+        {
+          ...flow,
+          steps: [
+            ...flow.steps,
+            step("both", "pick", { items, other: onPathMatches }),
+          ],
+        },
+        actions,
+      );
+      expect(resolver.mayBeMissing(onPathMatches, "both", "items")).toBe(false);
+    }
+  });
+
   it("propagates skips through reversed branches only after every incoming line is skipped", () => {
     const after = (id: string, ...parents: string[]) => ({
       ...step(id, "research"),
@@ -439,6 +466,8 @@ describe("values that may be missing", () => {
     /* Only reached after `takesPath`, which a run skips without the value it needs from `onPath`. */
     expect(missing("onPath", "matches", "afterTakesPath")).toBe(false);
     /* `takesPath` itself can still take another value for it. */
-    expect(missing("onPath", "matches", "takesPath")).toBe(true);
+    expect(mayBeMissing(onPathMatches, "takesPath", "items")).toBe(true);
+    // Giving a different input a fallback cannot satisfy the required items input.
+    expect(mayBeMissing(onPathMatches, "takesPath", "other")).toBe(false);
   });
 });

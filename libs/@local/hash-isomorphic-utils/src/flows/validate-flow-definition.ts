@@ -832,7 +832,7 @@ export const validateFlowDefinition = (
 
         if (
           key === "primary" &&
-          !shapes.mayBeMissing(source.primary, step.stepId)
+          !shapes.mayBeMissing(source.primary, step.stepId, inputName)
         ) {
           report(
             "invalidFallback",

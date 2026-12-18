@@ -250,27 +250,22 @@ export const createStepShapeResolver = (
   };
 
   /* A step is also skipped with a step whose output it needs, as the engine skips it without the value. */
-  const needers = new Map<string, Set<string>>();
-
-  /**
-   * The values a step can't start without: a for-each step's list, every part of a built input, and a required
-   * input's value. A fallback needs only one of its two, so it's left out.
-   */
-  const getNeededValues = (step: StepDefinition<string>) =>
-    step.kind === "for-each"
-      ? step.over
-        ? [step.over]
-        : []
-      : Object.entries(step.inputs).flatMap(([inputName, source]) =>
-          isBuiltSource(source)
-            ? getValueSources(source)
-            : source.kind !== "fallback" &&
-                getActionDefinition(step.actionDefinitionId)?.inputs.find(
-                  ({ name }) => name === inputName,
-                )?.required
-              ? [source]
-              : [],
-        );
+  const needers = new Map<string, Map<string, Set<string | undefined>>>();
+  const addNeededValue = (
+    value: StepInputSource,
+    stepId: string,
+    inputName?: string,
+  ) => {
+    if (value.kind !== "step-output") {
+      return;
+    }
+    const consumers =
+      needers.get(value.stepId) ?? new Map<string, Set<string | undefined>>();
+    const inputs = consumers.get(stepId) ?? new Set<string | undefined>();
+    inputs.add(inputName);
+    consumers.set(stepId, inputs);
+    needers.set(value.stepId, consumers);
+  };
 
   for (const [stepId, { step, scope }] of stepsById) {
     const parent = scope.at(-1);
@@ -280,29 +275,41 @@ export const createStepShapeResolver = (
     for (const line of step.runAfter ?? []) {
       addDependent(line.stepId, stepId, false);
     }
-    for (const value of getNeededValues(step)) {
-      if (value.kind === "step-output") {
-        const list = needers.get(value.stepId) ?? new Set();
-        list.add(stepId);
-        needers.set(value.stepId, list);
+    if (step.kind === "for-each") {
+      if (step.over) {
+        addNeededValue(step.over, stepId);
+      }
+    } else {
+      const action = getActionDefinition(step.actionDefinitionId);
+      for (const [inputName, source] of Object.entries(step.inputs)) {
+        if (isBuiltSource(source)) {
+          for (const part of getValueSources(source)) {
+            addNeededValue(part, stepId, inputName);
+          }
+        } else if (
+          action?.inputs.find(({ name }) => name === inputName)?.required
+        ) {
+          addNeededValue(source, stepId, inputName);
+        }
       }
     }
   }
 
   /**
-   * The steps a run skips with `skippedStepId`. Asked for `consumerStepId`, it leaves out that step needing
-   * `skippedStepId`'s output itself, as a fallback for that value would keep it running.
+   * The steps skipped with the producer. A fallback can remove the dependency for the input being edited only
+   * when no other required input of the same consumer still needs that producer.
    *
    * Iterating the growing set visits each skipped step once, regardless of definition order. Each producer costs at
    * most one pass over the lines and one cached entry per step, and one more for each step that needs its output.
    */
   const getStepsSkippedWith = (
     skippedStepId: string,
-    consumerStepId?: string,
+    consumerStepId: string,
+    inputName?: string,
   ): ReadonlySet<string> => {
+    const inputs = needers.get(skippedStepId)?.get(consumerStepId);
     const ignoredNeeder =
-      consumerStepId !== undefined &&
-      needers.get(skippedStepId)?.has(consumerStepId)
+      inputName !== undefined && inputs?.size === 1 && inputs.has(inputName)
         ? consumerStepId
         : undefined;
     const key =
@@ -317,7 +324,7 @@ export const createStepShapeResolver = (
     const skipped = new Set([skippedStepId]);
     const skippedLines = new Map<string, number>();
     for (const before of skipped) {
-      for (const stepId of needers.get(before) ?? []) {
+      for (const stepId of needers.get(before)?.keys() ?? []) {
         if (before !== skippedStepId || stepId !== ignoredNeeder) {
           skipped.add(stepId);
         }
@@ -351,6 +358,7 @@ export const createStepShapeResolver = (
   const mayBeMissing = (
     source: StepInputSource,
     consumerStepId: string,
+    inputName?: string,
   ): boolean => {
     switch (source.kind) {
       case "flow-input":
@@ -364,14 +372,14 @@ export const createStepShapeResolver = (
             false ||
           // eslint-disable-next-line @typescript-eslint/no-use-before-define -- the two resolve each other
           (mayBeSkipped(source.stepId) &&
-            !getStepsSkippedWith(source.stepId, consumerStepId).has(
+            !getStepsSkippedWith(source.stepId, consumerStepId, inputName).has(
               consumerStepId,
             ))
         );
       case "fallback":
         return (
-          mayBeMissing(source.primary, consumerStepId) &&
-          mayBeMissing(source.fallback, consumerStepId)
+          mayBeMissing(source.primary, consumerStepId, inputName) &&
+          mayBeMissing(source.fallback, consumerStepId, inputName)
         );
       case "item":
       case "constant":
@@ -379,7 +387,7 @@ export const createStepShapeResolver = (
       case "properties":
       case "property-patches":
         return getValueSources(source).some((part) =>
-          mayBeMissing(part, consumerStepId),
+          mayBeMissing(part, consumerStepId, inputName),
         );
     }
   };
@@ -407,14 +415,24 @@ export const createStepShapeResolver = (
     const { runAfter = [] } = step;
 
     /* A value built from several needs every one of them, and a fallback skips the step once both values are missing. */
-    const skipsWithout = (source: StepInputSource, required: boolean) =>
-      isBuiltSource(source) || source.kind === "fallback"
-        ? mayBeMissing(source, stepId)
-        : required &&
-          ((source.kind === "step-output" && mayBeSkipped(source.stepId)) ||
-            ("whenMissing" in source &&
-              source.whenMissing === "skip" &&
-              mayBeMissing(source, stepId)));
+    const skipsWithout = (
+      source: StepInputSource,
+      required: boolean,
+      inputName?: string,
+    ) =>
+      isBuiltSource(source)
+        ? getValueSources(source).some(
+            (part) =>
+              (part.kind === "step-output" && mayBeSkipped(part.stepId)) ||
+              mayBeMissing(part, stepId, inputName),
+          )
+        : source.kind === "fallback"
+          ? mayBeMissing(source, stepId, inputName)
+          : required &&
+            ((source.kind === "step-output" && mayBeSkipped(source.stepId)) ||
+              ("whenMissing" in source &&
+                source.whenMissing === "skip" &&
+                mayBeMissing(source, stepId, inputName)));
 
     const result =
       (runAfter.length > 0 &&
@@ -429,6 +447,7 @@ export const createStepShapeResolver = (
               getActionDefinition(step.actionDefinitionId)?.inputs.find(
                 ({ name }) => name === inputName,
               )?.required ?? false,
+              inputName,
             ),
           ));
 
