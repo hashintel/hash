@@ -74,6 +74,7 @@ export const setInputRequestHandlers = ({
     }
   >();
 
+  const failedDecisionStepIds = new Set<string>();
   let hasExpiringDecision = false;
   let savingOpenInputRequests = Promise.resolve();
   let openInputRequestsSaveQueued = false;
@@ -152,6 +153,13 @@ export const setInputRequestHandlers = ({
   setHandler(
     externalInputRequestSignal,
     (request: ExternalInputRequestSignal) => {
+      if (
+        request.type === "decision" &&
+        failedDecisionStepIds.has(request.stepId) &&
+        patched("ignore-requests-from-failed-decision-steps")
+      ) {
+        return;
+      }
       if (!externalInputRequestsById.has(request.requestId)) {
         const raisedAt = new Date().toISOString();
         externalInputRequestsById.set(request.requestId, { request, raisedAt });
@@ -242,6 +250,10 @@ export const setInputRequestHandlers = ({
     requestId: string,
     reason: ClosedInputRequest["reason"],
   ) => {
+    if (reason === "stepFailed") {
+      // The final attempt can fail before its request signal reaches the workflow.
+      failedDecisionStepIds.add(requestId);
+    }
     const inputRequestRecord = externalInputRequestsById.get(requestId);
 
     if (
