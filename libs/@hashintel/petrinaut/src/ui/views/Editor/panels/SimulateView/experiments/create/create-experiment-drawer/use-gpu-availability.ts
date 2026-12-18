@@ -104,8 +104,8 @@ export const GPU_ANALYSIS_DEBOUNCE_MS = 250;
  * Whether the GPU backend could run a compute request over this net with
  * these metrics, and the reason when it could not.
  *
- * One asynchronous path: the net the experiment would compile (its metrics
- * replaced by the form's expression metrics) is lowered with its HIR trees in
+ * One asynchronous path: the net the experiment would compile (the form's
+ * expression metrics among the model's) is lowered with its HIR trees in
  * the language worker, and the compilation report gates the metrics and
  * compiles the shader with the accepted ones, so the switch, the Compilation
  * panel and the run-time backend selection give the same reason for the same
