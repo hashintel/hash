@@ -9,6 +9,7 @@ import {
   droppedAddressKinds,
   foldCommits,
   ledgerAppendOutputSchema,
+  ledgerMapOutputSchema,
   type LedgerAppend,
   type LedgerHistory,
   prepareAppend,
@@ -260,11 +261,7 @@ export const createLedgerCompileTool = (
     name,
     description: compileToolDescription,
     input: v.strictObject({}),
-    output: v.strictObject({
-      revision: v.number(),
-      map: v.string(),
-      rejected: v.array(v.string()),
-    }),
+    output: ledgerMapOutputSchema,
     async run() {
       const { state, revision, rejected } = foldCommits(await readHistory());
       return {
