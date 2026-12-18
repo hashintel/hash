@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { use, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -17,6 +17,7 @@ import {
   type SimulationContextValue,
 } from "../../../../../react/simulation/context";
 import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
+import { VisualizerErrorBoundary } from "../../visualizer-error-boundary";
 import { SceneCanvas } from "./scene-canvas";
 import { drawScene } from "./scene-renderer";
 
@@ -31,7 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.mocked(drawScene).mockClear();
+  vi.mocked(drawScene).mockReset();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -94,7 +95,7 @@ const view = (
         <UserSettingsContext
           value={{ ...use(UserSettingsContext), showAnimations }}
         >
-          {children}
+          <VisualizerErrorBoundary>{children}</VisualizerErrorBoundary>
         </UserSettingsContext>
       </EventPlaybackContext>
     </SimulationContext>
@@ -179,4 +180,17 @@ it.each([
 
   playTo(1);
   expect(drawn().at(-1)).toBe(8);
+});
+
+it("shows a draw that fails between two frames as it shows one that fails in a frame", () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { playTo, wait } = view();
+  playTo(1);
+
+  // The WebGL context was lost under a shape on its way, and no other was made.
+  vi.mocked(drawScene).mockImplementation(() => {
+    throw new Error("A 3D scene needs WebGL.");
+  });
+  wait(16);
+  expect(screen.getByText("Visualizer Runtime Error")).toBeTruthy();
 });

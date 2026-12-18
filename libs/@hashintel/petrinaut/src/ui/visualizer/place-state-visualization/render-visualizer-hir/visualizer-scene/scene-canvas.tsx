@@ -89,9 +89,16 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
   );
   /** What the canvas shows. */
   const drawn = useRef<SceneFrame | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
   const { seeks, firing, speed } = useFramePlayback();
   const navigable = scene.options.navigation === "orbit";
   const notices = modelNotices(models, modelStates);
+
+  // A draw between two frames fails outside of React: it is thrown here, for
+  // the boundary that a draw from the effect reaches by itself.
+  if (failure) {
+    throw failure;
+  }
 
   useEffect(() => {
     for (const url of models.values()) {
@@ -137,7 +144,15 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
       nextDraw =
         frame.scene === motion.scene
           ? null
-          : requestAnimationFrame(() => draw(performance.now()));
+          : requestAnimationFrame(() => {
+              try {
+                draw(performance.now());
+              } catch (error) {
+                setFailure(
+                  error instanceof Error ? error : new Error(String(error)),
+                );
+              }
+            });
     };
     draw(arrivedAt);
     return () => {
