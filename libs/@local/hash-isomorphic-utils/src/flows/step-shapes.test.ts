@@ -378,6 +378,10 @@ describe("values that may be missing", () => {
       runAfter: [{ stepId: "onPath" }],
     },
     step("takesPath", "pick", { items: onPathMatches }),
+    {
+      ...step("afterTakesPath", "filter", { items: entities }),
+      runAfter: [{ stepId: "takesPath" }],
+    },
     step("withFallback", "pick", {
       items: { kind: "fallback", primary: onPathMatches, fallback: entities },
     }),
@@ -432,5 +436,9 @@ describe("values that may be missing", () => {
     expect(missing("onPath", "matches", "rejoin")).toBe(true);
     /* An output the action may not give is missing for any step. */
     expect(missing("find", "match", "onPath")).toBe(true);
+    /* Only reached after `takesPath`, which a run skips without the value it needs from `onPath`. */
+    expect(missing("onPath", "matches", "afterTakesPath")).toBe(false);
+    /* `takesPath` itself can still take another value for it. */
+    expect(missing("onPath", "matches", "takesPath")).toBe(true);
   });
 });

@@ -8,8 +8,8 @@ export const maxDraftMessageEntities = 20;
 export const maxClassifyEntities = 20;
 
 /**
- * Validation runs synchronously for each listed flow. At most one skip traversal per step bounds the
- * total to 512 × 4096 connections visited and 512 × 512 cached step pairs, even across nested scopes.
+ * Validation runs synchronously for each listed flow. Skip traversals, one per step and one more per connection that
+ * takes a step's output, each visit at most 4096 connections, even across nested scopes.
  */
 export const maxFlowSteps = 512;
 export const maxFlowConnections = 4096;

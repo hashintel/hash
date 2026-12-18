@@ -249,6 +249,29 @@ export const createStepShapeResolver = (
     dependents.set(before, list);
   };
 
+  /* A step is also skipped with a step whose output it needs, as the engine skips it without the value. */
+  const needers = new Map<string, Set<string>>();
+
+  /**
+   * The values a step can't start without: a for-each step's list, every part of a built input, and a required
+   * input's value. A fallback needs only one of its two, so it's left out.
+   */
+  const getNeededValues = (step: StepDefinition<string>) =>
+    step.kind === "for-each"
+      ? step.over
+        ? [step.over]
+        : []
+      : Object.entries(step.inputs).flatMap(([inputName, source]) =>
+          isBuiltSource(source)
+            ? getValueSources(source)
+            : source.kind !== "fallback" &&
+                getActionDefinition(step.actionDefinitionId)?.inputs.find(
+                  ({ name }) => name === inputName,
+                )?.required
+              ? [source]
+              : [],
+        );
+
   for (const [stepId, { step, scope }] of stepsById) {
     const parent = scope.at(-1);
     if (parent !== undefined) {
@@ -257,14 +280,36 @@ export const createStepShapeResolver = (
     for (const line of step.runAfter ?? []) {
       addDependent(line.stepId, stepId, false);
     }
+    for (const value of getNeededValues(step)) {
+      if (value.kind === "step-output") {
+        const list = needers.get(value.stepId) ?? new Set();
+        list.add(stepId);
+        needers.set(value.stepId, list);
+      }
+    }
   }
 
   /**
-   * Iterating the growing set visits each skipped step once, regardless of definition order.
-   * Each producer costs at most one pass over the lines and one cached entry per step.
+   * The steps a run skips with `skippedStepId`. Asked for `consumerStepId`, it leaves out that step needing
+   * `skippedStepId`'s output itself, as a fallback for that value would keep it running.
+   *
+   * Iterating the growing set visits each skipped step once, regardless of definition order. Each producer costs at
+   * most one pass over the lines and one cached entry per step, and one more for each step that needs its output.
    */
-  const getStepsSkippedWith = (skippedStepId: string): ReadonlySet<string> => {
-    const known = skippedWith.get(skippedStepId);
+  const getStepsSkippedWith = (
+    skippedStepId: string,
+    consumerStepId?: string,
+  ): ReadonlySet<string> => {
+    const ignoredNeeder =
+      consumerStepId !== undefined &&
+      needers.get(skippedStepId)?.has(consumerStepId)
+        ? consumerStepId
+        : undefined;
+    const key =
+      ignoredNeeder === undefined
+        ? skippedStepId
+        : `${skippedStepId}\u0000${ignoredNeeder}`;
+    const known = skippedWith.get(key);
     if (known) {
       return known;
     }
@@ -272,6 +317,11 @@ export const createStepShapeResolver = (
     const skipped = new Set([skippedStepId]);
     const skippedLines = new Map<string, number>();
     for (const before of skipped) {
+      for (const stepId of needers.get(before) ?? []) {
+        if (before !== skippedStepId || stepId !== ignoredNeeder) {
+          skipped.add(stepId);
+        }
+      }
       for (const { stepId, insideLoop } of dependents.get(before) ?? []) {
         if (skipped.has(stepId)) {
           continue;
@@ -288,7 +338,7 @@ export const createStepShapeResolver = (
       }
     }
 
-    skippedWith.set(skippedStepId, skipped);
+    skippedWith.set(key, skipped);
     return skipped;
   };
 
@@ -314,7 +364,9 @@ export const createStepShapeResolver = (
             false ||
           // eslint-disable-next-line @typescript-eslint/no-use-before-define -- the two resolve each other
           (mayBeSkipped(source.stepId) &&
-            !getStepsSkippedWith(source.stepId).has(consumerStepId))
+            !getStepsSkippedWith(source.stepId, consumerStepId).has(
+              consumerStepId,
+            ))
         );
       case "fallback":
         return (
