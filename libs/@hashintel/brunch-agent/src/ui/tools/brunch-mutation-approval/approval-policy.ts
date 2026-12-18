@@ -5,12 +5,12 @@
  */
 
 import { brunchTools } from "@hashintel/brunch-agent";
-import type { AiCommandActionName } from "@hashintel/petrinaut-core";
 
 import type {
   ApprovalOptionKind,
   OneTimeApprovalOptionKind,
 } from "../../../client/conversation/conversation-view";
+import type { AiCommandActionName } from "@hashintel/petrinaut-core";
 
 type ApprovalPolicy<Kind extends ApprovalOptionKind = ApprovalOptionKind> = {
   readonly options: readonly Kind[];
