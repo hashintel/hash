@@ -877,10 +877,11 @@ export const useBrunchAssistant = ({
             legacyActorHeader,
             fetch: connectionFetch,
             binding: constructionBrowser.binding,
-            metadataFor: (toolCallId, output) =>
+            metadataFor: (toolCallId, output, handed) =>
               canonicalHostTools?.clientToolResultMetadataFor(
                 toolCallId,
                 output,
+                handed,
               ),
             prepareInput: (call) => {
               canonicalHostTools?.mapClientToolInput(call);
