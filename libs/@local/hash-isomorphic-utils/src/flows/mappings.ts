@@ -154,9 +154,18 @@ export const mapInputsPropertyToFlowInputValues = (
   inputs: FlowRun["properties"]["https://hash.ai/@h/types/property-type/inputs/"],
 ): FlowInputValues =>
   Object.fromEntries(
-    (inputs as { inputName: string; payload: Payload }[]).map(
-      ({ inputName, payload }) => [inputName, payload],
-    ),
+    inputs.flatMap((entry: unknown) => {
+      if (
+        typeof entry !== "object" ||
+        entry === null ||
+        !("inputName" in entry) ||
+        typeof entry.inputName !== "string" ||
+        !("payload" in entry)
+      ) {
+        return [];
+      }
+      return [[entry.inputName, entry.payload as Payload] as const];
+    }),
   );
 
 export const mapFlowRunToEntityProperties = (

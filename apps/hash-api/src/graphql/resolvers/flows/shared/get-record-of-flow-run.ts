@@ -79,13 +79,16 @@ export const getRecordOfFlowRun = (
 };
 
 /**
- * The header of a run's record once it has ended, or `null` while it's running, without reading its history. Like
+ * The header once a run ends, or the current execution id while it's running, without reading its history. Like
  * `getRecordOfFlowRun`, it corrects the status the run's entity holds if it's out of date.
  */
-export const getEndedRecordHeaderOfFlowRun = async (
+export const getFlowRunRecordState = async (
   flowRun: FlowRunParent,
   context: Pick<GraphQLContext, "authentication" | "dataSources" | "temporal">,
-): Promise<FlowRunRecordHeader | null> => {
+): Promise<{
+  header: FlowRunRecordHeader | null;
+  runningExecutionId: string | null;
+}> => {
   const flowRunOfEntity = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId: flowRun.flowRunEntityId,
     graphApiClient: context.dataSources.graphApi,
@@ -117,5 +120,8 @@ export const getEndedRecordHeaderOfFlowRun = async (
     });
   }
 
-  return header;
+  return {
+    header,
+    runningExecutionId: header ? null : flowRunOfEntity.executionId,
+  };
 };

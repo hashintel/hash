@@ -31,7 +31,7 @@ export const submitExternalInputResponse: ResolverFn<
   MutationSubmitExternalInputResponseArgs
 > = async (
   _,
-  { response: responseWithoutUser, flowRunEntityId },
+  { response: responseWithoutUser, flowRunEntityId, expectedExecutionId },
   { authentication, dataSources, temporal },
 ) => {
   const submittedAt = Date.now();
@@ -47,16 +47,23 @@ export const submitExternalInputResponse: ResolverFn<
     throw Error.notFound(`Flow with id ${flowRunEntityId} not found`);
   }
 
-  const { flowRunEntity, workflowId } = flowRun;
+  const { flowRunEntity, workflowId, executionId } = flowRun;
 
   /* Runs from before the status was saved on their entity have none, and are refused here too. */
   const status = flowRunEntity.properties[
     "https://hash.ai/@h/types/property-type/status/"
   ] as FlowRunStatus | undefined;
 
-  if (status !== FlowRunStatus.Running) {
+  if (status !== FlowRunStatus.Running || !executionId) {
     throw Error.badRequest(
       `Flow run ${flowRunEntityId} isn't running, so it takes no responses`,
+    );
+  }
+
+  if (expectedExecutionId != null && expectedExecutionId !== executionId) {
+    throw Error.code(
+      "CONFLICT",
+      "the run was reset. Review the new request before answering.",
     );
   }
 
@@ -87,12 +94,9 @@ export const submitExternalInputResponse: ResolverFn<
     );
   }
 
-  if (
-    request.type === "decision" &&
-    request.expiresAt !== undefined &&
-    submittedAt >= Date.parse(request.expiresAt)
-  ) {
-    throw Error.badUserInput(`Request ${request.requestId} has expired`);
+  /* The workflow drops an answer that comes after the deadline without a word, so it's refused here. */
+  if (request.expiresAt && Date.parse(request.expiresAt) <= submittedAt) {
+    throw Error.badRequest(`Request ${request.requestId} has expired`);
   }
 
   if (
@@ -104,8 +108,9 @@ export const submitExternalInputResponse: ResolverFn<
     );
   }
 
+  /* A reset between validation and signalling must not redirect the answer to the new execution. */
   await temporal.workflow
-    .getHandle(workflowId)
+    .getHandle(workflowId, executionId)
     .signal(externalInputResponseSignal, response);
 
   return true;

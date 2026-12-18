@@ -1,26 +1,19 @@
-import { useMutation } from "@apollo/client";
 import { upperFirst } from "lodash";
-import { useState } from "react";
 
-import { Button, Form, RadioGroup, TextArea } from "@hashintel/ds-components";
+import { RadioGroup } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 import { canAnswerInputRequest } from "@local/hash-isomorphic-utils/flows/can-answer-input-request";
 import { parseStepRunId } from "@local/hash-isomorphic-utils/flows/step-run-id";
-import { submitExternalInputResponseMutation } from "@local/hash-isomorphic-utils/graphql/queries/flow.queries";
 
 import { useAuthenticatedUser } from "../../../../../../../shared/auth-info-context";
+import { AnswerForm } from "../../shared/answer-form";
 import { RunGlyph } from "../../shared/run-marks";
 import { formatRunTime } from "../../shared/run-times";
 import { PanelSection } from "../../shared/side-panel";
 import { getFirstExpiry } from "../run-requests";
 
-import type {
-  SubmitExternalInputResponseMutation,
-  SubmitExternalInputResponseMutationVariables,
-} from "../../../../../../../../graphql/api-types.gen";
 import type { RunRequest } from "../run-requests";
 import type { ActorEntityUuid, EntityId } from "@blockprotocol/type-system";
-import type { ExternalInputResponseWithoutUser } from "@local/hash-isomorphic-utils/flows/types";
 import type { ReactNode } from "react";
 
 const reviewTitle = css({
@@ -64,8 +57,6 @@ const contextText = css({
   whiteSpace: "pre-wrap",
 });
 const note = css({ textStyle: "sm", color: "fg.subtle" });
-const failure = css({ textStyle: "sm", color: "status.error.fg.body" });
-const actions = css({ display: "flex", justifyContent: "flex-end" });
 const said = css({ display: "flex", flexDirection: "column", gap: "2" });
 const saidPart = css({ display: "flex", flexDirection: "column", gap: "0.5" });
 const commentPart = css({ display: "flex", flexDirection: "column", gap: "2" });
@@ -128,152 +119,6 @@ const Ask = ({
         </>
       )}
     </div>
-  );
-};
-
-type Sending =
-  | { status: "idle" }
-  | { status: "sending" }
-  | { status: "sent" }
-  | { status: "failed"; message: string };
-
-/**
- * The form answering a request: a field per question, or for a decision, its choices and a comment. Submit sends the
- * answer at once; the request shows as answered once the run's events record it.
- */
-const AnswerForm = ({
-  request,
-  flowRunEntityId,
-}: {
-  request: RunRequest;
-  flowRunEntityId: EntityId;
-}) => {
-  const [submit] = useMutation<
-    SubmitExternalInputResponseMutation,
-    SubmitExternalInputResponseMutationVariables
-  >(submitExternalInputResponseMutation);
-  const [sending, setSending] = useState<Sending>({ status: "idle" });
-  const [answers, setAnswers] = useState<string[]>(() =>
-    request.type === "human-input" ? request.data.questions.map(() => "") : [],
-  );
-  const [choice, setChoice] = useState("");
-  const [comment, setComment] = useState("");
-
-  const locked = sending.status === "sending" || sending.status === "sent";
-  /* The answer as it stands, once it's complete enough to send. */
-  const getResponse = (): ExternalInputResponseWithoutUser | null => {
-    const { requestId } = request;
-
-    if (request.type === "decision") {
-      return choice
-        ? {
-            requestId,
-            type: "decision",
-            data: comment.trim()
-              ? { choice, comment: comment.trim() }
-              : { choice },
-          }
-        : null;
-    }
-
-    return answers.every((answer) => answer.trim())
-      ? {
-          requestId,
-          type: "human-input",
-          data: { answers: answers.map((answer) => answer.trim()) },
-        }
-      : null;
-  };
-  const response = getResponse();
-
-  const send = async () => {
-    if (!response || locked) {
-      return;
-    }
-
-    setSending({ status: "sending" });
-
-    try {
-      await submit({ variables: { flowRunEntityId, response } });
-      setSending({ status: "sent" });
-    } catch (error) {
-      setSending({
-        status: "failed",
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
-
-  return (
-    <>
-      {request.type === "decision" ? (
-        <>
-          <RadioGroup
-            size="sm"
-            aria-label={request.data.question}
-            items={request.data.choices}
-            value={choice}
-            disabled={locked}
-            onChange={setChoice}
-          />
-          <Form.Field layout="block" label="Comment">
-            <TextArea
-              size="sm"
-              placeholder="Optional"
-              value={comment}
-              disabled={locked}
-              onChange={setComment}
-            />
-          </Form.Field>
-        </>
-      ) : (
-        request.data.questions.map((question, index) => (
-          <Form.Field
-            // eslint-disable-next-line react/no-array-index-key -- a request's questions don't change
-            key={index}
-            layout="block"
-            label={question}
-          >
-            <TextArea
-              rows={2}
-              autoResize
-              value={answers[index] ?? ""}
-              disabled={locked}
-              onChange={(value) =>
-                setAnswers((current) =>
-                  current.map((answer, answerIndex) =>
-                    answerIndex === index ? value : answer,
-                  ),
-                )
-              }
-            />
-          </Form.Field>
-        ))
-      )}
-      <div className={actions}>
-        <Button
-          size="sm"
-          variant="solid"
-          disabled={!response || sending.status === "sent"}
-          loading={sending.status === "sending"}
-          onClick={() => {
-            void send();
-          }}
-        >
-          Submit
-        </Button>
-      </div>
-      {sending.status === "sent" && (
-        <span role="status" className={note}>
-          Sent. The step carries on once the run takes it.
-        </span>
-      )}
-      {sending.status === "failed" && (
-        <span role="alert" className={failure}>
-          Couldn't send your answer: {sending.message}
-        </span>
-      )}
-    </>
   );
 };
 
