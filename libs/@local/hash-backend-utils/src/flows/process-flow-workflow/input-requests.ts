@@ -37,6 +37,10 @@ const sinks = proxySinks<SentrySinks>();
 /** The most requests one save sends, as JSON characters: two of the longest, still under Temporal's message limit. */
 const maxSavedRequestsLength = 2 * maxInputRequestLength;
 
+/** Whether a decision's time to answer is up, by the workflow's clock, which takes no answer from then on. */
+const hasExpired = ({ expiresAt }: ExternalInputRequestSignal) =>
+  expiresAt !== undefined && Date.parse(expiresAt) <= Date.now();
+
 /** Retried until it succeeds, as lists show a run's open input requests only once they're saved. */
 const { saveOpenInputRequestsActivity } = proxyActivities<
   ReturnType<typeof createCommonFlowActivities>
@@ -178,18 +182,25 @@ export const setInputRequestHandlers = ({
 
       /*
        * A request keeps the first answer it takes, as its events show. A decision takes only an answer it accepts, and
-       * none once the run has stopped waiting for one.
+       * none once it has expired or the run has stopped waiting for one. Expiry is checked here too, as the timer starts
+       * only once the step's activity completes, which a retry can delay past the time to answer.
        */
       if (
         inputRequestRecord.response ||
         (inputRequestRecord.request.type === "decision" &&
           (inputRequestRecord.closed ||
+            hasExpired(inputRequestRecord.request) ||
             !getAcceptedDecision(inputRequestRecord.request, response)))
       ) {
         return;
       }
 
       inputRequestRecord.response = response;
+
+      /* The run's events take a decision from here, as the workflow may refuse an answer or never get to it. */
+      if (response.type === "decision") {
+        upsertMemo({ answeredInputRequest: response });
+      }
       saveOpenInputRequests();
     },
   );
@@ -276,7 +287,7 @@ export const setInputRequestHandlers = ({
         await condition(answered, expiresAt - Date.now());
       }
 
-      /* An answer that arrives with the timer is applied before this resumes, and counts. */
+      /* An answer that arrives with the timer arrives too late, as the request has expired by then. */
       const { response } = inputRequestRecord;
 
       if (response?.type !== "decision") {
