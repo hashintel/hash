@@ -323,6 +323,13 @@ describe("Brunch destructive edit approval", () => {
           displayColor: "#000",
           elements: [{ id: "size", name: "order_size", type: "real" }],
         },
+        {
+          id: "part",
+          name: "Part",
+          iconSlug: "circle",
+          displayColor: "#000",
+          elements: [{ id: "size", name: "root_part_size", type: "real" }],
+        },
       ],
       components: [
         {
