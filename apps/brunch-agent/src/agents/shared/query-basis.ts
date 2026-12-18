@@ -4,6 +4,7 @@ import * as v from "valibot";
 import {
   basisDeclaredAlsoThroughParentReason,
   basisDeclaredThroughParentReason,
+  basisQueryAmbiguousTypeElementReason,
   basisQueryReasons,
   brunchTools,
   foldCommits,
@@ -248,17 +249,22 @@ export const queryBasis = (input: {
   // A stored view can list its components under `subnets`, as a document
   // written with that key does: it is read the way a file is.
   const net = latest && migrateLegacyComponentKeys(latest.definition);
+  const { typeId } = input.query;
   const candidates = net
     ? elements(net, input.query.kind).filter(
         (element) =>
-          namesId(input.query.id, element.id) ||
-          (input.query.name !== undefined &&
-            element.name === input.query.name) ||
-          (input.query.kind === "arc" &&
-            element.arc !== undefined &&
-            namesId(input.query.transitionId, element.arc.transitionId) &&
-            input.query.arcDirection === element.arc.arcDirection &&
-            namesId(input.query.placeId, element.arc.placeId)),
+          (namesId(input.query.id, element.id) ||
+            (input.query.name !== undefined &&
+              element.name === input.query.name) ||
+            (input.query.kind === "arc" &&
+              element.arc !== undefined &&
+              namesId(input.query.transitionId, element.arc.transitionId) &&
+              input.query.arcDirection === element.arc.arcDirection &&
+              namesId(input.query.placeId, element.arc.placeId))) &&
+          // A type element's ID and name are its own only within its type.
+          (typeId === undefined ||
+            element.typeId === undefined ||
+            namesId(typeId, element.typeId)),
       )
     : [];
   const target = candidates.length === 1 ? candidates.at(0) : undefined;
@@ -266,7 +272,10 @@ export const queryBasis = (input: {
     return {
       binding: input.browser.binding,
       disposition: "not-found" as const,
-      reason: basisQueryReasons["not-found"],
+      reason:
+        input.query.kind === "typeElement" && candidates.length > 1
+          ? basisQueryAmbiguousTypeElementReason
+          : basisQueryReasons["not-found"],
       target,
       readToolCallId: latest?.call.toolCallId,
       basis: undefined,
