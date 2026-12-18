@@ -97,20 +97,35 @@ vi.mock("streamdown", async (importOriginal) => {
   };
 });
 
-// Holds the diagram renderer's load until a late-diagram test has set up
-// its scroll position: with a warm module cache the renderer could otherwise
-// load, and the diagram draw, before the test pins the transcript.
-const peleGate = vi.hoisted(() => {
-  let open = () => {};
-  const opened = new Promise<void>((resolve) => {
-    open = resolve;
-  });
-  return { open: () => open(), opened };
+// Holds each diagram type's load, and with it the diagram's draw, while a
+// late-diagram test sets up its scroll position. Pele and its diagram types
+// stay loaded once loaded, so a gate on loading Pele itself would open for the
+// first such test only: every load waits instead on the hold in place when it
+// starts, which each test takes afresh and releases itself.
+const diagramLoads = vi.hoisted(() => {
+  let held = Promise.resolve();
+  return {
+    /** Holds the loads that start from now on; returns their release. */
+    hold: () => {
+      let release = () => {};
+      held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+    held: () => held,
+  };
 });
 
 vi.mock("pele/lazy", async (importOriginal) => {
-  await peleGate.opened;
-  return importOriginal();
+  const actual = await importOriginal<typeof import("pele/lazy")>();
+  return {
+    ...actual,
+    load: async (type: Parameters<typeof actual.load>[0]) => {
+      await diagramLoads.held();
+      return actual.load(type);
+    },
+  };
 });
 
 const noop = () => {};
@@ -3749,8 +3764,10 @@ describe("AiAssistantContents", () => {
     const originalScrollTo = window.HTMLElement.prototype.scrollTo;
     const originalRequestAnimationFrame = window.requestAnimationFrame;
     const scrollTo = vi.fn();
+    let releaseDiagram = () => {};
 
     beforeEach(() => {
+      releaseDiagram = diagramLoads.hold();
       scrollTo.mockReset();
       window.HTMLElement.prototype.scrollTo = scrollTo;
       // A frame runs after requestAnimationFrame returns, as in a browser.
@@ -3763,7 +3780,7 @@ describe("AiAssistantContents", () => {
     afterEach(() => {
       window.HTMLElement.prototype.scrollTo = originalScrollTo;
       window.requestAnimationFrame = originalRequestAnimationFrame;
-      peleGate.open();
+      releaseDiagram();
     });
 
     /** Waits for the pending diagram to draw, and for the effects after it. */
@@ -3803,7 +3820,10 @@ describe("AiAssistantContents", () => {
         value: 1300,
       });
       scrollTo.mockClear();
-      peleGate.open();
+      expect(
+        transcript.querySelector("[data-diagram='pending']"),
+      ).not.toBeNull();
+      releaseDiagram();
 
       await diagramDrawn(transcript);
 
@@ -3831,7 +3851,10 @@ describe("AiAssistantContents", () => {
       transcript.scrollTop = 400;
       fireEvent.scroll(transcript);
       scrollTo.mockClear();
-      peleGate.open();
+      expect(
+        transcript.querySelector("[data-diagram='pending']"),
+      ).not.toBeNull();
+      releaseDiagram();
 
       await diagramDrawn(transcript);
 
