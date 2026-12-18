@@ -195,41 +195,50 @@ export const advanceSceneMotion = (
   return { scene, movements };
 };
 
-/** Whether a shape of `motion` is drawn away from its place at `now`. */
-export const isSceneMoving = (motion: SceneMotion, now: number): boolean =>
-  [...motion.movements.values()].some(
-    (movement) => remaining(movement, now) > 0,
+const isMoving = (motion: SceneMotion, now: number): boolean => {
+  for (const movement of motion.movements.values()) {
+    if (remaining(movement, now) > 0) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/** `node` on its way: as far from its place as `movement` has it at `now`. */
+const underWay = (
+  node: SceneNode,
+  movement: Movement,
+  now: number,
+): SceneNode => {
+  const { position, rotation, scale } = offsetBy(
+    placementOf(node),
+    movement.offset,
+    remaining(movement, now),
   );
+  return node.kind === "label"
+    ? { ...node, position }
+    : { ...node, position, rotation, scale };
+};
 
 /**
  * The scene to draw at `now`: the last frame, with each shape under way on
- * its way. At rest it is the frame itself.
+ * its way. With none under way it is the frame itself, `motion.scene`, which
+ * is how a caller tells that the scene is at rest.
  */
 export const sceneInMotion = (
   motion: SceneMotion,
   now: number,
 ): VisualizerScene => {
-  if (!isSceneMoving(motion, now)) {
+  if (!isMoving(motion, now)) {
     return motion.scene;
   }
   const place = (nodes: readonly SceneNode[], parent: string): SceneNode[] =>
     walk(nodes, parent, (node, identity): SceneNode => {
       const movement = motion.movements.get(identity);
-      const { position, rotation, scale } = movement
-        ? offsetBy(placementOf(node), movement.offset, remaining(movement, now))
-        : placementOf(node);
-      if (node.kind === "label") {
-        return { ...node, position };
-      }
-      return node.kind === "group"
-        ? {
-            ...node,
-            position,
-            rotation,
-            scale,
-            children: place(node.children, identity),
-          }
-        : { ...node, position, rotation, scale };
+      const placed = movement ? underWay(node, movement, now) : node;
+      return placed.kind === "group"
+        ? { ...placed, children: place(placed.children, identity) }
+        : placed;
     });
   return {
     options: motion.scene.options,

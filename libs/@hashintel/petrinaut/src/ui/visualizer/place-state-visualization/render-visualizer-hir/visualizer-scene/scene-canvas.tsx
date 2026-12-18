@@ -10,11 +10,7 @@ import { viewportStyle } from "../viewport-style";
 import { frameCauseOf, useFramePlayback } from "./frame-playback";
 import { modelNotices, modelStore } from "./model-store";
 import { homeOrbit, isHomeOrbit, turnOrbit, zoomOrbit } from "./orbit";
-import {
-  advanceSceneMotion,
-  isSceneMoving,
-  sceneInMotion,
-} from "./scene-motion";
+import { advanceSceneMotion, sceneInMotion } from "./scene-motion";
 import { drawScene } from "./scene-renderer";
 
 import type { FramePlayback } from "./frame-playback";
@@ -138,9 +134,10 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
         drawScene(canvas, frame);
         drawn.current = frame;
       }
-      nextDraw = isSceneMoving(motion, now)
-        ? requestAnimationFrame(() => draw(performance.now()))
-        : null;
+      nextDraw =
+        frame.scene === motion.scene
+          ? null
+          : requestAnimationFrame(() => draw(performance.now()));
     };
     draw(arrivedAt);
     return () => {

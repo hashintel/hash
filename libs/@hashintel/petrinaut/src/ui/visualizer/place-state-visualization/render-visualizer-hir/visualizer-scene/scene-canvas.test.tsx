@@ -144,7 +144,8 @@ it("draws a shape on its way to where a firing put it for 0.6 simulated seconds:
   const positions = drawn();
   expect(positions.at(-1)).toBe(8);
 
-  // At rest it is drawn no more.
+  // At rest it is drawn no more, and no frame is waited for.
+  expect(vi.getTimerCount()).toBe(0);
   wait(1000);
   expect(drawn()).toHaveLength(positions.length);
 });

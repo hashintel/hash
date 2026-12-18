@@ -21,11 +21,12 @@ const context: HirNetVisualizerContext = {
   places: [
     { name: "Queue", elements: [{ name: "size", type: "real" }] },
     { name: "Done", elements: null },
+    { name: "Boxes", elements: [{ name: "id", type: "uuid" }] },
   ],
 };
 
 const placesOf = (
-  entries: Record<string, Record<string, number>[]>,
+  entries: Record<string, Record<string, number | bigint>[]>,
 ): ViewPlaces => {
   const places: Record<string, ViewPlaces[string]> = createUserKeyedRecord();
   for (const [name, tokens] of Object.entries(entries)) {
@@ -44,10 +45,17 @@ const lower = (code: string): ViewHir => {
   return result.view;
 };
 
-/** One frame of `code` over two parts in the queue and three done. */
+/**
+ * One frame of `code` over two parts in the queue, three done, and a box
+ * with a UUID, which is a `bigint` in a visualizer's code.
+ */
 const sceneOf = (code: string): VisualizerScene => {
   const picture = interpretViewHir(lower(code), {
-    places: placesOf({ Queue: [{ size: 2 }, { size: 4 }], Done: [{}, {}, {}] }),
+    places: placesOf({
+      Queue: [{ size: 2 }, { size: 4 }],
+      Done: [{}, {}, {}],
+      Boxes: [{ id: 2n ** 100n + 7n }],
+    }),
     parameters: { spacing: 1.5 },
     width: 200,
     height: 124,
@@ -284,7 +292,7 @@ describe("a visualizer that returns a scene", () => {
   });
 
   it("carries an element's key as text, and none where the code gives none", () => {
-    const lowered = lowerVisualizerToHir(
+    const { nodes } = sceneOf(
       `return (
         <Visualizer.Scene>
           <box />
@@ -295,26 +303,7 @@ describe("a visualizer that returns a scene", () => {
           ))}
         </Visualizer.Scene>
       );`,
-      {
-        surface: "visualizer",
-        subject: "net",
-        parameters: [],
-        places: [{ name: "Boxes", elements: [{ name: "id", type: "uuid" }] }],
-      },
     );
-    if (!lowered.ok) {
-      throw new Error(lowered.diagnostics.map((item) => item.message).join());
-    }
-    const places: Record<string, ViewPlaces[string]> = createUserKeyedRecord();
-    // A UUID is a `bigint` in a visualizer's code.
-    places.Boxes = { count: 1, tokens: [{ id: 2n ** 100n + 7n }] };
-    const picture = interpretViewHir(lowered.view, {
-      places,
-      parameters: {},
-      width: 200,
-      height: 124,
-    });
-    const { nodes } = readVisualizerScene(picture as ViewElementValue);
 
     expect(nodes[0]).not.toHaveProperty("key");
     expect(nodes[1]).toMatchObject({

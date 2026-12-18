@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  advanceSceneMotion,
-  isSceneMoving,
-  sceneInMotion,
-} from "./scene-motion";
+import { advanceSceneMotion, sceneInMotion } from "./scene-motion";
 
 import type { FrameCause, SceneMotion } from "./scene-motion";
 import type {
@@ -66,6 +62,10 @@ const play = (
   return motion;
 };
 
+/** At rest, the scene drawn is the frame itself. */
+const isMoving = (motion: SceneMotion, now: number): boolean =>
+  sceneInMotion(motion, now) !== motion.scene;
+
 /** Where each node at the root is drawn at `now`. */
 const drawnAt = (motion: SceneMotion, now: number): number[][] =>
   sceneInMotion(motion, now).nodes.map((node) =>
@@ -89,23 +89,20 @@ describe("a shape whose frame moved it", () => {
       rotation: [0, Math.PI * 0.875, 0],
       scale: [1.875, 2.75, 1],
     });
-    expect(isSceneMoving(moved, 1599)).toBe(true);
-
-    expect(isSceneMoving(moved, 1600)).toBe(false);
-    // At rest, the scene drawn is the frame itself.
-    expect(sceneInMotion(moved, 1600)).toBe(moved.scene);
+    expect(isMoving(moved, 1599)).toBe(true);
+    expect(isMoving(moved, 1600)).toBe(false);
   });
 
   it("takes a tenth of the time on screen at ten times the speed, and none at the highest", () => {
     const fast = play([before, 0], [sceneOf(turned), 1000, "event", 10]);
     expect(drawnAt(fast, 1030)).toEqual([[7, 3.5, -1.75]]);
-    expect(isSceneMoving(fast, 1060)).toBe(false);
+    expect(isMoving(fast, 1060)).toBe(false);
 
     const unbounded = play(
       [before, 0],
       [sceneOf(turned), 1000, "event", Number.POSITIVE_INFINITY],
     );
-    expect(isSceneMoving(unbounded, 1000)).toBe(false);
+    expect(isMoving(unbounded, 1000)).toBe(false);
   });
 });
 
@@ -125,7 +122,7 @@ describe("a frame that arrives while a shape is under way", () => {
     // Nothing was drawn between the two frames: the place is computed.
     expect(drawnAt(cut, 1150)[0]).toEqual([4.625, 0, 0]);
     expect(drawnAt(cut, 1450)[0]).toEqual([7.578125, 0, 5.25]);
-    expect(isSceneMoving(cut, 1750)).toBe(false);
+    expect(isMoving(cut, 1750)).toBe(false);
   });
 
   it("leaves a shape alone when the frame moved another one", () => {
@@ -147,8 +144,7 @@ describe("a frame that arrives while a shape is under way", () => {
       1150,
       "seek",
     ]);
-    expect(isSceneMoving(elsewhere, 1150)).toBe(false);
-    expect(sceneInMotion(elsewhere, 1150)).toBe(elsewhere.scene);
+    expect(isMoving(elsewhere, 1150)).toBe(false);
   });
 
   it("follows a place that changes with no firing, without falling behind it", () => {
@@ -157,7 +153,7 @@ describe("a frame that arrives while a shape is under way", () => {
       [sceneOf(box("a", [0, 0, 0])), 0],
       [sceneOf(box("a", [0.2, 0, 0])), 16, "flow"],
     );
-    expect(isSceneMoving(drifting, 16)).toBe(false);
+    expect(isMoving(drifting, 16)).toBe(false);
 
     // One under way keeps closing the distance it started with.
     const chased = play(...first, [
@@ -210,8 +206,7 @@ describe("the identity of a shape", () => {
       ),
     ],
   ])("is new, and drawn at its place at once, when %s", (_, before, after) => {
-    const motion = play([before, 0], [after, 1000]);
-    expect(sceneInMotion(motion, 1000)).toBe(after);
+    expect(isMoving(play([before, 0], [after, 1000]), 1000)).toBe(false);
   });
 
   it("is kept inside a group with no key, whatever keyed shapes come and go beside it", () => {
