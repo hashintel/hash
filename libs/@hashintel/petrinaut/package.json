@@ -70,7 +70,7 @@
     "dev": "bash scripts/dev.sh",
     "fix:eslint": "oxlint --fix --type-aware --report-unused-disable-directives-severity=error .",
     "lint:eslint": "oxlint --type-aware --report-unused-disable-directives-severity=error .",
-    "lint:tsc": "tsc --noEmit",
+    "lint:tsc": "tsc --noEmit && tsc --noEmit -p benchmarks/large-models",
     "prepack": "turbo run build:pack",
     "test:unit": "vitest run"
   },
