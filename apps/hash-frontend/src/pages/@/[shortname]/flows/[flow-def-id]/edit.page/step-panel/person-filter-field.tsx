@@ -113,29 +113,44 @@ const SegmentFilter = ({
   autoFocus: boolean;
   onCommit: (condition: PersonSegmentCondition | null) => void;
   onRemove: () => void;
-}) => (
-  <Filter<SegmentValues>
-    property={rowKey}
-    propertyLabel="Person"
-    operators={(["inSegment", "notInSegment"] as const).map((operator) => ({
-      key: operator,
-      label: operator === "inSegment" ? "in segment" : "not in segment",
-      input: { type: "int", placeholder: "Segment ID", min: 1 },
-    }))}
-    value={
-      condition ? { key: condition.operator, value: condition.segmentId } : null
-    }
-    autoFocus={autoFocus}
-    removeable={{ onRemove }}
-    onChange={(operator, segmentId) =>
-      onCommit(
-        segmentId === null || !Number.isInteger(segmentId) || segmentId < 1
-          ? null
-          : { kind: "segment", segmentId, operator },
-      )
-    }
-  />
-);
+}) => {
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <Filter<SegmentValues>
+      property={rowKey}
+      propertyLabel="Person"
+      errors={
+        invalid
+          ? ["Enter a positive whole number for the segment ID."]
+          : undefined
+      }
+      operators={(["inSegment", "notInSegment"] as const).map((operator) => ({
+        key: operator,
+        label: operator === "inSegment" ? "in segment" : "not in segment",
+        input: { type: "int", placeholder: "Segment ID", min: 1 },
+      }))}
+      value={
+        condition
+          ? { key: condition.operator, value: condition.segmentId }
+          : null
+      }
+      autoFocus={autoFocus}
+      removeable={{ onRemove }}
+      onChange={(operator, segmentId) => {
+        if (
+          segmentId === null ||
+          !Number.isSafeInteger(segmentId) ||
+          segmentId < 1
+        ) {
+          setInvalid(true);
+          return;
+        }
+        setInvalid(false);
+        onCommit({ kind: "segment", segmentId, operator });
+      }}
+    />
+  );
+};
 
 /**
  * Add filter's menu: an attribute, named by what is typed in its search, as Customer.io's attributes can't be listed
