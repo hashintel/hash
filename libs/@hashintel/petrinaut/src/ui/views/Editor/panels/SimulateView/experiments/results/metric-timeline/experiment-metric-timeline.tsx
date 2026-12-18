@@ -36,7 +36,7 @@ const chartWaitingStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s80",
   pointerEvents: "none",
 });
@@ -56,7 +56,7 @@ const legendStyle = css({
   paddingY: "0.5",
   borderRadius: "sm",
   backgroundColor: "[rgba(255, 255, 255, 0.85)]",
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s90",
   pointerEvents: "none",
 });
@@ -81,7 +81,7 @@ const aggregateNumberStyle = css({
   justifyContent: "center",
   width: "full",
   height: "full",
-  fontSize: "[44px]",
+  textStyle: "4xl",
   fontWeight: "semibold",
   fontVariantNumeric: "tabular-nums",
   color: "neutral.s120",

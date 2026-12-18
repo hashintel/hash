@@ -17,7 +17,7 @@ import {
 import { Icon, LoadingSpinner } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import { ModelMarkdown } from "../ai-assistant-panel/ai-assistant-contents/shared/model-markdown";
+import { Markdown } from "../ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { collapsibleContentStyle } from "./collapsible-content-style";
 import { markdownStyle } from "./markdown-style";
 import { isStopped } from "./thread-rules";
@@ -199,7 +199,7 @@ const groupTriggerStyle = css({
   borderRadius: "md",
   backgroundColor: "[transparent]",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   cursor: "pointer",
   _hover: { color: "neutral.s90", backgroundColor: "neutral.a20" },
@@ -266,7 +266,7 @@ const reasoningTriggerStyle = css({
   borderRadius: "md",
   backgroundColor: "[transparent]",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   textAlign: "left",
   cursor: "pointer",
@@ -413,7 +413,7 @@ export const ReasoningText = () => {
   return (
     <div className={markdownStyle}>
       {heading && <strong>{heading}</strong>}
-      <ModelMarkdown>{body}</ModelMarkdown>
+      <Markdown isStreaming={streaming}>{body}</Markdown>
     </div>
   );
 };

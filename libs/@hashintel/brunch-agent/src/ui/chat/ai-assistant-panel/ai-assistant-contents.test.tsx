@@ -17,7 +17,15 @@ import {
   useEffect,
   useState,
 } from "react";
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
@@ -32,6 +40,7 @@ import {
 } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { FoldTriggerContext } from "../thread/work";
+import { preloadMarkdown } from "./ai-assistant-contents/shared/markdown";
 
 import type { PetrinautAiMessage } from "./types";
 
@@ -56,14 +65,14 @@ const render = (ui: ReactNode) =>
 
 const renderMarkdown = vi.hoisted(() => vi.fn());
 
-vi.mock("react-markdown", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-markdown")>();
+vi.mock("streamdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("streamdown")>();
 
   return {
     ...actual,
-    default: (props: Parameters<typeof actual.default>[0]) => {
+    Streamdown: (props: Parameters<typeof actual.Streamdown>[0]) => {
       renderMarkdown();
-      return createElement(actual.default, props);
+      return createElement(actual.Streamdown, props);
     },
   };
 });
@@ -106,6 +115,9 @@ const initialClipboardDescriptor = Object.getOwnPropertyDescriptor(
   navigator,
   "clipboard",
 );
+
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(() => preloadMarkdown(undefined));
 
 beforeAll(() => {
   vi.stubGlobal(
@@ -3715,6 +3727,166 @@ describe("AiAssistantContents", () => {
     expect(scrollTo).toHaveBeenCalled();
     window.HTMLElement.prototype.scrollTo = originalScrollTo;
     window.requestAnimationFrame = originalRequestAnimationFrame;
+  });
+
+  describe("content that grows after its reply has settled", () => {
+    /** A settled reply holding a diagram, of a type no other test draws. */
+    const diagramReply = (source: string): PetrinautAiMessage => ({
+      id: "assistant-1",
+      role: "assistant",
+      parts: [
+        {
+          type: "text",
+          state: "done",
+          text: `Here it is:\n\n\`\`\`mermaid\n${source}\n\`\`\``,
+        },
+      ],
+    });
+    const props = {
+      onStop: noop,
+      onSubmit: noop,
+      status: "ready" as const,
+    };
+
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- Saved only for restoration.
+    const originalScrollTo = window.HTMLElement.prototype.scrollTo;
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    const scrollTo = vi.fn();
+
+    beforeEach(() => {
+      scrollTo.mockReset();
+      window.HTMLElement.prototype.scrollTo = scrollTo;
+      // A frame runs after requestAnimationFrame returns, as in a browser.
+      window.requestAnimationFrame = (callback) => {
+        queueMicrotask(() => callback(0));
+        return 1;
+      };
+    });
+
+    afterEach(() => {
+      window.HTMLElement.prototype.scrollTo = originalScrollTo;
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+    });
+
+    /** Waits for the pending diagram to draw, and for the effects after it. */
+    const diagramDrawn = async (transcript: HTMLElement) => {
+      await waitFor(() =>
+        expect(
+          transcript.querySelector("[data-diagram='drawn'] > svg"),
+        ).not.toBeNull(),
+      );
+      // The diagram's effects run after the commit that drew it.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    };
+
+    test("follows a diagram that draws after its reply has settled", async () => {
+      const view = render(<AiAssistantContents {...props} messages={[]} />);
+      view.rerender(
+        <AiAssistantContents
+          {...props}
+          messages={[diagramReply("flowchart TD\n  A --> B")]}
+        />,
+      );
+      const transcript = screen.getByTestId("ai-transcript");
+      // The diagram's renderer hasn't loaded: it draws later.
+      expect(
+        transcript.querySelector("[data-diagram='pending']"),
+      ).not.toBeNull();
+      await act(async () => {});
+      Object.defineProperties(transcript, {
+        clientHeight: { configurable: true, value: 400 },
+        scrollHeight: { configurable: true, value: 1000 },
+        scrollTop: { configurable: true, writable: true, value: 600 },
+      });
+      fireEvent.scroll(transcript);
+      // The diagram will be taller than its placeholder.
+      Object.defineProperty(transcript, "scrollHeight", {
+        configurable: true,
+        value: 1300,
+      });
+      scrollTo.mockClear();
+
+      await diagramDrawn(transcript);
+
+      expect(scrollTo.mock.instances).toContain(transcript);
+    });
+
+    test("leaves a reader who has scrolled up where they are when a diagram draws late", async () => {
+      render(
+        <AiAssistantContents
+          {...props}
+          messages={[diagramReply('pie\n  "Kept" : 3\n  "Sent" : 1')]}
+        />,
+      );
+      const transcript = screen.getByTestId("ai-transcript");
+      expect(
+        transcript.querySelector("[data-diagram='pending']"),
+      ).not.toBeNull();
+      await act(async () => {});
+      Object.defineProperties(transcript, {
+        clientHeight: { configurable: true, value: 400 },
+        scrollHeight: { configurable: true, value: 1000 },
+        scrollTop: { configurable: true, writable: true, value: 600 },
+      });
+      fireEvent.scroll(transcript);
+      transcript.scrollTop = 400;
+      fireEvent.scroll(transcript);
+      scrollTo.mockClear();
+
+      await diagramDrawn(transcript);
+
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    test("doesn't scroll when the reader opens a section in the last turn", async () => {
+      const startedAt = Date.parse("2026-05-14T12:00:00Z");
+      render(
+        <AiAssistantContents
+          {...props}
+          messages={[
+            {
+              id: "assistant-1",
+              role: "assistant",
+              parts: [
+                {
+                  type: "reasoning",
+                  state: "done",
+                  text: "**Planning the net**\n\nUnderstanding the request.",
+                  providerMetadata: {
+                    petrinaut: { startedAt, finishedAt: startedAt + 4_500 },
+                  },
+                },
+                { type: "text", state: "done", text: "**Created** a model." },
+              ],
+            },
+          ]}
+        />,
+      );
+      expect(screen.getByText("Created")).not.toBeNull();
+      await act(async () => {});
+      const transcript = screen.getByTestId("ai-transcript");
+      Object.defineProperties(transcript, {
+        clientHeight: { configurable: true, value: 400 },
+        scrollHeight: { configurable: true, value: 1000 },
+        scrollTop: { configurable: true, writable: true, value: 600 },
+      });
+      fireEvent.scroll(transcript);
+      // The opened section makes the transcript taller.
+      Object.defineProperty(transcript, "scrollHeight", {
+        configurable: true,
+        value: 1200,
+      });
+      scrollTo.mockClear();
+
+      await expandWork();
+      fireEvent.click(screen.getByRole("button", { name: /Thought for 4s/u }));
+      await waitFor(() =>
+        expect(screen.getByText("Planning the net")).not.toBeNull(),
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
   });
 
   test("says a reply is working through the thread's indicator while its reasoning has no text", () => {

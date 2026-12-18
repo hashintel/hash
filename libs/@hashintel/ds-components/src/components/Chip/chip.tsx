@@ -80,7 +80,6 @@ const iconSizeMap: Record<ChipSize, FormInputSize> = {
   sm: "xs",
   md: "xs",
   lg: "sm",
-  xl: "sm",
 };
 
 const ChipDot = ({

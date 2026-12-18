@@ -58,7 +58,7 @@ const toolRowStyle = cva({
     borderRadius: "md",
     backgroundColor: "[transparent]",
     color: "neutral.s90",
-    fontSize: "xs",
+    textStyle: "xs",
     fontWeight: "medium",
     textAlign: "left",
     cursor: "default",

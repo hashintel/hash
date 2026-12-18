@@ -15,7 +15,6 @@ export const codeSectionStyle = css({
 
 /** A panel's title where it is the selected item's own name. */
 export const itemTitleStyle = css({
-  fontSize: "lg",
+  textStyle: "lg",
   fontWeight: "semibold",
-  lineHeight: "[1.2]",
 });

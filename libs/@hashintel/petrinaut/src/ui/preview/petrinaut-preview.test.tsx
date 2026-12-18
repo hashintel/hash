@@ -9,14 +9,19 @@ import { PetrinautPreview } from "./petrinaut-preview";
 import type { PetrinautPreviewProps } from "./petrinaut-preview";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
-/* The canvas reports what it would draw: the mode, and each place's tokens in the frame it's on. */
+/* The canvas reports what it would draw: the mode, the net open, and each place's tokens in the frame it's on. */
 vi.mock("../views/SDCPN/sdcpn-view", async () => {
-  const [{ use }, { EditorContext }, { ExecutionFrameSourceContext }] =
-    await Promise.all([
-      import("react"),
-      import("../../react/state/editor-context"),
-      import("../../react/execution-frame/context"),
-    ]);
+  const [
+    { use },
+    { EditorContext },
+    { ExecutionFrameSourceContext },
+    { ActiveNetContext },
+  ] = await Promise.all([
+    import("react"),
+    import("../../react/state/editor-context"),
+    import("../../react/execution-frame/context"),
+    import("../../react/document/active-net-context"),
+  ]);
 
   return {
     SDCPNView: () => {
@@ -24,11 +29,13 @@ vi.mock("../views/SDCPN/sdcpn-view", async () => {
       const { currentViewedFrame, totalFrames } = use(
         ExecutionFrameSourceContext,
       );
+      const { activeComponentId } = use(ActiveNetContext);
 
       return (
         <div
           data-testid="canvas"
           data-mode={globalMode}
+          data-net={activeComponentId ?? "root"}
           data-total-frames={totalFrames}
           data-tokens={JSON.stringify(
             Object.fromEntries(
@@ -124,6 +131,58 @@ describe("PetrinautPreview", () => {
     expect(
       screen.queryByRole("region", { name: "Execution timeline" }),
     ).toBeNull();
+  });
+
+  it("leaves out its header when the host draws its own controls, and still opens the net the host picks", () => {
+    const componentId = "00000000-0000-4000-8000-0000000000c1";
+    const withComponent: SDCPN = {
+      ...definition,
+      components: [
+        {
+          id: componentId,
+          name: "Belt",
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+      ],
+    };
+    const navigation = (openComponentId: string | null) => ({
+      state: { scenarioId: null, componentId: openComponentId, selection: [] },
+      onNavigate: () => {},
+    });
+
+    const { rerender } = render(
+      <PetrinautPreview
+        definition={withComponent}
+        header={false}
+        title="Outreach"
+        fullViewUrl="https://example.com/model"
+        navigation={navigation(null)}
+      />,
+    );
+
+    expect(screen.queryByRole("banner")).toBeNull();
+    expect(screen.queryByText("Outreach")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Select net/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open full view" })).toBeNull();
+    expect(screen.getByTestId("canvas").getAttribute("data-net")).toBe("root");
+
+    rerender(
+      <PetrinautPreview
+        definition={withComponent}
+        header={false}
+        title="Outreach"
+        fullViewUrl="https://example.com/model"
+        navigation={navigation(componentId)}
+      />,
+    );
+
+    expect(screen.getByTestId("canvas").getAttribute("data-net")).toBe(
+      componentId,
+    );
   });
 
   it("draws its icons from the set the editor uses", () => {

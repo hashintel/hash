@@ -56,7 +56,7 @@ export const CanvasToolbar = ({
           trigger={
             <Button
               variant="ghost"
-              size="sm"
+              size="md"
               aria-label={`Zoom ${zoomPercent}`}
               prefix={<Icon name="search" size="sm" />}
               suffix={<Icon name="chevronDown" size="sm" />}

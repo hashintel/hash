@@ -1,6 +1,7 @@
 import { ApolloError, useMutation } from "@apollo/client";
 import { useRouter } from "next/router";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -80,6 +81,7 @@ import type { FlowEditorView } from "./edit.page/top-bar";
 import type { JsonObject } from "@blockprotocol/core";
 import type { EntityId, EntityUuid } from "@blockprotocol/type-system";
 import type { FlowInputValues } from "@local/hash-isomorphic-utils/flows/types";
+import type { Viewport } from "@xyflow/react";
 
 const editorHeight = `calc(100vh - ${HEADER_HEIGHT}px)`;
 
@@ -231,6 +233,7 @@ const FlowEditor = ({
     key: number;
     selection: CanvasSelection;
     focusRequest: FocusRequest | null;
+    viewport?: Viewport;
   }>({ editor, key: 0, selection: noSelection, focusRequest: null });
 
   if (session.editor !== editor) {
@@ -244,6 +247,16 @@ const FlowEditor = ({
 
   const { selection, focusRequest } = session;
   const canvasRef = useRef<CanvasHandle>(null);
+  const rememberViewport = useCallback(
+    (viewport: Viewport) => {
+      setSession((current) =>
+        current.editor === editor
+          ? { ...current, viewport, focusRequest: null }
+          : current,
+      );
+    },
+    [editor],
+  );
   const setSelection = (nextSelection: CanvasSelection) =>
     setSession((current) => ({ ...current, selection: nextSelection }));
 
@@ -515,6 +528,8 @@ const FlowEditor = ({
               key={session.key}
               ref={canvasRef}
               editor={editor}
+              initialViewport={session.viewport}
+              onLeaveCanvas={rememberViewport}
               selectedStepIds={selection.stepIds}
               startSelected={selection.start}
               selectedTrigger={selection.trigger}

@@ -64,7 +64,11 @@
               "react/*",
               "react-dom",
               "react-dom/*",
-              "react-markdown",
+              "streamdown",
+              "@pierre/highlights",
+              "@pierre/highlights/*",
+              "pele",
+              "pele/*",
               "react-icons/*",
               "@ai-sdk/react",
               "@ark-ui/*",
@@ -205,15 +209,15 @@
                   "!./composer/**",
                   "!../conversation-runtime",
                   "!../conversation-runtime.*",
-                  "!./ai-assistant-panel/ai-assistant-contents/shared/model-markdown",
-                  "!./ai-assistant-panel/ai-assistant-contents/shared/model-markdown.*",
+                  "!./ai-assistant-panel/ai-assistant-contents/shared/markdown",
+                  "!./ai-assistant-panel/ai-assistant-contents/shared/markdown.*",
                   "!../words/conversation-words",
                   "!../words/conversation-words.*",
                   "!../../client",
                   "!../../client.*",
                   "!../../client/**"
                 ],
-                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend: outside their own folders they import only the runtime provider (conversation-runtime), the reply component (model-markdown), conversation-words, and types from ./client."
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend: outside their own folders they import only the runtime provider (conversation-runtime), the reply component (markdown), conversation-words, and types from ./client."
               }
             ]
           }
@@ -282,15 +286,15 @@
                   "!../composer/**",
                   "!../../conversation-runtime",
                   "!../../conversation-runtime.*",
-                  "!../ai-assistant-panel/ai-assistant-contents/shared/model-markdown",
-                  "!../ai-assistant-panel/ai-assistant-contents/shared/model-markdown.*",
+                  "!../ai-assistant-panel/ai-assistant-contents/shared/markdown",
+                  "!../ai-assistant-panel/ai-assistant-contents/shared/markdown.*",
                   "!../../words/conversation-words",
                   "!../../words/conversation-words.*",
                   "!../../../client",
                   "!../../../client.*",
                   "!../../../client/**"
                 ],
-                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend: outside their own folders they import only the runtime provider (conversation-runtime), the reply component (model-markdown), conversation-words, and types from ./client."
+                "message": "The chat's components read assistant-ui's state, Brunch's extras and their props, so a story can mount them without the editor or a backend: outside their own folders they import only the runtime provider (conversation-runtime), the reply component (markdown), conversation-words, and types from ./client."
               }
             ]
           }
@@ -332,7 +336,11 @@
                   "react/*",
                   "react-dom",
                   "react-dom/*",
-                  "react-markdown",
+                  "streamdown",
+                  "@pierre/highlights",
+                  "@pierre/highlights/*",
+                  "pele",
+                  "pele/*",
                   "react-icons/*",
                   "@ai-sdk/react",
                   "@ark-ui/*"
@@ -388,7 +396,11 @@
                   "react/*",
                   "react-dom",
                   "react-dom/*",
-                  "react-markdown",
+                  "streamdown",
+                  "@pierre/highlights",
+                  "@pierre/highlights/*",
+                  "pele",
+                  "pele/*",
                   "react-icons/*",
                   "@ai-sdk/react",
                   "@ark-ui/*"

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use error_stack::Report;
 use hash_codec::numeric::Real;
 use hash_graph_store::{
-    entity::{CreateEntityParams, EntityStore as _, EntityValidationReport, PatchEntityParams},
+    entity::{CreateEntityParams, EntityValidationReport, PatchEntityParams},
     error::EntityCreationError,
 };
 use hash_graph_test_data::{data_type, entity, entity_type, property_type};

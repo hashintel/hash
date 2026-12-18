@@ -69,6 +69,11 @@ export const createInBandBrowserCalls = (
       input: unknown;
     }) => void;
     readonly admit: InBandBrowserCallAdmission;
+    /**
+     * Called once a call this page ran has settled, reported or not, so the
+     * host can drop what it kept for that call.
+     */
+    readonly forgetCall?: (toolCallId: string) => void;
     /** Whether a change issued against `expected` may still run on the bound document. */
     readonly acceptsRevision: (expected: string) => boolean;
   },
@@ -244,6 +249,7 @@ export const createInBandBrowserCalls = (
         throw error;
       } finally {
         issued.release();
+        input.forgetCall?.(call.toolCallId);
       }
     },
   };

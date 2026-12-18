@@ -77,9 +77,9 @@ const containerStyle = css({
 
 const statusStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
-  letterSpacing: "wide",
+  letterSpacing: "smallCaps",
   textTransform: "uppercase",
 });
 
@@ -97,7 +97,7 @@ const bodyStyle = css({
 
 const sectionLabelStyle = css({
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   marginTop: "1",
 });
@@ -119,7 +119,7 @@ const tagStyle = css({
   borderRadius: "sm",
   backgroundColor: "neutral.a10",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 

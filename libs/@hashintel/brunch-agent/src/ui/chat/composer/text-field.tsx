@@ -18,7 +18,7 @@ const textFieldStyle = css({
   minHeight: "[30px]",
   maxHeight: `[${textFieldMaxHeight}px]`,
   paddingX: "2",
-  paddingY: "[5px]",
+  paddingY: "[6px]",
   border: "none",
   outline: "none",
   resize: "none",
@@ -26,9 +26,8 @@ const textFieldStyle = css({
   backgroundColor: "[transparent]",
   color: "neutral.fg.body",
   fontFamily: "[inherit]",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[1.4]",
   // Animates the height changes driven by the auto-grow effect, so adding a
   // line (Shift+Enter) or wrapping expands the box smoothly.
   transition: "[height 120ms ease]",

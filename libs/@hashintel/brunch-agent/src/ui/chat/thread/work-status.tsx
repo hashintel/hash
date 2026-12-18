@@ -17,7 +17,7 @@ export const workTriggerStyle = css({
   backgroundColor: "[transparent]",
   _hover: { backgroundColor: "neutral.a20" },
   _focusVisible: { outline: "[2px solid {colors.blue.s90}]" },
-  fontSize: "[13px]",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s100",
   textAlign: "left",

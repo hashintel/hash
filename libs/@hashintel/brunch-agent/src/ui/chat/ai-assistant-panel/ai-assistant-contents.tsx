@@ -387,14 +387,14 @@ export const AiAssistantContents = ({
             )}
             {messages.length > 0 && (
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 tone="neutral"
                 className={headerButtonStyle}
                 aria-label="New conversation"
                 disabled={clearMessagesDisabled}
                 onClick={() => onClearMessages?.()}
-                prefix={<Icon name="plus" size="xs" />}
+                prefix={<Icon name="plus" size="sm" />}
                 tooltip="New conversation"
               />
             )}

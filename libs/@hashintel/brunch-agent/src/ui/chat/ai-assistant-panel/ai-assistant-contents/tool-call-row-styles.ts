@@ -16,8 +16,7 @@ export const toolTextStyle = css({
 export const toolDetailStyle = css({
   display: "block",
   color: "neutral.s80",
-  fontSize: "xs",
-  lineHeight: "[16px]",
+  textStyle: "xs",
 });
 
 export const toolSubItemListStyle = css({
@@ -26,9 +25,8 @@ export const toolSubItemListStyle = css({
   gap: "1",
   padding: "[4px 8px 8px 30px]",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
-  lineHeight: "[16px]",
 });
 
 export const toolSubItemStyle = css({

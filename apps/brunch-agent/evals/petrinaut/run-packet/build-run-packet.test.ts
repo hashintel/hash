@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { petrinautContextualUserMessageBody } from "@hashintel/brunch-agent";
 
+import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import { buildRunPacket, type StreamEvent } from "./build-run-packet.ts";
 import { renderRunPacket } from "./render-run-packet.ts";
 
@@ -113,16 +114,20 @@ const chronology: LoggedSubmissionChronology = {
       isError: false,
       error: null,
       inputTokens: 3,
+      cacheReadTokens: null,
       outputTokens: 200,
+      stepTiming: null,
       toolCalls: [
         {
           toolCallId: "call-place",
+          toolName: "addPlace",
           firstDeltaMs: 6_000,
           lastDeltaMs: 6_500,
           argumentChars: 40,
         },
         {
           toolCallId: "call-commit",
+          toolName: "ledger_commit",
           firstDeltaMs: 6_600,
           lastDeltaMs: 8_900,
           argumentChars: 3_600,
@@ -265,6 +270,30 @@ test("counts the address kinds the model wrote into Ledger commits, per exchange
   ).toEqual([2, 0]);
   expect(packet.summary.ledgerDroppedAddressKinds).toBe(2);
   expect(buildRunPacket(input).summary.ledgerDroppedAddressKinds).toBe(0);
+});
+
+test("counts the exchanges the commit check spoke in, and the steps that followed it", () => {
+  const signal = (signalType: string) =>
+    event("signal", 10_000, { signalType, tagName: signalType });
+  const packet = buildRunPacket({
+    ...input,
+    events: input.events.flatMap((streamEvent) =>
+      streamEvent.type === "assistant_message_started" &&
+      streamEvent.payload.turnId === "turn-2"
+        ? [signal(commitCheckSignalType), signal("instructions"), streamEvent]
+        : [streamEvent],
+    ),
+  });
+
+  expect(packet.exchanges.map(({ commitCheck }) => commitCheck)).toEqual([
+    { stepsAfter: 1 },
+    null,
+  ]);
+  expect(packet.summary.commitChecks).toBe(1);
+  const markdown = renderRunPacket(packet);
+  expect(markdown).toContain("- Commit checks: 1 of 2 exchanges");
+  expect(markdown).toContain("1. ledger+net-change → commit check → reply");
+  expect(buildRunPacket(input).summary.commitChecks).toBe(0);
 });
 
 test("an approval wait is kept out of Brunch's active time", () => {
@@ -413,7 +442,7 @@ test("an unsettled exchange is counted but left out of the time sums, and the pa
     skipped: { batches: 1, events: 0, chronologyLines: 0 },
   });
 
-  expect(packet.version).toBe(3);
+  expect(packet.version).toBe(4);
   expect(packet.sources.skipped).toEqual({
     batches: 1,
     events: 0,
@@ -598,8 +627,14 @@ const chronologyTurn = (
   isError: false,
   error: null,
   inputTokens: null,
+  cacheReadTokens: null,
   outputTokens: null,
-  toolCalls: toolCalls.map((call) => ({ ...call, argumentChars: 10 })),
+  stepTiming: null,
+  toolCalls: toolCalls.map((call) => ({
+    ...call,
+    toolName: "addPlace",
+    argumentChars: 10,
+  })),
 });
 
 // Each turn starts after its step's request: 500 ms after the run starts,
@@ -726,4 +761,384 @@ test("a user message sent with submission context is excerpted as the user's own
   });
 
   expect(packet.exchanges[0]?.userExcerpt).toBe("We run two bays.");
+});
+
+const singleStepPacket = (stepEvents: readonly [string, number, string?][]) =>
+  buildRunPacket({
+    ...input,
+    submissions: [
+      { submissionId: "wait", acceptedAt: t0, settledAt: t0 + 10_000 },
+    ],
+    events: [
+      event("agent_start_run", 0, {}, "wait"),
+      event("assistant_message_started", 0, { turnId: "turn-w" }, "wait"),
+      ...stepEvents.map(([type, offsetMs, blockId]) =>
+        event(type, offsetMs, blockId === undefined ? {} : { blockId }, "wait"),
+      ),
+      event("submission_settled", 10_000, { outcome: "completed" }, "wait"),
+    ],
+    chronology: new Map(),
+  }).exchanges[0]?.steps[0];
+
+test("a step's wait splits into reasoning before output and the rest, which add to the wait", () => {
+  const [buildStep, replyStep] =
+    buildRunPacket(input).exchanges[0]?.steps ?? [];
+
+  // No reasoning block: the whole wait is the rest.
+  expect(buildStep).toMatchObject({
+    beforeOutputMs: 6_000,
+    reasoningBeforeOutputMs: 0,
+    restBeforeOutputMs: 6_000,
+  });
+  // A reasoning block that ends before the reply text starts.
+  expect(replyStep).toMatchObject({
+    beforeOutputMs: 6_000,
+    reasoningSummaryMs: 2_000,
+    reasoningBeforeOutputMs: 2_000,
+    restBeforeOutputMs: 4_000,
+  });
+});
+
+test("a reasoning block still open when output starts counts only up to the output", () => {
+  const step = singleStepPacket([
+    ["assistant_reasoning_started", 1_000, "r1"],
+    ["assistant_text_started", 3_000, "x1"],
+    ["assistant_reasoning_completed", 4_000, "r1"],
+    ["assistant_text_completed", 5_000, "x1"],
+    ["assistant_message_completed", 5_000],
+  ]);
+
+  expect(step).toMatchObject({
+    beforeOutputMs: 3_000,
+    reasoningSummaryMs: 3_000,
+    reasoningBeforeOutputMs: 2_000,
+    restBeforeOutputMs: 1_000,
+  });
+});
+
+test("a reasoning block still open when the step is cut off counts up to the cut, in the wait and the whole-step total alike", () => {
+  const step = singleStepPacket([["assistant_reasoning_started", 4_000, "r1"]]);
+
+  expect(step).toMatchObject({
+    cutOffIn: "message",
+    beforeOutputMs: 10_000,
+    reasoningSummaryMs: 6_000,
+    reasoningBeforeOutputMs: 6_000,
+    restBeforeOutputMs: 4_000,
+  });
+});
+
+test("a reasoning block never completed in a step that completed counts to the step's end, as the server's chronology counts it", () => {
+  const step = singleStepPacket([
+    ["assistant_text_started", 1_000, "x1"],
+    ["assistant_text_completed", 2_000, "x1"],
+    ["assistant_reasoning_started", 3_000, "r1"],
+    ["assistant_message_completed", 7_000],
+  ]);
+
+  expect(step).toMatchObject({
+    cutOffIn: null,
+    reasoningSummaryMs: 4_000,
+    reasoningBeforeOutputMs: 0,
+  });
+});
+
+test("a reasoning block after output has begun is not part of the wait", () => {
+  const step = singleStepPacket([
+    ["assistant_text_started", 2_000, "x1"],
+    ["assistant_text_completed", 2_500, "x1"],
+    ["assistant_reasoning_started", 3_000, "r1"],
+    ["assistant_reasoning_completed", 4_000, "r1"],
+    ["assistant_message_completed", 5_000],
+  ]);
+
+  expect(step).toMatchObject({
+    beforeOutputMs: 2_000,
+    reasoningSummaryMs: 1_000,
+    reasoningBeforeOutputMs: 0,
+    restBeforeOutputMs: 2_000,
+  });
+});
+
+const withPlaceDeltasChronology = (
+  firstDeltaMs: number,
+  lastDeltaMs: number,
+): ReadonlyMap<string, LoggedSubmissionChronology> => {
+  const [turn] = chronology.turns;
+  const [place, commit] = turn?.toolCalls ?? [];
+  if (!turn || !place || !commit) throw new Error("fixture has no turn");
+  return new Map([
+    [
+      "sub-1",
+      {
+        ...chronology,
+        turns: [
+          {
+            ...turn,
+            toolCalls: [{ ...place, firstDeltaMs, lastDeltaMs }, commit],
+          },
+        ],
+      },
+    ],
+  ]);
+};
+
+const withPlaceDeltas = (firstDeltaMs: number, lastDeltaMs: number) =>
+  buildRunPacket({
+    ...input,
+    chronology: withPlaceDeltasChronology(firstDeltaMs, lastDeltaMs),
+  });
+
+test("tool calls whose arguments streamed over time are not bursts", () => {
+  const [step] = buildRunPacket(input).exchanges[0]?.steps ?? [];
+
+  expect(step).toMatchObject({
+    burstArgumentChars: 0,
+    toolCalls: [{ argumentsInBurst: false }, { argumentsInBurst: false }],
+  });
+});
+
+test("a call whose arguments arrived within 50 ms is a burst, and the step totals its characters", () => {
+  const [step] = withPlaceDeltas(6_000, 6_049).exchanges[0]?.steps ?? [];
+
+  // The place's arguments burst; the commit's streamed over 2.3 s.
+  expect(step).toMatchObject({
+    burstArgumentChars: 40,
+    toolCalls: [
+      { toolCallId: "call-place", argumentsInBurst: true },
+      { toolCallId: "call-commit", argumentsInBurst: false },
+    ],
+  });
+  expect(
+    withPlaceDeltas(6_000, 6_050).exchanges[0]?.steps[0]?.burstArgumentChars,
+  ).toBe(0);
+});
+
+test("a step whose only call arrived in one burst totals that call's characters", () => {
+  const [turn] = chronology.turns;
+  if (!turn) throw new Error("fixture has no turn");
+  const packet = buildRunPacket({
+    ...input,
+    events: events.filter(
+      (streamEvent) => streamEvent.payload.toolCallId !== "call-commit",
+    ),
+    chronology: new Map([
+      [
+        "sub-1",
+        {
+          ...chronology,
+          turns: [
+            {
+              ...turn,
+              toolCalls: [
+                {
+                  toolCallId: "call-place",
+                  toolName: "addPlace",
+                  firstDeltaMs: 8_000,
+                  lastDeltaMs: 8_000,
+                  argumentChars: 6_400,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    ]),
+  });
+
+  expect(packet.exchanges[0]?.steps[0]).toMatchObject({
+    burstArgumentChars: 6_400,
+    toolCalls: [{ argumentsInBurst: true }],
+  });
+});
+
+const firstStepWithDeltas = ({
+  place,
+  commit,
+  startedAt,
+  extraEvents = [],
+}: {
+  place: readonly [number, number];
+  commit: readonly [number, number];
+  startedAt?: string | null;
+  extraEvents?: readonly StreamEvent[];
+}) => {
+  const [turn] = chronology.turns;
+  const [placeCall, commitCall] = turn?.toolCalls ?? [];
+  if (!turn || !placeCall || !commitCall)
+    throw new Error("fixture has no turn");
+  const startIndex = input.events.findIndex(
+    (streamEvent) => streamEvent.type === "assistant_message_started",
+  );
+  return buildRunPacket({
+    ...input,
+    events: [
+      ...input.events.slice(0, startIndex + 1),
+      ...extraEvents,
+      ...input.events.slice(startIndex + 1),
+    ],
+    chronology: new Map([
+      [
+        "sub-1",
+        {
+          ...chronology,
+          turns: [
+            {
+              ...turn,
+              startedAt: startedAt === undefined ? turn.startedAt : startedAt,
+              toolCalls: [
+                {
+                  ...placeCall,
+                  firstDeltaMs: place[0],
+                  lastDeltaMs: place[1],
+                },
+                {
+                  ...commitCall,
+                  firstDeltaMs: commit[0],
+                  lastDeltaMs: commit[1],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    ]),
+  }).exchanges[0]?.steps[0];
+};
+
+test("of two bursts in a step, only the one that opens its output counts toward the wait", () => {
+  const step = firstStepWithDeltas({
+    place: [6_000, 6_000],
+    commit: [8_000, 8_010],
+  });
+
+  // The commit's 3,600 characters were generated after the place's burst ended the wait.
+  expect(step).toMatchObject({
+    beforeOutputMs: 6_000,
+    burstArgumentChars: 40,
+    toolCalls: [{ argumentsInBurst: true }, { argumentsInBurst: true }],
+  });
+});
+
+test("a burst that arrives after reply text began counts nothing toward the wait", () => {
+  const step = firstStepWithDeltas({
+    place: [6_000, 6_000],
+    commit: [6_600, 8_900],
+    extraEvents: [
+      event("assistant_text_started", 3_000, { blockId: "x0" }),
+      event("assistant_text_completed", 3_500, { blockId: "x0" }),
+    ],
+  });
+
+  expect(step).toMatchObject({
+    beforeOutputMs: 2_900,
+    burstArgumentChars: 0,
+    toolCalls: [{ argumentsInBurst: true }, { argumentsInBurst: false }],
+  });
+});
+
+test("a burst in a step whose chronology has no start time leaves the step's figure unknown", () => {
+  const step = firstStepWithDeltas({
+    place: [6_000, 6_000],
+    commit: [6_600, 8_900],
+    startedAt: null,
+  });
+
+  expect(step).toMatchObject({
+    burstArgumentChars: null,
+    toolCalls: [
+      { firstDeltaMs: null, argumentsInBurst: true },
+      { firstDeltaMs: null, argumentsInBurst: false },
+    ],
+  });
+});
+
+test("without a chronology, bursts are unknown rather than absent", () => {
+  const packet = buildRunPacket({ ...input, chronology: new Map() });
+  const [step] = packet.exchanges[0]?.steps ?? [];
+
+  expect(step?.burstArgumentChars).toBeNull();
+  expect(step?.toolCalls.map((call) => call.argumentsInBurst)).toEqual([
+    null,
+    null,
+  ]);
+  expect(packet.exchanges[0]?.burstArgumentChars).toBeNull();
+  expect(packet.summary.burstArgumentChars).toBeNull();
+});
+
+test("exchange and summary totals of the split sum their steps, leaving out unsettled exchanges and steps without a chronology", () => {
+  const packet = buildRunPacket({
+    ...input,
+    chronology: withPlaceDeltasChronology(6_000, 6_010),
+    submissions: [
+      ...input.submissions,
+      { submissionId: "sub-3", acceptedAt: t0 + 40_000, settledAt: null },
+    ],
+    events: [
+      ...input.events,
+      event("agent_start_run", 40_000, {}, "sub-3"),
+      event("assistant_message_started", 40_100, { turnId: "turn-4" }, "sub-3"),
+      event("assistant_reasoning_started", 40_200, { blockId: "r9" }, "sub-3"),
+      event(
+        "assistant_reasoning_completed",
+        41_200,
+        { blockId: "r9" },
+        "sub-3",
+      ),
+      event(
+        "assistant_message_completed",
+        45_000,
+        { turnId: "turn-4" },
+        "sub-3",
+      ),
+    ],
+  });
+  const [first, second, unsettled] = packet.exchanges;
+  const stepSum = (
+    exchange: (typeof packet.exchanges)[number] | undefined,
+    pick: (step: (typeof packet.exchanges)[number]["steps"][number]) => number,
+  ) => (exchange?.steps ?? []).reduce((total, step) => total + pick(step), 0);
+
+  for (const exchange of [first, second, unsettled]) {
+    expect(exchange?.reasoningBeforeOutputMs).toBe(
+      stepSum(exchange, (step) => step.reasoningBeforeOutputMs),
+    );
+    expect(exchange?.restBeforeOutputMs).toBe(
+      stepSum(exchange, (step) => step.restBeforeOutputMs),
+    );
+    expect(
+      (exchange?.reasoningBeforeOutputMs ?? 0) +
+        (exchange?.restBeforeOutputMs ?? 0),
+    ).toBe(exchange?.beforeOutputMs);
+  }
+  expect(first).toMatchObject({
+    reasoningBeforeOutputMs: 2_000,
+    restBeforeOutputMs: 10_000,
+    burstArgumentChars: 40,
+  });
+  // No chronology line for the second and third exchanges.
+  expect(second?.burstArgumentChars).toBeNull();
+  expect(unsettled?.reasoningBeforeOutputMs).toBe(1_000);
+  expect(packet.summary).toMatchObject({
+    beforeOutputMs:
+      (first?.beforeOutputMs ?? 0) + (second?.beforeOutputMs ?? 0),
+    reasoningBeforeOutputMs:
+      (first?.reasoningBeforeOutputMs ?? 0) +
+      (second?.reasoningBeforeOutputMs ?? 0),
+    restBeforeOutputMs:
+      (first?.restBeforeOutputMs ?? 0) + (second?.restBeforeOutputMs ?? 0),
+    burstArgumentChars: 40,
+  });
+});
+
+test("packet.md shows how the wait before output divides", () => {
+  const markdown = renderRunPacket(withPlaceDeltas(6_000, 6_010));
+
+  expect(markdown).toContain(
+    "| … before first output | 13 s | 67% |\n| … … in reasoning blocks | 2.0 s | 11% |\n| … … rest of the wait (first event, burst tool arguments: 40 chars) | 11 s | 56% |",
+  );
+  expect(markdown).toContain("| Before output (reasoning + rest) |");
+  // The second exchange has no reasoning: 0.5 s of wait, all of it the rest.
+  expect(markdown).toContain("| 12 s (2.0 s + 10 s) |");
+  expect(markdown).toContain("| 0.5 s (0.0 s + 0.5 s) |");
 });

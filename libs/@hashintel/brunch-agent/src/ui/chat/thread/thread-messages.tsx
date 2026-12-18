@@ -18,7 +18,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { HashIcon } from "@hashintel/ds-icons";
 
 import { messageTextOf, promptToResend } from "../../conversation-runtime";
-import { ModelMarkdown } from "../ai-assistant-panel/ai-assistant-contents/shared/model-markdown";
+import { Markdown } from "../ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { markdownStyle } from "./markdown-style";
 import { SentUsingVoiceMark } from "./sent-using-voice-mark";
 import {
@@ -127,9 +127,12 @@ const AnswerText = () => {
   const text = useAuiState((state) =>
     state.part.type === "text" ? state.part.text : "",
   );
+  const streaming = useAuiState(
+    (state) => state.part.status.type === "running",
+  );
   return (
     <div className={markdownStyle}>
-      <ModelMarkdown>{text}</ModelMarkdown>
+      <Markdown isStreaming={streaming}>{text}</Markdown>
       {/* This part's own state: a finished text part stops streaming while its turn runs on. */}
       <MessagePartPrimitive.InProgress>
         <span data-streaming hidden />

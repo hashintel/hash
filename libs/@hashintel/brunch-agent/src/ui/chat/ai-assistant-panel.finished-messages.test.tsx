@@ -24,6 +24,7 @@ import { NotificationsProvider } from "@hashintel/petrinaut/react";
 import { VoiceMediationHistory } from "../../client/voice/history/voice-mediation-history";
 import { showLedgerComments } from "../ledger/brunch-ledger-comment-messages";
 import { AiAssistantPanel } from "./ai-assistant-panel";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
 import { createTestEditorApi } from "./testing/create-test-editor-api";
 import { TestAssistantPanel } from "./testing/test-assistant-panel";
@@ -45,6 +46,10 @@ vi.mock("@hashintel/petrinaut/ui/plugin", async (importOriginal) => ({
 vi.mock("../temporary-editor-compat", () => ({
   useTemporaryEditRefusal: () => () => null,
 }));
+
+// Replies draw at once once the Markdown renderer has loaded, so a reply
+// drawn again counts as a render, not the renderer arriving.
+beforeAll(() => preloadMarkdown(undefined));
 
 beforeAll(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -95,7 +100,7 @@ const replyParts = [
   "InteractiveToolCall",
   "AnswerText",
 ];
-const markdown = ["ModelMarkdown"];
+const markdown = ["Markdown"];
 /** A finished answer's actions, which show whether it is the latest and whether Retry is offered, and its Copy and Retry. */
 const answerActions = ["AnswerActions", "CopyAnswer", "RetryAnswer"];
 const shell = "AiAssistantContents";
@@ -332,7 +337,7 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     ["ToolCall", "answer-5"],
     ["ToolCallRow", "answer-5"],
     ["AnswerText", "answer-5"],
-    ["ModelMarkdown", "answer-5"],
+    ["Markdown", "answer-5"],
     ["ReasoningGroup", "answer-3"],
     ["ReasoningText", "answer-3"],
     ["InteractiveToolCall", "answer-3"],
@@ -419,7 +424,7 @@ test("typing and a streamed reply leave finished messages untouched but for thei
     )
     .toEqual(actionsOnly);
   expect(
-    renders.rendersOf("ModelMarkdown", lateReplyId),
+    renders.rendersOf("Markdown", lateReplyId),
     "The counter saw the streaming reply's Markdown render, so the counts above are real.",
   ).toBeGreaterThan(0);
 });

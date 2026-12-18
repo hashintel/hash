@@ -19,6 +19,7 @@ import {
   BrunchTranscriptHost,
   BrunchTranscriptPiece,
 } from "./brunch-transcript";
+import { preloadMarkdown } from "./shared/markdown";
 
 import type { WorkFold } from "../../thread/work";
 import type { PetrinautAiMessage } from "../types";
@@ -38,6 +39,9 @@ vi.mock("../../thread/work", async (importOriginal) => {
     },
   };
 });
+
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(() => preloadMarkdown(undefined));
 
 // jsdom has no ResizeObserver, which the thread's viewport measures with.
 beforeAll(() => {
@@ -219,4 +223,36 @@ test("a note follows a change of the host's renderer alone", () => {
   );
   rerender(<Harness messages={note} isRunning={false} />);
   expect(screen.getByRole("note").textContent).toBe("Short");
+});
+
+const conversation = (
+  replyState: "streaming" | "done",
+): PetrinautAiMessage[] => [
+  {
+    id: "question",
+    role: "user",
+    parts: [{ type: "text", text: "What matters most?" }],
+  },
+  {
+    id: "reply",
+    role: "assistant",
+    parts: [{ type: "text", text: "**bold", state: replyState }],
+  },
+];
+
+const reply = (container: HTMLElement) =>
+  container.querySelector('[data-answer="brunch"]');
+
+test("a reply repairs unfinished Markdown while it streams and shows its literal text once settled", () => {
+  const { container, rerender } = render(
+    <Harness messages={conversation("streaming")} isRunning />,
+  );
+
+  expect(reply(container)?.querySelector("strong")?.textContent).toBe("bold");
+  expect(reply(container)?.textContent).toBe("bold");
+
+  rerender(<Harness messages={conversation("done")} isRunning={false} />);
+
+  expect(reply(container)?.querySelector("strong")).toBeNull();
+  expect(reply(container)?.textContent).toBe("**bold");
 });
