@@ -805,12 +805,18 @@ test("the conversation store carries one send and one browser call to a settled 
     fetch: conversation.fetch,
     binding: conversation.initialData.binding,
     browserCalls: {
-      metadataFor: () => undefined,
+      // Builds the result's metadata from the fields its call handed it.
+      metadataFor: (_toolCallId, _output, fields) =>
+        fields === undefined
+          ? undefined
+          : { documentRevision: { before: "revision-1" }, ...fields },
       prepareInput: () => {},
       admit: async () => ({ admitted: true }),
       acceptsRevision: () => true,
     },
   });
+  // What the editor hands its call's result, apart from the output.
+  const handed = { runOmitted: "no-record" } as const;
   const steps: {
     readonly at: number;
     readonly event: ConversationEvent;
@@ -825,7 +831,7 @@ test("the conversation store carries one send and one browser call to a settled 
     },
     execute: async (call) => {
       executed.push(call.toolCallId);
-      return outline;
+      return { output: outline, metadata: handed };
     },
     restoreDraft: (text) => reported.push(new Error(`Restored: ${text}`)),
     report: (error) => reported.push(error),
@@ -908,6 +914,25 @@ test("the conversation store carries one send and one browser call to a settled 
         .filter((message) => message.purpose === "user")
         .map((message) => message.submissionId),
     ).toEqual([settlement.submissionId]);
+    // The server records the output as the editor gave it, and beside it
+    // the metadata built from the fields the editor handed it.
+    expect(
+      state.observation.record?.messages
+        .flatMap((message) => message.parts)
+        .find(
+          (part) => "toolCallId" in part && part.toolCallId === "o8-outline",
+        ),
+    ).toMatchObject({
+      state: "output-available",
+      output: {
+        brunchBrowserResult: true,
+        output: outline,
+        metadata: {
+          documentRevision: { before: "revision-1" },
+          runOmitted: "no-record",
+        },
+      },
+    });
     const view = selectConversationStateView(state);
     expect(view.isRunning).toBe(false);
     expect(view.calls).toEqual({ "o8-outline": { status: "done" } });
@@ -962,7 +987,9 @@ const clientThrough = (
 const storeFor = (
   conversation: Conversation,
   client: FlueClient = conversation.client,
-  execute: ConversationStoreOptions<unknown>["execute"] = async () => outline,
+  execute: ConversationStoreOptions<unknown>["execute"] = async () => ({
+    output: outline,
+  }),
   gate?: {
     readonly admit: ReturnType<typeof createBrunchMutationAdmission>;
     readonly approvals: ConversationApprovals;
@@ -1234,7 +1261,7 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
       entered.resolve();
       // The editor finishes its work after the Stop: `run` must post nothing.
       await release.promise;
-      return outline;
+      return { output: outline };
     },
   );
   const { views, unsubscribe } = viewsOf(store);
@@ -1579,7 +1606,9 @@ test("the store shows a removal awaiting consent, and runs it once the person al
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return toolName === "removePlace" ? { applied: true } : outline;
+      return {
+        output: toolName === "removePlace" ? { applied: true } : outline,
+      };
     },
     gate,
   );
@@ -1641,7 +1670,9 @@ test("a Stop while a removal awaits consent ends it, and an answer after that ch
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return toolName === "removePlace" ? { applied: true } : outline;
+      return {
+        output: toolName === "removePlace" ? { applied: true } : outline,
+      };
     },
     gate,
   );
@@ -1707,7 +1738,9 @@ test("a removal the person denies shows their refusal to the thread, and a Stop'
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return toolName === "removePlace" ? { applied: true } : outline;
+      return {
+        output: toolName === "removePlace" ? { applied: true } : outline,
+      };
     },
     gate,
   );
@@ -1770,7 +1803,9 @@ test("a Stop right after the person allows a removal, before its admission resum
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return toolName === "removePlace" ? { applied: true } : outline;
+      return {
+        output: toolName === "removePlace" ? { applied: true } : outline,
+      };
     },
     gate,
   );
@@ -1870,7 +1905,9 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
             // The editor finishes after the session ended: nothing is posted.
             await release.promise;
           }
-          return toolName === "removePlace" ? { applied: true } : outline;
+          return {
+            output: toolName === "removePlace" ? { applied: true } : outline,
+          };
         },
       },
       approvals: {
@@ -2187,7 +2224,7 @@ test("a live tool-input stream cut mid-input is reopened, and the input reaches 
     client,
     async (call) => {
       executed.push(call.toolCallId);
-      return outline;
+      return { output: outline };
     },
   );
   const source = createConversationSource(store, { tools: browserTools });
@@ -2319,7 +2356,7 @@ test("the view is out of date while its observation reconnects, keeps the last r
     async (call) => {
       executed.push(call.toolCallId);
       await release.promise;
-      return outline;
+      return { output: outline };
     },
   );
   const source = createConversationSource(store, { tools: browserTools });

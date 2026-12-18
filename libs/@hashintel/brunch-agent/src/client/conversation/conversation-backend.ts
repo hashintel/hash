@@ -1,3 +1,4 @@
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
 import type { ObservedConversation } from "./conversation-record";
 import type { ConversationSend } from "./reduce-conversation";
 
@@ -8,6 +9,16 @@ export type RunnableBrowserCall = {
   readonly input: unknown;
   /** Aborted when the page stops the call; nothing is reported after it. */
   readonly signal: AbortSignal;
+};
+
+/**
+ * What a browser call settled with: its tool's output, posted as it is, and
+ * apart from it the metadata fields the tool handed its result, which the
+ * result's metadata is built from.
+ */
+export type BrowserCallOutcome = {
+  readonly output: unknown;
+  readonly metadata?: HostToolResultMetadata;
 };
 
 /**
@@ -64,7 +75,7 @@ export type ConversationBackend<Context = unknown> = {
     /** Claims one issued call, runs it through `execute`, and posts what happened. */
     readonly run: (
       call: RunnableBrowserCall,
-      execute: (input: unknown) => Promise<unknown>,
+      execute: (input: unknown) => Promise<BrowserCallOutcome>,
     ) => Promise<void>;
   };
 };

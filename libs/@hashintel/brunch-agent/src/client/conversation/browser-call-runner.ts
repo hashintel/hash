@@ -1,13 +1,20 @@
-import type { ConversationBackend } from "./conversation-backend";
+import type {
+  BrowserCallOutcome,
+  ConversationBackend,
+} from "./conversation-backend";
 import type {
   IssuedBrowserCall,
   StartedCallStatus,
 } from "./reduce-conversation";
 
-/** Runs a browser call against the page once it is claimed, with the claimed input. */
+/**
+ * Runs a browser call against the page once it is claimed, with the claimed
+ * input, and resolves with its output and, apart from it, any metadata
+ * fields its tool handed its result.
+ */
 export type ExecuteBrowserCall = (
   call: IssuedBrowserCall & { readonly signal: AbortSignal },
-) => Promise<unknown>;
+) => Promise<BrowserCallOutcome>;
 
 export type BrowserCallRunner = {
   readonly start: (call: IssuedBrowserCall) => void;

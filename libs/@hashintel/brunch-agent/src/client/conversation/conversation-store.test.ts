@@ -34,7 +34,7 @@ const storeWith = (
   const store = createConversationStore({
     backend,
     tools: { runsInBrowser: () => false },
-    execute: async () => undefined,
+    execute: async () => ({ output: undefined }),
     restoreDraft,
     report,
     onStep: (event) => events.push(event),
@@ -368,7 +368,7 @@ const approvalGate = () => {
 const storeWithApprovals = () => {
   const { approvals, request } = approvalGate();
   let emit: (observation: ObservedConversation) => void = () => {};
-  const execute = vi.fn(async () => ({ removed: true }));
+  const execute = vi.fn(async () => ({ output: { removed: true } }));
   const backend: ConversationBackend = {
     observe: (listener) => {
       emit = listener;

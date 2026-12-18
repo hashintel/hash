@@ -454,9 +454,11 @@ test("a browser call waits without a result while the turn runs, then shows its 
       async () => {
         await answer.promise;
         return {
-          title: "Queue",
-          definition: { places: [], transitions: [] },
-          extensions: {},
+          output: {
+            title: "Queue",
+            definition: { places: [], transitions: [] },
+            extensions: {},
+          },
         };
       },
     );

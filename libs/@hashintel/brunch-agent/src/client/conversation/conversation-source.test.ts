@@ -122,7 +122,7 @@ const sourceWith = ({
   const store = createConversationStore({
     backend,
     tools: { runsInBrowser: (toolName) => toolName === "removePlace" },
-    execute: async () => undefined,
+    execute: async () => ({ output: undefined }),
     restoreDraft: () => {},
     report: () => {},
     approvals: gate,
