@@ -107,16 +107,16 @@
 
 /*
  * Inter under a second name, for the design system. Its weights are tuned for HASH Sans, so each face here takes a
- * range of them: 400 and 450 render as Regular, 500 as Medium, and 700 as SemiBold.
+ * range of them: 410 renders as Regular, 450 as Medium, and 600 as SemiBold.
  */
 @font-face {
   font-family: "Inter for Salt";
-  font-weight: 100 470;
+  font-weight: 100 430;
   src: url("/fonts/inter-regular.ttf") format("trueType");
 }
 @font-face {
   font-family: "Inter for Salt";
-  font-weight: 471 599;
+  font-weight: 431 599;
   src: url("/fonts/inter-medium.ttf") format("trueType");
 }
 @font-face {

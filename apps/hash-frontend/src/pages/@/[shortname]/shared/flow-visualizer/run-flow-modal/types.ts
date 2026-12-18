@@ -27,6 +27,7 @@ const unsupportedPayloadKinds = [
   "ProposedEntity",
   "ProposedEntityWithResolvedLinks",
   "SortKey",
+  "TextTransform",
   "FormattedText",
   "WebPage",
   "WebSearchResult",

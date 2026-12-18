@@ -7005,6 +7005,7 @@ __metadata:
     "@assistant-ui/react-lexical": "npm:0.2.25"
     "@assistant-ui/store": "npm:0.3.25"
     "@assistant-ui/tap": "npm:0.9.27"
+    "@fast-check/vitest": "catalog:"
     "@flue/sdk": "npm:2.3.0"
     "@hashintel/ds-components": "workspace:*"
     "@hashintel/ds-helpers": "workspace:*"
