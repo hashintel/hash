@@ -739,3 +739,387 @@ export const hashEntityTypes = {
     ],
   },
 } satisfies Record<string, HashEntityType>;
+
+/**
+ * Mapping model: how each kind of GitHub record becomes HASH entities and
+ * links. A field that no mapping names is not imported.
+ */
+
+/** Each kind of GitHub record, by name. */
+export type GitHubRecordTypes = {
+  user: GitHubUser;
+  organization: GitHubOrganization;
+  repository: GitHubRepository;
+  label: GitHubLabel;
+  milestone: GitHubMilestone;
+  issue: GitHubIssue;
+  pullRequest: GitHubPullRequest;
+  project: GitHubProject;
+  projectItem: GitHubProjectItem;
+};
+
+export type PropertyMapping<Source> = {
+  sourceField: keyof Source & string;
+  propertyTypeId: VersionedUrl;
+  /** How the value is converted. Without one, the value is copied as it is. */
+  transform?: "dateTimeToDate";
+};
+
+export type LinkMapping<Source> = {
+  /** The field that holds the ID, or IDs, of the records to link with. */
+  sourceField: keyof Source & string;
+  linkEntityTypeId: VersionedUrl;
+  /**
+   * An outgoing link runs from the record's entity to the entity of the record
+   * that `sourceField` names. An incoming link runs the other way.
+   */
+  direction: "outgoing" | "incoming";
+};
+
+/** Each record becomes an entity. */
+export type EntityMapping<Source> = {
+  kind: "entity";
+  entityTypeId: VersionedUrl;
+  properties: PropertyMapping<Source>[];
+  links: LinkMapping<Source>[];
+};
+
+/** Each record becomes a link between the entities of two other records. */
+export type LinkEntityMapping<Source> = {
+  kind: "link";
+  linkEntityTypeId: VersionedUrl;
+  /** The fields that hold the IDs of the records the link runs from and to. */
+  fromField: keyof Source & string;
+  toField: keyof Source & string;
+  properties: PropertyMapping<Source>[];
+};
+
+export type RecordMapping<Source> =
+  | EntityMapping<Source>
+  | LinkEntityMapping<Source>;
+
+export type GitHubMapping = {
+  [RecordType in keyof GitHubRecordTypes]: RecordMapping<
+    GitHubRecordTypes[RecordType]
+  >;
+};
+
+export const githubMapping: GitHubMapping = {
+  user: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.githubAccount.$id,
+    properties: [
+      { sourceField: "url", propertyTypeId: hashPropertyTypes.profileUrl.$id },
+      { sourceField: "login", propertyTypeId: hashPropertyTypes.username.$id },
+      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
+      { sourceField: "bio", propertyTypeId: hashPropertyTypes.description.$id },
+      { sourceField: "email", propertyTypeId: hashPropertyTypes.email.$id },
+      {
+        sourceField: "location",
+        propertyTypeId: hashPropertyTypes.location.$id,
+      },
+      {
+        sourceField: "websiteUrl",
+        propertyTypeId: hashPropertyTypes.websiteUrl.$id,
+      },
+      {
+        sourceField: "avatarUrl",
+        propertyTypeId: hashPropertyTypes.avatarUrl.$id,
+      },
+    ],
+    links: [],
+  },
+  organization: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.githubAccount.$id,
+    properties: [
+      { sourceField: "url", propertyTypeId: hashPropertyTypes.profileUrl.$id },
+      { sourceField: "login", propertyTypeId: hashPropertyTypes.username.$id },
+      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
+      {
+        sourceField: "description",
+        propertyTypeId: hashPropertyTypes.description.$id,
+      },
+      { sourceField: "email", propertyTypeId: hashPropertyTypes.email.$id },
+      {
+        sourceField: "location",
+        propertyTypeId: hashPropertyTypes.location.$id,
+      },
+      {
+        sourceField: "websiteUrl",
+        propertyTypeId: hashPropertyTypes.websiteUrl.$id,
+      },
+      {
+        sourceField: "avatarUrl",
+        propertyTypeId: hashPropertyTypes.avatarUrl.$id,
+      },
+    ],
+    links: [
+      {
+        sourceField: "memberIds",
+        linkEntityTypeId: hashLinkEntityTypes.isMemberOf.$id,
+        direction: "incoming",
+      },
+    ],
+  },
+  repository: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.repository.$id,
+    properties: [
+      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
+      {
+        sourceField: "description",
+        propertyTypeId: hashPropertyTypes.description.$id,
+      },
+      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
+      {
+        sourceField: "homepageUrl",
+        propertyTypeId: hashPropertyTypes.websiteUrl.$id,
+      },
+      {
+        sourceField: "visibility",
+        propertyTypeId: hashPropertyTypes.visibility.$id,
+      },
+      {
+        sourceField: "isArchived",
+        propertyTypeId: hashPropertyTypes.archived.$id,
+      },
+      {
+        sourceField: "primaryLanguage",
+        propertyTypeId: hashPropertyTypes.programmingLanguage.$id,
+      },
+      { sourceField: "topics", propertyTypeId: hashPropertyTypes.topic.$id },
+      {
+        sourceField: "stargazerCount",
+        propertyTypeId: hashPropertyTypes.starCount.$id,
+      },
+      {
+        sourceField: "createdAt",
+        propertyTypeId: hashPropertyTypes.createdAt.$id,
+      },
+      {
+        sourceField: "updatedAt",
+        propertyTypeId: hashPropertyTypes.updatedAt.$id,
+      },
+    ],
+    links: [
+      {
+        sourceField: "ownerId",
+        linkEntityTypeId: hashLinkEntityTypes.ownedBy.$id,
+        direction: "outgoing",
+      },
+    ],
+  },
+  label: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.label.$id,
+    properties: [
+      { sourceField: "name", propertyTypeId: hashPropertyTypes.name.$id },
+      {
+        sourceField: "description",
+        propertyTypeId: hashPropertyTypes.description.$id,
+      },
+      { sourceField: "color", propertyTypeId: hashPropertyTypes.color.$id },
+    ],
+    links: [
+      {
+        sourceField: "repositoryId",
+        linkEntityTypeId: hashLinkEntityTypes.has.$id,
+        direction: "incoming",
+      },
+    ],
+  },
+  milestone: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.milestone.$id,
+    properties: [
+      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
+      {
+        sourceField: "description",
+        propertyTypeId: hashPropertyTypes.description.$id,
+      },
+      { sourceField: "state", propertyTypeId: hashPropertyTypes.status.$id },
+      {
+        sourceField: "dueOn",
+        propertyTypeId: hashPropertyTypes.dueDate.$id,
+        transform: "dateTimeToDate",
+      },
+      {
+        sourceField: "createdAt",
+        propertyTypeId: hashPropertyTypes.createdAt.$id,
+      },
+      {
+        sourceField: "closedAt",
+        propertyTypeId: hashPropertyTypes.closedAt.$id,
+      },
+    ],
+    links: [
+      {
+        sourceField: "repositoryId",
+        linkEntityTypeId: hashLinkEntityTypes.has.$id,
+        direction: "incoming",
+      },
+    ],
+  },
+  issue: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.issue.$id,
+    properties: [
+      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
+      { sourceField: "number", propertyTypeId: hashPropertyTypes.number.$id },
+      {
+        sourceField: "body",
+        propertyTypeId: hashPropertyTypes.description.$id,
+      },
+      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
+      { sourceField: "state", propertyTypeId: hashPropertyTypes.status.$id },
+      {
+        sourceField: "createdAt",
+        propertyTypeId: hashPropertyTypes.createdAt.$id,
+      },
+      {
+        sourceField: "updatedAt",
+        propertyTypeId: hashPropertyTypes.updatedAt.$id,
+      },
+      {
+        sourceField: "closedAt",
+        propertyTypeId: hashPropertyTypes.closedAt.$id,
+      },
+    ],
+    links: [
+      {
+        sourceField: "repositoryId",
+        linkEntityTypeId: hashLinkEntityTypes.has.$id,
+        direction: "incoming",
+      },
+      {
+        sourceField: "authorId",
+        linkEntityTypeId: hashLinkEntityTypes.authoredBy.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "assigneeIds",
+        linkEntityTypeId: hashLinkEntityTypes.hasAssignee.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "labelIds",
+        linkEntityTypeId: hashLinkEntityTypes.hasLabel.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "milestoneId",
+        linkEntityTypeId: hashLinkEntityTypes.hasMilestone.$id,
+        direction: "outgoing",
+      },
+    ],
+  },
+  pullRequest: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.pullRequest.$id,
+    properties: [
+      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
+      { sourceField: "number", propertyTypeId: hashPropertyTypes.number.$id },
+      {
+        sourceField: "body",
+        propertyTypeId: hashPropertyTypes.description.$id,
+      },
+      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
+      { sourceField: "state", propertyTypeId: hashPropertyTypes.status.$id },
+      { sourceField: "isDraft", propertyTypeId: hashPropertyTypes.draft.$id },
+      {
+        sourceField: "createdAt",
+        propertyTypeId: hashPropertyTypes.createdAt.$id,
+      },
+      {
+        sourceField: "updatedAt",
+        propertyTypeId: hashPropertyTypes.updatedAt.$id,
+      },
+      {
+        sourceField: "mergedAt",
+        propertyTypeId: hashPropertyTypes.mergedAt.$id,
+      },
+      {
+        sourceField: "closedAt",
+        propertyTypeId: hashPropertyTypes.closedAt.$id,
+      },
+    ],
+    links: [
+      {
+        sourceField: "repositoryId",
+        linkEntityTypeId: hashLinkEntityTypes.has.$id,
+        direction: "incoming",
+      },
+      {
+        sourceField: "authorId",
+        linkEntityTypeId: hashLinkEntityTypes.authoredBy.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "assigneeIds",
+        linkEntityTypeId: hashLinkEntityTypes.hasAssignee.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "reviewerIds",
+        linkEntityTypeId: hashLinkEntityTypes.hasReviewer.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "labelIds",
+        linkEntityTypeId: hashLinkEntityTypes.hasLabel.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "milestoneId",
+        linkEntityTypeId: hashLinkEntityTypes.hasMilestone.$id,
+        direction: "outgoing",
+      },
+      {
+        sourceField: "closingIssueIds",
+        linkEntityTypeId: hashLinkEntityTypes.closes.$id,
+        direction: "outgoing",
+      },
+    ],
+  },
+  project: {
+    kind: "entity",
+    entityTypeId: hashEntityTypes.project.$id,
+    properties: [
+      { sourceField: "title", propertyTypeId: hashPropertyTypes.title.$id },
+      {
+        sourceField: "shortDescription",
+        propertyTypeId: hashPropertyTypes.description.$id,
+      },
+      { sourceField: "url", propertyTypeId: hashPropertyTypes.url.$id },
+      {
+        sourceField: "createdAt",
+        propertyTypeId: hashPropertyTypes.createdAt.$id,
+      },
+      {
+        sourceField: "updatedAt",
+        propertyTypeId: hashPropertyTypes.updatedAt.$id,
+      },
+      {
+        sourceField: "closedAt",
+        propertyTypeId: hashPropertyTypes.closedAt.$id,
+      },
+    ],
+    links: [
+      {
+        sourceField: "ownerId",
+        linkEntityTypeId: hashLinkEntityTypes.ownedBy.$id,
+        direction: "outgoing",
+      },
+    ],
+  },
+  projectItem: {
+    kind: "link",
+    linkEntityTypeId: hashLinkEntityTypes.tracks.$id,
+    fromField: "projectId",
+    toField: "contentId",
+    properties: [
+      { sourceField: "status", propertyTypeId: hashPropertyTypes.status.$id },
+    ],
+  },
+};
