@@ -218,6 +218,7 @@ const NestedMenu = ({
               size={ctx.size}
               selected={ctx.selectedSet}
               className={item.subMenuClassName}
+              footer={item.subMenuFooter}
             />
           </NestedMenuDepthContext>
         </Menu.Positioner>
