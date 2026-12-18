@@ -59,6 +59,8 @@ A plugin's `bottomPanelViews` entry never becomes a `SubView`. `usePluginBottomP
 
 **The maximize animation changes no layout property.** The section is laid out once at the size of the container, then moved with `transform` and clipped with `clip-path`, while its title and the other sections change `opacity`. Its content is not laid out again on each frame. The test "animates how the section is drawn in both directions and can reverse an unfinished expansion" in `vertical-sub-views-container.test.tsx` holds this.
 
+**A section that fills the container or returns leaves focus in its content.** The control of its header takes focus, so that a keyboard user is not left on a button that has gone. Focus that is already in the section's content stays there: code navigation opens a section for its editor, and the editor takes focus first. The test "leaves focus in the section's content when it is there as the section fills the container" in `vertical-sub-views-container.test.tsx` holds this.
+
 **A collapsible section that holds a code editor sets `retainOnCollapse`.** Creating a Monaco editor costs more than keeping one, so a visited section keeps its editor while collapsed. The test "retains visited code while collapsed and releases it when selecting another item" in the same file holds this. See [Monaco](doc:ui.monaco/monaco).
 
 ## Pitfalls

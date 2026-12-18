@@ -5,9 +5,11 @@ import {
   Icon,
   NumberInput,
   Select,
+  Slider,
   Toggle,
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
+import { entityLabel } from "@hashintel/petrinaut-core";
 
 import { useSDCPNState } from "../../react/document/sdcpn-context";
 import { usePetrinautDefinitionSelector } from "../../react/document/use-document";
@@ -15,7 +17,6 @@ import { SimulationContext } from "../../react/simulation/context";
 import { ScrollFade } from "../shared/scroll-fade";
 import { useScrollOverflow } from "../shared/use-scroll-overflow";
 import { clampSimulationParameterValue } from "./simulation-parameter-bounds";
-import { Slider } from "./slider";
 
 import type {
   SimulationParameterBounds,
@@ -41,11 +42,11 @@ const scenarioRowStyle = css({
 });
 
 const scenarioLabelStyle = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "[0.5px]",
+  letterSpacing: "smallCaps",
   flexShrink: "0",
 });
 
@@ -64,11 +65,11 @@ const sectionStyle = css({
 });
 
 const sectionTitleStyle = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "[0.5px]",
+  letterSpacing: "smallCaps",
 });
 
 const scrollWrapperStyle = css({
@@ -102,18 +103,18 @@ const parameterRowStyle = css({
 });
 
 const parameterNameStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.fg.heading",
 });
 
 const parameterVariableStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s100",
   fontFamily: "mono",
 });
 
 const parameterVariableOnlyStyle = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.fg.heading",
   fontFamily: "mono",
 });
@@ -126,10 +127,10 @@ const ratioRowStyle = css({
   justifyContent: "flex-end",
   gap: "2",
 });
-const ratioSliderStyle = css({ width: "[120px]", opacity: "1" });
+const ratioSliderStyle = css({ width: "[120px]" });
 
 const emptyMessageStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s85",
   fontStyle: "italic",
 });
@@ -137,7 +138,6 @@ const emptyMessageStyle = css({
 const scenarioBannerStyle = css({
   flexShrink: "0",
   textStyle: "xs",
-  lineHeight: "[1.3]",
   padding: "[6px 8px]",
 });
 
@@ -168,8 +168,10 @@ const ParametersScrollArea: React.FC<{ children: React.ReactNode }> = ({
 
 type DisplayParameter = {
   key: string;
-  name?: string;
-  variableName: string;
+  /** What code reads the parameter by. */
+  name: string;
+  /** The wording shown above the name, for a parameter that has one. */
+  title?: string;
   type: "real" | "integer" | "boolean" | "ratio";
   defaultValue: string;
 };
@@ -178,7 +180,7 @@ const parameterBounds = (
   parameter: DisplayParameter,
   boundsByIdentifier?: SimulationParameterBoundsByIdentifier,
 ): SimulationParameterBounds | undefined => {
-  const declared = boundsByIdentifier?.[parameter.variableName];
+  const declared = boundsByIdentifier?.[parameter.name];
   if (declared) {
     return declared;
   }
@@ -219,21 +221,21 @@ export const SimulationScenarioControls: React.FC<{
   const globalParameters = parametersEnabled ? parameters : [];
   const displayParameters: DisplayParameter[] = selectedScenario
     ? selectedScenario.scenarioParameters.map((parameter) => ({
-        key: `scenario-${parameter.identifier}`,
-        variableName: parameter.identifier,
+        key: `scenario-${parameter.name}`,
+        name: parameter.name,
         type: parameter.type,
         defaultValue: String(parameter.default),
       }))
     : globalParameters.map((parameter) => ({
         key: parameter.id,
         name: parameter.name,
-        variableName: parameter.variableName,
+        title: parameter.title,
         type: parameter.type,
         defaultValue: parameter.defaultValue,
       }));
   const scenarioOptions = (scenarios ?? []).map((scenario) => ({
     value: scenario.id,
-    text: scenario.name,
+    text: entityLabel(scenario),
   }));
 
   return (
@@ -312,32 +314,31 @@ export const SimulationScenarioControls: React.FC<{
             {displayParameters.map((parameter) => {
               const bounds = parameterBounds(parameter, boundsByIdentifier);
               const value = selectedScenario
-                ? (scenarioParameterValues[parameter.variableName] ??
+                ? (scenarioParameterValues[parameter.name] ??
                   parameter.defaultValue)
-                : (parameterValues[parameter.variableName] ??
-                  parameter.defaultValue);
+                : (parameterValues[parameter.name] ?? parameter.defaultValue);
               const updateValue = (nextValue: string) => {
                 if (selectedScenario) {
-                  setScenarioParameterValue(parameter.variableName, nextValue);
+                  setScenarioParameterValue(parameter.name, nextValue);
                 } else {
-                  setParameterValue(parameter.variableName, nextValue);
+                  setParameterValue(parameter.name, nextValue);
                 }
               };
 
               return (
                 <div key={parameter.key} className={parameterRowStyle}>
                   <div>
-                    {parameter.name === undefined ? (
+                    {parameter.title === undefined ? (
                       <div className={parameterVariableOnlyStyle}>
-                        {parameter.variableName}
+                        {parameter.name}
                       </div>
                     ) : (
                       <>
                         <div className={parameterNameStyle}>
-                          {parameter.name}
+                          {parameter.title}
                         </div>
                         <div className={parameterVariableStyle}>
-                          {parameter.variableName}
+                          {parameter.name}
                         </div>
                       </>
                     )}
@@ -361,15 +362,20 @@ export const SimulationScenarioControls: React.FC<{
                     />
                   ) : parameter.type === "ratio" && selectedScenario ? (
                     <div className={ratioRowStyle}>
-                      <Slider
-                        className={ratioSliderStyle}
-                        min={bounds?.min ?? 0}
-                        max={bounds?.max ?? 1}
-                        step={bounds?.step ?? 0.00001}
-                        value={Number(value)}
-                        onChange={(event) => updateValue(event.target.value)}
-                        disabled={isSimulationActive}
-                      />
+                      <div className={ratioSliderStyle}>
+                        <Slider
+                          aria-label={parameter.name}
+                          type="dot"
+                          size="xs"
+                          tone="brand"
+                          min={bounds?.min ?? 0}
+                          max={bounds?.max ?? 1}
+                          step={bounds?.step ?? 0.00001}
+                          value={Number(value)}
+                          onDrag={(nextValue) => updateValue(String(nextValue))}
+                          disabled={isSimulationActive}
+                        />
+                      </div>
                       <NumberInput
                         size="xs"
                         min={bounds?.min}

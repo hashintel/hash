@@ -1,6 +1,7 @@
 import { ApolloError, useMutation } from "@apollo/client";
 import { useRouter } from "next/router";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -72,6 +73,7 @@ import type {
 import type { NextPageWithLayout } from "../../../../../shared/layout";
 import type { FlowDefinitionToEdit } from "../../../../shared/use-flow-definitions";
 import type { CanvasHandle, CanvasSelection } from "./edit.page/canvas";
+import type { FocusRequest } from "./edit.page/canvas/use-step-focus";
 import type { FlowShape } from "./edit.page/run-path";
 import type { FlowSchedules } from "./edit.page/shared/flow-triggers";
 import type { StepPanelSubject } from "./edit.page/step-panel";
@@ -79,6 +81,7 @@ import type { FlowEditorView } from "./edit.page/top-bar";
 import type { JsonObject } from "@blockprotocol/core";
 import type { EntityId, EntityUuid } from "@blockprotocol/type-system";
 import type { FlowInputValues } from "@local/hash-isomorphic-utils/flows/types";
+import type { Viewport } from "@xyflow/react";
 
 const editorHeight = `calc(100vh - ${HEADER_HEIGHT}px)`;
 
@@ -229,7 +232,8 @@ const FlowEditor = ({
     editor: typeof editor;
     key: number;
     selection: CanvasSelection;
-    focusRequest: { stepId: string } | null;
+    focusRequest: FocusRequest | null;
+    viewport?: Viewport;
   }>({ editor, key: 0, selection: noSelection, focusRequest: null });
 
   if (session.editor !== editor) {
@@ -243,6 +247,16 @@ const FlowEditor = ({
 
   const { selection, focusRequest } = session;
   const canvasRef = useRef<CanvasHandle>(null);
+  const rememberViewport = useCallback(
+    (viewport: Viewport) => {
+      setSession((current) =>
+        current.editor === editor
+          ? { ...current, viewport, focusRequest: null }
+          : current,
+      );
+    },
+    [editor],
+  );
   const setSelection = (nextSelection: CanvasSelection) =>
     setSession((current) => ({ ...current, selection: nextSelection }));
 
@@ -300,6 +314,14 @@ const FlowEditor = ({
       focusRequest: { stepId },
     }));
   };
+
+  /* Selects Start and brings it into view on the canvas, as picking a step does. */
+  const selectAndFocusStart = () =>
+    setSession((current) => ({
+      ...current,
+      selection: { ...noSelection, start: true },
+      focusRequest: { start: true },
+    }));
 
   /* The web the flow is in, which the editor's path names. */
   const webId = extractWebIdFromEntityId(flowDefinitionEntityId);
@@ -489,6 +511,8 @@ const FlowEditor = ({
             flowDefinition={flowDefinition}
             selectedStepIds={selection.stepIds}
             onStepClick={selectAndFocusStep}
+            startSelected={selection.start}
+            onStartClick={selectAndFocusStart}
             collapsedGroupIds={collapsedStepIds}
             onToggleGroup={toggleCollapsed}
             onCollapseAll={(stepIds) => setCollapsedStepIds(new Set(stepIds))}
@@ -504,6 +528,8 @@ const FlowEditor = ({
               key={session.key}
               ref={canvasRef}
               editor={editor}
+              initialViewport={session.viewport}
+              onLeaveCanvas={rememberViewport}
               selectedStepIds={selection.stepIds}
               startSelected={selection.start}
               selectedTrigger={selection.trigger}
@@ -521,9 +547,7 @@ const FlowEditor = ({
                 flowDefinitionEntityId={flowDefinitionEntityId}
                 subject={panelSubject}
                 schedules={schedules}
-                onSelectStart={() =>
-                  setSelection({ ...noSelection, start: true })
-                }
+                onSelectStart={selectAndFocusStart}
                 onSelectStep={selectAndFocusStep}
               />
             )}

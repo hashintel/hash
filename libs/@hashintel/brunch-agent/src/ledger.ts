@@ -6,8 +6,10 @@
  */
 
 export {
+  droppedAddressKinds,
   ledgerAppendSchemaWith,
   ledgerAppendSchema,
+  readRecordedLedgerAppend,
   type LedgerAppend,
 } from "./ledger/append";
 export {
@@ -46,5 +48,15 @@ export {
   originSchema,
   statusSchema,
 } from "./ledger/shared/epistemics";
+export {
+  basisQueryReasons,
+  queryBasisToolDescription,
+  vBasisQueryInput,
+  type BasisQuerySelector,
+} from "./ledger/basis-query";
+export {
+  commitToolDescription,
+  compileToolDescription,
+} from "./ledger/tool-descriptions";
 export { traceLedger, type LedgerTrace } from "./ledger/trace";
 export * from "./ledger/projection";

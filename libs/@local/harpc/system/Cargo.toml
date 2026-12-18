@@ -15,10 +15,10 @@ frunk      = { workspace = true, public = true }
 frunk_core = { workspace = true, public = true }
 
 # Private workspace dependencies
-harpc-types = { workspace = true }
+harpc-types      = { workspace = true }
+hash-doc-mermaid = { workspace = true }
 
 # Private third-party dependencies
-simple-mermaid = { workspace = true }
 
 [lints]
 workspace = true

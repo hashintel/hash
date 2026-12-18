@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { isEntityId, validateVersionedUrl } from "@blockprotocol/type-system";
+import {
+  isEntityId,
+  validateBaseUrl,
+  validateVersionedUrl,
+} from "@blockprotocol/type-system";
 
 import { isIsoDate, parseDateTime } from "./datetime.js";
 import {
@@ -195,6 +199,10 @@ export const payloadKindSchemas = {
     }),
   ]),
   Boolean: z.boolean(),
+  Category: z.object({
+    name: z.string(),
+    description: z.string().optional(),
+  }),
   Date: z.string().refine(isIsoDate, {
     message: "Expected an ISO calendar date (YYYY-MM-DD)",
   }),
@@ -209,6 +217,14 @@ export const payloadKindSchemas = {
     unit: z.enum(["seconds", "minutes", "hours", "days", "weeks"]),
   }),
   EntityId: entityIdSchema,
+  EntityProperty: z.object({
+    kind: z.literal("entityProperty"),
+    propertyTypeBaseUrl: typed<BaseUrl>(
+      z.string().refine((value) => validateBaseUrl(value).type === "Ok", {
+        message: "Expected a property type base URL",
+      }),
+    ),
+  }),
   EntityQuery: z.object({
     filter: graphObject<EntityQuery["filter"]>(),
     includeDrafts: z.boolean().optional(),

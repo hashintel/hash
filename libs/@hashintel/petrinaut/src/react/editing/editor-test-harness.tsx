@@ -4,6 +4,7 @@ import {
   DEFAULT_PETRINAUT_EXTENSIONS,
   createJsonDocHandle,
   createPetrinaut,
+  type AdHocScenarioState,
   type Petrinaut,
   type PetrinautRules,
   type SDCPN,
@@ -48,6 +49,8 @@ export type WrapperOptions = {
   rules?: PetrinautRules;
   globalMode?: "edit" | "simulate";
   simulationState?: SimulationState;
+  /** The inline scenario the run is set up with. */
+  adHocScenario?: AdHocScenarioState | null;
 };
 
 /**
@@ -62,6 +65,7 @@ export const createWrapper = (options: WrapperOptions = {}) => {
     rules,
     globalMode = "edit",
     simulationState = "NotRun",
+    adHocScenario = null,
   } = options;
 
   const instance: Petrinaut = createPetrinaut({
@@ -81,7 +85,11 @@ export const createWrapper = (options: WrapperOptions = {}) => {
     <PetrinautInstanceContext value={instance}>
       <SDCPNContext value={sdcpnContextValue}>
         <SimulationContext
-          value={{ ...DEFAULT_SIMULATION_CONTEXT, state: simulationState }}
+          value={{
+            ...DEFAULT_SIMULATION_CONTEXT,
+            state: simulationState,
+            adHocScenario,
+          }}
         >
           <EditorInMode globalMode={globalMode}>{children}</EditorInMode>
         </SimulationContext>

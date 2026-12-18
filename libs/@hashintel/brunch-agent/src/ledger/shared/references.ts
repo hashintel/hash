@@ -49,13 +49,29 @@ export const obligationIdSchema = v.pipe(
 // Numeric IDs remain readable in stored conversations; new browser comments use UUIDs.
 export const commentIdGrammar = String.raw`n(?:0|[1-9]\d*|-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})`;
 
-/** The comments an entry addresses; every payload route accepts it. */
+const commentIdPattern = new RegExp(`^${commentIdGrammar}$`);
+
+/**
+ * The comments an entry addresses; every payload route accepts it. A host may
+ * show the model each comment ID in another form, such as a shortened alias it
+ * expands before validation, so the shape of the ID is checked here and not
+ * shown as a JSON Schema pattern.
+ */
 export const resolvesField = {
   resolves: v.optional(
     v.pipe(
-      v.array(v.pipe(v.string(), v.regex(new RegExp(`^${commentIdGrammar}$`)))),
+      v.array(
+        v.pipe(
+          v.string(),
+          v.check(
+            (id) => commentIdPattern.test(id),
+            (issue) =>
+              `Invalid comment ID: Expected the ID of one of the USER's Ledger comments, copied exactly as the comment shows it, but received ${issue.received}`,
+          ),
+        ),
+      ),
       v.description(
-        "Exact IDs of the USER's Ledger comments this entry addresses. Copy each ID from the comment; do not assign or shorten it. Resolve a comment with the entry that acts on it; a comment you answer with a question stays open until the USER replies.",
+        "Exact IDs of the USER's Ledger comments this entry addresses. Copy each ID exactly as the comment shows it; do not assign one. Resolve a comment with the entry that acts on it; a comment you answer with a question stays open until the USER replies.",
       ),
     ),
   ),

@@ -1,0 +1,28 @@
+[
+  {
+    "op": "move",
+    "from": "/paths/~1_api~1hashql/post",
+    "path": "/x-hashql-post",
+    "description": "Stash POST /_api/hashql and fail if the endpoint is missing."
+  },
+  {
+    "op": "add",
+    "path": "/x-hashql-post/tags",
+    "value": [],
+    "description": "Drop tags so queryHashql is generated as a top-level HttpApi endpoint."
+  },
+  {
+    "op": "replace",
+    "path": "/paths",
+    "value": {
+      "/_api/hashql": {}
+    },
+    "description": "Remove every other path and HTTP method from the internal API spec."
+  },
+  {
+    "op": "move",
+    "from": "/x-hashql-post",
+    "path": "/paths/~1_api~1hashql/post",
+    "description": "Restore POST /_api/hashql as the sole operation."
+  }
+]

@@ -1,9 +1,7 @@
 use error_stack::{Report, ReportSink, ResultExt as _};
+use hash_graph_audit::{ActorAttribution as _, CallerAttribution};
 use serde::Serialize;
-use type_system::principal::{
-    actor::{ActorId, UserId},
-    actor_group::WebId,
-};
+use type_system::principal::{actor::UserId, actor_group::WebId};
 
 use crate::{
     account::AccountStore,
@@ -120,19 +118,18 @@ pub struct UserDeletionOutcome {
 #[expect(clippy::too_many_lines, reason = "linear orchestration flow")]
 #[tracing::instrument(
     level = "info",
-    skip(store, identity_provider, oauth_provider, email_subscription_provider)
-)]
+    skip(store, identity_provider, oauth_provider, email_subscription_provider), fields(actor = ?store.context().actor()))]
 pub async fn delete_user<S, I, O, E>(
     store: &mut S,
     identity_provider: &I,
     oauth_provider: &O,
     email_subscription_provider: Option<&E>,
-    actor: ActorId,
     user_id: UserId,
     kratos_identity_id: Option<String>,
 ) -> Result<UserDeletionOutcome, Report<UserDeletionError>>
 where
     S: AccountStore + ApiTokenStore + EntityStore,
+    S::Context: CallerAttribution,
     I: IdentityProvider,
     O: OAuthProvider,
     E: EmailSubscriptionProvider,
@@ -180,18 +177,15 @@ where
     );
 
     let deletion_summary = store
-        .delete_entities(
-            actor,
-            DeleteEntitiesParams {
-                filter: web_filter,
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                decision_time: None,
+        .delete_entities(DeleteEntitiesParams {
+            filter: web_filter,
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            decision_time: None,
+        })
         .await
         .change_context(UserDeletionError::EntityDeletion)?;
     tracing::info!(

@@ -43,7 +43,7 @@ Expr#0@90
                     ClosureExpr#33@88
                       ClosureSignature#34@88
                         Generics#35@38
-                        ClosureParam#36@44 (name: vertex:0)
+                        ClosureParam#36@44 (name: vertex'0)
                           Type#37@43
                             TypeKind (Infer)
                         Type#38@48
@@ -61,16 +61,16 @@ Expr#0@90
                               Expr#47@62
                                 ExprKind (Field)
                                   FieldExpr#48@62 (field: entity_uuid)
-                                    Expr#49@61
+                                    Expr#49@60
                                       ExprKind (Field)
-                                        FieldExpr#50@61 (field: entity_id)
-                                          Expr#51@60
+                                        FieldExpr#50@60 (field: entity_id)
+                                          Expr#51@58
                                             ExprKind (Field)
-                                              FieldExpr#52@60 (field: id)
+                                              FieldExpr#52@58 (field: id)
                                                 Expr#53@56
                                                   ExprKind (Path)
                                                     Path#54@56 (rooted: false)
-                                                      PathSegment#55@55 (name: vertex:0)
+                                                      PathSegment#55@55 (name: vertex'0)
                             Argument#56@86
                               Expr#57@86
                                 ExprKind (Call)

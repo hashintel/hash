@@ -4,7 +4,9 @@ import { css, cva } from "@hashintel/ds-helpers/css";
 import { DiagnosticsIcon, useHashIconMotionAllowed } from "@hashintel/ds-icons";
 
 import { LanguageClientContext } from "../../../../../react/lsp/context";
+import { severityOfDiagnostic } from "../../shared/diagnostic-severity";
 import { useCompositionProblems } from "../../shared/use-composition-problems";
+import { useEntityNameProblems } from "../../shared/use-entity-name-problems";
 import { ToolbarButton } from "./toolbar-button";
 
 const iconContainerStyle = cva({
@@ -37,8 +39,7 @@ const iconContainerStyle = cva({
 const animatedContainerStyle = css({
   display: "flex",
   alignItems: "center",
-  fontSize: "sm",
-  lineHeight: "[20px]",
+  textStyle: "sm",
   fontVariantNumeric: "tabular-nums",
   "& > svg": { flexShrink: "0", position: "relative", zIndex: "[1]" },
 });
@@ -109,32 +110,40 @@ interface DiagnosticsIndicatorProps {
 }
 
 /**
- * Shows how many issues the net has, counting the code diagnostics and the
- * composition's errors and warnings together. `DiagnosticsIcon` draws the
- * status:
+ * Shows how many issues the net has: the errors and warnings of its code and
+ * of its composition, and the names that cannot stand, counted together. A note is not an issue to count,
+ * whether it is on the code, such as a name that is never used, or on the
+ * composition, such as a fused place that only accumulates. `DiagnosticsIcon`
+ * draws the status:
  * - `valid`, in green and with no count, when there is no issue
- * - `warning`, in amber with the count, when there are only warnings and
- *   hints, which leave the simulation allowed
- * - `error`, in red with the count, when there is at least one error
+ * - `warning`, in amber with the count, when no issue stops a run: warnings,
+ *   and the errors of a visualizer
+ * - `error`, in red with the count, when at least one error stops a run
  */
 export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
   onClick,
   isExpanded,
 }) => {
-  const diagnostics = use(LanguageClientContext);
-  // A note on the composition, such as a fused place that only accumulates,
-  // is not an issue to count.
-  const compositionProblems = useCompositionProblems().filter(
+  const { diagnosticsByUri, errorDiagnosticsCount } = use(
+    LanguageClientContext,
+  );
+  const codeIssues = [...diagnosticsByUri.values()]
+    .flat()
+    .filter((diagnostic) => severityOfDiagnostic(diagnostic) !== "info");
+  const compositionIssues = useCompositionProblems().filter(
     ({ severity }) => severity !== "info",
   );
-  const totalDiagnosticsCount =
-    diagnostics.totalDiagnosticsCount + compositionProblems.length;
-  const errorDiagnosticsCount =
-    diagnostics.errorDiagnosticsCount +
-    compositionProblems.filter(({ severity }) => severity === "error").length;
+  // Every problem with a name is an error.
+  const entityNameProblemCount = useEntityNameProblems().length;
+  const issueCount =
+    codeIssues.length + compositionIssues.length + entityNameProblemCount;
+  const blockingErrorCount =
+    errorDiagnosticsCount +
+    compositionIssues.filter(({ severity }) => severity === "error").length +
+    entityNameProblemCount;
 
-  const hasErrors = errorDiagnosticsCount > 0;
-  const hasIssues = totalDiagnosticsCount > 0;
+  const hasErrors = blockingErrorCount > 0;
+  const hasIssues = issueCount > 0;
   const motionAllowed = useHashIconMotionAllowed();
   const status = hasErrors ? "error" : hasIssues ? "warning" : "valid";
 
@@ -144,7 +153,7 @@ export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
       onClick={onClick}
       ariaLabel={
         hasIssues
-          ? `${totalDiagnosticsCount} diagnostic issues found`
+          ? `${issueCount} diagnostic ${issueCount === 1 ? "issue" : "issues"} found`
           : "No diagnostic issues"
       }
       ariaExpanded={isExpanded}
@@ -164,7 +173,7 @@ export const DiagnosticsIndicator: React.FC<DiagnosticsIndicatorProps> = ({
         }}
       >
         <AnimatedDiagnosticsContents
-          count={totalDiagnosticsCount}
+          count={issueCount}
           status={status}
           motionAllowed={motionAllowed}
         />

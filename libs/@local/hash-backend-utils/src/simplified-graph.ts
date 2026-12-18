@@ -125,12 +125,16 @@ const createBaseSimpleEntityFields = (
   subgraph: Subgraph,
   entity: Entity,
   typeTitles: string[],
+  propertyBaseUrls?: ReadonlySet<string>,
 ): BaseSimpleEntityFields => {
   const properties: SimpleEntityWithoutHref["properties"] = {};
 
   for (const [propertyBaseUrl, propertyValue] of typedEntries(
     entity.properties,
   )) {
+    if (propertyBaseUrls && !propertyBaseUrls.has(propertyBaseUrl)) {
+      continue;
+    }
     const { propertyType } = getPropertyTypeForEntity(
       subgraph,
       entity.metadata.entityTypeIds,
@@ -150,7 +154,10 @@ const createBaseSimpleEntityFields = (
   };
 };
 
-export const getSimpleGraph = (subgraph: Subgraph) => {
+export const getSimpleGraph = (
+  subgraph: Subgraph,
+  propertyBaseUrls?: ReadonlySet<string>,
+) => {
   const entities: SimpleEntityWithoutHref[] = [];
   const entityTypes: SimpleEntityType[] = [];
 
@@ -193,6 +200,7 @@ export const getSimpleGraph = (subgraph: Subgraph) => {
         subgraph,
         vertex.inner,
         typeTitlesForEntity,
+        propertyBaseUrls,
       );
 
       const links: SimpleEntityWithoutHref["links"] = [];
@@ -216,7 +224,12 @@ export const getSimpleGraph = (subgraph: Subgraph) => {
         );
 
         links.push({
-          ...createBaseSimpleEntityFields(subgraph, link, linkTypeTitles),
+          ...createBaseSimpleEntityFields(
+            subgraph,
+            link,
+            linkTypeTitles,
+            propertyBaseUrls,
+          ),
           targetEntityId: link.linkData.rightEntityId,
         });
       }

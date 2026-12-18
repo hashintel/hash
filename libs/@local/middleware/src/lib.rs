@@ -50,7 +50,7 @@
 //!     },
 //!     telemetry::HttpTracingLayer,
 //! };
-//! use http::HeaderMap;
+//! use http::request::Parts;
 //! use type_system::principal::actor::ActorId;
 //!
 //! /// The service's credential verifier; a real one checks sessions or tokens.
@@ -59,7 +59,7 @@
 //! impl<C: Caller> AuthenticationProvider<C> for Verifier {
 //!     async fn authenticate(
 //!         &self,
-//!         _headers: &HeaderMap,
+//!         _request: &Parts,
 //!     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
 //!         ControlFlow::Continue(())
 //!     }
@@ -127,7 +127,7 @@
 //! [`ClientIpSource`]: rate_limit::ClientIpSource
 //!
 //! # Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(impl_trait_in_assoc_type)]
 #![cfg_attr(test, feature(variant_count))]
 

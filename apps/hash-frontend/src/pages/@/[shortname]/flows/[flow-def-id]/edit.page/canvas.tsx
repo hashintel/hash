@@ -2,7 +2,6 @@ import * as Sentry from "@sentry/nextjs";
 import {
   Background,
   BackgroundVariant,
-  MiniMap,
   Panel,
   ReactFlow,
   ReactFlowProvider,
@@ -15,6 +14,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -40,6 +40,7 @@ import {
   startNodeId,
 } from "./canvas/flow-graph";
 import {
+  FlowMiniMap,
   ForEachNode,
   StartNode,
   StepNode,
@@ -73,6 +74,7 @@ import type {
   ForEachLayout,
   TriggerCard,
 } from "./canvas/flow-graph";
+import type { FocusRequest } from "./canvas/use-step-focus";
 import type { FlowSchedules, TriggerKind } from "./shared/flow-triggers";
 import type {
   FlowEditor,
@@ -87,6 +89,7 @@ import type {
   NodeMouseHandler,
   OnBeforeDelete,
   OnConnectEnd,
+  Viewport,
   XYPosition,
 } from "@xyflow/react";
 import type {
@@ -184,13 +187,14 @@ export type CanvasSelection = {
 type CanvasProps = {
   ref?: Ref<CanvasHandle>;
   editor: FlowEditor;
+  initialViewport?: Viewport;
+  onLeaveCanvas: (viewport: Viewport) => void;
   selectedStepIds: string[];
   /** Whether the start step is selected, which opens its panel. */
   startSelected: boolean;
   selectedTrigger: TriggerKind | null;
   onSelectionChange: (selection: CanvasSelection) => void;
-  /** A new object each time, so the same step can be focused twice. */
-  focusRequest: { stepId: string } | null;
+  focusRequest: FocusRequest | null;
   collapsedStepIds: Set<string>;
   onToggleCollapsed: (stepId: string) => void;
   /** How much of the canvas's right edge a panel covers, in pixels. Steps are centred and fitted in the rest. */
@@ -201,6 +205,8 @@ type CanvasProps = {
 const FlowCanvas = ({
   ref,
   editor,
+  initialViewport,
+  onLeaveCanvas,
   selectedStepIds,
   startSelected,
   selectedTrigger,
@@ -316,14 +322,25 @@ const FlowCanvas = ({
   }, [editor]);
 
   const fittedRef = useRef(false);
+  /* Read the final transform before React Flow tears down its store, even mid-pan. */
+  useLayoutEffect(() => {
+    return () => {
+      if (fittedRef.current) {
+        onLeaveCanvas(getViewport());
+      }
+    };
+  }, [getViewport, onLeaveCanvas]);
+
   useEffect(() => {
     if (nodesInitialized && !fittedRef.current) {
       fittedRef.current = true;
-      void fitView({ maxZoom: 1, padding: fitPadding });
+      if (!initialViewport) {
+        void fitView({ maxZoom: 1, padding: fitPadding });
+      }
     }
-  }, [nodesInitialized, fitView, fitPadding]);
+  }, [nodesInitialized, fitView, fitPadding, initialViewport]);
 
-  /* A step picked in the Steps tab replaces any selected connections. */
+  /* Start or a step picked in the Steps tab replaces any selected connections. */
   const [lastFocusRequest, setLastFocusRequest] = useState(focusRequest);
   if (focusRequest !== lastFocusRequest) {
     setLastFocusRequest(focusRequest);
@@ -332,7 +349,7 @@ const FlowCanvas = ({
 
   useStepFocus(focusRequest, coveredRight);
 
-  useSelectedStepInView(selectedStepIds, coveredRight);
+  useSelectedStepInView(selectedStepIds, coveredRight, !!initialViewport);
 
   const getItemName = useItemNames(flowDefinition);
   const triggers = useMemo(
@@ -1132,6 +1149,7 @@ const FlowCanvas = ({
           })}
         >
           <ReactFlow<FlowNode, ConnectionEdgeType>
+            defaultViewport={initialViewport}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -1197,18 +1215,16 @@ const FlowCanvas = ({
                 />
               </ViewportPortal>
             )}
-            <MiniMap
-              position="top-right"
-              pannable
-              zoomable
-              style={{ marginRight: coveredRight + 15 }}
-            />
+            <FlowMiniMap coveredRight={coveredRight} />
           </ReactFlow>
         </RightClickMenu>
         {/* Outside the right-click menu, whose Ark context would otherwise make
             the toolbar's menus its submenus: they open sideways and close as
             soon as the pointer leaves the trigger. */}
-        <Panel position="bottom-center">
+        <Panel
+          position="bottom-center"
+          style={{ left: `calc(50% - ${coveredRight / 2}px)` }}
+        >
           <CanvasToolbar
             tool={tool}
             onToolChange={setTool}

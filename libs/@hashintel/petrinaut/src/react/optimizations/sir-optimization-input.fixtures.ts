@@ -134,7 +134,12 @@ const sirSwitchedOptimizationScenario: Scenario = {
   ...scenario,
   scenarioParameters: [
     ...scenario.scenarioParameters,
-    { type: "boolean", identifier: "isolation", default: 0 },
+    {
+      id: "scenario-parameter-isolation",
+      type: "boolean",
+      name: "isolation",
+      default: 0,
+    },
   ],
 };
 

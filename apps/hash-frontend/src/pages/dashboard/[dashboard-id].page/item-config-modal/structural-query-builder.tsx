@@ -464,7 +464,7 @@ const PathEditor = ({ path, onChange }: PathEditorProps) => (
     <Button
       variant="subtle"
       tone="neutral"
-      size="xs"
+      size={inputSize}
       iconName="plus"
       onClick={() => onChange([...path, ""])}
     >
@@ -733,7 +733,12 @@ const ConditionEditor = ({
     content = (
       <>
         <Typography
-          sx={{ fontSize: 12, color: "#525252", flexShrink: 0 }}
+          sx={{
+            fontSize: 14,
+            lineHeight: "18px",
+            color: "#525252",
+            flexShrink: 0,
+          }}
           aria-hidden
         >
           is
@@ -1053,7 +1058,7 @@ const FilterNodeEditor = ({
           <Button
             variant="subtle"
             tone="neutral"
-            size="xs"
+            size={inputSize}
             iconName="plus"
             onClick={() =>
               onChange({
@@ -1066,7 +1071,7 @@ const FilterNodeEditor = ({
           <Button
             variant="subtle"
             tone="neutral"
-            size="xs"
+            size={inputSize}
             iconName="plus"
             onClick={() =>
               onChange({
@@ -1389,7 +1394,7 @@ const TraversalPathRow = ({
         py: 0.75,
       }}
     >
-      <Typography sx={{ fontSize: 13, color: "#37352f" }}>
+      <Typography sx={{ fontSize: 14, lineHeight: "18px", color: "#37352f" }}>
         {describeTraversalPath(path)}
       </Typography>
       {canExtend && (
@@ -1442,7 +1447,14 @@ const RelatedEntitiesSection = ({
 
   return (
     <Stack spacing={1} sx={{ alignSelf: "stretch" }}>
-      <Typography sx={{ fontSize: 12, fontWeight: 500, color: "#525252" }}>
+      <Typography
+        sx={{
+          fontSize: 12,
+          fontWeight: 500,
+          lineHeight: "16px",
+          color: "#525252",
+        }}
+      >
         Include related entities
       </Typography>
 
@@ -1570,7 +1582,7 @@ export const StructuralQueryBuilder = ({
           <Button
             variant="subtle"
             tone="neutral"
-            size="xs"
+            size={inputSize}
             iconName="plus"
             onClick={() => handleFilterChange(defaultCondition)}
           >
@@ -1579,7 +1591,7 @@ export const StructuralQueryBuilder = ({
           <Button
             variant="subtle"
             tone="neutral"
-            size="xs"
+            size={inputSize}
             iconName="plus"
             onClick={() => handleFilterChange({ all: [defaultCondition] })}
           >
@@ -1611,7 +1623,7 @@ export const StructuralQueryBuilder = ({
           <Button
             variant="subtle"
             tone="neutral"
-            size="xs"
+            size={inputSize}
             iconName="plus"
             onClick={() =>
               handleFilterChange({ all: [filter, defaultCondition] })
@@ -1622,7 +1634,7 @@ export const StructuralQueryBuilder = ({
           <Button
             variant="subtle"
             tone="neutral"
-            size="xs"
+            size={inputSize}
             iconName="plus"
             onClick={() =>
               handleFilterChange({ all: [filter, { all: [defaultCondition] }] })

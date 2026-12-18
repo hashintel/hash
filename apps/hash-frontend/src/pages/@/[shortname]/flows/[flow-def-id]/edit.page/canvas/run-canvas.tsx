@@ -2,7 +2,6 @@ import * as Sentry from "@sentry/nextjs";
 import {
   Background,
   BackgroundVariant,
-  MiniMap,
   Panel,
   ReactFlow,
   ReactFlowProvider,
@@ -20,7 +19,13 @@ import { CanvasActionsContext } from "./canvas-actions";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { ConnectionEdge } from "./connection-edge";
 import { getFlowGraph } from "./flow-graph";
-import { ForEachNode, StartNode, StepNode, TriggerNode } from "./flow-nodes";
+import {
+  FlowMiniMap,
+  ForEachNode,
+  StartNode,
+  StepNode,
+  TriggerNode,
+} from "./flow-nodes";
 import { layOutFlow } from "./layout";
 import { getDrawnNodeId, getUndimmedNodeIds } from "./undimmed-nodes";
 import { useSelectedStepInView, useStepFocus } from "./use-step-focus";
@@ -35,6 +40,7 @@ import type {
   ForEachLayout,
   TriggerCard,
 } from "./flow-graph";
+import type { FocusRequest } from "./use-step-focus";
 import type { StepPosition } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type { NodeChange } from "@xyflow/react";
@@ -82,8 +88,7 @@ type RunCanvasProps = {
   live: boolean;
   selectedStepIds: string[];
   onSelectionChange: (stepIds: string[]) => void;
-  /** A new object each time, so the same step can be focused twice. */
-  focusRequest: { stepId: string } | null;
+  focusRequest: FocusRequest | null;
   collapsedStepIds: Set<string>;
   onToggleCollapsed: (stepId: string) => void;
   /**
@@ -351,14 +356,12 @@ const FlowRunCanvas = ({
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} />
-          <MiniMap
-            position="top-right"
-            pannable
-            zoomable
-            style={{ marginRight: coveredRight + 15 }}
-          />
+          <FlowMiniMap coveredRight={coveredRight} />
         </ReactFlow>
-        <Panel position="bottom-center">
+        <Panel
+          position="bottom-center"
+          style={{ left: `calc(50% - ${coveredRight / 2}px)` }}
+        >
           <CanvasToolbar
             tool={tool}
             onToolChange={setTool}

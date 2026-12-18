@@ -33,6 +33,7 @@ export const styles = sva({
       borderRadius: "sm",
       color: "fg.subtle",
       cursor: "grab",
+      "& > svg": { translate: "[0 -0.5px]" },
       // The pointer sensor needs the browser's touch gestures off the activator.
       touchAction: "none",
       transition: "[color 0.15s ease]",

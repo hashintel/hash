@@ -13,19 +13,15 @@ import { usePetrinautMutations } from "../../../../../../../../react/editing/use
 import { useStableCallback } from "../../../../../../../../react/shared/use-stable-callback";
 import { useEditorActions } from "../../../../../../../../react/state/editor-context";
 import { CodeEditor } from "../../../../../../../monaco/code-editor";
-import { useCodeNavigation } from "../../../../../../../monaco/code-navigation-context";
 import { UI_MESSAGES } from "../../../../../shared/ui-messages";
 import { CodeTemplateMenu } from "../../../code-template-menu";
 import { codeSectionStyle } from "../../../styles";
 import { usePlacePropertiesContext } from "../../context";
 
-import type { editor } from "monaco-editor";
-
 const messageStyle = css({
   padding: "[12px]",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.muted",
-  lineHeight: "[1.5]",
 });
 
 const headerActionsStyle = css({
@@ -39,12 +35,7 @@ export const PlaceVisualizerContent: React.FC = () => {
   const { updatePlace } = usePetrinautMutations();
   const readonly = useSDCPNState((document) => document.readonly);
   const { setVisualizerEditorFocus } = useEditorActions();
-  const { focusRequest, acknowledgeFocus } = useCodeNavigation();
-  const [editorInstance, setEditorInstance] =
-    useState<editor.IStandaloneCodeEditor | null>(null);
-  const path = getDocumentUri("place-visualizer", place.id);
   const setFocus = useStableCallback(setVisualizerEditorFocus);
-  const acknowledge = useStableCallback(acknowledgeFocus);
   const onFocus = useStableCallback(() => setFocus(place.id, true));
   const onBlur = useStableCallback(() => setFocus(place.id, false));
 
@@ -53,14 +44,6 @@ export const PlaceVisualizerContent: React.FC = () => {
     () => () => setFocus(place.id, false),
     [place.id, hasVisualizer, setFocus],
   );
-  useEffect(() => {
-    if (!editorInstance || focusRequest?.path !== path) return;
-    const frame = requestAnimationFrame(() => {
-      editorInstance.focus();
-      acknowledge(path);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [editorInstance, focusRequest, path, acknowledge]);
 
   if (!hasVisualizer) {
     return (
@@ -74,12 +57,11 @@ export const PlaceVisualizerContent: React.FC = () => {
   return (
     <div className={codeSectionStyle}>
       <CodeEditor
-        path={path}
+        path={getDocumentUri("place-visualizer", place.id)}
         language="typescript"
         height="100%"
         value={place.visualizerCode}
         options={{ readOnly: readonly }}
-        onMount={setEditorInstance}
         onEditorFocus={onFocus}
         onEditorBlur={onBlur}
         onChange={(value) =>
@@ -111,7 +93,7 @@ export const VisualizerHeaderAction: React.FC = () => {
       >
         <Toggle
           aria-label="Visualizer"
-          size="sm"
+          size="md"
           tone="success"
           value={hasVisualizer}
           disabled={isReadOnly}

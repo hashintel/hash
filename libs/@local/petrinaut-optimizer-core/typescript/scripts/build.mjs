@@ -1,4 +1,4 @@
-import { copyFile, cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { basename } from "node:path";
 
 const pythonDirectory = new URL("../../python/", import.meta.url);
@@ -13,8 +13,4 @@ await cp(
     recursive: true,
     filter: (source) => basename(source) !== "__pycache__",
   },
-);
-await copyFile(
-  new URL("runtime-lock.json", pythonDirectory),
-  new URL("runtime-lock.json", outputDirectory),
 );

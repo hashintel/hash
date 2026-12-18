@@ -8,6 +8,7 @@
   "scripts": {
     "build": "next build",
     "build:docker": "docker buildx build --tag hash-frontend --file docker/Dockerfile ../../ --load --build-arg FRONTEND_URL=\"$FRONTEND_URL\" --build-arg API_ORIGIN=\"$API_ORIGIN\"",
+    "build:pyodide": "rm -rf public/pyodide && cp -R ../../libs/@local/petrinaut-optimizer-core/typescript/pyodide-bundle public/pyodide",
     "codegen": "rimraf './src/**/*.gen.*'; graphql-codegen --config codegen.config.ts && panda cssgen --outfile ./src/pages/ds-components-styles.gen.css && next typegen",
     "dev": "next dev",
     "fix:eslint": "eslint --fix .",
@@ -88,7 +89,7 @@
     "buffer": "6.0.3",
     "clsx": "2.1.1",
     "date-fns": "4.1.0",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "dotenv-flow": "3.3.0",
     "echarts": "6.1.0",
     "elkjs": "0.11.1",

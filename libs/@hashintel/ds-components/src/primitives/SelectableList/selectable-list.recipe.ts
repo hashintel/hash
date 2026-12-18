@@ -2,6 +2,9 @@ import { sva } from "@hashintel/ds-helpers/css";
 
 import type { FormInputSize } from "../../util/form-shared";
 
+// Gap the positioner keeps from the viewport edges (its overflowPadding)
+export const viewportGapPx = 8;
+
 export const styles = sva({
   slots: [
     "content",
@@ -16,6 +19,7 @@ export const styles = sva({
   ],
   base: {
     content: {
+      "--selectable-list-viewport-gap": `${viewportGapPx}px`,
       // A flex column so the header/footer can swap edges by placement when
       // swapHeaderFooterOnFlip is set. Children must not shrink, or long
       // lists would compress rows to fit maxHeight instead of scrolling.
@@ -33,7 +37,12 @@ export const styles = sva({
       border: "1px solid {colors.bd.subtle}",
       boxShadow: "lg",
       outline: "0",
-      maxHeight: "[var(--available-height)]",
+      // Each side falls back to the other, so either variable alone applies.
+      maxHeight:
+        "[min(var(--dropdown-max-height, var(--available-height)), var(--available-height, var(--dropdown-max-height)))]",
+      // Never wider than the viewport, less the positioner's overflowPadding.
+      maxWidth:
+        "[min(var(--dropdown-max-width, var(--selectable-list-default-max-width, 100vw)), calc(100vw - 2 * var(--selectable-list-viewport-gap)))]",
       overflowY: "auto",
       scrollbarWidth: "[thin]",
       color: "fg.heading",
@@ -71,7 +80,8 @@ export const styles = sva({
     emptyContainer: {
       textAlign: "center",
       color: "neutral.s80",
-      padding: "1",
+      paddingX: "1",
+      paddingY: "[var(--selectable-list-item-padding-y)]",
     },
     customItem: {
       // Flex, so inline-block children (e.g. a Button) don't pick up line-box
@@ -137,27 +147,26 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-1\\.5)",
-          "--selectable-list-item-padding-y": "var(--spacing-0\\.5)",
-          "--selectable-list-header-footer-padding-y": "var(--spacing-1)",
+          "--selectable-list-item-padding-y":
+            "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2)",
+          "--selectable-list-header-footer-padding-y": "6px",
         },
         groupLabel: {
-          fontSize: "[9px]",
-          lineHeight: "[10px]",
+          textStyle: "xxs",
           paddingTop: "0.5",
-          paddingBottom: "1.5",
+          paddingBottom: "1",
         },
         emptyContainer: {
-          fontSize: "[9px]",
-          lineHeight: "[10px]",
+          textStyle: "xxs",
         },
         customItem: {
-          textStyle: "xxs",
+          textStyle: "xs",
         },
         header: {
-          textStyle: "xxs",
+          textStyle: "xs",
         },
         footer: {
-          textStyle: "xxs",
+          textStyle: "xs",
         },
       },
       xs: {
@@ -166,12 +175,13 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-0\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-0\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
-          "--selectable-list-item-padding-y": "3px",
-          "--selectable-list-header-footer-padding-y": "5px",
+          "--selectable-list-item-padding-y":
+            "calc((var(--spacing-0\\.5) + var(--spacing-1)) / 2)",
+          "--selectable-list-header-footer-padding-y": "8px",
         },
         groupLabel: {
           textStyle: "xxs",
-          paddingTop: "0.5",
+          paddingTop: "1",
           paddingBottom: "2",
         },
         emptyContainer: {
@@ -193,12 +203,12 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-1)",
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2)",
-          "--selectable-list-item-padding-y": "3px",
-          "--selectable-list-header-footer-padding-y": "5px",
+          "--selectable-list-item-padding-y": "3.5px",
+          "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
           textStyle: "xs",
-          paddingTop: "1",
+          paddingTop: "1.5",
           paddingBottom: "2",
         },
         emptyContainer: {
@@ -221,12 +231,12 @@ export const styles = sva({
           "--selectable-list-container-padding-y": "var(--spacing-1)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
           "--selectable-list-item-padding-y": "4px",
-          "--selectable-list-header-footer-padding-y": "6px",
+          "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
           textStyle: "sm",
-          paddingTop: "1.5",
-          paddingBottom: "2.5",
+          paddingTop: "2",
+          paddingBottom: "3",
         },
         emptyContainer: {
           textStyle: "sm",
@@ -247,25 +257,25 @@ export const styles = sva({
           "--selectable-list-container-padding-x": "var(--spacing-1\\.5)",
           "--selectable-list-container-padding-y": "var(--spacing-1\\.5)",
           "--selectable-list-item-padding-x": "var(--spacing-2\\.5)",
-          "--selectable-list-item-padding-y": "4px",
-          "--selectable-list-header-footer-padding-y": "6px",
+          "--selectable-list-item-padding-y": "5px",
+          "--selectable-list-header-footer-padding-y": "7px",
         },
         groupLabel: {
-          textStyle: "sm",
-          paddingTop: "1.5",
-          paddingBottom: "2.5",
+          textStyle: "base",
+          paddingTop: "2",
+          paddingBottom: "3.5",
         },
         emptyContainer: {
-          textStyle: "sm",
+          textStyle: "base",
         },
         customItem: {
-          textStyle: "base",
+          textStyle: "lg",
         },
         header: {
-          textStyle: "base",
+          textStyle: "lg",
         },
         footer: {
-          textStyle: "base",
+          textStyle: "lg",
         },
       },
     },
@@ -282,7 +292,7 @@ export const styles = sva({
       },
       menu: {
         content: {
-          maxWidth: "[min(500px, 70vw)]",
+          "--selectable-list-default-max-width": "min(500px, 70vw)",
           '&[data-state="open"]': {
             animation: "fadeIn 120ms ease-out",
           },

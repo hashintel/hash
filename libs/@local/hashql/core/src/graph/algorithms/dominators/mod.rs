@@ -33,7 +33,7 @@
 use alloc::alloc::Global;
 use core::{cmp, ops};
 
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 
 pub use self::{
     frontier::{DominanceFrontier, DominatorFrontiers, dominance_frontiers},
@@ -369,7 +369,7 @@ fn compress(
     //
     // We use a heap stack here to avoid recursing too deeply, exhausting the
     // stack space.
-    let mut stack: SmallVec<_, 8> = smallvec![v];
+    let mut stack: SmallVec<_, 8> = SmallVec::from([v]);
     let mut u = ancestor[v];
     while is_processed(u, lastlinked) {
         stack.push(u);

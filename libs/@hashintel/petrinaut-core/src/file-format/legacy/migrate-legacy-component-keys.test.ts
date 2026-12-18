@@ -140,7 +140,14 @@ describe("migrateLegacyComponentKeys", () => {
     const written = serializeSDCPN({ petriNetDefinition, title });
     expect(written).toContain("\ncomponents:\n");
     expect(written).not.toMatch(/subnet/i);
-    expect(parseSDCPNDocument(written)).toMatchObject({ sdcpn: parsed.sdcpn });
+    const reread = parseSDCPNDocument(written);
+    if (!reread.ok) {
+      throw new Error(reread.error);
+    }
+    const { title: titleRead, ...definitionRead } = reread.sdcpn;
+    expect(
+      serializeSDCPN({ petriNetDefinition: definitionRead, title: titleRead }),
+    ).toBe(written);
   });
 
   it("reads a document held in memory, through `normalizeSDCPN` and through a handle", () => {

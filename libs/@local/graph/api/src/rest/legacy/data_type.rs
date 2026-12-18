@@ -1,6 +1,5 @@
 //! Web routes for CRU operations on Data Types.
 
-use alloc::sync::Arc;
 use std::collections::{HashMap, HashSet, hash_map};
 
 use axum::{
@@ -16,17 +15,16 @@ use hash_graph_store::{
     account::AccountStore as _,
     data_type::{
         ArchiveDataTypeParams, CreateDataTypeParams, DataTypeConversionTargets, DataTypeQueryToken,
-        DataTypeStore, FindDataTypeConversionTargetsParams, FindDataTypeConversionTargetsResponse,
-        HasPermissionForDataTypesParams, QueryDataTypeSubgraphParams, QueryDataTypesParams,
-        QueryDataTypesResponse, UnarchiveDataTypeParams, UpdateDataTypeEmbeddingParams,
-        UpdateDataTypesParams,
+        DataTypeStore as _, FindDataTypeConversionTargetsParams,
+        FindDataTypeConversionTargetsResponse, HasPermissionForDataTypesParams,
+        QueryDataTypeSubgraphParams, QueryDataTypesParams, QueryDataTypesResponse,
+        UnarchiveDataTypeParams, UpdateDataTypeEmbeddingParams, UpdateDataTypesParams,
     },
     entity_type::ClosedDataTypeDefinition,
     pool::StorePool,
     query::ConflictBehavior,
 };
 use hash_status::Status;
-use hash_temporal_client::TemporalClient;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use type_system::{
@@ -46,12 +44,16 @@ use type_system::{
 use utoipa::{OpenApi, ToSchema};
 
 use super::status::BoxedResponse;
-use crate::rest::legacy::{
-    ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, RestApiStore,
-    json::Json,
-    resolve_limit,
-    status::{report_to_response, status_to_response},
-    utoipa_typedef::{ListOrValue, MaybeListOfDataType, subgraph::Subgraph},
+use crate::rest::{
+    legacy::{
+        ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, RestApiStore,
+        json::Json,
+        resolve_limit,
+        status::{report_to_response, status_to_response},
+        utoipa_typedef::{ListOrValue, MaybeListOfDataType, subgraph::Subgraph},
+    },
+    request::CallerContext,
+    stores::{RequestStores, StoreAccess},
 };
 
 #[derive(OpenApi)]
@@ -108,10 +110,10 @@ pub(crate) struct DataTypeResource;
 
 impl DataTypeResource {
     /// Create routes for interacting with data types.
-    pub(crate) fn routes<S>() -> Router
+    pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
     where
         S: StorePool + Send + Sync + 'static,
-        for<'pool> S::Store<'pool>: RestApiStore,
+        for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
     {
         // TODO: The URL format here is preliminary and will have to change.
         Router::new().nest(
@@ -166,17 +168,17 @@ struct CreateDataTypeRequest {
 )]
 async fn create_data_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     domain_validator: Extension<DomainValidator>,
     body: Json<CreateDataTypeRequest>,
 ) -> Result<Json<ListOrValue<DataTypeMetadata>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'pool> S::Store<'pool>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -203,7 +205,7 @@ where
             hash_map::Entry::Occupied(entry) => *entry.get(),
             hash_map::Entry::Vacant(entry) => {
                 let web_id = store
-                    .get_web_by_shortname(actor_id, shortname)
+                    .get_web_by_shortname(shortname)
                     .await
                     .map_err(report_to_response)?
                     .ok_or_else(|| {
@@ -228,7 +230,7 @@ where
     }
 
     let mut metadata = store
-        .create_data_types(actor_id, params)
+        .create_data_types(params)
         .await
         .map_err(report_to_response)?;
 
@@ -272,17 +274,17 @@ enum LoadExternalDataTypeRequest {
 )]
 async fn load_external_data_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     domain_validator: Extension<DomainValidator>,
     Json(request): Json<LoadExternalDataTypeRequest>,
 ) -> Result<Json<DataTypeMetadata>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'pool> S::Store<'pool>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -290,7 +292,6 @@ where
         LoadExternalDataTypeRequest::Fetch { data_type_id } => {
             let OntologyTypeMetadata::DataType(metadata) = store
                 .load_external_type(
-                    actor_id,
                     &domain_validator,
                     OntologyTypeReference::DataTypeReference((&data_type_id).into()),
                 )
@@ -318,18 +319,15 @@ where
 
             Ok(Json(
                 store
-                    .create_data_type(
-                        actor_id,
-                        CreateDataTypeParams {
-                            schema: *schema,
-                            ownership: OntologyOwnership::Remote {
-                                fetched_at: OffsetDateTime::now_utc(),
-                            },
-                            conflict_behavior: ConflictBehavior::Fail,
-                            provenance: *provenance,
-                            conversions: conversions.clone(),
+                    .create_data_type(CreateDataTypeParams {
+                        schema: *schema,
+                        ownership: OntologyOwnership::Remote {
+                            fetched_at: OffsetDateTime::now_utc(),
                         },
-                    )
+                        conflict_behavior: ConflictBehavior::Fail,
+                        provenance: *provenance,
+                        conversions: conversions.clone(),
+                    })
                     .await
                     .map_err(report_to_response)?,
             ))
@@ -359,8 +357,7 @@ where
 )]
 async fn query_data_types<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
@@ -377,6 +374,7 @@ where
     // and better error reporting.
     let mut params = QueryDataTypesParams::deserialize(&request)
         .map_err(Report::from)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.limit = Some(
@@ -385,13 +383,14 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     let response = store
-        .query_data_types(actor_id, params)
+        .query_data_types(params)
         .await
         .map_err(report_to_response)
         .map(Json);
@@ -430,8 +429,7 @@ struct QueryDataTypeSubgraphResponse {
 )]
 async fn query_data_type_subgraph<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
@@ -448,10 +446,12 @@ where
     // and better error reporting.
     let mut params = QueryDataTypeSubgraphParams::deserialize(&request)
         .map_err(Report::from)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
     params
         .validate()
         .map_err(Report::new)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.request_mut().limit = Some(
@@ -460,13 +460,14 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     let response = store
-        .query_data_type_subgraph(actor_id, params)
+        .query_data_type_subgraph(params)
         .await
         .map_err(report_to_response)
         .map(|response| {
@@ -500,21 +501,18 @@ where
 )]
 async fn find_data_type_conversion_targets<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(request): Json<FindDataTypeConversionTargetsParams>,
 ) -> Result<Json<FindDataTypeConversionTargetsResponse>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor_id.map(|AuthenticatedActorId(actor_id)| actor_id))
         .await
         .map_err(report_to_response)?
-        .find_data_type_conversion_targets(
-            actor_id.map(|AuthenticatedActorId(actor_id)| actor_id),
-            request,
-        )
+        .find_data_type_conversion_targets(request)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -548,8 +546,7 @@ struct UpdateDataTypeRequest {
 )]
 async fn update_data_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     body: Json<UpdateDataTypeRequest>,
 ) -> Result<Json<DataTypeMetadata>, BoxedResponse>
 where
@@ -570,20 +567,18 @@ where
 
     let data_type = patch_id_and_parse(&type_to_update, schema).map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .update_data_type(
-            actor_id,
-            UpdateDataTypesParams {
-                schema: data_type,
-                provenance,
-                conversions,
-            },
-        )
+        .update_data_type(UpdateDataTypesParams {
+            schema: data_type,
+            provenance,
+            conversions,
+        })
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -607,15 +602,15 @@ where
 )]
 async fn update_data_types<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     bodies: Json<Vec<UpdateDataTypeRequest>>,
 ) -> Result<Json<Vec<DataTypeMetadata>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -645,7 +640,7 @@ where
         )
         .collect::<Result<Vec<_>, BoxedResponse>>()?;
     store
-        .update_data_types(actor_id, params)
+        .update_data_types(params)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -668,8 +663,7 @@ where
 )]
 async fn update_data_type_embeddings<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<(), BoxedResponse>
 where
@@ -681,13 +675,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .update_data_type_embeddings(actor_id, params)
+        .update_data_type_embeddings(params)
         .await
         .map_err(report_to_response)
 }
@@ -711,8 +706,7 @@ where
 )]
 async fn archive_data_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<OntologyTemporalMetadata>, BoxedResponse>
 where
@@ -724,13 +718,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .archive_data_type(actor_id, params)
+        .archive_data_type(params)
         .await
         .map_err(|mut report| {
             if report.contains::<OntologyVersionDoesNotExist>() {
@@ -763,8 +758,7 @@ where
 )]
 async fn unarchive_data_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<OntologyTemporalMetadata>, BoxedResponse>
 where
@@ -776,13 +770,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .unarchive_data_type(actor_id, params)
+        .unarchive_data_type(params)
         .await
         .map_err(|mut report| {
             if report.contains::<OntologyVersionDoesNotExist>() {
@@ -812,19 +807,18 @@ where
 )]
 async fn has_permission_for_data_types<S>(
     AuthenticatedActorId(actor): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<HasPermissionForDataTypesParams<'static>>,
 ) -> Result<Json<HashSet<VersionedUrl>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: DataTypeStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
-        .has_permission_for_data_types(actor, params)
+        .has_permission_for_data_types(params)
         .await
         .map(Json)
         .map_err(report_to_response)

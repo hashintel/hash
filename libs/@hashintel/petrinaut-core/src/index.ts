@@ -30,6 +30,7 @@ export {
   generatePetrinautId,
   isPetrinautId,
   petrinautIdSchema,
+  scenarioParameterIdFromName,
   toPetrinautId,
 } from "./document/petrinaut-id";
 export {
@@ -72,6 +73,14 @@ export {
   type PetrinautNonSemanticPart,
 } from "./document/hash-petrinaut-document";
 export { getNodeConnections } from "./document/get-connections";
+export {
+  followNameChangesInAdHocScenario,
+  nameChangeEffects,
+  type CodeNamedEntity,
+  type CodePart,
+  type NameChangeEffects,
+  type UnrewrittenCode,
+} from "./document/code-names";
 
 // --- Entity schemas: core.schemas ---
 export {
@@ -81,7 +90,12 @@ export {
 } from "./schemas/entity-schemas";
 
 // --- File format: core.file-format ---
-export { normalizeSDCPN } from "./file-format/sdcpn-input";
+export { migrateSDCPN, normalizeSDCPN } from "./file-format/sdcpn-input";
+export {
+  normalizeEntityNames,
+  type EntityNameChange,
+  type EntityNameChanges,
+} from "./file-format/normalize-entity-names";
 export { migrateLegacyComponentKeys } from "./file-format/legacy/migrate-legacy-component-keys";
 export type {
   SDCPNInput,
@@ -246,11 +260,13 @@ export { composesOnly, sameRules } from "./instance/host-rules";
 export type { PetrinautRules } from "./instance/host-rules";
 
 // --- Composition: core.composition ---
+export { scopedId } from "./composition/scoped-id";
 export {
   describeFusionMember,
   findFusionWithMember,
   fusionAnchor,
   fusionHub,
+  fusionLabel,
   resolveFusionMember,
 } from "./composition/fusions";
 export type { FusionNet, ResolvedFusionMember } from "./composition/fusions";
@@ -813,7 +829,10 @@ export {
 
 // --- Clipboard: core.clipboard ---
 export { duplicateType } from "./clipboard/duplicate-type";
-export { pastePayloadIntoSDCPN } from "./clipboard/paste";
+export {
+  pastePayloadIntoSDCPN,
+  type RenamedPastedItem,
+} from "./clipboard/paste";
 export {
   parseClipboardPayload,
   serializeSelection,
@@ -837,10 +856,34 @@ export type {
 
 // --- Validation: core.validation ---
 export {
-  displayNameSchema,
-  validateDisplayName,
-} from "./validation/display-name";
-export { entityNameSchema, validateEntityName } from "./validation/entity-name";
+  checkEntityNames,
+  netEntityNames,
+  sharedEntityNames,
+  takenEntityNames,
+  validateEntityNameAt,
+  type EntityNameProblem,
+  type EntityNameSite,
+  type NamedNet,
+  type NetEntityNameKind,
+  type SharedEntityName,
+} from "./validation/check-entity-names";
+export {
+  ENTITY_NAME_MAX_LENGTH,
+  entityNameCases,
+  entityNameKindLabel,
+  entityNameKinds,
+  entityNameSchema,
+  formatEntityName,
+  isEntityName,
+  isReservedEntityName,
+  newEntityName,
+  settleEntityNames,
+  uniqueEntityName,
+  validateEntityName,
+  type EntityNameCase,
+  type EntityNameKind,
+  type EntityNameValidation,
+} from "./validation/entity-name";
 export {
   cloneUserKeyedRecord,
   createUserKeyedRecord,
@@ -851,7 +894,7 @@ export {
   isDangerousRecordKey,
   type DangerousSdcpnKey,
 } from "./validation/record-keys";
-export { validateVariableName } from "./validation/variable-name";
+export { entityLabel, titleSchema } from "./validation/title";
 
 // --- AI prompt and tool schemas, also the `./ai` entry: core ---
 export {

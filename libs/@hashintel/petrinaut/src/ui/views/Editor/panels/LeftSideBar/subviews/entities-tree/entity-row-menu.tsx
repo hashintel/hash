@@ -1,9 +1,10 @@
 import { use } from "react";
 
 import { Button, Menu } from "@hashintel/ds-components";
-import { duplicateType } from "@hashintel/petrinaut-core";
+import { duplicateType, takenEntityNames } from "@hashintel/petrinaut-core";
 
 import { ActiveNetContext } from "../../../../../../../react/document/active-net-context";
+import { usePetrinautInstance } from "../../../../../../../react/document/use-petrinaut-instance";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import {
@@ -20,8 +21,10 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
   type,
 }) => {
   const {
+    activeComponentId,
     activeNet: { types },
   } = use(ActiveNetContext);
+  const instance = usePetrinautInstance();
   const { addType, removeType, removeDifferentialEquation, removeParameter } =
     usePetrinautMutations();
   const { selectItem } = useEditorActions();
@@ -58,9 +61,13 @@ export const EntityRowMenu: React.FC<Pick<EntityItem, "id" | "type">> = ({
           if (!original) {
             return;
           }
+          // The net is one namespace: the copy cannot take the name of a place either.
           const copy = duplicateType(
             original,
-            new Set(types.map((existing) => existing.name)),
+            takenEntityNames(instance.definition.get(), {
+              kind: "type",
+              componentId: activeComponentId,
+            }),
           );
           if (addType(copy)) {
             selectItem({ type: "type", id: copy.id });

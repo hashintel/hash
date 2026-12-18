@@ -12,12 +12,12 @@ const order: Color = {
   displayColor: "#3b82f6",
   elements: [
     {
-      elementId: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
       name: "quantity",
       type: "integer",
     },
     {
-      elementId: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      id: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
       name: "priority",
       type: "real",
     },
@@ -28,9 +28,7 @@ describe("duplicateType", () => {
   it("copies every field but the ids and the name", () => {
     const withoutIds = ({ id: _id, elements, ...rest }: Color) => ({
       ...rest,
-      elements: elements.map(
-        ({ elementId: _elementId, ...element }) => element,
-      ),
+      elements: elements.map(({ id: _elementId, ...element }) => element),
     });
 
     const copy = duplicateType(order, new Set(["Order"]));
@@ -43,23 +41,23 @@ describe("duplicateType", () => {
 
     expect(copy.id).not.toBe(order.id);
     const originalElementIds = new Set(
-      order.elements.map((element) => element.elementId),
+      order.elements.map((element) => element.id),
     );
     for (const element of copy.elements) {
-      expect(originalElementIds.has(element.elementId)).toBe(false);
+      expect(originalElementIds.has(element.id)).toBe(false);
     }
-    expect(
-      new Set(copy.elements.map((element) => element.elementId)).size,
-    ).toBe(copy.elements.length);
+    expect(new Set(copy.elements.map((element) => element.id)).size).toBe(
+      copy.elements.length,
+    );
   });
 
-  it("picks a name no other type holds", () => {
+  it("picks a name none of the taken names is", () => {
     expect(
       duplicateType(order, new Set(["Order", "Order2", "Order3"])).name,
     ).toBe("Order4");
     expect(
-      duplicateType({ ...order, name: "Type 1" }, new Set(["Type 1"])).name,
-    ).toBe("Type 2");
+      duplicateType({ ...order, name: "Type1" }, new Set(["Type1"])).name,
+    ).toBe("Type2");
   });
 
   it("shares no object with the original", () => {
@@ -68,7 +66,7 @@ describe("duplicateType", () => {
     expect(copy.elements).not.toBe(order.elements);
     copy.elements[0]!.name = "renamed";
     copy.elements.push({
-      elementId: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+      id: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
       name: "extra",
       type: "boolean",
     });

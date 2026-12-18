@@ -37,9 +37,24 @@ const makeDefinition = (): SDCPN => ({
       id: scenarioEntityId,
       name: "Scenario",
       scenarioParameters: [
-        { identifier: "rate", type: "real", default: 0.5 },
-        { identifier: "count", type: "integer", default: 3 },
-        { identifier: "enabled", type: "boolean", default: 0 },
+        {
+          id: "scenario-parameter-rate",
+          name: "rate",
+          type: "real",
+          default: 0.5,
+        },
+        {
+          id: "scenario-parameter-count",
+          name: "count",
+          type: "integer",
+          default: 3,
+        },
+        {
+          id: "scenario-parameter-enabled",
+          name: "enabled",
+          type: "boolean",
+          default: 0,
+        },
       ],
       parameterOverrides: {},
       initialState: { type: "per_place", content: {} },

@@ -60,7 +60,22 @@ test("one delta then silence reports the silence as last-delta to terminal and n
       durationMs: 21_700,
       isError: false,
       request: {},
-      response: { usage: { input: 100, output: 20, cacheRead: 90 } },
+      response: {
+        usage: {
+          input: 100,
+          output: 20,
+          cacheRead: 90,
+          cacheWrite: 0,
+          totalTokens: 210,
+          cost: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: 0.002,
+          },
+        },
+      },
     }),
     // A second turn that never receives a model event or a `turn`.
     event(22_000, { type: "turn_start", turnId: "t2", purpose: "prompt" }),
@@ -108,7 +123,14 @@ test("one delta then silence reports the silence as last-delta to terminal and n
         error: null,
         inputTokens: 100,
         cacheReadTokens: 90,
+        cacheWriteTokens: 0,
         outputTokens: 20,
+        reasoningTokens: null,
+        costEstimateUsd: 0.002,
+        reasoningBlocks: 1,
+        reasoningMs: 21_700 - 1_200,
+        firstTextDeltaMs: null,
+        lastTextDeltaMs: null,
         requestShape: null,
         responseShape: {
           finishReason: null,
@@ -146,7 +168,14 @@ test("one delta then silence reports the silence as last-delta to terminal and n
         error: null,
         inputTokens: null,
         cacheReadTokens: null,
+        cacheWriteTokens: null,
         outputTokens: null,
+        reasoningTokens: null,
+        costEstimateUsd: null,
+        reasoningBlocks: 0,
+        reasoningMs: 0,
+        firstTextDeltaMs: null,
+        lastTextDeltaMs: null,
         requestShape: null,
         responseShape: null,
         toolCalls: [
@@ -215,7 +244,20 @@ test("a read-then-empty completion records context and response shapes without c
       response: {
         finishReason: "stop",
         output: { role: "assistant", content: [] },
-        usage: { input: 3, output: 4, cacheRead: 37_000 },
+        usage: {
+          input: 3,
+          output: 4,
+          cacheRead: 37_000,
+          cacheWrite: 0,
+          totalTokens: 37_007,
+          cost: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            total: 0,
+          },
+        },
       },
     }),
     event(35, { type: "submission_settled", outcome: "completed" }),
@@ -383,4 +425,185 @@ test("each turn names its provider and models, classifies a failure without its 
     }),
     expect.objectContaining({ turnId: "t3", retryOf: null }),
   ]);
+});
+
+const usage = (overrides: Record<string, unknown> = {}) => ({
+  input: 1_000,
+  output: 300,
+  cacheRead: 40_000,
+  cacheWrite: 2_000,
+  totalTokens: 43_300,
+  cost: {
+    input: 0.001,
+    output: 0.003,
+    cacheRead: 0.004,
+    cacheWrite: 0.002,
+    total: 0.01,
+  },
+  ...overrides,
+});
+
+/** One step's events, observed and settled; returns the step's chronology. */
+const observeStep = (events: readonly FlueObservation[]) => {
+  const lines: SubmissionChronology[] = [];
+  const observer = createTurnChronologyObserver("chat", (line) =>
+    lines.push(line),
+  );
+  for (const observed of events) void observer.observe(observed, context);
+  return lines[0]?.turns[0];
+};
+
+test("a step with two reasoning blocks sums their time and counts them, with cache writes, reasoning tokens and the catalogue cost", () => {
+  const step = observeStep([
+    event(0, { type: "turn_start", turnId: "t1", purpose: "agent" }),
+    event(500, { type: "message_start", turnId: "t1" }),
+    event(1_000, { type: "thinking_start", turnId: "t1", contentIndex: 0 }),
+    event(1_200, {
+      type: "thinking_delta",
+      turnId: "t1",
+      contentIndex: 0,
+      delta: SENTINEL,
+    }),
+    event(4_000, {
+      type: "thinking_end",
+      turnId: "t1",
+      contentIndex: 0,
+      content: SENTINEL,
+    }),
+    event(4_500, { type: "thinking_start", turnId: "t1", contentIndex: 1 }),
+    event(5_500, {
+      type: "thinking_end",
+      turnId: "t1",
+      contentIndex: 1,
+      content: SENTINEL,
+    }),
+    event(6_000, {
+      type: "turn",
+      turnId: "t1",
+      isError: false,
+      response: { usage: usage() },
+    }),
+    event(6_001, {
+      type: "message_end",
+      turnId: "t1",
+      message: {
+        role: "assistant",
+        content: [{ type: "thinking", thinking: SENTINEL }],
+        usage: usage({ reasoning: 120 }),
+      },
+    }),
+    event(6_100, { type: "submission_settled", outcome: "completed" }),
+  ]);
+
+  expect(step).toMatchObject({
+    timeToFirstEventMs: 500,
+    reasoningBlocks: 2,
+    reasoningMs: 3_000 + 1_000,
+    firstTextDeltaMs: null,
+    lastTextDeltaMs: null,
+    inputTokens: 1_000,
+    cacheReadTokens: 40_000,
+    cacheWriteTokens: 2_000,
+    outputTokens: 300,
+    reasoningTokens: 120,
+    costEstimateUsd: 0.01,
+  });
+  expect(JSON.stringify(step)).not.toContain(SENTINEL);
+});
+
+test("a step with reply text then a tool call times the text's first and last delta from the step's start", () => {
+  const step = observeStep([
+    event(0, { type: "turn_start", turnId: "t1", purpose: "agent" }),
+    event(400, { type: "message_start", turnId: "t1" }),
+    event(2_000, { type: "text_delta", turnId: "t1", text: SENTINEL }),
+    event(2_300, { type: "text_delta", turnId: "t1", text: "more" }),
+    event(3_100, { type: "text_delta", turnId: "t1", text: "end" }),
+    event(3_500, {
+      type: "toolcall_delta",
+      turnId: "t1",
+      toolCallId: "call-a",
+      toolName: "ledger_commit",
+      argumentTextDelta: "{}",
+    }),
+    event(4_000, {
+      type: "turn",
+      turnId: "t1",
+      isError: false,
+      response: { usage: usage() },
+    }),
+    event(4_100, { type: "submission_settled", outcome: "completed" }),
+  ]);
+
+  expect(step).toMatchObject({
+    reasoningBlocks: 0,
+    reasoningMs: 0,
+    firstTextDeltaMs: 2_000,
+    lastTextDeltaMs: 3_100,
+    toolCalls: [expect.objectContaining({ firstDeltaMs: 3_500 })],
+  });
+  expect(JSON.stringify(step)).not.toContain(SENTINEL);
+});
+
+test("a step with neither reasoning nor text, from a provider that reports no reasoning count, records zero blocks and null text and reasoning tokens", () => {
+  const step = observeStep([
+    event(0, { type: "turn_start", turnId: "t1", purpose: "agent" }),
+    event(300, {
+      type: "toolcall_delta",
+      turnId: "t1",
+      toolCallId: "call-a",
+      toolName: "activate_skill",
+      argumentTextDelta: "{}",
+    }),
+    event(900, {
+      type: "turn",
+      turnId: "t1",
+      isError: false,
+      response: { usage: usage() },
+    }),
+    event(901, {
+      type: "message_end",
+      turnId: "t1",
+      message: { role: "assistant", content: [], usage: usage() },
+    }),
+    event(1_000, { type: "submission_settled", outcome: "completed" }),
+  ]);
+
+  expect(step).toMatchObject({
+    reasoningBlocks: 0,
+    reasoningMs: 0,
+    firstTextDeltaMs: null,
+    lastTextDeltaMs: null,
+    reasoningTokens: null,
+    costEstimateUsd: 0.01,
+  });
+});
+
+test("a reasoning block cut off before it ended counts until the step ended, or until the submission settled when the step never did", () => {
+  const ended = observeStep([
+    event(0, { type: "turn_start", turnId: "t1", purpose: "agent" }),
+    event(1_000, { type: "thinking_start", turnId: "t1", contentIndex: 0 }),
+    event(7_000, {
+      type: "turn",
+      turnId: "t1",
+      isError: true,
+      response: {},
+    }),
+    event(9_000, { type: "submission_settled", outcome: "failed" }),
+  ]);
+  const unended = observeStep([
+    event(0, { type: "turn_start", turnId: "t1", purpose: "agent" }),
+    event(1_000, { type: "thinking_start", turnId: "t1", contentIndex: 0 }),
+    event(9_000, { type: "submission_settled", outcome: "aborted" }),
+  ]);
+
+  expect(ended).toMatchObject({
+    terminal: "turn",
+    reasoningBlocks: 1,
+    reasoningMs: 6_000,
+  });
+  expect(unended).toMatchObject({
+    terminal: "settlement",
+    reasoningBlocks: 1,
+    reasoningMs: 8_000,
+  });
 });

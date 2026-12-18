@@ -25,12 +25,15 @@ import {
 } from "http-proxy-middleware";
 import httpTerminator from "http-terminator";
 import Keyv from "keyv";
-import { customAlphabet } from "nanoid";
+import { v7 as uuidv7 } from "uuid";
 
 import { JsonDecoder, JsonEncoder } from "@local/harpc-client/codec";
 import { Client as RpcClient, Transport } from "@local/harpc-client/net";
 import { RequestIdProducer } from "@local/harpc-client/wire-protocol";
-import { createGraphClient } from "@local/hash-backend-utils/create-graph-client";
+import {
+  createGraphClient,
+  forwardClientToGraph,
+} from "@local/hash-backend-utils/create-graph-client";
 import {
   getRequiredEnv,
   waitOnResource,
@@ -42,6 +45,7 @@ import { createTemporalClient } from "@local/hash-backend-utils/temporal";
 import { createVaultClient } from "@local/hash-backend-utils/vault";
 import { EchoSubsystem } from "@local/hash-graph-sdk/harpc";
 import { isUserHashInstanceAdmin } from "@local/hash-graph-sdk/principal/hash-instance-admins";
+import { clayConnectionPath } from "@local/hash-isomorphic-utils/clay-integration";
 import {
   getHashClientTypeFromRequest,
   getUserAgentFromRequest,
@@ -72,6 +76,11 @@ import { ensureSystemGraphIsInitialized } from "./graph/ensure-system-graph-is-i
 import { ensureHashSystemAccountExists } from "./graph/system-account";
 import { createApolloServer } from "./graphql/create-apollo-server";
 import { otelSetup } from "./instrument.mjs";
+import {
+  connectClay,
+  disconnectClay,
+  getClayConnectionSettings,
+} from "./integrations/clay/connection";
 import { checkGoogleAccessToken } from "./integrations/google/check-access-token";
 import { getGoogleAccessToken } from "./integrations/google/get-access-token";
 import { googleOAuthCallback } from "./integrations/google/oauth-callback";
@@ -341,12 +350,6 @@ const kratosProxy = guardKratosProxy({
 const main = async () => {
   logger.info("Type System initialized");
 
-  // Request ID generator
-  const nanoid = customAlphabet(
-    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
-    14,
-  );
-
   // Configure the StatsD client for reporting metrics
   let statsd: StatsD | undefined;
   try {
@@ -397,12 +400,17 @@ const main = async () => {
     });
   }
 
+  app.use((req, res, next) => {
+    const requestId = uuidv7();
+    res.set("x-hash-request-id", requestId);
+    forwardClientToGraph(req, requestId, next);
+  });
+
   // Add logging of requests. /graphql is logged at the operation level
   // (query/mutation name) by the Apollo plugin in `create-apollo-server.ts`,
   // so logging it here would be a less informative duplicate.
   app.use((req, res, next) => {
-    const requestId = nanoid();
-    res.set("x-hash-request-id", requestId);
+    const requestId = res.get("x-hash-request-id");
 
     if (req.path !== "/graphql") {
       logger.info(`${req.method} ${req.path}`, {
@@ -879,6 +887,10 @@ const main = async () => {
     authRouteRateLimiter,
     checkGoogleAccessToken,
   );
+
+  app.get(clayConnectionPath, authRouteRateLimiter, getClayConnectionSettings);
+  app.post(clayConnectionPath, authRouteRateLimiter, connectClay);
+  app.delete(clayConnectionPath, authRouteRateLimiter, disconnectClay);
 
   // Fallback error handler for errors that haven't been caught and sent as a response already
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

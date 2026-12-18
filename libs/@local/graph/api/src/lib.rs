@@ -1,10 +1,11 @@
 #![cfg_attr(doc, doc = include_str!("../README.md"))]
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![feature(
     // Language Features
     impl_trait_in_assoc_type,
     return_type_notation,
+    mut_restriction,
 
     // Library Features
     error_generic_member_access,

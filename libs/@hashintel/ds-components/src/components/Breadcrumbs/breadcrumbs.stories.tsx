@@ -112,7 +112,7 @@ const example = css({
 });
 
 const label = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontFamily: "[sans-serif]",
   color: "[#666]",
 });

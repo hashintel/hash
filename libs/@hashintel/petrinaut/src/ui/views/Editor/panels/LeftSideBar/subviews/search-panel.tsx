@@ -29,7 +29,7 @@ import type { ReactNode } from "react";
 const searchInputStyle = css({
   flex: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.s120",
   outline: "none",
@@ -41,7 +41,7 @@ const searchInputStyle = css({
 const matchCountStyle = css({
   px: "3",
   py: "1.5",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s80",
   borderBottomWidth: "thin",
@@ -65,7 +65,7 @@ const resultRowStyle = cva({
     p: "1",
     borderRadius: "lg",
     cursor: "pointer",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     transition: "[background-color 100ms ease-out]",
@@ -100,9 +100,27 @@ const resultIconStyle = css({
 
 const resultNameStyle = css({
   flex: "1",
+  minWidth: "0",
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
+});
+
+/* A result with a title is two lines, as its row of the tree is: the title,
+   then the name in the type of code. Each line truncates on its own. */
+const resultLineStyle = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+});
+
+const resultCodeNameStyle = css({
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  textStyle: "xs",
+  color: "neutral.s85",
+  fontFamily: "mono",
 });
 
 const highlightStyle = css({
@@ -112,7 +130,7 @@ const highlightStyle = css({
 
 const resultCategoryStyle = css({
   flexShrink: 0,
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
@@ -120,7 +138,7 @@ const emptyResultsStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s65",
   px: "3",
   py: "6",
@@ -140,8 +158,25 @@ const categories: Record<EntityItem["type"], string> = {
 
 interface SearchResult {
   item: EntityItem;
-  highlighted: ReactNode;
+  /** The item's name, with the letters the query matched marked. */
+  name: ReactNode;
+  /** Its title likewise, for an item that has one. */
+  title?: ReactNode;
 }
+
+/**
+ * A text of an item with the letters the query matched marked. The query can
+ * match an item by its title, by its name, or by both: the text it did not
+ * match is shown as it is.
+ */
+const marked = (match: Fuzzysort.Result | undefined, text: string): ReactNode =>
+  match === undefined || match.target === ""
+    ? text
+    : match.highlight((part, index) => (
+        <span key={index} className={highlightStyle}>
+          {part}
+        </span>
+      ));
 
 // -- Components ---------------------------------------------------------------
 
@@ -164,7 +199,7 @@ const SearchResultRowBody: React.FC<{
   elementId: string;
   result: SearchResult;
   tabIndex: 0 | -1;
-}> = ({ elementId, result: { item, highlighted }, tabIndex }) => {
+}> = ({ elementId, result: { item, name, title }, tabIndex }) => {
   const isSelected = useIsSelected(item.id);
   const TypeIcon = entityIcons[item.type];
 
@@ -182,7 +217,16 @@ const SearchResultRowBody: React.FC<{
       >
         <TypeIcon size={ICON_SIZE} />
       </span>
-      <span className={resultNameStyle}>{highlighted}</span>
+      <div className={resultNameStyle}>
+        {title === undefined ? (
+          name
+        ) : (
+          <>
+            <div className={resultLineStyle}>{title}</div>
+            <div className={resultCodeNameStyle}>{name}</div>
+          </>
+        )}
+      </div>
       <span className={resultCategoryStyle}>{categories[item.type]}</span>
     </div>
   );
@@ -298,17 +342,20 @@ export const SearchContent: React.FC = () => {
       ? []
       : fuzzysort
           .go(trimmed, allItems, {
-            key: "name",
+            keys: ["title", "name"],
             threshold: -1000,
           })
-          .map((result) => ({
-            item: result.obj,
-            highlighted: result.highlight((match, i) => (
-              <span key={i} className={highlightStyle}>
-                {match}
-              </span>
-            )),
-          }));
+          .map((result) => {
+            const [titleMatch, nameMatch] = result;
+            const item = result.obj;
+            return {
+              item,
+              name: marked(nameMatch, item.name),
+              ...(item.title === undefined
+                ? {}
+                : { title: marked(titleMatch, item.title) }),
+            };
+          });
 
   const hasQuery = trimmed !== "";
   const matchLabel = hasQuery

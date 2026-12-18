@@ -1,6 +1,5 @@
 //! Web routes for CRU operations on Property types.
 
-use alloc::sync::Arc;
 use std::collections::{HashMap, HashSet, hash_map};
 
 use axum::{
@@ -17,7 +16,7 @@ use hash_graph_store::{
     pool::StorePool,
     property_type::{
         ArchivePropertyTypeParams, CreatePropertyTypeParams, HasPermissionForPropertyTypesParams,
-        PropertyTypeQueryToken, PropertyTypeStore, QueryPropertyTypeSubgraphParams,
+        PropertyTypeQueryToken, PropertyTypeStore as _, QueryPropertyTypeSubgraphParams,
         QueryPropertyTypesParams, QueryPropertyTypesResponse, UnarchivePropertyTypeParams,
         UpdatePropertyTypeEmbeddingParams, UpdatePropertyTypesParams,
     },
@@ -25,7 +24,6 @@ use hash_graph_store::{
 };
 use hash_graph_types::ontology::PropertyTypeEmbedding;
 use hash_status::Status;
-use hash_temporal_client::TemporalClient;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use type_system::{
@@ -42,12 +40,16 @@ use type_system::{
 use utoipa::{OpenApi, ToSchema};
 
 use super::status::BoxedResponse;
-use crate::rest::legacy::{
-    ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, RestApiStore,
-    json::Json,
-    resolve_limit,
-    status::{report_to_response, status_to_response},
-    utoipa_typedef::{ListOrValue, MaybeListOfPropertyType, subgraph::Subgraph},
+use crate::rest::{
+    legacy::{
+        ApiConfig, AuthenticatedActorId, OpenApiQuery, QueryLogger, RestApiStore,
+        json::Json,
+        resolve_limit,
+        status::{report_to_response, status_to_response},
+        utoipa_typedef::{ListOrValue, MaybeListOfPropertyType, subgraph::Subgraph},
+    },
+    request::CallerContext,
+    stores::{RequestStores, StoreAccess},
 };
 
 #[derive(OpenApi)]
@@ -94,10 +96,10 @@ pub(crate) struct PropertyTypeResource;
 
 impl PropertyTypeResource {
     /// Create routes for interacting with property types.
-    pub(crate) fn routes<S>() -> Router
+    pub(crate) fn routes<S>() -> Router<StoreAccess<S>>
     where
         S: StorePool + Send + Sync + 'static,
-        for<'pool> S::Store<'pool>: RestApiStore,
+        for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
     {
         // TODO: The URL format here is preliminary and will have to change.
         Router::new().nest(
@@ -149,17 +151,17 @@ struct CreatePropertyTypeRequest {
 )]
 async fn create_property_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     domain_validator: Extension<DomainValidator>,
     body: Json<CreatePropertyTypeRequest>,
 ) -> Result<Json<ListOrValue<PropertyTypeMetadata>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'pool> S::Store<'pool>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -182,7 +184,7 @@ where
             hash_map::Entry::Occupied(entry) => *entry.get(),
             hash_map::Entry::Vacant(entry) => {
                 let web_id = store
-                    .get_web_by_shortname(actor_id, shortname)
+                    .get_web_by_shortname(shortname)
                     .await
                     .map_err(report_to_response)?
                     .ok_or_else(|| {
@@ -206,7 +208,7 @@ where
     }
 
     let mut metadata = store
-        .create_property_types(actor_id, params)
+        .create_property_types(params)
         .await
         .map_err(report_to_response)?;
 
@@ -249,17 +251,17 @@ enum LoadExternalPropertyTypeRequest {
 )]
 async fn load_external_property_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     domain_validator: Extension<DomainValidator>,
     Json(request): Json<LoadExternalPropertyTypeRequest>,
 ) -> Result<Json<PropertyTypeMetadata>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'pool> S::Store<'pool>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -267,7 +269,6 @@ where
         LoadExternalPropertyTypeRequest::Fetch { property_type_id } => {
             let OntologyTypeMetadata::PropertyType(metadata) = store
                 .load_external_type(
-                    actor_id,
                     &domain_validator,
                     OntologyTypeReference::PropertyTypeReference((&property_type_id).into()),
                 )
@@ -291,17 +292,14 @@ where
 
             Ok(Json(
                 store
-                    .create_property_type(
-                        actor_id,
-                        CreatePropertyTypeParams {
-                            schema,
-                            ownership: OntologyOwnership::Remote {
-                                fetched_at: OffsetDateTime::now_utc(),
-                            },
-                            conflict_behavior: ConflictBehavior::Fail,
-                            provenance: *provenance,
+                    .create_property_type(CreatePropertyTypeParams {
+                        schema,
+                        ownership: OntologyOwnership::Remote {
+                            fetched_at: OffsetDateTime::now_utc(),
                         },
-                    )
+                        conflict_behavior: ConflictBehavior::Fail,
+                        provenance: *provenance,
+                    })
                     .await
                     .map_err(report_to_response)?,
             ))
@@ -330,8 +328,7 @@ where
 )]
 async fn query_property_types<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
@@ -348,6 +345,7 @@ where
     // and better error reporting.
     let mut params = QueryPropertyTypesParams::deserialize(&request)
         .map_err(Report::from)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.limit = Some(
@@ -356,13 +354,14 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     let response = store
-        .query_property_types(actor_id, params)
+        .query_property_types(params)
         .await
         .map_err(report_to_response)
         .map(Json);
@@ -405,8 +404,7 @@ struct QueryPropertyTypeSubgraphResponse {
 )]
 async fn query_property_type_subgraph<S>(
     actor_id: Option<AuthenticatedActorId>,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Extension(api_config): Extension<ApiConfig>,
     mut query_logger: Option<Extension<QueryLogger>>,
     Json(request): Json<serde_json::Value>,
@@ -421,10 +419,12 @@ where
 
     let mut params = QueryPropertyTypeSubgraphParams::deserialize(&request)
         .map_err(Report::from)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
     params
         .validate()
         .map_err(Report::new)
+        .attach(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
     params.request_mut().limit = Some(
@@ -433,13 +433,14 @@ where
             .map_err(report_to_response)?,
     );
 
-    let store = store_pool
-        .acquire(temporal_client.0)
+    let store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     let response = store
-        .query_property_type_subgraph(actor_id, params)
+        .query_property_type_subgraph(params)
         .await
         .map_err(report_to_response)
         .map(|response| {
@@ -481,8 +482,7 @@ struct UpdatePropertyTypeRequest {
 )]
 async fn update_property_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     body: Json<UpdatePropertyTypeRequest>,
 ) -> Result<Json<PropertyTypeMetadata>, BoxedResponse>
 where
@@ -502,19 +502,17 @@ where
 
     let property_type = patch_id_and_parse(&type_to_update, schema).map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .update_property_type(
-            actor_id,
-            UpdatePropertyTypesParams {
-                schema: property_type,
-                provenance,
-            },
-        )
+        .update_property_type(UpdatePropertyTypesParams {
+            schema: property_type,
+            provenance,
+        })
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -538,15 +536,15 @@ where
 )]
 async fn update_property_types<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     bodies: Json<Vec<UpdatePropertyTypeRequest>>,
 ) -> Result<Json<Vec<PropertyTypeMetadata>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
 {
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
@@ -574,7 +572,7 @@ where
         )
         .collect::<Result<Vec<_>, BoxedResponse>>()?;
     store
-        .update_property_types(actor_id, params)
+        .update_property_types(params)
         .await
         .map_err(report_to_response)
         .map(Json)
@@ -597,8 +595,7 @@ where
 )]
 async fn update_property_type_embeddings<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<(), BoxedResponse>
 where
@@ -610,13 +607,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .update_property_type_embeddings(actor_id, params)
+        .update_property_type_embeddings(params)
         .await
         .map_err(report_to_response)
 }
@@ -640,8 +638,7 @@ where
 )]
 async fn archive_property_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<OntologyTemporalMetadata>, BoxedResponse>
 where
@@ -653,13 +650,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .archive_property_type(actor_id, params)
+        .archive_property_type(params)
         .await
         .map_err(|mut report| {
             if report.contains::<OntologyVersionDoesNotExist>() {
@@ -692,8 +690,7 @@ where
 )]
 async fn unarchive_property_type<S>(
     AuthenticatedActorId(actor_id): AuthenticatedActorId,
-    store_pool: Extension<Arc<S>>,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
+    stores: RequestStores<S>,
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<OntologyTemporalMetadata>, BoxedResponse>
 where
@@ -705,13 +702,14 @@ where
         .attach_opaque(hash_status::StatusCode::InvalidArgument)
         .map_err(report_to_response)?;
 
-    let mut store = store_pool
-        .acquire(temporal_client.0)
+    let mut store = stores
+        .acquire()
+        .actor(actor_id)
         .await
         .map_err(report_to_response)?;
 
     store
-        .unarchive_property_type(actor_id, params)
+        .unarchive_property_type(params)
         .await
         .map_err(|mut report| {
             if report.contains::<OntologyVersionDoesNotExist>() {
@@ -741,19 +739,18 @@ where
 )]
 async fn has_permission_for_property_types<S>(
     AuthenticatedActorId(actor): AuthenticatedActorId,
-    temporal_client: Extension<Option<Arc<TemporalClient>>>,
-    store_pool: Extension<Arc<S>>,
+    stores: RequestStores<S>,
     Json(params): Json<HasPermissionForPropertyTypesParams<'static>>,
 ) -> Result<Json<HashSet<VersionedUrl>>, BoxedResponse>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PropertyTypeStore,
 {
-    store_pool
-        .acquire(temporal_client.0)
+    stores
+        .acquire()
+        .actor(actor)
         .await
         .map_err(report_to_response)?
-        .has_permission_for_property_types(actor, params)
+        .has_permission_for_property_types(params)
         .await
         .map(Json)
         .map_err(report_to_response)

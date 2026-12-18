@@ -19,6 +19,12 @@ pub enum PathToken<'p> {
     Index(usize),
 }
 
+impl<'p> From<&'p str> for PathToken<'p> {
+    fn from(field: &'p str) -> Self {
+        Self::Field(Cow::Borrowed(field))
+    }
+}
+
 /// A JSON path expression for navigating JSON data structures.
 ///
 /// Represents a path through nested JSON objects and arrays using dot notation

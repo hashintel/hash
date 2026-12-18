@@ -20,7 +20,7 @@ import { EditorActionsContext } from "../../../../../../../react/state/editor-co
 import { EntityRowMenu } from "./entity-row-menu";
 
 import type { EditorActions } from "../../../../../../../react/state/editor-context";
-import type { Color, Petrinaut } from "@hashintel/petrinaut-core";
+import type { Color, Petrinaut, Place } from "@hashintel/petrinaut-core";
 
 afterEach(cleanup);
 
@@ -32,7 +32,7 @@ const order: Color = {
   displayColor: "#3b82f6",
   elements: [
     {
-      elementId: "0b8f4f8e-7d0c-4a43-9d6a-1f3a6a1c2b02",
+      id: "0b8f4f8e-7d0c-4a43-9d6a-1f3a6a1c2b02",
       name: "quantity",
       type: "integer",
     },
@@ -40,9 +40,12 @@ const order: Color = {
 };
 
 /** The menu of the type's row, over an instance that holds `types`. */
-const renderTypeMenu = (types: Color[], options: { readonly?: boolean }) => {
+const renderTypeMenu = (
+  types: Color[],
+  options: { readonly?: boolean; places?: Place[] },
+) => {
   const { Wrapper, instance } = createWrapper({
-    sdcpn: { ...emptySdcpn, types },
+    sdcpn: { ...emptySdcpn, types, places: options.places ?? [] },
     readonly: options.readonly,
   });
   const selectItem = vi.fn();
@@ -97,7 +100,7 @@ describe("a token type's row menu", () => {
       elements: [{ name: "quantity", type: "integer" }],
     });
     expect(copy!.id).not.toBe(order.id);
-    expect(copy!.elements[0]!.elementId).not.toBe(order.elements[0]!.elementId);
+    expect(copy!.elements[0]!.id).not.toBe(order.elements[0]!.id);
     expect(selectItem).toHaveBeenCalledExactlyOnceWith({
       type: "type",
       id: copy!.id,
@@ -110,7 +113,7 @@ describe("a token type's row menu", () => {
     });
     instance.mutations.updateTypeElement({
       typeId: copy!.id,
-      elementId: copy!.elements[0]!.elementId,
+      elementId: copy!.elements[0]!.id,
       update: { name: "reason" },
     });
 
@@ -122,6 +125,27 @@ describe("a token type's row menu", () => {
         elements: [{ ...copy!.elements[0], name: "reason" }],
       },
     ]);
+  });
+
+  it("names the copy after every name of the net, not only the types'", async () => {
+    const { instance } = renderTypeMenu([order], {
+      places: [
+        {
+          id: "0b8f4f8e-7d0c-4a43-9d6a-1f3a6a1c2b03",
+          name: "Order2",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+    });
+
+    openMenu();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+
+    await waitFor(() => expect(typesOf(instance)).toHaveLength(2));
+    expect(typesOf(instance)[1]!.name).toBe("Order3");
   });
 
   it("disables Duplicate in a read-only document", async () => {

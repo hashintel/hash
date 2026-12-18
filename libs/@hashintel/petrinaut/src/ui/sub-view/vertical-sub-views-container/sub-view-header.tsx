@@ -15,10 +15,10 @@ const breadcrumbStyle = css({
   flex: "1",
   minWidth: "0",
   pl: "1",
-  fontSize: "sm",
+  textStyle: "base",
+  "[data-compact] &": { textStyle: "sm" },
   fontWeight: "medium",
   color: "neutral.s100",
-  lineHeight: "[20px]",
 });
 
 const parentTitleStyle = css({
@@ -35,7 +35,6 @@ const parentTitleStyle = css({
   whiteSpace: "nowrap",
   textAlign: "left",
   font: "[inherit]",
-  fontSize: "[13px]",
   fontWeight: "normal",
   color: "neutral.s85",
   cursor: "pointer",
@@ -142,7 +141,8 @@ const sectionToggleStyle = css({
   display: "flex",
   alignItems: "center",
   fontWeight: "medium",
-  fontSize: "sm",
+  textStyle: "base",
+  "[data-compact] &": { textStyle: "sm" },
   color: "neutral.s100",
   cursor: "pointer",
   flex: "[1]",
@@ -207,8 +207,8 @@ const headerIconStyle = css({
 
 const mainTitleStyle = css({
   fontWeight: "medium",
-  fontSize: "sm",
-  lineHeight: "[20px]",
+  textStyle: "base",
+  "[data-compact] &": { textStyle: "sm" },
   color: "neutral.s100",
   minWidth: "0",
   overflow: "hidden",
@@ -220,6 +220,8 @@ interface SubViewHeaderProps {
   subView: SubView;
   /** Whether the header is the panel's own: a larger title and no toggle. */
   main: boolean;
+  /** Whether titles and the expand button take the smaller size. */
+  compact: boolean;
   isExpanded: boolean;
   onToggle: () => void;
   onExpand?: () => void;
@@ -231,6 +233,7 @@ interface SubViewHeaderProps {
 export const SubViewHeader: React.FC<SubViewHeaderProps> = ({
   subView,
   main,
+  compact,
   isExpanded,
   onToggle,
   onExpand,
@@ -256,6 +259,7 @@ export const SubViewHeader: React.FC<SubViewHeaderProps> = ({
   return (
     <div
       data-subview-header
+      data-compact={compact ? "" : undefined}
       className={
         main ? mainHeaderRowStyle : headerRowStyle({ isCollapsed: !isExpanded })
       }
@@ -349,7 +353,7 @@ export const SubViewHeader: React.FC<SubViewHeaderProps> = ({
         <div className={headerActionsStyle}>
           {onExpand && (
             <Button
-              size="sm"
+              size={compact ? "sm" : "md"}
               variant="ghost"
               iconName="expand"
               data-expand-subview

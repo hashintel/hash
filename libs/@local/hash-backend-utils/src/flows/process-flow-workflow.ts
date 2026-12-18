@@ -643,6 +643,7 @@ const processFlow = async (
       try {
         actionResponse = await actionActivity({
           inputs: currentStep.inputs ?? [],
+          typeArguments: actionStepDefinition.typeArguments,
         });
       } catch (error) {
         log(

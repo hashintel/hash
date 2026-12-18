@@ -20,12 +20,14 @@ import {
 import { InputField } from "../../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-flow";
 import {
   editorRunDataSources,
+  getAiFlagBlocker,
   getFlowInputValues,
   getInitialFormValues,
   withGivenValues,
 } from "../../@/[shortname]/flows/[flow-def-id]/edit.page/shared/run-form";
 import { useAuthenticatedUser } from "../../shared/auth-info-context";
 import { getBrowserTimeZone } from "../../shared/schedule-repeat";
+import { useEnabledFeatureFlags } from "../../shared/use-enabled-feature-flags";
 import { useFlowDefinitions } from "../../shared/use-flow-definitions";
 import { ScheduleFields } from "./schedule-fields";
 import { getNextRuns } from "./schedule-times";
@@ -79,7 +81,7 @@ const fields = css({
   gridTemplateColumns: "[156px 340px 0]",
   /* The design's 36px between fields, rather than the section's 20px gap. */
   '& > [data-part="form-field"] + [data-layout="inline"] > *:first-child': {
-    marginTop: "2",
+    marginTop: "2.5",
   },
 });
 const fieldText = css({ textStyle: "sm", color: "fg.subtle" });
@@ -128,6 +130,7 @@ export const NewTriggerForm = ({
   onCancel: () => void;
 }) => {
   const { authenticatedUser } = useAuthenticatedUser();
+  const { ai } = useEnabledFeatureFlags();
   const { flowDefinitions, loading } = useFlowDefinitions();
   const [values, setValues] = useState<NewTriggerFormValues>(() => ({
     flowEntityId: initialFlowEntityId,
@@ -195,11 +198,17 @@ export const NewTriggerForm = ({
     values.inputValues,
   );
   const nextRuns = getPreviewedRuns(values);
-  const blocker = getNewTriggerBlocker(
-    { ...values, inputValues },
-    flow?.flowDefinition ?? null,
-    nextRuns,
-  );
+  /* Nothing filled in would get round it, so the form says so as soon as the flow is chosen. */
+  const aiFlagBlocker = flow
+    ? getAiFlagBlocker(flow.flowDefinition, { canUseAi: ai })
+    : null;
+  const blocker =
+    aiFlagBlocker ??
+    getNewTriggerBlocker(
+      { ...values, inputValues },
+      flow?.flowDefinition ?? null,
+      nextRuns,
+    );
 
   const add = async () => {
     if (!flow || !inputs) {
@@ -235,9 +244,17 @@ export const NewTriggerForm = ({
       {error !== null && (
         <ErrorBanner title="The trigger wasn't added" message={error} />
       )}
+      {aiFlagBlocker !== null && (
+        <div className={banner}>
+          <Banner tone="warning" role="status">
+            <Banner.Description>{aiFlagBlocker}</Banner.Description>
+          </Banner>
+        </div>
+      )}
       <Form.Section className={fields}>
-        <Form.Field layout="inline" label="Web">
+        <Form.Field size="sm" layout="inline" label="Web">
           <Select<WebId>
+            size="sm"
             required
             readonly={webs.length === 1}
             items={webs}
@@ -247,8 +264,9 @@ export const NewTriggerForm = ({
             }
           />
         </Form.Field>
-        <Form.Field layout="inline" label="Flow">
+        <Form.Field size="sm" layout="inline" label="Flow">
           <Select<string>
+            size="sm"
             searchable
             loading={loading && flows.length === 0}
             placeholder="Choose a flow"
@@ -265,8 +283,9 @@ export const NewTriggerForm = ({
             }
           />
         </Form.Field>
-        <Form.Field layout="inline" label="Name">
+        <Form.Field size="sm" layout="inline" label="Name">
           <TextInput
+            size="sm"
             value={values.name}
             placeholder="Name this trigger"
             onChange={(name) => setValues((current) => ({ ...current, name }))}
@@ -282,6 +301,7 @@ export const NewTriggerForm = ({
         {flow?.flowDefinition.inputs.map((input) => (
           <InputField
             key={input.name}
+            size="sm"
             inline
             webId={webId}
             input={input}
@@ -296,6 +316,7 @@ export const NewTriggerForm = ({
         ))}
         <div className={runNowField}>
           <Checkbox
+            size="sm"
             label="Run once now"
             value={values.runNow}
             onChange={(runNow) =>
@@ -383,7 +404,7 @@ export const EditTriggerForm = ({
           nextRuns={nextRuns}
           onChange={setValues}
         />
-        <Form.Field layout="inline" label="Web" as="legend">
+        <Form.Field size="sm" layout="inline" label="Web" as="legend">
           <span className={fieldText}>{webName || "—"}</span>
         </Form.Field>
       </Form.Section>
