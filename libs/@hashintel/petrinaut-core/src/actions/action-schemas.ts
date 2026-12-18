@@ -107,6 +107,19 @@ export const parameterUpdateSchema = parameterObjectSchema
 export const scenarioUpdateSchema = simulationScenarioSchema
   .omit({ id: true })
   .partial()
+  // A default is filled in for an absent key, under `partial` too. An update
+  // that leaves the overrides out would then replace them with the default.
+  .extend({
+    parameterOverrides: simulationScenarioSchema.shape.parameterOverrides
+      .unwrap()
+      .exactOptional()
+      .meta({
+        description: [
+          "Replaces the scenario's whole map from net-level parameter ID to a value or expression: an entry the update leaves out is removed. Omit the field to leave the overrides as they are, and pass `{}` to remove them all.",
+          'Keys MUST be parameter IDs from the current net. A value is a numeric literal such as `"1.5"` or an expression using `scenario` and `parameters`, as in `addScenario`.',
+        ].join(" "),
+      }),
+  })
   .meta({
     description:
       "Fields to assign to an existing scenario. Omitted fields are left unchanged.",
