@@ -12,6 +12,10 @@
 
 import type { PetrinautSettingsSection } from "../../react/navigation/navigation";
 import type { PluginBottomPanelTab } from "../../react/state/editor-context";
+import type {
+  AssistantEditReply,
+  AssistantEditRequest,
+} from "./assistant-edit";
 import type { AccessApi, PluginAccess } from "./plugin-access";
 import type { ReactNode, Ref } from "react";
 
@@ -316,6 +320,15 @@ export interface PluginAssistant {
    * editor opens the panel. The prompt shows only while it is set.
    */
   readonly onPrompt?: (text: string) => void;
+  /**
+   * Writes or changes the text of one of the editor's inputs from a request
+   * in words. An input offers to ask only while it is set. The editor checks
+   * the text of each reply and calls again with what its check said, so
+   * `edit` answers one request and keeps nothing between calls.
+   */
+  readonly edit?: (
+    request: AssistantEditRequest,
+  ) => Promise<AssistantEditReply>;
 }
 
 interface ContributionTable<M extends PetrinautPluginManifest> {

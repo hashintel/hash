@@ -210,6 +210,10 @@ const byName = new Map(
 export const functionNamed = (name: string): ExpressionFunction | undefined =>
   byName.get(name.toUpperCase());
 
+/** Whether a function works on a list of tokens and on nothing else. */
+export const isListOnly = (entry: ExpressionFunction): boolean =>
+  entry.required.length === 0 && entry.overTokens !== undefined;
+
 /**
  * The parameters a call is checked against. `overTokens` is the form that
  * takes a list of tokens first.
