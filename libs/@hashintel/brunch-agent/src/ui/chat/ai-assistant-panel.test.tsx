@@ -38,6 +38,7 @@ import {
   NotificationsContext,
   NotificationsProvider,
 } from "@hashintel/petrinaut/react";
+import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
 import {
@@ -886,6 +887,81 @@ describe("AiAssistantPanel composer submissions", () => {
 
     expect(await screen.findByText("The stream was lost.")).not.toBeNull();
     expect(textarea.value).toBe("");
+  });
+
+  // The refusal answers only the retry: the first attempt may have arrived.
+  test.each([429, 401])(
+    "keeps an uncertain message whose retry is refused (%i)",
+    async (status) => {
+      const sendMessages = vi
+        .fn<PetrinautAiTransport["sendMessages"]>()
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "ambiguous" }),
+        )
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "rejected", status }),
+        );
+      let latest: PetrinautAiComposerControlContext | undefined;
+      renderTestPanel({
+        aiAssistant: {
+          transport: { reconnectToStream: async () => null, sendMessages },
+          renderComposerControl: (context) => {
+            latest = context;
+            return null;
+          },
+        },
+      });
+      const userMessageIds = () =>
+        latest?.messages
+          .filter((message) => message.role === "user")
+          .map((message) => message.id);
+
+      const sendAndFail = async (attempt: number) => {
+        await act(async () => {
+          await latest
+            ?.submitText({ id: "uncertain-message", text: "Hello" })
+            .catch(() => undefined);
+        });
+        await waitFor(() =>
+          expect(sendMessages).toHaveBeenCalledTimes(attempt),
+        );
+        await waitFor(() => expect(latest?.status).toBe("error"));
+      };
+      await sendAndFail(1);
+      await sendAndFail(2);
+
+      expect(userMessageIds()).toEqual(["uncertain-message"]);
+    },
+  );
+
+  test("still removes a message whose first send is refused", async () => {
+    let latest: PetrinautAiComposerControlContext | undefined;
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => {
+            throw new FlueChatAdmissionError({ kind: "rejected", status: 429 });
+          },
+        },
+        renderComposerControl: (context) => {
+          latest = context;
+          return null;
+        },
+      },
+    });
+
+    await act(async () => {
+      await latest
+        ?.submitText({ id: "refused-message", text: "Hello" })
+        .catch(() => undefined);
+    });
+
+    await waitFor(() =>
+      expect(
+        latest?.messages.some((message) => message.id === "refused-message"),
+      ).toBe(false),
+    );
   });
 
   test("keeps an expected composer refusal as UI state without capturing it", async () => {
