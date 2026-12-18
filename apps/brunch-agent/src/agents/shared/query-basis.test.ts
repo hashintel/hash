@@ -1609,6 +1609,15 @@ test("query_basis explains both changes when a reflection names an ID a place an
       changes: [{ change: "added" }],
     });
     expect(answer, kind).not.toHaveProperty("changesWithoutReasoning");
+    // A typeId scopes only a type element: on any other kind it changes nothing.
+    expect(
+      queryBasis({
+        snapshot: history,
+        browser,
+        query: { kind, id: "queue", typeId: "invoice" },
+      }),
+      kind,
+    ).toEqual(answer);
   }
 });
 
@@ -1681,5 +1690,31 @@ test("query_basis finds a type element by its type where another type holds the 
   ).toMatchObject({
     disposition: "not-found",
     reason: basisQueryReasons["not-found"],
+  });
+  // Two elements of the one named type match: naming the type would not help.
+  const orderWithPriority = readOf([
+    {
+      ...color("order", "Order"),
+      elements: [
+        { id: "size", name: "size", type: "real" },
+        { id: "priority", name: "priority", type: "real" },
+      ],
+    },
+  ]);
+  expect(
+    queryBasis({
+      snapshot: orderWithPriority,
+      browser,
+      query: {
+        kind: "typeElement",
+        id: "priority",
+        name: "size",
+        typeId: "order",
+      },
+    }),
+  ).toMatchObject({
+    disposition: "not-found",
+    reason: basisQueryReasons["not-found"],
+    target: undefined,
   });
 });

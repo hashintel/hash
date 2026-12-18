@@ -273,7 +273,9 @@ export const queryBasis = (input: {
       binding: input.browser.binding,
       disposition: "not-found" as const,
       reason:
-        input.query.kind === "typeElement" && candidates.length > 1
+        input.query.kind === "typeElement" &&
+        typeId === undefined &&
+        candidates.length > 1
           ? basisQueryAmbiguousTypeElementReason
           : basisQueryReasons["not-found"],
       target,
