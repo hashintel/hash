@@ -3,9 +3,7 @@
  * `function:t_0tl34l5XaWeQCkjMTvN`. It looks a person up by their email, their LinkedIn URL, or both: the routine
  * requires neither, but a lookup needs at least one.
  *
- * Read from the routine's advertised output schema and from runs that matched a profile with no current job, or
- * found nobody. No run has yet matched a profile with a current job, so how Clay fills in a current role is assumed
- * from the schema (see `selectCurrentRole`).
+ * Checked against Clay's output schema and runs that found no match or matched a profile with or without a current job.
  */
 import { z } from "zod";
 

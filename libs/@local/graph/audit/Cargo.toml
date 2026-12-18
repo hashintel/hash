@@ -11,6 +11,7 @@ authors.workspace = true
 type-system = { workspace = true, public = true }
 
 # Public third-party dependencies
+schemars   = { workspace = true, public = true }
 serde_core = { workspace = true, public = true }
 time       = { workspace = true, public = true, features = ["std"] }
 uuid       = { workspace = true, public = true, features = ["v7"] }

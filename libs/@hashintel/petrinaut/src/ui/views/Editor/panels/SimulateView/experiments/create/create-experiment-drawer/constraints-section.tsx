@@ -57,7 +57,7 @@ const groupHeaderStyle = css({
 });
 
 const groupTitleStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   color: "neutral.fg.body",
 });
@@ -83,19 +83,18 @@ const rowStyle = css({
 });
 
 const removeButtonStyle = css({
-  marginTop: "[3px]",
+  marginTop: "[2px]",
 });
 
 const diagnosticStyle = css({
-  fontSize: "xs",
-  lineHeight: "[16px]",
+  textStyle: "xs",
   color: "red.s100",
   whiteSpace: "pre-wrap",
   gridColumn: "[1 / -1]",
 });
 
 const emptyStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
@@ -106,19 +105,19 @@ const thresholdStyle = css({
 });
 
 const thresholdFieldStyle = css({
-  width: "[80px]",
+  width: "[88px]",
 });
 
 const thresholdLabelStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "1",
-  fontSize: "xs",
+  textStyle: "sm",
   color: "neutral.s100",
 });
 
 const hintStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s100",
 });
 
@@ -249,7 +248,7 @@ const ConstraintRow = ({
         }}
       />
       <Button
-        size="xs"
+        size="sm"
         variant="ghost"
         tone="neutral"
         iconName="trash"
@@ -370,7 +369,7 @@ export const ConstraintsSection = ({
                       </span>
                       <div className={thresholdFieldStyle}>
                         <NumberInput
-                          size="xs"
+                          size="sm"
                           min={1}
                           max={99.9}
                           step={0.5}
@@ -392,7 +391,7 @@ export const ConstraintsSection = ({
                   <Button
                     variant="ghost"
                     tone="neutral"
-                    size="xs"
+                    size="sm"
                     prefix={<Icon name="plus" size="xs" />}
                     ref={(element) => {
                       addButtonRefs.current[group.space] = element;
