@@ -28,6 +28,24 @@ test.beforeAll(async ({ request, baseURL }) => {
   }
 });
 
+test("a slow diagonal move across a sibling reaches the open submenu", async ({
+  page,
+}) => {
+  await page.goto("/iframe.html?id=components-menu--default&viewMode=story");
+  await page.getByRole("button", { name: "Open nested menu" }).click();
+  const trigger = page.getByText("Item with grouped sub-actions");
+  await trigger.hover({ position: { x: 10, y: 10 } });
+  const target = page.getByText("Second sub-action", { exact: true });
+  await expect(target).toBeInViewport();
+  const bounds = await target.boundingBox();
+  if (!bounds) {
+    throw new Error("Submenu closed before the pointer moved");
+  }
+  // Cross the next trigger slowly enough to outlast Zag's close delay.
+  await page.mouse.move(bounds.x + 10, bounds.y + 10, { steps: 40 });
+  await expect(target).toBeVisible();
+});
+
 test("visual snapshots", async ({ page, baseURL }) => {
   // One navigation per story; the fixed 30s test budget can't cover them all
   test.setTimeout(60_000 + storyIds.length * 5_000);

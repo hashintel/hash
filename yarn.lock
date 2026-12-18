@@ -7089,6 +7089,7 @@ __metadata:
     "@typescript/typescript6": "catalog:"
     "@vitejs/plugin-react": "npm:6.1.1"
     "@zag-js/dom-query": "npm:1.47.0"
+    "@zag-js/rect-utils": "npm:1.47.0"
     case-anything: "npm:3.1.0"
     colorjs.io: "npm:0.6.1"
     eslint: "npm:9.39.4"

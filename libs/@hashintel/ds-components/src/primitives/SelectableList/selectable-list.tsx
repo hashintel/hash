@@ -1,10 +1,19 @@
 /* eslint-disable @typescript-eslint/no-use-before-define */
 
 import { Combobox } from "@ark-ui/react/combobox";
-import { Menu } from "@ark-ui/react/menu";
+import { Menu, useMenu } from "@ark-ui/react/menu";
 import { Portal } from "@ark-ui/react/portal";
 import { Select } from "@ark-ui/react/select";
-import { createContext, use, useEffect, useMemo, useRef } from "react";
+import { isPointInPolygon } from "@zag-js/rect-utils";
+import {
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
@@ -49,8 +58,9 @@ type RenderCtx = {
   as: SelectableListAs;
   size: FormInputSize;
   selectedSet: Set<string>;
-  contentClassName: string | undefined;
   expansion: CollapsibleExpansion;
+  pendingSubmenu: string | null;
+  setPendingSubmenu: (id: string | null) => void;
   /** Whether this list has collapsible rows, so every row keeps a chevron column */
   hasCollapsibleRows: boolean;
 };
@@ -74,74 +84,147 @@ const NestedMenu = ({
 }) => {
   const portalContainerRef = usePortalContainerRef();
   const parentDepth = use(NestedMenuDepthContext);
-  const contentRef = useAnchorSizeVars();
   const depth = parentDepth + 1;
-  const normalizedSubItems = useItemsWithCustomIds(subItems);
-  // The submenu is its own list, with its own collapsible expansion state.
-  const expansion = useCollapsibleExpansion(
-    normalizedSubItems,
-    ctx.selectedSet,
-  );
-  const handleCustomRowKeyDown = useCustomRowNavigation(normalizedSubItems, {
-    expandedIds: expansion.expandedIds,
-  });
-  const handleCollapsibleKeyDown = useCollapsibleToggleKeyDown(
-    normalizedSubItems,
-    expansion,
-  );
-  const subCtx: RenderCtx = {
-    ...ctx,
-    expansion,
-    hasCollapsibleRows: collectCollapsibleIds(normalizedSubItems).size > 0,
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const crossing = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [skipFadeIn, setSkipFadeIn] = useState(false);
+  const [skipFadeOut, setSkipFadeOut] = useState(false);
+  const itemId = getItemId(item);
+
+  const handlePointerLeave = (event: React.PointerEvent) => {
+    crossing.current = false;
+    const trigger = triggerRef.current;
+    if (!trigger || (!open && ctx.pendingSubmenu !== itemId)) {
+      return;
+    }
+    const next =
+      event.relatedTarget instanceof Element
+        ? event.relatedTarget.closest('[data-part="trigger-item"]')
+        : null;
+    const sibling =
+      next !== trigger &&
+      next?.closest('[role="menu"]') === trigger.closest('[role="menu"]');
+    ctx.setPendingSubmenu(sibling ? next.id : null);
+    if (open) {
+      setSkipFadeOut(sibling);
+    }
   };
 
+  const submenu = useMenu({
+    open,
+    loopFocus: false,
+    ids: { trigger: itemId },
+    positioning: {
+      placement: "right-start",
+      offset: { mainAxis: 0 },
+      shift: -contentPaddingPx[ctx.size],
+      overflowPadding: viewportGapPx,
+    },
+    onOpenChange: ({ open: nextOpen }) => {
+      // Zag keeps tracking exits from its polygon even after its 100ms timer fires.
+      if (
+        submenu.service.event.current().type === "DELAY.CLOSE" &&
+        crossing.current
+      ) {
+        return;
+      }
+      if (nextOpen) {
+        setSkipFadeIn(ctx.pendingSubmenu === itemId);
+        setSkipFadeOut(false);
+        ctx.setPendingSubmenu(null);
+      }
+      setOpen(nextOpen);
+    },
+  });
+
+  const onPanelOpen = useEffectEvent(() => {
+    // On the first controlled keyboard open, Zag skips its usual first-item highlight.
+    if (
+      submenu.service.event.current().type === "CONTROLLED.OPEN" &&
+      submenu.service.event.previous().type === "OPEN_AUTOFOCUS"
+    ) {
+      submenu.service.send({ type: "HOME" });
+    }
+  });
+
+  // Don't start a sibling's hover timer on the way to this submenu.
+  const onParentPointer = useEffectEvent((event: PointerEvent) => {
+    if (
+      event.pointerType !== "mouse" ||
+      !submenu.service.state.matches("closing")
+    ) {
+      return;
+    }
+    if (event.type === "pointerdown") {
+      submenu.api.setOpen(false);
+      return;
+    }
+    const polygon = submenu.service.context.get("intentPolygon");
+    // The first point after a vertical move is also the polygon's apex.
+    const towardPanel =
+      triggerRef.current?.getAttribute("data-side") === "left"
+        ? event.movementX < 0
+        : event.movementX > 0;
+    if (
+      (crossing.current || towardPanel) &&
+      polygon &&
+      isPointInPolygon(polygon, { x: event.clientX, y: event.clientY })
+    ) {
+      crossing.current = true;
+      event.stopPropagation();
+    }
+  });
+
+  useEffect(() => {
+    if (!submenu.api.open) {
+      return;
+    }
+    const parent = triggerRef.current?.closest<HTMLElement>('[role="menu"]');
+    if (!parent) {
+      return;
+    }
+    onPanelOpen();
+    const onPointer = (event: PointerEvent) => onParentPointer(event);
+    parent.addEventListener("pointermove", onPointer, true);
+    parent.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      parent.removeEventListener("pointermove", onPointer, true);
+      parent.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, [submenu.api.open]);
+
   return (
-    <Menu.Root
-      loopFocus={false}
-      ids={{ trigger: getItemId(item) }}
-      positioning={{
-        placement: "right-start",
-        offset: { mainAxis: 0 },
-        shift: -contentPaddingPx[ctx.size],
-        overflowPadding: viewportGapPx,
-      }}
-    >
-      <Menu.Context>
-        {(menu) => (
-          <>
-            <Menu.TriggerItem
-              className={className}
-              data-selected={isSelected || undefined}
-            >
-              {body}
-            </Menu.TriggerItem>
-            <Portal container={portalContainerRef}>
-              <Menu.Positioner
-                style={{
-                  zIndex: `calc(var(--z-index-popover) + ${depth})`,
-                }}
-                onKeyDownCapture={(event) => loopSelectionKeyDown(event, menu)}
-              >
-                <Menu.Content
-                  ref={contentRef}
-                  className={cx(ctx.contentClassName, item.subMenuClassName)}
-                  onKeyDownCapture={(event) => {
-                    handleCollapsibleKeyDown(event, menu);
-                    handleCustomRowKeyDown(event, menu);
-                  }}
-                >
-                  <NestedMenuDepthContext value={depth}>
-                    {normalizedSubItems.map((entry) =>
-                      renderEntry(entry, subCtx),
-                    )}
-                  </NestedMenuDepthContext>
-                </Menu.Content>
-              </Menu.Positioner>
-            </Portal>
-          </>
-        )}
-      </Menu.Context>
-    </Menu.Root>
+    <Menu.RootProvider value={submenu}>
+      <Menu.TriggerItem
+        ref={triggerRef}
+        className={className}
+        data-selected={isSelected || undefined}
+        onPointerLeave={handlePointerLeave}
+      >
+        {body}
+      </Menu.TriggerItem>
+      <Portal container={portalContainerRef}>
+        <Menu.Positioner
+          onPointerLeave={handlePointerLeave}
+          data-skip-fade-in={skipFadeIn || undefined}
+          data-skip-fade-out={skipFadeOut || undefined}
+          style={{
+            zIndex: `calc(var(--z-index-popover) + ${depth})`,
+          }}
+          onKeyDownCapture={(event) => loopSelectionKeyDown(event, submenu.api)}
+        >
+          <NestedMenuDepthContext value={depth}>
+            <SelectableList
+              items={subItems}
+              size={ctx.size}
+              selected={ctx.selectedSet}
+              className={item.subMenuClassName}
+            />
+          </NestedMenuDepthContext>
+        </Menu.Positioner>
+      </Portal>
+    </Menu.RootProvider>
   );
 };
 
@@ -551,12 +634,15 @@ export const SelectableList = ({
     return () => observer.disconnect();
   }, [hasHeader, hasFooter]);
 
+  // Ark closes the old panel before the next trigger's hover delay ends.
+  const [pendingSubmenu, setPendingSubmenu] = useState<string | null>(null);
   const ctx: RenderCtx = {
     as,
     size,
     selectedSet,
-    contentClassName: classes.content,
     expansion,
+    pendingSubmenu,
+    setPendingSubmenu,
     hasCollapsibleRows,
   };
 
