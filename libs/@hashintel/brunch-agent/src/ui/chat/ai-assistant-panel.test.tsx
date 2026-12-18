@@ -42,6 +42,13 @@ import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
 import {
+  composerField,
+  composerText,
+  pressInComposer,
+  readComposerText,
+  replaceComposerText,
+} from "../testing/composer-field";
+import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
   createBrunchMutationApprovalCoordinator,
@@ -378,10 +385,10 @@ describe("AiAssistantPanel composer submissions", () => {
         transport: transport(firstSend),
       },
     });
-    const textarea = screen.getByRole("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "First" } });
+    await replaceComposerText(field, "First");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(firstSend).toHaveBeenCalledOnce());
     await screen.findByText("First reply");
@@ -390,7 +397,7 @@ describe("AiAssistantPanel composer submissions", () => {
       conversationId: "stable-host-transport",
       transport: transport(secondSend),
     });
-    fireEvent.change(textarea, { target: { value: "Second" } });
+    await replaceComposerText(field, "Second");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(secondSend).toHaveBeenCalledOnce());
     expect(firstSend).toHaveBeenCalledOnce();
@@ -831,10 +838,10 @@ describe("AiAssistantPanel composer submissions", () => {
         transport,
       },
     });
-    const textarea = screen.getByRole("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Continue" } });
+    await replaceComposerText(field, "Continue");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
     const chatTab = await screen.findByRole("tab", { name: "Chat" });
@@ -864,10 +871,10 @@ describe("AiAssistantPanel composer submissions", () => {
         },
       },
     });
-    const textarea = screen.getByRole("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Continue" } });
+    await replaceComposerText(field, "Continue");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     fireEvent.click(screen.getByRole("tab", { name: "Ledger" }));
     const chatTab = await screen.findByRole("tab", { name: "Chat" });
@@ -890,10 +897,10 @@ describe("AiAssistantPanel composer submissions", () => {
       },
       errorTracker: { captureException },
     });
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Hello" } });
+    await replaceComposerText(field, "Hello");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(
@@ -919,14 +926,14 @@ describe("AiAssistantPanel composer submissions", () => {
         },
       },
     });
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Send this once" } });
+    await replaceComposerText(field, "Send this once");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(await screen.findByText("The stream was lost.")).not.toBeNull();
-    expect(textarea.value).toBe("");
+    expect(await readComposerText()).toBe("");
   });
 
   // The refusal answers only the retry: the first attempt may have arrived.
@@ -2547,11 +2554,11 @@ describe("AiAssistantPanel composer submissions", () => {
     );
     await screen.findByText("Response 1");
 
-    const textarea = screen.getByRole("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Keyboard turn" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    await replaceComposerText(field, "Keyboard turn");
+    await pressInComposer(field, "Enter");
     await screen.findByText("Response 2");
 
     expect(chatIds).toEqual(["voice-conversation-1", "voice-conversation-1"]);
@@ -4599,13 +4606,13 @@ describe("AiAssistantPanel composer submissions", () => {
       aiAssistant: { ...host, messages: [] },
       petriNetDefinition: nonEmptySDCPN,
     });
-    const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    const composer = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(composer, { target: { value: "Lost message" } });
+    await replaceComposerText(composer, "Lost message");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    await waitFor(() => expect(composer.value).toBe("Lost message"));
-    fireEvent.change(composer, { target: { value: "Outline the net" } });
+    await waitFor(() => expect(composerText(composer)).toBe("Lost message"));
+    await replaceComposerText(composer, "Outline the net");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await screen.findByText("No reply received");
 
@@ -4687,14 +4694,11 @@ describe("AiAssistantPanel composer submissions", () => {
       aiAssistant: { conversationId: "conversation-1", transport },
       petriNetDefinition: nonEmptySDCPN,
     });
-    const sendText = (text: string) => {
-      fireEvent.change(
-        screen.getByRole("textbox", { name: "Message AI assistant" }),
-        { target: { value: text } },
-      );
+    const sendText = async (text: string) => {
+      await replaceComposerText(composerField(), text);
       fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     };
-    sendText("Outline the net");
+    await sendText("Outline the net");
     await screen.findByText("No reply received");
 
     // Another conversation's history at the same number of turns.
@@ -4718,7 +4722,7 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(screen.queryByText("No reply received")).toBeNull();
     expect(sendMessages).toHaveBeenCalledTimes(1);
 
-    sendText("Outline it again");
+    await sendText("Outline it again");
     await screen.findByText("No reply received");
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
     await waitFor(() =>
@@ -4957,10 +4961,7 @@ describe("AiAssistantPanel composer submissions", () => {
       ),
     ).toEqual(endedWithoutReply);
 
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { target: { value: "Try again" } },
-    );
+    await replaceComposerText(composerField(), "Try again");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     await screen.findByText("The net has one place");
@@ -4998,10 +4999,7 @@ describe("AiAssistantPanel composer submissions", () => {
       ),
     ).toEqual(endedWithoutReply);
 
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-      { target: { value: "Consider the layout again" } },
-    );
+    await replaceComposerText(composerField(), "Consider the layout again");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await declineLayout();
 
@@ -5559,11 +5557,11 @@ describe("AiAssistantPanel composer submissions", () => {
     renderTestPanel({ aiAssistant, initialMessage: "Start questions" });
     await screen.findByText("Which environment?");
 
-    const textarea = screen.getByRole("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Production" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    await replaceComposerText(field, "Production");
+    await pressInComposer(field, "Enter");
     await screen.findByText("Tool answer accepted");
 
     const followUpParts = requestMessages[1]?.at(-1)?.parts ?? [];
@@ -5589,8 +5587,8 @@ describe("AiAssistantPanel composer submissions", () => {
           ),
       ),
     ).toBe(false);
-    fireEvent.change(textarea, { target: { value: "Production" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    await replaceComposerText(field, "Production");
+    await pressInComposer(field, "Enter");
     await screen.findByText("Ordinary text accepted");
 
     expect(requestMessages[2]?.at(-1)).toMatchObject({
@@ -5648,11 +5646,11 @@ describe("AiAssistantPanel composer submissions", () => {
     });
     await screen.findAllByText("No result — response failed");
 
-    const textarea = screen.getByRole("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Production" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    await replaceComposerText(field, "Production");
+    await pressInComposer(field, "Enter");
     await screen.findByText("Ordinary text accepted");
 
     expect(requestMessages).toHaveLength(2);
@@ -5704,16 +5702,16 @@ describe("AiAssistantPanel composer submissions", () => {
       },
     });
 
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    const field = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(textarea, { target: { value: "Typed follow-up draft" } });
+    await replaceComposerText(field, "Typed follow-up draft");
     fireEvent.click(
       screen.getByRole("button", { name: "Submit voice message" }),
     );
     await screen.findByText("Voice message accepted");
 
-    expect(textarea.value).toBe("Typed follow-up draft");
+    expect(await readComposerText()).toBe("Typed follow-up draft");
     expect(requestMessages).toHaveLength(1);
     expect(requestMessages[0]?.filter(({ role }) => role === "user")).toEqual([
       expect.objectContaining({
@@ -6253,10 +6251,10 @@ describe("AiAssistantPanel composer submissions", () => {
     const chip = await screen.findByRole("button", {
       name: /Suggest improvements/u,
     });
-    const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+    const composer = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    await replaceComposerText(composer, "Unsent draft");
     const transcript = screen.getByTestId("ai-transcript");
     Object.defineProperty(transcript, "scrollHeight", {
       configurable: true,
@@ -6283,7 +6281,7 @@ describe("AiAssistantPanel composer submissions", () => {
       transcript.scrollTop,
       "A chip's send takes the reader to the end.",
     ).toBe(800);
-    expect(composer.value).toBe("");
+    expect(await readComposerText()).toBe("");
     expect(requestMessages).toHaveLength(2);
     expect(requestMessages[1]?.at(-1)).toMatchObject({
       role: "user",
@@ -6316,7 +6314,7 @@ describe("AiAssistantPanel composer submissions", () => {
     const composer = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    await replaceComposerText(composer, "Unsent draft");
     // The reader has scrolled up from the end of a transcript taller than
     // the panel.
     const transcript = screen.getByTestId("ai-transcript");
@@ -6344,7 +6342,7 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(transcript.scrollTop, "A retry takes the reader to the end.").toBe(
       800,
     );
-    expect((composer as HTMLTextAreaElement).value).toBe("Unsent draft");
+    expect(await readComposerText()).toBe("Unsent draft");
     expect(screen.getByText("Answer 1")).toBeTruthy();
     expect(requestMessages).toHaveLength(2);
     expect(requestMessages[1]?.map((message) => message.role)).toEqual([
@@ -6445,7 +6443,7 @@ describe("AiAssistantPanel composer submissions", () => {
     ],
   };
   const composerOf = () =>
-    screen.getByRole<HTMLTextAreaElement>("textbox", {
+    screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
   const sendWith = (name: string) =>
@@ -6459,15 +6457,13 @@ describe("AiAssistantPanel composer submissions", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Rescheduled" }));
     expect(requestMessages, "A click alone sends nothing.").toHaveLength(1);
-    expect(composerOf().value).toBe("It must be rescheduled");
+    expect(await readComposerText()).toBe("It must be rescheduled");
     sendWith("Send message");
     await waitFor(() => expect(requestMessages).toHaveLength(2));
-    expect(composerOf().value).toBe("");
+    expect(await readComposerText()).toBe("");
 
     await screen.findByRole("button", { name: "Rescheduled" });
-    fireEvent.change(composerOf(), {
-      target: { value: "It must be rescheduled" },
-    });
+    await replaceComposerText(composerOf(), "It must be rescheduled");
     sendWith("Send message");
     await waitFor(() => expect(requestMessages).toHaveLength(3));
 
@@ -6496,9 +6492,7 @@ describe("AiAssistantPanel composer submissions", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Rescheduled" }));
     sendWith("Continue to next question");
-    fireEvent.change(composerOf(), {
-      target: { value: "Two days, last month." },
-    });
+    await replaceComposerText(composerOf(), "Two days, last month.");
     sendWith("Continue to next question");
     fireEvent.click(screen.getByRole("button", { name: "Yes" }));
     expect(requestMessages).toHaveLength(1);
@@ -6516,7 +6510,7 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(ledgerTurnOf(sent)).toEqual([
       { id: sent?.id, excerpt: text.replaceAll("\n", " ") },
     ]);
-    expect(composerOf().value).toBe("");
+    expect(await readComposerText()).toBe("");
     expect(
       await screen.findByText("Question 1/3 · Batch start"),
       "The next reply's questions start from the first.",
@@ -6544,7 +6538,7 @@ describe("AiAssistantPanel composer submissions", () => {
     sendWith("Send answers");
 
     expect(await screen.findByText("Answer rejected.")).not.toBeNull();
-    expect(composerOf().value).toBe(
+    expect(await readComposerText()).toBe(
       "1. Batch start: It must be rescheduled\n2. Delay clock: Yes",
     );
     expect(
@@ -6617,10 +6611,10 @@ describe("AiAssistantPanel composer submissions", () => {
     const composer = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    await replaceComposerText(composer, "Unsent draft");
     fireEvent.click(screen.getByRole("button", { name: "Submit correction" }));
     await screen.findByText("Correction accepted");
-    expect((composer as HTMLTextAreaElement).value).toBe("Unsent draft");
+    expect(await readComposerText()).toBe("Unsent draft");
 
     expect(requestMessages[1]?.at(-1)).toMatchObject({
       id: "correction-1",
@@ -6701,14 +6695,14 @@ describe("AiAssistantPanel composer submissions", () => {
     const composer = screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    await replaceComposerText(composer, "Unsent draft");
     fireEvent.click(screen.getByRole("button", { name: "Answer from host" }));
     await waitFor(() =>
       expect(results).toEqual([
         { kind: "interactive-tool", toolCallId: "question-1" },
       ]),
     );
-    expect((composer as HTMLTextAreaElement).value).toBe("Unsent draft");
+    expect(await readComposerText()).toBe("Unsent draft");
   });
 
   test("falls back to a normal message when a pending tool has no text mapper", async () => {
@@ -7852,11 +7846,10 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
 
 describe("the composer's draft", () => {
   const composer = () =>
-    screen.getByRole<HTMLTextAreaElement>("textbox", {
+    screen.getByRole("textbox", {
       name: "Message AI assistant",
     });
-  const type = (value: string) =>
-    fireEvent.change(composer(), { target: { value } });
+  const type = (value: string) => replaceComposerText(composer(), value);
   const send = () =>
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
@@ -7871,18 +7864,20 @@ describe("the composer's draft", () => {
       },
     });
 
-    type("Model the arrivals");
+    await type("Model the arrivals");
     send();
-    expect(composer().value, "The composer clears as it sends.").toBe("");
+    expect(await readComposerText(), "The composer clears as it sends.").toBe(
+      "",
+    );
     expect(sendMessages).toHaveBeenCalledOnce();
 
-    type("And the departures");
+    await type("And the departures");
     await act(async () => {
       response.resolve(streamChunks(textChunks("reply", "Arrivals modelled")));
       await response.promise;
     });
     await screen.findByText("Arrivals modelled");
-    expect(composer().value).toBe("And the departures");
+    expect(await readComposerText()).toBe("And the departures");
   });
 
   test("a typed send that fails gets its text back", async () => {
@@ -7895,10 +7890,10 @@ describe("the composer's draft", () => {
       },
     });
 
-    type("Model the arrivals");
+    await type("Model the arrivals");
     send();
     expect(await screen.findByText("Send rejected.")).not.toBeNull();
-    expect(composer().value).toBe("Model the arrivals");
+    expect(await readComposerText()).toBe("Model the arrivals");
   });
 
   test("a typed send that fails keeps text typed meanwhile instead", async () => {
@@ -7912,18 +7907,18 @@ describe("the composer's draft", () => {
       },
     });
 
-    type("Model the arrivals");
+    await type("Model the arrivals");
     send();
-    type("Something else");
+    await type("Something else");
     await act(async () => {
       response.reject(new Error("Send rejected."));
       await response.promise.catch(() => {});
     });
     expect(await screen.findByText("Send rejected.")).not.toBeNull();
-    expect(composer().value).toBe("Something else");
+    expect(await readComposerText()).toBe("Something else");
   });
 
-  test("a new conversation clears the text", () => {
+  test("a new conversation clears the text", async () => {
     renderTestPanel({
       aiAssistant: {
         messages: [
@@ -7940,9 +7935,9 @@ describe("the composer's draft", () => {
       },
     });
 
-    type("Unsent draft");
+    await type("Unsent draft");
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
-    expect(composer().value).toBe("");
+    expect(await readComposerText()).toBe("");
   });
 });
 

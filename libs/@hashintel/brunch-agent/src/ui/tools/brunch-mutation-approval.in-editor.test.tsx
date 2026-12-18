@@ -21,6 +21,7 @@ import {
 import { AiAssistantPanel } from "../chat/ai-assistant-panel";
 import { fixedBrunchAssistant } from "../chat/testing/fixed-brunch-assistant";
 import { brunchPlugin, BrunchAssistantContext } from "../editor-api-plugin";
+import { composerField, replaceComposerText } from "../testing/composer-field";
 import {
   InProcessLspWorker,
   NoopResizeObserver,
@@ -108,10 +109,7 @@ const sendFromComposer = async (text: string) => {
       await screen.findByRole("button", { name: "Show AI assistant" }),
     ),
   );
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: text } },
-  );
+  await replaceComposerText(composerField(), text);
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Send message" })),
   );

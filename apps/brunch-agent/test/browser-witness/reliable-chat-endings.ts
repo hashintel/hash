@@ -55,7 +55,7 @@ const expectReady = async (page: Page) => {
   ).toHaveCount(0);
   await expect(
     page.getByRole("textbox", { name: "Message AI assistant" }),
-  ).toBeEnabled();
+  ).toBeEditable();
 };
 const userPosts = () =>
   fixture.deliveries.filter(

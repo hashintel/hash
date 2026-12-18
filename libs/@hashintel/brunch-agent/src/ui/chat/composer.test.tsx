@@ -6,10 +6,19 @@ import {
   render,
   screen,
 } from "@testing-library/react";
+import { userEvent, type UserEvent } from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { ConversationRuntimeProvider } from "../conversation-runtime";
+import {
+  composerField,
+  focusComposerAtEnd,
+  pressInComposer,
+  readComposerText,
+  replaceComposerText,
+  typeInComposer,
+} from "../testing/composer-field";
 import { Composer, type ComposerProps } from "./composer";
 
 import type {
@@ -65,103 +74,110 @@ const renderComposer = (
   const fixed = settableSource(view);
   const result = render(
     <ConversationRuntimeProvider source={fixed.source}>
-      <Composer inputRef={createRef()} isOpen textEntry {...props} />
+      <Composer inputRef={createRef()} textEntry {...props} />
     </ConversationRuntimeProvider>,
   );
   return { ...fixed, ...result };
 };
 
-const textField = () =>
-  screen.getByRole<HTMLTextAreaElement>("textbox", {
-    name: "Message AI assistant",
-  });
+const textField = () => composerField();
 const sendButton = () =>
   screen.getByRole<HTMLButtonElement>("button", { name: "Send message" });
 const stopButton = () =>
   screen.queryByRole<HTMLButtonElement>("button", {
     name: "Stop AI response",
   });
-const type = (value: string) =>
-  fireEvent.change(textField(), { target: { value } });
-const pressEnter = (shiftKey = false) =>
-  fireEvent.keyDown(textField(), { key: "Enter", shiftKey });
+/** Replaces the field's text, as a person selecting all and typing. */
+const type = (value: string) => replaceComposerText(textField(), value);
+/** True when Enter's default action was prevented. */
+const pressEnter = (init: KeyboardEventInit = {}) =>
+  pressInComposer(textField(), "Enter", init);
 
 describe("Composer", () => {
-  test("Send is disabled while the text is empty or whitespace", () => {
+  test("Send is disabled while the text is empty or whitespace", async () => {
     renderComposer();
     expect(sendButton().disabled).toBe(true);
-    type("   \n ");
+    await type("   \n ");
     expect(sendButton().disabled).toBe(true);
-    type(" Model arrivals ");
+    await type(" Model arrivals ");
     expect(sendButton().disabled).toBe(false);
   });
 
-  test("Send sends the text through the runtime once, and clears it", () => {
+  test("Send sends the text through the runtime once, and clears it", async () => {
     const { source } = renderComposer();
-    type("Model arrivals");
-    fireEvent.click(sendButton());
+    await type("Model arrivals");
+    await act(async () => {
+      fireEvent.click(sendButton());
+    });
     expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
       text: "Model arrivals",
     });
-    expect(textField().value).toBe("");
+    expect(await readComposerText()).toBe("");
   });
 
-  test("Enter sends, and Shift+Enter doesn't", () => {
+  test("Enter sends, and Shift+Enter doesn't", async () => {
     const { source } = renderComposer();
-    type("First line");
-    pressEnter(true);
+    await type("First line");
+    await pressEnter({ shiftKey: true });
     expect(source.actions.send).not.toHaveBeenCalled();
-    pressEnter();
+    await typeInComposer(textField(), "Second line");
+    await pressEnter();
     expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
-      text: "First line",
+      text: "First line\nSecond line",
     });
   });
 
-  test("Enter with no text sends nothing", () => {
+  test("Enter with no text sends nothing", async () => {
     const { source } = renderComposer();
-    pressEnter();
-    type("   ");
-    pressEnter();
+    await focusComposerAtEnd(textField());
+    await pressEnter();
+    await type("   ");
+    await pressEnter();
     expect(source.actions.send).not.toHaveBeenCalled();
   });
 
-  test("nothing is sent while a reply runs, and Stop takes Send's place", () => {
+  test("nothing is sent while a reply runs, and Stop takes Send's place", async () => {
     const { source } = renderComposer(viewOf({ isRunning: true }));
-    type("Next question");
-    pressEnter();
+    await type("Next question");
+    await pressEnter();
     expect(source.actions.send).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     expect(stopButton()).not.toBeNull();
   });
 
-  test("Enter adds no line while a reply runs, and Shift+Enter still does", () => {
+  test("Enter adds no line while a reply runs, and Shift+Enter still does", async () => {
     renderComposer(viewOf({ isRunning: true }));
-    type("Next question");
-    // `fireEvent` returns false when the default action was prevented.
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    await type("Next question");
+    expect(await pressEnter()).toBe(true);
+    expect(await readComposerText()).toBe("Next question");
+    await pressEnter({ shiftKey: true });
+    expect(await readComposerText()).toBe("Next question\n");
+    // An IME confirmation's Enter arrives inside a composition.
+    act(() => {
+      fireEvent.compositionStart(textField());
+    });
     expect(
-      fireEvent.keyDown(textField(), { key: "Enter", shiftKey: true }),
-    ).toBe(true);
-    expect(
-      fireEvent.keyDown(textField(), { key: "Enter", isComposing: true }),
+      await pressEnter({ isComposing: true, keyCode: 229 }),
       "An IME confirmation keeps its default.",
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  test("Enter's default is prevented when idle, with text or without", () => {
+  test("Enter's default is prevented when idle, with text or without", async () => {
     renderComposer();
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
-    type("   ");
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
-    type("Model arrivals");
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    await focusComposerAtEnd(textField());
+    expect(await pressEnter()).toBe(true);
+    await type("   ");
+    expect(await pressEnter()).toBe(true);
+    await type("Model arrivals");
+    expect(await pressEnter()).toBe(true);
   });
 
-  test("Enter's default is prevented while a takeover is in charge", () => {
+  test("Enter's default is prevented while a takeover is in charge", async () => {
     renderComposer(viewOf(), {
       takeover: { onSubmit: vi.fn(), sendable: false },
     });
-    expect(fireEvent.keyDown(textField(), { key: "Enter" })).toBe(false);
+    await focusComposerAtEnd(textField());
+    expect(await pressEnter()).toBe(true);
   });
 
   test("Stop is drawn only while the view allows it", () => {
@@ -224,22 +240,48 @@ describe("Composer", () => {
     },
   );
 
-  // jsdom keeps focus on a button that becomes disabled, where a browser
-  // drops it to the page, so these check focus as soon as Send is pressed,
-  // before the cleared text disables it.
-  test.each([
-    ["the keyboard", 0],
-    ["a click", 1],
-  ])(
-    "Send pressed with %s puts focus in the text field, and it stays there when the reply starts",
-    (_, detail) => {
+  // Each press is a person's: a pointer click, or Enter or Space on a
+  // focused Send, which user-event turns into the click a browser fires.
+  // Focus is read as the send starts, before its cleared text disables Send
+  // (a browser then drops focus from the disabled button to the page, where
+  // jsdom keeps it on the button), and again after the reply starts.
+  const presses = [
+    [
+      "a pointer click",
+      (user: UserEvent, send: HTMLElement) => user.click(send),
+    ],
+    [
+      "Enter",
+      async (user: UserEvent, send: HTMLElement) => {
+        act(() => send.focus());
+        await user.keyboard("{Enter}");
+      },
+    ],
+    [
+      "Space",
+      async (user: UserEvent, send: HTMLElement) => {
+        act(() => send.focus());
+        await user.keyboard("[Space]");
+      },
+    ],
+  ] as const;
+
+  test.each(presses)(
+    "Send pressed with %s puts focus in the text field before it sends, and it stays there when the reply starts",
+    async (_, press) => {
+      const user = userEvent.setup();
       const { source, set } = renderComposer();
-      type("Model arrivals");
-      const send = sendButton();
-      act(() => send.focus());
-      fireEvent.click(send, { detail });
-      expect(source.actions.send).toHaveBeenCalledOnce();
-      expect(textField().value).toBe("");
+      let focusAtSend: Element | null = null;
+      vi.mocked(source.actions.send).mockImplementation(() => {
+        focusAtSend = document.activeElement;
+      });
+      await type("Model arrivals");
+      await press(user, sendButton());
+      expect(source.actions.send).toHaveBeenCalledExactlyOnceWith({
+        text: "Model arrivals",
+      });
+      expect(focusAtSend).toBe(textField());
+      expect(await readComposerText()).toBe("");
       expect(document.activeElement).toBe(textField());
 
       set(viewOf({ isRunning: true }));
@@ -248,27 +290,35 @@ describe("Composer", () => {
     },
   );
 
-  test("a takeover's Send pressed puts focus in the text field, and it stays there when the reply starts", () => {
-    const onSubmit = vi.fn();
-    const { set } = renderComposer(viewOf(), {
-      takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
-    });
-    const send = screen.getByRole("button", { name: "Send answers" });
-    act(() => send.focus());
-    fireEvent.click(send, { detail: 1 });
-    expect(onSubmit).toHaveBeenCalledOnce();
-    expect(document.activeElement).toBe(textField());
+  test.each(presses)(
+    "a takeover's Send pressed with %s puts focus in the text field before it acts, and it stays there when the reply starts",
+    async (_, press) => {
+      const user = userEvent.setup();
+      let focusAtSubmit: Element | null = null;
+      const onSubmit = vi.fn(() => {
+        focusAtSubmit = document.activeElement;
+      });
+      const { source, set } = renderComposer(viewOf(), {
+        takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
+      });
+      await press(user, screen.getByRole("button", { name: "Send answers" }));
+      expect(onSubmit).toHaveBeenCalledOnce();
+      expect(source.actions.send).not.toHaveBeenCalled();
+      expect(focusAtSubmit).toBe(textField());
+      expect(document.activeElement).toBe(textField());
 
-    set(viewOf({ isRunning: true }));
-    expect(screen.queryByRole("button", { name: "Send answers" })).toBeNull();
-    expect(document.activeElement).toBe(textField());
-  });
+      set(viewOf({ isRunning: true }));
+      expect(screen.queryByRole("button", { name: "Send answers" })).toBeNull();
+      expect(document.activeElement).toBe(textField());
+    },
+  );
 
-  test("Enter in the text field keeps focus there when the reply starts", () => {
-    const { set } = renderComposer();
-    type("Model arrivals");
-    act(() => textField().focus());
-    pressEnter();
+  test("Enter in the text field keeps focus there when the reply starts", async () => {
+    const { source, set } = renderComposer();
+    await type("Model arrivals");
+    await pressEnter();
+    expect(source.actions.send).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(textField());
     set(viewOf({ isRunning: true }));
     expect(document.activeElement).toBe(textField());
   });
@@ -316,25 +366,25 @@ describe("Composer", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  test("a host control's submit doesn't send the text", () => {
+  test("a host control's submit doesn't send the text", async () => {
     const { source } = renderComposer(viewOf(), {
       // oxlint-disable-next-line react/button-has-type -- The missing type is the case under test.
       control: <button aria-label="Host control">Host</button>,
     });
-    type("Unsent draft");
+    await type("Unsent draft");
     fireEvent.click(screen.getByRole("button", { name: "Host control" }));
     expect(source.actions.send).not.toHaveBeenCalled();
-    expect(textField().value).toBe("Unsent draft");
+    expect(await readComposerText()).toBe("Unsent draft");
   });
 
-  test("a takeover's Send acts instead of sending the text", () => {
+  test("a takeover's Send acts instead of sending the text", async () => {
     const onSubmit = vi.fn();
     const { source } = renderComposer(viewOf(), {
       takeover: { onSubmit, sendable: true, submitLabel: "Send answers" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Send answers" }));
-    type("An answer");
-    pressEnter();
+    await type("An answer");
+    await pressEnter();
     expect(onSubmit).toHaveBeenCalledTimes(2);
     expect(source.actions.send).not.toHaveBeenCalled();
   });
