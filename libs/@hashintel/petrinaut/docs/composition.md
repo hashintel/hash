@@ -16,6 +16,8 @@ A component can carry its own **title**, **icon** and **colour**. Open the optio
 
 A transition of the net can connect to a port with an arc, as to any place. The arc reaches the place inside the instance.
 
+A component can draw what goes on inside it. Open the component and add [net visualizers](petri-net-extensions.md#net-visualizers) in the **Visualizers** section of the left sidebar: each of its instances shows the picture of the first one on its card, over the instance's own tokens.
+
 ## Ports and their direction
 
 A port can declare a **direction** in the place properties, under Component port:

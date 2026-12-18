@@ -4,8 +4,8 @@
  * cannot stand.
  *
  * A net is one namespace, whatever the kind: its places, transitions,
- * component instances, token types, differential equations and parameters,
- * and for the root net the metrics and scenarios of the document too. The
+ * component instances, token types, differential equations, parameters and
+ * visualizers, and for the root net the metrics and scenarios of the document too. The
  * attributes of a token type are a namespace of their own, and so are the
  * parameters of a scenario and the components of a document.
  */
@@ -26,7 +26,8 @@ export type NetEntityNameKind =
   | "componentInstance"
   | "type"
   | "differentialEquation"
-  | "parameter";
+  | "parameter"
+  | "visualizer";
 
 /**
  * Where an entity is named. `componentId` is the component whose net holds
@@ -85,6 +86,7 @@ export type NamedNet = {
   differentialEquations: readonly Named[];
   parameters: readonly Named[];
   componentInstances?: readonly Named[];
+  visualizers?: readonly Named[];
   metrics?: readonly Named[];
   scenarios?: readonly Named[];
 };
@@ -105,6 +107,7 @@ const netEntries = (net: NamedNet): Entry[] => [
   ...entriesOf("type", net.types),
   ...entriesOf("differentialEquation", net.differentialEquations),
   ...entriesOf("parameter", net.parameters),
+  ...entriesOf("visualizer", net.visualizers),
   ...entriesOf("metric", net.metrics),
   ...entriesOf("scenario", net.scenarios),
 ];
@@ -121,7 +124,9 @@ type DocumentNet = Pick<
   SDCPN,
   "places" | "transitions" | "types" | "differentialEquations" | "parameters"
 > &
-  Partial<Pick<SDCPN, "componentInstances" | "metrics" | "scenarios">>;
+  Partial<
+    Pick<SDCPN, "componentInstances" | "visualizers" | "metrics" | "scenarios">
+  >;
 
 const netOf = (
   sdcpn: SDCPN,

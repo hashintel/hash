@@ -3,8 +3,8 @@ import { CompilationContent } from "./subviews/compilation";
 import { DiagnosticsPanel } from "./subviews/diagnostics";
 import { SimulationSettingsContent } from "./subviews/simulation-settings";
 import { ActualTimeline } from "./subviews/timeline/actual-timeline";
-import { EventTimeline } from "./subviews/timeline/run-timeline";
 import { EventTimelineHeaderActions } from "./subviews/timeline/timeline-header-actions";
+import { VisualizedEventTimeline } from "./subviews/timeline/visualized-timeline";
 
 import type { SubView } from "../../../../sub-view/types";
 
@@ -31,8 +31,8 @@ export const eventTimelineSubView: SubView = {
   id: "simulation-timeline",
   title: "Timeline",
   tooltip:
-    "View the simulation over time. Drag to scrub, scroll sideways to pan, pinch or scroll to zoom.",
-  component: EventTimeline,
+    "View the simulation over time, beside a visualizer of the net if it has one. Drag to scrub, scroll sideways to pan, pinch or scroll to zoom.",
+  component: VisualizedEventTimeline,
   headerAction: EventTimelineHeaderActions,
   noPadding: true,
 };

@@ -9,11 +9,12 @@ The timeline is the chart of the Timeline tab. It draws the series of the view t
 
 Other blocks import the entry files:
 
-| File                          | Export                       | What it is                                                                                                                          |
-| ----------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `run-timeline.tsx`            | `EventTimeline`              | The timeline of a run the editor started, drawn from its event trace, or of a Stochastic simulation. The tab `simulation-timeline`. |
-| `actual-timeline.tsx`         | `ActualTimeline`             | The timeline of the frames a host streams in Actual mode. The tab `actual-timeline`.                                                |
-| `timeline-header-actions.tsx` | `EventTimelineHeaderActions` | The view picker and the chart type selector that the tab of a run adds to the header of the panel.                                  |
+| File                          | Export                       | What it is                                                                                                                    |
+| ----------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `run-timeline.tsx`            | `EventTimeline`              | The timeline of a run the editor started, drawn from its event trace, or of a Stochastic simulation.                          |
+| `visualized-timeline.tsx`     | `VisualizedEventTimeline`    | `EventTimeline` with the picture of the open net's picked visualizer beside it or under it. The tab `simulation-timeline`.    |
+| `actual-timeline.tsx`         | `ActualTimeline`             | The timeline of the frames a host streams in Actual mode. The tab `actual-timeline`.                                          |
+| `timeline-header-actions.tsx` | `EventTimelineHeaderActions` | The view picker, the chart type selector and the visualizer's controls that the tab of a run adds to the header of the panel. |
 
 The [preview](layer:ui.preview) mounts `EventTimeline` and `ActualTimeline`. The id of a tab is stored with the user's settings, so the ids keep their names whatever the files are called.
 

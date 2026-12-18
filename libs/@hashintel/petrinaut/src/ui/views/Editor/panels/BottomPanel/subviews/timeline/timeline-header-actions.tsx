@@ -8,6 +8,7 @@ import {
   TimelineChartTypeSelector,
   TimelineViewPicker,
 } from "./timeline-header-actions/header";
+import { TimelineVisualizerControls } from "./timeline-header-actions/visualizer-controls";
 
 const headerActionsStyle = css({
   display: "flex",
@@ -38,6 +39,7 @@ export const EventTimelineHeaderActions: React.FC = () => {
     <div className={headerActionsStyle}>
       <TimelineViewPicker />
       {stackable ? <TimelineChartTypeSelector /> : null}
+      <TimelineVisualizerControls />
     </div>
   );
 };

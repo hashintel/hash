@@ -51,6 +51,151 @@ const callActionWithUnknownInput = <Input>(
 };
 
 describe("Petrinaut core actions", () => {
+  test("adds, updates, moves and removes the visualizers of the root net and of a component", () => {
+    const instance = createInstance({
+      ...emptySDCPN,
+      components: [
+        {
+          id: idOf("station"),
+          name: "Station",
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+      ],
+    });
+    const code = "return <Visualizer.Svg />;";
+    const rootVisualizers = () => instance.definition.get().visualizers;
+    const stationVisualizers = () =>
+      instance.definition.get().components?.[0]?.visualizers;
+
+    instance.mutations.addNetVisualizer({ id: "map", name: "Map", code });
+    instance.mutations.addNetVisualizer({
+      id: "queue",
+      name: "Queue",
+      title: "Queue lengths",
+      code: `${code} // queue`,
+    });
+    expect(rootVisualizers()).toEqual([
+      { id: idOf("map"), name: "Map", code },
+      {
+        id: idOf("queue"),
+        name: "Queue",
+        title: "Queue lengths",
+        code: `${code} // queue`,
+      },
+    ]);
+    expect(stationVisualizers()).toBeUndefined();
+
+    instance.mutations.addNetVisualizer({
+      id: "bays",
+      name: "Bays",
+      code: `${code} // station`,
+      targetComponentId: idOf("station"),
+    });
+    expect(stationVisualizers()).toEqual([
+      { id: idOf("bays"), name: "Bays", code: `${code} // station` },
+    ]);
+
+    instance.mutations.updateNetVisualizer({
+      visualizerId: "map",
+      update: { code: `${code} // edited`, description: "Where they are" },
+    });
+    expect(rootVisualizers()?.[0]).toEqual({
+      id: idOf("map"),
+      name: "Map",
+      description: "Where they are",
+      code: `${code} // edited`,
+    });
+
+    // The first of the list is the one an instance card draws.
+    instance.mutations.moveNetVisualizer({ visualizerId: "queue", toIndex: 0 });
+    expect(rootVisualizers()?.map(({ name }) => name)).toEqual([
+      "Queue",
+      "Map",
+    ]);
+
+    instance.mutations.removeNetVisualizer({ visualizerId: "queue" });
+    expect(rootVisualizers()?.map(({ name }) => name)).toEqual(["Map"]);
+    // A net without a visualizer carries no key for the list.
+    instance.mutations.removeNetVisualizer({ visualizerId: "map" });
+    expect(instance.definition.get()).not.toHaveProperty("visualizers");
+    expect(stationVisualizers()).toHaveLength(1);
+
+    expect(() =>
+      instance.mutations.addNetVisualizer({
+        id: "lost",
+        name: "Lost",
+        code,
+        targetComponentId: idOf("missing"),
+      }),
+    ).toThrow("does not exist");
+  });
+
+  test("refuses a visualizer named as another entity of its net", () => {
+    const instance = createInstance();
+    const code = "return <Visualizer.Svg />;";
+    instance.mutations.addPlace({
+      id: "place-1",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    instance.mutations.addNetVisualizer({ id: "map", name: "Map", code });
+
+    expect(() =>
+      instance.mutations.addNetVisualizer({ id: "queue", name: "Queue", code }),
+    ).toThrow();
+    expect(() =>
+      instance.mutations.addNetVisualizer({ id: "map-2", name: "Map", code }),
+    ).toThrow();
+    expect(() =>
+      instance.mutations.updateNetVisualizer({
+        visualizerId: "map",
+        update: { name: "Queue" },
+      }),
+    ).toThrow();
+    expect(instance.definition.get().visualizers).toEqual([
+      { id: idOf("map"), name: "Map", code },
+    ]);
+  });
+
+  test("deletes a selected visualizer with the other selected items", () => {
+    const instance = createInstance();
+    const code = "return <Visualizer.Svg />;";
+    instance.mutations.addPlace({
+      id: "place-1",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    instance.mutations.addNetVisualizer({ id: "map", name: "Map", code });
+    instance.mutations.addNetVisualizer({ id: "lanes", name: "Lanes", code });
+
+    instance.mutations.deleteItemsByIds({
+      items: [
+        { type: "visualizer", id: idOf("map") },
+        { type: "place", id: idOf("place-1") },
+      ],
+    });
+    expect(instance.definition.get().places).toEqual([]);
+    expect(
+      instance.definition.get().visualizers?.map(({ name }) => name),
+    ).toEqual(["Lanes"]);
+
+    // The last one takes the list with it.
+    instance.mutations.deleteItemsByIds({
+      items: [{ type: "visualizer", id: idOf("lanes") }],
+    });
+    expect(instance.definition.get()).not.toHaveProperty("visualizers");
+  });
+
   test("adds and updates places", () => {
     const instance = createInstance();
 

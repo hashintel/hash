@@ -492,6 +492,51 @@ describe("transition logic availability", () => {
     });
   });
 
+  it("keeps a net's own visualizers with token types on, and strips them with them off", () => {
+    const rootVisualizers = [
+      { id: "overview", name: "Overview", code: "return <Visualizer.Svg />;" },
+    ];
+    const componentVisualizers = [
+      {
+        id: "detail",
+        name: "Detail",
+        code: "return <Visualizer.Svg>1</Visualizer.Svg>;",
+      },
+    ];
+    const sdcpn: SDCPN = {
+      ...createSDCPN(),
+      visualizers: rootVisualizers,
+      components: [
+        {
+          id: "component-1",
+          name: "Component 1",
+          visualizers: componentVisualizers,
+          places: [],
+          transitions: [],
+          types: [],
+          differentialEquations: [],
+          parameters: [],
+        },
+      ],
+    };
+
+    const kept = sanitizeSDCPNForExtensions(sdcpn, allEnabled);
+    expect(kept.visualizers).toEqual(rootVisualizers);
+    expect(kept.components?.[0]?.visualizers).toEqual(componentVisualizers);
+    // A copy: an edit of one is no edit of the other.
+    expect(kept.visualizers?.[0]).not.toBe(rootVisualizers[0]);
+
+    // Visualizers belong to the token types extension, a net's as a place's.
+    const stripped = sanitizeSDCPNForExtensions(sdcpn, {
+      ...allEnabled,
+      colors: false,
+    });
+    expect(Object.hasOwn(stripped, "visualizers")).toBe(false);
+    expect(Object.hasOwn(stripped.components![0]!, "visualizers")).toBe(false);
+    // The source keeps its own.
+    expect(sdcpn.visualizers).toEqual(rootVisualizers);
+  });
+
   it("keeps the description and metadata of the net and its components", () => {
     const sdcpn: SDCPN = {
       ...createSDCPN(),

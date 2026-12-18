@@ -102,6 +102,51 @@ describe("groupDiagnosticsByEntity", () => {
     ]);
   });
 
+  it("lists a net's own visualizers under the net: the root net, or a component by name", () => {
+    const groups = groupDiagnosticsByEntity(
+      new Map([
+        [getDocumentUri("net-visualizer", "v1"), [diagnostic("first")]],
+        [getDocumentUri("net-visualizer", "v3"), [diagnostic("second")]],
+        [getDocumentUri("net-visualizer", "v2"), [diagnostic("third")]],
+      ]),
+      {
+        ...net,
+        visualizers: [
+          { id: "v1", name: "Map" },
+          { id: "v2", name: "Queues" },
+        ],
+        components: [
+          {
+            id: "c1",
+            name: "Station",
+            visualizers: [{ id: "v3", name: "Bays" }],
+          },
+        ],
+      },
+    );
+
+    expect(
+      groups.map((group) => [
+        group.entityType,
+        group.entityId,
+        group.label,
+        group.documents.map((codeDocument) => codeDocument.part),
+      ]),
+    ).toEqual([
+      ["net", "root", "Net: Root", ["Visualizer: Map", "Visualizer: Queues"]],
+      ["net", "c1", "Net: Station", ["Visualizer: Bays"]],
+    ]);
+  });
+
+  it("lists a visualizer no net holds under its own id", () => {
+    const [group] = groupDiagnosticsByEntity(
+      new Map([[getDocumentUri("net-visualizer", "gone"), []]]),
+      net,
+    );
+
+    expect([group?.entityId, group?.label]).toEqual(["gone", "Net: gone"]);
+  });
+
   it("falls back to the id of an entity the net does not hold", () => {
     const [group] = groupDiagnosticsByEntity(
       new Map([[getDocumentUri("transition-kernel", "gone"), []]]),

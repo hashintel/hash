@@ -9,6 +9,7 @@ const titles = (
     composesOnly: false,
     compositionInterfaceOn: false,
     offersLibraries: true,
+    visualizersOn: false,
     ...state,
   }).map((subView) => subView.title);
 
@@ -25,6 +26,24 @@ describe("the left sidebar's sub-views", () => {
   it("shows the Components panel alone in an editor that only composes", () => {
     expect(
       titles({ composesOnly: true, compositionInterfaceOn: true }),
+    ).toEqual(["Components"]);
+  });
+
+  it("lists the Visualizers above the Nets while token types are on", () => {
+    expect(titles({ visualizersOn: true })).toEqual([
+      "Entities",
+      "Visualizers",
+    ]);
+    expect(
+      titles({ visualizersOn: true, compositionInterfaceOn: true }),
+    ).toEqual(["Entities", "Visualizers", "Nets", "Components"]);
+    // An editor that only composes edits no visualizer.
+    expect(
+      titles({
+        visualizersOn: true,
+        composesOnly: true,
+        compositionInterfaceOn: true,
+      }),
     ).toEqual(["Components"]);
   });
 
