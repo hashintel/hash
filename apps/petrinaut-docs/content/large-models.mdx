@@ -1,15 +1,18 @@
 ---
 title: Large models in the 3D viewer
-description: What industrial models of 160 to 890 MB cost the 3D viewer to load and draw, where each one fails, and what preparing them changes.
+description: What five industrial models, 159 to 893 MB as binary glTF, cost the 3D viewer to load and draw, where each one fails, and what preparing them changes.
 sidebar_order: 6
 ---
 
 The 3D viewer loads a model only when it is one binary glTF of at most 16 MiB
-with no compressed meshes or textures. Five industrial models were converted
-to binary glTF at the size their source ships them, 159 to 893 MB, and
-measured in the viewer as it is and with those two limits removed. This page
-gives what failed, what each step of preparing a model changes, and the
-limits a scene should stay within.
+with no compressed meshes or textures. Five industrial models were measured
+against that, and each has three sizes on this page. Its source ships it as
+a package of 285 to 1,848 MB. Converted to one binary glTF with nothing
+reduced, it is an unprepared file of 159 to 893 MB. Prepared for the viewer,
+it is a file of 4.8 to 25.4 MB. The files were measured in the viewer as it
+is and with those two limits removed. This page gives what failed, what each
+step of preparing a model changes, and the limits a scene should stay
+within.
 
 Three results decide how models are packaged. A model has to be prepared
 before it is uploaded, whatever the loader accepts: its textures, not its
@@ -24,6 +27,7 @@ MacBook Pro with an Apple M5 Max (18 cores, 40 GPU cores, 128 GB), macOS
 27.2.1, headless Chrome 159, three 0.187.0. WebGL reports the renderer as
 `ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)`.
 A megabyte is 10^6 bytes throughout, which makes the viewer's limit 16.8 MB.
+The viewer's own message counts in MiB and calls it 16 MB.
 
 Other work ran on the machine during the runs, at a load average of 5 to 24,
 and each time in a table is one cold run. Runs repeated later show how far
@@ -40,9 +44,10 @@ to trust one:
 
 ## How it is measured
 
-`benchmarks/large-models` in `@hashintel/petrinaut` builds a page that imports
-the viewer's own `fetchGlb`, its model parser and its `drawScene`. Five lines
-in three of the viewer's files are rewritten at build time to read hooks, so
+`benchmarks/large-models` in `@hashintel/petrinaut` builds a page that loads
+models through the viewer's own model store and draws them with its
+`drawScene`. Four lines in three of the viewer's files are rewritten at
+build time to read hooks, so
 one build measures the viewer as it ships (`limits=prototype`) and without
 its size limit and with the Draco, Meshopt and Basis Universal decoders
 (`limits=lifted`). A script opens the page once per model in a fresh Chrome,
@@ -51,7 +56,8 @@ include no network.
 
 Each run reports four times.
 
-- Load: from the request to the model parsed, with every texture decoded.
+- Load: from the request to the model ready in the model store, with every
+  texture decoded.
 - First draw: the first frame with the model, which uploads its buffers and
   textures to the graphics card and compiles its shaders.
 - Draw: the median of 30 further calls to `drawScene`, each of which
@@ -85,34 +91,37 @@ graphics card, so the ratio is a guide and not a conversion.
 All five are packages of NVIDIA's
 [SimReady assets](https://huggingface.co/datasets/nvidia/simready-assets/tree/c87614185fef57102b9c9dc1d44b5fa7a2a5d844),
 under CC BY 4.0, at revision `c876141`. A package is OpenUSD with PNG
-textures and holds every texture twice. Of the 351 packages of that dataset
+textures, and the viewer cannot read it. Of the 351 packages of that dataset
 whose names suggest industrial equipment, 37 are larger than 1 GB and the
 largest is 2,417 MB. Blender 5.3.1 imported each package and exported it as
-one binary glTF with nothing reduced.
+one binary glTF with nothing reduced. That file is about half its package,
+which holds every texture twice.
 
-| Model                                 |  Package | Binary glTF | Triangles | Meshes | Textures          | Size in metres     |
-| ------------------------------------- | -------: | ----------: | --------: | -----: | ----------------- | ------------------ |
-| Junction `conveyor_belt_a47`          |   285 MB |      159 MB |   950,458 |     96 | 34 of 2,048 px    | 3.0 × 1.2 × 4.0    |
-| Conveyor `warehouse_conveyorBelt_a48` |   314 MB |      192 MB | 1,708,262 |    277 | 20 up to 4,096 px | 4.0 × 2.3 × 3.0    |
-| Workstation `workstation_factory_a01` | 1,313 MB |      685 MB | 2,839,624 |    124 | 41 of 4,096 px    | 2.2 × 3.3 × 3.1    |
-| Compressor `airSystem_compressor_a01` | 1,848 MB |      893 MB |   433,317 |     19 | 49 up to 4,096 px | 0.35 × 0.27 × 0.22 |
-| Rack `rack_composition_l07`           | 1,447 MB |      738 MB | 4,049,374 |    193 | 58 up to 4,096 px | 3.1 × 2.7 × 1.3    |
+| Model                                 | Source package | Unprepared file | Triangles | Meshes | Textures          | Size in metres     |
+| ------------------------------------- | -------------: | --------------: | --------: | -----: | ----------------- | ------------------ |
+| Junction `conveyor_belt_a47`          |         285 MB |          159 MB |   950,458 |     96 | 34 of 2,048 px    | 3.0 × 1.2 × 4.0    |
+| Conveyor `warehouse_conveyorBelt_a48` |         314 MB |          192 MB | 1,708,262 |    277 | 20 up to 4,096 px | 4.0 × 2.3 × 3.0    |
+| Workstation `workstation_factory_a01` |       1,313 MB |          685 MB | 2,839,624 |    124 | 41 of 4,096 px    | 2.2 × 3.3 × 3.1    |
+| Compressor `airSystem_compressor_a01` |       1,848 MB |          893 MB |   433,317 |     19 | 49 up to 4,096 px | 0.35 × 0.27 × 0.22 |
+| Rack `rack_composition_l07`           |       1,447 MB |          738 MB | 4,049,374 |    193 | 58 up to 4,096 px | 3.1 × 2.7 × 1.3    |
 
 The compressor is the largest file and the smallest object: 893 MB for a part
 35 cm long, of which its meshes are 13 MB.
 
 ## Where a model fails
 
-The viewer as it ships refuses all five files, each with "The file is larger
-than 16 MB, the most a scene loads." The viewer stops at the response
-headers, and a pale box stands where the model would.
+The viewer as it ships refuses all five unprepared files, each with "The
+file is larger than 16 MB, the most a scene loads." The viewer stops at the
+response headers, and a pale box stands where the model would.
 
 With the limits removed, each file loads and draws on its own. Further
 failures appear past that point, and most are silent.
 
-- A file of 2,146 MB or more fails with "Failed to fetch": Chrome does not
-  hand a response of that size to `arrayBuffer()`, which is how the viewer
-  reads a file. A file of 2,045 MB loads.
+- No file here is large enough to fail on size alone, so one was padded with
+  unused bytes to find where that happens. Padded to 2,146 MB it fails with
+  "Failed to fetch": Chrome does not hand a response of that size to
+  `arrayBuffer()`, which is how the viewer reads a file. Padded to 2,045 MB
+  it loads.
 - The five unprepared files together, 2,667 MB, load, and 57 to 68 of their
   202 textures are missing from the picture. Chrome stops answering the
   `blob:` URLs three reads embedded images through; three logs "Couldn't
@@ -146,7 +155,8 @@ and texture transforms (`KHR_texture_transform`).
 
 ## What preparing a model changes
 
-Each file was prepared by gltfpack 1.3 in steps, to show what each is worth.
+Each unprepared file was prepared by gltfpack 1.3 in steps, to show what each
+is worth.
 `merged` joins the meshes that share a material. `tex1k` also limits textures
 to 1,024 pixels and stores them as WebP. `geo` instead keeps a tenth of the
 triangles. `prepared` does both, and is still a plain file. `quantize`,
@@ -188,9 +198,9 @@ All five models, unprepared and prepared:
 |             | `prepared` | 25.4 MB |   455,124 |         64 | Refused        |    81 ms |     184 ms |               324 MB |
 
 Four of the five prepared files pass the viewer as it ships. The rack does
-not: a tenth of its triangles is 25.4 MB. It passes at 16.0 MB with a
-twentieth asked for, which left 326,041 triangles, and textures of 512
-pixels.
+not: prepared like the others it is 25.4 MB, over the viewer's 16.8 MB. It
+passes at 16.0 MB with a twentieth of its triangles asked for, which left
+326,041, and textures of 512 pixels.
 
 A prepared model draws like the original from the distance of a whole
 machine. Against the merged file, 0.3 to 4.1 percent of the pixels a model
@@ -246,12 +256,11 @@ for Draco.
 
 ## What limits a frame
 
-Draw calls limit a frame, and not triangles. The viewer builds one instanced
-mesh for each mesh of each model on every frame and disposes of it after the
-draw. The time that takes grows faster than the number of meshes, and nearer
-its square the more there are: each doubling below multiplies it by 2.5 to
-3.4, and 32 times the meshes take 240 times as long. One conveyor with its
-277 meshes left apart is declared under 1 to 32 URLs, at 1,920 × 1,080:
+Draw calls limit a frame, and not triangles. Draw time grows faster than the
+number of meshes drawn, and nearer its square the more there are: each
+doubling below multiplies it by 2.5 to 3.4, and 32 times the meshes take 240
+times as long. One conveyor with its 277 meshes left apart is declared under
+1 to 32 URLs, at 1,920 × 1,080:
 
 | Draw calls | Triangles drawn |    Draw | With the graphics card |
 | ---------: | --------------: | ------: | ---------------------: |
@@ -262,16 +271,15 @@ its square the more there are: each doubling below multiplies it by 2.5 to
 |      4,432 |       2,731,488 |  206 ms |                 220 ms |
 |      8,864 |       5,462,976 |  699 ms |                 722 ms |
 
-A profile of the 4,432 draw calls names the cause. Of about 10 s, tearing
-the instanced meshes down took 8.0 s, 4.3 s of it in three's
+:::danger[Draw time grows faster than the draw calls]
+The viewer builds one instanced mesh for each mesh of each model on every
+frame and disposes of it after the draw. In a profile of the 4,432 draw
+calls, about 10 s long, that teardown took 8.0 s, 4.3 s of it in three's
 `releaseStatesOfObject`, which walks every geometry the renderer knows for
 each mesh disposed of. Issuing the draws took 0.09 s. A renderer that kept
-its meshes between frames would not run that teardown.
-
-:::danger[Draw time grows faster than the draw calls]
-The viewer rebuilds and disposes of every mesh on every frame. A scene that
-draws on every animation frame, as one that moves its shapes does, reaches
-this limit sooner.
+its meshes between frames would not run the teardown. A scene that draws on
+every animation frame, as one that moves its shapes does, reaches this limit
+sooner.
 Tracked in [FE-2522](https://linear.app/hash/issue/FE-2522).
 :::
 
@@ -328,8 +336,10 @@ or a solid of its own.
 
 ## Limits for a scene
 
-These follow from the numbers above on this machine. The triangle limits are
-the least certain: no slower machine was measured.
+The viewer enforces one limit today: the loader refuses a file over 16 MiB.
+The limits below are proposed, and nothing enforces them. They follow from
+the numbers above on this machine. The triangle limits are the least
+certain: no slower machine was measured.
 
 - Prepare every model before it is uploaded, with gltfpack: meshes merged by
   material, textures of at most 1,024 pixels as WebP, and a tenth of the
@@ -346,30 +356,33 @@ the least certain: no slower machine was measured.
   graphics card. The line has 201.
 - A scene is one file for each model, placed by the scene's code.
 
-The loader's limit of 16 MiB is tighter than these: it refuses one prepared
-model of five. A limit of 64 MiB admits every prepared file here and still
-refuses every unprepared one, the smallest of which is 159 MB.
+The loader's limit is tighter than the 25 MB proposed for a model: at 16 MiB
+(16.8 MB) it refuses one prepared model of five. Raising it to 64 MiB (67.1
+MB) is proposed with them: it would admit every prepared file here and still
+refuse every unprepared one, the smallest of which is 159 MB.
 
 ## Reproduce
 
 The models are not in the repository. `prepare/` in the harness holds what
 made them, and each script states its arguments:
 
-- `usd-to-glb.py` converts a package in Blender to `<name>-raw.glb`.
+- `usd-to-glb.py` converts a package in Blender to `<name>-raw.glb`, the
+  unprepared file.
 - `variants.sh` writes the variants of the tables with gltfpack and glTF
   Transform. The rack of 16.0 MB is its `prepared` variant with
-  `SIMPLIFY_RATIO=0.05 TEXTURE_SIZE=512`.
+  `SIMPLIFY_RATIO=0.05 TEXTURE_SIZE=512`, kept as `rack-small.glb`.
 - `line-scene.mjs` writes the line, and `assemble-scene.py` assembles it
   into one file. `gltfpack -noq -mm` and `gltfpack -noq -mi` wrote the
   merged and the instanced file from that one.
 - `scaling-scenes.mjs` writes the scenes of spheres, and the scenes that
   declare the `nodes` variant of the conveyor under many URLs.
-- `pad-glb.mjs` pads a file to a size.
+- `pad-glb.mjs` pads a file with unused bytes to a size.
 
 The glTF Transform files of the comparison came from `gltf-transform
 optimize --compress false --texture-compress webp --texture-size 1024`, the
 second with `--simplify-error 0.001`. The pictures the harness wrote were
-compared with pixelmatch, which is no part of it.
+compared with pixelmatch, which is no part of it. A difference is a share
+of the pixels drawn on, which each report gives as `coverage`.
 
 With `@hashintel/petrinaut-core` built, from `libs/@hashintel/petrinaut`:
 
