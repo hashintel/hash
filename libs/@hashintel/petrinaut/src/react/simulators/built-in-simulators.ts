@@ -1,6 +1,7 @@
 import {
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
+  createWebGpuAdaptiveSimulator,
   createWebGpuFixedStepSimulator,
   type JsSimulatorOptions,
   type SimulatorRegistration,
@@ -19,6 +20,13 @@ export const createBuiltInSimulators = (
       const { createWebGpuExperimentBackend } =
         await import("@hashintel/petrinaut-core/webgpu");
       return createWebGpuExperimentBackend(options);
+    },
+  }),
+  createWebGpuAdaptiveSimulator({
+    loadBackend: async () => {
+      const { createWebGpuAdaptiveExperimentBackend } =
+        await import("@hashintel/petrinaut-core/webgpu");
+      return createWebGpuAdaptiveExperimentBackend();
     },
   }),
 ];

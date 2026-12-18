@@ -198,6 +198,95 @@ const sampledStatusCondition = (
   }
 };
 
+type SampleOptions = {
+  metrics: readonly GpuMetricSpec[];
+  placeIndexById: ReadonlyMap<string, number>;
+  bins: number;
+  /** `state` for expression metrics, bound to the real layout. */
+  metricState: WgslValue;
+  parameterValues: Readonly<Record<string, WgslParameterValue>>;
+};
+
+/** Where a sample's bin and range go: WGSL for each atomic it updates. */
+type SampleSink = {
+  minimum: (metricIndex: number) => string;
+  maximum: (metricIndex: number) => string;
+  /** The bin `offset` bins into the metric's row; its first bin for null. */
+  bin: (metricIndex: number, offset: string | null) => string;
+};
+
+/**
+ * Emits one sample per metric of the run in the registers: its value as f32
+ * (a place count cast from its register, or a metric body emitted over
+ * `metricState`), its observed range as order-preserving u32 keys, and its
+ * bin, which `window_bin` settles against the window's exact edges. A sample
+ * outside the window clamps into the edge bin and is counted as an escape,
+ * which has the host recalibrate and re-run. A non-finite sample halts the
+ * run with `status = 4u + metric`, so the host can fail the experiment
+ * naming the metric, as the CPU evaluator does when it throws.
+ *
+ * `due` is WGSL for whether the run is sampled at all; each metric adds the
+ * runs its `sampleRuns` names by status.
+ */
+const emitSamples = (
+  push: (line: string) => void,
+  { metrics, placeIndexById, metricState, parameterValues }: SampleOptions,
+  { due, indent, sink }: { due: string; indent: string; sink: SampleSink },
+): void => {
+  const line = (text: string) => push(`${indent}${text}`);
+  for (const [metricIndex, metric] of metrics.entries()) {
+    const value = `v${metricIndex}`;
+    const key = `k${metricIndex}`;
+    const bin = `b${metricIndex}`;
+    line(`if (${due} && ${sampledStatusCondition(metric.sampleRuns)}) {`);
+    if (metric.sample.kind === "placeCount") {
+      const placeIndex = placeIndexById.get(metric.sample.placeId);
+      if (placeIndex === undefined) {
+        throw new WgslBailError(
+          `metric \`${metric.id}\` references unknown place ${metric.sample.placeId}`,
+        );
+      }
+      line(`  let ${value}: f32 = f32(counts[${placeIndex}u]);`);
+    } else {
+      // Each metric's temporaries carry their own scope, so two metrics
+      // binding the same `const` name declare distinct identifiers.
+      const sample = emitMetricSample(metric.sample.hir, {
+        state: metricState,
+        parameterValues,
+        identifierScope: `m${metricIndex}_`,
+      });
+      for (const statement of sample.statements) {
+        line(`  ${statement}`);
+      }
+      line(`  let ${value}: f32 = ${sample.code};`);
+    }
+    line(`  if ((bitcast<u32>(${value}) & 0x7f800000u) == 0x7f800000u) {`);
+    line(
+      `    // NaN or an infinity: the CPU evaluator throws here, so the run halts`,
+    );
+    line(`    // and the host fails the experiment naming the metric.`);
+    line(`    status = ${4 + metricIndex}u;`);
+    line(`  } else {`);
+    line(`    let ${key} = f32_order_key(${value});`);
+    line(`    atomicMin(&${sink.minimum(metricIndex)}, ${key});`);
+    line(`    atomicMax(&${sink.maximum(metricIndex)}, ${key});`);
+    line(
+      `    let ${bin} = window_bin(${value}, config.m${metricIndex}_lo, config.m${metricIndex}_stride);`,
+    );
+    line(`    if (${bin} < 0) {`);
+    line(`      atomicAdd(&range[${metricIndex * 4 + 2}u], 1u);`);
+    line(`      atomicAdd(&${sink.bin(metricIndex, null)}, 1u);`);
+    line(`    } else if (${bin} >= i32(HIST_BINS)) {`);
+    line(`      atomicAdd(&range[${metricIndex * 4 + 3}u], 1u);`);
+    line(`      atomicAdd(&${sink.bin(metricIndex, "HIST_BINS - 1u")}, 1u);`);
+    line(`    } else {`);
+    line(`      atomicAdd(&${sink.bin(metricIndex, `u32(${bin})`)}, 1u);`);
+    line(`    }`);
+    line(`  }`);
+    line(`}`);
+  }
+};
+
 /**
  * Emits the start-of-frame sampling: zero the workgroup histogram, sample each
  * run the metric asks for as f32 and bin it, then flush to the global
@@ -212,36 +301,18 @@ const sampledStatusCondition = (
  * sampling a live run: `active` takes `status == 0u`, `completed` the two
  * finished statuses, `all` both. A run halted by an overflow or a non-finite
  * sample (status 3 and above) is never sampled, as the CPU skips an errored
- * run.
+ * run. The previous step set the status, so a run is excluded from `active`
+ * in the frame it deadlocks or completes, as on the CPU.
  *
- * One path for every metric: the sample is an f32 — a place count cast from
- * its register, or a metric body emitted over `metricState` — its observed
- * range travels as order-preserving u32 keys through the existing min/max
- * atomics, and `window_bin` settles the bin against the window's exact edges.
- * A non-finite sample halts the run with `status = 4u + metric`, so the host
- * can fail the experiment naming the metric, as the CPU evaluator does when
- * it throws.
+ * `due` narrows the runs the frame samples: an event-stepped run is sampled
+ * here only when it has reached the frame, and otherwise by
+ * `emitLateHistogramSamples` when it does.
  */
 export const emitFrameHistograms = (
   push: (line: string) => void,
-  options: {
-    metrics: readonly GpuMetricSpec[];
-    placeIndexById: ReadonlyMap<string, number>;
-    bins: number;
-    workgroupSize: number;
-    /** `state` for expression metrics, bound to the real layout. */
-    metricState: WgslValue;
-    parameterValues: Readonly<Record<string, WgslParameterValue>>;
-  },
+  options: SampleOptions & { workgroupSize: number; due?: string },
 ): void => {
-  const {
-    metrics,
-    placeIndexById,
-    bins,
-    workgroupSize,
-    metricState,
-    parameterValues,
-  } = options;
+  const { metrics, bins, workgroupSize, due = "in_range" } = options;
   if (metrics.length === 0) {
     return;
   }
@@ -270,66 +341,16 @@ export const emitFrameHistograms = (
   push(`      atomicStore(&local_max[m], 0u);`);
   push(`    }`);
   push(`    workgroupBarrier();`);
-  for (const [metricIndex, metric] of metrics.entries()) {
-    const value = `v${metricIndex}`;
-    const key = `k${metricIndex}`;
-    const bin = `b${metricIndex}`;
-    // The previous step set the status, so a run is excluded from `active`
-    // in the frame it deadlocks or completes, as on the CPU. A sample outside
-    // the window clamps into the edge bin and is counted as an escape, which
-    // triggers a recalibrated re-run — the clamped picture is only ever an
-    // intermediate.
-    push(`    if (in_range && ${sampledStatusCondition(metric.sampleRuns)}) {`);
-    if (metric.sample.kind === "placeCount") {
-      const placeIndex = placeIndexById.get(metric.sample.placeId);
-      if (placeIndex === undefined) {
-        throw new WgslBailError(
-          `metric \`${metric.id}\` references unknown place ${metric.sample.placeId}`,
-        );
-      }
-      push(`      let ${value}: f32 = f32(counts[${placeIndex}u]);`);
-    } else {
-      // Each metric's temporaries carry their own scope, so two metrics
-      // binding the same `const` name declare distinct identifiers.
-      const sample = emitMetricSample(metric.sample.hir, {
-        state: metricState,
-        parameterValues,
-        identifierScope: `m${metricIndex}_`,
-      });
-      for (const statement of sample.statements) {
-        push(`      ${statement}`);
-      }
-      push(`      let ${value}: f32 = ${sample.code};`);
-    }
-    push(`      if ((bitcast<u32>(${value}) & 0x7f800000u) == 0x7f800000u) {`);
-    push(
-      `        // NaN or an infinity: the CPU evaluator throws here, so the run halts`,
-    );
-    push(`        // and the host fails the experiment naming the metric.`);
-    push(`        status = ${4 + metricIndex}u;`);
-    push(`      } else {`);
-    push(`        let ${key} = f32_order_key(${value});`);
-    push(`        atomicMin(&local_min[${metricIndex}u], ${key});`);
-    push(`        atomicMax(&local_max[${metricIndex}u], ${key});`);
-    push(
-      `        let ${bin} = window_bin(${value}, config.m${metricIndex}_lo, config.m${metricIndex}_stride);`,
-    );
-    push(`        if (${bin} < 0) {`);
-    push(`          atomicAdd(&range[${metricIndex * 4 + 2}u], 1u);`);
-    push(`          atomicAdd(&local_hist[${metricIndex * bins}u], 1u);`);
-    push(`        } else if (${bin} >= i32(HIST_BINS)) {`);
-    push(`          atomicAdd(&range[${metricIndex * 4 + 3}u], 1u);`);
-    push(
-      `          atomicAdd(&local_hist[${metricIndex * bins}u + HIST_BINS - 1u], 1u);`,
-    );
-    push(`        } else {`);
-    push(
-      `          atomicAdd(&local_hist[${metricIndex * bins}u + u32(${bin})], 1u);`,
-    );
-    push(`        }`);
-    push(`      }`);
-    push(`    }`);
-  }
+  emitSamples(push, options, {
+    due,
+    indent: "    ",
+    sink: {
+      minimum: (metricIndex) => `local_min[${metricIndex}u]`,
+      maximum: (metricIndex) => `local_max[${metricIndex}u]`,
+      bin: (metricIndex, offset) =>
+        `local_hist[${[`${metricIndex * bins}u`, ...(offset === null ? [] : [offset])].join(" + ")}]`,
+    },
+  });
   push(`    workgroupBarrier();`);
   push(
     `    for (var b: u32 = lid; b < ${totalBins}u; b = b + ${workgroupSize}u) {`,
@@ -349,4 +370,29 @@ export const emitFrameHistograms = (
   push(`      }`);
   push(`    }`);
   push(`    workgroupBarrier();`);
+};
+
+/**
+ * Emits the sampling of one run into row `row`, straight into the global
+ * histogram and range, with no barrier: the path of an event-stepped run
+ * that reaches a row after the frame's workgroup reduction has passed. It
+ * costs the contention the workgroup histogram avoids, which only the late
+ * runs pay.
+ */
+export const emitLateHistogramSamples = (
+  push: (line: string) => void,
+  options: SampleOptions & { row: string; due: string; indent: string },
+): void => {
+  const { metrics, bins, row, due, indent } = options;
+  const totalBins = bins * metrics.length;
+  emitSamples(push, options, {
+    due,
+    indent,
+    sink: {
+      minimum: (metricIndex) => `range[${metricIndex * 4}u]`,
+      maximum: (metricIndex) => `range[${metricIndex * 4 + 1}u]`,
+      bin: (metricIndex, offset) =>
+        `hist[${[`${row} * ${totalBins}u`, `${metricIndex * bins}u`, ...(offset === null ? [] : [offset])].join(" + ")}]`,
+    },
+  });
 };

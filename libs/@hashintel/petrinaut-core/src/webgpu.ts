@@ -22,6 +22,10 @@ export {
   type WebGpuExperimentBackendOptions,
 } from "./webgpu/webgpu-experiment-backend";
 
+// The backend of the WebGPU adaptive simulator: the same pipeline, with the
+// stepping of `webgpu-adaptive/`.
+export { createWebGpuAdaptiveExperimentBackend } from "./webgpu-adaptive/webgpu-adaptive-backend";
+
 export {
   analyzeCompilation,
   summarizeGpuUnavailability,

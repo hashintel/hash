@@ -1,6 +1,7 @@
 import { use } from "react";
 
 import {
+  webGpuAdaptiveRefusal,
   type RunClock,
   WEBGPU_FIXED_STEP_SIMULATOR_ID,
 } from "@hashintel/petrinaut-core";
@@ -52,7 +53,11 @@ export const useExperimentSimulator = ({
     extensions,
     metricSpecs,
   });
-  const refusals = simulatorRefusalsFor(simulators.registrations, gpu);
+  const refusals = simulatorRefusalsFor(
+    simulators.registrations,
+    gpu,
+    webGpuAdaptiveRefusal(executableDefinition, extensions),
+  );
 
   return {
     refusals,

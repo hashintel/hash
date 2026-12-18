@@ -1047,11 +1047,12 @@ Two changes improve experiments without changing their shape:
    without dynamics then runs exact trajectories at a cost proportional to
    its firings.
 
-The GPU stays fixed-step. Per-thread event-driven stepping is possible (the
-DiffEqGPU per-thread adaptive kernels do it), but threads in a workgroup
-would diverge on event counts and step counts, and the histogram reduction
-is per grid frame, which an event-driven kernel would have to reconstruct.
-The Poisson count change gives the GPU most of the accuracy gain.
+The GPU has both. Its fixed-step shader stays, and a second shader steps
+each run from event to event for timed nets without typed tokens: the runs
+of a workgroup meet at each sample time for the histogram reduction and
+loop over their own events in between, with a budget of events per dispatch
+for the runs that diverge. Typed tokens and dynamics are still fixed-step
+on the GPU. See [core.webgpu-adaptive](layer:core.webgpu-adaptive).
 
 ### Constraint monitors
 

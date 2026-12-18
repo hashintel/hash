@@ -27,7 +27,7 @@ import type {
 } from "../experiments/experiment-assessment";
 import type { ExperimentBackend } from "../experiments/experiment-backend";
 import type { ExperimentRequest } from "../experiments/experiment-request";
-import type { GpuOdeMethod } from "./compile-net-shader";
+import type { GpuOdeMethod, ShaderStepping } from "./compile-net-shader";
 import type { CreateGpuMonteCarloExperimentResult } from "./gpu-experiment-handle";
 
 export const WEBGPU_BACKEND_ID = "webgpu";
@@ -41,6 +41,12 @@ export type WebGpuExperimentBackendOptions = {
    * Defaults to RK4 — see `backend.ts` for why that is not Euler.
    */
   odeMethod?: GpuOdeMethod;
+  /**
+   * How a run advances, bound at construction for the same reason. Without
+   * one, a run takes one step of the request's `dt` per frame. With one,
+   * `dt` is the sample period only.
+   */
+  stepping?: ShaderStepping;
 };
 
 /**
@@ -80,7 +86,7 @@ function assess(
     const blockers: ExperimentBlockers = [
       {
         code: "simulator-not-hosted",
-        message: `The GPU backend runs its own fixed-step engine and does not host the simulator "${request.simulator.id}".`,
+        message: `The GPU backend runs its own engine and does not host the simulator "${request.simulator.id}".`,
         origin: "configuration",
       },
     ];
@@ -123,6 +129,9 @@ function assess(
         ...(options.odeMethod === undefined
           ? {}
           : { odeMethod: options.odeMethod }),
+        ...(options.stepping === undefined
+          ? {}
+          : { stepping: options.stepping }),
         ...(instantiateOptions?.signal === undefined
           ? {}
           : { signal: instantiateOptions.signal }),

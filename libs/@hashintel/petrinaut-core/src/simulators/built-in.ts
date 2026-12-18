@@ -6,7 +6,10 @@ import {
   FIXED_STEP_SIMULATOR_ID,
 } from "../simulation/event-trace";
 import { isWebGpuAvailable } from "../webgpu/support";
-import { simulatorFromExperimentBackend } from "./experiment-backend-simulator";
+import {
+  backendFailedToLoad,
+  simulatorFromExperimentBackend,
+} from "./experiment-backend-simulator";
 import { defineSimulator } from "./simulator";
 
 import type { ExperimentBackend } from "../experiments/experiment-backend";
@@ -270,18 +273,7 @@ export const createWebGpuFixedStepSimulator = (
             // A backend that failed to load is not kept: the next request
             // loads it again.
             byMethod.delete(odeMethod);
-            return {
-              eligible: false,
-              blockers: [
-                {
-                  code: "backend-failed-to-load",
-                  message: `The WebGPU backend could not be loaded: ${
-                    error instanceof Error ? error.message : String(error)
-                  }`,
-                  origin: "environment",
-                },
-              ],
-            };
+            return backendFailedToLoad(error);
           }
         },
         dispose: () => {
