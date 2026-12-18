@@ -1,18 +1,25 @@
 /**
- * Loads the models of one scene through the viewer's loader, draws the scene
- * through the viewer's renderer, and reports what each step took.
+ * Loads the models of one scene through the viewer's model store, draws the
+ * scene through the viewer's renderer, and reports what each step took.
  */
 import { Vector3 } from "three";
 
-import type { LoadedModel } from "../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/model-store";
-import type { SceneFrame } from "../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer";
-import type { Stage } from "./hooks";
+import type {
+  LoadedModel,
+  ModelState,
+  ModelStates,
+  modelStore,
+} from "../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/model-store";
+import type {
+  drawScene,
+  SceneFrame,
+} from "../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer";
 import type {
   SceneNode,
   SceneVector,
   VisualizerScene,
 } from "@hashintel/petrinaut-core";
-import type { BufferGeometry, Texture } from "three";
+import type { BufferGeometry, Texture, WebGLRenderer } from "three";
 
 /** A scene as a file describes it: the models it declares and where each is drawn. */
 export type SceneDescription = {
@@ -47,12 +54,13 @@ type ModelContents = {
   textureBytes: number;
 };
 
-export type ModelReport = ModelContents & {
+/** One model of the scene, with its contents when it loaded. */
+export type ModelReport = Partial<ModelContents> & {
   name: string;
   url: string;
   /** The size of the file, as its host declares it. */
   bytes: number | null;
-  /** The message the viewer would show for a file it did not load. */
+  /** The message the viewer shows for a file it did not load. */
   failure: string | null;
 };
 
@@ -60,7 +68,7 @@ export type Report = {
   settings: Settings;
   environment: { userAgent: string; webglRenderer: string };
   models: ModelReport[];
-  /** From the first request to the last model parsed, all models at once. */
+  /** From the first request to the last model loaded or refused, all models at once. */
   loadMs: number;
   /** The first frame with the models, which uploads every buffer and texture and compiles the shaders. */
   firstDrawMs: number | null;
@@ -73,11 +81,10 @@ export type Report = {
 };
 
 export type Viewer = {
-  fetchGlb: (url: string) => Promise<ArrayBuffer>;
-  parseModel: (data: ArrayBuffer) => Promise<LoadedModel>;
-  drawScene: (target: HTMLCanvasElement, frame: SceneFrame) => void;
-  /** The renderer's stage, once the first frame has made it. */
-  stage: () => Stage | null;
+  modelStore: typeof modelStore;
+  drawScene: typeof drawScene;
+  /** The viewer's renderer, once the first frame has made it. */
+  renderer: () => WebGLRenderer | null;
 };
 
 const median = (values: number[]): number =>
@@ -171,16 +178,6 @@ const describeModel = (model: LoadedModel): ModelContents => {
   };
 };
 
-const nothing: ModelContents = {
-  extent: [0, 0, 0],
-  triangles: 0,
-  primitives: 0,
-  textures: 0,
-  largestTexture: 0,
-  geometryBytes: 0,
-  textureBytes: 0,
-};
-
 const declaredBytes = async (url: string): Promise<number | null> => {
   try {
     const response = await fetch(url, { method: "HEAD" });
@@ -191,25 +188,42 @@ const declaredBytes = async (url: string): Promise<number | null> => {
   }
 };
 
-const loadModel = async (
-  viewer: Viewer,
+/**
+ * Asks the model store for every file, as a scene's canvas does, and waits
+ * until none is still loading.
+ */
+const loadModels = async (
+  store: Viewer["modelStore"],
+  urls: string[],
+): Promise<ModelStates> =>
+  new Promise((resolve) => {
+    const resolveWhenLoaded = () => {
+      const states = store.getSnapshot();
+      if (urls.every((url) => states.get(url)?.status !== "loading")) {
+        resolve(states);
+      }
+    };
+    store.subscribe(resolveWhenLoaded);
+    for (const url of urls) {
+      store.request(url);
+    }
+    resolveWhenLoaded();
+  });
+
+const reportModel = async (
   name: string,
   url: string,
-): Promise<{ report: ModelReport; model: LoadedModel | null }> => {
+  state: ModelState | undefined,
+): Promise<ModelReport> => {
   const bytes = await declaredBytes(url);
-  try {
-    const model = await viewer.parseModel(await viewer.fetchGlb(url));
-    return {
-      model,
-      report: { name, url, bytes, failure: null, ...describeModel(model) },
-    };
-  } catch (error) {
-    const failure =
-      error instanceof Error
-        ? `${error.name}: ${error.message}`
-        : String(error);
-    return { model: null, report: { name, url, bytes, failure, ...nothing } };
+  if (state?.status === "ready") {
+    return { name, url, bytes, failure: null, ...describeModel(state.model) };
   }
+  // The harness serves its models itself, so only a scene that names another
+  // host is left waiting for it to be allowed.
+  const failure =
+    state?.status === "failed" ? state.message : "The file is on another host.";
+  return { name, url, bytes, failure };
 };
 
 export const measure = async (
@@ -245,11 +259,11 @@ export const measure = async (
     ...frameOf(new Map(), 0),
     scene: { ...scene, nodes: [] },
   });
-  const stage = viewer.stage();
-  if (!stage) {
-    throw new Error("The renderer made no stage.");
+  const renderer = viewer.renderer();
+  if (!renderer) {
+    throw new Error("The viewer made no renderer.");
   }
-  const gl = stage.renderer.getContext();
+  const gl = renderer.getContext();
   const pixel = new Uint8Array(4);
   /**
    * A draw returns once its commands are queued, and Chrome's `finish` does
@@ -262,16 +276,9 @@ export const measure = async (
   waitForGraphicsCard();
 
   const loadStarted = performance.now();
-  const loaded = await Promise.all(
-    [...models].map(async ([name, url]) => loadModel(viewer, name, url)),
-  );
+  const modelStates = await loadModels(viewer.modelStore, [...models.values()]);
   const loadMs = performance.now() - loadStarted;
 
-  const modelStates: SceneFrame["modelStates"] = new Map(
-    loaded.flatMap(({ report, model }) =>
-      model ? [[report.url, { status: "ready", model }] as const] : [],
-    ),
-  );
   const debug = gl.getExtension("WEBGL_debug_renderer_info");
   const report: Report = {
     settings,
@@ -281,7 +288,11 @@ export const measure = async (
         debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : "unknown",
       ),
     },
-    models: loaded.map((entry) => entry.report),
+    models: await Promise.all(
+      [...models].map(async ([name, url]) =>
+        reportModel(name, url, modelStates.get(url)),
+      ),
+    ),
     loadMs,
     firstDrawMs: null,
     frame: null,
@@ -289,7 +300,7 @@ export const measure = async (
     coverage: null,
   };
   // A scene none of whose models loaded would time a draw of placeholders.
-  if (models.size > 0 && modelStates.size === 0) {
+  if (models.size > 0 && report.models.every((model) => model.failure)) {
     return report;
   }
 
@@ -305,7 +316,7 @@ export const measure = async (
   };
 
   report.firstDrawMs = timeDraw(0).finishedMs;
-  const { render } = stage.renderer.info;
+  const { render } = renderer.info;
   report.frame = { drawCalls: render.calls, triangles: render.triangles };
 
   const draws = Array.from({ length: settings.draws }, (_, index) =>

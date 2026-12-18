@@ -1,6 +1,6 @@
 /**
  * Large-model harness for the 3D viewer. It loads the models of one scene
- * through the viewer's own loader, draws them through the viewer's own
+ * through the viewer's own model store, draws them through the viewer's own
  * renderer, and reports file size, triangles, load time and draw time.
  *
  * `vite.config.ts` builds and serves it, `run.mjs` opens it once per model in
@@ -27,9 +27,9 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 
 import { measure } from "./measure";
 
-import type { Stage } from "./hooks";
-import type { Report, SceneDescription, Settings, Viewer } from "./measure";
+import type { Report, SceneDescription, Settings } from "./measure";
 import type { SceneNode, SceneVector } from "@hashintel/petrinaut-core";
+import type { WebGLRenderer } from "three";
 import type { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 declare global {
@@ -81,11 +81,8 @@ const describeScene = async (): Promise<SceneDescription> => {
 };
 
 const run = async (): Promise<Report> => {
-  let stage: Stage | null = null;
+  let renderer: WebGLRenderer | null = null;
   let loader: GLTFLoader | null = null;
-  let parseModel: Viewer["parseModel"] = () => {
-    throw new Error("The model store did not hand over its parser.");
-  };
   const lifted = settings.limits === "lifted";
 
   // The viewer reads the hooks as its modules load, so they are installed
@@ -102,26 +99,22 @@ const run = async (): Promise<Report> => {
         );
       }
     },
-    onModelStore: (store) => {
-      parseModel = store.parseModel;
-    },
-    onStage: (made) => {
-      stage = made;
+    onStage: (stage) => {
+      renderer = stage.renderer;
       if (lifted) {
         // Which compressed texture formats the graphics card takes is
         // asked of the renderer, so the transcoder waits for the stage.
         loader?.setKTX2Loader(
           new KTX2Loader()
             .setTranscoderPath("/decoders/basis/")
-            .detectSupport(made.renderer),
+            .detectSupport(stage.renderer),
         );
       }
     },
   };
-  const [{ fetchGlb }, { drawScene }] = await Promise.all([
-    import("../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/read-glb"),
-    import("../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer"),
+  const [{ modelStore }, { drawScene }] = await Promise.all([
     import("../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/model-store"),
+    import("../../src/ui/visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer"),
   ]);
 
   const target = document.querySelector<HTMLCanvasElement>("#picture")!;
@@ -129,12 +122,7 @@ const run = async (): Promise<Report> => {
   target.style.height = `${settings.size.height}px`;
 
   return measure(
-    {
-      fetchGlb,
-      parseModel: async (data) => parseModel(data),
-      drawScene,
-      stage: () => stage,
-    },
+    { modelStore, drawScene, renderer: () => renderer },
     target,
     {
       ...(await describeScene()),

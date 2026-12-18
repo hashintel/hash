@@ -90,10 +90,6 @@ const patches: Record<string, [search: string, replacement: string][]> = {
       "const loader = new GLTFLoader(manager);",
       "const loader = new GLTFLoader(manager);\nglobalThis.__largeModels?.configureLoader?.(loader);",
     ],
-    [
-      "const load = async (url: string): Promise<void> => {",
-      "globalThis.__largeModels?.onModelStore?.({ parseModel });\nconst load = async (url: string): Promise<void> => {",
-    ],
   ],
   "/visualizer-scene/scene-renderer.ts": [
     [
