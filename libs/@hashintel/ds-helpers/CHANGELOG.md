@@ -1,5 +1,17 @@
 # @hashintel/ds-helpers
 
+## 0.3.0
+
+### Minor Changes
+
+- Stop shipping invalid styles in `panda.buildinfo.json`: those extracted from story and test files, and from component props named like CSS properties (`position`, `overflow`, `width`, `direction`). The `@hashintel/ds-helpers/jsx` components now take styles through the `css` prop and their pattern props only (`<VStack gap="2" css={{ alignItems: "center" }}>`), not as individual style props. ([#10452](https://github.com/hashintel/hash/pull/10452))
+
+- **Breaking:** `fonts.display` is removed in favour of `fonts.body`, `fonts.body` and `fonts.mono` now default to the system fonts instead of Inter and Geist Mono, and `--font-inter`, `--font-inter-tight` and `--font-geist-mono` are no longer read. To use Inter, Geist Mono or any other font, load it and set the new `--salt-font-body` and `--salt-font-mono` CSS variables. ([#10616](https://github.com/hashintel/hash/pull/10616))
+
+### Patch Changes
+
+- Add a `letterSpacings.smallCaps` token, the letter spacing for small text set in capitals. ([#10736](https://github.com/hashintel/hash/pull/10736))
+
 ## 0.2.2
 
 ### Patch Changes
