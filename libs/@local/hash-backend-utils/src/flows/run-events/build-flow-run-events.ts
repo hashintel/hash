@@ -581,13 +581,28 @@ export const buildFlowRunEvents = (
           );
         }
 
-        /* Each update holds one closure: the history holds them all. */
-        if (memoFields?.closedInputRequest) {
-          const { requestId, reason, closedAt } =
-            parseFirstPayload<ClosedInputRequest>(
-              { payloads: [memoFields.closedInputRequest] },
-              "closed input request",
-            );
+        /*
+         * Each update holds one closure: the history holds them all. Runs from before that held every closure so far in
+         * `closedInputRequests`, whose repeats are skipped as already closed.
+         */
+        const closures = [
+          ...(memoFields?.closedInputRequest
+            ? [
+                parseFirstPayload<ClosedInputRequest>(
+                  { payloads: [memoFields.closedInputRequest] },
+                  "closed input request",
+                ),
+              ]
+            : []),
+          ...(memoFields?.closedInputRequests
+            ? parseFirstPayload<ClosedInputRequest[]>(
+                { payloads: [memoFields.closedInputRequests] },
+                "closed input requests",
+              )
+            : []),
+        ];
+
+        for (const { requestId, reason, closedAt } of closures) {
           const requested = inputRequestsById.get(requestId);
 
           if (requested && !requested.closed) {
