@@ -1,5 +1,5 @@
 use hash_graph_postgres_store::store::postgres::query::{
-    Constant, Expression, PostgresType, TextLiteral,
+    Constant, Expression, ExpressionType, PostgresType, TextLiteral,
 };
 
 use super::{Coerce, Coerced, JsonType, guarded_cast, json_type_is, lift, null, parse};
@@ -220,13 +220,13 @@ impl Coerce for Int4 {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Int4) => expression,
-            Some(PostgresType::Int8 | PostgresType::Numeric) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Int4 => expression,
+            ExpressionType::Int8 | ExpressionType::Numeric => {
                 int4_in_range(expression.grouped().cast(PostgresType::Numeric))
             }
-            Some(PostgresType::Float8) => int4_in_range(exact_numeric(expression)),
-            Some(PostgresType::JsonB) => {
+            ExpressionType::Float8 => int4_in_range(exact_numeric(expression)),
+            ExpressionType::JsonB => {
                 // CASE WHEN jsonb_typeof(<expr>) = 'number'
                 //   THEN <int4_in_range((<expr>)::numeric)>
                 // END
@@ -236,8 +236,23 @@ impl Coerce for Int4 {
 
                 Expression::case_when([(is_number, int4_in_range(numeric))], None)
             }
-            Some(PostgresType::Text) => parse(expression, PostgresType::Int4),
-            None | Some(_) => null(PostgresType::Int4),
+            ExpressionType::Text { .. } => parse(expression, PostgresType::Int4),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Int4),
         })
     }
 }
@@ -252,12 +267,12 @@ impl Coerce for Int8 {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Int8) => expression,
-            Some(PostgresType::Int4) => expression.grouped().cast(PostgresType::Int8),
-            Some(PostgresType::Numeric) => int8_in_range(expression),
-            Some(PostgresType::Float8) => int8_in_range(exact_numeric(expression)),
-            Some(PostgresType::JsonB) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Int8 => expression,
+            ExpressionType::Int4 => expression.grouped().cast(PostgresType::Int8),
+            ExpressionType::Numeric => int8_in_range(expression),
+            ExpressionType::Float8 => int8_in_range(exact_numeric(expression)),
+            ExpressionType::JsonB => {
                 // CASE WHEN jsonb_typeof(<expr>) = 'number'
                 //   THEN <int8_in_range((<expr>)::numeric)>
                 // END
@@ -267,8 +282,23 @@ impl Coerce for Int8 {
 
                 Expression::case_when([(is_number, int8_in_range(numeric))], None)
             }
-            Some(PostgresType::Text) => parse(expression, PostgresType::Int8),
-            None | Some(_) => null(PostgresType::Int8),
+            ExpressionType::Text { .. } => parse(expression, PostgresType::Int8),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Int8),
         })
     }
 }
@@ -282,13 +312,13 @@ impl Coerce for BitwiseInt8 {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
+        Coerced::new(match &expression.info.r#type {
             // (<expr>)::int4::int8
-            Some(PostgresType::Bool) => expression
+            ExpressionType::Bool => expression
                 .grouped()
                 .cast(PostgresType::Int4)
                 .cast(PostgresType::Int8),
-            Some(PostgresType::JsonB) => {
+            ExpressionType::JsonB => {
                 // CASE
                 //   WHEN jsonb_typeof(<expr>) = 'boolean' THEN (<expr>)::bool::int4::int8
                 //   WHEN jsonb_typeof(<expr>) = 'number' THEN <int8_in_range((<expr>)::numeric)>
@@ -307,7 +337,26 @@ impl Coerce for BitwiseInt8 {
 
                 Expression::case_when([(is_boolean, boolean), (is_number, number)], None)
             }
-            None | Some(_) => Int8::coerce(expression).into_expression(),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Int4
+            | ExpressionType::Int8
+            | ExpressionType::Float8
+            | ExpressionType::Numeric
+            | ExpressionType::Text { .. }
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => Int8::coerce(expression).into_expression(),
         })
     }
 }
@@ -322,12 +371,12 @@ impl Coerce for Float8 {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Float8) => expression,
-            Some(PostgresType::Int4 | PostgresType::Int8) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Float8 => expression,
+            ExpressionType::Int4 | ExpressionType::Int8 => {
                 expression.grouped().cast(PostgresType::Float8)
             }
-            Some(PostgresType::Numeric) => {
+            ExpressionType::Numeric => {
                 // (CASE WHEN pg_input_is_valid((<expr>)::text, 'float8') THEN <expr> END)::float8
                 let is_valid = expression
                     .clone()
@@ -340,7 +389,7 @@ impl Coerce for Float8 {
                     PostgresType::Float8,
                 )
             }
-            Some(PostgresType::JsonB) => {
+            ExpressionType::JsonB => {
                 // (CASE
                 //   WHEN jsonb_typeof(<expr>) = 'number'
                 //    AND pg_input_is_valid(<expr> #>> '{}'::text[], 'float8')
@@ -358,8 +407,23 @@ impl Coerce for Float8 {
                     PostgresType::Float8,
                 )
             }
-            Some(PostgresType::Text) => parse(expression, PostgresType::Float8),
-            None | Some(_) => null(PostgresType::Float8),
+            ExpressionType::Text { .. } => parse(expression, PostgresType::Float8),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Float8),
         })
     }
 }
@@ -375,13 +439,13 @@ impl Coerce for Numeric {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Numeric) => expression,
-            Some(PostgresType::Int4 | PostgresType::Int8) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Numeric => expression,
+            ExpressionType::Int4 | ExpressionType::Int8 => {
                 expression.grouped().cast(PostgresType::Numeric)
             }
-            Some(PostgresType::Float8) => exact_numeric(expression),
-            Some(PostgresType::JsonB) => {
+            ExpressionType::Float8 => exact_numeric(expression),
+            ExpressionType::JsonB => {
                 // CASE WHEN jsonb_typeof(<expr>) = 'number' THEN (<expr>)::numeric END
                 let is_number = json_type_is(&expression, JsonType::Number);
 
@@ -389,8 +453,23 @@ impl Coerce for Numeric {
 
                 Expression::case_when([(is_number, numeric)], None)
             }
-            Some(PostgresType::Text) => parse(expression, PostgresType::Numeric),
-            None | Some(_) => null(PostgresType::Numeric),
+            ExpressionType::Text { .. } => parse(expression, PostgresType::Numeric),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Numeric),
         })
     }
 }
@@ -405,13 +484,13 @@ impl Coerce for IntegralNumeric {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
-            Some(PostgresType::Int4 | PostgresType::Int8) => {
+        Coerced::new(match &expression.info.r#type {
+            ExpressionType::Int4 | ExpressionType::Int8 => {
                 expression.grouped().cast(PostgresType::Numeric)
             }
-            Some(PostgresType::Numeric) => finite_integral(expression),
-            Some(PostgresType::Float8) => finite_integral(exact_numeric(expression)),
-            Some(PostgresType::JsonB) => {
+            ExpressionType::Numeric => finite_integral(expression),
+            ExpressionType::Float8 => finite_integral(exact_numeric(expression)),
+            ExpressionType::JsonB => {
                 // CASE WHEN jsonb_typeof(<expr>) = 'number' THEN <integral((<expr>)::numeric)> END
                 let is_number = json_type_is(&expression, JsonType::Number);
 
@@ -419,8 +498,25 @@ impl Coerce for IntegralNumeric {
 
                 Expression::case_when([(is_number, integral(numeric))], None)
             }
-            Some(PostgresType::Text) => finite_integral(parse(expression, PostgresType::Numeric)),
-            None | Some(_) => null(PostgresType::Numeric),
+            ExpressionType::Text { .. } => {
+                finite_integral(parse(expression, PostgresType::Numeric))
+            }
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Bool
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => null(PostgresType::Numeric),
         })
     }
 }
@@ -434,13 +530,13 @@ impl Coerce for BitwiseNumeric {
     fn coerce(expression: Expression) -> Coerced<Self> {
         let expression = lift(expression);
 
-        Coerced::new(match expression.info.r#type.to_postgres_type() {
+        Coerced::new(match &expression.info.r#type {
             // (<expr>)::int4::numeric
-            Some(PostgresType::Bool) => expression
+            ExpressionType::Bool => expression
                 .grouped()
                 .cast(PostgresType::Int4)
                 .cast(PostgresType::Numeric),
-            Some(PostgresType::JsonB) => {
+            ExpressionType::JsonB => {
                 // CASE
                 //   WHEN jsonb_typeof(<expr>) = 'boolean' THEN (<expr>)::bool::int4::numeric
                 //   WHEN jsonb_typeof(<expr>) = 'number' THEN <integral((<expr>)::numeric)>
@@ -459,7 +555,26 @@ impl Coerce for BitwiseNumeric {
 
                 Expression::case_when([(is_boolean, boolean), (is_number, number)], None)
             }
-            None | Some(_) => IntegralNumeric::coerce(expression).into_expression(),
+            ExpressionType::Unknown
+            | ExpressionType::Untyped
+            | ExpressionType::Array(_)
+            | ExpressionType::Int4
+            | ExpressionType::Int8
+            | ExpressionType::Float8
+            | ExpressionType::Numeric
+            | ExpressionType::Text { .. }
+            | ExpressionType::Uuid
+            | ExpressionType::TimestampTz
+            | ExpressionType::TstzRange
+            | ExpressionType::JsonPath
+            | ExpressionType::Vector { .. }
+            | ExpressionType::Bit { .. }
+            | ExpressionType::EntityEdgeKind
+            | ExpressionType::EdgeDirection
+            | ExpressionType::PrincipalType
+            | ExpressionType::PolicyEffect
+            | ExpressionType::Continuation
+            | ExpressionType::Row(_) => IntegralNumeric::coerce(expression).into_expression(),
         })
     }
 }

@@ -1,37 +1,36 @@
-//! HashQL MIR → PostgreSQL `SELECT` compiler.
+//! HashQL MIR to PostgreSQL `SELECT` compiler.
 //!
-//! This module compiles a [`GraphRead`] (a graph query with one or more filter bodies) into a
-//! [`PreparedQuery`]: a [`SelectStatement`](hash_graph_postgres_store::store::postgres::query::SelectStatement) plus a deduplicated parameter list ([`Parameters`]).
+//! Compiles a [`GraphRead`] terminator and its filter bodies into a [`PreparedQuery`] containing a
+//! [`SelectStatement`] and a deduplicated [`Parameters`] catalog.
 //!
 //! ## Execution model: islands and continuations
 //!
-//! Filter bodies are compiled *island-by-island*. An *island* is a group of MIR basic blocks that
-//! the execution placement pass assigned to the Postgres backend
-//! ([`TargetId::Postgres`]).
+//! Filter bodies compile island by island. An island is a group of MIR basic blocks assigned to the
+//! Postgres backend ([`TargetId::Postgres`]).
 //!
-//! Each compiled island becomes a `CROSS JOIN LATERAL` subquery that returns a single composite
-//! `continuation` value. The continuation transports control-flow information back to the
-//! interpreter:
+//! Each compiled island becomes a `CROSS JOIN LATERAL` subquery returning a single composite
+//! `continuation` value:
 //!
-//! - **`filter`** (`bool`): tri-state: `NULL` passthrough, `TRUE` keep, `FALSE` reject.
-//! - **`block`** (`int`): next basic block when leaving the island.
-//! - **`locals`** (`int[]`) and **`values`** (`jsonb[]`): parallel arrays carrying live-out locals.
+//! - `filter` (`bool`): tri-state predicate (`NULL` passthrough, `TRUE` keep, `FALSE` reject).
+//! - `block` (`int`): target basic block when control leaves the island.
+//! - `locals` (`int[]`) and `values` (`jsonb[]`): parallel arrays carrying live-out locals.
 //!
 //! ## Parameters and projections
 //!
-//! Parameters are deduplicated by identity and referenced by index (rendered as `$N` in SQL).
-//! Table joins are *lazy*: the compiler only requests joins when an [`EntityPath`] is actually
-//! referenced by filters or required outputs (the "provides" set).
+//! [`Parameters`] deduplicates logical values and assigns 1-based `$N` placeholders in SQL.
+//! The compiler registers table joins lazily when a filter or required output references an
+//! [`EntityPath`].
 //!
 //! [`GraphRead`]: hashql_mir::body::terminator::GraphRead
+//! [`SelectStatement`]: hash_graph_postgres_store::store::postgres::query::SelectStatement
 //! [`TargetId::Postgres`]: hashql_mir::pass::execution::TargetId::Postgres
 //! [`EntityPath`]: hashql_mir::pass::execution::traversal::EntityPath
 
-use core::{alloc::Allocator, fmt::Display};
+use core::alloc::Allocator;
 
 use hash_graph_postgres_store::store::postgres::query::{
-    self, Column, Expression, Identifier, SelectExpression, SimpleSelect,
-    table::EntityTemporalMetadata,
+    self, Expression, Identifier, ParameterCompactor, SelectExpression, SimpleSelect, Simplifier,
+    SimplifierMode, table::EntityTemporalMetadata,
 };
 use hashql_core::{
     debug_panic,
@@ -49,7 +48,7 @@ use hashql_mir::{
     pass::{
         analysis::dataflow::lattice::HasBottom as _,
         execution::{
-            IslandId, IslandKind, IslandNode, TargetId, VertexType,
+            IslandKind, IslandNode, TargetId, VertexType,
             traversal::{EntityPath, TraversalMapLattice, TraversalPath, TraversalPathBitMap},
         },
     },
@@ -62,23 +61,8 @@ use self::{
 use crate::context::CodeGenerationContext;
 
 mod authorization;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        unused_imports,
-        reason = "the filter compiler does not coerce its operands yet"
-    )
-)]
 mod coerce;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        unused_imports,
-        reason = "the filter compiler does not call the comparisons yet"
-    )
-)]
+mod column;
 mod compare;
 mod continuation;
 pub(crate) mod error;
@@ -93,6 +77,7 @@ mod types;
 
 pub use self::{
     authorization::AuthorizationPatch,
+    column::ColumnDescriptor,
     continuation::ContinuationField,
     parameters::{Parameter, ParameterId, ParameterKind, ParameterValue, Parameters, TemporalAxis},
     prepared::{
@@ -101,13 +86,12 @@ pub use self::{
     },
 };
 
+pub(crate) const SIMPLIFIER: Simplifier = Simplifier::new(SimplifierMode::Aggressive);
+
 /// Mutable compilation state accumulated while building a single SQL query.
 ///
-/// Collects deduplicated [`Parameters`], requested [`Projections`] (lazy joins driven by
-/// [`EntityPath`] usage), the top-level `WHERE` conditions (temporal constraints and
-/// continuation filters), and `CROSS JOIN LATERAL` items for island continuations.
-///
-/// [`EntityPath`]: hashql_mir::pass::execution::traversal::EntityPath
+/// Collects deduplicated [`Parameters`], requested [`Projections`], top-level `WHERE` conditions,
+/// and `CROSS JOIN LATERAL` items for island continuations.
 pub(crate) struct DatabaseContext<'heap, A: Allocator> {
     pub parameters: Parameters<'heap, A>,
     pub projections: Projections,
@@ -132,96 +116,38 @@ impl<A: Allocator> DatabaseContext<'_, A> {
 
     /// Adds temporal overlap constraints to the top-level `WHERE` clause.
     ///
-    /// Both axes are always expressed as `&&` (range overlap) so the `GiST` index on
-    /// `(web_id, entity_uuid, transaction_time, decision_time)` is usable regardless of which
-    /// axis is pinned.
-    ///
-    /// The interpreter is responsible for binding the [`TemporalAxis`] parameters correctly:
-    /// - **Pinned axis:** `[timestamp, timestamp]` (degenerate single-point range, equivalent to
-    ///   `@>`).
-    /// - **Variable axis:** the actual query interval.
-    ///
-    /// This avoids a `CASE`-based approach which would hide the operators from the planner and
-    /// prevent index scans on generic plans.
+    /// Both axes use `&&` (range overlap) so Postgres can use the `GiST` index on `(web_id,
+    /// entity_uuid, transaction_time, decision_time)` regardless of which axis the query pins. A
+    /// pinned axis binds a single-point `[timestamp, timestamp]` range, and a variable axis binds
+    /// the query interval.
     fn add_temporal_conditions(&mut self) {
         let temporal_metadata = self.projections.temporal_metadata();
 
-        let tx_param = self
+        let transaction_parameter = self
             .parameters
             .temporal_axis(TemporalAxis::Transaction)
             .to_expr();
-        let dt_param = self
+        let decision_parameter = self
             .parameters
             .temporal_axis(TemporalAxis::Decision)
             .to_expr();
 
         self.conditions.push(Expression::overlap(
-            Expression::from(query::ColumnReference {
-                correlation: Some(temporal_metadata.clone()),
-                name: Column::EntityTemporalMetadata(EntityTemporalMetadata::TransactionTime)
-                    .into(),
-            }),
-            tx_param,
+            temporal_metadata.column(&EntityTemporalMetadata::TransactionTime),
+            transaction_parameter,
         ));
 
         self.conditions.push(Expression::overlap(
-            Expression::from(query::ColumnReference {
-                correlation: Some(temporal_metadata),
-                name: Column::EntityTemporalMetadata(EntityTemporalMetadata::DecisionTime).into(),
-            }),
-            dt_param,
+            temporal_metadata.column(&EntityTemporalMetadata::DecisionTime),
+            decision_parameter,
         ));
     }
 }
 
-/// Describes a single column in the `SELECT` list of a compiled query.
+/// Compiles Postgres-targeted MIR islands into PostgreSQL `SELECT` queries.
 ///
-/// The bridge uses this manifest to decode each column in a result row without
-/// parsing column names. Entity field columns carry a [`TraversalPath`] for
-/// hydration; continuation columns carry the body/island identity for routing
-/// control flow back to the interpreter.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub enum ColumnDescriptor {
-    /// An entity field produced by the provides set.
-    ///
-    /// The [`TraversalPath`] identifies the storage location; the [`TypeId`] is the
-    /// field's type within the instantiated vertex type, used for type-directed
-    /// deserialization.
-    Path { path: TraversalPath, r#type: TypeId },
-    /// A decomposed continuation field from an island's `CROSS JOIN LATERAL`.
-    Continuation {
-        body: DefId,
-        island: IslandId,
-        field: ContinuationField,
-    },
-}
-
-impl Display for ColumnDescriptor {
-    fn fmt(&self, fmt: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Path { path, .. } => write!(fmt, "entity path `{}`", path.as_symbol()),
-            Self::Continuation {
-                body,
-                island,
-                field,
-            } => {
-                write!(
-                    fmt,
-                    "continuation {} (body {body}, island {island})",
-                    ContinuationColumn::from(*field).as_str()
-                )
-            }
-        }
-    }
-}
-
-/// Compiles Postgres-targeted MIR islands into a single PostgreSQL `SELECT`.
-///
-/// Created per evaluation and used to compile [`GraphRead`] terminators. Compilation emits
-/// diagnostics into the shared [`CodeGenerationContext`] rather than returning `Result`, so
-/// multiple errors can be reported from a single compilation pass.
-///
-/// [`GraphRead`]: hashql_mir::body::terminator::GraphRead
+/// Compilation appends diagnostics to the shared [`CodeGenerationContext`] so one pass can report
+/// multiple issues.
 pub struct PostgresCompiler<'eval, 'ctx, 'heap, A: Allocator, S> {
     context: &'eval mut CodeGenerationContext<'ctx, 'heap, A>,
 
@@ -233,6 +159,7 @@ impl<'eval, 'ctx, 'heap, 'alloc, A: Allocator, S> PostgresCompiler<'eval, 'ctx, 
 where
     S: ScopeAllocator<'alloc>,
 {
+    /// Creates a new compiler backed by `context` and per-island `scratch` storage.
     pub fn new_in(context: &'eval mut CodeGenerationContext<'ctx, 'heap, A>, scratch: S) -> Self
     where
         A: Clone,
@@ -246,11 +173,6 @@ where
         }
     }
 
-    /// Joins the property types across all filter bodies into a single type.
-    ///
-    /// Each filter body may operate on a different `Entity<T>`. This computes the
-    /// least upper bound of all the `T` parameters, producing the unified property type
-    /// for the query's SELECT list. Returns `unknown` if there are no filter bodies.
     fn resolve_property_type(&self, read: &GraphRead<'heap>) -> TypeId {
         let mut lattice = LatticeEnvironment::new(self.context.env).without_warnings();
 
@@ -276,7 +198,6 @@ where
             .unwrap_or_else(|| TypeBuilder::synthetic(self.context.env).unknown())
     }
 
-    /// Returns `None` for data-only islands that produce no SQL.
     fn compile_graph_read_filter_island(
         &mut self,
         db: &mut DatabaseContext<'heap, A>,
@@ -287,11 +208,9 @@ where
     ) -> Option<Expression> {
         provides.insert(island.provides());
 
-        // Explicit match here, because it means that we'll get a compile-time error if a new
-        // variant is added.
         match island.kind() {
             IslandKind::Exec(_) => {}
-            IslandKind::Data => return None, // nothing to do
+            IslandKind::Data => return None,
         }
 
         // TODO: we might want a longer lived graph read filter compiler here
@@ -308,7 +227,6 @@ where
         Some(expression)
     }
 
-    /// Emits a diagnostic if no island graph exists for the filter body.
     fn compile_graph_read_filter(
         &mut self,
         db: &mut DatabaseContext<'heap, A>,
@@ -334,11 +252,10 @@ where
                 continue;
             };
 
-            let cont_alias = continuation::ContinuationAlias {
+            let continuation_alias = continuation::ContinuationAlias {
                 body: def,
                 island: island_id,
             };
-            let table_ref = cont_alias.table_ref();
             let subquery = SimpleSelect::builder()
                 .selects(vec![SelectExpression::Expression {
                     expression,
@@ -349,14 +266,13 @@ where
             let subquery = query::FromItem::Subquery {
                 lateral: true,
                 statement: Box::new(subquery.into()),
-                alias: Some(table_ref.name.clone()),
+                alias: Some(continuation_alias.table_ref().name),
                 column_aliases: Vec::new(),
             };
 
             db.laterals.push(subquery);
-            db.conditions
-                .push(continuation::filter_condition(&table_ref));
-            db.continuation_aliases.push(cont_alias);
+            db.conditions.push(continuation_alias.filter_condition());
+            db.continuation_aliases.push(continuation_alias);
         }
     }
 
@@ -371,8 +287,7 @@ where
 
         let mut property_type = None;
 
-        // Temporal conditions go first - they're always present on the base table
-        // and don't depend on anything the filter body produces.
+        // temporal conditions apply unconditionally to the base table
         db.add_temporal_conditions();
 
         let mut provides = TraversalMapLattice.bottom();
@@ -385,9 +300,6 @@ where
             }
         }
 
-        // Build SELECT list from what the interpreter needs back.
-        // Each EntityPath in `provides` becomes a SELECT expression via eval_entity_path,
-        // which also registers the necessary projection joins in DatabaseContext.
         let mut select_expressions = vec![];
         let mut columns = Vec::new_in(self.alloc.clone());
 
@@ -413,34 +325,30 @@ where
             });
         }
 
-        // Decompose each continuation LATERAL into individual columns so the
-        // interpreter receives flat typed values instead of Postgres composites.
-        // Filter is excluded; it's only used in the WHERE clause.
-        for &cont_alias in &db.continuation_aliases {
-            let table_ref = cont_alias.table_ref();
-
+        // decompose each continuation LATERAL into flat scalar and array columns, excluding the
+        // filter predicate consumed in WHERE
+        for &continuation_alias in &db.continuation_aliases {
             for field in [
                 ContinuationField::Block,
                 ContinuationField::Locals,
                 ContinuationField::Values,
             ] {
                 select_expressions.push(SelectExpression::Expression {
-                    expression: continuation::field_access(&table_ref, field.into()),
-                    output_name: Some(cont_alias.field_identifier(field.into())),
+                    expression: continuation_alias.field_access(field.into()),
+                    output_name: Some(continuation_alias.field_identifier(field.into())),
                 });
                 columns.push(ColumnDescriptor::Continuation {
-                    body: cont_alias.body,
-                    island: cont_alias.island,
+                    body: continuation_alias.body,
+                    island: continuation_alias.island,
                     field,
                 });
             }
         }
 
-        // Build FROM: base table + joins + CROSS JOIN LATERALs
         let from = db.projections.build_from(&mut db.parameters, db.laterals);
 
-        // Ensure there's at least one select expression - PostgreSQL requires a non-empty select
-        // list
+        // the SQL standard requires a non-empty SELECT list (an empty one is a PostgreSQL
+        // extension). `columns` holds no descriptor for the placeholder.
         if select_expressions.is_empty() {
             select_expressions.push(SelectExpression::Expression {
                 expression: Expression::from(query::Constant::U32(1)),
@@ -454,11 +362,15 @@ where
             .maybe_where_clause(Expression::conjunction(db.conditions))
             .build();
 
+        let mut statement = SIMPLIFIER.simplify_select_statement(query.into());
+        let retained = ParameterCompactor::compact_select_statement(&mut statement);
+        db.parameters.retain(&retained);
+
         let auxiliary_parameters = AuxiliaryParameters::new(&db.parameters, self.alloc.clone());
         prepared::PreparedQuery {
             vertex_type: VertexType::Entity,
             parameters: db.parameters,
-            statement: query.into(),
+            statement,
             projections: db.projections,
             auxiliary_parameters,
             columns,
@@ -480,12 +392,18 @@ where
         }
     }
 
-    #[expect(unsafe_code)]
+    /// Compiles every [`GraphRead`] terminator across all MIR bodies into [`PreparedQueries`].
+    ///
+    /// [`GraphRead`]: hashql_mir::body::terminator::GraphRead
+    #[expect(
+        unsafe_code,
+        reason = "zero-initializes the usize offset slice before filling per-body offsets"
+    )]
     pub fn compile(&mut self) -> prepared::PreparedQueries<'heap, A>
     where
         A: Clone,
     {
-        // SAFETY: 0 is a valid value for `usize`
+        // SAFETY: 0 is a valid bit pattern for `usize`.
         let offsets = unsafe {
             Box::new_zeroed_slice_in(self.context.bodies.len() + 1, self.alloc.clone())
                 .assume_init()
