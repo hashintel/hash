@@ -323,20 +323,24 @@ export const createCustomerIoClient = ({
         throw unexpectedReply("search results without identifiers", status);
       }
 
-      const cioIds = body.identifiers.map((identifier: unknown) =>
-        isObject(identifier) &&
-        (typeof identifier.cio_id === "string" ||
-          typeof identifier.cio_id === "number")
-          ? String(identifier.cio_id)
-          : null,
-      );
-
-      if (cioIds.includes(null)) {
-        throw unexpectedReply("a person without a Customer.io ID", status);
-      }
+      const cioIds = body.identifiers.map((identifier: unknown) => {
+        const rawId = isObject(identifier) ? identifier.cio_id : undefined;
+        const id =
+          typeof rawId === "string" ||
+          (typeof rawId === "number" && Number.isSafeInteger(rawId))
+            ? String(rawId)
+            : "";
+        if (!isCustomerIoId(id)) {
+          throw unexpectedReply(
+            "a person without a valid Customer.io ID",
+            status,
+          );
+        }
+        return id;
+      });
 
       return {
-        cioIds: cioIds as string[],
+        cioIds,
         /* Customer.io gives a cursor for the next page when there is one, and an empty one or none on the last. */
         hasMore: typeof body.next === "string" && body.next !== "",
       };

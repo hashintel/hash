@@ -169,6 +169,15 @@ describe("searchPeople", () => {
     );
   });
 
+  it.each(["", 1.5])("rejects an unusable Customer.io ID (%s)", async (id) => {
+    const { client } = clientWith([
+      reply(200, { identifiers: [{ cio_id: id }] }),
+    ]);
+    await expect(
+      client.searchPeople({ filter, limit: 2 }),
+    ).rejects.toMatchObject({ outcome: "unexpected" });
+  });
+
   it("fails on a reply without identifiers, rather than reporting no one", async () => {
     const { client } = clientWith([reply(200, { ids: [1, 2] })]);
 

@@ -27,10 +27,7 @@ import type { EnabledIntegrations } from "../../graphql/api-types.gen";
 import type { NextPageWithLayout } from "../../shared/layout";
 import type { UserConnectedIntegration } from "./integrations/user-connected-integrations";
 import type { WebId } from "@blockprotocol/type-system";
-import type {
-  CustomerIoConnectionSettings,
-  CustomerIoWorkspace,
-} from "@local/hash-isomorphic-utils/customer-io-integration";
+import type { CustomerIoConnectionSettings } from "@local/hash-isomorphic-utils/customer-io-integration";
 import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 import type { FunctionComponent, ReactNode } from "react";
 
@@ -259,35 +256,41 @@ const AddNewIntegrations: FunctionComponent<{
 const IntegrationsPage: NextPageWithLayout = () => {
   const { integrationEntityId: clayIntegrationEntityId } =
     useUserSecretIntegration("clayIntegration");
-  const { integrationEntityId: customerIoIntegrationEntityId } =
-    useUserSecretIntegration("customerIoIntegration");
 
   const { customerIoIntegration: customerIoEnabled } = useEnabledFeatureFlags();
 
   /** Read from the API because the graph holds only that a connection exists: the workspace is in Vault with the key. */
-  const [customerIoWorkspace, setCustomerIoWorkspace] =
-    useState<CustomerIoWorkspace | null>(null);
-
+  const [customerIoSettings, setCustomerIoSettings] = useState<
+    CustomerIoConnectionSettings | "failed" | null
+  >(null);
   useEffect(() => {
-    if (!customerIoEnabled) {
-      return;
+    let active = true;
+    if (customerIoEnabled) {
+      void fetchKeyConnection<CustomerIoConnectionSettings>(
+        customerIoConnectionPath,
+      ).then((settings) => {
+        if (active) {
+          setCustomerIoSettings(settings ?? "failed");
+        }
+      });
     }
-
-    void fetchKeyConnection<CustomerIoConnectionSettings>(
-      customerIoConnectionPath,
-    ).then((settings) => {
-      if (settings?.connected) {
-        setCustomerIoWorkspace(settings.workspace);
-      }
-    });
+    return () => {
+      active = false;
+    };
   }, [customerIoEnabled]);
+  const customerIoWorkspace =
+    customerIoEnabled &&
+    customerIoSettings &&
+    customerIoSettings !== "failed" &&
+    customerIoSettings.connected
+      ? customerIoSettings.workspace
+      : null;
 
   const connectedIntegrations = useMemo<UserConnectedIntegration[]>(
     () => [
       ...(clayIntegrationEntityId
         ? [
             {
-              entityId: clayIntegrationEntityId,
               integrationName: "Clay",
               integrationSlug: "clay",
               sourceResource: { name: "API key" },
@@ -295,27 +298,20 @@ const IntegrationsPage: NextPageWithLayout = () => {
             },
           ]
         : []),
-      ...(customerIoIntegrationEntityId
+      ...(customerIoWorkspace
         ? [
             {
-              entityId: customerIoIntegrationEntityId,
               integrationName: "Customer.io",
               integrationSlug: "customer-io",
               sourceResource: {
-                name: customerIoWorkspace
-                  ? `${customerIoWorkspace.name} (${customerIoRegionLabels[customerIoWorkspace.region]})`
-                  : "Private key",
+                name: `${customerIoWorkspace.name} (${customerIoRegionLabels[customerIoWorkspace.region]})`,
               },
               syncedWebNames: [],
             },
           ]
         : []),
     ],
-    [
-      clayIntegrationEntityId,
-      customerIoIntegrationEntityId,
-      customerIoWorkspace,
-    ],
+    [clayIntegrationEntityId, customerIoWorkspace],
   );
 
   const connectedIntegrationNames = useMemo(
@@ -333,6 +329,12 @@ const IntegrationsPage: NextPageWithLayout = () => {
         <AddNewIntegrations
           connectedIntegrationNames={connectedIntegrationNames}
         />
+        {customerIoEnabled && customerIoSettings === "failed" && (
+          <Typography role="alert">
+            Couldn't load your Customer.io connection. Refresh the page to try
+            again.
+          </Typography>
+        )}
         <UserConnectedIntegrations integrations={connectedIntegrations} />
       </Stack>
     </SettingsPageContainer>
