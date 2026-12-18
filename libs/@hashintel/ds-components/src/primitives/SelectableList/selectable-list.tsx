@@ -92,7 +92,6 @@ const NestedMenu = ({
   const [skipFadeOut, setSkipFadeOut] = useState(false);
   const itemId = getItemId(item);
 
-  // Both the trigger and its portaled panel can lead directly to a sibling.
   const handlePointerLeave = (event: React.PointerEvent) => {
     crossing.current = false;
     const trigger = triggerRef.current;
@@ -178,8 +177,11 @@ const NestedMenu = ({
   });
 
   useEffect(() => {
+    if (!submenu.api.open) {
+      return;
+    }
     const parent = triggerRef.current?.closest<HTMLElement>('[role="menu"]');
-    if (!submenu.api.open || !parent) {
+    if (!parent) {
       return;
     }
     onPanelOpen();
@@ -633,7 +635,6 @@ export const SelectableList = ({
   }, [hasHeader, hasFooter]);
 
   // Ark closes the old panel before the next trigger's hover delay ends.
-  // Carry the switch across intermediate triggers within this list only.
   const [pendingSubmenu, setPendingSubmenu] = useState<string | null>(null);
   const ctx: RenderCtx = {
     as,
