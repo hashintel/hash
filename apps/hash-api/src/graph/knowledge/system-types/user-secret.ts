@@ -24,7 +24,6 @@ import type {
 import type { GraphApi } from "@local/hash-graph-client";
 import type { UsesUserSecret } from "@local/hash-isomorphic-utils/system-types/google/shared";
 import type { UserSecret } from "@local/hash-isomorphic-utils/system-types/shared";
-import type { Auth } from "googleapis";
 
 type CreateUserSecretParams<T extends object> = {
   /**
@@ -60,31 +59,21 @@ type CreateUserSecretParams<T extends object> = {
   vaultClient: VaultClient;
 };
 
-/**
- * Stores a user secret in Vault, creates the secret entity, and links to it from the specified integration entity.
- * Note that:
- * - the ONLY _editor_ of both the secret and the link is the provided managingBotAccountId.
- * - the ONLY _viewer_ of the secret and the link is the userAccountId (apart from the managingBotAccountId).
- */
-export const createUserSecret = async <
-  T extends object = Record<"value", string>,
->(
-  params: CreateUserSecretParams<T>,
-): Promise<EntityId> => {
-  const {
-    archiveExistingSecrets,
-    expiresAt,
-    graphApi,
-    managingBotAccountId,
-    provenance,
-    userAccountId,
-    restOfPath,
-    secretData,
-    service,
-    sourceIntegrationEntityId,
-    vaultClient,
-  } = params;
-
+/** Creates the graph records that point to the user's Vault path. */
+export const createUserSecretEntities = async ({
+  archiveExistingSecrets,
+  expiresAt,
+  graphApi,
+  managingBotAccountId,
+  provenance,
+  userAccountId,
+  restOfPath,
+  service,
+  sourceIntegrationEntityId,
+}: Omit<
+  CreateUserSecretParams<object>,
+  "secretData" | "vaultClient"
+>): Promise<EntityId> => {
   const vaultPath = createUserSecretPath({
     accountId: userAccountId,
     service,
@@ -115,16 +104,6 @@ export const createUserSecret = async <
       },
     },
   };
-
-  /**
-   * We currently don't bother to delete existing secrets at the path because when writing new secrets
-   * we are using the same path in any case.
-   * @todo consider deleting secret at existing path anyway
-   */
-  await vaultClient.write<Auth.Credentials>({
-    data: secretData,
-    path: vaultPath,
-  });
 
   /**
    * We use the authentication of the user to create entities,
@@ -225,4 +204,24 @@ export const createUserSecret = async <
   );
 
   return userSecretEntity.metadata.recordId.entityId;
+};
+
+/**
+ * Stores a user secret in Vault, creates the secret entity, and links to it from the specified integration entity.
+ * Note that:
+ * - the ONLY _editor_ of both the secret and the link is the provided managingBotAccountId.
+ * - the ONLY _viewer_ of the secret and the link is the userAccountId (apart from the managingBotAccountId).
+ */
+export const createUserSecret = async <
+  T extends object = Record<"value", string>,
+>(
+  params: CreateUserSecretParams<T>,
+): Promise<EntityId> => {
+  const vaultPath = createUserSecretPath({
+    accountId: params.userAccountId,
+    service: params.service,
+    restOfPath: params.restOfPath,
+  });
+  await params.vaultClient.write({ data: params.secretData, path: vaultPath });
+  return createUserSecretEntities(params);
 };

@@ -140,7 +140,14 @@ export const KeyConnectionPage = ({
             >
               {intro}
             </Typography>
-            <Stack gap={2.5} mb={2.5} maxWidth={480}>
+            <Stack
+              component="fieldset"
+              disabled={saving || removing}
+              gap={2.5}
+              mb={2.5}
+              maxWidth={480}
+              sx={{ border: 0, p: 0, mx: 0, minWidth: 0 }}
+            >
               {children}
             </Stack>
             <Stack direction="row" spacing={2}>

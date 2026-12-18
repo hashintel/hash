@@ -13,10 +13,13 @@ import {
   invalidCustomerIoKeyMessage,
 } from "@local/hash-isomorphic-utils/customer-io-integration";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
-import { systemEntityTypes } from "@local/hash-isomorphic-utils/ontology-type-ids";
+import {
+  systemEntityTypes,
+  systemPropertyTypes,
+} from "@local/hash-isomorphic-utils/ontology-type-ids";
 
 import { createEntity } from "../../graph/knowledge/primitive/entity";
-import { createUserSecret } from "../../graph/knowledge/system-types/user-secret";
+import { createUserSecretEntities } from "../../graph/knowledge/system-types/user-secret";
 import { logger } from "../../logger";
 
 import type { User } from "../../graph/knowledge/system-types/user";
@@ -343,25 +346,75 @@ export const connectCustomerIo = withLock(async (req, res, user) => {
       ],
     }));
 
-  await createUserSecret<CustomerIoConnection>({
-    /* The new secret is written to the same Vault path as the one it replaces. */
-    archiveExistingSecrets: true,
-    expiresAt: new Date(
-      Date.now() + customerIoUserSecretLifetimeMs,
-    ).toISOString(),
-    graphApi: req.context.graphApi,
-    managingBotAccountId,
-    provenance: req.context.provenance,
-    restOfPath: customerIoVaultRestOfPath,
-    secretData: { privateKey, workspace: checked.workspace },
-    service: "customerio",
-    sourceIntegrationEntityId: integration.metadata.recordId.entityId,
-    userAccountId: user.accountId,
-    vaultClient,
+  const path = getCustomerIoVaultPath(user.accountId);
+  const links = existingIntegration
+    ? await getSecretEntitiesForIntegration({
+        authentication,
+        graphApiClient: req.context.graphApi,
+        integrationEntityId: existingIntegration.metadata.recordId.entityId,
+      })
+    : [];
+  const existing = links.find(
+    ({ userSecret }) =>
+      extractWebIdFromEntityId(userSecret.metadata.recordId.entityId) ===
+        user.accountId &&
+      userSecret.properties[
+        "https://hash.ai/@h/types/property-type/vault-path/"
+      ] === path,
+  );
+  const expiresAt = new Date(
+    Date.now() + customerIoUserSecretLifetimeMs,
+  ).toISOString();
+  if (existing) {
+    await existing.userSecret.patch(
+      req.context.graphApi,
+      { actorId: managingBotAccountId },
+      {
+        provenance: req.context.provenance,
+        propertyPatches: [
+          {
+            op: "add",
+            path: [systemPropertyTypes.expiredAt.propertyTypeBaseUrl],
+            property: {
+              value: expiresAt,
+              metadata: {
+                dataTypeId: "https://hash.ai/@h/types/data-type/datetime/v/1",
+              },
+            },
+          },
+        ],
+      },
+    );
+  } else {
+    await createUserSecretEntities({
+      archiveExistingSecrets: false,
+      expiresAt,
+      graphApi: req.context.graphApi,
+      managingBotAccountId,
+      provenance: req.context.provenance,
+      restOfPath: customerIoVaultRestOfPath,
+      service: "customerio",
+      sourceIntegrationEntityId: integration.metadata.recordId.entityId,
+      userAccountId: user.accountId,
+    });
+  }
+  // Make the new key visible only after its graph records are in place.
+  await vaultClient.write<CustomerIoConnection>({
+    path,
+    data: { privateKey, workspace: checked.workspace },
   });
 
   res.json({ connected: true });
 });
+
+/** Keep the connection lock until every archive in this phase has finished. */
+const finishArchives = async (archives: Promise<unknown>[]) => {
+  const results = await Promise.allSettled(archives);
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) {
+    throw failure.reason;
+  }
+};
 
 /**
  * Removes the user's connection to Customer.io and erases every version of their private key.
@@ -410,7 +463,7 @@ export const disconnectCustomerIo = withLock(async (req, res, user) => {
   });
 
   /* Links first, so that a failure part of the way leaves no link to an archived entity, which nothing could read. */
-  await Promise.all(
+  await finishArchives(
     secrets.map(({ usesUserSecretLink }) =>
       usesUserSecretLink.archive(graphApi, authentication, provenance),
     ),
@@ -431,7 +484,7 @@ export const disconnectCustomerIo = withLock(async (req, res, user) => {
         ] === vaultPath,
     );
 
-  await Promise.all(
+  await finishArchives(
     [...customerIoSecrets, ...integrations].map((entity) =>
       entity.archive(graphApi, authentication, provenance),
     ),
