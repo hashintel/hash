@@ -6,12 +6,12 @@ import { Icon } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import { analyzeExpression } from "@hashintel/petrinaut-core";
 
+import { iconButtonStyle } from "../shared/icon-button";
 import {
   applySettings,
   expressionExtensions,
   replaceText,
 } from "./expression-editor/extensions";
-import { iconButtonStyle } from "./expression-editor/icon-button";
 import { PromptBar } from "./expression-editor/prompt-bar";
 import { errorDelay, resultOf, useSettled } from "./expression-editor/result";
 import {
