@@ -1572,6 +1572,16 @@
           "404": {
             "description": "Entity ID or Entity Type URL was not found"
           },
+          "409": {
+            "description": "The entity no longer has the expected edition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Provided request body is invalid"
           },
@@ -1693,6 +1703,16 @@
           },
           "404": {
             "description": "Entity ID or Entity Type URL was not found"
+          },
+          "409": {
+            "description": "The entity no longer has the expected edition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
           },
           "422": {
             "description": "Provided request body is invalid"
@@ -8109,6 +8129,13 @@
             "items": {
               "$ref": "#/components/schemas/VersionedUrl"
             }
+          },
+          "expectedEditionId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EntityEditionId"
+              }
+            ]
           },
           "properties": {
             "type": "array",
