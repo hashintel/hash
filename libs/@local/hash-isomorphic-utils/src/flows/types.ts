@@ -651,6 +651,13 @@ export type ActionDefinition<
   outputs: OutputDefinition[];
   /** Run when a flow is validated, for each step of the action. */
   check?: ActionStepCheck;
+  /**
+   * For an action whose activity raises a `decision` request, with the step run's id as its id, and returns no
+   * outputs: the run then waits for the answer, and the step finishes with the outputs the answer gives (see
+   * `getDecisionOutputs`), or fails once the request has gone unanswered for `expiresAfterSeconds`. Each of the
+   * request's choices has the name of one of the action's outputs as its value, as the choice made is the output given.
+   */
+  awaitsDecision?: { expiresAfterSeconds: number };
 };
 
 /**
@@ -1297,6 +1304,8 @@ export type ExternalInputResponseSignal<
   RequestType extends ExternalInputRequestType = ExternalInputRequestType,
 > = {
   [Type in RequestType]: {
+    /** API receipt time in epoch milliseconds. Older signals carry no timestamp. */
+    submittedAt?: number;
     resolvedBy: ActorEntityUuid;
     requestId: string;
     type: Type;
@@ -1306,7 +1315,7 @@ export type ExternalInputResponseSignal<
 
 export type ExternalInputResponseWithoutUser = DistributiveOmit<
   ExternalInputResponseSignal,
-  "resolvedBy"
+  "resolvedBy" | "submittedAt"
 >;
 
 export type ExternalInputRequest<
@@ -1320,6 +1329,8 @@ export type ExternalInputRequest<
   resolvedAt?: string;
   /** The user that responded to the request (or the user whose device responded to the request) */
   resolvedBy?: ActorEntityUuid;
+  /** When and why the run stopped waiting for an answer, if it did without getting one. */
+  closed?: Pick<ClosedInputRequest, "reason" | "closedAt">;
   /** The time at which the request was made */
   raisedAt: string;
 };
@@ -1338,6 +1349,17 @@ export type SkippedStep = {
   /** The step's action, or `forEach` for a for-each step. */
   stepType: string;
   skippedAt: string;
+};
+
+/**
+ * An input request the run stopped waiting for without an answer: it expired, or its step failed. Nothing signals
+ * that, so the engine records each request it closes in an update of the run's Temporal memo of its own, under
+ * `closedInputRequest`, which the next closure replaces. The run's history holds every closure.
+ */
+export type ClosedInputRequest = {
+  requestId: string;
+  reason: "expired" | "stepFailed";
+  closedAt: string;
 };
 
 /**
