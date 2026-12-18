@@ -10,7 +10,9 @@
  * client, interprets the result into React elements and gives the SVG a
  * camera. A visualizer whose root is `Visualizer.Scene` is read as a scene,
  * plain data, and drawn by the 3D renderer of `visualizer-scene`, which
- * loads with the first scene and keeps nothing of a scene between frames.
+ * loads with the first scene. A frame is drawn from its data alone. Between
+ * two frames of a run that plays, `scene-motion.ts` moves each keyed shape
+ * from where the first drew it to where the second puts it.
  *
  * This is where code a user wrote becomes DOM. The tags, attributes and
  * style properties it may produce are Core's (`VIEW_ELEMENT_TAGS`,

@@ -7,10 +7,15 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useUserSettings } from "../../../../../react/state/user-settings-context";
 import { ViewportControls } from "../viewport-controls";
 import { viewportStyle } from "../viewport-style";
+import { frameCauseOf, useFramePlayback } from "./frame-playback";
 import { modelNotices, modelStore } from "./model-store";
 import { homeOrbit, isHomeOrbit, turnOrbit, zoomOrbit } from "./orbit";
+import { advanceSceneMotion, sceneInMotion } from "./scene-motion";
 import { drawScene } from "./scene-renderer";
 
+import type { FramePlayback } from "./frame-playback";
+import type { SceneMotion } from "./scene-motion";
+import type { SceneFrame } from "./scene-renderer";
 import type { SceneModels, VisualizerScene } from "@hashintel/petrinaut-core";
 import type { PointerEvent } from "react";
 
@@ -44,6 +49,12 @@ const failureStyle = css({
 const turnPerPixel = 0.008;
 const turnPerKey = Math.PI / 24;
 
+/** Whether `next` is made of the very parts `drawn` was drawn from. */
+const sameFrame = (drawn: SceneFrame | null, next: SceneFrame): boolean =>
+  (Object.keys(next) as (keyof SceneFrame)[]).every(
+    (part) => drawn?.[part] === next[part],
+  );
+
 export type SceneCanvasProps = {
   scene: VisualizerScene;
   /** The file of each model the scene's code declares. */
@@ -56,7 +67,10 @@ export type SceneCanvasProps = {
  * the viewer has turned it by, and what there is to say about its models.
  *
  * The canvas is the renderer's, an external system, so it is drawn from an
- * effect: once for every scene, orbit, size or model that changes.
+ * effect: once for every scene, orbit, size or model that changes, and then
+ * on each animation frame for as long as a shape of the scene is under way.
+ * The movement is `scene-motion.ts`'s. All that is kept here is what it
+ * returned for the last frame, and the playback that frame was shown under.
  */
 export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
   const showAnimations = useUserSettings((settings) => settings.showAnimations);
@@ -70,8 +84,21 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const exploreRef = useRef<HTMLButtonElement>(null);
   const dragged = useRef<{ id: number; x: number; y: number } | null>(null);
+  const shown = useRef<{ motion: SceneMotion; playback: FramePlayback } | null>(
+    null,
+  );
+  /** What the canvas shows. */
+  const drawn = useRef<SceneFrame | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
+  const { seeks, firing, speed } = useFramePlayback();
   const navigable = scene.options.navigation === "orbit";
   const notices = modelNotices(models, modelStates);
+
+  // A draw between two frames fails outside of React: it is thrown here, for
+  // the boundary that a draw from the effect reaches by itself.
+  if (failure) {
+    throw failure;
+  }
 
   useEffect(() => {
     for (const url of models.values()) {
@@ -81,17 +108,69 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (canvas) {
-      drawScene(canvas, {
-        scene,
+    if (!canvas) {
+      return;
+    }
+    // One clock for a frame's arrival and for every draw after it.
+    const arrivedAt = performance.now();
+    const playback = { seeks, firing, speed };
+    const animated =
+      showAnimations &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motion = advanceSceneMotion(shown.current?.motion ?? null, scene, {
+      at: arrivedAt,
+      cause: frameCauseOf(shown.current?.playback ?? null, playback, animated),
+      speed,
+    });
+    shown.current = { motion, playback };
+
+    let nextDraw: number | null = null;
+    const draw = (now: number) => {
+      const frame: SceneFrame = {
+        scene: sceneInMotion(motion, now),
         models,
         modelStates,
         orbit,
         size,
         pixelRatio: window.devicePixelRatio,
-      });
-    }
-  }, [scene, models, modelStates, orbit, size]);
+      };
+      // Each move of a drag between two firings puts the view where it
+      // already is. A scene at rest is its frame itself, so identity tells
+      // that the canvas shows it.
+      if (!sameFrame(drawn.current, frame)) {
+        drawScene(canvas, frame);
+        drawn.current = frame;
+      }
+      nextDraw =
+        frame.scene === motion.scene
+          ? null
+          : requestAnimationFrame(() => {
+              try {
+                draw(performance.now());
+              } catch (error) {
+                setFailure(
+                  error instanceof Error ? error : new Error(String(error)),
+                );
+              }
+            });
+    };
+    draw(arrivedAt);
+    return () => {
+      if (nextDraw !== null) {
+        cancelAnimationFrame(nextDraw);
+      }
+    };
+  }, [
+    scene,
+    models,
+    modelStates,
+    orbit,
+    size,
+    seeks,
+    firing,
+    speed,
+    showAnimations,
+  ]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

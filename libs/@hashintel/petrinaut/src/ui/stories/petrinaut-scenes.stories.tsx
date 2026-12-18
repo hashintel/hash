@@ -1,3 +1,4 @@
+import { handoffSceneId, handoffSceneNet } from "./handoff-scene-net";
 import debrisUrl from "./models/satellites/debris.glb?url";
 import earthUrl from "./models/satellites/earth.glb?url";
 import marsUrl from "./models/satellites/mars.glb?url";
@@ -43,5 +44,22 @@ export const SatelliteLauncher: Story = {
       debris: debrisUrl,
       sky: skyUrl,
     }),
+  },
+};
+
+/**
+ * Three machines that hand numbered boxes on, opened on its scene. Start a
+ * simulation: a box glides to the machine a transition moved its token to,
+ * because the scene keys each box by the token's UUID. Drag the timeline, or
+ * step from firing to firing, and the boxes are drawn with no glide.
+ */
+export const ThreeMachineHandoff: Story = {
+  name: "Three-machine handoff",
+  args: {
+    initialTitle: "Three-machine handoff",
+    initialDefinition: handoffSceneNet,
+    initialNavigation: {
+      selection: [{ type: "visualizer", id: handoffSceneId }],
+    },
   },
 };

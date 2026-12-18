@@ -256,6 +256,29 @@ With no `camera`, the viewer stands above and to the front right, far enough bac
 
 With `navigation="orbit"`, activate the **Orbit** button, then drag to turn the scene and scroll to zoom. Arrow keys turn, +/− zoom, and **Reset view** or 0 restores the view the code declares. Escape exits.
 
+#### Movement
+
+A run says that a token is in another place, and nothing about the way there. While a run plays, a scene fills that in: a shape that a firing moved glides from where it was drawn to its new position, turning and scaling on the way.
+
+A shape glides when the scene can tell it is the same shape as before. Give it a `key` that follows the token:
+
+```jsx
+return (
+  <Visualizer.Scene>
+    {places.B.tokens.map((item) => (
+      <box key={item.id} position={[0, 0.3, item.lane]} />
+    ))}
+  </Visualizer.Scene>
+);
+```
+
+- A token has an identity to key by when its type has a **UUID** dimension and every kernel that moves the token forwards the value: `{ B: [{ id: input.A[0].id }] }`. A kernel that leaves it out gives the token a new one, and its shape appears in the new place with no glide.
+- The token's index in the list is a key that follows the list and not the token: when a token leaves, each later shape glides to the position of the token after it. Key by index only where a shape's position depends on nothing but its index.
+- A `key` tells shapes apart among the elements beside them, as in React. A shape drawn in another `<group>` than before is a new shape, so draw the shapes that change place side by side, at the root of the scene or in one group.
+- A glide lasts 0.6 seconds of simulated time. It is shorter on screen as the playback speed rises, and at **Max** shapes are drawn in place. A firing that moves a shape again before it has arrived sends it on from where it is.
+- Dragging the timeline, stepping to a firing, pausing and stopping show the state as it is, with no glide. So does every frame when **Animations** is off in Settings, or when your system asks for reduced motion.
+- Shapes with no `key`, and values that [dynamics](#differential-equations-dynamics) change between firings, are drawn where each frame has them.
+
 #### Models
 
 A scene can draw models made in other tools, such as a machine or a vehicle. Declare each one on the root, as a name and the URL of a binary glTF file (`.glb`), then draw it by name as many times as you need:

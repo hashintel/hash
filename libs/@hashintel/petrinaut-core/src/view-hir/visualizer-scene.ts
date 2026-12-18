@@ -3,8 +3,10 @@
  * files it declares, and the scene a drawn frame reads as.
  *
  * A scene is plain data. `readVisualizerScene` turns the element values the
- * interpreter produced into a tree of nodes with every default filled in,
- * and whatever draws it keeps nothing between two frames.
+ * interpreter produced into a tree of nodes with every default filled in.
+ * A frame holds nothing of the frame before it: a node carries its
+ * element's `key`, and whatever draws two frames in turn tells by it that a
+ * shape is the same in both.
  *
  * A scene is the one picture that loads a resource: the files of its
  * models. The root lists them, each a name and a URL written out in full
@@ -61,7 +63,7 @@ type Placed = {
 
 type Painted = { color: string; opacity: number };
 
-export type SceneNode =
+type Shape =
   | (Placed & { kind: "group"; children: readonly SceneNode[] })
   | (Placed & Painted & { kind: "box"; size: SceneVector })
   | (Placed & Painted & { kind: "sphere"; radius: number })
@@ -82,6 +84,9 @@ export type SceneNode =
       /** In pixels of the picture, whatever the distance. */
       fontSize: number;
     };
+
+/** A shape, with the `key` of its element as text when its code gives one. */
+export type SceneNode = Shape & { key?: string };
 
 /** One frame of a 3D visualizer. */
 export type VisualizerScene = {
@@ -422,7 +427,7 @@ const readNodes = (children: readonly ViewValue[]): SceneNode[] =>
     return [readNode(child)];
   });
 
-const readNode = (element: ViewElementValue): SceneNode => {
+const readShape = (element: ViewElementValue): Shape => {
   const { tag } = element;
   if (!isSceneElementTag(tag)) {
     throw new Error(`\`<${tag}>\` cannot be drawn in a Visualizer.Scene.`);
@@ -481,6 +486,17 @@ const readNode = (element: ViewElementValue): SceneNode => {
         size: attributes.number("size", null),
       };
   }
+};
+
+/** A UUID is a `bigint` in a visualizer's code: a key is read as React reads one. */
+const readNode = (element: ViewElementValue): SceneNode => {
+  const { key } = element;
+  const shape = readShape(element);
+  return typeof key === "string" ||
+    typeof key === "number" ||
+    typeof key === "bigint"
+    ? { ...shape, key: String(key) }
+    : shape;
 };
 
 /**

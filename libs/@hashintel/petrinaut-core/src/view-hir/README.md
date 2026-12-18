@@ -103,7 +103,7 @@ path to produce a single root element, `Visualizer.Svg` or `Visualizer.Scene`. T
 
 `scene-elements.ts` holds the vocabulary: `group`, `box`, `sphere`, `cylinder`, `cone`, `model` and `label`, each with the attributes it takes and the kind of value each attribute holds. An SVG attribute holds text. A scene's holds a number, a triple of numbers or a colour, so the checker types each by its kind, and the language service declares the same kinds to TypeScript. The checker keeps the two vocabularies apart: a solid outside a scene and an SVG shape inside one are both reported.
 
-`readVisualizerScene` in `visualizer-scene.ts` turns the element values of one frame into a `VisualizerScene`: the root's options and a tree of nodes with every default filled in. It is plain data, and it is the whole interface to whatever draws it. Values computed at run time are validated there, as the SVG renderer validates its own.
+`readVisualizerScene` in `visualizer-scene.ts` turns the element values of one frame into a `VisualizerScene`: the root's options and a tree of nodes with every default filled in. It is plain data, and it is the whole interface to whatever draws it. A node carries the `key` of its element as text, a UUID included, so that what draws two frames in turn can tell the same shape in both. Values computed at run time are validated there, as the SVG renderer validates its own.
 
 ### Models
 

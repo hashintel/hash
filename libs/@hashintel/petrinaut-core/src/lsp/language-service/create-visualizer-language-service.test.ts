@@ -172,6 +172,15 @@ describe("VisualizerLanguageServer diagnostics", () => {
     expect(diagnostics[0]?.start).toBe(code.indexOf("z}"));
   });
 
+  it("accepts a token's UUID as the key of a shape in a scene", () => {
+    const code = `return <Visualizer.Scene>{tokens.map((token) => <box key={token.id} position={[token.x, 0, 0]} />)}</Visualizer.Scene>;`;
+    expect(
+      describeDiagnostics(
+        diagnosticsFor(createServer(withVisualizer(code)), "p1"),
+      ),
+    ).toEqual([]);
+  });
+
   it("accepts style objects with string and number values", () => {
     const code = `export default Visualization(() => <Visualizer.Svg><g style={{ opacity: 0.5, fill: "red" }} /></Visualizer.Svg>);`;
     const diagnostics = diagnosticsFor(
