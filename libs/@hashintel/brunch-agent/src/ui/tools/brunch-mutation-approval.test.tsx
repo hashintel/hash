@@ -311,6 +311,58 @@ describe("Brunch destructive edit approval", () => {
     expect(screen.getByText("Remove place — PriorityQueue")).not.toBeNull();
   });
 
+  test("names a type element inside a component through that component's types", () => {
+    const net = netWith({
+      places: [],
+      transitions: [],
+      types: [
+        {
+          id: "order",
+          name: "Order",
+          iconSlug: "circle",
+          displayColor: "#000",
+          elements: [{ id: "size", name: "order_size", type: "real" }],
+        },
+      ],
+      components: [
+        {
+          ...machine,
+          types: [
+            {
+              id: "part",
+              name: "Part",
+              iconSlug: "circle",
+              displayColor: "#000",
+              elements: [{ id: "size", name: "part_size", type: "real" }],
+            },
+          ],
+        },
+      ],
+    });
+    const ApprovalWidget = createBrunchMutationApprovalWidget(
+      createBrunchMutationApprovalCoordinator(),
+      "removeTypeElement",
+    );
+    render(
+      <ApprovalWidget
+        input={{
+          typeId: "part",
+          elementId: "size",
+          targetComponentId: "machine",
+        }}
+        net={net}
+        state="awaiting"
+        submit={vi.fn()}
+        submitAndWait={vi.fn()}
+        toolCallId="remove-part-size"
+      />,
+    );
+
+    expect(
+      screen.getByText("Remove type element — Part / part_size"),
+    ).not.toBeNull();
+  });
+
   test("renders itemized removals and resolves Allow without submitting a tool result", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const decision = coordinator.request({
