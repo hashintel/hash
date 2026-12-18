@@ -326,6 +326,18 @@ Errors in a net's visualizer are underlined in its editor and listed in the Diag
 
 See [Satellites](examples.md#probabilistic-satellite-launcher) for a centered scene and [Supply Chain](examples.md#supply-chain-with-disruption) for responsive charts.
 
+#### Visualizers drawn by a plugin
+
+A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture language of its own. Its row under **User settings → Plugins** carries the tag **Draws: Net visualizers**.
+
+- While such a plugin runs, the **+** of the Visualizers section opens a menu: **Drawn by the editor**, then one entry per plugin. A visualizer added from a plugin's entry starts from that plugin's template.
+- The properties panel shows the plugin under **Drawn by**. The code is written in the plugin's language, and **Load default template** loads the plugin's template.
+- The plugin reads the code. What it finds wrong is underlined in the editor, and the first problem shows over the picture, which keeps the last code that read. These problems are not listed in the Diagnostics tab.
+- During a simulation the plugin is given each firing as play passes it, so it can animate from one state to the next. A scrub over several firings, a move back and the fastest speed show the state at once. So does every move while **Show animations** is off in [User settings](visual-settings.md).
+- A plugin that is switched off, stopped on an error or absent from the editor draws nothing: the picture says which plugin is missing. The visualizer and its code stay in the file.
+
+A saved file keeps the plugin's identifier with the visualizer, under `plugin`. Another editor without that plugin opens the file and shows the visualizer's name and code.
+
 ## Transition kernel
 
 The transition kernel defines how input tokens are transformed into output tokens when a transition fires.
