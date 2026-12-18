@@ -343,6 +343,7 @@ async fn patch_draft(
     let entity = store
         .acting_as(actor_id)
         .patch_entity(PatchEntityParams {
+            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: std::collections::HashSet::new(),

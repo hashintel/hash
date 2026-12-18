@@ -1,0 +1,54 @@
+{
+  "stepRuns": [
+    {
+      "stepId": "ask",
+      "stepType": "askAPersonAction",
+      "startedAt": "2026-12-18T14:22:15.679Z",
+      "scheduledAt": "2026-12-18T14:22:15.676Z",
+      "closedAt": "2026-12-18T14:22:17.692Z",
+      "inputs": [
+        {
+          "inputName": "question",
+          "payload": {
+            "kind": "Text",
+            "value": "Go ahead?"
+          }
+        }
+      ],
+      "logs": [],
+      "status": "TIMED_OUT",
+      "attempt": 1,
+      "gaveUpReason": "timedOut",
+      "lastFailure": {
+        "message": "No one answered within 7 days"
+      }
+    }
+  ],
+  "inputRequests": [
+    {
+      "requestId": "ask",
+      "stepId": "ask",
+      "type": "decision",
+      "data": {
+        "question": "Go ahead?",
+        "choices": [
+          {
+            "value": "approved",
+            "label": "Approved"
+          },
+          {
+            "value": "rejected",
+            "label": "Rejected"
+          }
+        ]
+      },
+      "assignees": ["00000000-0000-4000-8000-0000000000a1"],
+      "expiresAt": "2026-12-18T14:22:16.679Z",
+      "raisedAt": "2026-12-18T14:22:15.680Z",
+      "closed": {
+        "reason": "expired",
+        "closedAt": "2026-12-18T14:22:17.692Z"
+      }
+    }
+  ]
+}
