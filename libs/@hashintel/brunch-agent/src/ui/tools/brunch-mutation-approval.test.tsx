@@ -261,6 +261,56 @@ describe("Brunch destructive edit approval", () => {
     ).not.toBeNull();
   });
 
+  test("names a type element through its own type, never by an ID another element holds", () => {
+    const colorWith = (id: string, name: string, elementName: string) => ({
+      id,
+      name,
+      iconSlug: "circle",
+      displayColor: "#000",
+      elements: [{ id: "size", name: elementName, type: "real" as const }],
+    });
+    const net = netWith({
+      places: [{ id: "priority", name: "PriorityQueue", x: 0, y: 0 }],
+      transitions: [],
+      types: [
+        {
+          ...colorWith("order", "Order", "order_size"),
+          elements: [
+            { id: "size", name: "order_size", type: "real" },
+            { id: "priority", name: "urgency", type: "real" },
+          ],
+        },
+        colorWith("package", "Package", "package_weight"),
+      ],
+    });
+    const renderCard = (toolName: string, input: unknown) => {
+      const ApprovalWidget = createBrunchMutationApprovalWidget(
+        createBrunchMutationApprovalCoordinator(),
+        toolName,
+      );
+      render(
+        <ApprovalWidget
+          input={input}
+          net={net}
+          state="awaiting"
+          submit={vi.fn()}
+          submitAndWait={vi.fn()}
+          toolCallId={toolName}
+        />,
+      );
+    };
+
+    renderCard("removeTypeElement", { typeId: "order", elementId: "size" });
+    renderCard("deleteItemsByIds", {
+      items: [{ type: "place", id: "priority" }],
+    });
+
+    expect(
+      screen.getByText("Remove type element — Order / order_size"),
+    ).not.toBeNull();
+    expect(screen.getByText("Remove place — PriorityQueue")).not.toBeNull();
+  });
+
   test("renders itemized removals and resolves Allow without submitting a tool result", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const decision = coordinator.request({
