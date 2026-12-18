@@ -1,10 +1,11 @@
 import { GraphQLError } from "graphql";
 
 import { getFlowRuns } from "@local/hash-backend-utils/flows";
+import { getOpenInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
 import { flowRunsQueryMaxLimit } from "@local/hash-isomorphic-utils/flows/types";
 
 import { FlowRunStatus } from "../../api-types.gen";
-import { getFlowRunRecordState } from "./shared/get-record-of-flow-run";
+import { getRecordOfFlowRun } from "./shared/get-record-of-flow-run";
 
 import type {
   OpenInputRequestOfFlowRun,
@@ -109,12 +110,18 @@ const waitsOn = (
  * Anyone can publish a Flow Run entity. Skip missing or mismatched workflows, but fail the read on an outage so
  * the Inbox keeps its last good list and count instead of showing a partial result.
  */
-const getRunningExecutionId = async (
+const getRunningRequests = async (
   flowRun: FlowRunParent,
-  context: Pick<GraphQLContext, "authentication" | "dataSources" | "temporal">,
+  context: GraphQLContext,
 ) => {
   try {
-    return (await getFlowRunRecordState(flowRun, context)).runningExecutionId;
+    const { header, events } = await getRecordOfFlowRun(flowRun, context);
+    return header.status === FlowRunStatus.Running
+      ? {
+          executionId: header.runId,
+          openInputRequests: getOpenInputRequests(events),
+        }
+      : null;
   } catch (error) {
     if (
       error instanceof GraphQLError &&
@@ -163,20 +170,24 @@ export const getMyOpenInputRequestsResolver: ResolverFn<
       openInputRequests.some((request) => waitsOn(request, actorId, now)),
   );
 
-  /* Only runs that ask the viewer something have their workflow checked, to keep this cheap to poll. */
+  // The graph selects candidate runs. Read the choices, assignees and execution ID from the same
+  // workflow record so an edit or reset cannot change what the viewer is asked to approve.
   const verified = await Promise.all(
-    runsAskingViewer.map((flowRun) => getRunningExecutionId(flowRun, context)),
+    runsAskingViewer.map(async (flowRun) => ({
+      flowRun,
+      record: await getRunningRequests(flowRun, context),
+    })),
   );
-  const requests = runsAskingViewer
+  const requests = verified
     .flatMap(
-      (
-        { openInputRequests, flowRunEntityId, flowDefinitionEntityId, name },
-        index,
-      ) => {
-        const executionId = verified[index];
-        if (!executionId) {
+      ({
+        flowRun: { flowRunEntityId, flowDefinitionEntityId, name },
+        record,
+      }) => {
+        if (!record) {
           return [];
         }
+        const { executionId, openInputRequests } = record;
         return openInputRequests.flatMap((request) => {
           if (!waitsOn(request, actorId, now)) {
             return [];
