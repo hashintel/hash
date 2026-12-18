@@ -57,7 +57,11 @@ include no network.
 Each run reports four times.
 
 - Load: from the request to the model ready in the model store, with every
-  texture decoded.
+  texture decoded. The loads in the tables were timed before the harness
+  went through the store. It then called the viewer's `fetchGlb` and model
+  parser itself, the two steps the store runs, and first asked for the size
+  of each file inside the timed span. That request took 1 to 6 ms, about 2
+  ms at the median, so a new run reads that much lower.
 - First draw: the first frame with the model, which uploads its buffers and
   textures to the graphics card and compiles its shaders.
 - Draw: the median of 30 further calls to `drawScene`, each of which
