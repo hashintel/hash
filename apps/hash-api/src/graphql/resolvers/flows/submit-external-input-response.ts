@@ -34,6 +34,7 @@ export const submitExternalInputResponse: ResolverFn<
   { response: responseWithoutUser, flowRunEntityId, expectedExecutionId },
   { authentication, dataSources, temporal },
 ) => {
+  const submittedAt = Date.now();
   const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient: dataSources.graphApi,
@@ -69,6 +70,7 @@ export const submitExternalInputResponse: ResolverFn<
   const response: ExternalInputResponseSignal = {
     ...responseWithoutUser,
     resolvedBy: authentication.actorId,
+    submittedAt,
   };
 
   const openInputRequests = (flowRunEntity.properties[
@@ -93,7 +95,7 @@ export const submitExternalInputResponse: ResolverFn<
   }
 
   /* The workflow drops an answer that comes after the deadline without a word, so it's refused here. */
-  if (request.expiresAt && new Date(request.expiresAt) <= new Date()) {
+  if (request.expiresAt && Date.parse(request.expiresAt) <= submittedAt) {
     throw Error.badRequest(`Request ${request.requestId} has expired`);
   }
 

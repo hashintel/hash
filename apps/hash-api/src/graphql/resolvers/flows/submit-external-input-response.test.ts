@@ -7,12 +7,16 @@ import { submitExternalInputResponse } from "./submit-external-input-response";
 import type { EntityId } from "@blockprotocol/type-system";
 import type {
   ExternalInputRequest,
+  ExternalInputResponseSignal,
   ExternalInputResponseWithoutUser,
 } from "@local/hash-isomorphic-utils/flows/types";
 
 const mocks = vi.hoisted(() => ({
   getFlowRunEntityById: vi.fn(),
-  signal: vi.fn(),
+  signal:
+    vi.fn<
+      (signal: unknown, response: ExternalInputResponseSignal) => Promise<void>
+    >(),
 }));
 
 vi.mock(
@@ -137,12 +141,28 @@ describe("submitExternalInputResponse", () => {
   });
 
   it("signals an assignee's decision as theirs", async () => {
-    await submit("reviewer", decision("send"), "current");
+    const forgedTime = { ...decision("send"), submittedAt: 0 };
+    await submit("reviewer", forgedTime, "current");
 
     expect(mocks.signal).toHaveBeenCalledWith(expect.anything(), {
       ...decision("send"),
       resolvedBy: "reviewer",
+      submittedAt: expect.any(Number),
     });
+    expect(mocks.signal.mock.calls[0]?.[1].submittedAt).toBeGreaterThan(0);
+  });
+
+  it("refuses an expired decision even if the caller supplies an earlier submission time", async () => {
+    mocks.getFlowRunEntityById.mockResolvedValue(
+      flowRunEntity({
+        openInputRequests: [
+          { ...decisionRequest, expiresAt: new Date(1).toISOString() },
+        ],
+      }),
+    );
+    const response = { ...decision("send"), submittedAt: 0 };
+    await expect(submit("reviewer", response)).rejects.toThrow("has expired");
+    expect(mocks.signal).not.toHaveBeenCalled();
   });
 
   it("refuses a choice the request doesn't list", async () => {
@@ -235,6 +255,7 @@ describe("submitExternalInputResponse", () => {
     expect(mocks.signal).toHaveBeenCalledWith(expect.anything(), {
       ...answer,
       resolvedBy: "viewer",
+      submittedAt: expect.any(Number),
     });
   });
 });

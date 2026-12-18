@@ -13,8 +13,8 @@ import type {
  */
 
 /**
- * The longest a request may be as JSON, in characters, well under Temporal's 4 MiB message limit even when every
- * character takes three bytes. A longer one wouldn't reach the run, or would make saving the run's open requests fail.
+ * Each save carries at most one decision. Its serialized request uses at most three UTF-8 bytes per UTF-16 code
+ * unit, leaving over 500 KiB for the activity arguments and Graph patch metadata below either 2 MiB limit.
  */
 export const maxInputRequestLength = 500_000;
 
