@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+
+import { compileContext } from "./animated-scene.test-helpers";
+import { compileAnimatedScene } from "./compile";
+import { animatedSceneTemplate } from "./language";
+
+/** What compiling `code` says is wrong, each with the code it points at. */
+const problemsOf = async (code: string) => {
+  const compiled = await compileAnimatedScene(code, compileContext);
+  return (compiled.diagnostics ?? []).map(
+    ({ message, severity = "error", span }) => [
+      severity,
+      message,
+      span ? code.slice(span.start, span.start + span.length) : null,
+    ],
+  );
+};
+
+describe("the code of an animated scene", () => {
+  it("starts from a template that reads in any net", async () => {
+    const compiled = await compileAnimatedScene(
+      animatedSceneTemplate,
+      compileContext,
+    );
+
+    expect(compiled).toMatchObject({ ok: true, diagnostics: [] });
+  });
+
+  it("draws the elements of a 3D scene, each with `move`, `enter` and `exit`", async () => {
+    expect(
+      await problemsOf(`return (
+        <Animated.Scene camera={[6, 5, 8]} target={[0, 0, 0]} navigation="orbit">
+          <group position={[0, 1, 0]}>
+            {places.Dock.tokens.map((part, index) => (
+              <box
+                key={part.id}
+                position={[index, 0, 0]}
+                size={part.weight}
+                move={{ duration: 0.5, delay: 0.1, ease: "out", arc: 1 }}
+                enter={{ position: [-4, 0, 0], opacity: 0, duration: 0.3 }}
+                exit={{ scale: 0, size: [1, 2, 1] }}
+              />
+            ))}
+          </group>
+          <label key="count" position={[0, 2, 0]} enter={{ fontSize: 0 }}>
+            {places.Dock.count} waiting
+          </label>
+        </Animated.Scene>
+      );`),
+    ).toEqual([]);
+  });
+
+  it("takes the fields of a transition of the net under `on`, and of no other name", async () => {
+    expect(
+      await problemsOf(`return (
+        <Animated.Scene>
+          <box key="a" move={{ on: { Load: { duration: 1, arc: 2 } } }} exit={{ on: { Ship: { position: [9, 0, 0] } } }} />
+        </Animated.Scene>
+      );`),
+    ).toEqual([]);
+    expect(
+      await problemsOf(`return (
+        <Animated.Scene>
+          <box key="a" move={{ on: { Paint: { duration: 1 } } }} />
+        </Animated.Scene>
+      );`),
+    ).toEqual([
+      [
+        "error",
+        "`Paint` is not a field of `on`. It takes Load, Ship.",
+        "Paint",
+      ],
+    ]);
+  });
+
+  it("states a pose with the attributes the element has", async () => {
+    expect(
+      await problemsOf(`return (
+        <Animated.Scene>
+          <sphere key="a" enter={{ size: 2 }} />
+        </Animated.Scene>
+      );`),
+    ).toEqual([
+      [
+        "error",
+        "`size` is not a field of `enter`. It takes position, rotation, scale, color, opacity, radius, duration, delay, ease, arc, on.",
+        "size",
+      ],
+    ]);
+    expect(
+      await problemsOf(`return (
+        <Animated.Scene>
+          <box key="a" move={{ ease: "bounce" }} exit={{ position: 3 }} />
+        </Animated.Scene>
+      );`),
+    ).toEqual([
+      [
+        "error",
+        '`ease` takes one of `"linear"`, `"in"`, `"out"`, `"inOut"`, not `"bounce"`.',
+        '"bounce"',
+      ],
+      [
+        "error",
+        "`position` takes three numbers, as in `[0, 1, 0]`, not integer.",
+        "3",
+      ],
+    ]);
+  });
+
+  it("warns that an element moves nothing without a key, and still draws it", async () => {
+    const code = `return (
+      <Animated.Scene>
+        {places.Dock.tokens.map((part) => (
+          <box move={{ duration: 1 }} exit={{ scale: 0 }} />
+        ))}
+        <box key="a" move={{ duration: 1 }} />
+      </Animated.Scene>
+    );`;
+
+    expect(await compileAnimatedScene(code, compileContext)).toMatchObject({
+      ok: true,
+    });
+    expect(await problemsOf(code)).toEqual([
+      [
+        "warning",
+        "`move` does nothing without a `key`: the key is what makes `<box>` the same thing in the next state.",
+        "move",
+      ],
+      [
+        "warning",
+        "`exit` does nothing without a `key`: the key is what makes `<box>` the same thing in the next state.",
+        "exit",
+      ],
+    ]);
+  });
+
+  it("reads the models its root declares from the code, and refuses a URL that is computed", async () => {
+    const compiled = await compileAnimatedScene(
+      `return (
+        <Animated.Scene models={{ Crate: "/models/crate.glb" }}>
+          <model key="a" name="Crate" size={2} />
+        </Animated.Scene>
+      );`,
+      compileContext,
+    );
+    expect(compiled).toMatchObject({
+      ok: true,
+      program: { models: new Map([["Crate", "/models/crate.glb"]]) },
+    });
+
+    expect(
+      await problemsOf(
+        `const file = "/models/crate.glb";
+        return <Animated.Scene models={{ Crate: file }} />;`,
+      ),
+    ).toEqual([
+      [
+        "error",
+        "The URL of `Crate` must be written out as a string: a model's file cannot depend on a value.",
+        "file",
+      ],
+    ]);
+  });
+
+  it("refuses the root and the elements of the editor's own pictures", async () => {
+    expect(
+      await problemsOf(`return <Visualizer.Scene><box /></Visualizer.Scene>;`),
+    ).toEqual([
+      [
+        "error",
+        "`<Visualizer.Scene>` cannot be drawn by a visualizer. Use Animated.Scene with group, box, sphere, cylinder, cone, model, label.",
+        "Visualizer.Scene",
+      ],
+    ]);
+  });
+});
