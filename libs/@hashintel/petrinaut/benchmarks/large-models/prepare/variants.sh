@@ -10,6 +10,7 @@
 #   <name>-tex1k.glb     merged, textures at 1,024 pixels as WebP
 #   <name>-geo.glb       merged, a tenth of the triangles
 #   <name>-prepared.glb  both: what the viewer's loader takes as it ships
+#   <name>-nodes.glb     prepared, with the meshes left apart: one draw each
 #   <name>-quantize.glb  prepared, vertices in 16 bits or fewer
 #   <name>-meshopt.glb   quantized, compressed with Meshopt
 #   <name>-draco.glb     prepared, compressed with Draco
@@ -38,6 +39,10 @@ pack merged -noq
 pack tex1k -noq -tw -tl "$size"
 pack geo -noq -si "$ratio"
 pack prepared -noq -si "$ratio" -tw -tl "$size"
+# `-kn` and `-km` keep every named node and material, and with them every
+# mesh of the original. The textures are small because `scaling-scenes.mjs`
+# declares this file under many URLs, and each holds its own.
+pack nodes -noq -kn -km -si "$ratio" -tw -tl 256
 pack quantize -si "$ratio" -tw -tl "$size"
 pack meshopt -cc -si "$ratio" -tw -tl "$size"
 pack ktx2 -cc -si "$ratio" -tc -tl "$size"
