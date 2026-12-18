@@ -268,12 +268,16 @@ export const chatPlugin = ChatPlugin(useChatPlugin);
 ```
 
 An input of the editor, such as the field a metric or a constraint is written
-in, offers to be asked in words while the assistant returns `edit`. The editor
+in or the code of a transition, offers to be asked in words while the
+assistant returns `edit`. The editor
 calls it with an `AssistantEditRequest`: the user's `instruction`, the `text`
 of the input, the `selection` inside it or `null`, and `guidance`, which the
 editor writes and which holds the language and the names the text can use.
 `edit` answers `{ kind: "edit", text, note }`, or `{ kind: "declined", note }`
-where the instruction cannot be followed.
+where the instruction cannot be followed. `target.language` says what the text
+is: `petrinaut-expression` for a metric or a constraint, and the language of
+the code editor, such as `typescript`, for code. Where the request has a
+`selection`, the `text` of the answer replaces that part alone.
 
 The editor checks each text and calls `edit` again with the same request and
 the failed texts under `previous`, each with what the check said, so `edit`

@@ -9,6 +9,11 @@ import {
 import { describeRefusal } from "../plugins/plugin-access";
 import { EchoChat, PlaceCount } from "./story-plugin-parts";
 
+import type {
+  AssistantEditReply,
+  AssistantEditRequest,
+} from "../plugins/assistant-edit";
+
 const CounterPlugin = definePetrinautPlugin({
   id: "story.counter",
   name: "Counter",
@@ -92,6 +97,52 @@ const EchoAssistantPlugin = definePetrinautPlugin({
   assistant: true,
 });
 
+const WritingAssistantPlugin = definePetrinautPlugin({
+  id: "storybook.writing-assistant",
+  name: "Writing assistant",
+  description:
+    "Writes code back under the request as a comment, after one text that fails the check.",
+  assistant: true,
+});
+
+/**
+ * A scripted `edit`: the first text it writes names something that does not
+ * exist, so the check sends it back, and the second is the code it was given
+ * under the request as a comment.
+ */
+const writeBack = async ({
+  instruction,
+  text,
+  selection,
+  target,
+  previous,
+  signal,
+}: AssistantEditRequest): Promise<AssistantEditReply> => {
+  await new Promise<void>((resolve, reject) => {
+    // Long enough to read what the row says of the text that failed.
+    const timer = setTimeout(resolve, 1800);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new Error("Stopped."));
+    });
+  });
+  if (target.language === "petrinaut-expression") {
+    return {
+      kind: "declined",
+      note: "The assistant of this story writes code only.",
+    };
+  }
+  if (previous.length === 0) {
+    return { kind: "edit", text: "return notDefined;", note: "" };
+  }
+  const kept = selection ? text.slice(selection.from, selection.to) : text;
+  return {
+    kind: "edit",
+    text: `// ${instruction}\n${kept}`,
+    note: "The same code, under the request as a comment.",
+  };
+};
+
 /** A top-bar counter, and a place count with a setting and a layout button. */
 export const contributingPlugins = [
   CounterPlugin(useCounterPlugin),
@@ -106,4 +157,8 @@ export const pluginsWithOneBroken = [
 
 export const echoAssistantPlugin = EchoAssistantPlugin({
   assistant: { content: <EchoChat /> },
+});
+
+export const writingAssistantPlugin = WritingAssistantPlugin({
+  assistant: { content: <EchoChat />, edit: writeBack },
 });

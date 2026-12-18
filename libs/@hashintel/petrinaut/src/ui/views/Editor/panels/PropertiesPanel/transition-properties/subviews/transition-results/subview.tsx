@@ -15,6 +15,7 @@ import { useEditorState } from "../../../../../../../../react/state/editor-conte
 import { CodeEditor } from "../../../../../../../monaco/code-editor";
 import { UI_MESSAGES } from "../../../../../shared/ui-messages";
 import { resolvePort } from "../../../arc-endpoint";
+import { useCodeAssistant } from "../../../code-assistant";
 import { CodeTemplateMenu } from "../../../code-template-menu";
 import { codeSectionStyle } from "../../../styles";
 import { useTransitionPropertiesContext } from "../../context";
@@ -99,14 +100,22 @@ const defaultKernelCode = ({
   );
 };
 
-export const ResultsHeaderAction: React.FC = () => {
-  const { logicAvailability, transition, types } =
-    useTransitionPropertiesContext();
-  const { updateTransition } = usePetrinautMutations();
+/** Gives the default kernel code of the transition the panel shows. */
+const useDefaultKernelCode = (): (() => string) => {
+  const { transition, types } = useTransitionPropertiesContext();
   const { petriNetDefinition: sdcpn } = use(SDCPNContext);
   const { activeNet } = use(ActiveNetContext);
-  const globalMode = useEditorState((editor) => editor.globalMode);
   const { libraries } = use(CompositionContext);
+
+  return () =>
+    defaultKernelCode({ transition, net: activeNet, sdcpn, types, libraries });
+};
+
+export const ResultsHeaderAction: React.FC = () => {
+  const { logicAvailability, transition } = useTransitionPropertiesContext();
+  const { updateTransition } = usePetrinautMutations();
+  const globalMode = useEditorState((editor) => editor.globalMode);
+  const defaultCode = useDefaultKernelCode();
 
   if (globalMode !== "edit" || !logicAvailability.transitionKernel) {
     return null;
@@ -114,18 +123,11 @@ export const ResultsHeaderAction: React.FC = () => {
 
   return (
     <CodeTemplateMenu
+      path={getDocumentUri("transition-kernel", transition.id)}
       onLoadDefault={() =>
         updateTransition({
           transitionId: transition.id,
-          update: {
-            transitionKernelCode: defaultKernelCode({
-              transition,
-              net: activeNet,
-              sdcpn,
-              types,
-              libraries,
-            }),
-          },
+          update: { transitionKernelCode: defaultCode() },
         })
       }
     />
@@ -136,12 +138,19 @@ export const TransitionResultsContent: React.FC = () => {
   const { transition } = useTransitionPropertiesContext();
   const { updateTransition } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
+  const defaultCode = useDefaultKernelCode();
+  const assistant = useCodeAssistant({
+    kind: "kernel",
+    label: `Results of the transition "${transition.name}"`,
+    template: defaultCode,
+  });
 
   return (
     <div className={codeSectionStyle}>
       <CodeEditor
         path={getDocumentUri("transition-kernel", transition.id)}
         language="typescript"
+        assistant={assistant}
         value={transition.transitionKernelCode || ""}
         height="100%"
         onChange={(value) => {

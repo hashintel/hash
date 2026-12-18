@@ -1,5 +1,6 @@
 import { getItemFilePath } from "./language-service/file-paths";
 
+import type { SDCPN } from "../types/sdcpn";
 /**
  * Single source of truth for mapping between:
  * - Document URIs (`inmemory://sdcpn/...`) used by Monaco and the LSP protocol
@@ -184,6 +185,82 @@ export function parseDocumentUri(
   }
 
   return null;
+}
+
+/** The nets of a document that hold code: the root net, then each component. */
+type CodeNet = Pick<SDCPN, "places" | "transitions" | "differentialEquations">;
+
+/** `net` with `text` as the code `itemType` names of the item `itemId`, or `net` itself where it has no such item. */
+const withItemCode = <Net extends CodeNet>(
+  net: Net,
+  itemType: ItemType,
+  itemId: string,
+  text: string,
+): Net => {
+  switch (itemType) {
+    case "transition-lambda":
+    case "transition-kernel": {
+      if (!net.transitions.some(({ id }) => id === itemId)) {
+        return net;
+      }
+      const field =
+        itemType === "transition-lambda"
+          ? "lambdaCode"
+          : "transitionKernelCode";
+      return {
+        ...net,
+        transitions: net.transitions.map((transition) =>
+          transition.id === itemId
+            ? { ...transition, [field]: text }
+            : transition,
+        ),
+      };
+    }
+    case "differential-equation":
+      return net.differentialEquations.some(({ id }) => id === itemId)
+        ? {
+            ...net,
+            differentialEquations: net.differentialEquations.map((equation) =>
+              equation.id === itemId ? { ...equation, code: text } : equation,
+            ),
+          }
+        : net;
+    case "place-visualizer":
+      return net.places.some(({ id }) => id === itemId)
+        ? {
+            ...net,
+            places: net.places.map((place) =>
+              place.id === itemId ? { ...place, visualizerCode: text } : place,
+            ),
+          }
+        : net;
+    case "metric":
+    case "constraint":
+      return net;
+  }
+};
+
+/**
+ * The document with `text` as the code `uri` names: the firing code or the
+ * kernel of a transition, a differential equation, or a place's visualizer.
+ * Nothing else of the document changes, so the result can be checked in
+ * place of the document to learn what the check would say of `text`.
+ *
+ * Null where the net of the document holds no such code. The code of a
+ * component is not looked for: the check reads the code of the net alone,
+ * and would say nothing of it.
+ */
+export function withDocumentText(
+  sdcpn: SDCPN,
+  uri: string,
+  text: string,
+): SDCPN | null {
+  const item = parseDocumentUri(uri);
+  if (!item) {
+    return null;
+  }
+  const written = withItemCode(sdcpn, item.itemType, item.itemId, text);
+  return written === sdcpn ? null : written;
 }
 
 /** Extract scenario item info from a document URI string. */
