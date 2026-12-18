@@ -26,6 +26,7 @@ const legitimatePaths = [
   `users/${ownAccountId}/google/account/108234567890123456789`,
   `users/${ownAccountId}/linear/workspace/9cfb4a3e-2f8d-4c5b-a1e6-7d0b3c2e1f4a`,
   `users/${ownAccountId}/clay/api-key`,
+  `users/${ownAccountId}/customerio/private-key`,
 ] as const;
 
 const invalidPaths = [

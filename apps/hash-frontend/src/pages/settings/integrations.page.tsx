@@ -1,11 +1,15 @@
 import { Box, Paper, Stack, Typography } from "@mui/material";
 import DOMPurify from "dompurify";
-import { useContext, useMemo } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import {
   allIntegrations,
   type Integration,
 } from "@hashintel/integrations-catalog";
+import {
+  customerIoConnectionPath,
+  customerIoRegionLabels,
+} from "@local/hash-isomorphic-utils/customer-io-integration";
 
 import { useHashInstance } from "../../components/hooks/use-hash-instance";
 import { extractWebId } from "../../lib/user-and-org";
@@ -14,7 +18,8 @@ import { getSettingsLayout } from "../shared/settings-layout";
 import { useEnabledFeatureFlags } from "../shared/use-enabled-feature-flags";
 import { WorkspaceContext } from "../shared/workspace-context";
 import { IntegrationIconTile } from "./integrations.page/integration-icon-tile";
-import { useClayIntegration } from "./integrations/shared/use-clay-integration";
+import { fetchKeyConnection } from "./integrations/shared/use-key-connection";
+import { useUserSecretIntegration } from "./integrations/shared/use-user-secret-integration";
 import { UserConnectedIntegrations } from "./integrations/user-connected-integrations";
 import { SettingsPageContainer } from "./shared/settings-page-container";
 
@@ -22,6 +27,7 @@ import type { EnabledIntegrations } from "../../graphql/api-types.gen";
 import type { NextPageWithLayout } from "../../shared/layout";
 import type { UserConnectedIntegration } from "./integrations/user-connected-integrations";
 import type { WebId } from "@blockprotocol/type-system";
+import type { CustomerIoConnectionSettings } from "@local/hash-isomorphic-utils/customer-io-integration";
 import type { FeatureFlag } from "@local/hash-isomorphic-utils/feature-flags";
 import type { FunctionComponent, ReactNode } from "react";
 
@@ -87,13 +93,18 @@ type DisplayedIntegration = Pick<
 /**
  * Integrations that the published catalog doesn't list yet, each shown only to the users who can connect it.
  *
- * @todo add Clay to `@hashintel/integrations-catalog`, with its icon, and remove it from here
+ * @todo add Clay and Customer.io to `@hashintel/integrations-catalog`, with their icons, and remove them from here
  */
 const uncataloguedIntegrations: DisplayedIntegration[] = [
   {
     name: "Clay",
     summaryHtml:
       "Company and person data for the enrichment steps of your flows, from your own Clay account",
+    availability: "Available",
+  },
+  {
+    name: "Customer.io",
+    summaryHtml: "Find and update people in Customer.io from your flows",
     availability: "Available",
   },
 ];
@@ -116,6 +127,10 @@ const connectableIntegrationsByName: Partial<
   Clay: {
     enabledBy: { featureFlag: "clayIntegration" },
     getConnectHref: () => "/settings/integrations/clay",
+  },
+  "Customer.io": {
+    enabledBy: { featureFlag: "customerIoIntegration" },
+    getConnectHref: () => "/settings/integrations/customer-io",
   },
 };
 
@@ -239,22 +254,64 @@ const AddNewIntegrations: FunctionComponent<{
 };
 
 const IntegrationsPage: NextPageWithLayout = () => {
-  const { integrationEntityId: clayIntegrationEntityId } = useClayIntegration();
+  const { integrationEntityId: clayIntegrationEntityId } =
+    useUserSecretIntegration("clayIntegration");
+
+  const { customerIoIntegration: customerIoEnabled } = useEnabledFeatureFlags();
+
+  /** Read from the API because the graph holds only that a connection exists: the workspace is in Vault with the key. */
+  const [customerIoSettings, setCustomerIoSettings] = useState<
+    CustomerIoConnectionSettings | "failed" | null
+  >(null);
+  useEffect(() => {
+    let active = true;
+    if (customerIoEnabled) {
+      void fetchKeyConnection<CustomerIoConnectionSettings>(
+        customerIoConnectionPath,
+      ).then((settings) => {
+        if (active) {
+          setCustomerIoSettings(settings ?? "failed");
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [customerIoEnabled]);
+  const customerIoWorkspace =
+    customerIoEnabled &&
+    customerIoSettings &&
+    customerIoSettings !== "failed" &&
+    customerIoSettings.connected
+      ? customerIoSettings.workspace
+      : null;
 
   const connectedIntegrations = useMemo<UserConnectedIntegration[]>(
-    () =>
-      clayIntegrationEntityId
+    () => [
+      ...(clayIntegrationEntityId
         ? [
             {
-              entityId: clayIntegrationEntityId,
               integrationName: "Clay",
               integrationSlug: "clay",
               sourceResource: { name: "API key" },
               syncedWebNames: [],
             },
           ]
-        : [],
-    [clayIntegrationEntityId],
+        : []),
+      ...(customerIoWorkspace
+        ? [
+            {
+              integrationName: "Customer.io",
+              integrationSlug: "customer-io",
+              sourceResource: {
+                name: `${customerIoWorkspace.name} (${customerIoRegionLabels[customerIoWorkspace.region]})`,
+              },
+              syncedWebNames: [],
+            },
+          ]
+        : []),
+    ],
+    [clayIntegrationEntityId, customerIoWorkspace],
   );
 
   const connectedIntegrationNames = useMemo(
@@ -272,6 +329,12 @@ const IntegrationsPage: NextPageWithLayout = () => {
         <AddNewIntegrations
           connectedIntegrationNames={connectedIntegrationNames}
         />
+        {customerIoEnabled && customerIoSettings === "failed" && (
+          <Typography role="alert">
+            Couldn't load your Customer.io connection. Refresh the page to try
+            again.
+          </Typography>
+        )}
         <UserConnectedIntegrations integrations={connectedIntegrations} />
       </Stack>
     </SettingsPageContainer>
