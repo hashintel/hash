@@ -94,5 +94,3 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_gpu_instances=instances,
 )
-places = sum(node["kind"] == "model" for node in description["nodes"])
-sys.stdout.write(f"assemble-scene: {len(used)} models in {places} places\n")

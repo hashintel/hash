@@ -10,7 +10,6 @@ prepares it. Measured with Blender 5.3.1.
 """
 
 import sys
-import time
 
 import bpy
 
@@ -19,7 +18,6 @@ source, target = sys.argv[sys.argv.index("--") + 1 :][:2]
 for item in list(bpy.data.objects):
     bpy.data.objects.remove(item)
 
-started = time.time()
 bpy.ops.wm.usd_import(
     filepath=source,
     import_cameras=False,
@@ -32,14 +30,6 @@ bpy.ops.wm.usd_import(
     import_proxy=False,
     import_render=True,
     import_textures_mode="IMPORT_NONE",
-)
-imported = time.time()
-
-meshes = [item for item in bpy.data.objects if item.type == "MESH"]
-sys.stdout.write(
-    f"usd-to-glb: imported {len(bpy.data.objects)} objects, {len(meshes)} with a mesh, "
-    f"{len(bpy.data.meshes)} meshes, {len(bpy.data.materials)} materials, "
-    f"{len(bpy.data.images)} images in {imported - started:.1f} s\n"
 )
 
 bpy.ops.export_scene.gltf(
@@ -57,4 +47,3 @@ bpy.ops.export_scene.gltf(
     export_yup=True,
     export_apply=False,
 )
-sys.stdout.write(f"usd-to-glb: exported in {time.time() - imported:.1f} s\n")
