@@ -14,6 +14,7 @@ import {
 } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 import { StatusCode } from "@local/status";
 
+import { parseHistoryItemPayload } from "../../temporal/parse-history-item-payload.js";
 import { buildFlowRunEvents } from "./build-flow-run-events.js";
 
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
@@ -1046,10 +1047,58 @@ describe("buildFlowRunEvents", () => {
       ).toStrictEqual([]);
     });
 
-    it("fails the step as timed out when its request expires, and takes no answer after", () => {
-      const events = buildFlowRunEvents(
-        loadFixture("decision-expired").history,
+    it("keeps a failed decision step closed when its first request arrives after the final timeout", () => {
+      const history = withLastAttemptTimedOut(
+        loadFixture("decision-step-failed").history,
+        RetryState.RETRY_STATE_MAXIMUM_ATTEMPTS_REACHED,
       );
+      const isRequest = (event: IHistoryEvent) =>
+        event.workflowExecutionSignaledEventAttributes?.signalName ===
+        "externalInputRequest";
+      const request = history.find(isRequest);
+      const timeout = history.findIndex(
+        (event) => event.activityTaskTimedOutEventAttributes,
+      );
+      const next = history[timeout + 1];
+      if (!request || timeout < 0 || !next) {
+        throw new Error("Missing request or timeout in the fixture");
+      }
+      const events = buildFlowRunEvents([
+        ...history.slice(0, timeout + 1).filter((event) => !isRequest(event)),
+        { ...request, eventId: next.eventId, eventTime: next.eventTime },
+      ]);
+      expect(
+        getStepRunsFromEvents(events, { status: FlowRunStatus.Running }),
+      ).toContainEqual(
+        expect.objectContaining({
+          stepId: "ask",
+          status: FlowStepStatus.Failed,
+        }),
+      );
+      expect(events.some(({ kind }) => kind === "inputRequested")).toBe(false);
+      expect(getOpenInputRequests(events)).toEqual([]);
+    });
+
+    it("fails the step as timed out when its request expires, and takes no answer after", () => {
+      const { history } = loadFixture("decision-expired");
+      const closed = history.findIndex(
+        (event) =>
+          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
+            ?.closedInputRequest,
+      );
+      expect(closed).toBeGreaterThanOrEqual(0);
+      const lateAnswers = history
+        .slice(closed + 1)
+        .flatMap((event): unknown[] => {
+          const signal = event.workflowExecutionSignaledEventAttributes;
+          return signal?.signalName === "externalInputResponse"
+            ? (parseHistoryItemPayload(signal.input) ?? [])
+            : [];
+        });
+      expect(lateAnswers).toContainEqual(
+        expect.objectContaining({ requestId: "ask", type: "decision" }),
+      );
+      const events = buildFlowRunEvents(history);
       const ask = stepRun("ask");
 
       expect(

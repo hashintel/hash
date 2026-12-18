@@ -131,6 +131,7 @@ export const buildFlowRunEvents = (
   const scheduledEventIdsByActivityId = new Map<string, string>();
   const reportedForEachStepIds = new Set<string>();
   const skippedStepIds = new Set<string>();
+  const failedDecisionStepIds = new Set<string>();
   const inputRequestsById = new Map<
     string,
     {
@@ -452,6 +453,9 @@ export const buildFlowRunEvents = (
             ...(status.message ? { message: status.message } : {}),
           });
         } else {
+          if (awaitsDecision) {
+            failedDecisionStepIds.add(activityId);
+          }
           addEvent({
             kind: "attemptFailed",
             stepRun,
@@ -474,12 +478,17 @@ export const buildFlowRunEvents = (
         const attributes =
           historyEvent.activityTaskFailedEventAttributes ??
           historyEvent.activityTaskTimedOutEventAttributes;
-        const { stepRun, attempt } = getActivity(attributes?.scheduledEventId);
+        const { stepRun, attempt, activityId, awaitsDecision } = getActivity(
+          attributes?.scheduledEventId,
+        );
 
         if (!stepRun) {
           break;
         }
 
+        if (awaitsDecision) {
+          failedDecisionStepIds.add(activityId);
+        }
         addEvent({
           kind: "attemptFailed",
           stepRun,
@@ -776,7 +785,11 @@ export const buildFlowRunEvents = (
               "input request",
             );
 
-            if (inputRequestsById.has(request.requestId)) {
+            if (
+              inputRequestsById.has(request.requestId) ||
+              (request.type === "decision" &&
+                failedDecisionStepIds.has(request.stepId))
+            ) {
               break;
             }
 

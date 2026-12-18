@@ -98,6 +98,17 @@ describe("saving open requests and accepting answers", () => {
     }
   });
 
+  it("ignores a decision request that arrives after its step failed", async () => {
+    const run = start();
+    run.closeRequest("failed", "stepFailed");
+    run.open(request("failed"));
+    run.open(request("still-running"));
+    await vi.waitFor(() => expect(temporal.save).toHaveBeenCalled());
+    expect(temporal.save.mock.calls.map(([update]) => update)).toMatchObject([
+      { change: { opened: { requestId: "still-running" } } },
+    ]);
+  });
+
   it("replays a large pre-decision research snapshot with one activity", async () => {
     temporal.patched.mockReturnValue(false);
     const run = start();
