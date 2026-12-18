@@ -70,6 +70,61 @@ The first table covers the thread, the composer, and the panel's shell and trans
 | --------------------------------------- | ------------------------------------------- | ---------------------------------- |
 | buttons "Allow", "Always allow", "Deny" | `src/ui/tools/brunch-mutation-approval.tsx` | library, integration, Brunch agent |
 
+## The component sandbox
+
+The chat's components can be opened in a browser without the editor, the agent or any server, through [Aesop](https://github.com/lunelson/aesop), a Vite workbench for React stories. From the repository root:
+
+```sh
+turbo run dev --filter @hashintel/brunch-agent
+```
+
+Turbo first builds this package's workspace dependencies, whose built output the sandbox imports (the design system's components and preset, Petrinaut's stylesheet and Panda preset), then serves the stories at `http://localhost:61001`. `PORT` moves it. In a worktree slot, run it through portless so it gets its own URL:
+
+```sh
+portless run --name brunch-sandbox turbo run dev --filter @hashintel/brunch-agent
+```
+
+The sandbox's setup is in `.aesop/`:
+
+- `config.mjs` finds every `src/**/*.stories.tsx`;
+- `vite.config.ts` applies the build's React Compiler settings and the `@dev/source` condition, and runs this package's `panda.config.ts` as a PostCSS step, so Brunch's `css()` styles are generated as they would be in a host;
+- `components.tsx` wraps every story in `.petrinaut-root` with the theme Aesop selects, gives the design system's overlays (tooltips, menus) a place inside the themed element through `PortalContainerContext`, as Petrinaut's editor does, and loads Petrinaut's stylesheet, which carries the design system's component recipes.
+
+A story sits beside the component it shows, as `<component>.stories.tsx`, and renders the real components inside `ConversationRuntimeProvider`. `src/ui/chat/thread.stories.tsx` is the pattern: one `Chat` component mounts `Thread` over `Composer` in one container under assistant-ui's `ThreadPrimitive.Root`, as the panel's chat tab does, for every story in the file, and each story hands it a source. Every named export of a stories file is a story, so the mount and the sources stay unexported.
+
+A conversation at rest uses a fixed source, made once at module level with `fixedSource` from `src/ui/conversation-runtime/testing/fixed-source.ts`: a `ConversationView` that never changes, and actions logged with Aesop's `action()`. The views are literals of the view contract in `src/ui/conversation-runtime/testing/fixed-views.ts` (an empty thread, a long conversation, a finished reply, a stopped reply, a failed turn and a turn with no reply). A new ending or history is a new view there, written as a source would publish it (a stopped reply is an assistant message whose status is `incomplete` with `cancelled`, not a finished one with a note added), and a new export beside the others.
+
+A conversation that moves is a script, played by `createScriptedSource` from `src/ui/conversation-runtime/testing/scripted-source.ts`. A script is data: an `initial` view, `steps` that each publish a view `after` some milliseconds, and branches `on` `send`, `stop` or `respondToApproval` that receive the action's payload with the view on screen and the steps still pending, and return the steps that replace them. `typeOut` turns a text into one step per word. The source refuses a send while the view runs, keeps the object of every message and call entry a step leaves unchanged, and plays only while subscribed, so a remount resumes it and nothing runs after its story unmounts. The scripts are in `src/ui/conversation-runtime/testing/scripted-conversations.ts` (a send and its reply, a Stop part-way, another page's turn, and an answer whose closing Ledger commit runs in the same step or the next). Each mount starts a fresh script. Pass the number of local sends the script accepts to `Thread` as `sendCount`. Sending then scrolls to the latest message, but incoming steps leave a reader who scrolled up in place:
+
+```tsx
+const Played = ({ script }: { readonly script: ScriptedConversation }) => {
+  const [sendCount, setSendCount] = useState(0);
+  const [source] = useState(() =>
+    createScriptedSource({
+      ...script,
+      on: {
+        ...script.on,
+        send: (message, moment) => {
+          const steps = script.on?.send?.(message, moment);
+          if (steps !== undefined) setSendCount((count) => count + 1);
+          return steps;
+        },
+      },
+      log: actions,
+    }),
+  );
+  return <Chat source={source} sendCount={sendCount} />;
+};
+
+export const SendAndReply: Story = () => <Played script={sendAndReply} />;
+```
+
+There is no approval story yet: the stories mount the thread without the panel's tool registration, so a tool call draws its work fold and the count of its calls ("Used 1 tool") but no row of its own (as in the turn with no reply and the closing commit), and an approval card has nothing to draw it. `scripted-source.test.tsx` checks the approval branch through the panel's interactive-tool toolkit instead: Brunch's save card, registered as `useBrunchThreadRuntime` registers the host's tools, answers Allow, and the script plays the call on to its result.
+
+Stories and fixtures make no requests and replace no component. They aren't exported or built into `dist`, but Panda scans every file under `src/ui/`, so a story lays itself out with inline `style` rather than `css()`, and a fixture uses no `css()`, whose classes would reach `panda.buildinfo.json`.
+
+In the dark theme, text coloured by an alias token (the composer's typed text, `neutral.fg.body`) keeps its light value, because the design system's scoped preset resolves aliases on `.petrinaut-root`. That is the preset's to fix; the sandbox doesn't override it.
+
 ## The contracts
 
 What the Brunch agent app (`apps/brunch-agent`) and the Petrinaut website (`apps/petrinaut-website`) must agree on: Brunch's named constants, conversation identity, the browser-tool envelope, the browser-call protocol and the tools the browser executes, message metadata, the Petrinaut tool contracts, net element identity, contextual user messages with their submission context, the interview allowance and custom-word spellings, the Ledger with its projection, and what the agents' models read of the tools they offer. They never import the Flue runtime.
