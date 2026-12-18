@@ -607,10 +607,10 @@ export const addMappedToolOutput = async ({
 /**
  * The pending interactive tool calls that typed text answers instead of
  * sending as a message: calls awaiting input, on the latest reply the thread
- * shows, on replies that did not fail, delivered here, whose tool maps
- * composer text. It reads the calls from `messages` and the latest reply from
- * `displayedMessages`, the list the thread is built from, which can hold user
- * lines the messages lack.
+ * shows, on replies that did not fail, delivered here, whose tool can draw
+ * it and maps composer text. It reads the calls from `messages` and the
+ * latest reply from `displayedMessages`, the list the thread is built from,
+ * which can hold user lines the messages lack.
  */
 export const toolCallsTakingTypedText = ({
   messages,
