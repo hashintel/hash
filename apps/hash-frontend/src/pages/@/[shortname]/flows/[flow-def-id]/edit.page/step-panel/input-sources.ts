@@ -195,15 +195,15 @@ export const setFallback = (
  * shape as the value, other than the value itself.
  */
 export const getFallbackOptions = ({
-  options,
+  sources: { item, flowInputs, earlierSteps },
   value,
   valueShape,
 }: {
-  options: SourceOption[];
+  sources: ReturnType<typeof getSourceOptions>;
   value: FallbackValueSource;
   valueShape: ConnectionSource;
 }): SourceOption[] =>
-  options.filter(
+  [...(item ? [item] : []), ...flowInputs, ...earlierSteps].filter(
     ({ source, shape }) =>
       shape.payloadKind === valueShape.payloadKind &&
       shape.array === valueShape.array &&

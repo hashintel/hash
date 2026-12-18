@@ -255,7 +255,7 @@ describe("fallbacks", () => {
 
     expect(
       getFallbackOptions({
-        options: [...options.flowInputs, ...options.earlierSteps],
+        sources: options,
         value: sourceCode,
         valueShape: { payloadKind: "Text", array: false, required: false },
       }).map(({ from, label }) => `${from} › ${label}`),
@@ -264,6 +264,45 @@ describe("fallbacks", () => {
       "second › Explanation",
       "first › Explanation",
       "first › Source code",
+    ]);
+  });
+
+  it("offers the item of the for-each step the input's step is in", () => {
+    const inForEach: FlowDefinition<string> = {
+      ...flowWith([
+        {
+          kind: "for-each",
+          stepId: "each",
+          description: "each",
+          over: { kind: "flow-input", inputName: "urls" },
+          steps: [
+            answer("second"),
+            actionStep("fetch", {
+              actionDefinitionId: "getWebPageByUrl",
+              runAfter: [{ stepId: "second" }],
+            }),
+          ],
+        },
+      ]),
+      inputs: [
+        { name: "urls", payloadKind: "Text", array: true, required: true },
+      ],
+    };
+
+    expect(
+      getFallbackOptions({
+        sources: getSourceOptions({
+          flowDefinition: inForEach,
+          stepId: "fetch",
+          target: { oneOfPayloadKinds: ["Text"], array: false, required: true },
+          getItemName: () => "URL",
+        }),
+        value: sourceCode,
+        valueShape: { payloadKind: "Text", array: false, required: false },
+      }).map(({ source }) => source),
+    ).toEqual([
+      { kind: "item" },
+      { kind: "step-output", stepId: "second", outputName: "explanation" },
     ]);
   });
 

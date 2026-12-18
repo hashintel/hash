@@ -567,7 +567,7 @@ export const InputField = ({
     : sources;
   const fallbackOptions = missableShape
     ? getFallbackOptions({
-        options: [...candidates.flowInputs, ...candidates.earlierSteps],
+        sources: candidates,
         value: missable,
         valueShape: missableShape,
       })
@@ -585,7 +585,8 @@ export const InputField = ({
         errors={fallbackErrors.length > 0 ? fallbackErrors : undefined}
       >
         <div className={missingChoice}>
-          <RadioGroup
+          {/* Neither is picked for a value that became optional without saying what to do when it's missing. */}
+          <RadioGroup<"skip" | "fallback" | "">
             size="sm"
             items={[
               { value: "skip", label: "Skip this step" },
@@ -595,7 +596,15 @@ export const InputField = ({
                 disabled: fallbackOptions.length === 0,
               },
             ]}
-            value={fallback || choosingFallback ? "fallback" : "skip"}
+            value={
+              fallback || choosingFallback
+                ? "fallback"
+                : source &&
+                    "whenMissing" in source &&
+                    source.whenMissing === "skip"
+                  ? "skip"
+                  : ""
+            }
             onChange={(choice) => {
               if (choice === "skip") {
                 setSource(withoutFallback);

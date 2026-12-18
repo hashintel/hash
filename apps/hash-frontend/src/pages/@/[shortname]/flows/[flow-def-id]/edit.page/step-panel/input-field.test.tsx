@@ -15,6 +15,8 @@ import { createFlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor
 import { actionStep, flowWith } from "../shared/step-fixtures";
 import { InputField } from "./input-field";
 
+import type { StepInputSource } from "@local/hash-isomorphic-utils/flows/types";
+
 vi.mock("../../../../../../../shared/entity-types-context/hooks", () => ({
   useLatestEntityTypesOptional: () => ({ latestEntityTypes: [] }),
 }));
@@ -24,7 +26,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("offers a scalar fallback for a wrapped value and resets the choice on changing the primary", async () => {
+/** Take first's Items field, taking `items` from a flow input that may not be given, as the editor saves it. */
+const renderItemsField = (items: StepInputSource) => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -33,16 +36,11 @@ it("offers a scalar fallback for a wrapped value and resets the choice on changi
       disconnect() {}
     },
   );
-  const primary = {
-    kind: "flow-input",
-    inputName: "original",
-    wrap: true,
-  } as const;
   const editor = createFlowEditor({
     ...flowWith([
       actionStep("take", {
         actionDefinitionId: "takeFirst",
-        inputs: { items: { ...primary, whenMissing: "skip" } },
+        inputs: { items },
       }),
     ]),
     inputs: [
@@ -72,12 +70,26 @@ it("offers a scalar fallback for a wrapped value and resets the choice on changi
     );
   };
   render(<Field />);
+
+  return () => {
+    const saved = editor.getState().flowDefinition.steps[0];
+    return saved?.kind === "action" ? saved.inputs.items : undefined;
+  };
+};
+
+const primary = {
+  kind: "flow-input",
+  inputName: "original",
+  wrap: true,
+} as const;
+
+it("offers a scalar fallback for a wrapped value and resets the choice on changing the primary", async () => {
+  const getSaved = renderItemsField({ ...primary, whenMissing: "skip" });
   fireEvent.click(screen.getByText("Use another value"));
   fireEvent.click(screen.getByRole("button", { name: /^Fallback for Items:/ }));
   fireEvent.click(await screen.findByText("Backup"));
   await screen.findByRole("button", { name: /^Fallback for Items: .*Backup/ });
-  const saved = editor.getState().flowDefinition.steps[0];
-  expect(saved?.kind === "action" && saved.inputs.items).toEqual({
+  expect(getSaved()).toEqual({
     kind: "fallback",
     primary,
     fallback: { kind: "flow-input", inputName: "backup", wrap: true },
@@ -89,6 +101,22 @@ it("offers a scalar fallback for a wrapped value and resets the choice on changi
     expect(
       screen.queryByRole("button", { name: /^Fallback for Items:/ }),
     ).toBeNull(),
+  );
+  expect(
+    screen.getByRole("radio", { name: "Skip this step", checked: true }),
+  ).toBeTruthy();
+});
+
+it("picks neither choice for a value that became optional with none saved, and saves Skip this step once picked", async () => {
+  /* As a flow input changed from required to optional leaves its connection. */
+  const getSaved = renderItemsField(primary);
+
+  expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+
+  fireEvent.click(screen.getByText("Skip this step"));
+
+  await waitFor(() =>
+    expect(getSaved()).toEqual({ ...primary, whenMissing: "skip" }),
   );
   expect(
     screen.getByRole("radio", { name: "Skip this step", checked: true }),
