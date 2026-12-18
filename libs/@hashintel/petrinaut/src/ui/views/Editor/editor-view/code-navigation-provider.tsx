@@ -38,6 +38,7 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
   const navigate = usePetrinautNavigate();
   const [focusRequest, setFocusRequest] =
     useState<CodeNavigation["focusRequest"]>(null);
+  const [promptPath, setPromptPath] = useState<string | null>(null);
   const { activeNet } = use(ActiveNetContext);
   const petriNetDefinition = useSDCPNState(
     (document) => document.petriNetDefinition,
@@ -134,6 +135,8 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
     focusRequest,
     acknowledgeFocus: (path) =>
       setFocusRequest((request) => (request?.path === path ? null : request)),
+    promptPath,
+    closePrompt: () => setPromptPath(null),
     open: (requestedPath, options) => {
       const path = entryPathOf(requestedPath);
       const entry = entries.find((candidate) => candidate.path === path);
@@ -164,6 +167,9 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
         // A new object each time, so asking again for the code that is
         // already open moves its caret again.
         setFocusRequest({ path, position: options.position });
+      }
+      if (options?.prompt) {
+        setPromptPath(path);
       }
       return true;
     },
