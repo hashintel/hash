@@ -36,6 +36,7 @@ const failure = (code: StatusCode, message: string): Status<never> => ({
 export const runWithCustomerIo = async <Output>(
   { graphApiClient, vaultClient }: CustomerIoServices,
   request: (client: CustomerIoClient) => Promise<Output[]>,
+  signal?: AbortSignal,
 ): Promise<Status<{ outputs: Output[] }>> => {
   if (!vaultClient) {
     return failure(
@@ -70,7 +71,9 @@ export const runWithCustomerIo = async <Output>(
   }
 
   try {
-    const outputs = await request(createCustomerIoClient(connection));
+    const outputs = await request(
+      createCustomerIoClient({ ...connection, signal }),
+    );
 
     return { code: StatusCode.Ok, contents: [{ outputs }] };
   } catch (error) {

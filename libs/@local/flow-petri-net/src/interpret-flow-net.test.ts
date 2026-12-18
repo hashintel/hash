@@ -1467,6 +1467,159 @@ describe("startFlowNetRun", () => {
     });
   });
 
+  describe("a step whose attributes are left out when missing", () => {
+    /* Save what Enrich person found to the person, with a fixed source and a referrer the run may be given. */
+    const flowDefinition: FlowDefinition = {
+      name: "Save a partial lookup",
+      description: "",
+      inputs: [
+        { name: "person", payloadKind: "Text", array: false, required: true },
+        { name: "email", payloadKind: "Text", array: false, required: true },
+        {
+          name: "referrer",
+          payloadKind: "Text",
+          array: false,
+          required: false,
+        },
+      ],
+      steps: [
+        {
+          kind: "action",
+          stepId: "enrich",
+          actionDefinitionId: "enrichPerson",
+          description: "",
+          inputs: { email: { kind: "flow-input", inputName: "email" } },
+        },
+        {
+          kind: "action",
+          stepId: "update",
+          actionDefinitionId: "updatePerson",
+          runAfter: [{ stepId: "enrich" }],
+          description: "",
+          inputs: {
+            person: { kind: "flow-input", inputName: "person" },
+            attributes: {
+              kind: "person-attributes",
+              values: [
+                {
+                  attribute: "title",
+                  from: {
+                    kind: "step-output",
+                    stepId: "enrich",
+                    outputName: "title",
+                  },
+                },
+                {
+                  attribute: "company_domain",
+                  from: {
+                    kind: "step-output",
+                    stepId: "enrich",
+                    outputName: "companyDomain",
+                  },
+                },
+                {
+                  attribute: "source",
+                  from: {
+                    kind: "constant",
+                    payload: { kind: "Text", value: "signup" },
+                  },
+                },
+                {
+                  attribute: "referrer",
+                  from: { kind: "flow-input", inputName: "referrer" },
+                },
+              ],
+            },
+            stamp: {
+              kind: "constant",
+              payload: { kind: "Text", value: "enriched_at" },
+            },
+          },
+        },
+      ],
+      outputs: [],
+    };
+
+    const enrich = { stepId: "enrich", itemPath: [] };
+    const update = { stepId: "update", itemPath: [] };
+
+    it("starts with the values the lookup found, leaving out the rest", async () => {
+      const net = await compileFlowDefinition(flowDefinition);
+      const run = startFlowNetRun(net, {
+        flowInputNames: ["person", "email"],
+      });
+
+      const firings = run.fire({
+        role: "succeedAttempt",
+        stepRun: enrich,
+        outputNames: ["found", "title"],
+      });
+
+      expect(
+        firings.map(({ role, stepRun }) => [role, stepRun.stepId]),
+      ).toEqual([
+        ["succeedAttempt", "enrich"],
+        ["startStep", "update"],
+        ["startAttempt", "update"],
+      ]);
+      expect(run.attemptInputs(firings[2]!).inputs.attributes).toEqual({
+        kind: "built",
+        stepId: "update",
+        inputName: "attributes",
+        parts: {
+          0: {
+            kind: "stepOutput",
+            stepId: "enrich",
+            outputName: "title",
+            itemPath: [],
+          },
+        },
+      });
+      expectFiringsFollowArcs(net, run);
+    });
+
+    it("starts the ordered update after a completed lookup with no matching attributes", async () => {
+      const net = await compileFlowDefinition(flowDefinition);
+      const run = startFlowNetRun(net, { flowInputNames: ["person", "email"] });
+      expect(run.isPending(update)).toBe(true);
+      const firings = run.fire({
+        role: "succeedAttempt",
+        stepRun: enrich,
+        outputNames: ["found"],
+      });
+      const attempt = firings.find(
+        ({ role, stepRun }) =>
+          role === "startAttempt" && stepRun.stepId === "update",
+      );
+      expect(attempt).toBeDefined();
+      const { inputs } = run.attemptInputs(attempt!);
+      expect(inputs.attributes).toEqual({
+        kind: "built",
+        stepId: "update",
+        inputName: "attributes",
+        parts: {},
+      });
+      expect(inputs.stamp).toEqual({
+        kind: "constant",
+        stepId: "update",
+        inputName: "stamp",
+      });
+    });
+
+    it("never starts after the lookup failed", async () => {
+      const net = await compileFlowDefinition(flowDefinition);
+      const run = startFlowNetRun(net, {
+        flowInputNames: ["person", "email"],
+      });
+
+      run.fire({ role: "failAttempt", stepRun: enrich });
+      run.fire({ role: "giveUp", stepRun: enrich });
+
+      expect(run.isPending(update)).toBe(true);
+      expect(run.held()).toEqual([]);
+    });
+  });
+
   describe.each(flowDefinitionsThatRunToEnd)(
     "the %s flow",
     (_, flowDefinition) => {

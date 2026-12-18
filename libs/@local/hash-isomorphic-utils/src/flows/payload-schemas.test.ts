@@ -94,6 +94,12 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
   GoogleSheet: { newSheetName: "Results" },
   Number: -1.5,
   PersistedEntityMetadata: { entityId, operation: "create" },
+  PersonAttributes: {
+    title: "Founder",
+    employee_count: 0,
+    is_customer: false,
+    bio: "é".repeat(500),
+  },
   PersonFilter: {
     match: "any",
     conditions: [
@@ -192,6 +198,9 @@ describe("payloadKindSchemas", () => {
     ["GoogleSheet", { spreadsheetId: "abc", newSheetName: 123 }, ""],
     ["Number", Number.NaN, ""],
     ["PersistedEntityMetadata", { entityId, operation: "delete" }, "operation"],
+    ["PersonAttributes", { tags: ["a"] }, "tags"],
+    ["PersonAttributes", { bio: "é".repeat(501) }, "bio"],
+    ["PersonAttributes", { _update: false }, "_update"],
     ["PersonFilter", { match: "all", conditions: [] }, "conditions"],
     [
       "PersonFilter",
@@ -659,4 +668,14 @@ describe("validatePayloadValue", () => {
       ).toEqual({ path: "[1].index", message: expect.any(String) as string });
     });
   });
+});
+
+it("accepts a missing person attribute alongside zero and false", () => {
+  expect(
+    payloadKindSchemas.PersonAttributes.safeParse({
+      title: null,
+      score: 0,
+      verified: false,
+    }).success,
+  ).toBe(true);
 });

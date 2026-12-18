@@ -110,6 +110,7 @@ export const createStepShapeResolver = (
 
       case "properties":
       case "property-patches":
+      case "person-attributes":
         return getBuiltSourceShape(source);
     }
   };

@@ -33,6 +33,7 @@ const kindSizes: Record<PayloadKind, InputSize> = {
   Category: "long",
   EntityQuery: "long",
   FilterCondition: "long",
+  PersonAttributes: "long",
   PersonFilter: "long",
   PropertyObjectWithMetadata: "long",
   PropertyPatch: "long",

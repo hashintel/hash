@@ -60,6 +60,7 @@ const emptyValues = {
   GoogleAccountId: null,
   GoogleSheet: null,
   PersistedEntityMetadata: null,
+  PersonAttributes: null,
   PersonFilter: null,
   PropertyObjectWithMetadata: null,
   PropertyPatch: null,
@@ -226,7 +227,12 @@ export const getAiFlagBlocker = (
  * errors, no steps, or a required input the form can't take.
  */
 export const getRunBlocker = (
-  { flowDefinition, flowProblems, problemsByStepId }: FlowEditorState,
+  {
+    flowDefinition,
+    flowProblems,
+    problemsByStepId,
+    attributeErrorsByStep,
+  }: FlowEditorState,
   user: { canUseAi: boolean },
 ): string | null => {
   /* First, as fixing anything else wouldn't let the user run it. */
@@ -234,6 +240,14 @@ export const getRunBlocker = (
 
   if (aiFlagBlocker !== null) {
     return aiFlagBlocker;
+  }
+
+  for (const [stepId, errors] of attributeErrorsByStep) {
+    const first = errors.entries().next();
+    if (!first.done) {
+      const [attribute, message] = first.value;
+      return `Fix "${attribute}" in step "${stepId}" to run this flow: ${message}`;
+    }
   }
 
   /* Warnings, e.g. an unused input, don't stop a flow running. */

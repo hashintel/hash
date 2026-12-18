@@ -40,6 +40,7 @@ import { getNewFlowInput } from "./step-panel/input-sources";
 import { NamesField } from "./step-panel/names-field";
 import { OutputField } from "./step-panel/output-field";
 import { PathsField } from "./step-panel/paths-field";
+import { PersonAttributesField } from "./step-panel/person-attributes-field";
 import { PersonFilterField } from "./step-panel/person-filter-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
@@ -78,8 +79,8 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
 
 /**
  * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
- * changes to them, or a person filter, a list of categories or other names, a picker for entity types or for one entity
- * property, otherwise a menu of values.
+ * changes to them, a person filter or attributes, a list of categories or other names, a picker for entity types or for
+ * one entity property, otherwise a menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -101,11 +102,13 @@ const getFieldFor = (input: InputDefinition) =>
                   ? CategoriesField
                   : takesKind(input, "PersonFilter")
                     ? PersonFilterField
-                    : takesOnly(input, "Text") &&
-                        input.array &&
-                        input.constantOnly
-                      ? NamesField
-                      : InputField;
+                    : takesKind(input, "PersonAttributes")
+                      ? PersonAttributesField
+                      : takesOnly(input, "Text") &&
+                          input.array &&
+                          input.constantOnly
+                        ? NamesField
+                        : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =
@@ -409,7 +412,11 @@ const SelectedStepPanel = ({
           /* An input the step gives a value of its own, such as Find people's limit, says what it is. */
           input.default?.kind === "Number"
             ? `${input.default.value} if left empty`
-            : undefined
+            : /* A name alone doesn't say what Update person sets the field to. */
+              actionDefinition.actionDefinitionId === "updatePerson" &&
+                input.name === "stamp"
+              ? "Set to the time of the update, e.g. enriched_at or processed_at"
+              : undefined
         }
         problems={
           /* The subject field separates these by the active input. */

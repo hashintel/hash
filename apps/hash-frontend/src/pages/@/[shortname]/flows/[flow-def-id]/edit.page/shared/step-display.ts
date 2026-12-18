@@ -171,6 +171,14 @@ const listedActions: ListedAction[] = [
     provider: "Customer.io",
   },
   {
+    actionDefinitionId: "updatePerson",
+    label: "Update person",
+    description: "Save attributes and a time stamp to a person",
+    groupId: "contacts",
+    icon: "pencil",
+    provider: "Customer.io",
+  },
+  {
     actionDefinitionId: "queryEntities",
     label: "Find entities",
     description: "Search one or more entity types, with conditions",

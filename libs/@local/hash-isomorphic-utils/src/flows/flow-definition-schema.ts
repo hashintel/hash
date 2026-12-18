@@ -83,6 +83,13 @@ const stepInputSourceSchema = z.discriminatedUnion("kind", [
       ]),
     ),
   }),
+  /* Attribute names are plain strings here: `validateFlowDefinition` reports those Update person can't save. */
+  z.strictObject({
+    kind: z.literal("person-attributes"),
+    values: z.array(
+      z.strictObject({ attribute: z.string(), from: valueSourceSchema }),
+    ),
+  }),
 ]) satisfies z.ZodType<StepInputSource>;
 
 const stepDefinitionBaseShape = {

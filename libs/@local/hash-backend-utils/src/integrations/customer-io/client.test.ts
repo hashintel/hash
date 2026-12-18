@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createCustomerIoClient, CustomerIoRequestError } from "./client.js";
 
+import type { CustomerIoRegion } from "@local/hash-isomorphic-utils/customer-io-integration";
 import type { PersonFilter } from "@local/hash-isomorphic-utils/flows/person-filter";
 
 /** Replies in the shape Customer.io's API reference documents, with made-up people. */
@@ -22,12 +23,15 @@ const reply = (
 ) => new Response(JSON.stringify(body), { status, headers });
 
 /** A client whose `fetch` answers with `replies` in order, and the requests it was sent. */
-const clientWith = (replies: (Response | Error)[]) => {
+const clientWith = (
+  replies: (Response | Error)[],
+  region: CustomerIoRegion = "eu",
+) => {
   const requests: { url: string; init: RequestInit | undefined }[] = [];
 
   const client = createCustomerIoClient({
-    privateKey: "sk_eu_test",
-    workspace: { id: 1, name: "Example", region: "eu" },
+    privateKey: `sk_${region}_test`,
+    workspace: { id: 1, name: "Example", region },
     fetch: (input, init) => {
       requests.push({
         url:
@@ -236,6 +240,98 @@ describe("getPerson", () => {
     await expect(client.getPerson("a300/../segments")).rejects.toMatchObject({
       outcome: "rejected",
     });
+    expect(requests).toHaveLength(0);
+  });
+});
+
+describe("updatePerson", () => {
+  it("updates the person by their cio_id through the Track API, without creating anyone", async () => {
+    const { client, requests, bodies } = clientWith([
+      reply(200, fixture("track-update-accepted.json")),
+    ]);
+
+    await client.updatePerson({
+      cioId: "a3000001",
+      attributes: { title: "Founder", employees: 0, b2b: false },
+      timestamp: 1_765_800_000,
+    });
+
+    expect(requests[0]?.url).toBe(
+      "https://track-eu.customer.io/api/v1/customers/cio_a3000001",
+    );
+    expect(requests[0]?.init?.method).toBe("PUT");
+    expect(new Headers(requests[0]?.init?.headers).get("authorization")).toBe(
+      "Bearer sk_eu_test",
+    );
+    expect(bodies()).toEqual([
+      {
+        title: "Founder",
+        employees: 0,
+        b2b: false,
+        _update: true,
+        _timestamp: 1_765_800_000,
+      },
+    ]);
+  });
+
+  it.each<[CustomerIoRegion, string, string]>([
+    ["us", "https://api.customer.io", "https://track.customer.io"],
+    ["eu", "https://api-eu.customer.io", "https://track-eu.customer.io"],
+  ])(
+    "reads through the App API and writes through the Track API of the %s region",
+    async (region, appHost, trackHost) => {
+      const { client, requests } = clientWith(
+        [
+          reply(200, fixture("person-attributes.json")),
+          reply(200, fixture("track-update-accepted.json")),
+        ],
+        region,
+      );
+
+      await client.getPerson("a3000001");
+      await client.updatePerson({
+        cioId: "a3000001",
+        attributes: { title: "Founder" },
+        timestamp: 1_765_800_000,
+      });
+
+      expect(requests.map(({ url }) => new URL(url).origin)).toEqual([
+        appHost,
+        trackHost,
+      ]);
+    },
+  );
+
+  it("sends the same update, with the same timestamp, after a server error or a dropped connection", async () => {
+    vi.useFakeTimers();
+    const { client, requests, bodies } = clientWith([
+      reply(503, {}),
+      new TypeError("fetch failed"),
+      reply(200, fixture("track-update-accepted.json")),
+    ]);
+
+    const update = client.updatePerson({
+      cioId: "a3000001",
+      attributes: { enriched_at: 1_765_800_000 },
+      timestamp: 1_765_800_000,
+    });
+    await vi.runAllTimersAsync();
+
+    await expect(update).resolves.toBeUndefined();
+    expect(requests).toHaveLength(3);
+    expect(new Set(bodies().map((body) => JSON.stringify(body))).size).toBe(1);
+  });
+
+  it("refuses an ID that isn't letters and digits without sending it", async () => {
+    const { client, requests } = clientWith([]);
+
+    await expect(
+      client.updatePerson({
+        cioId: "a3000001?_update=false",
+        attributes: {},
+        timestamp: 1_765_800_000,
+      }),
+    ).rejects.toMatchObject({ outcome: "rejected" });
     expect(requests).toHaveLength(0);
   });
 });

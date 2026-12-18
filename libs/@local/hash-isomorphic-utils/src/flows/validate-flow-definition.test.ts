@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { validateBuiltSource } from "./built-sources.js";
 import { ftseInvestorsFlow } from "./definitions/ftse-investors-flow-definition.js";
 import { goalFlow } from "./definitions/goal-flow-definitions.js";
 import { noPersonIdentifierMessage } from "./enrich-person.js";
@@ -2536,6 +2537,212 @@ describe("validateFlowDefinition", () => {
           code: "invalidInput",
           message: noPersonIdentifierMessage,
           path: ["steps", 0, "inputs", inputName],
+        },
+      ]);
+    });
+  });
+
+  describe("attributes of updatePerson steps", () => {
+    const enrichStep = {
+      kind: "action",
+      stepId: "enrich",
+      actionDefinitionId: "enrichPerson",
+      description: "",
+      inputs: { email: { kind: "flow-input", inputName: "question" } },
+    };
+
+    const updatePersonDefinition = (inputs: Record<string, unknown>) => ({
+      ...baseDefinition,
+      steps: [
+        enrichStep,
+        {
+          kind: "action",
+          stepId: "update",
+          actionDefinitionId: "updatePerson",
+          description: "",
+          inputs: {
+            person: { kind: "flow-input", inputName: "question" },
+            ...inputs,
+          },
+        },
+      ],
+    });
+
+    const attributes = (values: { attribute: string; from: unknown }[]) => ({
+      attributes: { kind: "person-attributes", values },
+    });
+
+    const fromEnrich = (outputName: string) => ({
+      kind: "step-output",
+      stepId: "enrich",
+      outputName,
+    });
+
+    const stamp = (name: string) => ({
+      stamp: { kind: "constant", payload: { kind: "Text", value: name } },
+    });
+
+    it("takes values that may be missing, of text, numbers and booleans, without skipping the step", () => {
+      expect(
+        diagnosticsOf(
+          updatePersonDefinition({
+            ...attributes([
+              { attribute: "title", from: fromEnrich("title") },
+              { attribute: "found", from: fromEnrich("found") },
+              {
+                attribute: "employees",
+                from: {
+                  kind: "constant",
+                  payload: { kind: "Number", value: 0 },
+                },
+              },
+            ]),
+            ...stamp("enriched_at"),
+          }),
+        ),
+      ).toEqual([]);
+    });
+
+    it("saves the stamp alone", () => {
+      expect(
+        diagnosticsOf(updatePersonDefinition(stamp("processed_at"))),
+      ).toEqual([]);
+    });
+
+    it("reports a step with nothing to save", () => {
+      expect(
+        validateFlowDefinition(updatePersonDefinition(attributes([])))
+          .diagnostics,
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          message:
+            "Add an attribute to save, or a field to stamp with the time.",
+          path: ["steps", 1, "inputs", "attributes"],
+        },
+      ]);
+    });
+
+    it("rejects a value that isn't text, a number or a boolean", () => {
+      expect(
+        diagnosticsOf(
+          updatePersonDefinition(
+            attributes([
+              {
+                attribute: "seen_on",
+                from: {
+                  kind: "constant",
+                  payload: { kind: "Date", value: "2026-12-15" },
+                },
+              },
+            ]),
+          ),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "incompatibleConnection",
+          path: ["steps", 1, "inputs", "attributes", "values", 0, "from"],
+        },
+      ]);
+    });
+
+    it.each(["email", "ID", "created_at", "unsubscribed", "cio_id", "_update"])(
+      "rejects the reserved attribute %s",
+      (name) => {
+        expect(
+          diagnosticsOf(
+            updatePersonDefinition(
+              attributes([{ attribute: name, from: fromEnrich("title") }]),
+            ),
+          ),
+        ).toEqual([
+          {
+            severity: "error",
+            code: "invalidBuiltSource",
+            path: ["steps", 1, "inputs", "attributes"],
+          },
+        ]);
+      },
+    );
+
+    it("names all oversized fixed attributes", () => {
+      expect(
+        validateBuiltSource({
+          kind: "person-attributes",
+          values: ["bio", "notes"].map((attribute) => ({
+            attribute,
+            from: {
+              kind: "constant",
+              payload: { kind: "Text", value: "é".repeat(501) },
+            },
+          })),
+        }),
+      ).toBe('"bio", "notes" are longer than Customer.io\'s 1,000 bytes.');
+    });
+
+    it("rejects a fixed value longer than 1,000 bytes", () => {
+      expect(
+        diagnosticsOf(
+          updatePersonDefinition(
+            attributes([
+              { attribute: "title", from: fromEnrich("title") },
+              {
+                attribute: "bio",
+                from: {
+                  kind: "constant",
+                  /* 501 characters, but 1,002 bytes. */
+                  payload: { kind: "Text", value: "é".repeat(501) },
+                },
+              },
+            ]),
+          ),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidBuiltSource",
+          path: ["steps", 1, "inputs", "attributes"],
+        },
+      ]);
+    });
+
+    it("rejects an attribute given twice", () => {
+      expect(
+        diagnosticsOf(
+          updatePersonDefinition(
+            attributes([
+              { attribute: "title", from: fromEnrich("title") },
+              { attribute: "title", from: fromEnrich("headline") },
+            ]),
+          ),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidBuiltSource",
+          path: ["steps", 1, "inputs", "attributes"],
+        },
+      ]);
+    });
+
+    it.each([
+      ["a reserved field", "cio_enriched_at"],
+      ["a field an attribute also saves", "title"],
+    ])("rejects a stamp on %s", (_, name) => {
+      expect(
+        diagnosticsOf(
+          updatePersonDefinition({
+            ...attributes([{ attribute: "title", from: fromEnrich("title") }]),
+            ...stamp(name),
+          }),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidInput",
+          path: ["steps", 1, "inputs", "stamp"],
         },
       ]);
     });

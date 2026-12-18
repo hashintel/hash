@@ -44,6 +44,7 @@ const kindDisplays: Record<
   GoogleSheet: { label: "Google Sheet", icon: "fileSpreadsheet" },
   Number: { label: "number", icon: "oneHundred" },
   PersistedEntityMetadata: { label: "saved entity", icon: "asterisk" },
+  PersonAttributes: { label: "person attributes", icon: "user" },
   PersonFilter: { label: "person filter", icon: "filter" },
   PropertyObjectWithMetadata: {
     label: "entity properties",
