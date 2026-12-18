@@ -99,7 +99,7 @@ export const PersonAttributesField = (
   const [newName, setNewName] = useState<string | null>(null);
   const [newNameError, setNewNameError] = useState<string>();
   /* What's wrong with a value being typed, by attribute. */
-  const [rowErrors, setRowErrors] = useState(new Map<string, string>());
+  const rowErrors = editor.getState().attributeErrorsByStep.get(stepId);
 
   const getItemName = useItemNames(flowDefinition);
   const propertyTitles = useFlowPropertyTitles(flowDefinition);
@@ -157,25 +157,16 @@ export const PersonAttributesField = (
     );
 
   const setRowError = (attribute: string, error: string | undefined) =>
-    setRowErrors((errors) => {
-      if (errors.get(attribute) === error) {
-        return errors;
-      }
-      const next = new Map(errors);
-      if (error === undefined) {
-        next.delete(attribute);
-      } else {
-        next.set(attribute, error);
-      }
-      return next;
-    });
+    editor.setAttributeError(stepId, attribute, error);
 
   const removeDraft = (attribute: string) =>
     setDraftNames((drafts) => drafts.filter((draft) => draft !== attribute));
 
   const rows = [
     ...saved,
-    ...draftNames.map((attribute) => ({ attribute, from: undefined })),
+    ...Array.from(new Set([...draftNames, ...(rowErrors?.keys() ?? [])]))
+      .filter((name) => !saved.some(({ attribute }) => attribute === name))
+      .map((attribute) => ({ attribute, from: undefined })),
   ];
 
   const commitRow = (index: number, row: AttributeRow) => {
@@ -239,7 +230,7 @@ export const PersonAttributesField = (
         const brokenProblem = rowProblems.find(({ code }) =>
           brokenSourceCodes.has(code),
         );
-        const rowError = rowErrors.get(attribute);
+        const rowError = rowErrors?.get(attribute);
         const errors = [
           ...(rowError ? [rowError] : []),
           ...rowProblems
@@ -293,6 +284,7 @@ export const PersonAttributesField = (
               value={typed}
               from={picked}
               brokenProblem={brokenProblem}
+              hasDraftError={rowError !== undefined}
               invalid={errors.length > 0}
               getItemName={getItemName}
               propertyTitles={propertyTitles}

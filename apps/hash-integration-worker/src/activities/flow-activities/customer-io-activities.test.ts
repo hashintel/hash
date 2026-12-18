@@ -385,7 +385,9 @@ describe("updatePersonAction", () => {
   });
 
   it("sends nothing, and succeeds, when there's nothing to save and no stamp", async () => {
+    connected.mockResolvedValue(null);
     const status = await updatePerson({ attributes: { title: "" } });
+    expect(connected).not.toHaveBeenCalled();
 
     expect(status.code).toBe(StatusCode.Ok);
     expect(outputsOf(status)).toEqual({ person: "a3000001" });
@@ -410,15 +412,14 @@ describe("updatePersonAction", () => {
     vi.setSystemTime(scheduledSeconds * 1_000);
     fetchMock.mockImplementation(() => reply(503, {}));
 
-    const firstAttempt = updatePerson({
-      attributes: { title: "Founder" },
-      stamp: "enriched_at",
-    });
+    const firstAttempt = expect(
+      updatePerson({
+        attributes: { title: "Founder" },
+        stamp: "enriched_at",
+      }),
+    ).rejects.toThrow("HTTP 503");
     await vi.runAllTimersAsync();
-
-    expect(await firstAttempt).toMatchObject({
-      code: StatusCode.Unavailable,
-    });
+    await firstAttempt;
 
     const firstAttemptBodies = sentBodies();
 
@@ -463,6 +464,7 @@ describe("updatePersonAction", () => {
   });
 
   it.each([
+    [{ attributes: { score: 0 }, stamp: "score" }],
     [{ attributes: { email: "eve@example.com" } }],
     [{ attributes: { cio_id: "b2" } }],
     [{ attributes: { title: "Founder" }, stamp: "_timestamp" }],

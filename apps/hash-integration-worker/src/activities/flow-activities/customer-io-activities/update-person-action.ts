@@ -66,6 +66,12 @@ export const createUpdatePersonAction =
       }
     }
 
+    if (stamp && Object.hasOwn(attributes, stamp)) {
+      return invalid(
+        `"${stamp}" is also saved as an attribute: stamp another field, or remove the attribute.`,
+      );
+    }
+
     const saved: PersonAttributes = Object.fromEntries(
       Object.entries(attributes).filter(([, value]) => value !== ""),
     );
@@ -78,6 +84,13 @@ export const createUpdatePersonAction =
       );
     }
 
+    const outputs: FlowActionStepOutput<"updatePerson">[] = [
+      { outputName: "person", payload: { kind: "Text", value: cioId } },
+    ];
+    if (!stamp && Object.keys(saved).length === 0) {
+      return { code: StatusCode.Ok, contents: [{ outputs }] };
+    }
+
     const timestamp = Math.floor(
       Context.current().info.scheduledTimestampMs / 1_000,
     );
@@ -86,16 +99,12 @@ export const createUpdatePersonAction =
       saved[stamp] = timestamp;
     }
 
-    return runWithCustomerIo(
-      services,
-      async (client): Promise<FlowActionStepOutput<"updatePerson">[]> => {
-        if (Object.keys(saved).length > 0) {
-          await client.updatePerson({ cioId, attributes: saved, timestamp });
-        }
-
-        return [
-          { outputName: "person", payload: { kind: "Text", value: cioId } },
-        ];
-      },
-    );
+    const result = await runWithCustomerIo(services, async (client) => {
+      await client.updatePerson({ cioId, attributes: saved, timestamp });
+      return outputs;
+    });
+    if (result.code === StatusCode.Unavailable) {
+      throw new Error(result.message);
+    }
+    return result;
   };

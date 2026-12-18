@@ -55,6 +55,7 @@ export const AttributeValuePicker = ({
   from,
   brokenProblem,
   invalid,
+  hasDraftError,
   getItemName,
   propertyTitles,
   onPick,
@@ -74,6 +75,7 @@ export const AttributeValuePicker = ({
   /** A problem with where the value comes from, shown in place of it. */
   brokenProblem: FlowDefinitionDiagnosticWithStepId | undefined;
   invalid: boolean;
+  hasDraftError: boolean;
   getItemName: (forEachStepId: string) => string;
   propertyTitles?: ReadonlyMap<BaseUrl, string>;
   onPick: (from: RowSource) => void;
@@ -98,7 +100,7 @@ export const AttributeValuePicker = ({
         valueKind={{
           kind: value === undefined ? typing! : getTypedKind(value),
         }}
-        value={value}
+        value={hasDraftError ? undefined : value}
         label={attribute}
         autoFocus={typing !== null}
         invalid={invalid}
@@ -111,7 +113,11 @@ export const AttributeValuePicker = ({
           stopTyping();
           onClear();
         }}
-        onLeaveEmpty={stopTyping}
+        onLeaveEmpty={() => {
+          if (value === undefined) {
+            stopTyping();
+          }
+        }}
       />
     );
   }
