@@ -119,7 +119,7 @@ export const FpsCounter = ({ onClose }: { onClose: () => void }) => {
         >
           <span
             className={css({
-              fontSize: "[20px]",
+              textStyle: "xl",
               lineHeight: "[1]",
               fontWeight: "semibold",
               fontVariantNumeric: "tabular-nums",
@@ -130,7 +130,7 @@ export const FpsCounter = ({ onClose }: { onClose: () => void }) => {
           >
             {fps === undefined ? "–" : Math.round(fps)}
           </span>
-          <span className={css({ fontSize: "[11px]", color: "[#aeb7c6]" })}>
+          <span className={css({ textStyle: "xs", color: "[#aeb7c6]" })}>
             browser FPS
           </span>
         </button>

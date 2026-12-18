@@ -41,7 +41,7 @@ const labelStyles = css({
 });
 
 const valueStyles = css({
-  fontSize: "[10px]",
+  textStyle: "xxs",
   color: "fg.muted",
   textAlign: "center",
   fontFamily: "mono",

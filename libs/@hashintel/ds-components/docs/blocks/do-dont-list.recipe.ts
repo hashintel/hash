@@ -16,8 +16,7 @@ export const doDontListRecipe = sva({
       display: "flex",
       gap: "2.5",
       alignItems: "flex-start",
-      fontSize: "sm",
-      lineHeight: "normal",
+      textStyle: "sm",
       color: "fg.subtle",
     },
     mark: {

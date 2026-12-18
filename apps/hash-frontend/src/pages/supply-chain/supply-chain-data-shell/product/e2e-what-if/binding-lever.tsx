@@ -65,7 +65,7 @@ const checkpointRow = css({
   gap: "1",
 });
 const checkpointButtonBase = css({
-  px: "1.5",
+  px: "1",
   py: "1",
   borderRadius: "md",
   borderWidth: "1px",

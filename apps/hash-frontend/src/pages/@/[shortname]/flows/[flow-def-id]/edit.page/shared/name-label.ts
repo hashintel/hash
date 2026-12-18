@@ -1,7 +1,13 @@
 import { lowerCase, upperFirst } from "lodash";
 
+const nameLabels = new Map([
+  ["linkedInUrl", "LinkedIn URL"],
+  ["url", "URL"],
+]);
+
 /** An input or output's name as people read it, e.g. `entityTypeIds` as "Entity type ids". */
-export const getNameLabel = (name: string) => upperFirst(lowerCase(name));
+export const getNameLabel = (name: string) =>
+  nameLabels.get(name) ?? upperFirst(lowerCase(name));
 
 /**
  * Outputs that read other than by their name, by action: If sends its value to Yes or No, and Classify's confidence

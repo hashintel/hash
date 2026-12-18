@@ -192,7 +192,6 @@ const headerBaseline = css({
 // Neutral/white trigger so the "Data" button matches the Status button in the
 // slide-over header (Brief is the only coloured one).
 const triggerButton = css({
-  h: "7",
   borderColor: "bd.subtle",
   bg: "bgSolid.min",
   color: "fg.muted",
@@ -648,7 +647,7 @@ export const DataTableSection = forwardRef<
                   <Button
                     variant="subtle"
                     tone="neutral"
-                    size="xs"
+                    size="sm"
                     iconName="download"
                     onClick={handleExport}
                   >

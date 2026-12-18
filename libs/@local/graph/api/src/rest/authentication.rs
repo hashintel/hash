@@ -21,8 +21,7 @@ pub use hash_graph_authentication::{
     jwt::{JwtValidator, JwtValidatorConfig},
     kratos::{KratosAdminConfig, KratosSessionConfig, SessionCacheConfig},
 };
-use hash_graph_authorization::policies::store::PrincipalStore;
-use hash_graph_store::{api_token::ApiTokenStore, pool::StorePool};
+use hash_graph_store::pool::StorePool;
 pub use hash_middleware::authentication::{AuthenticatedActorId, AuthenticationMetrics};
 
 /// Configuration for Cloudflare Access authentication.
@@ -49,7 +48,6 @@ pub fn build_api_token_provider<S>(
 ) -> ApiTokenProvider<StorePoolApiTokenAuthenticator<S>>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: ApiTokenStore,
 {
     ApiTokenProvider::new(
         StorePoolApiTokenAuthenticator::new(Arc::clone(store)),
@@ -64,7 +62,6 @@ pub fn build_explicit_providers<S>(
 ) -> ExplicitProviders<S>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
     ServiceDelegationProvider::new(
         service_secret,
@@ -80,7 +77,6 @@ pub fn build_session_providers<S>(
 ) -> SessionProviders<S>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
     KratosSessionProvider::new(
         session,
@@ -96,7 +92,6 @@ pub fn build_environment_provider<S>(
 ) -> CloudflareAccessProvider<KratosEmailActorResolver<StorePoolActorResolver<S>>>
 where
     S: StorePool + Send + Sync,
-    for<'p> S::Store<'p>: PrincipalStore,
 {
     CloudflareAccessProvider::new(
         JwtValidator::new(config.jwt),

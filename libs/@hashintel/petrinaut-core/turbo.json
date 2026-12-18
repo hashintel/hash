@@ -6,7 +6,12 @@
       "outputs": ["dist/**"]
     },
     "test:unit": {
-      "dependsOn": ["^manifest", "@local/petrinaut-optimizer-core#build"]
+      // The Pyodide study test loads the optimizer's packages from the built bundle.
+      "dependsOn": [
+        "^manifest",
+        "@local/petrinaut-optimizer-core#build",
+        "@local/petrinaut-optimizer-core#build:pyodide"
+      ]
     }
   }
 }

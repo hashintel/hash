@@ -35,7 +35,7 @@ use crate::store::postgres::{
     query::{PostgresRecord as _, SelectCompiler},
 };
 
-impl<C, S> PostgresStore<C, S>
+impl<C, S, A: Send + Sync> PostgresStore<C, S, A>
 where
     C: AsClient,
     S: TransactionState,
@@ -279,9 +279,9 @@ impl<'edges> TraversalContext<'edges> {
     /// Returns an error if any of the database read operations fail or if there are issues
     /// inserting vertices into the subgraph.
     #[tracing::instrument(level = "info", skip(self, store, subgraph))]
-    pub async fn read_traversed_vertices<C: AsClient, S: TransactionState>(
+    pub async fn read_traversed_vertices<C: AsClient, S: TransactionState, A: Send + Sync>(
         self,
-        store: &PostgresStore<C, S>,
+        store: &PostgresStore<C, S, A>,
         subgraph: &mut Subgraph,
         include_drafts: bool,
         policy_components: &PolicyComponents,
