@@ -63,3 +63,223 @@ skip:
   - usage_alerts
   - teams.cycle_calender_url
   - users.calendar_hash
+
+# The entity types that Linear's tables are mapped to. A type that is defined here is new, and
+# any other address names a type that exists: the title and the email address are HASH's own.
+types:
+  property_types:
+    https://hash.ai/@linear/types/property-type/name/v/1:
+      title: Name
+      description: The name of something.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@linear/types/property-type/description/v/1:
+      title: Description
+      description: The text that describes something.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@linear/types/property-type/url/v/1:
+      title: URL
+      description: The address of the record in Linear.
+      data_type: https://hash.ai/@h/types/data-type/uri/v/1
+    https://hash.ai/@linear/types/property-type/identifier/v/1:
+      title: Identifier
+      description: The identifier Linear shows for an issue, such as BE-1332.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@linear/types/property-type/priority/v/1:
+      title: Priority
+      description: The priority of an issue, from 1 for urgent to 4 for low, and 0 for none.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1
+    https://hash.ai/@linear/types/property-type/due-date/v/1:
+      title: Due Date
+      description: The day an issue is due.
+      data_type: https://hash.ai/@h/types/data-type/date/v/1
+    https://hash.ai/@linear/types/property-type/display-name/v/1:
+      title: Display Name
+      description: The name a user is shown under and mentioned by.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@linear/types/property-type/avatar-url/v/1:
+      title: Avatar URL
+      description: The address of a user's picture.
+      data_type: https://hash.ai/@h/types/data-type/uri/v/1
+    https://hash.ai/@linear/types/property-type/active/v/1:
+      title: Active
+      description: Whether the user's account is active.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+    https://hash.ai/@linear/types/property-type/key/v/1:
+      title: Key
+      description: The short name of a team, which starts the identifier of its issues.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@linear/types/property-type/state-type/v/1:
+      title: State Type
+      description: The kind of a workflow state, such as backlog, started or completed.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@linear/types/property-type/start-date/v/1:
+      title: Start Date
+      description: The day a project is planned to start.
+      data_type: https://hash.ai/@h/types/data-type/date/v/1
+    https://hash.ai/@linear/types/property-type/target-date/v/1:
+      title: Target Date
+      description: The day a project is planned to be done.
+      data_type: https://hash.ai/@h/types/data-type/date/v/1
+    https://hash.ai/@linear/types/property-type/number/v/1:
+      title: Number
+      description: The number of a cycle within its team.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1
+    https://hash.ai/@linear/types/property-type/starts-at/v/1:
+      title: Starts At
+      description: The time a cycle starts.
+      data_type: https://hash.ai/@h/types/data-type/datetime/v/1
+    https://hash.ai/@linear/types/property-type/ends-at/v/1:
+      title: Ends At
+      description: The time a cycle ends.
+      data_type: https://hash.ai/@h/types/data-type/datetime/v/1
+    https://hash.ai/@linear/types/property-type/body/v/1:
+      title: Body
+      description: The text of a comment, in Markdown.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+
+  link_types:
+    https://hash.ai/@linear/types/entity-type/has-assignee/v/1:
+      title: Has Assignee
+      description: The user an issue is assigned to.
+    https://hash.ai/@linear/types/entity-type/has-creator/v/1:
+      title: Has Creator
+      description: The user who created something.
+    https://hash.ai/@linear/types/entity-type/has-parent/v/1:
+      title: Has Parent
+      description: The issue that an issue is a sub-issue of.
+    https://hash.ai/@linear/types/entity-type/has-state/v/1:
+      title: Has State
+      description: The workflow state an issue is in.
+    https://hash.ai/@linear/types/entity-type/has-lead/v/1:
+      title: Has Lead
+      description: The user who leads a project.
+    https://hash.ai/@linear/types/entity-type/has-author/v/1:
+      title: Has Author
+      description: The user who wrote a comment.
+    https://hash.ai/@linear/types/entity-type/belongs-to-team/v/1:
+      title: Belongs To Team
+      description: The team that something belongs to.
+    https://hash.ai/@linear/types/entity-type/belongs-to-project/v/1:
+      title: Belongs To Project
+      description: The project an issue belongs to.
+    https://hash.ai/@linear/types/entity-type/belongs-to-cycle/v/1:
+      title: Belongs To Cycle
+      description: The cycle an issue is planned for.
+    https://hash.ai/@linear/types/entity-type/belongs-to-issue/v/1:
+      title: Belongs To Issue
+      description: The issue a comment was written on.
+
+  entity_types:
+    https://hash.ai/@linear/types/entity-type/issue/v/1:
+      title: Issue
+      description: An issue of a Linear workspace.
+      table: issues
+      key: [id]
+      properties:
+        https://hash.ai/@h/types/property-type/title/v/1: title
+        https://hash.ai/@linear/types/property-type/description/v/1: description
+        https://hash.ai/@linear/types/property-type/identifier/v/1: identifier
+        https://hash.ai/@linear/types/property-type/url/v/1: url
+        https://hash.ai/@linear/types/property-type/priority/v/1: priority
+        https://hash.ai/@linear/types/property-type/due-date/v/1: due_date
+      links:
+        - type: https://hash.ai/@linear/types/entity-type/has-assignee/v/1
+          column: assignee_id
+          to: https://hash.ai/@linear/types/entity-type/user/v/1
+        - type: https://hash.ai/@linear/types/entity-type/has-creator/v/1
+          column: creator_id
+          to: https://hash.ai/@linear/types/entity-type/user/v/1
+        - type: https://hash.ai/@linear/types/entity-type/has-parent/v/1
+          column: parent_id
+          to: https://hash.ai/@linear/types/entity-type/issue/v/1
+        - type: https://hash.ai/@linear/types/entity-type/has-state/v/1
+          column: state_id
+          to: https://hash.ai/@linear/types/entity-type/workflow-state/v/1
+        - type: https://hash.ai/@linear/types/entity-type/belongs-to-team/v/1
+          column: team_id
+          to: https://hash.ai/@linear/types/entity-type/team/v/1
+        - type: https://hash.ai/@linear/types/entity-type/belongs-to-project/v/1
+          column: project_id
+          to: https://hash.ai/@linear/types/entity-type/project/v/1
+        - type: https://hash.ai/@linear/types/entity-type/belongs-to-cycle/v/1
+          column: cycle_id
+          to: https://hash.ai/@linear/types/entity-type/cycle/v/1
+    https://hash.ai/@linear/types/entity-type/comment/v/1:
+      title: Comment
+      description: A comment on an issue of a Linear workspace.
+      table: comments
+      key: [id]
+      properties:
+        https://hash.ai/@linear/types/property-type/body/v/1: body
+        https://hash.ai/@linear/types/property-type/url/v/1: url
+      links:
+        - type: https://hash.ai/@linear/types/entity-type/belongs-to-issue/v/1
+          column: issue_id
+          to: https://hash.ai/@linear/types/entity-type/issue/v/1
+        - type: https://hash.ai/@linear/types/entity-type/has-author/v/1
+          column: user_id
+          to: https://hash.ai/@linear/types/entity-type/user/v/1
+    https://hash.ai/@linear/types/entity-type/project/v/1:
+      title: Project
+      description: A project of a Linear workspace.
+      table: projects
+      key: [id]
+      properties:
+        https://hash.ai/@linear/types/property-type/name/v/1: name
+        https://hash.ai/@linear/types/property-type/description/v/1: description
+        https://hash.ai/@linear/types/property-type/url/v/1: url
+        https://hash.ai/@linear/types/property-type/start-date/v/1: start_date
+        https://hash.ai/@linear/types/property-type/target-date/v/1: target_date
+      links:
+        - type: https://hash.ai/@linear/types/entity-type/has-lead/v/1
+          column: lead_id
+          to: https://hash.ai/@linear/types/entity-type/user/v/1
+        - type: https://hash.ai/@linear/types/entity-type/has-creator/v/1
+          column: creator_id
+          to: https://hash.ai/@linear/types/entity-type/user/v/1
+    https://hash.ai/@linear/types/entity-type/cycle/v/1:
+      title: Cycle
+      description: A cycle of a team, which is a span of time that issues are planned for.
+      table: cycles
+      key: [id]
+      properties:
+        https://hash.ai/@linear/types/property-type/number/v/1: number
+        https://hash.ai/@linear/types/property-type/name/v/1: name
+        https://hash.ai/@linear/types/property-type/starts-at/v/1: starts_at
+        https://hash.ai/@linear/types/property-type/ends-at/v/1: ends_at
+      links:
+        - type: https://hash.ai/@linear/types/entity-type/belongs-to-team/v/1
+          column: team_id
+          to: https://hash.ai/@linear/types/entity-type/team/v/1
+    https://hash.ai/@linear/types/entity-type/workflow-state/v/1:
+      title: Workflow State
+      description: A state that the issues of a team can be in.
+      table: workflow_states
+      key: [id]
+      properties:
+        https://hash.ai/@linear/types/property-type/name/v/1: name
+        https://hash.ai/@linear/types/property-type/state-type/v/1: type
+      links:
+        - type: https://hash.ai/@linear/types/entity-type/belongs-to-team/v/1
+          column: team_id
+          to: https://hash.ai/@linear/types/entity-type/team/v/1
+    https://hash.ai/@linear/types/entity-type/team/v/1:
+      title: Team
+      description: A team of a Linear workspace.
+      table: teams
+      key: [id]
+      properties:
+        https://hash.ai/@linear/types/property-type/name/v/1: name
+        https://hash.ai/@linear/types/property-type/key/v/1: key
+        https://hash.ai/@linear/types/property-type/description/v/1: description
+    https://hash.ai/@linear/types/entity-type/user/v/1:
+      title: User
+      description: A user of a Linear workspace.
+      table: users
+      key: [id]
+      properties:
+        https://hash.ai/@linear/types/property-type/name/v/1: name
+        https://hash.ai/@linear/types/property-type/display-name/v/1: display_name
+        https://hash.ai/@h/types/property-type/email/v/1: email
+        https://hash.ai/@linear/types/property-type/avatar-url/v/1: avatar_url
+        https://hash.ai/@linear/types/property-type/active/v/1: active

@@ -3,7 +3,7 @@ name: linear
 x-version: 1
 x-api: graphql
 x-generated-from:
-  vendor.yaml: sha256:33ecf576c993d678d82071f26aab31bb52f598a2850f762a1da643fd9a00ba87
+  vendor.yaml: sha256:0724a5a2573cd560af0fa826d05d2f74fb3bc4db2b7242986cee426784f13761
   schema.graphql: sha256:25ad8d7659e21ab085d8ebd05d1321e20dd125bfbfef3aa3bf618d55bb92d98c
   inventory.json: sha256:c85ba47578e5e0e44158fae038a75fa6f4d9cb9db4fcbaf560523b75fa018069
 client:
