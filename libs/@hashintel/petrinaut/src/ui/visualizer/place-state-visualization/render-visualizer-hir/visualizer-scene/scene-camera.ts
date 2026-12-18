@@ -36,20 +36,23 @@ const cornersOf = ({ min, max }: Box3): Vector3[] =>
 
 /**
  * How far from `target` a viewer standing in `direction` must be for every
- * corner of `box` to be inside the picture.
+ * corner of `box` to be inside the picture. With perspective a corner nearer
+ * the viewer is drawn further from the middle, so the viewer stands back for
+ * it; a parallel view draws it at the same place however near it is.
  */
 const fittingDistance = (
   box: Box3,
   target: Vector3,
   direction: Vector3,
   aspect: number,
+  projection: VisualizerSceneOptions["projection"],
 ): number => {
   const right = new Vector3().crossVectors(vertical, direction).normalize();
   const upward = new Vector3().crossVectors(direction, right);
   let distance = 0;
   for (const corner of cornersOf(box)) {
     corner.sub(target);
-    const towards = corner.dot(direction);
+    const towards = projection === "orthographic" ? 0 : corner.dot(direction);
     distance = Math.max(
       distance,
       towards + Math.abs(corner.dot(right)) / (halfTangent * aspect),
@@ -90,7 +93,15 @@ export const sceneCamera = ({
     ? new Vector3(...options.camera).sub(target)
     : homeDirection
         .clone()
-        .multiplyScalar(fittingDistance(box, target, homeDirection, aspect));
+        .multiplyScalar(
+          fittingDistance(
+            box,
+            target,
+            homeDirection,
+            aspect,
+            options.projection,
+          ),
+        );
   if (home.lengthSq() === 0) {
     home.copy(homeDirection).multiplyScalar(radius * 3);
   }
