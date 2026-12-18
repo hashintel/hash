@@ -1,0 +1,11 @@
+// Compare `Some(archived)` with the literal `false`. An option is never equal to a bare Boolean,
+// so no entity matches. `jsonb` encodes `Some(false)` and `false` alike.
+// prettier-ignore
+["::graph::tail::collect",
+  ["::graph::body::filter",
+    ["::graph::head::entities", ["input", "temporal_axes", "_"]],
+    ["fn", { "#tuple": [] }, { "#struct": { "vertex": "_" } }, "_",
+      ["==", ["::core::option::Some", "vertex.metadata.archived"], { "#literal": false }]
+    ]
+  ]
+]

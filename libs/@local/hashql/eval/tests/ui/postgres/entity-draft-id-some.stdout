@@ -1,0 +1,11 @@
+════ SQL ═══════════════════════════════════════════════════════════════════════
+
+SELECT 1 AS "placeholder"
+FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
+WHERE ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange)) AND ("entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)) AND (((CASE WHEN ($3::jsonb) IS NULL THEN NULL ELSE COALESCE("entity_temporal_metadata_0_0_0"."draft_id" != CASE WHEN ((($3::jsonb)) #>> '{}'::text[]) = ((CASE WHEN (jsonb_typeof(($3::jsonb)) = 'string'::text) AND (pg_input_is_valid(((($3::jsonb)) #>> '{}'::text[]), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text[]) END::uuid)::text) THEN (CASE WHEN (jsonb_typeof(($3::jsonb)) = 'string'::text) AND (pg_input_is_valid(((($3::jsonb)) #>> '{}'::text[]), 'uuid')) THEN ((($3::jsonb)) #>> '{}'::text[]) END::uuid) END, TRUE) END) OR (("entity_temporal_metadata_0_0_0"."draft_id" IS NULL) AND (($3::jsonb) IS NOT NULL))))
+
+════ Parameters ════════════════════════════════════════════════════════════════
+
+$1: TemporalAxis(Transaction)
+$2: TemporalAxis(Decision)
+$3: Input(draft)
