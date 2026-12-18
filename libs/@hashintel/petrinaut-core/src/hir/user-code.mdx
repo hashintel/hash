@@ -95,10 +95,13 @@ errors.
 ## Visualizers interpret a restricted view
 
 Visualizers use the same restricted expression language as other user code,
-with a view tree for JSX. Every return path must produce one `Visualizer.Svg` root with allowlisted SVG children. Native `svg` elements remain accepted as deprecated compatibility syntax. The root owns background, coordinates, and navigation; `width` and `height` are ambient viewport dimensions.
+with a view tree for JSX. Every return path must produce one root: `Visualizer.Svg` with allowlisted SVG children, or `Visualizer.Scene` with the solids, groups, models and labels of a 3D scene. Native `svg` elements remain accepted as deprecated compatibility syntax. The root owns background, coordinates, and navigation; `width` and `height` are ambient viewport dimensions.
 The compiler checks element, attribute and style allowlists; the renderer
 checks computed values again before they reach the DOM. Remote URLs, HTML
 containers, scripts, imports, hooks and event handlers are not available.
+The files of a scene's models are the one resource a visualizer loads: the
+root lists each URL as a string literal, so no value from a net reaches a
+URL, and the editor asks before it fetches from another host.
 Authored code is interpreted as HIR, never evaluated as JavaScript.
 
 ## No surface runs source text as JavaScript

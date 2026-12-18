@@ -8,11 +8,16 @@
  * stays out of the canvas chunk, and shows `VisualizerLoading` until it
  * arrives. The folder beside this file lowers the code through the language
  * client, interprets the result into React elements and gives the SVG a
- * camera.
+ * camera. A visualizer whose root is `Visualizer.Scene` is read as a scene,
+ * plain data, and drawn by the 3D renderer of `visualizer-scene`, which
+ * loads with the first scene and keeps nothing of a scene between frames.
  *
  * This is where code a user wrote becomes DOM. The tags, attributes and
  * style properties it may produce are Core's (`VIEW_ELEMENT_TAGS`,
  * `VIEW_ELEMENT_ATTRIBUTES`, `VIEW_STYLE_PROPERTIES`, `isSafeViewValue`).
+ * It is also the one place that fetches what a net names: the model files
+ * of a scene, which `model-store.ts` loads only from the host of the editor
+ * or from a host the person has allowed.
  * `render-visualizer-hir.test.tsx` checks that anything else is refused and
  * draws every example visualizer against recorded markup.
  * [Compiling user code](doc:core.hir/user-code) says how Core lowers a

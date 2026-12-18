@@ -18,6 +18,7 @@ export const exampleSlugs = [
   "planets-and-satellites",
   "probabilistic-satellite-launcher",
   "production-with-machine-failure",
+  "satellite-launcher-3d",
   "satellites-with-attraction",
   "semiconductor-fab-drift",
   "sir-epidemic-model",
@@ -164,6 +165,19 @@ const catalog = [
       initial_machine_damage: { min: 0, max: 1, step: 0.05 },
       machines_count: { min: 1, max: 10, step: 1 },
       raw_material: { min: 1, max: 50, step: 1 },
+    },
+  },
+  {
+    slug: "satellite-launcher-3d",
+    title: "Satellite Launcher in 3D",
+    source: modelFile,
+    parameterBounds: {
+      launch_rate: { min: 0.05, max: 1, step: 0.05 },
+      planes: { min: 1, max: 8, step: 1 },
+      satellite_initial_altitude: { min: 5, max: 100, step: 1 },
+      satellite_initial_velocity: { min: 1, max: 100, step: 0.1 },
+      satellites_per_plane: { min: 1, max: 12, step: 1 },
+      tilt: { min: 0, max: 90, step: 1 },
     },
   },
   {

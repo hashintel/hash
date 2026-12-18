@@ -1,10 +1,9 @@
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-static-element-interactions -- The SVG switches from an image to a keyboard-accessible application while exploring. */
 import { useEffect, useRef, useState } from "react";
 
-import { Button } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
-
 import { useUserSettings } from "../../../../react/state/user-settings-context";
+import { ViewportControls } from "./viewport-controls";
+import { viewportStyle } from "./viewport-style";
 import {
   cameraViewBox,
   panCamera,
@@ -16,35 +15,6 @@ import { useSceneCamera } from "./visualizer-svg/use-scene-camera";
 import type { Point, Size } from "./visualizer-svg/camera";
 import type { VisualizerSvgOptions } from "@hashintel/petrinaut-core";
 import type { PointerEvent, ReactNode, SVGProps } from "react";
-
-const containerStyle = css({
-  position: "relative",
-  width: "[100%]",
-  height: "[100%]",
-  overflow: "hidden",
-});
-const controlsStyle = css({
-  position: "absolute",
-  bottom: "[8px]",
-  left: "[8px]",
-  display: "flex",
-  gap: "[2px]",
-  zIndex: "[1]",
-  padding: "[2px]",
-  borderRadius: "[8px]",
-  backgroundColor: "[rgba(255, 255, 255, 0.58)]",
-  color: "neutral.s100",
-  "& svg": { filter: "[drop-shadow(0 1px 0 rgba(255, 255, 255, 0.35))]" },
-  pointerEvents: "none",
-  backdropFilter: "[blur(10px) saturate(140%)]",
-  opacity: "[0]",
-  transition: "[opacity 140ms ease-out]",
-  "[data-visualizer-scene]:hover &": { opacity: "[1]", pointerEvents: "auto" },
-  _focusWithin: { opacity: "[1]", pointerEvents: "auto" },
-  "@media (hover: none)": { opacity: "[1]", pointerEvents: "auto" },
-  "[data-animated='false'] &": { transition: "[none]" },
-  "@media (prefers-reduced-motion: reduce)": { transition: "[none]" },
-});
 
 const localPoint = (
   element: SVGSVGElement,
@@ -116,7 +86,7 @@ export const VisualizerSvg = ({
 
   return (
     <div
-      className={containerStyle}
+      className={viewportStyle}
       data-visualizer-scene
       data-animated={showAnimations}
       role="group"
@@ -215,45 +185,25 @@ export const VisualizerSvg = ({
       >
         {children}
       </svg>
-      {navigable && (
-        <div className={controlsStyle} data-visualizer-control>
-          <Button
-            ref={panRef}
-            size="xs"
-            variant="ghost"
-            iconName="hand"
-            aria-label="Pan and zoom"
-            aria-pressed={exploring}
-            tooltip="Pan and zoom"
-            className={css({
-              "&[aria-pressed='true']": {
-                color: "blue.s80",
-                backgroundColor: "blue.s20",
-              },
-            })}
-            onClick={() => {
-              setExploring(!exploring);
-              if (!exploring) svgRef.current?.focus({ preventScroll: true });
-            }}
-          />
-          {changed && (
-            <Button
-              size="xs"
-              variant="ghost"
-              iconName="collapse"
-              aria-label="Reset view"
-              aria-keyshortcuts="0"
-              tooltip="Reset view"
-              onClick={() => {
-                reset();
-                (exploring ? svgRef.current : panRef.current)?.focus({
-                  preventScroll: true,
-                });
-              }}
-            />
-          )}
-        </div>
-      )}
+      {navigable ? (
+        <ViewportControls
+          exploreRef={panRef}
+          exploreLabel="Pan and zoom"
+          exploreIcon="hand"
+          exploring={exploring}
+          onExploreToggle={() => {
+            setExploring(!exploring);
+            if (!exploring) svgRef.current?.focus({ preventScroll: true });
+          }}
+          changed={changed}
+          onReset={() => {
+            reset();
+            (exploring ? svgRef.current : panRef.current)?.focus({
+              preventScroll: true,
+            });
+          }}
+        />
+      ) : null}
     </div>
   );
 };

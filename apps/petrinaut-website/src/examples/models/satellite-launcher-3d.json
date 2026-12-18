@@ -1,0 +1,718 @@
+{
+  "version": 1,
+  "meta": {
+    "generator": "Petrinaut"
+  },
+  "title": "Satellite Launcher in 3D",
+  "description": "Satellites launch from the equator into orbits at every tilt around a planet. Each one keeps to its orbit until it meets another or comes down, and a 3D scene draws the planet, the satellites, the debris and the wrecks. Each place has a scene of its own tokens around a plain globe.",
+  "parameters": [
+    {
+      "name": "planet_radius",
+      "title": "Planet Radius",
+      "type": "real",
+      "defaultValue": "50.0"
+    },
+    {
+      "name": "satellite_radius",
+      "title": "Satellite Radius",
+      "type": "real",
+      "defaultValue": "4.0"
+    },
+    {
+      "name": "collision_threshold",
+      "title": "Collision Threshold",
+      "type": "real",
+      "defaultValue": "6.0"
+    },
+    {
+      "name": "crash_threshold",
+      "title": "Crash Threshold",
+      "type": "real",
+      "defaultValue": "5.0"
+    },
+    {
+      "name": "gravitational_constant",
+      "title": "Gravitational Constant",
+      "type": "real",
+      "defaultValue": "400000.0"
+    },
+    {
+      "name": "altitude",
+      "title": "Launch Altitude",
+      "type": "real",
+      "defaultValue": "40.0"
+    },
+    {
+      "name": "launch_rate",
+      "title": "Launch Rate",
+      "type": "real",
+      "defaultValue": "0.5"
+    },
+    {
+      "name": "initial_velocity",
+      "title": "Launch Velocity",
+      "type": "real",
+      "defaultValue": "67.0"
+    },
+    {
+      "name": "max_inclination",
+      "title": "Greatest Inclination (degrees)",
+      "type": "real",
+      "defaultValue": "60.0"
+    },
+    {
+      "name": "debris_lifetime",
+      "title": "Debris Lifetime",
+      "type": "real",
+      "defaultValue": "25.0"
+    },
+    {
+      "name": "body",
+      "title": "Body Drawn (0 Earth, 1 Moon, 2 Mars)",
+      "type": "integer",
+      "defaultValue": "0"
+    }
+  ],
+  "types": [
+    {
+      "name": "Satellite",
+      "description": "An orbit and a place on it. `node` is the angle around the equator at which the orbit crosses it going north, `inclination` its tilt from the equator, and `apsis` the angle along the orbit from the node to the point of release. `latus_rectum` is the orbit's size. `eccentricity` is how far it is from a circle: above zero the point of release is its lowest, below zero its highest. `anomaly` is the angle from the point of release to the satellite. Angles are in radians.",
+      "iconSlug": "circle",
+      "displayColor": "#7c93b8",
+      "elements": [
+        {
+          "name": "node",
+          "type": "real"
+        },
+        {
+          "name": "inclination",
+          "type": "real"
+        },
+        {
+          "name": "apsis",
+          "type": "real"
+        },
+        {
+          "name": "latus_rectum",
+          "type": "real"
+        },
+        {
+          "name": "eccentricity",
+          "type": "real"
+        },
+        {
+          "name": "anomaly",
+          "type": "real"
+        }
+      ]
+    }
+  ],
+  "differentialEquations": [
+    {
+      "name": "OrbitalMotion",
+      "title": "Orbital Motion",
+      "type": "Satellite",
+      "arity": 1,
+      "code": "// Kepler's second law: a satellite sweeps equal areas in equal times, so it\n// turns fastest where its orbit is lowest. Gravity changes nothing else of\n// the orbit, which is why the other five numbers stand still.\nconst { latus_rectum, eccentricity, anomaly } = token;\n\n// Never below zero: an orbit with an eccentricity of one or more is open,\n// and its satellite stops short of the angle it never reaches.\nconst reach = Math.max(1 + eccentricity * Math.cos(anomaly), 0);\n\nreturn {\n  node: 0,\n  inclination: 0,\n  apsis: 0,\n  latus_rectum: 0,\n  eccentricity: 0,\n  anomaly:\n    Math.sqrt(parameters.gravitational_constant / Math.pow(latus_rectum, 3)) *\n    reach *\n    reach,\n};"
+    }
+  ],
+  "places": [
+    {
+      "name": "Space",
+      "description": "Satellites in orbit. The dynamics move each one along its orbit.",
+      "type": "Satellite",
+      "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "OrbitalMotion"
+        }
+      ],
+      "showAsInitialState": true,
+      "visualizerCode": "// Draws the satellites in orbit around a plain globe. The net's own\n// picture, in the Visualizers list, has every place and the planet's surface.\nconst { planet_radius, satellite_radius, crash_threshold, body } = parameters;\nconst craft = satellite_radius * 2.5;\n\nreturn (\n  <Visualizer.Scene\n    backgroundColor=\"#05070d\"\n    camera={[1.9, 2.7, 6.9]}\n    target={[0, 0, 0]}\n    navigation=\"orbit\"\n    models={{\n      satellite: \"/models/satellites/satellite.glb\",\n    }}\n  >\n    <group scale={1 / planet_radius}>\n      <sphere\n        radius={planet_radius}\n        color={body === 1 ? \"#8d9096\" : body === 2 ? \"#a2674a\" : \"#44708a\"}\n      />\n      {/* The equator, which an orbit's tilt is measured from. */}\n      <cylinder\n        radius={planet_radius * 1.004}\n        height={planet_radius * 0.014}\n        color=\"#e6edf2\"\n        opacity={0.3}\n      />\n      {/* The air a satellite burns up in: as deep as the crash threshold. */}\n      <sphere\n        radius={planet_radius + crash_threshold}\n        color=\"#a9cdea\"\n        opacity={0.1}\n      />\n\n      {tokens.map((orbit) => {\n        const radius =\n          orbit.latus_rectum / (1 + orbit.eccentricity * Math.cos(orbit.anomaly));\n        return (\n          <group rotation={[0, orbit.node, 0]}>\n            <group rotation={[orbit.inclination, 0, 0]}>\n              <group rotation={[0, orbit.apsis + orbit.anomaly, 0]}>\n                <model\n                  name=\"satellite\"\n                  size={craft}\n                  position={[radius, -craft / 2, 0]}\n                />\n              </group>\n            </group>\n          </group>\n        );\n      })}\n    </group>\n  </Visualizer.Scene>\n);",
+      "x": 400,
+      "y": 200
+    },
+    {
+      "name": "Debris",
+      "description": "What two satellites leave when they collide. Each piece keeps to the orbit its satellite had.",
+      "type": "Satellite",
+      "dynamicsEnabled": true,
+      "dynamics": [
+        {
+          "equation": "OrbitalMotion"
+        }
+      ],
+      "visualizerCode": "// Draws the debris in orbit around a plain globe. The net's own\n// picture, in the Visualizers list, has every place and the planet's surface.\nconst { planet_radius, satellite_radius, crash_threshold, body } = parameters;\nconst craft = satellite_radius * 2.5;\n\nreturn (\n  <Visualizer.Scene\n    backgroundColor=\"#05070d\"\n    camera={[1.9, 2.7, 6.9]}\n    target={[0, 0, 0]}\n    navigation=\"orbit\"\n    models={{\n      debris: \"/models/satellites/debris.glb\",\n    }}\n  >\n    <group scale={1 / planet_radius}>\n      <sphere\n        radius={planet_radius}\n        color={body === 1 ? \"#8d9096\" : body === 2 ? \"#a2674a\" : \"#44708a\"}\n      />\n      {/* The equator, which an orbit's tilt is measured from. */}\n      <cylinder\n        radius={planet_radius * 1.004}\n        height={planet_radius * 0.014}\n        color=\"#e6edf2\"\n        opacity={0.3}\n      />\n      {/* The air a satellite burns up in: as deep as the crash threshold. */}\n      <sphere\n        radius={planet_radius + crash_threshold}\n        color=\"#a9cdea\"\n        opacity={0.1}\n      />\n\n      {/* Debris keeps to its orbit and tumbles as it goes. */}\n      {tokens.map((orbit) => {\n        const radius =\n          orbit.latus_rectum / (1 + orbit.eccentricity * Math.cos(orbit.anomaly));\n        return (\n          <group rotation={[0, orbit.node, 0]}>\n            <group rotation={[orbit.inclination, 0, 0]}>\n              <group rotation={[0, orbit.apsis + orbit.anomaly, 0]}>\n                <model\n                  name=\"debris\"\n                  size={craft * 0.6}\n                  position={[radius, 0, 0]}\n                  rotation={[orbit.anomaly * 3, orbit.anomaly * 5, 0]}\n                />\n              </group>\n            </group>\n          </group>\n        );\n      })}\n    </group>\n  </Visualizer.Scene>\n);",
+      "x": 1040,
+      "y": 90
+    },
+    {
+      "name": "Wreckage",
+      "description": "Satellites that came down. A wreck stays where its orbit met the air.",
+      "type": "Satellite",
+      "dynamicsEnabled": false,
+      "visualizerCode": "// Draws the wrecks on the ground around a plain globe. The net's own\n// picture, in the Visualizers list, has every place and the planet's surface.\nconst { planet_radius, satellite_radius, crash_threshold, body } = parameters;\nconst craft = satellite_radius * 2.5;\n\nreturn (\n  <Visualizer.Scene\n    backgroundColor=\"#05070d\"\n    camera={[1.9, 2.7, 6.9]}\n    target={[0, 0, 0]}\n    navigation=\"orbit\"\n    models={{\n      debris: \"/models/satellites/debris.glb\",\n    }}\n  >\n    <group scale={1 / planet_radius}>\n      <sphere\n        radius={planet_radius}\n        color={body === 1 ? \"#8d9096\" : body === 2 ? \"#a2674a\" : \"#44708a\"}\n      />\n      {/* The equator, which an orbit's tilt is measured from. */}\n      <cylinder\n        radius={planet_radius * 1.004}\n        height={planet_radius * 0.014}\n        color=\"#e6edf2\"\n        opacity={0.3}\n      />\n      {/* The air a satellite burns up in: as deep as the crash threshold. */}\n      <sphere\n        radius={planet_radius + crash_threshold}\n        color=\"#a9cdea\"\n        opacity={0.1}\n      />\n\n      {/* A wreck lies where its satellite came down, on a scorched patch. */}\n      {tokens.map((orbit) => (\n        <group rotation={[0, orbit.node, 0]}>\n          <group rotation={[orbit.inclination, 0, 0]}>\n            <group rotation={[0, orbit.apsis + orbit.anomaly, 0]}>\n              <cylinder\n                radius={craft * 0.4}\n                height={planet_radius * 0.01}\n                position={[planet_radius, 0, 0]}\n                rotation={[0, 0, Math.PI / 2]}\n                color=\"#2b2622\"\n                opacity={0.55}\n              />\n              <model\n                name=\"debris\"\n                size={craft * 0.45}\n                position={[planet_radius, 0, 0]}\n                rotation={[0, 0, -Math.PI / 2]}\n              />\n            </group>\n          </group>\n        </group>\n      ))}\n    </group>\n  </Visualizer.Scene>\n);",
+      "x": 1040,
+      "y": 310
+    }
+  ],
+  "transitions": [
+    {
+      "name": "LaunchSatellite",
+      "description": "Releases a satellite at the launch altitude, at a random point of a random orbit, at a speed close to the one a circular orbit needs.",
+      "inputArcs": [],
+      "outputArcs": [
+        {
+          "place": "Space",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return parameters.launch_rate;",
+      "transitionKernelCode": "// A satellite is released level with the ground, so the point of release\n// is the lowest or the highest of its orbit: the angle along the orbit\n// starts at zero.\nconst {\n  planet_radius,\n  altitude,\n  gravitational_constant,\n  initial_velocity,\n  max_inclination,\n} = parameters;\n\nconst radius = planet_radius + altitude;\n// The speed that keeps a satellite at this radius.\nconst circular = Math.sqrt(gravitational_constant / radius);\nconst tilt = (max_inclination * Math.PI) / 180;\n\n// One draw of the speed sets the size and the shape of the orbit. Above the\n// circular speed the satellite climbs from here, and the eccentricity is\n// positive. Below, it sinks from here, and the eccentricity is negative.\nconst speed = Distribution.Gaussian(initial_velocity, initial_velocity * 0.08);\n\nreturn {\n  Space: [\n    {\n      node: Distribution.Uniform(0, Math.PI * 2),\n      inclination: Distribution.Uniform(-tilt, tilt),\n      apsis: Distribution.Uniform(0, Math.PI * 2),\n      latus_rectum: speed.map((v) => radius * Math.pow(v / circular, 2)),\n      eccentricity: speed.map((v) => Math.pow(v / circular, 2) - 1),\n      anomaly: 0,\n    },\n  ],\n};",
+      "x": 80,
+      "y": 200
+    },
+    {
+      "name": "Collision",
+      "description": "Two satellites whose surfaces come within the collision threshold collide. Each leaves a piece of debris on the orbit it had.",
+      "inputArcs": [
+        {
+          "place": "Space",
+          "weight": 2,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Debris",
+          "weight": 2
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "// Two satellites collide when they come within the collision threshold.\nconst { collision_threshold, satellite_radius } = parameters;\nconst first = input.Space[0];\nconst second = input.Space[1];\n\nconst firstRadius =\n  first.latus_rectum / (1 + first.eccentricity * Math.cos(first.anomaly));\nconst firstAlong = first.apsis + first.anomaly;\nconst firstX =\n  firstRadius *\n  (Math.cos(firstAlong) * Math.cos(first.node) -\n    Math.sin(firstAlong) * Math.cos(first.inclination) * Math.sin(first.node));\nconst firstY = firstRadius * Math.sin(firstAlong) * Math.sin(first.inclination);\nconst firstZ =\n  -firstRadius *\n  (Math.cos(firstAlong) * Math.sin(first.node) +\n    Math.sin(firstAlong) * Math.cos(first.inclination) * Math.cos(first.node));\nconst secondRadius =\n  second.latus_rectum / (1 + second.eccentricity * Math.cos(second.anomaly));\nconst secondAlong = second.apsis + second.anomaly;\nconst secondX =\n  secondRadius *\n  (Math.cos(secondAlong) * Math.cos(second.node) -\n    Math.sin(secondAlong) * Math.cos(second.inclination) * Math.sin(second.node));\nconst secondY = secondRadius * Math.sin(secondAlong) * Math.sin(second.inclination);\nconst secondZ =\n  -secondRadius *\n  (Math.cos(secondAlong) * Math.sin(second.node) +\n    Math.sin(secondAlong) * Math.cos(second.inclination) * Math.cos(second.node));\n\nreturn (\n  Math.hypot(secondX - firstX, secondY - firstY, secondZ - firstZ) <\n  satellite_radius * 2 + collision_threshold\n);",
+      "transitionKernelCode": "// Each satellite is debris from here on, still on its orbit.\nconst first = input.Space[0];\nconst second = input.Space[1];\n\nreturn {\n  Debris: [\n    {\n      node: first.node,\n      inclination: first.inclination,\n      apsis: first.apsis,\n      latus_rectum: first.latus_rectum,\n      eccentricity: first.eccentricity,\n      anomaly: first.anomaly,\n    },\n    {\n      node: second.node,\n      inclination: second.inclination,\n      apsis: second.apsis,\n      latus_rectum: second.latus_rectum,\n      eccentricity: second.eccentricity,\n      anomaly: second.anomaly,\n    },\n  ],\n};",
+      "x": 720,
+      "y": 90
+    },
+    {
+      "name": "Crash",
+      "description": "A satellite whose orbit dips within the crash threshold of the surface comes down, and stays where it did.",
+      "inputArcs": [
+        {
+          "place": "Space",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [
+        {
+          "place": "Wreckage",
+          "weight": 1
+        }
+      ],
+      "lambdaType": "predicate",
+      "lambdaCode": "// A satellite comes down when its orbit takes it into the air.\nconst { planet_radius, crash_threshold, satellite_radius } = parameters;\nconst { latus_rectum, eccentricity, anomaly } = input.Space[0];\n\nconst radius = latus_rectum / (1 + eccentricity * Math.cos(anomaly));\n\nreturn radius < planet_radius + crash_threshold + satellite_radius;",
+      "transitionKernelCode": "// The wreck keeps the orbit's numbers: they say where it came down.\nconst satellite = input.Space[0];\n\nreturn {\n  Wreckage: [\n    {\n      node: satellite.node,\n      inclination: satellite.inclination,\n      apsis: satellite.apsis,\n      latus_rectum: satellite.latus_rectum,\n      eccentricity: satellite.eccentricity,\n      anomaly: satellite.anomaly,\n    },\n  ],\n};",
+      "x": 720,
+      "y": 310
+    },
+    {
+      "name": "Decay",
+      "description": "The thin air high up slows a piece of debris until it burns up. Each piece lasts the debris lifetime on average.",
+      "inputArcs": [
+        {
+          "place": "Debris",
+          "weight": 1,
+          "type": "standard"
+        }
+      ],
+      "outputArcs": [],
+      "lambdaType": "stochastic",
+      "lambdaCode": "return input.Debris.count / parameters.debris_lifetime;",
+      "transitionKernelCode": "",
+      "x": 1360,
+      "y": 90
+    }
+  ],
+  "visualizers": [
+    {
+      "name": "Orbits",
+      "code": "// Draws the planet and everything around it. Lengths are divided by the\n// planet's radius, so one viewer frames every body.\nconst { planet_radius, satellite_radius, crash_threshold, body } = parameters;\nconst craft = satellite_radius * 2.5;\n\nreturn (\n  <Visualizer.Scene\n    backgroundColor=\"#05070d\"\n    camera={[1.9, 2.7, 6.9]}\n    target={[0, 0, 0]}\n    navigation=\"orbit\"\n    models={{\n      earth: \"/models/satellites/earth.glb\",\n      moon: \"/models/satellites/moon.glb\",\n      mars: \"/models/satellites/mars.glb\",\n      satellite: \"/models/satellites/satellite.glb\",\n      debris: \"/models/satellites/debris.glb\",\n      sky: \"/models/satellites/sky.glb\",\n    }}\n  >\n    <model name=\"sky\" size={300} position={[0, -150, 0]} />\n    <group scale={1 / planet_radius}>\n      <model\n        name={body === 1 ? \"moon\" : body === 2 ? \"mars\" : \"earth\"}\n        size={planet_radius * 2}\n        position={[0, -planet_radius, 0]}\n      />\n      {/* The air a satellite burns up in: as deep as the crash threshold. */}\n      <sphere\n        radius={planet_radius + crash_threshold}\n        color=\"#a9cdea\"\n        opacity={0.1}\n      />\n\n      {places.Space.tokens.map((orbit) => {\n        const radius =\n          orbit.latus_rectum / (1 + orbit.eccentricity * Math.cos(orbit.anomaly));\n        return (\n          <group rotation={[0, orbit.node, 0]}>\n            <group rotation={[orbit.inclination, 0, 0]}>\n              <group rotation={[0, orbit.apsis + orbit.anomaly, 0]}>\n                <model\n                  name=\"satellite\"\n                  size={craft}\n                  position={[radius, -craft / 2, 0]}\n                />\n              </group>\n            </group>\n          </group>\n        );\n      })}\n\n      {/* Debris keeps to its orbit and tumbles as it goes. */}\n      {places.Debris.tokens.map((orbit) => {\n        const radius =\n          orbit.latus_rectum / (1 + orbit.eccentricity * Math.cos(orbit.anomaly));\n        return (\n          <group rotation={[0, orbit.node, 0]}>\n            <group rotation={[orbit.inclination, 0, 0]}>\n              <group rotation={[0, orbit.apsis + orbit.anomaly, 0]}>\n                <model\n                  name=\"debris\"\n                  size={craft * 0.6}\n                  position={[radius, 0, 0]}\n                  rotation={[orbit.anomaly * 3, orbit.anomaly * 5, 0]}\n                />\n              </group>\n            </group>\n          </group>\n        );\n      })}\n\n      {/* A wreck lies where its satellite came down, on a scorched patch. */}\n      {places.Wreckage.tokens.map((orbit) => (\n        <group rotation={[0, orbit.node, 0]}>\n          <group rotation={[orbit.inclination, 0, 0]}>\n            <group rotation={[0, orbit.apsis + orbit.anomaly, 0]}>\n              <cylinder\n                radius={craft * 0.4}\n                height={planet_radius * 0.01}\n                position={[planet_radius, 0, 0]}\n                rotation={[0, 0, Math.PI / 2]}\n                color=\"#2b2622\"\n                opacity={0.55}\n              />\n              <model\n                name=\"debris\"\n                size={craft * 0.45}\n                position={[planet_radius, 0, 0]}\n                rotation={[0, 0, -Math.PI / 2]}\n              />\n            </group>\n          </group>\n        </group>\n      ))}\n    </group>\n  </Visualizer.Scene>\n);"
+    },
+    {
+      "name": "Altitudes",
+      "code": "// Draws every satellite as a dot: how far along its orbit it is, across,\n// against its height over the ground, up. The band at the bottom is the air\n// a satellite burns up in.\nconst { planet_radius, crash_threshold, altitude } = parameters;\nconst top = Math.max(altitude * 2, crash_threshold * 4);\nconst left = 44;\nconst plotWidth = width - left - 12;\nconst plotHeight = height - 34;\nreturn (\n  <Visualizer.Svg>\n    <rect width={width} height={height} fill=\"#05070d\" />\n    <rect\n      x={left}\n      y={10 + plotHeight * (1 - crash_threshold / top)}\n      width={plotWidth}\n      height={(plotHeight * crash_threshold) / top}\n      fill=\"#a9cdea\"\n      opacity=\"0.18\"\n    />\n    <line x1={left} y1={10 + plotHeight} x2={left + plotWidth} y2={10 + plotHeight} stroke=\"#3b4557\" />\n    <line x1={left} y1=\"10\" x2={left} y2={10 + plotHeight} stroke=\"#3b4557\" />\n    <text x={left - 6} y=\"18\" fontSize=\"9\" textAnchor=\"end\" fill=\"#8b95a7\">{Math.round(top)}</text>\n    <text x={left - 6} y={10 + plotHeight} fontSize=\"9\" textAnchor=\"end\" fill=\"#8b95a7\">0</text>\n    {places.Space.tokens.map((orbit, index) => {\n      const above =\n        orbit.latus_rectum / (1 + orbit.eccentricity * Math.cos(orbit.anomaly)) -\n        planet_radius;\n      const turns = (orbit.apsis + orbit.anomaly) / (2 * Math.PI);\n      return (\n        <circle\n          key={index}\n          cx={left + (turns - Math.floor(turns)) * plotWidth}\n          cy={10 + plotHeight * (1 - Math.min(1, Math.max(0, above / top)))}\n          r=\"2.5\"\n          fill=\"#f4f1e8\"\n        />\n      );\n    })}\n    <text x={left} y={height - 8} fontSize=\"10\" fill=\"#8b95a7\">\n      {places.Space.count} in orbit, {places.Debris.count} debris, {places.Wreckage.count} wrecked\n    </text>\n  </Visualizer.Svg>\n);"
+    }
+  ],
+  "metrics": [
+    {
+      "name": "SatellitesInOrbit",
+      "title": "Satellites in orbit",
+      "description": "Number of working satellites in orbit.",
+      "code": "return state.places.Space.count;"
+    },
+    {
+      "name": "DebrisInOrbit",
+      "title": "Debris in orbit",
+      "description": "Number of pieces of debris collisions have left in orbit.",
+      "code": "return state.places.Debris.count;"
+    },
+    {
+      "name": "Crashes",
+      "title": "Crashes",
+      "description": "Number of satellites that have come down.",
+      "code": "return state.places.Wreckage.count;"
+    },
+    {
+      "name": "AverageAltitude",
+      "title": "Average altitude",
+      "description": "Mean height of the working satellites above the planet's surface.",
+      "code": "const satellites = state.places.Space.tokens;\nif (satellites.length === 0) return 0;\nreturn (\n  satellites.reduce(\n    (sum, s) => sum + s.latus_rectum / (1 + s.eccentricity * Math.cos(s.anomaly)),\n    0,\n  ) /\n    satellites.length -\n  parameters.planet_radius\n);"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "EarthOrbit",
+      "title": "Earth Orbit",
+      "description": "Earth's gravity: fast satellites, launched often, in low orbits tilted up to sixty degrees.",
+      "scenarioParameters": [
+        {
+          "name": "launch_rate",
+          "type": "real",
+          "default": 0.5
+        },
+        {
+          "name": "satellite_initial_altitude",
+          "type": "real",
+          "default": 40
+        },
+        {
+          "name": "satellite_initial_velocity",
+          "type": "real",
+          "default": 67
+        }
+      ],
+      "parameterOverrides": {
+        "body": "0",
+        "gravitational_constant": "400000",
+        "planet_radius": "50",
+        "satellite_radius": "4",
+        "collision_threshold": "6",
+        "crash_threshold": "5",
+        "launch_rate": "scenario.launch_rate",
+        "altitude": "scenario.satellite_initial_altitude",
+        "initial_velocity": "scenario.satellite_initial_velocity"
+      },
+      "initialState": {
+        "type": "adhoc",
+        "content": {
+          "variables": [
+            {
+              "name": "launch_rate",
+              "type": "real",
+              "expression": "0.5",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "satellite_initial_altitude",
+              "type": "real",
+              "expression": "40",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "satellite_initial_velocity",
+              "type": "real",
+              "expression": "67",
+              "exposed": true,
+              "optimize": null
+            }
+          ],
+          "netParameters": [
+            {
+              "parameter": "body",
+              "expression": "0",
+              "optimize": null
+            },
+            {
+              "parameter": "gravitational_constant",
+              "expression": "400000",
+              "optimize": null
+            },
+            {
+              "parameter": "planet_radius",
+              "expression": "50",
+              "optimize": null
+            },
+            {
+              "parameter": "satellite_radius",
+              "expression": "4",
+              "optimize": null
+            },
+            {
+              "parameter": "collision_threshold",
+              "expression": "6",
+              "optimize": null
+            },
+            {
+              "parameter": "crash_threshold",
+              "expression": "5",
+              "optimize": null
+            },
+            {
+              "parameter": "launch_rate",
+              "expression": "scenario.launch_rate",
+              "optimize": null
+            },
+            {
+              "parameter": "altitude",
+              "expression": "scenario.satellite_initial_altitude",
+              "optimize": null
+            },
+            {
+              "parameter": "initial_velocity",
+              "expression": "scenario.satellite_initial_velocity",
+              "optimize": null
+            }
+          ],
+          "places": {}
+        }
+      }
+    },
+    {
+      "name": "MoonOrbit",
+      "title": "Moon Orbit",
+      "description": "A small body with weak gravity: slow satellites in wide, gentle orbits.",
+      "scenarioParameters": [
+        {
+          "name": "launch_rate",
+          "type": "real",
+          "default": 0.3
+        },
+        {
+          "name": "satellite_initial_altitude",
+          "type": "real",
+          "default": 20
+        },
+        {
+          "name": "satellite_initial_velocity",
+          "type": "real",
+          "default": 12.2
+        }
+      ],
+      "parameterOverrides": {
+        "body": "1",
+        "gravitational_constant": "5000",
+        "planet_radius": "14",
+        "satellite_radius": "1.2",
+        "collision_threshold": "2",
+        "crash_threshold": "0.6",
+        "launch_rate": "scenario.launch_rate",
+        "altitude": "scenario.satellite_initial_altitude",
+        "initial_velocity": "scenario.satellite_initial_velocity"
+      },
+      "initialState": {
+        "type": "adhoc",
+        "content": {
+          "variables": [
+            {
+              "name": "launch_rate",
+              "type": "real",
+              "expression": "0.3",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "satellite_initial_altitude",
+              "type": "real",
+              "expression": "20",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "satellite_initial_velocity",
+              "type": "real",
+              "expression": "12.2",
+              "exposed": true,
+              "optimize": null
+            }
+          ],
+          "netParameters": [
+            {
+              "parameter": "body",
+              "expression": "1",
+              "optimize": null
+            },
+            {
+              "parameter": "gravitational_constant",
+              "expression": "5000",
+              "optimize": null
+            },
+            {
+              "parameter": "planet_radius",
+              "expression": "14",
+              "optimize": null
+            },
+            {
+              "parameter": "satellite_radius",
+              "expression": "1.2",
+              "optimize": null
+            },
+            {
+              "parameter": "collision_threshold",
+              "expression": "2",
+              "optimize": null
+            },
+            {
+              "parameter": "crash_threshold",
+              "expression": "0.6",
+              "optimize": null
+            },
+            {
+              "parameter": "launch_rate",
+              "expression": "scenario.launch_rate",
+              "optimize": null
+            },
+            {
+              "parameter": "altitude",
+              "expression": "scenario.satellite_initial_altitude",
+              "optimize": null
+            },
+            {
+              "parameter": "initial_velocity",
+              "expression": "scenario.satellite_initial_velocity",
+              "optimize": null
+            }
+          ],
+          "places": {}
+        }
+      }
+    },
+    {
+      "name": "MarsOrbit",
+      "title": "Mars Orbit",
+      "description": "Between the two: a planet half the size of Earth with a thin layer of air.",
+      "scenarioParameters": [
+        {
+          "name": "launch_rate",
+          "type": "real",
+          "default": 0.4
+        },
+        {
+          "name": "satellite_initial_altitude",
+          "type": "real",
+          "default": 25
+        },
+        {
+          "name": "satellite_initial_velocity",
+          "type": "real",
+          "default": 28.9
+        }
+      ],
+      "parameterOverrides": {
+        "body": "2",
+        "gravitational_constant": "43000",
+        "planet_radius": "27",
+        "satellite_radius": "2.2",
+        "collision_threshold": "3.5",
+        "crash_threshold": "1.6",
+        "launch_rate": "scenario.launch_rate",
+        "altitude": "scenario.satellite_initial_altitude",
+        "initial_velocity": "scenario.satellite_initial_velocity"
+      },
+      "initialState": {
+        "type": "adhoc",
+        "content": {
+          "variables": [
+            {
+              "name": "launch_rate",
+              "type": "real",
+              "expression": "0.4",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "satellite_initial_altitude",
+              "type": "real",
+              "expression": "25",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "satellite_initial_velocity",
+              "type": "real",
+              "expression": "28.9",
+              "exposed": true,
+              "optimize": null
+            }
+          ],
+          "netParameters": [
+            {
+              "parameter": "body",
+              "expression": "2",
+              "optimize": null
+            },
+            {
+              "parameter": "gravitational_constant",
+              "expression": "43000",
+              "optimize": null
+            },
+            {
+              "parameter": "planet_radius",
+              "expression": "27",
+              "optimize": null
+            },
+            {
+              "parameter": "satellite_radius",
+              "expression": "2.2",
+              "optimize": null
+            },
+            {
+              "parameter": "collision_threshold",
+              "expression": "3.5",
+              "optimize": null
+            },
+            {
+              "parameter": "crash_threshold",
+              "expression": "1.6",
+              "optimize": null
+            },
+            {
+              "parameter": "launch_rate",
+              "expression": "scenario.launch_rate",
+              "optimize": null
+            },
+            {
+              "parameter": "altitude",
+              "expression": "scenario.satellite_initial_altitude",
+              "optimize": null
+            },
+            {
+              "parameter": "initial_velocity",
+              "expression": "scenario.satellite_initial_velocity",
+              "optimize": null
+            }
+          ],
+          "places": {}
+        }
+      }
+    },
+    {
+      "name": "Constellation",
+      "title": "Constellation",
+      "description": "Starts with rings of satellites already in circular orbits at one tilt, their nodes spread around the equator, and launches nothing. The rings cross without touching for as long as the spacing holds.",
+      "scenarioParameters": [
+        {
+          "name": "planes",
+          "type": "integer",
+          "default": 4
+        },
+        {
+          "name": "satellites_per_plane",
+          "type": "integer",
+          "default": 6
+        },
+        {
+          "name": "tilt",
+          "type": "real",
+          "default": 55
+        }
+      ],
+      "parameterOverrides": {
+        "launch_rate": "0"
+      },
+      "initialState": {
+        "type": "adhoc",
+        "content": {
+          "variables": [
+            {
+              "name": "planes",
+              "type": "integer",
+              "expression": "4",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "satellites_per_plane",
+              "type": "integer",
+              "expression": "6",
+              "exposed": true,
+              "optimize": null
+            },
+            {
+              "name": "tilt",
+              "type": "real",
+              "expression": "55",
+              "exposed": true,
+              "optimize": null
+            }
+          ],
+          "netParameters": [
+            {
+              "parameter": "launch_rate",
+              "expression": "0",
+              "optimize": null
+            }
+          ],
+          "places": {
+            "Space": {
+              "kind": "coloured",
+              "variables": [
+                {
+                  "name": "plane",
+                  "type": "integer",
+                  "expression": "i % scenario.planes",
+                  "optimize": null
+                },
+                {
+                  "name": "seat",
+                  "type": "integer",
+                  "expression": "Math.floor(i / scenario.planes)",
+                  "optimize": null
+                }
+              ],
+              "rows": [
+                {
+                  "kind": "template",
+                  "count": {
+                    "expression": "scenario.planes * scenario.satellites_per_plane",
+                    "optimize": null
+                  },
+                  "cells": [
+                    {
+                      "expression": "(Math.PI * 2 * plane) / scenario.planes",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "(scenario.tilt * Math.PI) / 180",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "0",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "parameters.planet_radius + parameters.altitude",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "0",
+                      "optimize": null
+                    },
+                    {
+                      "expression": "(Math.PI * 2 * (seat + plane / scenario.planes)) /\n  scenario.satellites_per_plane",
+                      "optimize": null
+                    }
+                  ]
+                }
+              ],
+              "sharedColumns": {}
+            }
+          }
+        }
+      }
+    }
+  ]
+}
