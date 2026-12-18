@@ -42,9 +42,9 @@ to trust one:
 
 `benchmarks/large-models` in `@hashintel/petrinaut` builds a page that imports
 the viewer's own `fetchGlb`, its model parser and its `drawScene`. Five lines
-in three of the viewer's files are rewritten at build time to read hooks, so one build
-measures the viewer as it ships (`limits=prototype`) and without its size
-limit and with the Draco, Meshopt and Basis Universal decoders
+in three of the viewer's files are rewritten at build time to read hooks, so
+one build measures the viewer as it ships (`limits=prototype`) and without
+its size limit and with the Draco, Meshopt and Basis Universal decoders
 (`limits=lifted`). A script opens the page once per model in a fresh Chrome,
 so every load is cold, and files come from the same machine: load times
 include no network.
@@ -110,40 +110,33 @@ headers, and a pale box stands where the model would.
 With the limits removed, each file loads and draws on its own. Further
 failures appear past that point, and most are silent.
 
-- A file of 2,146 MB or more fails with "Failed to fetch". Chrome does not
+- A file of 2,146 MB or more fails with "Failed to fetch": Chrome does not
   hand a response of that size to `arrayBuffer()`, which is how the viewer
-  reads a file. A file of 2,045 MB loads, in 1.9 s, and the page's process
-  holds 4.4 GB while it does.
-- The five unprepared files together, 2,667 MB, load, and 58 to 68 of their
+  reads a file. A file of 2,045 MB loads.
+- The five unprepared files together, 2,667 MB, load, and 57 to 68 of their
   202 textures are missing from the picture. Chrome stops answering the
   `blob:` URLs three reads embedded images through; three logs "Couldn't
   load texture" and draws the mesh without it. The viewer reports nothing.
   Why Chrome stops was not established.
-- A file whose copies use `EXT_mesh_gpu_instancing` draws one copy of each
-  mesh and reports nothing. The viewer flattens a file to its meshes and
-  keeps one matrix for each, so the matrices of the instances are dropped.
-  gltfpack writes that extension with `-mi`, Blender with "GPU instances",
-  and `gltf-transform optimize` unless told otherwise.
-- A mesh under a rotated node gets a box that is too large. The viewer takes
-  a model's box with three's `Box3.setFromObject`, which turns the box of
-  each mesh and not its vertices. The workstation as `gltf-transform
-optimize` wrote it measured 4.0 × 3.7 × 3.9 m against 2.2 × 3.3 × 3.1 m,
-  so `size` fitted it a fifth too small and the automatic camera stood too
-  far back. Every file in the tables below measures right, to the
-  centimetre.
 - Compressed files are refused by name: "compressed with Meshopt", "with
   Draco". A file with KTX2 textures from gltfpack is refused as Meshopt,
   since it uses both. With three's decoders given to the loader, all load.
 
 :::danger[Instanced copies are not drawn]
 A file that uses `EXT_mesh_gpu_instancing` passes the viewer's checks and
-draws one copy of each mesh, with no message.
+draws one copy of each mesh, with no message. The viewer keeps one matrix
+for each mesh of a file, so the matrices of the instances are dropped.
+gltfpack writes that extension with `-mi`, Blender with "GPU instances", and
+`gltf-transform optimize` unless told otherwise.
 Tracked in [FE-2520](https://linear.app/hash/issue/FE-2520).
 :::
 
 :::danger[A model under rotated nodes can be measured too large]
-`size` and the automatic camera fit the box the viewer measures, so such a
-model is drawn smaller than asked for and from further away.
+The viewer takes a model's box with three's `Box3.setFromObject`, which
+turns the box of each mesh and not its vertices. `size` and the automatic
+camera fit that box. The workstation as `gltf-transform optimize` wrote it
+measured 4.0 × 3.7 × 3.9 m against 2.2 × 3.3 × 3.1 m, and was drawn a fifth
+too small from too far back. Every file in the tables below measures right.
 Tracked in [FE-2521](https://linear.app/hash/issue/FE-2521).
 :::
 
@@ -185,19 +178,14 @@ All five models, unprepared and prepared:
 | ----------- | ---------- | ------: | --------: | ---------: | -------------- | -------: | ---------: | -------------------: |
 | Junction    | `raw`      |  159 MB |   950,458 |         96 | Refused        |   312 ms |     427 ms |               761 MB |
 |             | `prepared` |  6.2 MB |    95,229 |         15 | Loads          |    49 ms |     111 ms |               190 MB |
-|             | `ktx2`     |  3.9 MB |    95,228 |         15 | Refused        |    77 ms |      31 ms |                24 MB |
 | Conveyor    | `raw`      |  192 MB | 1,708,262 |        277 | Refused        |   420 ms |     756 ms |             1,202 MB |
 |             | `prepared` |  6.6 MB |   170,836 |          7 | Loads          |    31 ms |      74 ms |               103 MB |
-|             | `ktx2`     |  2.4 MB |   170,836 |          7 | Refused        |    68 ms |      22 ms |                13 MB |
 | Workstation | `raw`      |  685 MB | 2,839,624 |        124 | Refused        | 1,416 ms |   1,978 ms |             3,669 MB |
 |             | `prepared` | 13.3 MB |   282,434 |         19 | Loads          |    59 ms |     123 ms |               224 MB |
-|             | `ktx2`     |  5.1 MB |   282,550 |         19 | Refused        |    86 ms |      39 ms |                28 MB |
 | Compressor  | `raw`      |  893 MB |   433,317 |         19 | Refused        | 1,922 ms |   2,069 ms |             4,183 MB |
 |             | `prepared` |  4.8 MB |    43,314 |         19 | Loads          |    53 ms |     143 ms |               274 MB |
-|             | `ktx2`     |  4.2 MB |    43,314 |         19 | Refused        |    83 ms |      33 ms |                34 MB |
 | Rack        | `raw`      |  738 MB | 4,049,374 |        193 | Refused        | 2,301 ms |   3,205 ms |             4,988 MB |
-|             | `prepared` | 25.4 MB |   455,124 |         64 | Refused, size  |    81 ms |     184 ms |               324 MB |
-|             | `ktx2`     |  7.9 MB |   455,079 |         64 | Refused        |    93 ms |      40 ms |                41 MB |
+|             | `prepared` | 25.4 MB |   455,124 |         64 | Refused        |    81 ms |     184 ms |               324 MB |
 
 Four of the five prepared files pass the viewer as it ships. The rack does
 not: a tenth of its triangles is 25.4 MB. It passes at 16.0 MB with a
@@ -212,14 +200,12 @@ with two machines filling the picture, the flat side rails of the conveyor
 are visibly dented. A model the camera comes close to wants a quarter of its
 triangles, which differed in 0.1 to 1.0 percent of pixels.
 
-gltfpack keeps more of the picture than `gltf-transform optimize` did at
-two settings. On the junction, the conveyor and the workstation, from two
-cameras, gltfpack at a tenth of the triangles differed from the original in
-0.5 to 4.0 percent of covered pixels, in files of 6.2 to 13.3 MB. glTF
-Transform 4.5.1 at its own error limit of 0.0001 kept between a third and a
-half of the triangles and differed in 2.3 to 15.6 percent, in files of 14.9
-to 36.3 MB. At an error limit of 0.001 it kept 4 to 7 percent of them and
-differed in 10.0 to 32.4 percent, in files of 3.5 to 7.2 MB.
+gltfpack keeps more of the picture than `gltf-transform optimize` 4.5.1 did.
+On three models from two cameras, gltfpack differed from the original in 0.5
+to 4.0 percent of covered pixels, in files of 6.2 to 13.3 MB. glTF Transform
+differed in 2.3 to 15.6 percent in files of 14.9 to 36.3 MB at its own error
+limit, and in 10.0 to 32.4 percent in files of 3.5 to 7.2 MB at ten times
+that limit.
 
 ## A whole scene
 
@@ -244,9 +230,9 @@ six pale boxes for the racks.
 
 Unprepared, the line takes 8.5 s to its first frame from local files, holds
 10.7 GB in the GPU process, misses about a third of its textures and draws
-in 19.4 ms, over the 16.7 ms of a 60 Hz frame. Limiting the textures alone removes
-most of that. At 1,920 × 1,080 the prepared line draws in 1.3 ms, or 4.2 ms
-with the graphics card, and the GPU process holds 2,665 MB.
+in 19.4 ms, over the 16.7 ms of a 60 Hz frame. Limiting the textures alone
+removes most of that. At 1,920 × 1,080 the prepared line draws in 1.3 ms, or
+4.2 ms with the graphics card, and the GPU process holds 2,665 MB.
 
 Compression is a smaller step than preparation. Meshopt takes the prepared
 line from 56.3 to 22.4 MB and changes nothing once loaded. KTX2 textures
@@ -276,14 +262,11 @@ its square the more there are: each doubling below multiplies it by 2.5 to
 |      4,432 |       2,731,488 |  206 ms |                 220 ms |
 |      8,864 |       5,462,976 |  699 ms |                 722 ms |
 
-A profile of 42 draws of the 4,432 draw calls, about 10 s on a development
-build, names the cause. three's `releaseStatesOfObject`, which runs for
-every instanced mesh disposed of and walks every geometry the renderer
-knows, took 4.3 s of its own. That walk is the part that grows with the
-square. three's event listeners and `Object3D.remove`, which the same
-teardown calls, took another 3.7 s. `renderBufferDirect`, which issues the
-draws, took 0.09 s. A renderer that kept its meshes between frames would not
-run that teardown.
+A profile of the 4,432 draw calls names the cause. Of about 10 s, tearing
+the instanced meshes down took 8.0 s, 4.3 s of it in three's
+`releaseStatesOfObject`, which walks every geometry the renderer knows for
+each mesh disposed of. Issuing the draws took 0.09 s. A renderer that kept
+its meshes between frames would not run that teardown.
 
 :::danger[Draw time grows faster than the draw calls]
 The viewer rebuilds and disposes of every mesh on every frame. A scene that
@@ -403,6 +386,6 @@ node benchmarks/large-models/run.mjs models=workstation-tex1k.glb limits=lifted 
 ```
 
 `run.mjs` drives the installed Chrome, which draws on the graphics card when
-headless. It reads the memory of Chrome's processes with `footprint`, which
+headless. It reads the memory of Chrome's GPU process with `footprint`, which
 only macOS has. Each run writes its report and a picture of what was drawn
 to `benchmarks/large-models/results`, and prints one line.
