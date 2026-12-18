@@ -47,6 +47,21 @@ export const Response: Story = {
   },
 };
 
+/** The row gives what a run says of the constraint, in the words of who has the run. */
+export const JudgedByARun: Story = {
+  args: {
+    preset: {
+      model: epidemicModel,
+      expression: "ALWAYS(Infected.count < 400)",
+    },
+    verdict: {
+      state: "fails",
+      lead: "Does not hold",
+      rest: "on this run, first at 15.300 seconds",
+    },
+  },
+};
+
 export const Empty: Story = {
   args: { preset: { model: epidemicModel, expression: "" } },
 };

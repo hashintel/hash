@@ -14,7 +14,10 @@ import {
 import { iconButtonStyle } from "./expression-editor/icon-button";
 import { PromptBar } from "./expression-editor/prompt-bar";
 import { errorDelay, resultOf, useSettled } from "./expression-editor/result";
-import { ResultRow } from "./expression-editor/result-row";
+import {
+  ResultRow,
+  type ExpressionVerdict,
+} from "./expression-editor/result-row";
 import { contextField, setContext } from "./expression-editor/state";
 
 import type { ExpressionAssistant } from "./assistant";
@@ -23,6 +26,8 @@ import type {
   ExpressionModel,
   ExpressionTarget,
 } from "@hashintel/petrinaut-core";
+
+export type { ExpressionVerdict };
 
 const fieldStyle = css({
   position: "relative",
@@ -58,6 +63,12 @@ export const ExpressionEditor: React.FC<{
   target: ExpressionTarget;
   /** What the model's values are, as the result row words it: "the initial marking". */
   valueContext: string;
+  /**
+   * What a run says of the constraint, in the caller's words. The row shows
+   * it in place of what the text alone gives, while the text checks. Without
+   * one, a constraint that reads a run is only checked.
+   */
+  verdict?: ExpressionVerdict;
   readOnly?: boolean;
   label: string;
   /**
@@ -72,6 +83,7 @@ export const ExpressionEditor: React.FC<{
   model,
   target,
   valueContext,
+  verdict,
   readOnly = false,
   label,
   assistant,
@@ -256,6 +268,7 @@ export const ExpressionEditor: React.FC<{
             model,
             target,
             valueContext,
+            verdict,
             // A field that is left is judged at once: only writing waits.
             errorsShown: !focused || settledText === value,
             typingAt,
