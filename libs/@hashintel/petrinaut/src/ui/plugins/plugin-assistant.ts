@@ -72,6 +72,14 @@ export const usePluginAssistant = () => {
 };
 
 /**
+ * The `edit` of the assistant the editor shows: what writes or changes the
+ * text of an input from a request in words. `undefined` where no assistant
+ * runs or the one shown has none.
+ */
+export const usePluginAssistantEdit = () =>
+  usePluginAssistant()?.contributions.assistant?.edit;
+
+/**
  * The running plugins that provide an assistant, the one the editor shows,
  * and the user's choice between them.
  */
