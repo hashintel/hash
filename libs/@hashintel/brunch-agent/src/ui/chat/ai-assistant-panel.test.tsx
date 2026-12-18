@@ -3381,11 +3381,18 @@ describe("AiAssistantPanel composer submissions", () => {
    * can hold it while the part is already drawn. `stalePending` keeps the
    * chat reading a snapshot in which the call still waits, so its part keeps
    * a pending approval and the layout card handles it on every render.
+   * `hostClaimsLayout` swaps Brunch's layout tool for a host tool that draws
+   * the same card but claims every `applyAutoLayout` call, approval or not.
    */
   const renderHeldAutoLayout = ({
     claim = Promise.resolve(),
     stalePending = false,
-  }: { claim?: Promise<void>; stalePending?: boolean } = {}) => {
+    hostClaimsLayout = false,
+  }: {
+    claim?: Promise<void>;
+    stalePending?: boolean;
+    hostClaimsLayout?: boolean;
+  } = {}) => {
     const binding = { conversationId: "conversation", documentId: "net" };
     const posts: { path: string; body: unknown }[] = [];
     let settle = (_post: { path: string; body: unknown }) => {};
@@ -3476,12 +3483,27 @@ describe("AiAssistantPanel composer submissions", () => {
     // Brunch passes its approval tools once and its approval gate, from which
     // the chat puts a waiting call's approval on its part.
     const stalePendingSnapshot: ReadonlySet<string> = new Set(["layout-1"]);
+    const approvalComponents = createBrunchMutationApprovalComponents();
+    const approvalTools =
+      createBrunchMutationApprovalInteractiveTools(approvalComponents);
     const aiAssistant: PetrinautAiAssistant = {
       transport: { reconnectToStream: async () => null, sendMessages },
       inBandBrowserTools: { has: calls.has, run: calls.run },
-      interactiveTools: createBrunchMutationApprovalInteractiveTools(
-        createBrunchMutationApprovalComponents(),
-      ),
+      interactiveTools: hostClaimsLayout
+        ? [
+            ...approvalTools.filter(
+              ({ toolName }) => toolName !== "applyAutoLayout",
+            ),
+            definePetrinautAiInteractiveTool<unknown, unknown>({
+              toolName: "applyAutoLayout",
+              replacesBuiltIn: true,
+              inputParser: { parse: (raw) => raw },
+              outputParser: { parse: (raw) => raw },
+              shouldHandle: () => true,
+              component: approvalComponents.applyAutoLayout,
+            }),
+          ]
+        : approvalTools,
       toolApprovals: stalePending
         ? { ...coordinator, getPendingSnapshot: () => stalePendingSnapshot }
         : coordinator,
@@ -3573,10 +3595,28 @@ describe("AiAssistantPanel composer submissions", () => {
   });
 
   test("runs an admitted held auto layout even while an approval tool still handles its call", async () => {
-    // A render from before the approval settled: Brunch's layout tool still
-    // claims the call, but the held call, not the tool, now runs it.
+    // A render from before the approval settled: the part keeps a pending
+    // approval, so Brunch's layout card still draws for the call, but the held
+    // call, not the card, now runs it.
     const { posts, layout, captureException } = renderHeldAutoLayout({
       stalePending: true,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  test("runs an admitted held auto layout even when a host tool claims its call without an approval", async () => {
+    // The tool claims the call in the panel's executor too, where the call
+    // carries no approval; the held call, not the tool, still runs it.
+    const { posts, layout, captureException } = renderHeldAutoLayout({
+      hostClaimsLayout: true,
     });
 
     fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
