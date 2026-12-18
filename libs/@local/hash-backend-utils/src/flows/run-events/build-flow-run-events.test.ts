@@ -1115,7 +1115,13 @@ describe("buildFlowRunEvents", () => {
           event.kind === "attemptSucceeded" ||
           event.kind === "stepGaveUp" ||
           event.kind === "inputClosed"
-            ? [["reason" in event ? `${event.kind} ${event.reason}` : event.kind]]
+            ? [
+                [
+                  "reason" in event
+                    ? `${event.kind} ${event.reason}`
+                    : event.kind,
+                ],
+              ]
             : [],
         ),
       ).toStrictEqual([["inputClosed expired"], ["stepGaveUp timedOut"]]);
@@ -1138,8 +1144,7 @@ describe("buildFlowRunEvents", () => {
       expect(signalled).toBeLessThan(firstTaken);
       expect(
         buildFlowRunEvents(history.slice(0, firstTaken)).filter(
-          ({ kind }) =>
-            kind === "inputResolved" || kind === "attemptSucceeded",
+          ({ kind }) => kind === "inputResolved" || kind === "attemptSucceeded",
         ),
       ).toStrictEqual([]);
     });
