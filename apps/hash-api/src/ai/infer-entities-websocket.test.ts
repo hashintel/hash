@@ -225,6 +225,26 @@ describe.each(["upgrade", "first-message"])("%s authentication", (method) => {
   });
 });
 
+it("stamps an external input response with the socket receipt time", async () => {
+  const socket = await connect(cookie);
+  const receivedAt = Date.now();
+  const payload = {
+    requestId: "request",
+    type: "decision",
+    data: { choice: "approved" },
+  };
+  await send(socket, {
+    type: "external-input-response",
+    flowRunEntityId: "web~flow",
+    payload,
+  });
+  expect(mocks.signal).toHaveBeenCalledWith("externalInputResponse", {
+    ...payload,
+    resolvedBy: user.accountId,
+    submittedAt: receivedAt,
+  });
+});
+
 it("still times out unauthenticated sockets, even with pings", async () => {
   const socket = await connect();
   socket.emit("message", Buffer.from("ping"));
