@@ -3,8 +3,8 @@ import { GraphQLError } from "graphql";
 import { getFlowRuns } from "@local/hash-backend-utils/flows";
 import { getOpenInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
 import { flowRunsQueryMaxLimit } from "@local/hash-isomorphic-utils/flows/types";
+import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 
-import { FlowRunStatus } from "../../api-types.gen";
 import { getRecordOfFlowRun } from "./shared/get-record-of-flow-run";
 
 import type {
