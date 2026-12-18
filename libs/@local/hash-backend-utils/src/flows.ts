@@ -229,16 +229,29 @@ export const getFlowRuns = async <Counted extends boolean = true>({
   });
 
   const flowRuns = queryResult.entities
-    .map((entity) => {
+    .flatMap((entity) => {
       const flowRunEntityId = entity.metadata.recordId.entityId;
+      const links = linksByFlowRunEntityId.get(flowRunEntityId);
+      const { properties } = entity;
 
-      return getFlowRunSummary({
-        entity,
-        links: getFlowDefinitionLinks(
-          flowRunEntityId,
-          linksByFlowRunEntityId.get(flowRunEntityId),
-        ),
-      });
+      /*
+       * A run without a status or start time, or whose link to its definition can't be read, is left out, so that a run
+       * someone made visible in that state doesn't break the list for everyone who can see it.
+       */
+      if (
+        !links?.flowDefinitionEntityId ||
+        !properties["https://hash.ai/@h/types/property-type/status/"] ||
+        !properties["https://hash.ai/@h/types/property-type/started-at/"]
+      ) {
+        return [];
+      }
+
+      return [
+        getFlowRunSummary({
+          entity,
+          links: getFlowDefinitionLinks(flowRunEntityId, links),
+        }),
+      ];
     })
     /*
      * The query's filter matches a `Uses` link in any web, so a run is only kept if the link in its own web is to

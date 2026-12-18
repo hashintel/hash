@@ -10,6 +10,7 @@ import type { GraphApi } from "@local/hash-graph-client";
 const mocks = vi.hoisted(() => ({
   queryEntities: vi.fn(),
   summarizeEntities: vi.fn(),
+  getFlowRunLinks: vi.fn(),
 }));
 
 vi.mock("@local/hash-graph-sdk/entity", () => ({
@@ -17,7 +18,7 @@ vi.mock("@local/hash-graph-sdk/entity", () => ({
   summarizeEntities: mocks.summarizeEntities,
 }));
 vi.mock("./flows/shared/get-flow-run-links.js", () => ({
-  getFlowRunLinks: () => Promise.resolve(new Map()),
+  getFlowRunLinks: mocks.getFlowRunLinks,
 }));
 
 /** The second page of running runs, after the graph's cursor `["first"]`. */
@@ -39,6 +40,7 @@ describe("getFlowRuns", () => {
       .mockReset()
       .mockResolvedValue({ entities: [], cursor: ["second"] });
     mocks.summarizeEntities.mockReset().mockResolvedValue({ count: 42 });
+    mocks.getFlowRunLinks.mockReset().mockResolvedValue(new Map());
   });
 
   it("counts every run that matches by default, with the page's filter", async () => {
@@ -70,5 +72,52 @@ describe("getFlowRuns", () => {
 
     expect(mocks.summarizeEntities).not.toHaveBeenCalled();
     expect(mocks.queryEntities.mock.calls).toStrictEqual([countedPageQuery]);
+  });
+
+  it("leaves out a run it can't describe, and keeps the rest of the page", async () => {
+    const run = (uuid: string, properties: Record<string, unknown>) => ({
+      metadata: {
+        recordId: { entityId: `web~${uuid}` },
+        temporalVersioning: {
+          decisionTime: { start: { limit: "2026-12-18T10:00:00.000Z" } },
+        },
+      },
+      properties: {
+        "https://hash.ai/@h/types/property-type/status/": FlowRunStatus.Running,
+        "https://hash.ai/@h/types/property-type/started-at/":
+          "2026-12-18T09:00:00.000Z",
+        "https://hash.ai/@h/types/property-type/inputs/": [],
+        ...properties,
+      },
+    });
+    mocks.queryEntities.mockResolvedValue({
+      entities: [
+        run("complete", {}),
+        run("not-started", {
+          "https://hash.ai/@h/types/property-type/started-at/": undefined,
+        }),
+        run("hidden-definition", {}),
+      ],
+      cursor: ["second"],
+    });
+    mocks.getFlowRunLinks.mockResolvedValue(
+      new Map(
+        ["complete", "not-started", "hidden-definition"].map((uuid) => [
+          `web~${uuid}`,
+          {
+            flowDefinitionEntityId:
+              uuid === "hidden-definition" ? null : "web~definition",
+            flowTriggerId: null,
+          },
+        ]),
+      ),
+    );
+
+    const { flowRuns, nextCursor } = await getSecondPage(false);
+
+    expect(
+      flowRuns.map(({ flowRunEntityId }) => flowRunEntityId),
+    ).toStrictEqual(["web~complete"]);
+    expect(nextCursor).toBe(JSON.stringify(["second"]));
   });
 });
