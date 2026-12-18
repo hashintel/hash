@@ -296,12 +296,13 @@ export const queryBasis = (input: {
   );
   // Petrinaut stores an arc on its transition, a type element on its type, and
   // a component's contents in the component, and the commit receipt counts a
-  // reflection naming any of those as naming the element. With none naming
-  // the element itself, every reflection naming one joins the basis, and
-  // changesWithoutReasoning lists what they leave unexplained. Beside ones
-  // naming the element, one naming a parent joins only where it explains one
-  // of the element's changes by the receipt's rule, so a reflection older than
-  // every change to the element is not offered as its reasoning.
+  // reflection naming any of those as naming the element. One naming a parent
+  // joins the basis only where it explains one of the element's changes by the
+  // receipt's rule, so a reflection older than every change to the element is
+  // not offered as its reasoning. With none naming the element itself and none
+  // naming a parent admitted that way, the reflections naming its nearest
+  // named parent answer, and changesWithoutReasoning lists what they leave
+  // unexplained.
   const chain = parentChainOf(netElementParentIn(latest.definition, element));
   const namesChange = reflectionNamesChangeWith({ turns });
   const elementChanges = recorded.filter(
@@ -309,13 +310,24 @@ export const queryBasis = (input: {
       change.element !== undefined &&
       isSameElement(element, change.element, change.parent),
   );
-  const viaParents = state.reflections.filter(
+  const explaining = state.reflections.filter(
     (reflection) =>
       !names(reflection, target) &&
       chain.some((parent) => names(reflection, parent)) &&
-      (own.length === 0 ||
-        elementChanges.some((change) => namesChange(reflection, change))),
+      elementChanges.some((change) => namesChange(reflection, change)),
   );
+  const nearestNamed =
+    own.length > 0 || explaining.length > 0
+      ? undefined
+      : chain.find((parent) =>
+          state.reflections.some((reflection) => names(reflection, parent)),
+        );
+  const viaParents =
+    nearestNamed === undefined
+      ? explaining
+      : state.reflections.filter((reflection) =>
+          names(reflection, nearestNamed),
+        );
   const through = chain.find((parent) =>
     viaParents.some((reflection) => names(reflection, parent)),
   );

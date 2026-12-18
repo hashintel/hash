@@ -273,6 +273,61 @@ test("a selected arc a reflection names leaves out a reflection naming its trans
   expect(basis?.changedAgainIn).toEqual([]);
 });
 
+test("a selected arc in a component shows only the parent reflections that explain its changes, else the nearest named parent's", () => {
+  const arcId = generatedArcId({
+    transitionId: "serve",
+    arcDirection: "input",
+    placeId: "queue",
+  });
+  const serve = {
+    kind: "transition",
+    id: "serve",
+    name: "Serve",
+    parent: { kind: "component", id: "intake", name: "Intake" },
+  } as const;
+  const added: RecordedNetChange = {
+    element: { kind: "arc", id: arcId },
+    parent: serve,
+    change: "added",
+    toolCallId: "add-arc",
+    operation: "updateTransition",
+    revision: "r3",
+    turn: { id: "user-3", excerpt: "Turn user-3." },
+  };
+  const basisAfter = (messages: ReturnType<typeof reflectedTurn>) =>
+    canvasSelectionBasis({
+      ledger: foldCommits({ messages }).state,
+      selection: [{ type: "arc", id: arcId }],
+      changes: [added],
+      turns: ["user-1", "user-3"],
+    });
+
+  const explained = basisAfter([
+    ...reflectedTurn("user-1", "ledger-1", 1, "r1", "intake"),
+    ...reflectedTurn("user-3", "ledger-3", 2, "r2", "serve"),
+  ]);
+  expect(explained?.trace?.reflections.map(({ address }) => address)).toEqual([
+    "r2",
+  ]);
+  expect(explained?.trace?.turns.map(({ id }) => id)).not.toContain("user-1");
+  expect([...(explained?.namedThrough ?? [])]).toEqual([["r2", serve]]);
+  expect(explained?.changedAgainIn).toEqual([]);
+
+  const unexplained = basisAfter(
+    reflectedTurn("user-1", "ledger-1", 1, "r1", "intake"),
+  );
+  expect(unexplained?.trace?.reflections.map(({ address }) => address)).toEqual(
+    ["r1"],
+  );
+  expect([...(unexplained?.namedThrough ?? [])]).toEqual([
+    ["r1", serve.parent],
+  ]);
+  expect(unexplained?.changedIn).toEqual([]);
+  expect(unexplained?.changedAgainIn).toEqual([
+    { id: "user-3", excerpt: "Turn user-3." },
+  ]);
+});
+
 test("the basis of a place and a type holding one ID is the reflection naming that ID, which explains the changes to both", () => {
   const storedId = toPetrinautId(sharedId);
   const turnLedger = foldCommits({

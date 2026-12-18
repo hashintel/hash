@@ -689,6 +689,123 @@ test("query_basis leaves out a reflection naming an arc's transition from before
   expect(result).not.toHaveProperty("changesWithoutReasoning");
 });
 
+test("query_basis shows for an arc in a component only the parent reflections that explain its changes, falling back to the nearest named parent when none does", () => {
+  const intake = (inputArcs: unknown[]) => ({
+    ...emptyNet,
+    components: [
+      {
+        id: "intake",
+        name: "Intake",
+        places: definition.places,
+        transitions: [
+          {
+            id: "serve",
+            name: "Serve",
+            inputArcs,
+            outputArcs: [],
+            lambdaType: "predicate",
+            lambdaCode: "",
+            transitionKernelCode: "",
+          },
+        ],
+        types: [],
+        parameters: [],
+        differentialEquations: [],
+      },
+    ],
+  });
+  const naming = (
+    toolCallId: string,
+    revision: number,
+    text: string,
+    id: string,
+  ) =>
+    committed(
+      toolCallId,
+      revision,
+      [["reflection/create", { text, netElements: [{ id }] }]],
+      [`r${revision - 1}`],
+    );
+  const history = (turnThree: unknown[]) =>
+    ({
+      ...snapshot,
+      messages: [
+        user,
+        {
+          ...assistant,
+          parts: [
+            emptyRead,
+            commit,
+            appliedChange(
+              "add-intake",
+              "petrinaut_create_component",
+              { before: "revision-1", after: "revision-2" },
+              intake([]),
+            ),
+            naming("ledger-2", 2, "Intake takes cases in.", "intake"),
+          ],
+        },
+        turnOpening("user-3", "Serving takes from the queue."),
+        {
+          ...assistant,
+          id: "assistant-3",
+          parts: [
+            appliedChange(
+              "add-arc",
+              "updateTransition",
+              { before: "revision-2", after: "revision-3" },
+              intake([
+                {
+                  endpoint: { kind: "place", placeId: "queue" },
+                  weight: 1,
+                  type: "standard",
+                },
+              ]),
+            ),
+            ...turnThree,
+          ],
+        },
+      ],
+    }) as FlueConversationSnapshot;
+  const arc = {
+    kind: "arc",
+    transitionId: "serve",
+    arcDirection: "input",
+    placeId: "queue",
+  } as const;
+
+  const explained = queryBasis({
+    snapshot: history([
+      naming("ledger-3", 3, "Serving takes one waiting case.", "serve"),
+    ]),
+    browser,
+    query: arc,
+  });
+  expect(explained).toMatchObject({
+    disposition: "basis-declared",
+    namedThrough: { kind: "transition", id: "serve", name: "Serve" },
+  });
+  expect(explained.basis?.reflections.map(({ id }) => id)).toEqual(["r2"]);
+  expect(explained.basis?.turns.map(({ id }) => id)).not.toContain("user-1");
+  expect(explained).not.toHaveProperty("changesWithoutReasoning");
+
+  // With no reflection explaining the arc's change, the nearest named parent's
+  // reflections answer, and the change is listed as carrying no reasoning.
+  const unexplained = queryBasis({
+    snapshot: history([]),
+    browser,
+    query: arc,
+  });
+  expect(unexplained).toMatchObject({
+    disposition: "basis-declared",
+    namedThrough: { kind: "component", id: "intake", name: "Intake" },
+    changesWithoutReasoning: [
+      { toolCallId: "add-arc", turn: { id: "user-3" } },
+    ],
+  });
+  expect(unexplained.basis?.reflections.map(({ id }) => id)).toEqual(["r1"]);
+});
+
 test("query_basis reports no change without reasoning for an element never changed after its reflection", () => {
   const result = queryBasis({
     snapshot: {
