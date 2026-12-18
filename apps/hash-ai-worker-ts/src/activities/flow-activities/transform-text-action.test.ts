@@ -35,7 +35,7 @@ describe("transformTextAction", () => {
   });
 
   it("succeeds without a result when the transform gives none", async () => {
-    const status = await run("Ka <ka@hash.ai>", {
+    const status = await run("ka@hash.ai, ada@example.com", {
       operation: "extractEmailDomain",
     });
 

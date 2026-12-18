@@ -47,8 +47,15 @@ export const checkTextTransformInput: ActionStepCheck = ({ step, report }) => {
 };
 
 /**
- * Transforms a text, or returns `undefined` when there's nothing to give: a text that isn't one email address for
- * its domain, or an empty result. A split whose separator doesn't occur gives the whole text.
+ * The address in a formatted one: in angle brackets after an optional display name, as in `Ada <ada@hash.ai>`, or
+ * after `mailto:`, without the link's `?subject=…`. The parts can't overlap, so matching takes linear time.
+ */
+const formattedEmailAddressPattern =
+  /^(?:[^<>]*<([^<>]*)>|mailto:([^?]*)(?:\?.*)?)$/i;
+
+/**
+ * Transforms a text, or returns `undefined` when there's nothing to give: a text that isn't one email address, bare
+ * or formatted, for its domain, or an empty result. A split whose separator doesn't occur gives the whole text.
  */
 export const transformText = (
   text: string,
@@ -58,7 +65,10 @@ export const transformText = (
 
   switch (transform.operation) {
     case "extractEmailDomain": {
-      const address = text.trim();
+      const trimmed = text.trim();
+      const [, bracketed, mailto] =
+        trimmed.match(formattedEmailAddressPattern) ?? [];
+      const address = (bracketed ?? mailto ?? trimmed).trim();
 
       if (validateEmailAddress(address)) {
         return undefined;
