@@ -18,7 +18,8 @@ import type { FlowRunRecord } from "@local/hash-isomorphic-utils/flows/run-recor
 import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/types";
 
 export type OpenInputRequestChange =
-  { opened: ExternalInputRequest } | { removedRequestId: string };
+  | { opened: ExternalInputRequest }
+  | { removedRequestId: string };
 
 type RequestUpdate =
   | { change: OpenInputRequestChange }
