@@ -3,9 +3,9 @@
     {
       "stepId": "research",
       "stepType": "researchEntitiesAction",
-      "startedAt": "2026-12-10T18:45:11.068Z",
-      "scheduledAt": "2026-12-10T18:45:11.059Z",
-      "closedAt": "2026-12-10T18:45:11.107Z",
+      "startedAt": "2026-12-18T14:22:02.762Z",
+      "scheduledAt": "2026-12-18T14:22:02.757Z",
+      "closedAt": "2026-12-18T14:22:02.777Z",
       "inputs": [
         {
           "inputName": "prompt",
@@ -39,6 +39,9 @@
   ],
   "inputRequests": [
     {
+      "requestId": "01a28988-05bd-753d-9a03-cca9a41be390",
+      "stepId": "research",
+      "type": "decision",
       "data": {
         "question": "Research this?",
         "choices": [
@@ -52,18 +55,15 @@
           }
         ]
       },
-      "requestId": "01a26146-0e3d-704b-ae3b-5d993f7a4cc2",
-      "stepId": "research",
-      "type": "decision",
       "assignees": [
         "00000000-0000-4000-8000-0000000000a1",
         "00000000-0000-4000-8000-0000000000b2"
       ],
+      "raisedAt": "2026-12-18T14:22:02.763Z",
       "decision": {
         "choice": "rejected"
       },
-      "raisedAt": "2026-12-10T18:45:11.072Z",
-      "resolvedAt": "2026-12-10T18:45:11.081Z",
+      "resolvedAt": "2026-12-18T14:22:02.770Z",
       "resolvedBy": "00000000-0000-4000-8000-0000000000a1"
     }
   ]
