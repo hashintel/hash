@@ -78,16 +78,39 @@ export const getInteractiveTool = (
 };
 
 /**
+ * The interactive tool that can draw a call, with the call's input as the
+ * tool's parser reads it: a tool that handles the call and whose parser
+ * accepts its input. A call whose input the parser rejects has no control to
+ * answer it with.
+ */
+export const drawableInteractiveTool = (
+  call: InteractiveToolCall,
+  hostTools: readonly PetrinautAiInteractiveTool[] = [],
+):
+  | { definition: InteractiveToolDefinition<unknown, unknown>; input: unknown }
+  | undefined => {
+  const definition = getInteractiveTool(call, hostTools);
+  if (definition === undefined) {
+    return undefined;
+  }
+  try {
+    return { definition, input: definition.parseInput(call.input) };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
  * Whether a call waits on the person answering it in the chat: a work tool's
- * decision, for a call the tool handles. A card prepares in place, so its call
- * doesn't.
+ * decision, for a call the tool can draw. A card prepares in place, so its
+ * call doesn't.
  */
 export const awaitsPerson = (
   call: InteractiveToolCall,
   hostTools: readonly PetrinautAiInteractiveTool[],
 ): boolean => {
-  const tool = getInteractiveTool(call, hostTools);
-  return tool !== undefined && tool.placement !== "card";
+  const drawable = drawableInteractiveTool(call, hostTools);
+  return drawable !== undefined && drawable.definition.placement !== "card";
 };
 
 /** Resolve a dynamic call only when the host explicitly registered its name. */

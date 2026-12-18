@@ -1985,6 +1985,39 @@ describe("typed text answers only a pending tool the thread still shows", () => 
     ).toEqual(["question-1"]);
   });
 
+  test("a call whose input its tool's parser rejects is not taken", () => {
+    const strictTool = definePetrinautAiInteractiveTool({
+      toolName: "answerQuestion",
+      inputParser: {
+        parse: (raw: unknown) => {
+          if (
+            typeof (raw as { scenarioId?: unknown }).scenarioId !== "string"
+          ) {
+            throw new Error("Expected a scenarioId");
+          }
+          return raw as { scenarioId: string };
+        },
+      },
+      outputParser: { parse: (raw: unknown) => raw as { answer: string } },
+      fromComposerText: ({ text }) => ({ answer: text }),
+      component: () => null,
+    });
+    const messages = [
+      userMessage("u1", "Ask me"),
+      askingReply("a1", "question-1"),
+    ];
+    expect(
+      callIdsOf(
+        toolCallsTakingTypedText({
+          messages,
+          displayedMessages: messages,
+          interactiveTools: [strictTool],
+          deliveredHere: () => true,
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   test("a call the display puts behind a later user line is not taken", () => {
     const messages = [
       userMessage("u1", "Ask me"),

@@ -63,6 +63,7 @@ import { createReasoningTimingAwareAiTransport } from "./create-reasoning-timing
 import { applyPetrinautAiCommand, executeSetNetTitle } from "./editor-commands";
 import { finalizeStreamingMessageParts } from "./finalize-streaming-message-parts";
 import {
+  drawableInteractiveTool,
   getInteractiveTool,
   resolveDynamicInteractiveTool,
 } from "./interactive-tools/registry";
@@ -637,10 +638,8 @@ export const toolCallsTakingTypedText = ({
           ) {
             return [];
           }
-          const mapText = getInteractiveTool(
-            part,
-            interactiveTools,
-          )?.fromComposerText;
+          const mapText = drawableInteractiveTool(part, interactiveTools)
+            ?.definition.fromComposerText;
           return mapText ? [{ part, mapText }] : [];
         }),
   );
