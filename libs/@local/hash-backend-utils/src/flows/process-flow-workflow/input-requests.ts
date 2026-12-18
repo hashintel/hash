@@ -1,5 +1,6 @@
 import {
   condition,
+  patched,
   proxyActivities,
   proxySinks,
   setHandler,
@@ -21,6 +22,7 @@ import {
 } from "../input-request-signals.js";
 
 import type { SentrySinks } from "../../temporal/sinks/sentry.js";
+import type { OpenInputRequestChange } from "../shared/save-open-input-requests.js";
 import type { createCommonFlowActivities } from "./common-activities.js";
 import type { ActorEntityUuid } from "@blockprotocol/type-system";
 import type {
@@ -33,13 +35,6 @@ import type {
 import type { Status } from "@local/status";
 
 const sinks = proxySinks<SentrySinks>();
-
-/** The most requests one save sends, as JSON characters: two of the longest, still under Temporal's message limit. */
-const maxSavedRequestsLength = 2 * maxInputRequestLength;
-
-/** Whether a decision's time to answer is up, by the workflow's clock, which takes no answer from then on. */
-const hasExpired = ({ expiresAt }: ExternalInputRequestSignal) =>
-  expiresAt !== undefined && Date.parse(expiresAt) <= Date.now();
 
 /** Retried until it succeeds, as lists show a run's open input requests only once they're saved. */
 const { saveOpenInputRequestsActivity } = proxyActivities<
@@ -79,14 +74,28 @@ export const setInputRequestHandlers = ({
     }
   >();
 
+  let hasExpiringDecision = false;
   let savingOpenInputRequests = Promise.resolve();
   let openInputRequestsSaveQueued = false;
 
-  /**
-   * Saves happen one at a time, each with the requests open when it starts, so a save queued behind another covers
-   * every change made in the meantime.
-   */
-  const saveOpenInputRequests = () => {
+  const saveOpenInputRequests = (change: OpenInputRequestChange) => {
+    if (patched("save-open-input-request-changes")) {
+      // Serialize changes so an activity retry finishes before the next change to the same list.
+      savingOpenInputRequests = savingOpenInputRequests
+        .then(() =>
+          saveOpenInputRequestsActivity({
+            change,
+            temporalWorkflowId: workflowInfo().workflowId,
+            userAuthentication,
+          }),
+        )
+        .catch((error: unknown) => {
+          sinks.sentry.captureException(error);
+        });
+      return;
+    }
+
+    // Replay the coalesced snapshot activities recorded before incremental saves.
     if (openInputRequestsSaveQueued) {
       return;
     }
@@ -103,10 +112,11 @@ export const setInputRequestHandlers = ({
         .map(({ request, raisedAt }) => ({ ...request, raisedAt }))
         .reverse();
 
-      /*
-       * Sent in parts that each fit in one Temporal message, the first replacing the requests saved and the rest adding
-       * to them. A request is never longer than a part (see `maxInputRequestLength`).
-       */
+      // Deployed research workflows scheduled a single snapshot regardless of its size. Only the
+      // earlier Ask a person worker split snapshots after an expiring decision.
+      const maxSavedRequestsLength = hasExpiringDecision
+        ? 2 * maxInputRequestLength
+        : Infinity;
       let part: ExternalInputRequest[] = [];
       let partLength = 0;
       const parts = [part];
@@ -143,11 +153,12 @@ export const setInputRequestHandlers = ({
     externalInputRequestSignal,
     (request: ExternalInputRequestSignal) => {
       if (!externalInputRequestsById.has(request.requestId)) {
-        externalInputRequestsById.set(request.requestId, {
-          request,
-          raisedAt: new Date().toISOString(),
-        });
-        saveOpenInputRequests();
+        const raisedAt = new Date().toISOString();
+        externalInputRequestsById.set(request.requestId, { request, raisedAt });
+        if (request.type === "decision" && request.expiresAt !== undefined) {
+          hasExpiringDecision = true;
+        }
+        saveOpenInputRequests({ opened: { ...request, raisedAt } });
       }
     },
   );
@@ -189,7 +200,9 @@ export const setInputRequestHandlers = ({
         inputRequestRecord.response ||
         (inputRequestRecord.request.type === "decision" &&
           (inputRequestRecord.closed ||
-            hasExpired(inputRequestRecord.request) ||
+            (inputRequestRecord.request.expiresAt !== undefined &&
+              (response.submittedAt ?? Date.now()) >=
+                Date.parse(inputRequestRecord.request.expiresAt)) ||
             !getAcceptedDecision(inputRequestRecord.request, response)))
       ) {
         return;
@@ -201,7 +214,7 @@ export const setInputRequestHandlers = ({
       if (response.type === "decision") {
         upsertMemo({ answeredInputRequest: response });
       }
-      saveOpenInputRequests();
+      saveOpenInputRequests({ removedRequestId: requestId });
     },
   );
 
@@ -245,7 +258,7 @@ export const setInputRequestHandlers = ({
       closedAt: new Date().toISOString(),
     };
     upsertMemo({ closedInputRequest: inputRequestRecord.closed });
-    saveOpenInputRequests();
+    saveOpenInputRequests({ removedRequestId: requestId });
   };
 
   return {
@@ -287,7 +300,7 @@ export const setInputRequestHandlers = ({
         await condition(answered, expiresAt - Date.now());
       }
 
-      /* An answer that arrives with the timer arrives too late, as the request has expired by then. */
+      /* A signal processed with the timer can still carry an on-time submission. */
       const { response } = inputRequestRecord;
 
       if (response?.type !== "decision") {
