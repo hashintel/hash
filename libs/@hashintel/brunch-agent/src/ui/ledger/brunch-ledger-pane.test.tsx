@@ -6,11 +6,13 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
   brunchSignals,
+  generatedArcId,
   ledgerCommentsMessage,
   parseLedgerComments,
   type LedgerHistoryMessage,
@@ -25,6 +27,13 @@ import { pendingCommentsFor } from "./brunch-ledger-comments";
 import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
 import { foldBrunchLedgerHistory } from "./brunch-ledger-history";
 import { BrunchLedgerPane, type LedgerCanvas } from "./brunch-ledger-pane";
+import {
+  changedAgainWithoutReasoning,
+  changedWithoutReasoning,
+  namedThroughNote,
+  reasoningAboutTheNetHeading,
+  reflectionsSwitchLabel,
+} from "./brunch-ledger-wording";
 
 import type { PetrinautAiComposerControlContext } from "../chat/ai-assistant-composer-control";
 import type { SDCPN } from "@hashintel/petrinaut-core";
@@ -36,6 +45,10 @@ Range.prototype.getBoundingClientRect = () =>
   window.document.body.getBoundingClientRect();
 
 afterEach(cleanup);
+
+/** The reflections switch, whatever count its label carries. */
+const reflectionsSwitchName = (name: string) =>
+  name.startsWith(reflectionsSwitchLabel({ held: 0, added: 0 }));
 
 const reservoir = [
   "entity/create",
@@ -297,7 +310,7 @@ test("shows reflections under their entities only when switched on, and selects 
   expect(document.querySelector('[data-ledger-address="r1"]')).toBeNull();
 
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(document.querySelector('[data-ledger-address="r1"]')).not.toBeNull(),
@@ -315,7 +328,7 @@ test("offers no selection for a reflection whose element the open net lacks", as
     />,
   );
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(
@@ -404,13 +417,23 @@ const beside = (canvas: Partial<LedgerCanvas> = {}): LedgerCanvas => ({
   ...canvas,
 });
 
+/** The canvas with the overflow place a later turn added. */
+const besideOverflow = (canvas: Partial<LedgerCanvas> = {}): LedgerCanvas =>
+  beside({
+    net: {
+      ...earlierVersion,
+      places: [...earlierVersion.places, place("overflow")],
+    },
+    ...canvas,
+  });
+
 test("marks reflections on elements the open version lacks, and leaves the records unchanged", async () => {
   const { rerender } = render(
     <BrunchLedgerPane messages={reflectedAcrossVersions} canvas={beside()} />,
   );
   const document = screen.getByTestId("brunch-ledger-document");
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(document.querySelector('[data-ledger-address="r3"]')).not.toBeNull(),
@@ -512,7 +535,7 @@ test("renders a history recorded with kinded addresses with all of its records",
   );
 
   fireEvent.click(
-    screen.getByRole("checkbox", { name: "Show Brunch’s reflections" }),
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
   );
   await waitFor(() =>
     expect(document.querySelector('[data-ledger-address="r1"]')).not.toBeNull(),
@@ -953,4 +976,587 @@ test("marks every occurrence the latest turn added or changed, but not what a re
     />,
   );
   expect(latestTurnMarks()).toEqual([]);
+});
+
+/** A turn whose commit records only reflections that cite net elements. */
+const netOnly = [
+  ...reflected,
+  user("user-2", "Add the overflow."),
+  assistant(
+    commit(
+      "ledger-2",
+      {},
+      [
+        [
+          "reflection/create",
+          {
+            text: "The Overflow place holds what the reservoir sheds.",
+            netElements: [{ id: "overflow" }],
+          },
+        ],
+      ],
+      ["r2"],
+    ),
+  ),
+];
+
+test("lists reflections that cite only net elements in their own section when switched on, and selects their net elements", async () => {
+  const onSelectNetElements = vi.fn();
+  render(
+    <BrunchLedgerPane
+      messages={netOnly}
+      canvas={besideOverflow({ select: onSelectNetElements })}
+    />,
+  );
+  const document = screen.getByTestId("brunch-ledger-document");
+  expect(document.querySelector('[data-ledger-address="r2"]')).toBeNull();
+  expect(
+    screen.queryByRole("heading", { name: reasoningAboutTheNetHeading }),
+  ).toBeNull();
+
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
+  );
+  const heading = await screen.findByRole("heading", {
+    name: reasoningAboutTheNetHeading,
+  });
+  const section = heading.closest("section");
+  expect(section?.querySelector('[data-ledger-address="r2"]')).not.toBeNull();
+  // The reflection under the reservoir entity stays there, not in this section.
+  expect(section?.querySelector('[data-ledger-address="r1"]')).toBeNull();
+  expect(document.querySelector('[data-ledger-address="r1"]')).not.toBeNull();
+
+  const showInNet = section?.querySelector("button");
+  expect(showInNet?.textContent).toBe("Show in net");
+  if (showInNet) fireEvent.click(showInNet);
+  expect(onSelectNetElements).toHaveBeenCalledWith([
+    { type: "place", id: toPetrinautId("overflow") },
+  ]);
+});
+
+test("has no section for reasoning about the net when every reflection sits under a record", async () => {
+  render(<BrunchLedgerPane messages={reflected} canvas={beside()} />);
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: reflectionsSwitchName }),
+  );
+  await waitFor(() =>
+    expect(
+      screen
+        .getByTestId("brunch-ledger-document")
+        .querySelector('[data-ledger-address="r1"]'),
+    ).not.toBeNull(),
+  );
+  expect(
+    screen.queryByRole("heading", { name: reasoningAboutTheNetHeading }),
+  ).toBeNull();
+});
+
+test("labels the reflections switch with how many reflections the Ledger holds and how many the latest turn added", () => {
+  const reflectionsSwitch = (count: { held: number; added: number }) =>
+    screen.getByRole("checkbox", { name: reflectionsSwitchLabel(count) });
+
+  const { unmount } = render(
+    <BrunchLedgerPane messages={[assistant(commit("c1"))]} canvas={beside()} />,
+  );
+  expect(reflectionsSwitch({ held: 0, added: 0 })).toBeTruthy();
+  unmount();
+
+  const { rerender } = render(
+    <BrunchLedgerPane messages={netOnly} canvas={beside()} />,
+  );
+  expect(reflectionsSwitch({ held: 2, added: 1 })).toBeTruthy();
+  // Once the user has moved past the latest turn, nothing is new.
+  rerender(
+    <BrunchLedgerPane
+      messages={netOnly}
+      canvas={beside()}
+      highlightChanges={false}
+    />,
+  );
+  expect(reflectionsSwitch({ held: 2, added: 0 })).toBeTruthy();
+});
+
+test("announces a commit of reflections that cite no claim or entity where the Ledger shows them", async () => {
+  // The tab's badge counts the commit as something new to read.
+  expect(foldBrunchLedgerHistory(netOnly).activityIdentities).toEqual([
+    ...foldBrunchLedgerHistory(reflected).activityIdentities,
+    "ledger-2",
+  ]);
+
+  const { rerender } = render(
+    <BrunchLedgerPane
+      messages={reflected}
+      canvas={beside()}
+      highlightChanges={false}
+    />,
+  );
+  const reflectionsSwitch = screen.getByRole("checkbox", {
+    name: reflectionsSwitchLabel({ held: 1, added: 0 }),
+  });
+  rerender(<BrunchLedgerPane messages={netOnly} canvas={besideOverflow()} />);
+  // With the switch off, its label counts the new reflection.
+  expect((reflectionsSwitch as HTMLInputElement).checked).toBe(false);
+  expect(reflectionsSwitch).toBe(
+    screen.getByRole("checkbox", {
+      name: reflectionsSwitchLabel({ held: 2, added: 1 }),
+    }),
+  );
+
+  // With it on, the section lists the reflection with a way to find its elements.
+  fireEvent.click(reflectionsSwitch);
+  const heading = await screen.findByRole("heading", {
+    name: reasoningAboutTheNetHeading,
+  });
+  const items = [...(heading.closest("section")?.querySelectorAll("li") ?? [])];
+  expect(items.map((item) => item.textContent)).toEqual([
+    "The Overflow place holds what the reservoir sheds. Show in net",
+  ]);
+});
+
+const emptyNet = (items: object = {}) => ({
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+  ...items,
+});
+
+const queuePlace = { id: "queue", name: "Queue", colorId: null };
+
+const serveTransition = {
+  id: "serve",
+  name: "Serve",
+  inputArcs: [{ endpoint: { kind: "place", placeId: "queue" }, weight: 1 }],
+  outputArcs: [],
+  lambdaType: "predicate",
+  lambdaCode: "return true;",
+  transitionKernelCode: "",
+};
+
+const netRead = (toolCallId: string, revision: string, definition: object) => ({
+  type: "dynamic-tool",
+  toolName: "getLatestNetDefinition",
+  toolCallId,
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { title: "Net", definition },
+    metadata: { documentRevision: { before: revision } },
+  },
+});
+
+const netChange = (
+  toolCallId: string,
+  toolName: string,
+  revisions: { before: string; after: string },
+  readBack: object,
+) => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId,
+  state: "output-available",
+  input: {},
+  output: {
+    brunchBrowserResult: true,
+    output: { applied: true, title: toolName },
+    metadata: { documentRevision: revisions, readBack },
+  },
+});
+
+/** A turn that adds the Queue place, and one that adds the Serve transition with its arc from Queue; neither commits. */
+const queueBuilt = [
+  user("user-queue", "Customers wait in a queue."),
+  assistant(
+    netRead("read-0", "n0", emptyNet()),
+    netChange(
+      "add-queue",
+      "addPlace",
+      { before: "n0", after: "n1" },
+      emptyNet({ places: [queuePlace] }),
+    ),
+  ),
+  user("user-serve", "A clerk serves them one at a time."),
+  assistant(
+    netChange(
+      "add-serve",
+      "addTransition",
+      { before: "n1", after: "n2" },
+      emptyNet({ places: [queuePlace], transitions: [serveTransition] }),
+    ),
+  ),
+];
+
+const queueItem = { type: "place", id: "queue" } as const;
+const serveArcItem = {
+  type: "arc",
+  id: generatedArcId({
+    transitionId: "serve",
+    arcDirection: "input",
+    placeId: "queue",
+  }),
+} as const;
+
+const selectionBasis = () =>
+  screen.getByRole("complementary", { name: "Basis of the selection" });
+
+test("says which turn changed a selected element no reflection names, before the first commit", () => {
+  render(
+    <BrunchLedgerPane
+      messages={queueBuilt}
+      canvas={beside({ selection: [queueItem] })}
+    />,
+  );
+  expect(selectionBasis().textContent).toBe(
+    changedWithoutReasoning("Customers wait in a queue."),
+  );
+  expect(
+    screen.getByText("Nothing is recorded in the Ledger yet."),
+  ).toBeTruthy();
+});
+
+test("says once for each turn that changed selected elements no reflection names", () => {
+  render(
+    <BrunchLedgerPane
+      messages={[...queueBuilt, ...reflected]}
+      canvas={beside({
+        selection: [
+          queueItem,
+          serveArcItem,
+          { type: "transition", id: "serve" },
+        ],
+      })}
+    />,
+  );
+  expect(
+    [...selectionBasis().querySelectorAll("p")].map(
+      ({ textContent }) => textContent,
+    ),
+  ).toEqual([
+    changedWithoutReasoning("Customers wait in a queue."),
+    changedWithoutReasoning("A clerk serves them one at a time."),
+  ]);
+});
+
+/** A commit of a reflection naming the Serve transition. */
+const serveReflected = [
+  user("user-why", "Why a single clerk?"),
+  assistant(
+    commit(
+      "ledger-serve",
+      {},
+      [
+        [
+          "reflection/create",
+          {
+            text: "One Serve transition stands for the single clerk.",
+            netElements: [{ id: "serve" }],
+          },
+        ],
+      ],
+      ["r1"],
+    ),
+  ),
+];
+
+test("explains a selected arc through the reflection naming its transition, and says it names the transition", () => {
+  render(
+    <BrunchLedgerPane
+      messages={[...queueBuilt, ...serveReflected]}
+      canvas={beside({ selection: [serveArcItem] })}
+    />,
+  );
+  const item = within(selectionBasis()).getByRole("listitem");
+  expect(item.textContent).toContain(
+    "One Serve transition stands for the single clerk.",
+  );
+  expect(item.textContent).toContain(
+    namedThroughNote({ kind: "transition", name: "Serve" }),
+  );
+  expect(selectionBasis().textContent).not.toContain(
+    changedWithoutReasoning("A clerk serves them one at a time."),
+  );
+});
+
+test("finds what a selected element is stored on in the open net when history never changed it", () => {
+  const openNet = emptyNet({
+    places: [queuePlace],
+    transitions: [serveTransition],
+  }) as unknown as SDCPN;
+  render(
+    <BrunchLedgerPane
+      messages={serveReflected}
+      canvas={beside({ net: openNet, selection: [serveArcItem] })}
+    />,
+  );
+  expect(selectionBasis().textContent).toContain(
+    namedThroughNote({ kind: "transition", name: "Serve" }),
+  );
+});
+
+test("explains a selected element inside a component through the reflection naming the component", () => {
+  const openNet = emptyNet({
+    components: [
+      {
+        ...emptyNet({ places: [{ id: "tray", name: "Tray", colorId: null }] }),
+        id: "desk",
+        name: "Desk",
+      },
+    ],
+  }) as unknown as SDCPN;
+  const deskReflected = [
+    user("user-why", "Why does every desk have a tray?"),
+    assistant(
+      commit(
+        "ledger-desk",
+        {},
+        [
+          [
+            "reflection/create",
+            {
+              text: "Each desk keeps its own tray of waiting forms.",
+              netElements: [{ id: "desk" }],
+            },
+          ],
+        ],
+        ["r1"],
+      ),
+    ),
+  ];
+  render(
+    <BrunchLedgerPane
+      messages={deskReflected}
+      canvas={beside({
+        net: openNet,
+        selection: [{ type: "place", id: "tray" }],
+      })}
+    />,
+  );
+  const item = within(selectionBasis()).getByRole("listitem");
+  expect(item.textContent).toContain(
+    "Each desk keeps its own tray of waiting forms.",
+  );
+  expect(item.textContent).toContain(
+    namedThroughNote({ kind: "component", name: "Desk" }),
+  );
+});
+
+test("shows the reflections of a mixed selection, then the turns that changed the rest", () => {
+  render(
+    <BrunchLedgerPane
+      messages={[...queueBuilt, ...reflected]}
+      canvas={beside({ selection: [reservoirPlace, queueItem] })}
+    />,
+  );
+  const basis = selectionBasis();
+  expect(within(basis).getAllByRole("listitem")[0]?.textContent).toBe(
+    "The Reservoir place stands in for the stored volume.",
+  );
+  const lines = [...basis.querySelectorAll("p")];
+  expect(lines.map(({ textContent }) => textContent)).toEqual([
+    changedWithoutReasoning("Customers wait in a queue."),
+  ]);
+  // The recorded change follows the reflections and what they rest on.
+  expect(
+    [...basis.querySelectorAll("li, blockquote, p")].at(-1)?.textContent,
+  ).toBe(changedWithoutReasoning("Customers wait in a queue."));
+});
+
+/** A reflection naming the Serve transition, then a turn that reweights its arc from Queue, reflecting on Serve again or not. */
+const serveReflectedThenReweighted = (reflectedAgain: boolean) => [
+  ...queueBuilt,
+  ...serveReflected,
+  user("user-reweight", "Each service takes two customers."),
+  assistant(
+    netChange(
+      "reweight-serve",
+      "updateArcWeight",
+      { before: "n2", after: "n3" },
+      emptyNet({
+        places: [queuePlace],
+        transitions: [
+          {
+            ...serveTransition,
+            inputArcs: [
+              { endpoint: { kind: "place", placeId: "queue" }, weight: 2 },
+            ],
+          },
+        ],
+      }),
+    ),
+    ...(reflectedAgain
+      ? [
+          commit(
+            "ledger-serve-again",
+            {},
+            [
+              [
+                "reflection/create",
+                {
+                  text: "Serve takes two customers because the clerk batches them.",
+                  netElements: [{ id: "serve" }],
+                },
+              ],
+            ],
+            ["r2"],
+          ),
+        ]
+      : []),
+  ),
+];
+
+test("says which turn changed a selected arc again after the reflection naming its transition, without recorded reasoning", () => {
+  render(
+    <BrunchLedgerPane
+      messages={serveReflectedThenReweighted(false)}
+      canvas={beside({ selection: [serveArcItem] })}
+    />,
+  );
+  const basis = selectionBasis();
+  const item = within(basis).getByRole("listitem");
+  expect(item.textContent).toContain(
+    "One Serve transition stands for the single clerk.",
+  );
+  expect(item.textContent).toContain(
+    namedThroughNote({ kind: "transition", name: "Serve" }),
+  );
+  expect(
+    [...basis.querySelectorAll("p")].map(({ textContent }) => textContent),
+  ).toEqual([
+    changedAgainWithoutReasoning("Each service takes two customers."),
+  ]);
+});
+
+test("says nothing of a selected arc's later change when a reflection naming its transition followed it", () => {
+  render(
+    <BrunchLedgerPane
+      messages={serveReflectedThenReweighted(true)}
+      canvas={beside({ selection: [serveArcItem] })}
+    />,
+  );
+  expect(selectionBasis().textContent).toContain(
+    "Serve takes two customers because the clerk batches them.",
+  );
+  expect(selectionBasis().querySelectorAll("p")).toHaveLength(0);
+});
+
+/** A reflection naming the Queue place, then a turn that renames it without one. */
+const queueReflectedThenRenamed = (renamed: boolean) => [
+  ...queueBuilt,
+  user("user-why-queue", "Why one queue?"),
+  assistant(
+    commit(
+      "ledger-queue",
+      {},
+      [
+        [
+          "reflection/create",
+          {
+            text: "One Queue place holds every waiting customer.",
+            netElements: [{ id: "queue" }],
+          },
+        ],
+      ],
+      ["r1"],
+    ),
+  ),
+  ...(renamed
+    ? [
+        user("user-rename", "Call it the waiting line."),
+        assistant(
+          netChange(
+            "rename-queue",
+            "updatePlace",
+            { before: "n2", after: "n3" },
+            emptyNet({
+              places: [{ ...queuePlace, name: "Waiting line" }],
+              transitions: [serveTransition],
+            }),
+          ),
+        ),
+      ]
+    : []),
+];
+
+test("says which turn changed a selected element again after the reflections it shows, without recorded reasoning", () => {
+  render(
+    <BrunchLedgerPane
+      messages={queueReflectedThenRenamed(true)}
+      canvas={beside({ selection: [queueItem] })}
+    />,
+  );
+  const basis = selectionBasis();
+  expect(within(basis).getByRole("listitem").textContent).toBe(
+    "One Queue place holds every waiting customer.",
+  );
+  expect(
+    [...basis.querySelectorAll("p")].map(({ textContent }) => textContent),
+  ).toEqual([changedAgainWithoutReasoning("Call it the waiting line.")]);
+});
+
+test("says nothing of later changes when none followed the reflections it shows", () => {
+  render(
+    <BrunchLedgerPane
+      messages={queueReflectedThenRenamed(false)}
+      canvas={beside({ selection: [queueItem] })}
+    />,
+  );
+  expect(selectionBasis().querySelectorAll("p")).toHaveLength(0);
+});
+
+/** A turn that read a net with no definition and then changed it: its recorded net changes cannot be derived. */
+const queueBuiltFromUnreadNet = [
+  user("user-queue", "Customers wait in a queue."),
+  assistant(
+    netRead("read-0", "n0", {}),
+    netChange(
+      "add-queue",
+      "addPlace",
+      { before: "n0", after: "n1" },
+      emptyNet({ places: [queuePlace] }),
+    ),
+  ),
+];
+
+test("shows the Ledger's records and reflections without recorded changes when they cannot be derived, and logs the failure", () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    render(
+      <BrunchLedgerPane
+        messages={[...queueBuiltFromUnreadNet, ...reflected]}
+        canvas={beside({ selection: [reservoirPlace, queueItem] })}
+      />,
+    );
+    expect(screen.getByTestId("brunch-ledger-document").textContent).toContain(
+      "Hillcrest service reservoir",
+    );
+    const basis = selectionBasis();
+    expect(within(basis).getAllByRole("listitem")[0]?.textContent).toBe(
+      "The Reservoir place stands in for the stored volume.",
+    );
+    expect(basis.querySelectorAll("p")).toHaveLength(0);
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0]).toContainEqual(expect.any(Error));
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
+test("shows the recorded change of a selected element and logs nothing when the changes can be derived", () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    render(
+      <BrunchLedgerPane
+        messages={[...queueBuilt, ...reflected]}
+        canvas={beside({ selection: [queueItem] })}
+      />,
+    );
+    expect(selectionBasis().textContent).toBe(
+      changedWithoutReasoning("Customers wait in a queue."),
+    );
+    expect(consoleError).not.toHaveBeenCalled();
+  } finally {
+    consoleError.mockRestore();
+  }
 });

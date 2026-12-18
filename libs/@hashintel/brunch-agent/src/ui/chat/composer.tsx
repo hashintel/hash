@@ -25,14 +25,11 @@ const actionGlyphStyle = css({
 
 const actionButtonStyle = css({
   flexShrink: 0,
-  width: "[30px]",
-  height: "[30px]",
-  minWidth: "[30px]",
   borderRadius: "[calc({radii.lg} - {spacing.1})]",
   "&[data-stop=true]": {
-    width: "[28px]",
-    height: "[28px]",
-    minWidth: "[28px]",
+    width: "[30px]",
+    height: "[30px]",
+    minWidth: "[30px]",
     borderRadius: "full",
   },
   // A Stop the server hasn't confirmed yet: still clickable, so a lost
@@ -79,7 +76,7 @@ const hintStyle = css({
   paddingX: "2",
   paddingBottom: "1",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   textAlign: "left",
 });
 
@@ -145,7 +142,7 @@ const StopButton = ({
         data-stop
         data-pending={pending || undefined}
         prefix={<ActionGlyph glyph="stopFilled" />}
-        size="sm"
+        size="md"
         tone="brand"
         tooltip="Stop AI response"
         type="button"
@@ -158,7 +155,7 @@ const StopButton = ({
 const sendButtonProps = {
   className: actionButtonStyle,
   prefix: <ActionGlyph glyph="arrowUp" />,
-  size: "sm",
+  size: "md",
   tone: "brand",
   variant: "solid",
 } as const;

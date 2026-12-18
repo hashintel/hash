@@ -5,8 +5,8 @@ use clap::Parser;
 use error_stack::{Report, ResultExt as _};
 use hash_crypto::Secret;
 use hash_graph_api::rest::authentication::{
-    AuthenticationMetrics, CloudflareAccessConfig, JwtValidatorConfig, KratosAdminConfig,
-    api_token::ApiTokenRejection, build_environment_provider, build_explicit_providers,
+    CloudflareAccessConfig, JwtValidatorConfig, KratosAdminConfig, api_token::ApiTokenRejection,
+    build_environment_provider, build_explicit_providers,
 };
 use hash_graph_postgres_store::{
     snapshot::SnapshotEntry,
@@ -366,7 +366,7 @@ pub(crate) async fn run_admin_server(
         pool,
         authentication_provider,
         service_secret,
-        Arc::new(AuthenticationMetrics::new(&meter)),
+        &meter,
         hash_graph_api::rest::legacy::admin::ExternalServicesConfig {
             kratos_admin_url,
             hydra_admin_url,

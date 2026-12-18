@@ -24,7 +24,9 @@ interface TelemetryDependencies {
  * process through the same providers.
  *
  * Disposal runs Flue first and the exporters last, so Flue's final spans are
- * flushed rather than dropped.
+ * flushed rather than dropped. `flush` sends what the exporters hold and
+ * leaves them running; without a collector there are none, and it has nothing
+ * to send.
  */
 export function createBrunchTelemetryInstrumentation(
   environment: NodeJS.ProcessEnv = process.env,
@@ -59,6 +61,9 @@ export function createBrunchTelemetryInstrumentation(
     async dispose(): Promise<void> {
       flueInstrumentation.dispose();
       await setup?.shutdown();
+    },
+    async flush(): Promise<void> {
+      await setup?.flush();
     },
   };
 }
@@ -120,10 +125,19 @@ export const withReachableCollector = async (
   return rest;
 };
 
-export const installBrunchTelemetry = async (): Promise<() => Promise<void>> =>
-  instrument(
-    createBrunchTelemetryInstrumentation(await withReachableCollector()),
+/** Installs Brunch's telemetry into Flue; `shutdown` disposes it, `flush` sends what it holds. */
+export const installBrunchTelemetry = async (): Promise<{
+  readonly shutdown: () => Promise<void>;
+  readonly flush: () => Promise<void>;
+}> => {
+  const instrumentation = createBrunchTelemetryInstrumentation(
+    await withReachableCollector(),
   );
+  return {
+    shutdown: instrument(instrumentation),
+    flush: () => instrumentation.flush(),
+  };
+};
 
 /** The machine-readable code Node, TLS, and `pg` attach to their errors, if any. */
 export const errorCode = (error: unknown): string | undefined =>

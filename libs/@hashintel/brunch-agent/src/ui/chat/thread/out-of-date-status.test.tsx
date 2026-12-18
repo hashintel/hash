@@ -73,7 +73,7 @@ test("going out of date and back draws no finished message again", () => {
     "UserMessage",
     "AssistantMessage",
     "AnswerText",
-    "ModelMarkdown",
+    "Markdown",
   ];
   renders.watch(components, ["u1", "a1"]);
   render(
@@ -93,7 +93,7 @@ test("going out of date and back draws no finished message again", () => {
     ["UserMessage", "u1"],
     ["AssistantMessage", "a1"],
     ["AnswerText", "a1"],
-    ["ModelMarkdown", "a1"],
+    ["Markdown", "a1"],
   ] as const) {
     expect(renders.rendersOf(component, id), `${component} of ${id}`).toBe(0);
   }

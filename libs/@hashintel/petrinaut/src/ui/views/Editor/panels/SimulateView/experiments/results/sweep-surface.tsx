@@ -106,7 +106,7 @@ export const SweepSurface = ({
         >
           <SurfaceControlLabel>Metric</SurfaceControlLabel>
           <Select
-            size="xs"
+            size="sm"
             aria-label="Surface metric"
             items={experiment.metricSpecs.map((spec) => ({
               value: spec.id,

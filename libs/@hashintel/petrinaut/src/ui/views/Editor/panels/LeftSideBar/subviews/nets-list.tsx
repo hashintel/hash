@@ -38,7 +38,7 @@ const itemStyle = cva({
     minHeight: "8",
     p: "1",
     borderRadius: "lg",
-    fontSize: "sm",
+    textStyle: "sm",
     fontWeight: "medium",
     color: "neutral.s115",
     cursor: "pointer",
@@ -104,7 +104,6 @@ const titleLineStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  lineHeight: "snug",
 });
 
 const codeNameStyle = css({
@@ -112,7 +111,7 @@ const codeNameStyle = css({
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "normal",
   color: "neutral.s85",
   fontFamily: "mono",
@@ -121,7 +120,7 @@ const codeNameStyle = css({
 const renameInputStyle = css({
   flex: "1",
   minWidth: "0",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
   background: "[transparent]",
   border: "none",

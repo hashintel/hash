@@ -26,11 +26,11 @@ const CHART_TYPE_OPTIONS = [
 ];
 
 const metricPickerLabelStyle = css({
-  fontSize: "[10px]",
+  textStyle: "xs",
   fontWeight: "semibold",
   textTransform: "uppercase",
   color: "neutral.a100",
-  letterSpacing: "[0.5px]",
+  letterSpacing: "smallCaps",
   flexShrink: 0,
   // On narrow panels, drop the label before the tabs start truncating.
   "@container bottom-panel-header (max-width: 860px)": {
@@ -155,7 +155,7 @@ export const TimelineViewPicker: React.FC = () => {
     <>
       <span className={metricPickerLabelStyle}>Metric</span>
       <Select
-        size="xs"
+        size="sm"
         required
         width="fitContent"
         value={viewToSelectValue(timelineView)}

@@ -11,7 +11,8 @@
     "allowJs": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["vite/client", "node"],
+    // The type libraries are referenced in `src/vite-env.d.ts`.
+    "types": [],
     "rootDir": "..",
     "allowImportingTsExtensions": true,
     "paths": {

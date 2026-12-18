@@ -14,6 +14,7 @@ import {
   ConversationRuntimeProvider,
   type ConversationRuntimeProviderProps,
 } from "../conversation-runtime";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { Thread, type ThreadPieceProps } from "./thread";
 import { scrollToLatestStyle } from "./thread/styles";
 
@@ -22,6 +23,9 @@ import type {
   ConversationSource,
   ConversationView,
 } from "../../client/conversation/conversation-view";
+
+// Replies draw at once once the Markdown renderer has loaded.
+beforeAll(() => preloadMarkdown(undefined));
 
 // jsdom has no ResizeObserver, which the thread's viewport measures with.
 beforeAll(() => {

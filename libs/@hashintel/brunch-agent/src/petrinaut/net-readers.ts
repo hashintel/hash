@@ -238,3 +238,32 @@ export const projectNetDefinition = (
 /** The net's structure, as `readNetStructure` and a change's read-back show it. */
 export const netStructureOf = (definition: SDCPN): NetStructure =>
   projectNetDefinition(definition, "structure") as NetStructure;
+
+/** The root net or one of its components, at the `structure` level. */
+type NetOrComponent =
+  | NetStructure
+  | NonNullable<NetStructure["components"]>[number];
+
+/**
+ * What a fusion goes by, since it has no name of its own: the place of its net it holds, else its first port as
+ * `Instance.Port`, else its ID.
+ */
+export const fusionName = (
+  definition: NetStructure,
+  net: NetOrComponent,
+  fusion: NonNullable<NetOrComponent["fusions"]>[number],
+): string => {
+  const hub =
+    fusion.members.find((member) => member.kind === "place") ??
+    fusion.members[0];
+  if (hub?.kind === "place") {
+    return net.places.find(({ id }) => id === hub.placeId)?.name ?? fusion.id;
+  }
+  const instance = (net.componentInstances ?? []).find(
+    ({ id }) => id === hub?.componentInstanceId,
+  );
+  const port = (definition.components ?? [])
+    .find(({ id }) => id === instance?.component.id)
+    ?.places.find(({ id }) => id === hub?.portPlaceId);
+  return instance && port ? `${instance.name}.${port.name}` : fusion.id;
+};

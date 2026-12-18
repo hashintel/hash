@@ -49,6 +49,12 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
    * draws in its call's place inside the fold.
    */
   placement?: "work" | "card";
+  /**
+   * Set when this tool stands in for the built-in tool of the same name, such
+   * as `applyAutoLayout`. A host tool that takes a built-in's name without it
+   * is rejected, so a name clash can't replace a built-in by accident.
+   */
+  replacesBuiltIn?: boolean;
   /** Runtime contract for the tool-call input. */
   inputParser: PetrinautAiInteractiveToolParser<Input>;
   /** Runtime contract for the widget's submitted output. */
@@ -59,8 +65,11 @@ export type PetrinautAiInteractiveToolDefinition<Input, Output> = {
    * depends on host state, rebuild `interactiveTools` as that state changes.
    *
    * Declining only suppresses the widget for tools the host executes itself
-   * (`inBandBrowserTools`). Any other registered tool is completed solely by
-   * its widget, so a declined call fails rather than waiting for a result.
+   * (`inBandBrowserTools`). A tool that `replacesBuiltIn` replaces the
+   * built-in's widget too, so a call it declines runs straight away, as one
+   * the built-in doesn't ask about would.
+   * Any other registered tool is completed solely by its widget, so a
+   * declined call fails rather than waiting for a result.
    */
   shouldHandle?: (call: InteractiveToolCallFacts) => boolean;
   /**
@@ -81,6 +90,7 @@ type ErasedInteractiveToolDefinition = {
     unknown,
     unknown
   >["placement"];
+  replacesBuiltIn?: boolean;
   parseInput: (value: unknown) => unknown;
   parseOutput: (value: unknown) => unknown;
   shouldHandle?: (call: InteractiveToolCallFacts) => boolean;
@@ -115,6 +125,7 @@ export const definePetrinautAiInteractiveTool = <Input, Output>(
     [interactiveToolDefinition]: {
       toolName: definition.toolName,
       placement: definition.placement,
+      replacesBuiltIn: definition.replacesBuiltIn,
       parseInput: (value) => definition.inputParser.parse(value),
       parseOutput: (value) => definition.outputParser.parse(value),
       shouldHandle,

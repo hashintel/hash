@@ -72,7 +72,6 @@ export const ClassifySubjectField = (
         errors={fieldErrors.length > 0 ? fieldErrors : undefined}
       >
         <SegmentedControl<SubjectInputName>
-          size="sm"
           aria-label="What to classify"
           items={[
             { value: "text", label: "Text" },

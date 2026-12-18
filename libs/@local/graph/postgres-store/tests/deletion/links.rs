@@ -38,18 +38,16 @@ async fn purge_error_rejects_with_incoming_links() {
 
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect_err("purge with Error should fail when incoming links exist");
 
@@ -59,7 +57,7 @@ async fn purge_error_rejects_with_incoming_links() {
     );
 
     // Entity B must be completely intact after the error (transaction rolled back)
-    assert!(count_entities(&api, id_b, false).await >= 1);
+    assert!(count_entities(&mut api, id_b, false).await >= 1);
     assert!(raw_entity_ids_exists(&api, id_b.web_id, id_b.entity_uuid).await);
     assert!(
         get_deletion_provenance(&api, id_b.web_id, id_b.entity_uuid)
@@ -89,18 +87,16 @@ async fn purge_ignore_succeeds_with_incoming_links() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Ignore should succeed");
 
@@ -146,16 +142,14 @@ async fn erase_rejects_with_incoming_links() {
 
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect_err("erase should fail when incoming links exist");
 
@@ -165,7 +159,7 @@ async fn erase_rejects_with_incoming_links() {
     );
 
     // Entity B must be completely intact after the error (transaction rolled back)
-    assert!(count_entities(&api, id_b, false).await >= 1);
+    assert!(count_entities(&mut api, id_b, false).await >= 1);
     assert!(raw_entity_ids_exists(&api, id_b.web_id, id_b.entity_uuid).await);
     assert!(
         get_deletion_provenance(&api, id_b.web_id, id_b.entity_uuid)
@@ -211,18 +205,16 @@ async fn purge_link_entity_removes_all_edges() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_link),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_link),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge link entity should succeed");
 
@@ -282,22 +274,20 @@ async fn self_referential_batch_not_counted() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(id_a),
-                    Filter::for_entity_by_entity_id(id_b),
-                    Filter::for_entity_by_entity_id(id_link),
-                ]),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(id_a),
+                Filter::for_entity_by_entity_id(id_b),
+                Filter::for_entity_by_entity_id(id_link),
+            ]),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("batch purge with all entities should succeed with Error behavior");
 
@@ -335,19 +325,17 @@ async fn draft_deletion_skips_link_check() {
     // Create a draft of B
     let patched_b = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: id_b,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: id_b,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft of B");
 
@@ -361,18 +349,16 @@ async fn draft_deletion_skips_link_check() {
     // Delete B's draft with Error behavior — should succeed because full_target is empty
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(draft_entity_id),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(draft_entity_id),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("draft-only deletion should skip link check and succeed");
 
@@ -386,7 +372,7 @@ async fn draft_deletion_skips_link_check() {
     );
 
     // Published B still exists
-    assert!(count_entities(&api, id_b, false).await >= 1);
+    assert!(count_entities(&mut api, id_b, false).await >= 1);
 
     // Link L→B still valid
     assert!(raw_count_entity_edge_any(&api, id_link.web_id, id_link.entity_uuid).await > 0);
@@ -422,18 +408,16 @@ async fn incoming_link_count_is_accurate() {
 
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect_err("should fail with 3 incoming links");
 
@@ -463,18 +447,16 @@ async fn self_loop_link() {
     // Purge A alone with Error → should fail (L targets A)
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect_err("purge A alone should fail with self-loop");
 
@@ -486,21 +468,19 @@ async fn self_loop_link() {
     // Purge A+L together with Error → should succeed
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(id_a),
-                    Filter::for_entity_by_entity_id(id_link),
-                ]),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(id_a),
+                Filter::for_entity_by_entity_id(id_link),
+            ]),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge A+L together should succeed");
 
@@ -539,18 +519,16 @@ async fn chain_deletion() {
     // Purge B alone with Error → fails (L1 points to B)
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect_err("purge B with Error should fail due to L1");
 
@@ -562,18 +540,16 @@ async fn chain_deletion() {
     // Purge B alone with Ignore → succeeds
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge B with Ignore should succeed");
 
@@ -614,18 +590,16 @@ async fn bidirectional_links() {
     // Purge A alone with Error → fails (L2 targets A)
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect_err("purge A alone should fail with bidirectional links");
 
@@ -637,23 +611,21 @@ async fn bidirectional_links() {
     // Purge A+B+L1+L2 together with Error → succeeds
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(id_a),
-                    Filter::for_entity_by_entity_id(id_b),
-                    Filter::for_entity_by_entity_id(id_l1),
-                    Filter::for_entity_by_entity_id(id_l2),
-                ]),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(id_a),
+                Filter::for_entity_by_entity_id(id_b),
+                Filter::for_entity_by_entity_id(id_l1),
+                Filter::for_entity_by_entity_id(id_l2),
+            ]),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("batch purge of all bidirectional entities should succeed");
 
@@ -689,20 +661,18 @@ async fn erase_batch_excludes_in_batch_links() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(id_a),
-                    Filter::for_entity_by_entity_id(id_b),
-                    Filter::for_entity_by_entity_id(id_link),
-                ]),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(id_a),
+                Filter::for_entity_by_entity_id(id_b),
+                Filter::for_entity_by_entity_id(id_link),
+            ]),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase batch with all entities should succeed");
 
@@ -755,16 +725,14 @@ async fn erase_link_entity_alone_succeeds() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_link),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_link),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("erase link entity alone should succeed");
 
@@ -820,18 +788,16 @@ async fn purge_archive_archives_incoming_link() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Archive should succeed");
 
@@ -895,18 +861,16 @@ async fn purge_archive_multiple_incoming_links() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Archive should succeed");
 
@@ -944,22 +908,20 @@ async fn purge_archive_batch_links_not_archived() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(id_a),
-                    Filter::for_entity_by_entity_id(id_b),
-                    Filter::for_entity_by_entity_id(id_link),
-                ]),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(id_a),
+                Filter::for_entity_by_entity_id(id_b),
+                Filter::for_entity_by_entity_id(id_link),
+            ]),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("batch purge with Archive should succeed");
 
@@ -989,18 +951,16 @@ async fn purge_archive_no_incoming_links() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Archive should succeed without incoming links");
 
@@ -1037,18 +997,16 @@ async fn purge_archive_chain() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge B with Archive should succeed");
 
@@ -1083,18 +1041,16 @@ async fn purge_archive_self_loop() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge A with Archive should succeed");
 
@@ -1137,19 +1093,17 @@ async fn purge_archive_includes_draft_link_versions() {
     // Create a draft of the link entity
     let draft_link = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: id_link,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: id_link,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft of link entity");
 
@@ -1162,18 +1116,16 @@ async fn purge_archive_includes_draft_link_versions() {
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Archive should succeed");
 
@@ -1222,18 +1174,16 @@ async fn erase_rejects_archived_incoming_links() {
 
     // Purge A with Archive → L gets archived
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge A with Archive should succeed");
 
@@ -1244,16 +1194,14 @@ async fn erase_rejects_archived_incoming_links() {
     // Erase B — should fail because archived L still has edges to B
     let err = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect_err("erase should reject because archived link still references B");
 
@@ -1281,18 +1229,16 @@ async fn purge_error_ignores_archived_links() {
 
     // Archive L by purging A
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge A with Archive should succeed");
 
@@ -1301,18 +1247,16 @@ async fn purge_error_ignores_archived_links() {
     // Purge B with Error — succeeds because L is archived (not live)
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge B with Error should succeed - archived links are ignored");
 
@@ -1364,18 +1308,16 @@ async fn archive_creates_historical_temporal_rows() {
     assert_eq!(rows_before, 1);
 
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Archive should succeed");
 
@@ -1425,36 +1367,32 @@ async fn broad_temporal_axes_find_archived_entities() {
 
     // Archive L by purging B
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_b),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_b),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with Archive should succeed");
 
     // live_only won't find archived L
     let summary_live = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_link),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_link),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge with live_only should be a noop");
 
@@ -1463,18 +1401,16 @@ async fn broad_temporal_axes_find_archived_entities() {
     // `all()` WILL find archived L
     let summary_all = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_link),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_link),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            decision_time: None,
+        })
         .await
         .expect("purge with `all()` should find the archived entity");
 
@@ -1511,18 +1447,16 @@ async fn user_deletion_then_reset_graph() {
 
     // "User deletion": purge A with Archive
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("user deletion should succeed");
 
@@ -1531,20 +1465,18 @@ async fn user_deletion_then_reset_graph() {
     // "resetGraph": erase all with broad temporal axes
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(id_a),
-                    Filter::for_entity_by_entity_id(id_b),
-                    Filter::for_entity_by_entity_id(id_link),
-                ]),
-                include_drafts: true,
-                scope: DeletionScope::Erase,
-                temporal_axes: QueryTemporalAxesUnresolved::all(),
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(id_a),
+                Filter::for_entity_by_entity_id(id_b),
+                Filter::for_entity_by_entity_id(id_link),
+            ]),
+            include_drafts: true,
+            scope: DeletionScope::Erase,
+            temporal_axes: QueryTemporalAxesUnresolved::all(),
+            decision_time: None,
+        })
         .await
         .expect("resetGraph should succeed");
 
@@ -1596,18 +1528,16 @@ async fn archive_already_archived_link_is_noop() {
 
     // Purge A1 with Archive -> L1 archived
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a1),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a1),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge A1 should succeed");
 
@@ -1624,18 +1554,16 @@ async fn archive_already_archived_link_is_noop() {
 
     // Purge A2 with Archive -> L2 archived, L1 untouched
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(id_a2),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Archive,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(id_a2),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Archive,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("purge A2 should succeed");
 

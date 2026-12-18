@@ -232,6 +232,7 @@ export const LocalStorageDemoApp = ({
       setLevel: setInterviewBudgetLevel,
     },
     words: { enabled: wordsPreferenceReady && wordsEnabled },
+    highlightCode: true,
   };
 
   const renderPage = (brunch: BrunchProviderState) => {

@@ -57,7 +57,7 @@ const flightsFlow: FlowDefinition<string> = {
 };
 
 const aiNotTurnedOn =
-  "AI isn't turned on for your account, so you can't run or schedule flows that use it. Ask an admin to turn it on.";
+  "Running flows needs AI turned on for your account. Ask an admin to turn it on.";
 
 const blockerOf = (flowDefinition: FlowDefinition<string>, canUseAi = true) =>
   getRunBlocker(createFlowEditor(flowDefinition).getState(), { canUseAi });

@@ -5,6 +5,7 @@
  */
 
 import { brunchTools } from "@hashintel/brunch-agent";
+import type { AiCommandActionName } from "@hashintel/petrinaut-core";
 
 import type {
   ApprovalOptionKind,
@@ -33,8 +34,25 @@ const savePolicy: ApprovalPolicy<OneTimeApprovalOptionKind> = {
   deniedReason: "The user declined this save; nothing was saved.",
 };
 
+export const layoutToolName = "applyAutoLayout" satisfies AiCommandActionName;
+
+/**
+ * An auto layout the agent asks about first moves the person's arrangement,
+ * which they decide on each time, so Always allow never covers it.
+ */
+const layoutPolicy: ApprovalPolicy<OneTimeApprovalOptionKind> = {
+  options: ["allow-once", "reject-once"],
+  stoppedReason:
+    "The auto layout was stopped before approval; nothing changed.",
+  deniedReason: "The user declined the auto layout; nothing changed.",
+};
+
 export const policyFor = (toolName: string): ApprovalPolicy =>
-  toolName === brunchTools.appSaveNet ? savePolicy : destructiveEditPolicy;
+  toolName === brunchTools.appSaveNet
+    ? savePolicy
+    : toolName === layoutToolName
+      ? layoutPolicy
+      : destructiveEditPolicy;
 
 export const offers = (toolName: string, kind: ApprovalOptionKind) =>
   policyFor(toolName).options.includes(kind);

@@ -24,9 +24,8 @@ export const emptyStyle = css({
   minHeight: "[240px]",
   color: "neutral.s90",
   textAlign: "center",
-  fontSize: "sm",
+  textStyle: "sm",
   fontWeight: "medium",
-  lineHeight: "[20px]",
   padding: "[20px]",
 });
 
@@ -117,7 +116,7 @@ export const systemNoteStyle = css({
   paddingX: "3",
   paddingY: "0.5",
   color: "neutral.fg.body",
-  fontSize: "[11px]",
+  fontSize: "xxs",
   fontWeight: "medium",
   lineHeight: "[16px]",
 });
@@ -131,7 +130,7 @@ export const endingNoteStyle = css({
   alignSelf: "center",
   marginTop: "1.5",
   paddingY: "1",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 

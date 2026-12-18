@@ -29,6 +29,9 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { MarkdownErrorTrackerContext } from "./ai-assistant-panel/ai-assistant-contents/shared/load-once";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
+import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
 import { useBrunchThreadRuntime } from "./ai-assistant-panel/brunch-thread-runtime";
 import {
   AiAssistantEditorApiContext,
@@ -113,6 +116,15 @@ const ConversationAiAssistantPanel = ({
     isOpen: isAiAssistantOpen,
   });
   const { messages, status, inputMode: interactionMode } = panel;
+
+  // Replies need Streamdown, which loads on demand: start it when the panel
+  // first opens, not while the editor keeps it closed. It loads once a page;
+  // a failure reaches the host's tracker.
+  useEffect(() => {
+    if (isAiAssistantOpen) {
+      void preloadMarkdown(api.errors);
+    }
+  }, [isAiAssistantOpen, api.errors]);
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
 
@@ -303,7 +315,13 @@ const ConversationAiAssistantPanel = ({
         {...threadRuntime}
       >
         <ComposerHandleBinder ref={composerHandleRef} />
-        {contents}
+        <MarkdownErrorTrackerContext value={api.errors}>
+          <MarkdownCodeHighlightingContext
+            value={aiAssistant.highlightCode ?? false}
+          >
+            {contents}
+          </MarkdownCodeHighlightingContext>
+        </MarkdownErrorTrackerContext>
       </ConversationRuntimeProvider>
     </LocalToolCallAuthorityContext>
   );

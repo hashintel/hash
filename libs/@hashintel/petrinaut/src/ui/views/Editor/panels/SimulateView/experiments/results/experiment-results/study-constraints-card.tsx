@@ -39,20 +39,19 @@ const headlineStyle = css({
 });
 
 const headlineValueStyle = css({
-  fontSize: "xl",
+  textStyle: "xl",
   fontWeight: "medium",
   color: "neutral.s120",
-  lineHeight: "[1.1]",
 });
 
 const headlineLabelStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
 // One line, always present, so the rows beneath never move as steps land.
 const stepLineStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s100",
   minHeight: "[18px]",
   overflow: "hidden",
@@ -85,7 +84,7 @@ const rowStyle = css({
 });
 
 const rowNameStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s110",
   minWidth: "[0]",
@@ -95,7 +94,7 @@ const rowNameStyle = css({
 });
 
 const rowRateStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s90",
   textAlign: "right",
   whiteSpace: "nowrap",
@@ -131,7 +130,7 @@ const thresholdMarkStyle = css({
 });
 
 const noteStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s80",
 });
 
