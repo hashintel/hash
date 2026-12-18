@@ -11,7 +11,7 @@ import { getPetrinautAiInteractiveToolDefinition } from "../../ai-interactive-to
 import { isActive } from "../../thread/thread-rules";
 import { FoldTriggerContext } from "../../thread/work";
 import { ToolCallRow } from "../ai-assistant-contents/tool-call-row";
-import { getInteractiveTool, interactiveTools } from "./registry";
+import { drawableInteractiveTool, interactiveTools } from "./registry";
 
 import type {
   PetrinautAiInteractiveTool,
@@ -37,7 +37,7 @@ const focusTrigger = (
   trigger?.current?.focus({ preventScroll: true });
 };
 
-/** A value as a tool's parser reads it, or `undefined` when it does not parse. */
+/** A result as a tool's parser reads it, or `undefined` when it does not parse. */
 const parsedBy = (parse: (raw: unknown) => unknown, raw: unknown) => {
   try {
     return { value: parse(raw) };
@@ -83,31 +83,29 @@ const InteractiveToolCall = (
   // reply.
   const found =
     getPartialJsonObjectMeta(args)?.state === "complete" && !unanswerable
-      ? getInteractiveTool(
+      ? drawableInteractiveTool(
           { toolName, toolCallId, input: args, approval: part.approval },
           hostTools,
         )
       : undefined;
-  const definition =
-    found?.placement === "card" || result !== undefined || isActive(status)
+  const drawn =
+    found?.definition.placement === "card" ||
+    result !== undefined ||
+    isActive(status)
       ? found
       : undefined;
-  const input =
-    definition === undefined
-      ? undefined
-      : parsedBy(definition.parseInput, args);
   const output =
-    definition === undefined || result === undefined
+    drawn === undefined || result === undefined
       ? { value: undefined }
-      : parsedBy(definition.parseOutput, result);
-  if (definition === undefined || input === undefined || output === undefined) {
+      : parsedBy(drawn.definition.parseOutput, result);
+  if (drawn === undefined || output === undefined) {
     return <ToolCallRow {...part} />;
   }
-  const { Widget } = definition;
+  const { Widget } = drawn.definition;
   return (
     <div data-tool-call-id={toolCallId} ref={frame}>
       <Widget
-        args={input.value}
+        args={drawn.input}
         result={output.value}
         status={status}
         addResult={(answer) => {
