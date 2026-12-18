@@ -8,6 +8,11 @@ import { ActiveNetContext } from "../../../../../../../react/document/active-net
 import { useEntityNames } from "../../../../../../../react/editing/use-entity-names";
 import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-only";
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
+import {
+  useVisualizerPlugin,
+  useVisualizerTemplate,
+  type VisualizerPlugin,
+} from "../../../../../../plugins/visualizer-plugins";
 import { usePetrinautPresentation } from "../../../../../../presentation/presentation-context";
 import { DeleteItemButton } from "../../delete-item-button";
 import { DescriptionField } from "../../description-field";
@@ -31,6 +36,42 @@ const headerActionsStyle = css({
   alignItems: "center",
   gap: "1",
 });
+
+const drawnByStyle = css({
+  textStyle: "base",
+  color: "neutral.s110",
+});
+
+/** The plugin by the name it goes by, with why it does not draw where it does not. */
+const describeDrawnBy = (
+  pluginId: string,
+  plugin: VisualizerPlugin,
+): string => {
+  switch (plugin.status) {
+    case "running":
+    case "starting":
+      return plugin.name;
+    case "off":
+      return `${plugin.name}, switched off`;
+    case "failed":
+      return `${plugin.name}, stopped on an error`;
+    case "none":
+      return `${plugin.name}, which draws no visualizers`;
+    case "missing":
+      return `${pluginId}, a plugin this editor does not have`;
+  }
+};
+
+/** Which plugin reads the code and draws the picture. */
+const DrawnByField: React.FC<{ pluginId: string }> = ({ pluginId }) => {
+  const plugin = useVisualizerPlugin(pluginId);
+
+  return (
+    <Form.Field label="Drawn by" size="md">
+      <div className={drawnByStyle}>{describeDrawnBy(pluginId, plugin)}</div>
+    </Form.Field>
+  );
+};
 
 export const VisualizerMainContent: React.FC = () => {
   const { visualizer } = useVisualizerPropertiesContext();
@@ -78,6 +119,10 @@ export const VisualizerMainContent: React.FC = () => {
             })
           }
         />
+
+        {visualizer.plugin === undefined ? null : (
+          <DrawnByField pluginId={visualizer.plugin} />
+        )}
       </Form.Section>
 
       {presentation.showSourceCode && <VisualizerCodeField />}
@@ -92,6 +137,15 @@ export const VisualizerHeaderActions: React.FC = () => {
   const { updateNetVisualizer, removeNetVisualizer, moveNetVisualizer } =
     usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
+  const pluginTemplate = useVisualizerTemplate(visualizer.plugin);
+  // The template of what draws the visualizer: the editor's own over the
+  // net's places, or the one its plugin offers.
+  const template = () =>
+    visualizer.plugin === undefined
+      ? generateDefaultNetVisualizerCode(
+          activeNet.places.map((place) => place.name),
+        )
+      : pluginTemplate;
 
   return (
     <div className={headerActionsStyle}>
@@ -110,15 +164,17 @@ export const VisualizerHeaderActions: React.FC = () => {
           {
             id: "load-default",
             text: "Load default template",
-            onClick: () =>
-              updateNetVisualizer({
-                visualizerId: visualizer.id,
-                update: {
-                  code: generateDefaultNetVisualizerCode(
-                    activeNet.places.map((place) => place.name),
-                  ),
-                },
-              }),
+            disabled:
+              visualizer.plugin !== undefined && pluginTemplate === undefined,
+            onClick: () => {
+              const code = template();
+              if (code !== undefined) {
+                updateNetVisualizer({
+                  visualizerId: visualizer.id,
+                  update: { code },
+                });
+              }
+            },
           },
           {
             id: "move-first",

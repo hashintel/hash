@@ -10,9 +10,13 @@ import { use } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SimulationContext } from "../../../../../../react/simulation/context";
+import { definePetrinautPlugin } from "../../../../../plugins/define-petrinaut-plugin";
 import { renderPlugins } from "../../../../../plugins/plugins-test-harness";
 import { SelectedItemProperties } from "../selected-item-properties";
 
+import type { CodeProblem } from "../../../../../monaco/code-problems";
+import type { PetrinautPlugin } from "../../../../../plugins/define-petrinaut-plugin";
+import type { PluginVisualizer } from "../../../../../plugins/plugin-visualizer";
 import type { ReactNode } from "react";
 
 // The editor needs a canvas of its own: the test reads what it is given.
@@ -24,6 +28,17 @@ vi.mock("../../../../../monaco/code-editor", () => ({
       value={value}
       readOnly
     />
+  ),
+}));
+
+// The marks go on the editor's model: the test reads what would be marked.
+vi.mock("../../../../../monaco/code-problems", () => ({
+  CodeProblems: ({ problems }: { problems: readonly CodeProblem[] }) => (
+    <ul aria-label="Code problems">
+      {problems.map(({ message, span }) => (
+        <li key={message}>{`${message} at ${span?.start}`}</li>
+      ))}
+    </ul>
   ),
 }));
 
@@ -73,6 +88,51 @@ const renderPanel = ({ duringRun = false }: { duringRun?: boolean } = {}) => {
   return { visualizers };
 };
 
+const noop = () => {};
+
+/** A picture language in which a floor must hold a crate. */
+const floorVisualizer: PluginVisualizer = {
+  template: "return <Floor.Plan><crate /></Floor.Plan>;",
+  compile: (code) =>
+    code.includes("crate")
+      ? { ok: true, program: code }
+      : {
+          ok: false,
+          diagnostics: [
+            {
+              message: "A floor needs a crate.",
+              span: { start: 7, length: 14 },
+            },
+          ],
+        },
+  mount: () => ({ load: noop, update: noop, resize: noop, dispose: noop }),
+};
+
+const floorPlugin = definePetrinautPlugin(
+  { id: "example.floor", name: "Floor plan", visualizer: true },
+  { visualizer: floorVisualizer },
+);
+
+/** The panel on a visualizer the Floor plan plugin draws, beside `plugins`. */
+const renderPluginPanel = async (plugins: readonly PetrinautPlugin[]) => {
+  const rendered = renderPlugins(plugins, null);
+  const { instance } = rendered;
+  act(() => {
+    instance.mutations.addNetVisualizer({
+      id: "floor",
+      name: "Floor",
+      plugin: "example.floor",
+      code: "return <Floor.Plan />;",
+    });
+  });
+  const visualizer = () => instance.definition.get().visualizers?.[0];
+  // The plugin reads the code before the panel has its problems to mark.
+  await act(async () =>
+    rendered.rerender(plugins, <Panel visualizerId={visualizer()?.id ?? ""} />),
+  );
+  return { visualizer };
+};
+
 const commit = (label: string, value: string) => {
   const field = screen.getByLabelText<HTMLInputElement>(label);
   fireEvent.change(field, { target: { value } });
@@ -119,6 +179,49 @@ describe("the properties of a visualizer", () => {
     commit("Title", "Waiting lines");
 
     expect(visualizers()[1]?.title).toBe("Waiting lines");
+  });
+
+  it("names the plugin that draws it, marks what the plugin finds wrong, and loads the plugin's template", async () => {
+    const { visualizer } = await renderPluginPanel([floorPlugin]);
+
+    expect(screen.getByText("Drawn by")).toBeDefined();
+    expect(screen.getByText("Floor plan")).toBeDefined();
+    expect(
+      (await screen.findByRole("list", { name: "Code problems" })).textContent,
+    ).toBe("A floor needs a crate. at 7");
+
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Load default template" }),
+    );
+
+    await waitFor(() =>
+      expect(visualizer()?.code).toBe(
+        "return <Floor.Plan><crate /></Floor.Plan>;",
+      ),
+    );
+    expect(visualizer()?.plugin).toBe("example.floor");
+    await waitFor(() =>
+      expect(screen.queryByRole("list", { name: "Code problems" })).toBeNull(),
+    );
+  });
+
+  it("says that the plugin that draws it is not in the editor, and keeps its code as it is", async () => {
+    const { visualizer } = await renderPluginPanel([]);
+
+    expect(
+      screen.getByText("example.floor, a plugin this editor does not have"),
+    ).toBeDefined();
+    expect(
+      screen.getByLabelText<HTMLTextAreaElement>("Code editor").value,
+    ).toBe("return <Floor.Plan />;");
+
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    const template = await screen.findByRole("menuitem", {
+      name: "Load default template",
+    });
+    expect(template.getAttribute("aria-disabled")).toBe("true");
+    expect(visualizer()?.code).toBe("return <Floor.Plan />;");
   });
 
   it("moves it to the first place of its net, and deletes it", async () => {

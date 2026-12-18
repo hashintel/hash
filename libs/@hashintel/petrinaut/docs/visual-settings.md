@@ -238,6 +238,10 @@ and how many of them run.
   panel shows that plugin's content, such as its chat. When several plugins
   carry the tag, **General › AI assistant** chooses one, and the first running
   one in this list fills the panel until you do.
+- **Draws** marks a plugin that draws
+  [net visualizers](petri-net-extensions.md#visualizers-drawn-by-a-plugin) in
+  a picture language of its own. Off, the visualizers that name it show a
+  line saying so in place of their picture.
 
 Without plugins the section says so.
 
