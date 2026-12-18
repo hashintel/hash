@@ -733,6 +733,10 @@ const ConversationAiAssistantPanel = ({
   // The user message added before the host admitted it. The AI SDK keeps that
   // message when the send fails, so a definite refusal must remove it here.
   const unadmittedUserMessageIdRef = useRef<string | null>(null);
+  // User messages a send may have delivered without confirming it. A later
+  // refusal of a retry under the same id proves only that the retry was not
+  // admitted, so these are never removed on a refusal.
+  const uncertainUserMessageIdsRef = useRef(new Set<string>());
   const liveHostTransport = useMemo<PetrinautAiTransport>(
     () => ({
       sendMessages: async (options) => {
@@ -754,6 +758,11 @@ const ConversationAiAssistantPanel = ({
         // The host accepted the message, so a failure of its stream must not
         // offer the message for sending again.
         pendingSubmissionRecoveryRef.current = null;
+        if (unadmittedUserMessageIdRef.current !== null) {
+          uncertainUserMessageIdsRef.current.delete(
+            unadmittedUserMessageIdRef.current,
+          );
+        }
         unadmittedUserMessageIdRef.current = null;
         return stream;
       },
@@ -1442,10 +1451,19 @@ const ConversationAiAssistantPanel = ({
       unadmittedUserMessageIdRef.current = null;
       // Only a failure that proves the message never arrived removes it. Any
       // other failure keeps it, since a retry reuses its delivery identity.
+      // A refusal proves that only for a message no earlier send may have
+      // delivered.
+      const outcome =
+        chatError instanceof FlueChatAdmissionError
+          ? admissionOutcome(chatError.failure)
+          : undefined;
+      if (unadmittedUserMessageId !== null && outcome === "maybe-admitted") {
+        uncertainUserMessageIdsRef.current.add(unadmittedUserMessageId);
+      }
       if (
         unadmittedUserMessageId !== null &&
-        chatError instanceof FlueChatAdmissionError &&
-        admissionOutcome(chatError.failure) === "not-admitted"
+        outcome === "not-admitted" &&
+        !uncertainUserMessageIdsRef.current.has(unadmittedUserMessageId)
       ) {
         setMessages((currentMessages) =>
           currentMessages.filter(

@@ -1,0 +1,619 @@
+import { describe, expect, test } from "vitest";
+
+import { toThreadMessages } from "./to-thread-messages";
+
+import type {
+  ApprovalOptionKind,
+  ConversationAssistantMessage,
+  ConversationMessage,
+  ConversationUserMessage,
+  ConversationView,
+} from "../../client/conversation/conversation-view";
+
+const viewOf = (
+  messages: readonly ConversationMessage[],
+  calls: ConversationView["calls"] = {},
+): ConversationView => ({
+  messages,
+  isRunning: false,
+  stopPending: false,
+  mayStop: false,
+  calls,
+  outOfDate: false,
+  notice: undefined,
+});
+
+const assistant = (
+  status: ConversationAssistantMessage["status"],
+  parts: ConversationAssistantMessage["parts"],
+): ConversationAssistantMessage => ({
+  id: "a1",
+  role: "assistant",
+  status,
+  parts,
+});
+
+const toolPart = {
+  type: "tool-setNetTitle",
+  toolCallId: "t1",
+  state: "input-available",
+  input: { title: "Net" },
+} as const satisfies ConversationAssistantMessage["parts"][number];
+
+const only = (view: ConversationView) => {
+  const [message] = toThreadMessages(view);
+  if (message === undefined || typeof message.content === "string") {
+    throw new Error("expected one message with parts");
+  }
+  return { ...message, content: message.content };
+};
+
+describe("message statuses", () => {
+  test("a stopped message is incomplete with cancelled", () => {
+    expect(
+      only(viewOf([assistant({ type: "incomplete", reason: "cancelled" }, [])]))
+        .status,
+    ).toEqual({ type: "incomplete", reason: "cancelled" });
+  });
+
+  test("a failed message is incomplete with error", () => {
+    expect(
+      only(viewOf([assistant({ type: "incomplete", reason: "error" }, [])]))
+        .status,
+    ).toEqual({ type: "incomplete", reason: "error" });
+  });
+
+  test("no reply is complete and marked in metadata.custom", () => {
+    const message = only(
+      viewOf([assistant({ type: "complete", noReply: true }, [])]),
+    );
+    expect(message.status).toEqual({ type: "complete", reason: "stop" });
+    expect(message.metadata?.custom).toEqual({ noReply: true });
+  });
+
+  test("a running message with a call awaiting consent requires action", () => {
+    expect(
+      only(
+        viewOf([assistant({ type: "running" }, [toolPart])], {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        }),
+      ).status,
+    ).toEqual({ type: "requires-action", reason: "tool-calls" });
+  });
+
+  test("a call with a result does not await consent, whatever its entry says", () => {
+    const message = only(
+      viewOf(
+        [
+          assistant({ type: "running" }, [
+            {
+              ...toolPart,
+              state: "output-available",
+              output: { applied: false, reason: "declined" },
+            },
+          ]),
+        ],
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      ),
+    );
+    expect(message.status).toEqual({ type: "running" });
+    expect(message.content[0]).toMatchObject({
+      result: { applied: false, reason: "declined" },
+    });
+    expect(message.content[0]).not.toHaveProperty("approval");
+  });
+
+  test("an ended message offers no approval, whatever its call's entry says", () => {
+    const partOf = (status: ConversationAssistantMessage["status"]) =>
+      only(
+        viewOf([assistant(status, [toolPart])], {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        }),
+      ).content[0];
+    expect(partOf({ type: "complete" })).not.toHaveProperty("approval");
+    expect(
+      partOf({ type: "incomplete", reason: "cancelled" }),
+    ).not.toHaveProperty("approval");
+  });
+
+  test("only a tool part's call can make its message require action", () => {
+    const textWithCallId = {
+      type: "text" as const,
+      text: "hi",
+      toolCallId: "t1",
+    };
+    const message = only(
+      viewOf([assistant({ type: "running" }, [textWithCallId])], {
+        t1: {
+          status: "awaiting-consent",
+          approval: { options: ["allow-once", "reject-once"] },
+        },
+      }),
+    );
+    expect(message.status).toEqual({ type: "running" });
+    expect(message.content).toEqual([
+      { type: "text", text: "hi", status: { type: "running" } },
+    ]);
+  });
+
+  test("a running message whose call is running is running", () => {
+    expect(
+      only(
+        viewOf([assistant({ type: "running" }, [toolPart])], {
+          t1: { status: "running" },
+        }),
+      ).status,
+    ).toEqual({ type: "running" });
+  });
+
+  test("a user message has no status and carries its send state", () => {
+    const message = only(
+      viewOf([
+        {
+          id: "u1",
+          role: "user",
+          sendState: "unconfirmed",
+          metadata: { ledgerComments: true },
+          parts: [{ type: "text", text: "hi" }],
+        },
+      ]),
+    );
+    expect(message.status).toBeUndefined();
+    expect(message.metadata?.custom).toEqual({
+      ledgerComments: true,
+      sendState: "unconfirmed",
+    });
+  });
+});
+
+describe("the positional rule", () => {
+  test("text with a later part is complete while the message runs", () => {
+    const { content } = only(
+      viewOf([
+        assistant({ type: "running" }, [
+          { type: "text", text: "Done.", state: "streaming" },
+          { ...toolPart, state: "input-streaming", input: { title: "N" } },
+        ]),
+      ]),
+    );
+    expect(content[0]).toMatchObject({
+      type: "text",
+      status: { type: "complete" },
+    });
+    expect(content[1]).toMatchObject({
+      type: "tool-call",
+      args: { title: "N" },
+    });
+  });
+
+  test("the last text part of a running message is running", () => {
+    const { content } = only(
+      viewOf([
+        assistant({ type: "running" }, [
+          toolPart,
+          { type: "text", text: "Writ", state: "streaming" },
+        ]),
+      ]),
+    );
+    expect(content[1]).toMatchObject({ status: { type: "running" } });
+  });
+
+  test("the last text part of an incomplete message takes its reason", () => {
+    const lastOf = (reason: "cancelled" | "error") =>
+      only(
+        viewOf([
+          assistant({ type: "incomplete", reason }, [
+            { type: "text", text: "Hal", state: "streaming" },
+          ]),
+        ]),
+      ).content[0];
+    expect(lastOf("cancelled")).toMatchObject({
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(lastOf("error")).toMatchObject({
+      status: { type: "incomplete", reason: "error" },
+    });
+  });
+
+  test("the last text part of a message that requires action is complete", () => {
+    const { content } = only(
+      viewOf(
+        [
+          assistant({ type: "running" }, [
+            toolPart,
+            { type: "text", text: "Approve?", state: "streaming" },
+          ]),
+        ],
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      ),
+    );
+    expect(content[1]).toMatchObject({ status: { type: "complete" } });
+  });
+
+  test("reasoning follows the same rule", () => {
+    const { content } = only(
+      viewOf([
+        assistant({ type: "running" }, [
+          { type: "reasoning", text: "a", state: "streaming" },
+          { type: "text", text: "b", state: "streaming" },
+          { type: "reasoning", text: "c", state: "streaming" },
+        ]),
+      ]),
+    );
+    expect(content.map((part) => "status" in part && part.status)).toEqual([
+      { type: "complete" },
+      { type: "complete" },
+      { type: "running" },
+    ]);
+  });
+});
+
+describe("tool calls", () => {
+  test("offers allow-always only where the view does", () => {
+    const approvalOf = (
+      options: ("allow-once" | "allow-always" | "reject-once")[],
+    ) =>
+      only(
+        viewOf([assistant({ type: "running" }, [toolPart])], {
+          t1: { status: "awaiting-consent", approval: { options } },
+        }),
+      ).content[0];
+    expect(
+      approvalOf(["allow-once", "allow-always", "reject-once"]),
+    ).toMatchObject({
+      approval: {
+        id: "t1",
+        options: [
+          { id: "allow-once", kind: "allow-once" },
+          { id: "allow-always", kind: "allow-always" },
+          { id: "reject-once", kind: "reject-once" },
+        ],
+      },
+    });
+    expect(approvalOf(["allow-once", "reject-once"])).toMatchObject({
+      approval: {
+        options: [
+          { id: "allow-once", kind: "allow-once" },
+          { id: "reject-once", kind: "reject-once" },
+        ],
+      },
+    });
+  });
+
+  test("carries a result, an error and no approval once settled", () => {
+    const { content } = only(
+      viewOf(
+        [
+          assistant({ type: "complete" }, [
+            {
+              ...toolPart,
+              state: "output-available",
+              output: { applied: false, reason: "declined" },
+            },
+            {
+              ...toolPart,
+              toolCallId: "t2",
+              state: "output-error",
+              errorText: "boom",
+            },
+          ]),
+        ],
+        { t1: { status: "done" }, t2: { status: "failed" } },
+      ),
+    );
+    expect(content[0]).toEqual({
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "setNetTitle",
+      args: { title: "Net" },
+      result: { applied: false, reason: "declined" },
+    });
+    expect(content[1]).toMatchObject({ result: "boom", isError: true });
+    expect(content[1]).not.toHaveProperty("approval");
+  });
+
+  test("maps a data part by name", () => {
+    const { content } = only(
+      viewOf([
+        assistant({ type: "complete" }, [
+          { type: "data-chart", id: "c1", data: { points: [1] } },
+        ]),
+      ]),
+    );
+    expect(content[0]).toEqual({
+      type: "data",
+      name: "chart",
+      id: "c1",
+      data: { points: [1] },
+    });
+  });
+});
+
+describe("approvals", () => {
+  const partWith = (
+    message: ConversationAssistantMessage,
+    calls: ConversationView["calls"] = {},
+  ) => only(viewOf([message], calls));
+
+  describe("the part's own approval, as upstream's adapter takes it", () => {
+    test("approval-requested is pending and makes its message require action", () => {
+      const message = partWith(
+        assistant({ type: "running" }, [
+          { ...toolPart, state: "approval-requested", approval: { id: "ap1" } },
+        ]),
+      );
+      expect(message.status).toEqual({
+        type: "requires-action",
+        reason: "tool-calls",
+      });
+      expect(message.content[0]).toEqual({
+        type: "tool-call",
+        toolCallId: "t1",
+        toolName: "setNetTitle",
+        args: { title: "Net" },
+        approval: { id: "ap1" },
+      });
+    });
+
+    test.each([true, false])(
+      "approval-responded with approved %s is settled with its decision and reason",
+      (approved) => {
+        const message = partWith(
+          assistant({ type: "running" }, [
+            {
+              ...toolPart,
+              state: "approval-responded",
+              approval: { id: "ap1", approved, reason: "because" },
+            },
+          ]),
+        );
+        expect(message.status).toEqual({ type: "running" });
+        expect(message.content[0]).toEqual({
+          type: "tool-call",
+          toolCallId: "t1",
+          toolName: "setNetTitle",
+          args: { title: "Net" },
+          approval: { id: "ap1", approved, reason: "because" },
+        });
+      },
+    );
+
+    test("output-available keeps the approval it carries", () => {
+      const { content } = partWith(
+        assistant({ type: "complete" }, [
+          {
+            ...toolPart,
+            state: "output-available",
+            output: { applied: false, reason: "declined" },
+            approval: { id: "ap1", approved: true },
+          },
+        ]),
+      );
+      expect(content[0]).toMatchObject({
+        result: { applied: false, reason: "declined" },
+        approval: { id: "ap1", approved: true },
+      });
+      expect(content[0]).not.toHaveProperty("isError");
+    });
+
+    test("output-error keeps the approval it carries", () => {
+      const { content } = partWith(
+        assistant({ type: "complete" }, [
+          {
+            ...toolPart,
+            state: "output-error",
+            errorText: "boom",
+            approval: { id: "ap1", approved: true },
+          },
+        ]),
+      );
+      expect(content[0]).toMatchObject({
+        result: "boom",
+        isError: true,
+        approval: { id: "ap1", approved: true },
+      });
+    });
+
+    test("output-denied is an error whose result is the reason, with the settled refusal", () => {
+      const { content } = partWith(
+        assistant({ type: "complete" }, [
+          {
+            ...toolPart,
+            state: "output-denied",
+            approval: { id: "ap1", approved: false, reason: "Not now" },
+          },
+        ]),
+      );
+      expect(content[0]).toEqual({
+        type: "tool-call",
+        toolCallId: "t1",
+        toolName: "setNetTitle",
+        args: { title: "Net" },
+        result: "Not now",
+        isError: true,
+        approval: { id: "ap1", approved: false, reason: "Not now" },
+      });
+    });
+
+    test("a denied call differs from a waiting one in result, isError and approved", () => {
+      const [denied, waiting] = partWith(
+        assistant({ type: "running" }, [
+          {
+            ...toolPart,
+            state: "output-denied",
+            approval: { id: "ap1", approved: false },
+          },
+          {
+            ...toolPart,
+            toolCallId: "t2",
+            state: "approval-requested",
+            approval: { id: "ap2" },
+          },
+        ]),
+      ).content;
+      expect(denied).toMatchObject({
+        result: "Tool approval denied",
+        isError: true,
+        approval: { approved: false },
+      });
+      expect(waiting).not.toHaveProperty("result");
+      expect(waiting).not.toHaveProperty("isError");
+      expect(waiting).toHaveProperty("approval", { id: "ap2" });
+    });
+
+    test("the part's own approval wins over its call's entry", () => {
+      const message = partWith(
+        assistant({ type: "running" }, [
+          {
+            ...toolPart,
+            state: "approval-responded",
+            approval: { id: "ap1", approved: true },
+          },
+        ]),
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      );
+      expect(message.status).toEqual({ type: "running" });
+      expect(message.content[0]).toHaveProperty("approval", {
+        id: "ap1",
+        approved: true,
+      });
+    });
+  });
+
+  describe("a browser call's approval, from its entry", () => {
+    test("an entry awaiting consent gives a pending approval with its options", () => {
+      const message = partWith(assistant({ type: "running" }, [toolPart]), {
+        t1: {
+          status: "awaiting-consent",
+          approval: { options: ["allow-once", "reject-once"] },
+        },
+      });
+      expect(message.status).toEqual({
+        type: "requires-action",
+        reason: "tool-calls",
+      });
+      expect(message.content[0]).toHaveProperty("approval", {
+        id: "t1",
+        options: [
+          { id: "allow-once", kind: "allow-once" },
+          { id: "reject-once", kind: "reject-once" },
+        ],
+      });
+    });
+
+    test.each([true, false])(
+      "an entry that says approved %s gives a settled approval",
+      (approved) => {
+        const message = partWith(
+          assistant({ type: "complete" }, [
+            {
+              ...toolPart,
+              state: "output-available",
+              output: { applied: false, reason: "declined" },
+            },
+          ]),
+          { t1: { status: "done", approved } },
+        );
+        expect(message.status).toEqual({ type: "complete", reason: "stop" });
+        expect(message.content[0]).toHaveProperty("approval", {
+          id: "t1",
+          approved,
+        });
+      },
+    );
+
+    test("an allowed call still running is settled and its message runs", () => {
+      const message = partWith(assistant({ type: "running" }, [toolPart]), {
+        t1: { status: "running", approved: true },
+      });
+      expect(message.status).toEqual({ type: "running" });
+      expect(message.content[0]).toHaveProperty("approval", {
+        id: "t1",
+        approved: true,
+      });
+    });
+
+    test("an entry that does not say how the person answered gives none", () => {
+      const message = partWith(assistant({ type: "running" }, [toolPart]), {
+        t1: { status: "running" },
+      });
+      expect(message.content[0]).not.toHaveProperty("approval");
+    });
+  });
+});
+
+describe("caching", () => {
+  test("reuses a message until it or its calls change", () => {
+    const message = assistant({ type: "running" }, [toolPart]);
+    const offering = (options: ApprovalOptionKind[]) =>
+      ({ t1: { status: "awaiting-consent", approval: { options } } }) as const;
+    const onceOnly = offering(["allow-once", "reject-once"]);
+    const [first] = toThreadMessages(viewOf([message], onceOnly));
+    expect(toThreadMessages(viewOf([message], onceOnly))[0]).toBe(first);
+
+    const withAlways = offering(["allow-once", "allow-always", "reject-once"]);
+    const [second] = toThreadMessages(viewOf([message], withAlways));
+    expect(second?.content[0]).toMatchObject({
+      approval: {
+        options: [
+          { kind: "allow-once" },
+          { kind: "allow-always" },
+          { kind: "reject-once" },
+        ],
+      },
+    });
+    expect(toThreadMessages(viewOf([message], withAlways))[0]).toBe(second);
+  });
+});
+
+describe("user messages", () => {
+  test("text, file and data parts convert to the parts a user message takes", () => {
+    const { content } = only(
+      viewOf([
+        {
+          id: "u1",
+          role: "user",
+          parts: [
+            { type: "text", text: "hi" },
+            { type: "file", url: "data:,x", mediaType: "text/plain" },
+            { type: "data-note", data: { body: "n" } },
+          ],
+        },
+      ]),
+    );
+    expect(content.map((part) => part.type)).toEqual(["text", "file", "data"]);
+  });
+
+  test("a user message takes no reasoning, source or tool part", () => {
+    const parts: ConversationUserMessage["parts"][] = [
+      // @ts-expect-error assistant-ui rejects a reasoning part on a user message
+      [{ type: "reasoning", text: "thinking" }],
+      // @ts-expect-error assistant-ui rejects a source part on a user message
+      [{ type: "source-url", sourceId: "s1", url: "https://example.com" }],
+      // @ts-expect-error assistant-ui rejects a tool part on a user message
+      [toolPart],
+    ];
+    expect(parts).toHaveLength(3);
+  });
+});
