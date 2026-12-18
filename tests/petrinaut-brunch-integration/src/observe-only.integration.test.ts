@@ -233,7 +233,9 @@ const startDriver = (
             input: part.input,
             signal: record.controller.signal,
           };
-          await calls.run(call, async () => options.execute(call));
+          await calls.run(call, async () => ({
+            output: await options.execute(call),
+          }));
           record.outcome = "resolved";
         } catch (error) {
           record.outcome = {
