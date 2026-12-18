@@ -293,17 +293,21 @@ const ChatPanel = ({ chat }: { chat: Chat<UIMessage> }) => {
 ## Write the text of the editor's inputs
 
 An input of the editor, such as the field a metric or a constraint is written
-in, offers to be asked in words while a running plugin declares
-`textEdit: true` and returns `textEdit.edit`. A text edit is a contribution of
-its own: a plugin declares it with an assistant or without one. The inputs ask
-the plugin whose assistant the editor shows where that plugin writes text, and
-else the first running plugin that does.
+in or the code of a transition, offers to be asked in words while a running
+plugin declares `textEdit: true` and returns `textEdit.edit`. A text edit is a
+contribution of its own: a plugin declares it with an assistant or without
+one. The inputs ask the plugin whose assistant the editor shows where that
+plugin writes text, and else the first running plugin that does.
 
 The editor calls `edit` with a `TextEditRequest`: the user's `instruction`,
 the `text` of the input, the `selection` inside it or `null`, and `guidance`,
 which the editor writes and which holds the language and the names the text
 can use. `edit` answers `{ kind: "edit", text, note }`, or
 `{ kind: "declined", note }` where the instruction cannot be followed.
+`target.language` says what the text is: `petrinaut-expression` for a metric
+or a constraint, and the language of the code editor, such as `typescript`,
+for code. Where the request has a `selection`, the `text` of the answer
+replaces that part alone.
 
 The editor puts the text of the answer in the input and checks it there as it
 checks what the user types, whether it passes or not. The request carries

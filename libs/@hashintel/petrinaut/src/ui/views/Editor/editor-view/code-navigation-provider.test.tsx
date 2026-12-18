@@ -26,6 +26,8 @@ import type { Metric } from "@hashintel/petrinaut-core";
 import type { PropsWithChildren } from "react";
 
 const selectItem = vi.fn();
+/** The ids the editor has selected, read by the harness on each render. */
+let selectedIds: string[] = [];
 const updateSubViewSection = vi.fn();
 const definition = productionMachines.petriNetDefinition;
 const activeNet = {
@@ -43,6 +45,7 @@ const Harness = ({
   /** The metrics of the net, in place of the ones the example has. */
   metrics?: Metric[];
 }>) => {
+  "use no memo"; // reads `selectedIds`, which a test sets between renders
   const sdcpn = use(SDCPNContext);
   const editor = use(EditorContext);
   return (
@@ -60,7 +63,15 @@ const Harness = ({
           setActiveComponentId: () => {},
         }}
       >
-        <EditorContext value={{ ...editor, selectItem }}>
+        <EditorContext
+          value={{
+            ...editor,
+            selectItem,
+            selection: new Map(
+              selectedIds.map((id) => [id, { type: "transition", id }]),
+            ),
+          }}
+        >
           <UserSettingsContext
             value={{
               ...defaultUserSettingsContextValue,
@@ -84,6 +95,7 @@ const Harness = ({
 
 afterEach(() => {
   cleanup();
+  selectedIds = [];
 });
 
 it("opens the matching property section and preserves its saved size", () => {
@@ -263,4 +275,26 @@ it("asks the editor for a position without maximizing its section", () => {
     result.current.open(entry.path);
   });
   expect(result.current.focusRequest).toBeNull();
+});
+
+it("closes the request line once its entity leaves the selection, and keeps it closed", () => {
+  const { result, rerender } = renderHook(useCodeNavigation, {
+    wrapper: Harness,
+  });
+  const entry = result.current.entries[0]!;
+
+  selectedIds = [entry.selection.id];
+  rerender();
+  act(() => {
+    result.current.open(entry.path, { prompt: true });
+  });
+  expect(result.current.promptPath).toBe(entry.path);
+
+  selectedIds = ["another-entity"];
+  rerender();
+  expect(result.current.promptPath).toBeNull();
+
+  selectedIds = [entry.selection.id];
+  rerender();
+  expect(result.current.promptPath).toBeNull();
 });
