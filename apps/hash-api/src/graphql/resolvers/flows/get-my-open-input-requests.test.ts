@@ -7,13 +7,19 @@ import { getMyOpenInputRequestsResolver } from "./get-my-open-input-requests";
 
 import type { FlowRunParent } from "./shared/get-record-of-flow-run";
 import type { EntityId } from "@blockprotocol/type-system";
+import type * as BackendFlows from "@local/hash-backend-utils/flows";
 import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/types";
 
 const mocks = vi.hoisted(() => ({
   getFlowRuns: vi.fn(),
+  queryEntities: vi.fn(),
   getRecordOfFlowRun: vi.fn(),
 }));
 
+vi.mock(import("@local/hash-graph-sdk/entity"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  queryEntities: mocks.queryEntities,
+}));
 vi.mock("@local/hash-backend-utils/flows", () => ({
   getFlowRuns: mocks.getFlowRuns,
 }));
@@ -297,6 +303,56 @@ describe("getMyOpenInputRequestsResolver", () => {
       { executionId: "current", request: current },
     ]);
   });
+
+  it.each([10, 0])(
+    "ignores unrelated run inputs when listing or counting approvals (limit %i)",
+    async (limit) => {
+      const { getFlowRuns } = await vi.importActual<typeof BackendFlows>(
+        "@local/hash-backend-utils/flows",
+      );
+      mocks.getFlowRuns.mockImplementation(getFlowRuns);
+      const approval = decision("approve");
+      const inputs = vi.fn(() => [{ inputName: {}, payload: {} }]);
+      const ids = ["web~unrelated", "web~assigned"];
+      mocks.queryEntities
+        .mockResolvedValueOnce({
+          entities: ids.map((entityId) => ({
+            metadata: {
+              recordId: { entityId },
+              temporalVersioning: {
+                decisionTime: { start: { limit: approval.raisedAt } },
+              },
+            },
+            properties: {
+              "https://hash.ai/@h/types/property-type/status/":
+                FlowRunStatus.Running,
+              "https://hash.ai/@h/types/property-type/started-at/":
+                approval.raisedAt,
+              get "https://hash.ai/@h/types/property-type/inputs/"() {
+                return entityId === "web~unrelated" ? inputs() : [];
+              },
+              "https://hash.ai/@h/types/property-type/open-input-request/":
+                entityId === "web~assigned" ? [approval] : [],
+            },
+          })),
+        })
+        .mockResolvedValueOnce({
+          entities: ids.map((leftEntityId) => ({
+            metadata: {
+              recordId: { entityId: `${leftEntityId}-uses` },
+              entityTypeIds: ["https://hash.ai/@h/types/entity-type/uses/v/1"],
+            },
+            linkData: { leftEntityId, rightEntityId: "web~definition" },
+          })),
+        });
+      mocks.getRecordOfFlowRun.mockResolvedValue(runningRecord([approval]));
+
+      const result = await resolve({ limit });
+      expect(result.totalCount).toBe(1);
+      expect(requestIds(result)).toEqual(limit ? ["approve"] : []);
+      expect(inputs).not.toHaveBeenCalled();
+    },
+  );
 
   it("counts without listing when the limit is 0", async () => {
     givenRuns([flowRun("a", [decision("1"), decision("2")])]);

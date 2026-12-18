@@ -52,7 +52,9 @@ const getFlowDefinitionLinks = (
 const getFlowRunSummary = ({
   entity,
   links,
+  includeFlowInputs = true,
 }: {
+  includeFlowInputs?: boolean;
   entity: HashEntity<FlowRunEntity>;
   links: FlowRunLinks & { flowDefinitionEntityId: EntityId };
 }): FlowRunSummary => {
@@ -73,9 +75,11 @@ const getFlowRunSummary = ({
     startedAt: statusFields.startedAt,
     closedAt: statusFields.closedAt ?? null,
     updatedAt: entity.metadata.temporalVersioning.decisionTime.start.limit,
-    flowInputs: mapInputsPropertyToFlowInputValues(
-      properties["https://hash.ai/@h/types/property-type/inputs/"],
-    ),
+    flowInputs: includeFlowInputs
+      ? mapInputsPropertyToFlowInputValues(
+          properties["https://hash.ai/@h/types/property-type/inputs/"],
+        )
+      : {},
     openInputRequests: (properties[
       "https://hash.ai/@h/types/property-type/open-input-request/"
     ] ?? []) as ExternalInputRequest[],
@@ -136,11 +140,14 @@ export const getFlowRuns = async <Counted extends boolean = true>({
   filters,
   graphApiClient,
   includeCount = true as Counted,
+  includeFlowInputs = true,
 }: {
   authentication: { actorId: ActorEntityUuid };
   filters: GetFlowRunsFilters;
   graphApiClient: GraphApi;
   includeCount?: Counted;
+  /** Callers that only use run metadata can skip decoding the stored inputs. */
+  includeFlowInputs?: boolean;
 }): Promise<PaginatedFlowRuns<Counted>> => {
   const effectiveLimit = Math.min(
     Math.max(filters.limit ?? flowRunsQueryMaxLimit, 0),
@@ -249,6 +256,7 @@ export const getFlowRuns = async <Counted extends boolean = true>({
       return [
         getFlowRunSummary({
           entity,
+          includeFlowInputs,
           links: getFlowDefinitionLinks(flowRunEntityId, links),
         }),
       ];
