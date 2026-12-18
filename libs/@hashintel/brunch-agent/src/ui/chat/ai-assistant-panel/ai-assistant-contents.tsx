@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -32,6 +33,7 @@ import {
   type PromptChip,
 } from "./ai-assistant-contents/prompt-chips";
 import { errorNotification } from "./ai-assistant-contents/shared/error-notification";
+import { MarkdownLateLayoutContext } from "./ai-assistant-contents/shared/markdown-late-layout";
 import { VoiceAlerts } from "./ai-assistant-contents/voice-alerts";
 import { LiveVoiceDock } from "./ai-assistant-contents/voice-dock";
 import { VoiceQuestions } from "./ai-assistant-contents/voice-questions";
@@ -233,6 +235,15 @@ const getMessagesScrollKey = (messages: PetrinautAiMessage[]): string => {
     .map(getPartScrollSignature)
     .join(",");
   return `${messages.length}:${trailing.id}:${last.id}:${last.parts.length}:${partSignature}:${dataSignature}`;
+};
+
+/** Scrolls only the transcript: the panel may be sliding outside the editor. */
+const scrollTranscriptToEnd = (
+  node: HTMLElement | null,
+  behavior: ScrollBehavior,
+) => {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  node?.scrollTo?.({ top: node.scrollHeight, behavior });
 };
 
 export const getTranscriptLabel = (
@@ -516,19 +527,43 @@ export const AiAssistantContents = ({
     }
     const isFirstScroll = !hasScrolledOnceRef.current;
     hasScrolledOnceRef.current = true;
-    const scrollToEnd = () => {
+    const frameId = window.requestAnimationFrame(() => {
       if (!shouldAutoFollowRef.current) return;
-      // Scroll only the transcript: the panel may be sliding outside the editor.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      messagesRef.current?.scrollTo?.({
-        top: messagesRef.current.scrollHeight,
-        behavior: isFirstScroll ? "instant" : "smooth",
-      });
-    };
-    const frameId = window.requestAnimationFrame(scrollToEnd);
+      scrollTranscriptToEnd(
+        messagesRef.current,
+        isFirstScroll ? "instant" : "smooth",
+      );
+    });
 
     return () => window.cancelAnimationFrame(frameId);
   }, [messagesScrollKey, status]);
+
+  // An answer can grow after it settles, as when its diagram, formatting or
+  // code highlighting finishes loading. Only those renderers call this: a
+  // reader opening a section is never followed.
+  const lateLayoutFrameRef = useRef<number | null>(null);
+  const followLateLayout = useCallback(() => {
+    if (lateLayoutFrameRef.current !== null) {
+      return;
+    }
+    lateLayoutFrameRef.current = window.requestAnimationFrame(() => {
+      lateLayoutFrameRef.current = null;
+      if (!shouldAutoFollowRef.current) return;
+      scrollTranscriptToEnd(
+        messagesRef.current,
+        hasScrolledOnceRef.current ? "smooth" : "instant",
+      );
+    });
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (lateLayoutFrameRef.current !== null) {
+        window.cancelAnimationFrame(lateLayoutFrameRef.current);
+      }
+    },
+    [],
+  );
 
   return (
     <>
@@ -624,17 +659,19 @@ export const AiAssistantContents = ({
               <div>Describe your process, or ask about the current model.</div>
             </div>
           )}
-          <BrunchTranscript
-            {...transcriptProps}
-            stopped={stopped}
-            noReply={noReply}
-            busy={isBusy}
-            canRetry={
-              onRetryPrompt !== undefined && !isBusy && !voiceHandoffPending
-            }
-            renderSystemMessage={renderSystemMessage}
-            voice={inputMode === "voice"}
-          />
+          <MarkdownLateLayoutContext value={followLateLayout}>
+            <BrunchTranscript
+              {...transcriptProps}
+              stopped={stopped}
+              noReply={noReply}
+              busy={isBusy}
+              canRetry={
+                onRetryPrompt !== undefined && !isBusy && !voiceHandoffPending
+              }
+              renderSystemMessage={renderSystemMessage}
+              voice={inputMode === "voice"}
+            />
+          </MarkdownLateLayoutContext>
         </div>
 
         {additionalTab && (

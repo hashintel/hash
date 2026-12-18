@@ -62,6 +62,8 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
+import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
 import { applyPetrinautAiMutation } from "./ai-assistant-panel/apply-petrinaut-ai-mutation";
 import { createDiagnosticsAwareAiTransport } from "./ai-assistant-panel/create-diagnostics-aware-ai-transport";
 import { createReasoningTimingAwareAiTransport } from "./ai-assistant-panel/create-reasoning-timing-aware-ai-transport";
@@ -636,6 +638,15 @@ const ConversationAiAssistantPanel = ({
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
+
+  // Replies need Streamdown, which loads on demand: start it when the panel
+  // first opens, not while the editor keeps it closed. It loads once a page;
+  // a failure reaches the host's tracker.
+  useEffect(() => {
+    if (isAiAssistantOpen) {
+      void preloadMarkdown(api.errors);
+    }
+  }, [isAiAssistantOpen, api.errors]);
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
   // TEMPORARY (FE-2048): the built-in panel's early read-only guard, read
@@ -722,6 +733,10 @@ const ConversationAiAssistantPanel = ({
   // The user message added before the host admitted it. The AI SDK keeps that
   // message when the send fails, so a definite refusal must remove it here.
   const unadmittedUserMessageIdRef = useRef<string | null>(null);
+  // User messages a send may have delivered without confirming it. A later
+  // refusal of a retry under the same id proves only that the retry was not
+  // admitted, so these are never removed on a refusal.
+  const uncertainUserMessageIdsRef = useRef(new Set<string>());
   const liveHostTransport = useMemo<PetrinautAiTransport>(
     () => ({
       sendMessages: async (options) => {
@@ -743,6 +758,11 @@ const ConversationAiAssistantPanel = ({
         // The host accepted the message, so a failure of its stream must not
         // offer the message for sending again.
         pendingSubmissionRecoveryRef.current = null;
+        if (unadmittedUserMessageIdRef.current !== null) {
+          uncertainUserMessageIdsRef.current.delete(
+            unadmittedUserMessageIdRef.current,
+          );
+        }
         unadmittedUserMessageIdRef.current = null;
         return stream;
       },
@@ -1245,6 +1265,7 @@ const ConversationAiAssistantPanel = ({
         toolCall.input,
       );
       if (
+        !aiAssistant.inBandBrowserTools?.has(toolName) &&
         getInteractiveTool(
           { toolName, toolCallId: toolCall.toolCallId, input: commandInput },
           aiAssistant.interactiveTools,
@@ -1430,10 +1451,19 @@ const ConversationAiAssistantPanel = ({
       unadmittedUserMessageIdRef.current = null;
       // Only a failure that proves the message never arrived removes it. Any
       // other failure keeps it, since a retry reuses its delivery identity.
+      // A refusal proves that only for a message no earlier send may have
+      // delivered.
+      const outcome =
+        chatError instanceof FlueChatAdmissionError
+          ? admissionOutcome(chatError.failure)
+          : undefined;
+      if (unadmittedUserMessageId !== null && outcome === "maybe-admitted") {
+        uncertainUserMessageIdsRef.current.add(unadmittedUserMessageId);
+      }
       if (
         unadmittedUserMessageId !== null &&
-        chatError instanceof FlueChatAdmissionError &&
-        admissionOutcome(chatError.failure) === "not-admitted"
+        outcome === "not-admitted" &&
+        !uncertainUserMessageIdsRef.current.has(unadmittedUserMessageId)
       ) {
         setMessages((currentMessages) =>
           currentMessages.filter(
@@ -2736,7 +2766,11 @@ const ConversationAiAssistantPanel = ({
     <LocalToolCallAuthorityContext
       value={{ deliveredHere, deliveries: toolCallDeliveries }}
     >
-      {contents}
+      <MarkdownCodeHighlightingContext
+        value={aiAssistant.highlightCode ?? false}
+      >
+        {contents}
+      </MarkdownCodeHighlightingContext>
     </LocalToolCallAuthorityContext>
   );
 };

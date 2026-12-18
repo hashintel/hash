@@ -1601,7 +1601,7 @@ const integrationFlowActionDefinitionsAsConst = {
         oneOfPayloadKinds: ["Text"],
         name: "email",
         description:
-          "The person's email address. Give this, the LinkedIn URL, or both.",
+          "The person's email address. Give this, the LinkedIn URL, or both. A LinkedIn URL finds people more reliably: personal and small-company addresses often match nobody.",
         required: false,
         array: false,
         size: "short",

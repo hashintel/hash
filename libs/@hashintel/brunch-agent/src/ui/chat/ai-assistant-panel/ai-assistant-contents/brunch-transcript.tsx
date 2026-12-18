@@ -14,8 +14,8 @@ import { ExperimentCard } from "./experiment-card";
 import { getMessageRenderItems } from "./get-message-render-items";
 import { AiAssistantReasoning } from "./reasoning";
 import { errorNotification } from "./shared/error-notification";
+import { Markdown } from "./shared/markdown";
 import { markdownStyle } from "./shared/markdown-style";
-import { ModelMarkdown } from "./shared/model-markdown";
 import { SentUsingVoiceMark } from "./shared/sent-using-voice-mark";
 import { AiAssistantToolList } from "./tool-list";
 
@@ -255,7 +255,9 @@ const BrunchMessage = memo(
         >
           {answers.map((item) => (
             <div className={markdownStyle} key={item.key}>
-              <ModelMarkdown>{item.part.text}</ModelMarkdown>
+              <Markdown isStreaming={active && item.part.state === "streaming"}>
+                {item.part.text}
+              </Markdown>
             </div>
           ))}
         </div>

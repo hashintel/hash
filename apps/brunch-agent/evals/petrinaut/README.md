@@ -54,6 +54,7 @@ Every persona run and probe ends by writing `evidence/packet.json` and `evidence
 - the time before first output split in two: time inside reasoning blocks before the output, and the rest of the wait (time to the provider's first event, and generating tool arguments the provider then delivers in one burst). A call whose first and last argument delta come under 50 ms apart is marked as a burst. A burst is generated in the silence it ends, so only a burst that opens a step's output falls inside the wait: each step counts the argument characters of such bursts, and each exchange and the summary total their steps. Like argument streaming, bursts are unknown without a chronology, and a step's count is unknown when its chronology has no turn start time to place a burst by, in which case the totals count that step as none;
 - each step's shape (its tool categories, in order);
 - the tool mix, skill activations, Ledger commit sizes, net growth, tokens and cost;
+- whether the end-of-turn commit check (on unless `BRUNCH_COMMIT_CHECK` is `false`) told Brunch the exchange had recorded nothing, and how many steps followed it (marked `commit check` among the step shapes);
 - each model request's provider and model, and which requests failed and which were retries, including failed requests that left no step;
 - what it could not account for: exchanges that never settled (left out of the time sums), steps cut off mid-message or mid-tools, and stored records it could not read.
 

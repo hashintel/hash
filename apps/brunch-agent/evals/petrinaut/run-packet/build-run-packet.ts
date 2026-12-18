@@ -4,12 +4,21 @@ import {
   petrinautUserMessageText,
 } from "@hashintel/brunch-agent";
 
+import { commitCheckSignalType } from "../../../src/agents/petrinaut/commit-check.ts";
 import { reasoningMsWithin } from "../../../src/server/reasoning-ms-within.ts";
 import {
   requestedModelOf,
   turnErrorOf,
   type LoggedSubmissionChronology,
 } from "../../../src/server/telemetry-readback.ts";
+import {
+  netChangeAccountsOf,
+  netChangeTotalsOf,
+  noNetChanges,
+  type NetChangeAccount,
+  type NetChangeTotals,
+  type RunHistory,
+} from "./net-change-account.ts";
 import {
   type ToolCategory,
   toolCategories,
@@ -81,6 +90,8 @@ export interface RunPacketInput {
   readonly skipped: SkippedRecords;
   readonly finalLedger: FinalLedgerSummary | null;
   readonly finalNet: FinalNetSummary | null;
+  /** The run's conversation history, from its snapshot; absent or null without one. */
+  readonly history?: RunHistory | null;
 }
 
 export interface Usage {
@@ -227,7 +238,10 @@ export interface PacketExchange {
      */
     readonly droppedAddressKinds: number;
   };
+  /** Tool calls that moved the document revision: calls, not elements (see `netChangeAccount`). */
   readonly netChanges: number;
+  /** Net elements the exchange changed, and which a reflection names or a list gives as unexplained; null without a snapshot. */
+  readonly netChangeAccount: NetChangeAccount | null;
   readonly netAfter: NetSize | null;
   /** Tool calls that took at least `longToolCallMs`, usually waiting on the person's approval. */
   readonly longToolCalls: readonly { name: string; executionMs: number }[];
@@ -240,6 +254,11 @@ export interface PacketExchange {
   readonly activeMs: number | null;
   /** Each step's tool categories (`+`-joined, led by `text` when it also wrote reply text), or `reply` for a step without tools. */
   readonly stepShape: readonly string[];
+  /**
+   * Whether the end-of-turn commit check told Brunch the exchange had
+   * recorded nothing, and how many steps followed it; null when it did not.
+   */
+  readonly commitCheck: { readonly stepsAfter: number } | null;
   readonly usage: Usage;
 }
 
@@ -309,7 +328,11 @@ export interface RunPacket {
     readonly ledgerCommits: number;
     readonly ledgerRefused: number;
     readonly ledgerArgumentChars: number;
+    /** The exchanges' net-change accounts summed; null without a snapshot. */
+    readonly netChangeTotals: NetChangeTotals | null;
     readonly ledgerDroppedAddressKinds: number;
+    /** Exchanges the end-of-turn commit check told Brunch had recorded nothing. */
+    readonly commitChecks: number;
     readonly longToolCalls: number;
     /** Null without a server-log chronology. */
     readonly modelRequests: {
@@ -520,7 +543,7 @@ const buildExchange = (
   chronology: LoggedSubmissionChronology | undefined,
   netBefore: NetSize | null,
 ): {
-  exchange: Omit<PacketExchange, "skillReloads">;
+  exchange: Omit<PacketExchange, "skillReloads" | "netChangeAccount">;
   timeline: TimelineEntry[];
 } => {
   const steps: MutableStep[] = [];
@@ -532,6 +555,7 @@ const buildExchange = (
   const callsById = new Map<string, MutableToolCall>();
   const compactions: { tokensBefore: number | null }[] = [];
   const timeline: TimelineEntry[] = [];
+  let stepsBeforeCommitCheck: number | null = null;
 
   for (const event of events) {
     const { payload } = event;
@@ -637,6 +661,10 @@ const buildExchange = (
         timeline.push({ at: event.at, kind: "compaction" });
         break;
       }
+      case "signal":
+        if (stringField(payload, "signalType") === commitCheckSignalType)
+          stepsBeforeCommitCheck ??= steps.length;
+        break;
       case "submission_settled":
         settledAt ??= event.at;
         outcome = stringField(payload, "outcome") ?? null;
@@ -884,6 +912,10 @@ const buildExchange = (
             ),
           ].join("+"),
     ),
+    commitCheck:
+      stepsBeforeCommitCheck === null
+        ? null
+        : { stepsAfter: steps.length - stepsBeforeCommitCheck },
     usage: packetSteps.reduce(
       (total, step) => addUsage(total, step.usage),
       zeroUsage,
@@ -900,6 +932,10 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
     list.push(event);
     eventsBySubmission.set(event.submissionId, list);
   }
+  const netChangeAccounts =
+    input.history === undefined || input.history === null
+      ? null
+      : netChangeAccountsOf(input.history);
   const exchanges: PacketExchange[] = [];
   let netBefore: NetSize | null = null;
   // Per skill: whether a compaction has come since its last activation.
@@ -932,7 +968,14 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       skillState.set(entry.name, { compactedSince: false });
     }
     netBefore = exchange.netAfter;
-    exchanges.push({ ...exchange, skillReloads });
+    exchanges.push({
+      ...exchange,
+      skillReloads,
+      netChangeAccount:
+        netChangeAccounts === null
+          ? null
+          : (netChangeAccounts.get(submission.submissionId) ?? noNetChanges),
+    });
   });
 
   const steps = exchanges.flatMap((exchange) => exchange.steps);
@@ -1031,9 +1074,20 @@ export const buildRunPacket = (input: RunPacketInput): RunPacket => {
       ledgerCommits: total((exchange) => exchange.ledger.commits),
       ledgerRefused: total((exchange) => exchange.ledger.refused),
       ledgerArgumentChars: total((exchange) => exchange.ledger.argumentChars),
+      netChangeTotals:
+        netChangeAccounts === null
+          ? null
+          : netChangeTotalsOf(
+              exchanges.flatMap((exchange) =>
+                exchange.netChangeAccount === null
+                  ? []
+                  : [exchange.netChangeAccount],
+              ),
+            ),
       ledgerDroppedAddressKinds: total(
         (exchange) => exchange.ledger.droppedAddressKinds,
       ),
+      commitChecks: total((exchange) => (exchange.commitCheck ? 1 : 0)),
       longToolCalls: total((exchange) => exchange.longToolCalls.length),
       modelRequests: hasChronology
         ? {

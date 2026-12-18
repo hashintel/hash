@@ -182,6 +182,7 @@ export {
   petrinautNoNetViewRefusal,
 } from "./petrinaut/no-net-view-refusal";
 export {
+  fusionName,
   netReaderDescriptions,
   netReaderInputSchema,
   netReaderToolNames,
@@ -191,6 +192,19 @@ export {
   type NetReaderLevel,
   type NetStructure,
 } from "./petrinaut/net-readers";
+export {
+  isSameElement,
+  netElementKey,
+  netElementParentIn,
+  parentChainOf,
+  recordedNetChanges,
+  recordedNetChangesInputKey,
+  type NetElementParent,
+  type RecordedElementChange,
+  type RecordedNetChange,
+  type RecordedUnestablishedChange,
+  type ScopedNetElement,
+} from "./petrinaut/recorded-net-changes";
 export {
   arcDirections,
   generatedArcId,
