@@ -1494,6 +1494,7 @@ describe("startFlowNetRun", () => {
           kind: "action",
           stepId: "update",
           actionDefinitionId: "updatePerson",
+          runAfter: [{ stepId: "enrich" }],
           description: "",
           inputs: {
             person: { kind: "flow-input", inputName: "person" },
@@ -1575,6 +1576,34 @@ describe("startFlowNetRun", () => {
         },
       });
       expectFiringsFollowArcs(net, run);
+    });
+
+    it("starts the ordered update after a completed lookup with no matching attributes", async () => {
+      const net = await compileFlowDefinition(flowDefinition);
+      const run = startFlowNetRun(net, { flowInputNames: ["person", "email"] });
+      expect(run.isPending(update)).toBe(true);
+      const firings = run.fire({
+        role: "succeedAttempt",
+        stepRun: enrich,
+        outputNames: ["found"],
+      });
+      const attempt = firings.find(
+        ({ role, stepRun }) =>
+          role === "startAttempt" && stepRun.stepId === "update",
+      );
+      expect(attempt).toBeDefined();
+      const { inputs } = run.attemptInputs(attempt!);
+      expect(inputs.attributes).toEqual({
+        kind: "built",
+        stepId: "update",
+        inputName: "attributes",
+        parts: {},
+      });
+      expect(inputs.stamp).toEqual({
+        kind: "constant",
+        stepId: "update",
+        inputName: "stamp",
+      });
     });
 
     it("never starts after the lookup failed", async () => {

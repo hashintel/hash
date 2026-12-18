@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { createFlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
+
 import { getStepReadiness } from "./process-flow-workflow.js";
 import { buildInputsWithoutMissingParts } from "./process-flow-workflow/build-inputs.js";
 import { getStepsInFlowById } from "./process-flow-workflow/get-all-steps-in-flow.js";
@@ -822,6 +824,7 @@ describe("attributes left out when missing", () => {
   const startRun = (
     definition = flowDefinition,
     extraFlowInputs: FlowInputValues = {},
+    updateStepId = "update",
   ) => {
     const flow = initializeFlow({
       flowDefinition: definition,
@@ -839,7 +842,7 @@ describe("attributes left out when missing", () => {
     const processed = new Set<string>();
     const skipped = new Set<string>();
     const failed = new Set<string>();
-    const updateRun = stepsById.get("update") as ActionStep;
+    const updateRun = stepsById.get(updateStepId) as ActionStep;
 
     return {
       processed,
@@ -854,6 +857,9 @@ describe("attributes left out when missing", () => {
           failedStepIds: failed,
         }),
       /** The attributes the step is given once it starts, as the workflow builds them. */
+      stamp: () =>
+        updateRun.inputs?.find(({ inputName }) => inputName === "stamp")
+          ?.payload,
       start: () => {
         buildInputsWithoutMissingParts({
           step: updateRun,
@@ -925,16 +931,28 @@ describe("attributes left out when missing", () => {
     });
   });
 
-  it("still saves the stamp alone when the lookup found nothing", () => {
-    const run = startRun();
+  it("honors the editor's ordering and stamps a completed lookup that found nothing", () => {
+    const editor = createFlowEditor({ ...flowDefinition, steps: [enrichStep] });
+    const id = editor.addStep("updatePerson", { after: "enrich" });
+    const stampOnly = updateStep([
+      { attribute: "title", from: fromEnrich("title") },
+    ]);
+    for (const [name, source] of Object.entries(stampOnly.inputs)) {
+      editor.setInputSource(id, name, source);
+    }
+    // Both actions in this editor fixture are registered flow actions.
+    const definition = editor.getState().flowDefinition as FlowDefinition;
+    const skipped = startRun(definition, {}, id);
+    skipped.processed.add("enrich");
+    skipped.skipped.add("enrich");
+    expect(skipped.readiness()).toBe("skip");
 
-    run.finishEnrich({});
-
-    expect(run.readiness()).toBe("ready");
-    expect(run.start()).toEqual({
-      kind: "PersonAttributes",
-      value: { source: "signup" },
-    });
+    const completed = startRun(definition, {}, id);
+    expect(completed.readiness()).toBe("waiting");
+    completed.finishEnrich({});
+    expect(completed.readiness()).toBe("ready");
+    expect(completed.start()).toEqual({ kind: "PersonAttributes", value: {} });
+    expect(completed.stamp()).toEqual({ kind: "Text", value: "enriched_at" });
   });
 
   it("runs without the lookup's attributes when the lookup was skipped", () => {
