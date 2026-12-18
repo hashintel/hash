@@ -2,7 +2,7 @@
 
 The translation layer between arbitrary APIs and stable, predictable tables. [dlt](https://dlthub.com) does the fetching. This folder adds a declared schema that is generated from the vendor's own API description, checked for changes, and safe to join.
 
-The work ends at the tables. It transforms nothing and maps nothing to entities.
+The work ends at the tables. It transforms nothing and creates no entities. A vendor can state which entity types its tables are mapped to, under [Entity types](#entity-types).
 
 Each vendor has a README that says what is collected, how changes are found and what is left out, and one generated page with a diagram of its tables and every column:
 
@@ -177,6 +177,53 @@ A reference says that a column of one table holds the key of a row of another ta
 
 - **GraphQL:** every reference is generated from the schema.
 - **REST:** some follow from how the tables are filled, and the rest are declared in `vendor.yaml`. A declared reference can use any column: a GitHub comment names its issue by the issue's address, so the reference is from `issue_comments.issue_url` to `issues.url`.
+
+## Entity types
+
+A `types` block in `vendor.yaml` states which entity types a vendor's tables are mapped to. Linear's, shortened:
+
+```yaml
+types:
+  property_types:
+    https://hash.ai/@linear/types/property-type/identifier/v/1:
+      title: Identifier
+      description: The identifier Linear shows for an issue, such as BE-1332.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+  link_types:
+    https://hash.ai/@linear/types/entity-type/has-assignee/v/1:
+      title: Has Assignee
+      description: The user an issue is assigned to.
+  entity_types:
+    https://hash.ai/@linear/types/entity-type/issue/v/1:
+      title: Issue
+      description: An issue of a Linear workspace.
+      table: issues
+      key: [id]
+      properties:
+        https://hash.ai/@h/types/property-type/title/v/1: title
+        https://hash.ai/@linear/types/property-type/identifier/v/1: identifier
+      links:
+        - type: https://hash.ai/@linear/types/entity-type/has-assignee/v/1
+          column: assignee_id
+          to: https://hash.ai/@linear/types/entity-type/user/v/1
+```
+
+- **Every type is named by its whole address.** A type that the block defines is new. Any other address names a type that exists, such as the title above.
+- **A property is the address of a property type and the column that holds its value.**
+- **A link says which column holds the key of the entity it links to,** and which entity type that is. The type alone says that an issue can have an assignee. The column says which user it is for one issue.
+- **The types of a vendor live in a web of the vendor,** such as `@linear`.
+
+```sh
+uv run sources.py types linear
+```
+
+This prints the property types, the link types and the entity types in the form the Graph takes, without the tables and columns. Nothing is stored, so the output cannot fall behind the block. The step refuses a block that does not fit the newest source file:
+
+- **The table exists,** and `key` is its key.
+- **Every column exists.** A new property type has a data type that the column's type fits.
+- **Every link is a reference of the table,** from its column to the table of the entity type it links to.
+
+The check on the definitions runs the same checks. Only a GraphQL vendor can have the block yet. Nothing registers the types with the Graph, and nothing makes entities from rows.
 
 ## Tests
 
@@ -494,7 +541,7 @@ A REST table is filled in one of three ways, and the source file states which. T
 ### Layout
 
 ```text
-sources.py      the one command: pin, inventory, generate, check, tables, run, compare, cases, test
+sources.py      the one command: pin, inventory, generate, check, tables, types, run, compare, cases, test
 tests/          the checks that need no key, as tests for CI
 compare.yaml    the tenant that each vendor is compared with
 common/         the same for every source

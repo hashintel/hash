@@ -24,6 +24,9 @@ files has changed, the newest version has to be what the generate step writes no
 The step also compares `tables.md`, the page of the tables for a person to read, with what the
 tables step writes from the newest source file.
 
+For a vendor whose `vendor.yaml` has a `types` block, the step also checks that the block fits
+the newest source file.
+
 The step writes no file, and exits with 1 on a breaking difference or an issue.
 Without a vendor's name it checks every vendor.
 """
@@ -38,7 +41,7 @@ from pathlib import Path
 import yaml
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 
-from common import selection, source_file
+from common import entity_types, selection, source_file
 from common.connection import Connection
 from common.tables import PAGE, page_of
 from common.vendor import VENDORS, Vendor, merged
@@ -293,6 +296,8 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
             not page.exists() or page.read_text() != page_of(source_path)
         ):
             issues.append(f"{PAGE} is not what the tables step writes now: run it")
+        if source_path == vendor.source_path():
+            issues += entity_types.issues(vendor, spec)
     else:
         details = []
     changes = source_file.changes_between(spec, generated)
