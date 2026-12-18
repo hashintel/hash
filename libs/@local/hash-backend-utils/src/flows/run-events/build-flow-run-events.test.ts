@@ -1078,31 +1078,68 @@ describe("buildFlowRunEvents", () => {
       ]);
     });
 
-    it("closes and times out each item whose request expired, when they expire together", () => {
-      const events = buildFlowRunEvents(
-        loadFixture("decision-for-each-expired").history,
-      );
+    /** The history as runs from before recorded it: each update to the memo held every closure so far. */
+    const withCumulativeClosures = (history: IHistoryEvent[]) => {
+      const closures: unknown[] = [];
 
-      expect(
-        events.flatMap((event): unknown[][] =>
-          event.kind === "inputClosed"
-            ? [[event.kind, event.requestStepRun, event.reason]]
-            : event.kind === "stepGaveUp"
-              ? [[event.kind, event.stepRun, event.reason]]
-              : [],
-        ),
-      ).toStrictEqual(
-        [2, 1, 0].flatMap((itemIndex) => [
-          ["inputClosed", stepRun("ask", itemIndex), "expired"],
-          ["stepGaveUp", stepRun("ask", itemIndex), "timedOut"],
-        ]),
-      );
-      expect(
-        getOpenInputRequests(
-          events.filter(({ kind }) => kind !== "runFinished"),
-        ),
-      ).toStrictEqual([]);
-    });
+      return history.map((event) => {
+        const payload =
+          event.workflowPropertiesModifiedEventAttributes?.upsertedMemo?.fields
+            ?.closedInputRequest;
+
+        if (!payload?.data) {
+          return event;
+        }
+
+        closures.push(JSON.parse(new TextDecoder().decode(payload.data)));
+
+        return {
+          ...event,
+          workflowPropertiesModifiedEventAttributes: {
+            upsertedMemo: {
+              fields: {
+                closedInputRequests: {
+                  metadata: payload.metadata,
+                  data: Buffer.from(JSON.stringify(closures)),
+                },
+              },
+            },
+          },
+        };
+      });
+    };
+
+    it.each([
+      ["recorded one at a time", (history: IHistoryEvent[]) => history],
+      ["recorded with every closure so far", withCumulativeClosures],
+    ])(
+      "closes and times out each item whose request expired, when they expire together, %s",
+      (_, recordedAs) => {
+        const events = buildFlowRunEvents(
+          recordedAs(loadFixture("decision-for-each-expired").history),
+        );
+
+        expect(
+          events.flatMap((event): unknown[][] =>
+            event.kind === "inputClosed"
+              ? [[event.kind, event.requestStepRun, event.reason]]
+              : event.kind === "stepGaveUp"
+                ? [[event.kind, event.stepRun, event.reason]]
+                : [],
+          ),
+        ).toStrictEqual(
+          [2, 1, 0].flatMap((itemIndex) => [
+            ["inputClosed", stepRun("ask", itemIndex), "expired"],
+            ["stepGaveUp", stepRun("ask", itemIndex), "timedOut"],
+          ]),
+        );
+        expect(
+          getOpenInputRequests(
+            events.filter(({ kind }) => kind !== "runFinished"),
+          ),
+        ).toStrictEqual([]);
+      },
+    );
 
     it("takes no answer that arrives after the request expires, before the step's activity completes", () => {
       const events = buildFlowRunEvents(
