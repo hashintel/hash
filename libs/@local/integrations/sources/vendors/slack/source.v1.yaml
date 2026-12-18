@@ -3,7 +3,7 @@ name: slack
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:4b6a56d12078ba7f327f03fe7faca048fdc99f0852583c24f08d387801016512
+  vendor.yaml: sha256:e397ee8de45bedbe2dec5dde46ece7e11d638b8a36c206f614affc54c35c14b7
   description.json: sha256:9b618f9551578b84a1838a0269c1a2a6c1a4ef7749a3c06f0f5a0bdaee3c0e54
   inventory.json: sha256:f63b1b43a44e531853035db26500615ac5387575602674895750bf9e9048284a
 client:

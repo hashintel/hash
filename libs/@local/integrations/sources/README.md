@@ -211,6 +211,7 @@ types:
 - **Every type is named by its whole address.** A type that the block defines is new. Any other address names a type that exists, such as the title above.
 - **A property is the address of a property type and the column that holds its value.**
 - **A link says which column holds the key of the entity it links to,** and which entity type that is. The type alone says that an issue can have an assignee. The column says which user it is for one issue.
+- **A link to an entity whose key has several columns names all of them,** as `columns`. A Slack message is told apart by its channel and its time, so a reply names its thread with `columns: [channel_id, thread_ts]`.
 - **A link whose rows are in a table of their own names that table and both of its columns.** The labels of a GitHub issue are the rows of `issue_labels`:
 
   ```yaml
