@@ -29,6 +29,7 @@ describe("describePluginContributions", () => {
         },
         provides: pluginService<string>(),
         root: true,
+        visualizer: true,
       }),
     ).toEqual([
       { kind: "access", subject: "document", detail: "Read and change" },
@@ -43,6 +44,7 @@ describe("describePluginContributions", () => {
       { kind: "setting", subject: "Captions", detail: "Labs" },
       { kind: "provides", subject: "test.everything" },
       { kind: "root", subject: "Inside the editor" },
+      { kind: "visualizer", subject: "Net visualizers" },
     ]);
   });
 
