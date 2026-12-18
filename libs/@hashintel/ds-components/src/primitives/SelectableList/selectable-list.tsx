@@ -57,8 +57,8 @@ type RenderCtx = {
   size: FormInputSize;
   selectedSet: Set<string>;
   expansion: CollapsibleExpansion;
-  onSubmenuOpen: (id: string) => boolean;
-  onTriggerLeave: (event: React.PointerEvent, open: boolean) => boolean;
+  pendingSubmenu: string | null;
+  setPendingSubmenu: (id: string | null) => void;
   /** Whether this list has collapsible rows, so every row keeps a chevron column */
   hasCollapsibleRows: boolean;
 };
@@ -84,10 +84,31 @@ const NestedMenu = ({
   const parentMenu = useMenuContext();
   const parentDepth = use(NestedMenuDepthContext);
   const depth = parentDepth + 1;
+  const triggerRef = useRef<HTMLDivElement>(null);
   const positioner = useRef<HTMLDivElement>(null);
   const bridge = useRef<HTMLSpanElement>(null);
   const [skipFadeIn, setSkipFadeIn] = useState(false);
   const [skipFadeOut, setSkipFadeOut] = useState(false);
+  const itemId = getItemId(item);
+
+  // Both the trigger and its portaled panel can lead directly to a sibling.
+  const handlePointerLeave = (event: React.PointerEvent, open: boolean) => {
+    const trigger = triggerRef.current;
+    if (!trigger || (!open && ctx.pendingSubmenu !== itemId)) {
+      return;
+    }
+    const next =
+      event.relatedTarget instanceof Element
+        ? event.relatedTarget.closest('[data-part="trigger-item"]')
+        : null;
+    const sibling =
+      next !== trigger &&
+      next?.closest('[role="menu"]') === trigger.closest('[role="menu"]');
+    ctx.setPendingSubmenu(sibling ? next.id : null);
+    if (open) {
+      setSkipFadeOut(sibling);
+    }
+  };
 
   // Ark closes 100ms after leaving the trigger, even inside its intent polygon.
   // Extend the trigger only between the mouse and the submenu's near edge, so
@@ -119,11 +140,12 @@ const NestedMenu = ({
   return (
     <Menu.Root
       loopFocus={false}
-      ids={{ trigger: getItemId(item) }}
+      ids={{ trigger: itemId }}
       onOpenChange={({ open }) => {
         if (open) {
-          setSkipFadeIn(ctx.onSubmenuOpen(getItemId(item)));
+          setSkipFadeIn(ctx.pendingSubmenu === itemId);
           setSkipFadeOut(false);
+          ctx.setPendingSubmenu(null);
         }
       }}
       positioning={{
@@ -138,6 +160,7 @@ const NestedMenu = ({
         {(menu) => (
           <>
             <Menu.TriggerItem
+              ref={triggerRef}
               className={className}
               data-selected={isSelected || undefined}
               onPointerMove={followPointer}
@@ -173,10 +196,7 @@ const NestedMenu = ({
                 if (bridge.current) {
                   bridge.current.style.clipPath = "inset(100%)";
                 }
-                const switching = ctx.onTriggerLeave(event, menu.open);
-                if (menu.open) {
-                  setSkipFadeOut(switching);
-                }
+                handlePointerLeave(event, menu.open);
               }}
             >
               {body}
@@ -196,6 +216,7 @@ const NestedMenu = ({
             <Portal container={portalContainerRef}>
               <Menu.Positioner
                 ref={positioner}
+                onPointerLeave={(event) => handlePointerLeave(event, menu.open)}
                 data-skip-fade-in={skipFadeIn || undefined}
                 data-skip-fade-out={skipFadeOut || undefined}
                 style={{
@@ -635,24 +656,8 @@ export const SelectableList = ({
     size,
     selectedSet,
     expansion,
-    onSubmenuOpen: (id) => {
-      setPendingSubmenu(null);
-      return pendingSubmenu === id;
-    },
-    onTriggerLeave: ({ currentTarget, relatedTarget }, open) => {
-      if (!open && pendingSubmenu !== currentTarget.id) {
-        return false;
-      }
-      const next =
-        relatedTarget instanceof Element
-          ? relatedTarget.closest('[data-part="trigger-item"]')
-          : null;
-      const sibling =
-        next?.closest('[role="menu"]') ===
-        currentTarget.closest('[role="menu"]');
-      setPendingSubmenu(sibling ? next.id : null);
-      return sibling;
-    },
+    pendingSubmenu,
+    setPendingSubmenu,
     hasCollapsibleRows,
   };
 
