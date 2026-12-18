@@ -31,14 +31,24 @@ import { buildDrawList } from "./draw-list";
 import { modelFit } from "./model-store";
 import { sceneCamera } from "./scene-camera";
 
-import type { LabelDraw, SolidDraw, SolidShape } from "./draw-list";
+import type { DrawList, LabelDraw, SolidDraw, SolidShape } from "./draw-list";
 import type { ModelPrimitive, ModelStates } from "./model-store";
 import type { Orbit } from "./orbit";
-import type { SceneModels, VisualizerScene } from "@hashintel/petrinaut-core";
+import type {
+  SceneModels,
+  SceneNode,
+  VisualizerScene,
+} from "@hashintel/petrinaut-core";
 import type { BufferGeometry, Camera, Material } from "three";
 
 export type SceneFrame = {
   scene: VisualizerScene;
+  /**
+   * The nodes a viewer the code does not place stands back for, when they
+   * are not all the scene's: the ones that stay, in a scene whose elements
+   * move, so that the view does not follow them.
+   */
+  fitTo?: readonly SceneNode[];
   /** The file of each model the scene declares. */
   models: SceneModels;
   modelStates: ModelStates;
@@ -110,9 +120,10 @@ const readFillStyle = (
 
 /**
  * Reads a CSS colour as the browser does, through a canvas, so every form
- * CSS accepts means here what it means in an SVG picture.
+ * CSS accepts means here what it means in an SVG picture. The colour is
+ * shared by everything that reads the same string: copy it to change it.
  */
-const colorOf = (css: string): Color => {
+export const colorOf = (css: string): Color => {
   const cached = colors.get(css);
   if (cached) {
     return cached;
@@ -221,31 +232,24 @@ const drawLabels = (
   }
 };
 
-/** Draws `frame` into `target`, sizing it to the picture. */
-export const drawScene = (
-  target: HTMLCanvasElement,
-  frame: SceneFrame,
-): void => {
-  const { scene: picture, models, modelStates, size, pixelRatio } = frame;
-  const width = Math.round(size.width * pixelRatio);
-  const height = Math.round(size.height * pixelRatio);
-  if (width <= 0 || height <= 0) {
-    return;
-  }
-  if (target.width !== width || target.height !== height) {
-    target.width = width;
-    target.height = height;
-  }
-  const context = target.getContext("2d");
-  if (!context) {
-    return;
-  }
+/** A draw list whose models are looked up. */
+type Draws = {
+  /** The solids, with a box for each model that has not arrived. */
+  solids: SolidDraw[];
+  /** Every placement of each mesh of each model that has arrived. */
+  instanced: Map<ModelPrimitive, Matrix4[]>;
+  /** The box around it all, the labels too. */
+  bounds: Box3;
+};
 
-  const list = buildDrawList(picture.nodes);
+const drawsOf = (
+  list: DrawList,
+  models: SceneModels,
+  modelStates: ModelStates,
+): Draws => {
   const bounds = new Box3();
   const scratchBox = new Box3();
   const solids: SolidDraw[] = [...list.solids];
-  /** Every placement of each mesh of each model that has arrived. */
   const instanced = new Map<ModelPrimitive, Matrix4[]>();
 
   for (const draw of list.models) {
@@ -273,12 +277,42 @@ export const drawScene = (
       });
     }
   }
-
-  const buckets = new Map<string, SolidDraw[]>();
   for (const solid of solids) {
     bounds.union(
       scratchBox.copy(unitBoxes[solid.shape]).applyMatrix4(solid.matrix),
     );
+  }
+  for (const label of list.labels) {
+    bounds.expandByPoint(label.position);
+  }
+  return { solids, instanced, bounds };
+};
+
+/** Draws `frame` into `target`, sizing it to the picture. */
+export const drawScene = (
+  target: HTMLCanvasElement,
+  frame: SceneFrame,
+): void => {
+  const { scene: picture, models, modelStates, size, pixelRatio } = frame;
+  const width = Math.round(size.width * pixelRatio);
+  const height = Math.round(size.height * pixelRatio);
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  if (target.width !== width || target.height !== height) {
+    target.width = width;
+    target.height = height;
+  }
+  const context = target.getContext("2d");
+  if (!context) {
+    return;
+  }
+
+  const list = buildDrawList(picture.nodes);
+  const { solids, instanced, bounds } = drawsOf(list, models, modelStates);
+
+  const buckets = new Map<string, SolidDraw[]>();
+  for (const solid of solids) {
     const key = `${solid.shape}:${Math.round(solid.opacity * 100)}`;
     const bucket = buckets.get(key);
     if (bucket) {
@@ -286,9 +320,6 @@ export const drawScene = (
     } else {
       buckets.set(key, [solid]);
     }
-  }
-  for (const label of list.labels) {
-    bounds.expandByPoint(label.position);
   }
 
   const { renderer, canvas, scene } = sharedStage();
@@ -342,6 +373,9 @@ export const drawScene = (
   const camera = sceneCamera({
     options: picture.options,
     bounds,
+    fit:
+      frame.fitTo &&
+      drawsOf(buildDrawList(frame.fitTo), models, modelStates).bounds,
     orbit: frame.orbit,
     aspect: width / height,
   });

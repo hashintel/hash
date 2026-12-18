@@ -62,16 +62,24 @@ const fittingDistance = (
 export const sceneCamera = ({
   options,
   bounds,
+  fit,
   orbit,
   aspect,
 }: {
   options: VisualizerSceneOptions;
   /** The box around everything drawn. Empty when nothing is. */
   bounds: Box3;
+  /**
+   * The box a viewer the code does not place stands back for, when it is
+   * not `bounds`: a scene whose elements move is seen from one place when
+   * that is the box around the ones that stay.
+   */
+  fit?: Box3;
   orbit: Orbit;
   aspect: number;
 }): PerspectiveCamera | OrthographicCamera => {
-  const box = bounds.isEmpty() ? unitBox : bounds;
+  const drawn = bounds.isEmpty() ? unitBox : bounds;
+  const box = fit === undefined || fit.isEmpty() ? drawn : fit;
   const sphere = box.getBoundingSphere(new Sphere());
   const radius = Math.max(sphere.radius, 1e-3);
   const target = options.target
@@ -95,7 +103,8 @@ export const sceneCamera = ({
   );
   const distance = turned.radius;
   // No further from the target than this is anything drawn.
-  const reach = target.distanceTo(sphere.center) + radius;
+  const everything = drawn.clone().union(box).getBoundingSphere(new Sphere());
+  const reach = target.distanceTo(everything.center) + everything.radius;
 
   if (options.projection === "orthographic") {
     // The same framing as the perspective view has at the target, and the

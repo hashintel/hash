@@ -88,6 +88,46 @@ describe("sceneCamera", () => {
     expect(rounded(closer.position)).toEqual([0, 0, 5]);
   });
 
+  it("stands back for the box it is given to fit, whatever else is drawn", () => {
+    // Something on its way in, far to the left of the line.
+    const withTraveller = bounds.clone().expandByPoint(new Vector3(-30, 0, 0));
+    for (const projection of ["perspective", "orthographic"] as const) {
+      const still = sceneCamera({
+        options: { ...options, projection },
+        bounds,
+        orbit: homeOrbit,
+        aspect: 2,
+      });
+      const followed = sceneCamera({
+        options: { ...options, projection },
+        bounds: withTraveller,
+        fit: bounds,
+        orbit: homeOrbit,
+        aspect: 2,
+      });
+
+      // The line takes as much of the picture as with nothing else drawn.
+      expect(extent(followed)).toBeCloseTo(extent(still));
+      // What is outside the box is not cut off by how far the viewer sees.
+      const { z } = new Vector3(-30, 0, 0).project(followed);
+      expect(z).toBeGreaterThan(-1);
+      expect(z).toBeLessThan(1);
+    }
+  });
+
+  it("fits what is drawn when the box to fit is empty", () => {
+    const fitted = sceneCamera({
+      options,
+      bounds,
+      fit: new Box3(),
+      orbit: homeOrbit,
+      aspect: 2,
+    });
+    const plain = sceneCamera({ options, bounds, orbit: homeOrbit, aspect: 2 });
+
+    expect(rounded(fitted.position)).toEqual(rounded(plain.position));
+  });
+
   it("looks at the origin when nothing is drawn", () => {
     const camera = sceneCamera({
       options,

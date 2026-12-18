@@ -44,7 +44,8 @@ const euler = new Euler();
 
 const toVector3 = ([x, y, z]: SceneVector): Vector3 => new Vector3(x, y, z);
 
-const placement = (
+/** The matrix that places `node` in the world, given the one of what holds it. */
+export const placement = (
   parent: Matrix4,
   node: { position: SceneVector; rotation: SceneVector; scale: SceneVector },
 ): Matrix4 => {
