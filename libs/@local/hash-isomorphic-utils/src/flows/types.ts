@@ -8,6 +8,7 @@ import type {
 import type { Aggregation } from "./aggregation.js";
 import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
+import type { PersonFilter } from "./person-filter.js";
 import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
 import type {
@@ -137,6 +138,7 @@ export type PayloadKindValues = {
   GoogleSheet: GoogleSheet;
   Number: number;
   PersistedEntityMetadata: PersistedEntityMetadata;
+  PersonFilter: PersonFilter;
   /** An entity's properties with their metadata, as the graph takes them to create an entity */
   PropertyObjectWithMetadata: PropertyObjectWithMetadata;
   /** A change to one of an entity's properties, as the graph takes it to update an entity */
@@ -196,6 +198,7 @@ export const payloadKindTraits = {
   GoogleSheet: { primitive: null, fields: true },
   Number: { primitive: "number" },
   PersistedEntityMetadata: { primitive: null, fields: true },
+  PersonFilter: { primitive: null },
   PropertyObjectWithMetadata: { primitive: null },
   PropertyPatch: { primitive: null },
   ProposedEntity: { primitive: null, fields: true, entity: true },

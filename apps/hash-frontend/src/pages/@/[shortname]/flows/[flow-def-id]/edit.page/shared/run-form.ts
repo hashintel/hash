@@ -60,6 +60,7 @@ const emptyValues = {
   GoogleAccountId: null,
   GoogleSheet: null,
   PersistedEntityMetadata: null,
+  PersonFilter: null,
   PropertyObjectWithMetadata: null,
   PropertyPatch: null,
   ProposedEntity: null,

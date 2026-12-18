@@ -94,6 +94,13 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
   GoogleSheet: { newSheetName: "Results" },
   Number: -1.5,
   PersistedEntityMetadata: { entityId, operation: "create" },
+  PersonFilter: {
+    match: "any",
+    conditions: [
+      { kind: "attribute", attribute: "lead_tier", operator: "notExists" },
+      { kind: "segment", segmentId: 7, operator: "inSegment" },
+    ],
+  },
   PropertyObjectWithMetadata: {
     value: {
       [nameProperty]: { value: "Alice", metadata: { dataTypeId: null } },
@@ -185,6 +192,25 @@ describe("payloadKindSchemas", () => {
     ["GoogleSheet", { spreadsheetId: "abc", newSheetName: 123 }, ""],
     ["Number", Number.NaN, ""],
     ["PersistedEntityMetadata", { entityId, operation: "delete" }, "operation"],
+    ["PersonFilter", { match: "all", conditions: [] }, "conditions"],
+    [
+      "PersonFilter",
+      {
+        match: "all",
+        conditions: [{ kind: "attribute", attribute: " ", operator: "exists" }],
+      },
+      "conditions[0].attribute",
+    ],
+    [
+      "PersonFilter",
+      {
+        match: "all",
+        conditions: [
+          { kind: "attribute", attribute: "plan", operator: "equals" },
+        ],
+      },
+      "conditions[0]",
+    ],
     [
       "PropertyObjectWithMetadata",
       { value: { [nameProperty]: "Alice" } },

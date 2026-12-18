@@ -323,6 +323,7 @@ const canBeTyped = {
   GoogleAccountId: false,
   GoogleSheet: false,
   PersistedEntityMetadata: false,
+  PersonFilter: false,
   PropertyObjectWithMetadata: false,
   PropertyPatch: false,
   ProposedEntity: false,
