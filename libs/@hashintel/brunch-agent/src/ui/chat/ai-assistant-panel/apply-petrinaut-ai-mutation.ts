@@ -37,8 +37,8 @@ type PetrinautAiMutationCall = Extract<
  * added on its own or with its type: its ID is its own among the elements of
  * its type, so two types may each hold an element with the same ID, a place
  * may hold a type element's ID, and one that another element of its own type
- * holds is left to Petrinaut. IDs nested in other creates, such as a component's contents, are
- * not checked either.
+ * holds is left to Petrinaut. IDs nested in other creates, such as a
+ * component's contents, are not checked either.
  */
 const duplicateIdReason = (
   { toolName, input }: PetrinautAiMutationCall,
