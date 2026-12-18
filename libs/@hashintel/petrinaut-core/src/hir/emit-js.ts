@@ -119,7 +119,11 @@ function emitExpr(expr: HirExpr, scope: EmitScope): string {
       return `(${expr.op}${emitExpr(expr.operand, scope)})`;
     case "binary": {
       const op = expr.op === "==" ? "===" : expr.op === "!=" ? "!==" : expr.op;
-      return `(${emitExpr(expr.left, scope)} ${op} ${emitExpr(expr.right, scope)})`;
+      const left = emitExpr(expr.left, scope);
+      // JavaScript takes no unary minus straight before `**`, so a negative
+      // number as the base is written in parentheses.
+      const base = op === "**" && left.startsWith("-") ? `(${left})` : left;
+      return `(${base} ${op} ${emitExpr(expr.right, scope)})`;
     }
     case "cond":
       return `(${emitExpr(expr.condition, scope)} ? ${emitExpr(expr.thenBranch, scope)} : ${emitExpr(expr.elseBranch, scope)})`;
