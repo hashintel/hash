@@ -10,6 +10,7 @@ import {
 } from "./built-sources.js";
 import { type ConnectionSource, canConnect } from "./can-connect.js";
 import { flowDefinitionSchema } from "./flow-definition-schema.js";
+import { maxFlowConnections, maxFlowSteps } from "./limits.js";
 import { validatePayloadValue } from "./payload-schemas.js";
 import {
   type ActionDefinitions,
@@ -71,7 +72,9 @@ export type FlowDefinitionDiagnosticCode =
   /** An input with a derived kind, given a value of a different kind from its kind source's. */
   | "kindMismatch"
   /** An input its action's own check rejects (see `ActionStepCheck`). */
-  | "invalidInput";
+  | "invalidInput"
+  /** A fallback (see `FallbackSource`) on an optional input, or for a value that's never missing when its step runs. */
+  | "invalidFallback";
 
 export type FlowDefinitionDiagnostic = {
   severity: "error" | "warning";
@@ -136,6 +139,56 @@ const findCycles = (dependencies: Map<string, Set<string>>): string[][] => {
 };
 
 /**
+ * Check the size before parsing recursive step schemas. Graph entities can bypass the save mutation.
+ * Leave malformed fields to the schema and count repeated lines and both sides of each fallback.
+ */
+const checkFlowSize = (input: unknown): string | null => {
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  const length = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+  if (!isRecord(input) || !Array.isArray(input.steps)) {
+    return null;
+  }
+
+  const tooManyConnections = `A flow can have at most ${maxFlowConnections} connections, including inputs and outputs`;
+  let connections = length(input.inputs) + length(input.outputs);
+  let stepCount = 0;
+  const groups: unknown[][] = [input.steps];
+  for (const steps of groups) {
+    stepCount += steps.length;
+    if (stepCount > maxFlowSteps) {
+      return `A flow can have at most ${maxFlowSteps} steps, including steps inside loops`;
+    }
+    for (const step of steps) {
+      if (!isRecord(step)) {
+        continue;
+      }
+      connections += length(step.runAfter);
+      if (Array.isArray(step.steps)) {
+        groups.push(step.steps);
+        connections += Number("over" in step) + Number("collect" in step);
+      }
+      if (isRecord(step.inputs)) {
+        for (const source of Object.values(step.inputs)) {
+          connections++;
+          if (isRecord(source)) {
+            connections +=
+              Number(source.kind === "fallback") +
+              length(source.values) +
+              length(source.patches);
+          }
+          if (connections > maxFlowConnections) {
+            return tooManyConnections;
+          }
+        }
+      }
+    }
+  }
+
+  return connections > maxFlowConnections ? tooManyConnections : null;
+};
+
+/**
  * Checks a flow definition from any source, reporting every problem found rather than stopping at the first,
  * each with a path that a UI can attach to a step or connection. A definition with warnings but no errors can
  * run.
@@ -149,6 +202,21 @@ export const validateFlowDefinition = (
 ): FlowDefinitionValidationResult => {
   const actionDefinitions: ActionDefinitions =
     options.actionDefinitions ?? defaultActionDefinitions;
+
+  const sizeError = checkFlowSize(input);
+  if (sizeError) {
+    return {
+      flowDefinition: null,
+      diagnostics: [
+        {
+          severity: "error",
+          code: "schema",
+          message: sizeError,
+          path: ["steps"],
+        },
+      ],
+    };
+  }
 
   const parsed = flowDefinitionSchema.safeParse(input);
 
@@ -506,6 +574,42 @@ export const validateFlowDefinition = (
 
         return getBuiltSourceShape(source);
       }
+
+      /*
+       * Each value is checked against the input on its own (see `checkActionStep`). The input has the kind of its
+       * value, which its fallback must share.
+       */
+      case "fallback": {
+        const primaryShape = resolveSource({
+          source: source.primary,
+          consumer,
+          path: [...path, "primary"],
+        });
+        const fallbackShape = resolveSource({
+          source: source.fallback,
+          consumer,
+          path: [...path, "fallback"],
+        });
+
+        if (!primaryShape || !fallbackShape) {
+          return null;
+        }
+
+        if (
+          fallbackShape.payloadKind !== primaryShape.payloadKind ||
+          fallbackShape.array !== primaryShape.array ||
+          wrapOf(source.fallback) !== wrapOf(source.primary)
+        ) {
+          report(
+            "kindMismatch",
+            `A fallback must have the shape of the value it replaces (${primaryShape.payloadKind}${primaryShape.array ? " array" : ""}${wrapOf(source.primary) ? ", wrapped" : ""})`,
+            [...path, "fallback"],
+          );
+          return null;
+        }
+
+        return primaryShape;
+      }
     }
   };
 
@@ -687,19 +791,66 @@ export const validateFlowDefinition = (
         acceptedKinds = [kind];
       }
 
-      const check = canConnect({
-        source: sourceShape,
-        target: {
-          oneOfPayloadKinds: acceptedKinds,
-          array: target.array,
-          required: target.required,
-        },
-        wrap: wrapOf(source),
-        skipWhenMissing: skipsWhenMissing(source),
-      });
+      const connectionTarget = {
+        oneOfPayloadKinds: acceptedKinds,
+        array: target.array,
+        required: target.required,
+      };
 
-      if (!check.ok) {
-        report("incompatibleConnection", check.message, path);
+      if (source.kind !== "fallback") {
+        const check = canConnect({
+          source: sourceShape,
+          target: connectionTarget,
+          wrap: wrapOf(source),
+          skipWhenMissing: skipsWhenMissing(source),
+        });
+
+        if (!check.ok) {
+          report("incompatibleConnection", check.message, path);
+        }
+
+        continue;
+      }
+
+      if (!target.required) {
+        report(
+          "invalidFallback",
+          `Input "${inputName}" is optional, so it can't have a fallback: it has no value when its value is missing`,
+          path,
+        );
+        continue;
+      }
+
+      /* Both values feed the input, and either may be missing: the step is skipped when both are. */
+      for (const key of ["primary", "fallback"] as const) {
+        /* Any problem with the value itself was reported when the source was resolved above. */
+        const valueShape = shapes.getSourceShape(source[key], entry.scope);
+
+        if (!valueShape) {
+          continue;
+        }
+
+        if (
+          key === "primary" &&
+          !shapes.mayBeMissing(source.primary, step.stepId, inputName)
+        ) {
+          report(
+            "invalidFallback",
+            "This fallback would never be used: the value it replaces is never missing when the step runs",
+            [...path, "fallback"],
+          );
+        }
+
+        const check = canConnect({
+          source: valueShape,
+          target: connectionTarget,
+          wrap: wrapOf(source[key]),
+          skipWhenMissing: true,
+        });
+
+        if (!check.ok) {
+          report("incompatibleConnection", check.message, [...path, key]);
+        }
       }
     }
 
