@@ -22,6 +22,7 @@ A text goes through four stages, each in the file of its name. `analyzeExpressio
 
 - A metric keeps its expression in its `code`, and reaches the simulator through the TypeScript body the expression lowers to.
 - A constraint is kept in the model as its text, in `SDCPN.constraints`. The net-wide check reports what does not check in it.
+- `compileHirArtifacts` compiles the comparisons of a constraint, which is what a simulator is given to judge it on a run.
 - `evaluateExpression` computes a condition on a trace, read at its sample times. The editor's expression field uses it for the value it shows under a text.
 
 ## Grammar
@@ -119,6 +120,7 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 **A body follows its text.** A body reads each metric by its name, so it changes with its own text and with what the names it reads stand for, and with nothing else. `staleMetricCodes` answers the code of every metric whose body is not the one its text lowers to. It stores none of them: whoever changes a net calls it and stores what it answers.
 
 - `writeStaleMetricBodies`, in [the document](layer:core.document), does so after every edit that adds an entity or names one, and after every update of a metric's code.
+- The compile of a net, in [the HIR](layer:core.hir), lowers each text again and compiles that body, so an edit of any other kind leaves no body behind in a run.
 
 **A model is a snapshot.** Nothing in an `ExpressionModel` changes once it is built: a change of a name, of an expression or of a value is a new model, as `expressionModelOfNet` builds one from a net. The analysis and the value of each metric are computed once for a model object and kept with it, so a long chain of metrics is read in linear time and nothing kept goes stale.
 
