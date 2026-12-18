@@ -31,6 +31,7 @@ import {
   type BrunchHostSave,
   type ReadBrunchDocumentSaveState,
 } from "./brunch-mutation-approval";
+import { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
 import {
   createCanonicalPetrinautHostTools,
   EMPTY_CANONICAL_PETRINAUT_REPLAY,
@@ -151,6 +152,23 @@ const moveLine = {
   member: inPortOf("m1"),
   replacement: inPortOf("m2"),
 };
+
+describe("approval options", () => {
+  test("a destructive edit offers Allow once, Always allow and Reject", () => {
+    expect(approvalOptionsFor("deleteItemsByIds")).toEqual([
+      "allow-once",
+      "allow-always",
+      "reject-once",
+    ]);
+  });
+
+  test("a save never offers Always allow", () => {
+    expect(approvalOptionsFor(brunchTools.appSaveNet)).toEqual([
+      "allow-once",
+      "reject-once",
+    ]);
+  });
+});
 
 describe("Brunch destructive edit approval", () => {
   test("covers every destructive canonical tool, the updates that can prune, and no other", () => {
@@ -329,7 +347,7 @@ describe("Brunch destructive edit approval", () => {
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
     });
-    coordinator.resolve("delete-1", "always-allow");
+    coordinator.resolve("delete-1", "allow-always");
     await expect(first).resolves.toEqual({ decision: "allow" });
     await expect(
       coordinator.request({
@@ -351,8 +369,30 @@ describe("Brunch destructive edit approval", () => {
       decision: "deny",
       reason: "The destructive edit was stopped before approval.",
     });
-    expect(fresh.resolve("delete-3", "allow")).toBe(false);
+    expect(fresh.resolve("delete-3", "allow-once")).toBe(false);
     expect(fresh.hasPending("delete-3")).toBe(false);
+  });
+
+  test("a save refuses Always allow: it keeps waiting and grants no standing consent", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const save = coordinator.request({
+      toolCallId: "save-1",
+      toolName: brunchTools.appSaveNet,
+      signal: new AbortController().signal,
+    });
+    expect(coordinator.resolve("save-1", "allow-always")).toBe(false);
+    expect(coordinator.approvalState("save-1")).toBe("awaiting");
+
+    void coordinator.request({
+      toolCallId: "remove-1",
+      toolName: "removePlace",
+      signal: new AbortController().signal,
+    });
+    expect(coordinator.hasPending("remove-1")).toBe(true);
+
+    expect(coordinator.resolve("save-1", "allow-once")).toBe(true);
+    await expect(save).resolves.toEqual({ decision: "allow" });
+    coordinator.close();
   });
 
   test("approval state reports waiting and refused calls, not allowed ones", async () => {
@@ -368,8 +408,8 @@ describe("Brunch destructive edit approval", () => {
     const aborted = request("aborted", stopped.signal);
     expect(coordinator.approvalState("denied")).toBe("awaiting");
 
-    coordinator.resolve("allowed", "allow");
-    coordinator.resolve("denied", "deny");
+    coordinator.resolve("allowed", "allow-once");
+    coordinator.resolve("denied", "reject-once");
     stopped.abort();
     await Promise.all([allowed, denied, aborted]);
     expect(coordinator.approvalState("allowed")).toBeNull();
@@ -380,6 +420,37 @@ describe("Brunch destructive edit approval", () => {
     coordinator.close();
     await request("after-close");
     expect(coordinator.approvalState("after-close")).toBe("refused");
+  });
+
+  test("only a person's Deny is recorded as their refusal, not a stopped or closed call", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const request = (
+      toolCallId: string,
+      signal = new AbortController().signal,
+    ) => coordinator.request({ toolCallId, toolName: "removePlace", signal });
+
+    const allowed = request("allowed");
+    const denied = request("denied");
+    const stopped = new AbortController();
+    const aborted = request("aborted", stopped.signal);
+    const closedWhileWaiting = request("closed-while-waiting");
+    expect(coordinator.refusedByPerson("denied")).toBe(false);
+
+    coordinator.resolve("allowed", "allow-once");
+    coordinator.resolve("denied", "reject-once");
+    stopped.abort();
+    coordinator.close();
+    await Promise.all([allowed, denied, aborted, closedWhileWaiting]);
+    await request("arrived-closed");
+
+    expect(coordinator.refusedByPerson("denied")).toBe(true);
+    expect(coordinator.refusedByPerson("allowed")).toBe(false);
+    expect(coordinator.refusedByPerson("aborted")).toBe(false);
+    expect(coordinator.refusedByPerson("closed-while-waiting")).toBe(false);
+    expect(coordinator.refusedByPerson("arrived-closed")).toBe(false);
+    expect(coordinator.refusedByPerson("unknown")).toBe(false);
+    expect(coordinator.approvalState("closed-while-waiting")).toBe("refused");
+    expect(coordinator.approvalState("arrived-closed")).toBe("refused");
   });
 
   test("closing stops waiting approvals and reopening accepts new ones", async () => {
@@ -431,7 +502,7 @@ describe("Brunch destructive edit approval", () => {
     const bothWaiting = coordinator.getPendingSnapshot();
     expect(bothWaiting).not.toBe(waiting);
     expect([...bothWaiting]).toEqual(["remove-1", "remove-2"]);
-    coordinator.resolve("remove-1", "deny");
+    coordinator.resolve("remove-1", "reject-once");
     expect([...coordinator.getPendingSnapshot()]).toEqual(["remove-2"]);
     // An earlier snapshot never changes under a reader.
     expect([...bothWaiting]).toEqual(["remove-1", "remove-2"]);
@@ -475,7 +546,7 @@ describe("Brunch destructive edit approval", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(coordinator.hasPending("historical-call")).toBe(false);
-    expect(coordinator.resolve("historical-call", "allow")).toBe(false);
+    expect(coordinator.resolve("historical-call", "allow-once")).toBe(false);
   });
 });
 
@@ -628,7 +699,7 @@ describe("Brunch auto layout approval", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const admission = admitLayout(coordinator, false, false);
     expect(coordinator.hasPending("layout-1")).toBe(true);
-    coordinator.resolve("layout-1", "deny");
+    coordinator.resolve("layout-1", "reject-once");
     await expect(admission).resolves.toEqual({
       admitted: false,
       output: {
@@ -642,7 +713,7 @@ describe("Brunch auto layout approval", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const admission = admitLayout(coordinator, true, true);
     expect(coordinator.hasPending("layout-1")).toBe(true);
-    coordinator.resolve("layout-1", "allow");
+    coordinator.resolve("layout-1", "allow-once");
     await expect(admission).resolves.toEqual({ admitted: true });
   });
 
@@ -705,7 +776,7 @@ describe("Brunch auto layout approval", () => {
           askUserFirst: false,
         });
         const asked = coordinator.hasPending(toolCallId);
-        if (asked) coordinator.resolve(toolCallId, "deny");
+        if (asked) coordinator.resolve(toolCallId, "reject-once");
         await admission;
         return !asked;
       };
@@ -762,7 +833,7 @@ describe("Brunch auto layout approval", () => {
       expect(host.netIsAsModelBuiltIt()).toBe(true);
 
       const asked = call("layout-1", "applyAutoLayout", { askUserFirst: true });
-      coordinator.resolve("layout-1", "deny");
+      coordinator.resolve("layout-1", "reject-once");
       await expect(asked).resolves.toMatchObject({ admitted: false });
 
       await expect(runsWithoutAsking("layout-2")).resolves.toBe(false);
@@ -792,7 +863,7 @@ describe("Brunch auto layout approval", () => {
       const { host, coordinator, agentAddsPlace, call } = setup();
       agentAddsPlace("create", "Queue");
       const removal = call("remove-1", "removePlace", { placeId: "queue" });
-      coordinator.resolve("remove-1", "deny");
+      coordinator.resolve("remove-1", "reject-once");
       await expect(removal).resolves.toMatchObject({ admitted: false });
       expect(host.netIsAsModelBuiltIt()).toBe(true);
     });
@@ -802,14 +873,14 @@ describe("Brunch auto layout approval", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const admission = admitLayout(coordinator, true);
     expect(coordinator.hasPending("layout-1")).toBe(true);
-    coordinator.resolve("layout-1", "allow");
+    coordinator.resolve("layout-1", "allow-once");
     await expect(admission).resolves.toEqual({ admitted: true });
   });
 
   test("a denied auto layout settles as not applied, saying nothing changed", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const admission = admitLayout(coordinator, true);
-    coordinator.resolve("layout-1", "deny");
+    coordinator.resolve("layout-1", "reject-once");
     await expect(admission).resolves.toEqual({
       admitted: false,
       output: {
@@ -839,7 +910,7 @@ describe("Brunch auto layout approval", () => {
       toolName: "removePlace",
       signal: new AbortController().signal,
     });
-    coordinator.resolve("remove-1", "always-allow");
+    coordinator.resolve("remove-1", "allow-always");
     await removal;
     void admitLayout(coordinator, true);
     expect(coordinator.hasPending("layout-1")).toBe(true);
@@ -978,7 +1049,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(hostSave.read).toHaveBeenCalledWith("web~net");
-    coordinator.resolve("save-1", "deny");
+    coordinator.resolve("save-1", "reject-once");
 
     await run;
     expect(execute).not.toHaveBeenCalled();
@@ -1030,7 +1101,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const execute = vi.fn(async () => ({ output: saved }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
-    coordinator.resolve("save-1", "allow");
+    coordinator.resolve("save-1", "allow-once");
 
     await run;
     expect(execute).toHaveBeenCalledExactlyOnceWith(saveInput);
@@ -1049,14 +1120,14 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       toolName: "removePlace",
       signal: new AbortController().signal,
     });
-    coordinator.resolve("remove-1", "always-allow");
+    coordinator.resolve("remove-1", "allow-always");
     await expect(removal).resolves.toEqual({ decision: "allow" });
 
     const execute = vi.fn(async () => ({ output: { saved: true } }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(execute).not.toHaveBeenCalled();
-    coordinator.resolve("save-1", "allow");
+    coordinator.resolve("save-1", "allow-once");
     await run;
     expect(execute).toHaveBeenCalledOnce();
 
@@ -1109,7 +1180,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     await vi.waitFor(() =>
       expect(coordinator.hasPending("remove-1")).toBe(true),
     );
-    coordinator.resolve("remove-1", "deny");
+    coordinator.resolve("remove-1", "reject-once");
 
     await expect(run).resolves.toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
@@ -1141,7 +1212,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     await vi.waitFor(() =>
       expect(coordinator.hasPending("remove-1")).toBe(true),
     );
-    coordinator.resolve("remove-1", "allow");
+    coordinator.resolve("remove-1", "allow-once");
 
     await run;
     expect(execute).toHaveBeenCalledOnce();
@@ -1168,7 +1239,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       expect(denied.coordinator.hasPending("remove-1")).toBe(true),
     );
     expect(denied.prepareInput).not.toHaveBeenCalled();
-    denied.coordinator.resolve("remove-1", "deny");
+    denied.coordinator.resolve("remove-1", "reject-once");
     await deniedRun;
     expect(denied.prepareInput).not.toHaveBeenCalled();
 
@@ -1186,7 +1257,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       expect(allowed.coordinator.hasPending("remove-2")).toBe(true),
     );
     expect(allowed.prepareInput).not.toHaveBeenCalled();
-    allowed.coordinator.resolve("remove-2", "allow");
+    allowed.coordinator.resolve("remove-2", "allow-once");
     await allowedRun;
     expect(allowed.prepareInput).toHaveBeenCalledOnce();
   });
@@ -1215,7 +1286,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         expect(coordinator.hasPending("replace-1")).toBe(true),
       );
       expect(execute).not.toHaveBeenCalled();
-      coordinator.resolve("replace-1", "allow");
+      coordinator.resolve("replace-1", "allow-once");
 
       await run;
       expect(execute).toHaveBeenCalledOnce();
@@ -1286,7 +1357,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
           expect(coordinator.hasPending("update-1")).toBe(true),
         );
         expect(execute).not.toHaveBeenCalled();
-        coordinator.resolve("update-1", "allow");
+        coordinator.resolve("update-1", "allow-once");
 
         await run;
         expect(execute).toHaveBeenCalledOnce();

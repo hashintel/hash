@@ -1,4 +1,5 @@
 import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
+import type { BrunchMutationApprovalCoordinator } from "../tools/brunch-mutation-approval";
 import type {
   PetrinautAiComposerControl,
   PetrinautAiInputMode,
@@ -23,6 +24,19 @@ export type PetrinautAiStopResult = "already-settled" | "stop-requested";
 
 /** A tool call's lifecycle, as its card shows it. */
 export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
+
+/**
+ * A read view of the host's tool approval gate: the calls waiting for a
+ * decision, where a call stands, whether the person refused it, and answering.
+ */
+export type PetrinautAiToolApprovals = Pick<
+  BrunchMutationApprovalCoordinator,
+  | "subscribe"
+  | "getPendingSnapshot"
+  | "approvalState"
+  | "refusedByPerson"
+  | "resolve"
+>;
 
 /** A tool card's tone. */
 export type PetrinautAiToolPresentationTone =
@@ -141,11 +155,18 @@ export type PetrinautAiAssistant = {
   documentHandle?: PetrinautDocHandle;
   /** Host-owned dynamic tools that render inline in the AI conversation. */
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
+  /** The host's approval gate for in-band browser calls. */
+  toolApprovals?: PetrinautAiToolApprovals;
+  /** The host's history observation is reconnecting or in error, with history kept: `messages` is the last record it had. */
+  messagesOutOfDate?: boolean;
   messages?: PetrinautAiMessage[];
   /**
    * Pure presentation projection, for example host-owned voice captions.
    * Never changes transport input, tool execution, persisted history, or the
    * messages supplied to composer and Voice controls. Do not mutate the input.
+   * A browser tool's output may be the server's envelope around it: read the
+   * tool's own output with `browserToolOutput`, or the envelope, when there is
+   * one, with `browserToolEnvelopeOf`.
    */
   mapMessagesForDisplay?: (
     messages: PetrinautAiMessage[],

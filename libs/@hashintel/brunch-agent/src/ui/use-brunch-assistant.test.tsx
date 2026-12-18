@@ -2,7 +2,7 @@
 import { FlueApiError } from "@flue/sdk";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Children, isValidElement, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   brunchTools,
@@ -685,7 +685,7 @@ test("a save allowed after a hand edit of the net is refused as stale and never 
       execute,
     );
     handEdit(handle);
-    coordinator().resolve("save-1", "allow");
+    coordinator().resolve("save-1", "allow-once");
 
     await expect(run).rejects.toThrow(
       "The document changed by other means after the agent's last view of the net; the call was not started.",
@@ -717,7 +717,7 @@ test("a hand edit while an allowed save is pending is not credited to the agent"
       },
     );
     editDuringSave = () => handEdit(handle);
-    coordinator().resolve("save-1", "allow");
+    coordinator().resolve("save-1", "allow-once");
 
     await run;
     expect(handle.doc()?.places).toHaveLength(1);
@@ -1880,4 +1880,83 @@ test("a host that passes no pointer binds the conversation in this browser's sto
       brunchEvaluationConversationIdFrom(clearedId),
     ),
   );
+});
+
+describe("a send whose client is still on its way when the binding moves on", () => {
+  type SubmissionOptions = { onSubmission?: (messageId: string) => void };
+  const pointerFor = (conversationId: string | null) => ({
+    conversationId,
+    start: vi.fn<(id: string) => void>(),
+    replace: vi.fn<(id: string) => void>(),
+  });
+  /**
+   * The transport calls `onSubmission` once its client promise settles, so a
+   * transport's options, kept from before a change and called after it, stand
+   * for a send whose client arrives late.
+   */
+  const sentBefore = async (
+    rendered: ReturnType<typeof renderAssistant>,
+    conversationId: string,
+  ) => {
+    await waitFor(() =>
+      expect(rendered.assistant().conversationId).toBe(
+        brunchEvaluationConversationIdFrom(conversationId),
+      ),
+    );
+    const options: SubmissionOptions | undefined =
+      brunchPanelTransportOptions.current;
+    return () => act(() => options?.onSubmission?.("message"));
+  };
+
+  test("another open document: the conversation reaches neither document's pointer", async () => {
+    const firstPointer = pointerFor("net-1-conversation");
+    const rendered = renderAssistant({ conversationPointer: firstPointer });
+    const settle = await sentBefore(rendered, "net-1-conversation");
+
+    const secondPointer = pointerFor("net-2-conversation");
+    rendered.rerender({
+      ...rendered.input,
+      openDocument: openDocument(netTwoId),
+      conversationPointer: secondPointer,
+    });
+    await waitFor(() =>
+      expect(rendered.assistant().conversationId).toBe(
+        brunchEvaluationConversationIdFrom("net-2-conversation"),
+      ),
+    );
+    settle();
+
+    expect(secondPointer.start).not.toHaveBeenCalled();
+    expect(firstPointer.start).not.toHaveBeenCalled();
+  });
+
+  test("the pointer catching up with the same conversation: it reaches the document's pointer", async () => {
+    const firstId = ordinaryConstructionConversationIdFrom(netOneId);
+    const before = pointerFor(null);
+    const rendered = renderAssistant({ conversationPointer: before });
+    const settle = await sentBefore(rendered, firstId);
+
+    const caughtUp = { ...before, conversationId: firstId };
+    rendered.rerender({ ...rendered.input, conversationPointer: caughtUp });
+    settle();
+
+    expect(before.start.mock.calls).toEqual([[firstId]]);
+  });
+
+  test("Clear in the meantime: the conversation the message went to still reaches the document's pointer", async () => {
+    const pointer = pointerFor("net-1-conversation");
+    const rendered = renderAssistant({ conversationPointer: pointer });
+    const settle = await sentBefore(rendered, "net-1-conversation");
+
+    act(() => rendered.assistant().onClearMessages?.());
+    const [[clearedId] = []] = pointer.replace.mock.calls;
+    await waitFor(() =>
+      expect(rendered.assistant().conversationId).toBe(
+        brunchEvaluationConversationIdFrom(clearedId ?? ""),
+      ),
+    );
+    settle();
+
+    expect(pointer.start.mock.calls).toEqual([["net-1-conversation"]]);
+  });
 });

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { canonicalBrunchFlueAdapter } from "../../client/brunch-flue-adapter";
+import { withBareBrowserOutputs } from "../chat/ai-assistant-panel/use-panel-conversation/bare-browser-outputs";
 import { toThreadMessages } from "./to-thread-messages";
 
 import type {
@@ -328,6 +330,98 @@ describe("tool calls", () => {
     expect(content[1]).not.toHaveProperty("approval");
   });
 
+  test("a denied call is an error with its settled refusal and no artifact, and its message keeps running", () => {
+    const message = only(
+      viewOf(
+        [
+          assistant({ type: "running" }, [
+            {
+              ...toolPart,
+              state: "output-denied",
+              approval: { id: "ap1", approved: false, reason: "no" },
+            },
+          ]),
+        ],
+        {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
+        },
+      ),
+    );
+    expect(message.status).toEqual({ type: "running" });
+    expect(message.content[0]).toEqual({
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "setNetTitle",
+      args: { title: "Net" },
+      result: "no",
+      isError: true,
+      approval: { id: "ap1", approved: false, reason: "no" },
+    });
+  });
+
+  describe("a tool's output", () => {
+    const metadata = { documentRevision: { before: "r1" }, marker: "kept" };
+    const callWith = (output: unknown) =>
+      only(
+        viewOf(
+          [
+            assistant({ type: "complete" }, [
+              {
+                type: "dynamic-tool",
+                toolName: "readNet",
+                toolCallId: "t1",
+                state: "output-available",
+                input: {},
+                output,
+              },
+            ]),
+          ],
+          { t1: { status: "done" } },
+        ),
+      ).content[0];
+    const call = {
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "readNet",
+      args: {},
+    };
+
+    test.for([
+      ["an object output", { places: 3 }],
+      ["a text output", "No compilation errors."],
+      ["an array output", [{ id: "p1" }]],
+    ] as const)(
+      "in a browser envelope with metadata gives %s as the result and the metadata as the artifact",
+      ([, output]) => {
+        expect(
+          callWith({ brunchBrowserResult: true, output, metadata }),
+        ).toStrictEqual({ ...call, result: output, artifact: metadata });
+      },
+    );
+
+    test("in a browser envelope with null metadata gives a null artifact", () => {
+      expect(
+        callWith({ brunchBrowserResult: true, output: "text", metadata: null }),
+      ).toStrictEqual({ ...call, result: "text", artifact: null });
+    });
+
+    test("in a browser envelope with no metadata gives the result and no artifact", () => {
+      expect(
+        callWith({ brunchBrowserResult: true, output: { places: 3 } }),
+      ).toStrictEqual({ ...call, result: { places: 3 } });
+    });
+
+    test("from a server tool is the result as it is, with no artifact", () => {
+      expect(callWith({ committed: true })).toStrictEqual({
+        ...call,
+        result: { committed: true },
+      });
+    });
+  });
+
   test("maps a data part by name", () => {
     const { content } = only(
       viewOf([
@@ -615,5 +709,52 @@ describe("user messages", () => {
       [toolPart],
     ];
     expect(parts).toHaveLength(3);
+  });
+});
+
+describe("a recorded browser result, from reopened history to the thread and the panel", () => {
+  test("keeps a text output's revision metadata as the artifact, and the panel sees the bare text", () => {
+    const text = "No compilation errors.";
+    const metadata = { documentRevision: { before: "r1" } };
+    const [reopened] = canonicalBrunchFlueAdapter.reopen({
+      messages: [
+        {
+          id: "assistant-1",
+          role: "assistant",
+          purpose: "assistant",
+          display: "visible",
+          parts: [
+            {
+              type: "dynamic-tool",
+              toolCallId: "t1",
+              toolName: "getNetCompilationErrors",
+              state: "output-available",
+              input: {},
+              output: { brunchBrowserResult: true, output: text, metadata },
+            },
+          ],
+        },
+      ],
+    });
+    if (reopened?.role !== "assistant") {
+      throw new Error("Expected the history to reopen as an assistant message");
+    }
+
+    const { content } = only(
+      viewOf([assistant({ type: "complete" }, reopened.parts)], {
+        t1: { status: "done" },
+      }),
+    );
+    expect(content[0]).toStrictEqual({
+      type: "tool-call",
+      toolCallId: "t1",
+      toolName: "getNetCompilationErrors",
+      args: {},
+      result: text,
+      artifact: metadata,
+    });
+
+    const [shown] = withBareBrowserOutputs([reopened]);
+    expect(shown?.parts[0]).toMatchObject({ output: text });
   });
 });

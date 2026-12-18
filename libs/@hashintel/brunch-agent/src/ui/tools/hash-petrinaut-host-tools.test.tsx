@@ -393,7 +393,7 @@ test("a HASH remove waits on the destructive-edit card, which offers Always allo
   );
   expect(screen.getByText("Remove place — Queue")).not.toBeNull();
   expect(screen.getByRole("button", { name: "Always allow" })).not.toBeNull();
-  coordinator.resolve("call", "allow");
+  coordinator.resolve("call", "allow-once");
   const { definition, result } = await outcome();
   expect(result?.output).toMatchObject({ applied: true });
   expect(definition.places.map(({ name }) => name)).toEqual(["Buffer"]);

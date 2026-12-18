@@ -43,7 +43,7 @@ import type * as PetrinautCore from "@hashintel/petrinaut-core";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 
 type AlertProps = ComponentProps<typeof AlertModal>;
-type BrunchInput = Parameters<typeof BrunchUi.useBrunchAssistant>[0];
+type BrunchInput = BrunchUi.BrunchProviderSession;
 
 /** A net in the fake graph, with its revisions oldest first. */
 type GraphNet = {
@@ -224,10 +224,6 @@ const observed = vi.hoisted(() => ({
 
 const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 const brunchPluginMarker = vi.hoisted(() => ({ id: "brunch" }));
-const brunchHostContext = await vi.hoisted(async () => {
-  const { createContext } = await import("react");
-  return createContext<BrunchUi.BrunchAssistantHost | null>(null);
-});
 
 vi.mock("next/router", async () => {
   const { useSyncExternalStore } = await import("react");
@@ -338,25 +334,20 @@ vi.mock("@hashintel/design-system", () => ({
  * what it was given and what its top-bar items would read.
  */
 vi.mock("@hashintel/petrinaut", async () => {
-  const core = await vi.importActual<typeof PetrinautCore>(
-    "@hashintel/petrinaut-core",
-  );
-  const { createContext } = await import("react");
-  const { TopBarContext } =
-    await import("./process-editor/petrinaut-editor/top-bar-context");
+  const [core, { createContext }, { TopBarContext }] = await Promise.all([
+    vi.importActual<typeof PetrinautCore>("@hashintel/petrinaut-core"),
+    (async () => {
+      const { ...react } = await import("react");
+      return react;
+    })(),
+    import("./process-editor/petrinaut-editor/top-bar-context"),
+  ]);
   const ErrorTrackerContext = createContext<ErrorTracker>({
     captureException: () => {},
   });
   const Petrinaut = ({ handle, plugins, readonly, title }: PetrinautProps) => {
     const topBar = use(TopBarContext);
     const { captureException } = use(ErrorTrackerContext);
-    // Brunch is the only assistant, so the editor shows it while listed.
-    const show = use(brunchHostContext)?.show;
-    const brunchListed = plugins?.includes(brunchPluginMarker as never);
-    useLayoutEffect(
-      () => (brunchListed ? show?.(handle.id) : undefined),
-      [brunchListed, show, handle.id],
-    );
     useLayoutEffect(() => {
       if (!topBar) {
         throw new Error("Petrinaut rendered outside the top-bar context");
@@ -432,18 +423,10 @@ vi.mock(
   },
 );
 
-vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
-  createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
-    .createHashPetrinautSaveTool,
-  BrunchAssistantContext: brunchHostContext,
-  brunchPlugin: brunchPluginMarker,
-  // Stand-ins named for HASH's real Petrinaut tools; Brunch runs them.
-  hashPetrinautHostTools: Object.keys(
-    (await import("@hashintel/brunch-agent")).hashPetrinautTools,
-  ).map((toolName) => ({ toolName })),
-  useBrunchAssistant: (input: BrunchInput) => {
+vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
+  const useSession = (session: BrunchInput) => {
     useLayoutEffect(() => {
-      observed.brunch = input;
+      observed.brunch = session;
     });
     useLayoutEffect(() => {
       observed.brunchMounts += 1;
@@ -451,15 +434,34 @@ vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
         observed.brunch = null;
       };
     }, []);
-    return { assistant: null, openAIVoiceConfig: null };
-  },
-}));
+  };
+  const [original, { brunchProviderStandIn }, { hashPetrinautTools: tools }] =
+    await Promise.all([
+      importOriginal<typeof BrunchUi>(),
+      import("./process-editor/petrinaut-editor/process-petrinaut/brunch-provider-stand-in"),
+      import("@hashintel/brunch-agent"),
+    ]);
+  return {
+    createHashPetrinautSaveTool: original.createHashPetrinautSaveTool,
+    BrunchProvider: brunchProviderStandIn({ useSession }),
+    brunchPlugin: brunchPluginMarker,
+    // Stand-ins named for HASH's real Petrinaut tools; Brunch runs them.
+    hashPetrinautHostTools: Object.keys(tools).map((toolName) => ({
+      toolName,
+    })),
+  };
+});
 
 /** Apollo's hooks over the fake graph; documents and SDK stay real. */
 vi.mock("@apollo/client", async (importOriginal) => {
-  const original = await importOriginal<typeof ApolloClient>();
-  const { useCallback, useEffect, useState, useSyncExternalStore } =
-    await import("react");
+  const [original, { useCallback, useEffect, useState, useSyncExternalStore }] =
+    await Promise.all([
+      importOriginal<typeof ApolloClient>(),
+      (async () => {
+        const { ...react } = await import("react");
+        return react;
+      })(),
+    ]);
 
   const queryKey = ({
     request: { filter },
