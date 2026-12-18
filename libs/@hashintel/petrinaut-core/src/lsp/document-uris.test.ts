@@ -228,7 +228,7 @@ describe("withDocumentText", () => {
     ).toBe("v");
   });
 
-  it("finds the code of a component", () => {
+  it("gives nothing for the code of a component, which the check does not read", () => {
     const withComponent = {
       ...sdcpn,
       components: [
@@ -241,13 +241,13 @@ describe("withDocumentText", () => {
         },
       ],
     };
-    const next = withDocumentText(
-      withComponent,
-      getDocumentUri("transition-lambda", "inner"),
-      "return 2;",
-    );
-    expect(next?.components?.[0]?.transitions[0]?.lambdaCode).toBe("return 2;");
-    expect(next?.transitions).toBe(sdcpn.transitions);
+    expect(
+      withDocumentText(
+        withComponent,
+        getDocumentUri("transition-lambda", "inner"),
+        "return 2;",
+      ),
+    ).toBeNull();
   });
 
   it("gives nothing for code the document does not hold", () => {

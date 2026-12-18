@@ -242,10 +242,13 @@ const withItemCode = <Net extends CodeNet>(
 
 /**
  * The document with `text` as the code `uri` names: the firing code or the
- * kernel of a transition, a differential equation, or a place's visualizer,
- * in the root net or in a component. Nothing else of the document changes,
- * so the result can be checked in place of the document to learn what the
- * check would say of `text`. Null where the document holds no such code.
+ * kernel of a transition, a differential equation, or a place's visualizer.
+ * Nothing else of the document changes, so the result can be checked in
+ * place of the document to learn what the check would say of `text`.
+ *
+ * Null where the net of the document holds no such code. The code of a
+ * component is not looked for: the check reads the code of the net alone,
+ * and would say nothing of it.
  */
 export function withDocumentText(
   sdcpn: SDCPN,
@@ -256,18 +259,8 @@ export function withDocumentText(
   if (!item) {
     return null;
   }
-  const root = withItemCode(sdcpn, item.itemType, item.itemId, text);
-  if (root !== sdcpn) {
-    return root;
-  }
-  const components = sdcpn.components?.map((component) =>
-    withItemCode(component, item.itemType, item.itemId, text),
-  );
-  return components?.some(
-    (component, index) => component !== sdcpn.components?.[index],
-  )
-    ? { ...sdcpn, components }
-    : null;
+  const written = withItemCode(sdcpn, item.itemType, item.itemId, text);
+  return written === sdcpn ? null : written;
 }
 
 /** Extract scenario item info from a document URI string. */
