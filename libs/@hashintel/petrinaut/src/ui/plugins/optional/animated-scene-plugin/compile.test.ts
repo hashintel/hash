@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import guide from "../../../../../docs/petri-net-extensions.md?raw";
 import { compileContext } from "./animated-scene.test-helpers";
 import { compileAnimatedScene } from "./compile";
 import { animatedSceneTemplate } from "./language";
@@ -24,6 +25,15 @@ describe("the code of an animated scene", () => {
     );
 
     expect(compiled).toMatchObject({ ok: true, diagnostics: [] });
+  });
+
+  it("reads the example the user guide gives", async () => {
+    // The assistant answers from the guide, so its example has to read.
+    const section = guide.slice(guide.indexOf("#### Animated 3D scenes"));
+    const example = /```jsx\n(?<code>[\s\S]*?)```/u.exec(section)?.groups?.code;
+
+    expect(example).toContain("<Animated.Scene");
+    expect(await problemsOf(example!)).toEqual([]);
   });
 
   it("draws the elements of a 3D scene, each with `move`, `enter` and `exit`", async () => {
