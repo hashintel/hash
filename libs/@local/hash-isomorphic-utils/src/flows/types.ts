@@ -1304,6 +1304,8 @@ export type ExternalInputResponseSignal<
   RequestType extends ExternalInputRequestType = ExternalInputRequestType,
 > = {
   [Type in RequestType]: {
+    /** API receipt time in epoch milliseconds. Older signals carry no timestamp. */
+    submittedAt?: number;
     resolvedBy: ActorEntityUuid;
     requestId: string;
     type: Type;
@@ -1313,7 +1315,7 @@ export type ExternalInputResponseSignal<
 
 export type ExternalInputResponseWithoutUser = DistributiveOmit<
   ExternalInputResponseSignal,
-  "resolvedBy"
+  "resolvedBy" | "submittedAt"
 >;
 
 export type ExternalInputRequest<
