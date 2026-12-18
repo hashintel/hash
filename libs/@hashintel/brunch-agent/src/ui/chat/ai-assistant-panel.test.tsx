@@ -41,13 +41,13 @@ import {
 import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
-import { resolveBrunchToolPresentation } from "../tools/brunch-tool-presentation";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
   createBrunchMutationApprovalCoordinator,
   createBrunchMutationApprovalInteractiveTools,
 } from "../tools/brunch-mutation-approval";
+import { resolveBrunchToolPresentation } from "../tools/brunch-tool-presentation";
 import { hashPetrinautHostTools } from "../tools/hash-petrinaut-host-tools";
 import { createHashPetrinautSaveTool } from "../tools/hash-petrinaut-save";
 import {
@@ -3379,8 +3379,8 @@ describe("AiAssistantPanel composer submissions", () => {
    * as a held call, and Brunch's admission and approval tools decide it.
    * `claim` stands in for the server's answer to the page's claim, so a test
    * can hold it while the part is already drawn. `stalePending` keeps the
-   * approval tools built from a snapshot in which the call still waits, so
-   * they handle it on every render.
+   * chat reading a snapshot in which the call still waits, so its part keeps
+   * a pending approval and the layout card handles it on every render.
    */
   const renderHeldAutoLayout = ({
     claim = Promise.resolve(),
@@ -3473,37 +3473,33 @@ describe("AiAssistantPanel composer submissions", () => {
             },
           }),
     );
-    // Brunch passes its approval tools, rebuilt from each pending snapshot.
-    const approvalComponents =
-      createBrunchMutationApprovalComponents(coordinator);
-    const aiAssistantWith = (
-      pending: ReadonlySet<string>,
-    ): PetrinautAiAssistant => ({
+    // Brunch passes its approval tools once and its approval gate, from which
+    // the chat puts a waiting call's approval on its part.
+    const stalePendingSnapshot: ReadonlySet<string> = new Set(["layout-1"]);
+    const aiAssistant: PetrinautAiAssistant = {
       transport: { reconnectToStream: async () => null, sendMessages },
       inBandBrowserTools: { has: calls.has, run: calls.run },
       interactiveTools: createBrunchMutationApprovalInteractiveTools(
-        approvalComponents,
-        stalePending ? new Set(["layout-1"]) : pending,
+        createBrunchMutationApprovalComponents(),
       ),
-    });
+      toolApprovals: stalePending
+        ? { ...coordinator, getPendingSnapshot: () => stalePendingSnapshot }
+        : coordinator,
+    };
     const captureException = vi.fn();
-    const { instance, rerenderPanel } = renderTestPanel({
-      aiAssistant: aiAssistantWith(coordinator.getPendingSnapshot()),
+    const { instance } = renderTestPanel({
+      aiAssistant,
       errorTracker: { captureException },
       initialMessage: "Tidy the layout",
       petriNetDefinition: nonEmptySDCPN,
     });
     readDefinition = () => instance.definition.get();
-    const unsubscribe = coordinator.subscribe(() =>
-      rerenderPanel(aiAssistantWith(coordinator.getPendingSnapshot())),
-    );
     const layout = vi.spyOn(instance.commands, "applyAutoLayout");
     return {
       posts,
       layout,
       sendMessages,
       captureException,
-      unsubscribe,
       claimRequested: () => claimRequested,
     };
   };
@@ -3517,8 +3513,7 @@ describe("AiAssistantPanel composer submissions", () => {
   });
 
   test("asks before an ask-first auto layout issued in band, and Allow applies it", async () => {
-    const { posts, layout, captureException, unsubscribe } =
-      renderHeldAutoLayout();
+    const { posts, layout, captureException } = renderHeldAutoLayout();
 
     expect(await screen.findByRole("button", { name: "Deny" })).not.toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
@@ -3529,12 +3524,10 @@ describe("AiAssistantPanel composer submissions", () => {
       ]),
     );
     expect(captureException).not.toHaveBeenCalled();
-    unsubscribe();
   });
 
   test("tells the agent nothing changed when the person denies an ask-first auto layout issued in band", async () => {
-    const { posts, layout, captureException, unsubscribe } =
-      renderHeldAutoLayout();
+    const { posts, layout, captureException } = renderHeldAutoLayout();
 
     expect(
       await screen.findByRole("region", { name: "Approve auto layout" }),
@@ -3551,7 +3544,6 @@ describe("AiAssistantPanel composer submissions", () => {
     );
     expect(layout).not.toHaveBeenCalled();
     expect(captureException).not.toHaveBeenCalled();
-    unsubscribe();
   });
 
   test("asks only once the server issues an ask-first auto layout drawn before it", async () => {
@@ -3559,7 +3551,7 @@ describe("AiAssistantPanel composer submissions", () => {
     const claim = new Promise<void>((resolve) => {
       answerClaim = resolve;
     });
-    const { posts, layout, captureException, unsubscribe, claimRequested } =
+    const { posts, layout, captureException, claimRequested } =
       renderHeldAutoLayout({ claim });
 
     // The part is drawn and its call claimed, but the server hasn't issued it.
@@ -3578,14 +3570,14 @@ describe("AiAssistantPanel composer submissions", () => {
       ]),
     );
     expect(captureException).not.toHaveBeenCalled();
-    unsubscribe();
   });
 
   test("runs an admitted held auto layout even while an approval tool still handles its call", async () => {
     // A render from before the approval settled: Brunch's layout tool still
     // claims the call, but the held call, not the tool, now runs it.
-    const { posts, layout, captureException, unsubscribe } =
-      renderHeldAutoLayout({ stalePending: true });
+    const { posts, layout, captureException } = renderHeldAutoLayout({
+      stalePending: true,
+    });
 
     fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
     await waitFor(() => expect(layout).toHaveBeenCalledOnce());
@@ -3595,7 +3587,6 @@ describe("AiAssistantPanel composer submissions", () => {
       ]),
     );
     expect(captureException).not.toHaveBeenCalled();
-    unsubscribe();
   });
 
   test("keeps the built-in auto layout prompt where the host holds no calls", async () => {

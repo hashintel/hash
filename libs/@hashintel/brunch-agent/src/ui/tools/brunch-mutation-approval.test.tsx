@@ -1067,30 +1067,25 @@ describe("Brunch auto layout approval", () => {
 
   test("shows its card only while the call waits, offering only Allow and Deny", async () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
-    const components = createBrunchMutationApprovalComponents(coordinator);
+    const components = createBrunchMutationApprovalComponents();
+    const tools = createBrunchMutationApprovalInteractiveTools(components);
     const call = {
       toolName: "applyAutoLayout",
       toolCallId: "layout-1",
       input: { askUserFirst: true },
     };
-    const shownFor = (pending: ReadonlySet<string>) =>
-      getInteractiveTool(
-        call,
-        createBrunchMutationApprovalInteractiveTools(components, pending),
-      ) !== undefined;
-    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
+    const part = awaitingApproval("applyAutoLayout", "layout-1", coordinator);
+    // The chat puts the approval on the call's part while the coordinator
+    // holds the call, and takes it off once the call is answered.
+    const shownFor = (approval?: { id: string; approved?: boolean }) =>
+      getInteractiveTool({ ...call, approval }, tools) !== undefined;
+    expect(shownFor()).toBe(false);
 
     const admission = admitLayout(coordinator, true);
-    expect(shownFor(coordinator.getPendingSnapshot())).toBe(true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    expect(shownFor(part.approval)).toBe(true);
     const LayoutCard = components.applyAutoLayout;
-    render(
-      <LayoutCard
-        input={{ askUserFirst: true }}
-        state="awaiting"
-        submit={vi.fn()}
-        toolCallId="layout-1"
-      />,
-    );
+    render(<LayoutCard args={call.input} {...part} />);
 
     expect(
       screen.getByRole("region", { name: "Approve auto layout" }),
@@ -1103,7 +1098,8 @@ describe("Brunch auto layout approval", () => {
     ).toEqual(["Allow", "Deny"]);
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     await expect(admission).resolves.toEqual({ admitted: true });
-    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
+    expect(coordinator.hasPending("layout-1")).toBe(false);
+    expect(shownFor({ id: "layout-1", approved: true })).toBe(false);
   });
 });
 

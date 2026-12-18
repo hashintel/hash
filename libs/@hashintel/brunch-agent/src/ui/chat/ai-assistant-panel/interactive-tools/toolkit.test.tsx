@@ -17,6 +17,7 @@ import {
 } from "@hashintel/brunch-agent";
 
 import {
+  createBrunchLayoutApprovalWidget,
   createBrunchMutationApprovalInteractiveTools,
   createBrunchMutationApprovalWidget,
 } from "../../../tools/brunch-mutation-approval";
@@ -71,12 +72,13 @@ const RemovalWidget = createBrunchMutationApprovalWidget("removeScenario");
 
 /**
  * Brunch's approval tools, with the removal card drawn over the test's net
- * instead of the editor plugin's.
+ * instead of the editor plugin's, and its auto layout card.
  */
 const approvalTools = createBrunchMutationApprovalInteractiveTools({
   removeScenario: (props) => (
     <RemovalWidget {...props} net={testApi.document.net} />
   ),
+  applyAutoLayout: createBrunchLayoutApprovalWidget(),
 });
 
 /** A card drawn by the draft tool's own input parser, which needs a whole input. */
