@@ -392,6 +392,45 @@ export declare namespace Deep { export { Box as Again }; }
   );
 
   it.effect(
+    "prose_lists",
+    Effect.fnUntraced(function* () {
+      expect.hasAssertions();
+      const result = yield* Reference.success({
+        source: `/**
+ * 7. Seven
+ * 8. Eight
+ *
+ * Hierarchy:
+ * - Parent
+ *   - Child
+ * - Sibling
+ */
+export type Steps = string;`,
+        configuration: "render-tsdoc.json",
+      });
+      const page = Reference.page(result, "pkg.html");
+      expect(page.markdown).toContain(
+        "7. Seven\n8. Eight\n\nHierarchy:\n\n* Parent\n  * Child\n* Sibling\n",
+      );
+      const lists = Array.filter(
+        pipe(Page.toHast(page), Result.getOrThrow, elementsOf),
+        ({ tagName }) => tagName === "ol" || tagName === "ul",
+      );
+      expect(
+        Array.map(lists, (element) => [
+          element.tagName,
+          propertyOf(element, "start"),
+          textOf(element),
+        ]),
+      ).toStrictEqual([
+        ["ol", 7, "SevenEight"],
+        ["ul", undefined, "ParentChildSibling"],
+        ["ul", undefined, "Child"],
+      ]);
+    }),
+  );
+
+  it.effect(
     "module_description",
     Effect.fnUntraced(function* () {
       expect.hasAssertions();
@@ -1190,6 +1229,50 @@ export declare class Box {
           ["0.1.0", undefined, undefined],
           [undefined, undefined, true],
           [undefined, undefined, undefined],
+        ]);
+      }),
+    );
+  });
+
+  it.layer(
+    Reference.layer({
+      source: `/** Summary.
+ *
+ * - First \`item\`.
+ * - Second item.
+ *
+ * 1. Step one.
+ * 2. Step two.
+ */
+export interface Listed {}`,
+    }),
+  )("lists", (it) => {
+    it.effect(
+      "unordered_and_ordered",
+      Effect.fnUntraced(function* () {
+        expect.hasAssertions();
+        const reference = yield* Reference.Fixture;
+        const page = Reference.page(reference, "pkg.html");
+        expect(page.markdown).toContain("* First `item`.\n* Second item.");
+        expect(page.markdown).toContain("1. Step one.\n2. Step two.");
+        expect(page.markdown).not.toContain(String.raw`\-`);
+        const tags = Array.map(
+          Array.filter(
+            hastOf(reference, "pkg.html"),
+            ({ tagName }) => tagName === "ul" || tagName === "ol",
+          ),
+          (list) => [
+            list.tagName,
+            Array.filter(
+              list.children,
+              (child): child is Element =>
+                child.type === "element" && child.tagName === "li",
+            ).length,
+          ],
+        );
+        expect(tags).toStrictEqual([
+          ["ul", 2],
+          ["ol", 2],
         ]);
       }),
     );
