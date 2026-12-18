@@ -1110,7 +1110,12 @@ const renderHashEntityRead = (
     entities.flatMap(({ entityTypeIds }) => entityTypeIds),
   )) {
     const title = titleOf(id);
-    typesByTitle.set(title, [...(typesByTitle.get(title) ?? []), id]);
+    const group = typesByTitle.get(title);
+    if (group) {
+      group.push(id);
+    } else {
+      typesByTitle.set(title, [id]);
+    }
   }
   const headingOf = (id: string) => {
     const title = titleOf(id);
