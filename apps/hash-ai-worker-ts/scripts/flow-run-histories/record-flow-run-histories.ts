@@ -246,7 +246,7 @@ const main = async () => {
       persistFlowActivity: () => ({
         flowEntityId: `${webId}~${generateUuid()}`,
       }),
-      recordFlowRunActivity: () => undefined,
+      recordFlowRunActivity: () => currentCase?.beforeRecord?.(),
       generateFlowRunName: () => currentCase?.flow.flowDefinition.name,
       saveOpenInputRequestsActivity: () => undefined,
     },
