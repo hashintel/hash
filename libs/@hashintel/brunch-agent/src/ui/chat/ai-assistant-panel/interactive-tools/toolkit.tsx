@@ -188,16 +188,18 @@ export const useInteractiveToolkit = (
   );
 };
 
-/** The output parser of the interactive tool with this name, if there is one. */
+/**
+ * The output parser of the interactive tool with this name, if there is one:
+ * the host's tool, which draws the call when it replaces a built-in, else the
+ * built-in.
+ */
 const parseOutputOf = (
   toolName: string,
   hostTools: readonly PetrinautAiInteractiveTool[],
 ) => {
-  const builtIn = interactiveTools[toolName];
-  if (builtIn !== undefined) return builtIn.parseOutput;
   const hostTool = hostTools.find((tool) => tool.toolName === toolName);
   return hostTool === undefined
-    ? undefined
+    ? interactiveTools[toolName]?.parseOutput
     : getPetrinautAiInteractiveToolDefinition(hostTool).parseOutput;
 };
 
