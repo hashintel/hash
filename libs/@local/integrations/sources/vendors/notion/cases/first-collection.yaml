@@ -43,12 +43,15 @@ expect:
           last_value: "2026-12-10T15:47:00.000Z"
   holds:
     # The 10 blocks of the page 237689d2-…-c682f153cbba, each with its place: its position among
-    # the blocks of its parent, and its depth below the page.
+    # the blocks of its parent, and its depth below the page. The first four also with the block
+    # before them among the blocks of their parent, and with their text in one piece: the first
+    # stands for a database and holds no text, the second is a heading and the other two are
+    # list items, each with one piece of text.
     blocks:
-      - { id: 237689d2-84a6-804f-9ff5-f42aa1a4f6fb, position: 0, depth: 1, parent_block_id: null, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
-      - { id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15, position: 1, depth: 1, parent_block_id: null, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
-      - { id: 237689d2-84a6-8087-9e1d-fc61372b9916, position: 0, depth: 2, parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
-      - { id: 237689d2-84a6-80ab-92cb-d473926e33d3, position: 1, depth: 2, parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
+      - { id: 237689d2-84a6-804f-9ff5-f42aa1a4f6fb, position: 0, depth: 1, parent_block_id: null, previous_block_id: null, text: null, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
+      - { id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15, position: 1, depth: 1, parent_block_id: null, previous_block_id: 237689d2-84a6-804f-9ff5-f42aa1a4f6fb, text: text, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
+      - { id: 237689d2-84a6-8087-9e1d-fc61372b9916, position: 0, depth: 2, parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15, previous_block_id: null, text: text, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
+      - { id: 237689d2-84a6-80ab-92cb-d473926e33d3, position: 1, depth: 2, parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15, previous_block_id: 237689d2-84a6-8087-9e1d-fc61372b9916, text: text, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
       - { id: 237689d2-84a6-800d-bff7-d1ed40d83fba, position: 2, depth: 2, parent_block_id: 237689d2-84a6-80ff-bc6a-cdd9c8557c15, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
       - { id: 237689d2-84a6-80be-864d-ff039ad21cae, position: 0, depth: 3, parent_block_id: 237689d2-84a6-8087-9e1d-fc61372b9916, page_id: 237689d2-84a6-8027-839b-c682f153cbba }
       - { id: 237689d2-84a6-800d-a3b3-f095eab74523, position: 0, depth: 3, parent_block_id: 237689d2-84a6-80ab-92cb-d473926e33d3, page_id: 237689d2-84a6-8027-839b-c682f153cbba }

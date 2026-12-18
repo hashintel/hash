@@ -6,7 +6,7 @@ Every table with its columns, and a diagram of how the tables refer to each othe
 
 ## Tables
 
-This describes `source.v1.yaml`: 6 tables, 107 columns and 17 references. It has run against two workspaces:
+This describes `source.v1.yaml`: 6 tables, 109 columns and 18 references. It has run against two workspaces:
 
 - **With a connection:** 149 pages, 7 data sources, 5 users and 2,169 blocks, in 445 requests and about two and a half minutes.
 - **With a personal access token,** and so without `users`: 135 pages, 10 data sources and 1,130 blocks, in 371 requests and about two minutes.
@@ -52,7 +52,8 @@ A personal access token works for every table but `users`: Notion answers that s
 `walk.py` reads the blocks below a page. Notion returns one level of children a request, so the walk asks again for every block that has children.
 
 - **One table holds every type of block.** `type` names it, and `payload` holds the part that Notion keeps under the key of that name: the text of a paragraph, the state of a to-do.
-- **A block has no field for its order.** The order is the order of Notion's list, so the walk writes `position`, counted from 0 among the blocks of one parent, and `depth`, which is 1 for a block of the page itself.
+- **A block has no field for its order.** The order is the order of Notion's list, so the walk writes `position`, counted from 0 among the blocks of one parent, and `depth`, which is 1 for a block of the page itself. It also writes `previous_block_id`, the block before it among the blocks of its parent, which the first one lacks.
+- **`text` is a block's text in one piece.** Notion holds the text of a paragraph, a heading, a list item, a quote, a to-do, a toggle, a callout and a piece of code as a list of pieces with their formatting, inside `payload`. The walk joins what the pieces show. A block of another type has no `text`, and an empty paragraph has an empty one.
 - **A page is put together again** from `page_id`, `parent_block_id`, `position` and `depth`. In the workspace every block below the first level found its parent one level up, and no parent had a gap or a repeat in its positions.
 - **A synced block that copies another is not read below.** Notion lists the blocks of the original below a copy. They are blocks of the original's page, and read below the copy as well each would be written a second time, for the copy's page. The copy's row names its original, as `synced_from` in `payload`. The blocks a copy shows are so held only when the original's page is collected. No workspace that was collected has a synced block, so this is not tested against Notion.
 - **The walk stops** at a block that stands for a child page or a child database, at a synced block that copies another, at a block it has already read in the page, and below a depth of 30.

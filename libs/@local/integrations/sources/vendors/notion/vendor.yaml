@@ -114,8 +114,10 @@ tables:
     refused:
       - { status_code: 403, content: managed by Notion }
 
-  # `walk.py` reads the blocks below a page, level by level, and gives each its place. A block
-  # holds its own part under the key that its `type` names, which becomes `payload`.
+  # `walk.py` reads the blocks below a page, level by level, and gives each its place: its
+  # position, its depth and the block before it. A block holds its own part under the key that
+  # its `type` names, which becomes `payload`. Its text is in there as a list of pieces with
+  # their formatting, and `text` is that text in one piece.
   blocks:
     python: walk.blocks
     parent: { table: pages }
@@ -129,6 +131,8 @@ tables:
     added:
       position: { data_type: bigint, nullable: false }
       depth: { data_type: bigint, nullable: false }
+      previous_block_id: { data_type: text }
+      text: { data_type: text }
 
 # Tables that are defined above and are not collected.
 #
@@ -221,6 +225,11 @@ references:
     referenced_table: blocks
     referenced_columns: [id]
   - table: blocks
+    label: previous_block
+    columns: [previous_block_id]
+    referenced_table: blocks
+    referenced_columns: [id]
+  - table: blocks
     label: created_by
     columns: [created_by_id]
     referenced_table: users
@@ -230,3 +239,167 @@ references:
     columns: [last_edited_by_id]
     referenced_table: users
     referenced_columns: [id]
+
+# The entity types that Notion's tables are mapped to. Every type that is defined here is new.
+# What Notion gives a page and a block is kept as it is: the `properties` of a page, which hold
+# its title and one entry per column of its data source, and the `payload` of a block. Nothing
+# is taken out of them, so a page has no title of its own.
+types:
+  property_types:
+    https://hash.ai/@notion/types/property-type/url/v/1:
+      title: URL
+      description: The address of the record in Notion.
+      data_type: https://hash.ai/@h/types/data-type/uri/v/1
+    https://hash.ai/@notion/types/property-type/created-at/v/1:
+      title: Created At
+      description: The time something was created.
+      data_type: https://hash.ai/@h/types/data-type/datetime/v/1
+    https://hash.ai/@notion/types/property-type/last-edited-at/v/1:
+      title: Last Edited At
+      description: The time something was last edited, to the minute.
+      data_type: https://hash.ai/@h/types/data-type/datetime/v/1
+    https://hash.ai/@notion/types/property-type/name/v/1:
+      title: Name
+      description: The name of a user.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@notion/types/property-type/avatar-url/v/1:
+      title: Avatar URL
+      description: The address of a user's picture.
+      data_type: https://hash.ai/@h/types/data-type/uri/v/1
+    https://hash.ai/@notion/types/property-type/user-type/v/1:
+      title: User Type
+      description: Whether a user is a person or a bot.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@notion/types/property-type/block-type/v/1:
+      title: Block Type
+      description: The kind of a block, such as paragraph, heading_2 or to_do.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@notion/types/property-type/text/v/1:
+      title: Text
+      description: The text of a block in one piece, without its formatting.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
+    https://hash.ai/@notion/types/property-type/properties/v/1:
+      title: Properties
+      description: The properties of a page as Notion gives them, which hold its title and one entry per column of its data source.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1
+    https://hash.ai/@notion/types/property-type/payload/v/1:
+      title: Payload
+      description: The part of a block that belongs to its type, as Notion gives it.
+      data_type: https://blockprotocol.org/@blockprotocol/types/data-type/object/v/1
+
+  link_types:
+    https://hash.ai/@notion/types/entity-type/has-parent/v/1:
+      title: Has Parent
+      description: The page or the block that something sits below.
+    https://hash.ai/@notion/types/entity-type/follows/v/1:
+      title: Follows
+      description: The block before a block, among the blocks of its parent.
+    https://hash.ai/@notion/types/entity-type/belongs-to-page/v/1:
+      title: Belongs To Page
+      description: The page a block is part of, however deep below it.
+    https://hash.ai/@notion/types/entity-type/belongs-to-data-source/v/1:
+      title: Belongs To Data Source
+      description: The data source a page is a row of.
+    https://hash.ai/@notion/types/entity-type/belongs-to-database/v/1:
+      title: Belongs To Database
+      description: The database a data source is a table of.
+    https://hash.ai/@notion/types/entity-type/created-by/v/1:
+      title: Created By
+      description: The user who created something.
+    https://hash.ai/@notion/types/entity-type/last-edited-by/v/1:
+      title: Last Edited By
+      description: The user who last edited something.
+
+  entity_types:
+    https://hash.ai/@notion/types/entity-type/page/v/1:
+      title: Page
+      description: A page of a Notion workspace. A row of a data source is a page as well.
+      table: pages
+      key: [id]
+      properties:
+        https://hash.ai/@notion/types/property-type/url/v/1: url
+        https://hash.ai/@notion/types/property-type/created-at/v/1: created_time
+        https://hash.ai/@notion/types/property-type/last-edited-at/v/1: last_edited_time
+        https://hash.ai/@notion/types/property-type/properties/v/1: properties
+      links:
+        - type: https://hash.ai/@notion/types/entity-type/has-parent/v/1
+          column: parent_page_id
+          to: https://hash.ai/@notion/types/entity-type/page/v/1
+        - type: https://hash.ai/@notion/types/entity-type/belongs-to-data-source/v/1
+          column: parent_data_source_id
+          to: https://hash.ai/@notion/types/entity-type/data-source/v/1
+        - type: https://hash.ai/@notion/types/entity-type/created-by/v/1
+          column: created_by_id
+          to: https://hash.ai/@notion/types/entity-type/user/v/1
+        - type: https://hash.ai/@notion/types/entity-type/last-edited-by/v/1
+          column: last_edited_by_id
+          to: https://hash.ai/@notion/types/entity-type/user/v/1
+    https://hash.ai/@notion/types/entity-type/block/v/1:
+      title: Block
+      description: A block of a page, such as a paragraph, a heading or a list item.
+      table: blocks
+      key: [id]
+      properties:
+        https://hash.ai/@notion/types/property-type/block-type/v/1: type
+        https://hash.ai/@notion/types/property-type/text/v/1: text
+        https://hash.ai/@notion/types/property-type/payload/v/1: payload
+      links:
+        - type: https://hash.ai/@notion/types/entity-type/belongs-to-page/v/1
+          column: page_id
+          to: https://hash.ai/@notion/types/entity-type/page/v/1
+        - type: https://hash.ai/@notion/types/entity-type/has-parent/v/1
+          column: parent_page_id
+          to: https://hash.ai/@notion/types/entity-type/page/v/1
+        - type: https://hash.ai/@notion/types/entity-type/has-parent/v/1
+          column: parent_block_id
+          to: https://hash.ai/@notion/types/entity-type/block/v/1
+        - type: https://hash.ai/@notion/types/entity-type/follows/v/1
+          column: previous_block_id
+          to: https://hash.ai/@notion/types/entity-type/block/v/1
+        - type: https://hash.ai/@notion/types/entity-type/created-by/v/1
+          column: created_by_id
+          to: https://hash.ai/@notion/types/entity-type/user/v/1
+        - type: https://hash.ai/@notion/types/entity-type/last-edited-by/v/1
+          column: last_edited_by_id
+          to: https://hash.ai/@notion/types/entity-type/user/v/1
+    https://hash.ai/@notion/types/entity-type/data-source/v/1:
+      title: Data Source
+      description: A table inside a database. Its rows are pages.
+      table: data_sources
+      key: [id]
+      properties:
+        https://hash.ai/@notion/types/property-type/url/v/1: url
+        https://hash.ai/@notion/types/property-type/created-at/v/1: created_time
+        https://hash.ai/@notion/types/property-type/last-edited-at/v/1: last_edited_time
+      links:
+        - type: https://hash.ai/@notion/types/entity-type/belongs-to-database/v/1
+          column: database_id
+          to: https://hash.ai/@notion/types/entity-type/database/v/1
+        - type: https://hash.ai/@notion/types/entity-type/created-by/v/1
+          column: created_by_id
+          to: https://hash.ai/@notion/types/entity-type/user/v/1
+        - type: https://hash.ai/@notion/types/entity-type/last-edited-by/v/1
+          column: last_edited_by_id
+          to: https://hash.ai/@notion/types/entity-type/user/v/1
+    https://hash.ai/@notion/types/entity-type/database/v/1:
+      title: Database
+      description: A database of a Notion workspace, which holds one or more data sources.
+      table: databases
+      key: [id]
+      properties:
+        https://hash.ai/@notion/types/property-type/url/v/1: url
+        https://hash.ai/@notion/types/property-type/created-at/v/1: created_time
+        https://hash.ai/@notion/types/property-type/last-edited-at/v/1: last_edited_time
+      links:
+        - type: https://hash.ai/@notion/types/entity-type/has-parent/v/1
+          column: parent_page_id
+          to: https://hash.ai/@notion/types/entity-type/page/v/1
+    https://hash.ai/@notion/types/entity-type/user/v/1:
+      title: User
+      description: A user of a Notion workspace, a person or a bot.
+      table: users
+      key: [id]
+      properties:
+        https://hash.ai/@notion/types/property-type/name/v/1: name
+        https://hash.ai/@notion/types/property-type/avatar-url/v/1: avatar_url
+        https://hash.ai/@notion/types/property-type/user-type/v/1: type

@@ -23,5 +23,6 @@ expect:
     blocks: 2
   holds:
     blocks:
-      - { id: 21f689d2-84a6-8021-8c6e-d29f757d408b, type: child_page, position: 0, depth: 1 }
-      - { id: 21f689d2-84a6-80a2-afc0-d81986a5d885, type: paragraph, position: 1, depth: 1 }
+      # The block that stands for a page holds no text. The paragraph after it is empty.
+      - { id: 21f689d2-84a6-8021-8c6e-d29f757d408b, type: child_page, position: 0, depth: 1, previous_block_id: null, text: null }
+      - { id: 21f689d2-84a6-80a2-afc0-d81986a5d885, type: paragraph, position: 1, depth: 1, previous_block_id: 21f689d2-84a6-8021-8c6e-d29f757d408b, text: "" }

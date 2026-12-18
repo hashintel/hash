@@ -3,7 +3,7 @@ name: notion
 x-version: 1
 x-api: rest
 x-generated-from:
-  vendor.yaml: sha256:2e27f1cdb01e181370bcc69ea01b41fa35a5bfb7b4ebc48c26426a1cde7b5aef
+  vendor.yaml: sha256:543f9568677f8a380b141b18446419be1c5084c83dbe1818ece179ed1b432754
   description.json: sha256:151dc54cb410c208fae00cbdedb94cb7b386733bb178cc015a4c59d9413fe0b7
   inventory.json: sha256:a9610fe2372e9db28916abb3f941ae44d9dd9f7be8ae21c876cabcc684f27579
 client:
@@ -572,6 +572,12 @@ resources:
         data_type: bigint
         nullable: false
         x-python: true
+      previous_block_id:
+        data_type: text
+        x-python: true
+      text:
+        data_type: text
+        x-python: true
     x-references:
       - label: page
         columns:
@@ -588,6 +594,12 @@ resources:
       - label: parent_block
         columns:
           - parent_block_id
+        referenced_table: blocks
+        referenced_columns:
+          - id
+      - label: previous_block
+        columns:
+          - previous_block_id
         referenced_table: blocks
         referenced_columns:
           - id

@@ -29,6 +29,9 @@ FITS = {
     "double": {f"{BLOCK_PROTOCOL}number/v/1"},
     "timestamp": {f"{HASH}datetime/v/1"},
     "date": {f"{HASH}date/v/1"},
+    # A json column is kept whole. The source file does not say whether it holds an object or a
+    # list, and only an object fits.
+    "json": {f"{BLOCK_PROTOCOL}object/v/1"},
 }
 
 
