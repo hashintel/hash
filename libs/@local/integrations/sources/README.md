@@ -230,7 +230,7 @@ uv run sources.py types linear
 This prints the property types, the link types and the entity types in the form the Graph takes, without the tables and columns. Nothing is stored, so the output cannot fall behind the block. The step refuses a block that does not fit the newest source file:
 
 - **The table exists,** and `key` is its key.
-- **Every column exists.** A new property type has a data type that the column's type fits.
+- **Every column exists.** A new property type has a data type that the column's type fits. A json column is kept whole, as an object: the `properties` of a Notion page are one property of the page.
 - **Every link is a reference of the table,** from its column to the table of the entity type it links to. A link with a table of its own is two references of that table, one to each side.
 
 `common/types.schema.yaml` has every setting of the block. The check on the definitions runs the same checks. Nothing registers the types with the Graph, and nothing makes entities from rows.
