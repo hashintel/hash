@@ -8,25 +8,35 @@ export type TokenValues = Readonly<Record<string, number | boolean>>;
  *
  * The name of a place, of a parameter, of a metric and of a token attribute
  * is what a text writes to read it: for a net, its `name`.
+ *
+ * A model is a snapshot: nothing in it changes once it is built. A change of
+ * a name, of an expression or of a value is a new model, so what is computed
+ * of a model object can be kept for as long as the object is.
  */
 export type ExpressionModel = {
-  places: readonly {
-    name: string;
+  readonly places: readonly {
+    readonly name: string;
     /** What each of its tokens carries. None for a place with no token type. */
-    attributes?: readonly { name: string; type: "number" | "boolean" }[];
+    readonly attributes?: readonly {
+      readonly name: string;
+      readonly type: "number" | "boolean";
+    }[];
     /** Its tokens, where they are known one by one. */
-    tokens?: readonly TokenValues[] | null;
+    readonly tokens?: readonly TokenValues[] | null;
     /** How many tokens it holds, where the tokens themselves are not given. */
-    count?: number | null;
+    readonly count?: number | null;
   }[];
   /** A parameter of type `boolean` is a condition, and so is its value. */
-  parameters: readonly {
-    name: string;
-    type: "number" | "boolean";
-    value?: number | boolean | null;
+  readonly parameters: readonly {
+    readonly name: string;
+    readonly type: "number" | "boolean";
+    readonly value?: number | boolean | null;
   }[];
   /** Every metric of the model. `expression` is null for one written in TypeScript. */
-  metrics: readonly { name: string; expression: string | null }[];
+  readonly metrics: readonly {
+    readonly name: string;
+    readonly expression: string | null;
+  }[];
 };
 
 /**

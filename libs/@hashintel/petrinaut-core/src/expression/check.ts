@@ -35,6 +35,35 @@ export type ResolvedReference = {
   target: ReferenceTarget;
 };
 
+/**
+ * What lowering reads of a tree that checks: what each name stands for, the
+ * type of each part, and where the name of each call of the form on a list
+ * of tokens starts.
+ */
+export type CheckedTree = {
+  references: readonly ResolvedReference[];
+  types: ReadonlyMap<ExpressionNode, ExpressionType>;
+  overTokens: readonly number[];
+};
+
+/** What computing reads of a tree that checks. */
+export type CheckedNames = Pick<CheckedTree, "references" | "overTokens">;
+
+/** Whether the check read a call as the form on a list of tokens. */
+export const isOverTokens = (
+  checked: Pick<CheckedTree, "overTokens">,
+  node: CallNode,
+): boolean => checked.overTokens.includes(node.calleeSpan.from);
+
+/** What the name a node reads was resolved to. */
+export const targetOf = (
+  references: readonly ResolvedReference[],
+  node: { from: number; name: string },
+): ReferenceTarget | undefined =>
+  references.find(
+    (reference) => reference.from === node.from && reference.name === node.name,
+  )?.target;
+
 /** What an expression is: its type at one instant, and whether it reads a whole run. */
 export type ExpressionType = {
   type: ValueType | "unknown";
