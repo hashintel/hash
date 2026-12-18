@@ -275,7 +275,7 @@ export const queryBasis = (input: {
       reason:
         input.query.kind === "typeElement" &&
         typeId === undefined &&
-        candidates.length > 1
+        new Set(candidates.map((candidate) => candidate.typeId)).size > 1
           ? basisQueryAmbiguousTypeElementReason
           : basisQueryReasons["not-found"],
       target,

@@ -1717,4 +1717,16 @@ test("query_basis finds a type element by its type where another type holds the 
     reason: basisQueryReasons["not-found"],
     target: undefined,
   });
+  // The same holds where the query names no type: both matches are in one.
+  expect(
+    queryBasis({
+      snapshot: orderWithPriority,
+      browser,
+      query: { kind: "typeElement", id: "priority", name: "size" },
+    }),
+  ).toMatchObject({
+    disposition: "not-found",
+    reason: basisQueryReasons["not-found"],
+    target: undefined,
+  });
 });
