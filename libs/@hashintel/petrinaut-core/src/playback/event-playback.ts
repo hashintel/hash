@@ -9,6 +9,16 @@ import type {
 } from "./playback";
 
 /**
+ * What moved the viewed time.
+ *
+ * - `playback`: play went on, by a tick.
+ * - `step`: the view was put on the event before or after.
+ * - `scrub`: the view was put at a time picked on the timeline.
+ * - `reset`: the view went back to the start, by a stop or for a new run.
+ */
+export type PlaybackMove = "playback" | "step" | "scrub" | "reset";
+
+/**
  * Playback over an event trace holds a simulation time rather than a frame
  * index: any time the trace covers can be viewed, not only the recorded
  * events.
@@ -19,6 +29,12 @@ export type EventPlaybackSnapshot = {
   time: number;
   speed: PlaybackSpeed;
   mode: PlayMode;
+  /**
+   * What last moved `time`. A reader that draws the way from one state to
+   * the next reads it to tell a state that play reached from one the view
+   * was put at.
+   */
+  movedBy: PlaybackMove;
 };
 
 export type EventTickInput = {
@@ -44,8 +60,16 @@ export interface EventPlayback {
   pause(this: void): void;
   stop(this: void): void;
 
-  /** Views `time`, clamped to what the trace covers. */
-  setTime(this: void, time: number, coveredTime: number): void;
+  /**
+   * Views `time`, clamped to what the trace covers. `movedBy` says whether
+   * the time was picked, the default, or is the event next to the one viewed.
+   */
+  setTime(
+    this: void,
+    time: number,
+    coveredTime: number,
+    movedBy?: "scrub" | "step",
+  ): void;
   setSpeed(this: void, speed: PlaybackSpeed): void;
   setMode(this: void, mode: PlayMode): void;
 
@@ -76,6 +100,7 @@ const DEFAULT_SNAPSHOT: EventPlaybackSnapshot = {
   time: 0,
   speed: 1,
   mode: "computeBuffer",
+  movedBy: "reset",
 };
 
 export function createEventPlayback(
@@ -114,15 +139,20 @@ export function createEventPlayback(
         return;
       }
       lastTickTime = null;
-      update((prev) => ({ ...prev, playState: "Stopped", time: 0 }));
+      update((prev) => ({
+        ...prev,
+        playState: "Stopped",
+        time: 0,
+        movedBy: "reset",
+      }));
     },
 
-    setTime(time, coveredTime) {
+    setTime(time, coveredTime, movedBy = "scrub") {
       if (disposed) {
         return;
       }
       const clamped = Math.max(0, Math.min(time, coveredTime));
-      update((prev) => ({ ...prev, time: clamped }));
+      update((prev) => ({ ...prev, time: clamped, movedBy }));
     },
 
     setSpeed(speed) {
@@ -172,7 +202,12 @@ export function createEventPlayback(
       update((prev) =>
         prev.time === time && prev.playState === playState
           ? prev
-          : { ...prev, time, playState },
+          : {
+              ...prev,
+              time,
+              playState,
+              movedBy: prev.time === time ? prev.movedBy : "playback",
+            },
       );
 
       return { time, advanced: time !== snapshot.time, reachedEnd };

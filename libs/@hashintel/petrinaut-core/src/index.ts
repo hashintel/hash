@@ -792,6 +792,7 @@ export type {
   EventTickResult,
   Playback,
   ComputePlayMode,
+  PlaybackMove,
   PlaybackSnapshot,
   PlaybackSpeed,
   PlaybackState,
