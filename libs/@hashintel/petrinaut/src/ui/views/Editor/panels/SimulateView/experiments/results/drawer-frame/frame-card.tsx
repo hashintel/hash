@@ -15,8 +15,8 @@ import { css } from "@hashintel/ds-helpers/css";
 import { ChartCard, type ChartCardTone } from "../chart-card";
 import { Fold } from "./fold";
 
-/** The footer's content height in pixels: an extra-small button. */
-const FOOTER_HEIGHT = 24;
+/** The footer's content height in pixels: a small button. */
+const FOOTER_HEIGHT = 26;
 
 // The card is a direct child of the body's flex column: without this it
 // would give its height up to the cards below once the body overflows.
@@ -78,7 +78,7 @@ export const FrameCard = ({
         more === null ? undefined : (
           <Button
             variant="ghost"
-            size="xs"
+            size="sm"
             iconName={expanded ? "chevronUp" : "chevronDown"}
             iconPosition="right"
             aria-expanded={expanded}

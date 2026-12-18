@@ -130,6 +130,8 @@ test("real panel scenario and metric add/update/remove calls produce persisted r
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
   process.env.BRUNCH_CHAT_THINKING = "medium";
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
+  // Scripted turns here end without a commit; the commit check has its own test.
+  process.env.BRUNCH_COMMIT_CHECK = "false";
   process.env.OTEL_SDK_DISABLED = "true";
   const faux = fauxProvider({
     provider: "openai",

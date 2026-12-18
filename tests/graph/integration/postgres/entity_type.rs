@@ -10,8 +10,8 @@ use hash_graph_authorization::policies::{
 use hash_graph_postgres_store::store::{AsClient as _, error::LinkToLinkConstraint};
 use hash_graph_store::{
     entity_type::{
-        CommonQueryEntityTypesParams, CreateEntityTypeParams, EntityTypeStore as _,
-        QueryEntityTypesParams, UpdateEntityTypesParams,
+        CommonQueryEntityTypesParams, CreateEntityTypeParams, QueryEntityTypesParams,
+        UpdateEntityTypesParams,
     },
     filter::Filter,
     query::ConflictBehavior,

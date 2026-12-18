@@ -18,9 +18,8 @@ const nameInputStyle = css({
 
 const codeFieldDescriptionStyle = css({
   '& [data-part="description"]': {
-    fontSize: "xs",
+    textStyle: "xs",
     color: "neutral.s80",
-    lineHeight: "[1.4]",
     marginBottom: "3",
   },
 });
@@ -47,11 +46,11 @@ export const MetricFormBody = ({
       <Section title="General" collapsible defaultOpen>
         <Form.Field
           label="Name"
-          size="sm"
+          size="md"
           errors={nameError === undefined ? undefined : [nameError]}
         >
           <TextInput
-            size="sm"
+            size="md"
             className={nameInputStyle}
             value={name}
             onChange={(value) => form.setFieldValue("name", value)}
@@ -59,18 +58,18 @@ export const MetricFormBody = ({
           />
         </Form.Field>
 
-        <Form.Field label="Title" size="sm">
+        <Form.Field label="Title" size="md">
           <TextInput
-            size="sm"
+            size="md"
             value={title}
             onChange={(value) => form.setFieldValue("title", value)}
           />
         </Form.Field>
 
-        <Form.Field label="Description" size="sm">
+        <Form.Field label="Description" size="md">
           <TextArea
             className={css({ minHeight: "[80px]" })}
-            size="sm"
+            size="md"
             value={description}
             onChange={(value) => form.setFieldValue("description", value)}
           />
@@ -81,7 +80,7 @@ export const MetricFormBody = ({
         <Form.Field
           label="Code"
           hideLabel
-          size="sm"
+          size="md"
           className={codeFieldDescriptionStyle}
           description={
             <>

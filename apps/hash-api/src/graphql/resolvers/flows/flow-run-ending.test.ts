@@ -20,14 +20,14 @@ const mocks = vi.hoisted(() => {
   const flowRun: Record<string, unknown> = {};
 
   return {
-    getFlowRunEntityById: vi.fn(),
+    getFlowRunEntityWithWorkflowId: vi.fn(),
     getFlowRunRecord: vi.fn(),
     flowRun,
   };
 });
 
 vi.mock("@local/hash-backend-utils/flows", () => ({
-  getFlowRunEntityById: mocks.getFlowRunEntityById,
+  getFlowRunEntityWithWorkflowId: mocks.getFlowRunEntityWithWorkflowId,
 }));
 
 vi.mock("@local/hash-backend-utils/flows/run-record", () => ({
@@ -106,12 +106,15 @@ const recordEndingWith = (
 
 describe("how a flow run ended", () => {
   beforeEach(() => {
-    mocks.getFlowRunEntityById.mockReset();
+    mocks.getFlowRunEntityWithWorkflowId.mockReset();
     mocks.getFlowRunRecord.mockReset();
-    mocks.getFlowRunEntityById.mockResolvedValue({
-      properties: {
-        "https://hash.ai/@h/types/property-type/workflow-id/": workflowId,
+    mocks.getFlowRunEntityWithWorkflowId.mockResolvedValue({
+      flowRunEntity: {
+        properties: {
+          "https://hash.ai/@h/types/property-type/workflow-id/": workflowId,
+        },
       },
+      workflowId,
     });
   });
 

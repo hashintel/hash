@@ -304,7 +304,8 @@ async fn pool_replaces_terminated_connection() {
     .expect("the pool should be built");
 
     let store = pool
-        .acquire_owned(None)
+        .acquire()
+        .owned()
         .await
         .expect("the pool should hand out a connection");
     let pid: i32 = store
@@ -334,7 +335,8 @@ async fn pool_replaces_terminated_connection() {
     drop(store);
 
     let replacement = pool
-        .acquire_owned(None)
+        .acquire()
+        .owned()
         .await
         .expect("the pool should hand out a replacement");
     let replacement_pid: i32 = replacement
@@ -370,7 +372,7 @@ async fn pool_reports_unreachable_database() {
     )
     .expect("the pool should be built without connecting");
 
-    let Err(report) = pool.acquire_owned(None).await else {
+    let Err(report) = pool.acquire().owned().await else {
         panic!("acquiring should fail against a database that does not exist");
     };
 

@@ -3,6 +3,7 @@ use core::iter;
 use std::collections::{HashMap, HashSet};
 
 use error_stack::Report;
+use hash_graph_audit::{ActorAttribution, CallerAttribution, Contextual, OriginAttribution};
 use hash_graph_authorization::policies::action::ActionName;
 use hash_graph_temporal_versioning::{Timestamp, TransactionTime};
 use hash_graph_types::Embedding;
@@ -414,7 +415,7 @@ pub struct HasPermissionForEntityTypesParams<'a> {
 }
 
 /// Describes the API of a store implementation for [`EntityType`]s.
-pub trait EntityTypeStore {
+pub trait EntityTypeStore: Contextual {
     /// Creates a new [`EntityType`].
     ///
     /// # Errors:
@@ -425,15 +426,15 @@ pub trait EntityTypeStore {
     /// [`BaseUrl`]: type_system::ontology::BaseUrl
     fn create_entity_type(
         &mut self,
-        actor_id: ActorId,
         params: CreateEntityTypeParams,
     ) -> impl Future<Output = Result<EntityTypeMetadata, Report<InsertionError>>> + Send
     where
+        Self::Context: CallerAttribution,
         Self: Send,
     {
         async move {
             Ok(self
-                .create_entity_types(actor_id, iter::once(params))
+                .create_entity_types(iter::once(params))
                 .await?
                 .pop()
                 .expect("created exactly one entity type"))
@@ -450,50 +451,53 @@ pub trait EntityTypeStore {
     /// [`BaseUrl`]: type_system::ontology::BaseUrl
     fn create_entity_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> impl Future<Output = Result<Vec<EntityTypeMetadata>, Report<InsertionError>>> + Send
     where
+        Self::Context: CallerAttribution,
         P: IntoIterator<Item = CreateEntityTypeParams, IntoIter: Send> + Send;
 
     /// Count the number of [`EntityType`]s specified by the [`CountEntityTypesParams`].
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
     /// - if the underlying store fails to count the entity types.
     fn count_entity_types(
         &self,
-        actor_id: Option<ActorId>,
         params: CountEntityTypesParams<'_>,
-    ) -> impl Future<Output = Result<usize, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<usize, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Get the [`Subgraph`]s specified by the [`QueryEntityTypeSubgraphParams`].
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
     /// - if the requested [`EntityType`] doesn't exist.
     fn query_entity_type_subgraph(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryEntityTypeSubgraphParams<'_>,
-    ) -> impl Future<Output = Result<QueryEntityTypeSubgraphResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<QueryEntityTypeSubgraphResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Get the [`EntityType`]s specified by the [`QueryEntityTypesParams`].
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// # Errors
     ///
     /// - if the requested [`EntityType`] doesn't exist.
     fn query_entity_types(
         &self,
-        actor_id: Option<ActorId>,
         params: QueryEntityTypesParams<'_>,
-    ) -> impl Future<Output = Result<QueryEntityTypesResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<QueryEntityTypesResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution;
 
     /// Searches for entity types by embedding similarity, ordered by ascending cosine distance.
     ///
@@ -502,9 +506,10 @@ pub trait EntityTypeStore {
     /// - if the requested [`EntityType`]s cannot be retrieved
     fn search_entity_types(
         &self,
-        actor_id: ActorId,
         params: SearchEntityTypesParams,
-    ) -> impl Future<Output = Result<SearchEntityTypesResponse, Report<QueryError>>> + Send;
+    ) -> impl Future<Output = Result<SearchEntityTypesResponse, Report<QueryError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 
     /// Resolves and builds closed type hierarchies for multiple sets of entity types.
     ///
@@ -523,7 +528,7 @@ pub trait EntityTypeStore {
     ///
     /// # Errors
     ///
-    /// [`None`] reads as the public actor.
+    /// A context whose actor is [`None`] reads as the public actor.
     ///
     /// Returns a `QueryError` if:
     /// - Database operations fail when retrieving closed entity type information
@@ -534,12 +539,12 @@ pub trait EntityTypeStore {
     /// - Type resolution fails due to invalid entity type references
     fn get_closed_multi_entity_types<I, J>(
         &self,
-        actor_id: Option<ActorId>,
         entity_type_ids: I,
         temporal_axes: QueryTemporalAxesUnresolved,
         include_resolved: Option<IncludeResolvedEntityTypeOption>,
     ) -> impl Future<Output = Result<GetClosedMultiEntityTypesResponse, Report<QueryError>>> + Send
     where
+        Self::Context: ActorAttribution,
         I: IntoIterator<Item = J> + Send,
         J: IntoIterator<Item = VersionedUrl> + Send;
 
@@ -550,15 +555,15 @@ pub trait EntityTypeStore {
     /// - if the [`EntityType`] doesn't exist.
     fn update_entity_type(
         &mut self,
-        actor_id: ActorId,
         params: UpdateEntityTypesParams,
     ) -> impl Future<Output = Result<EntityTypeMetadata, Report<UpdateError>>> + Send
     where
+        Self::Context: CallerAttribution,
         Self: Send,
     {
         async move {
             Ok(self
-                .update_entity_types(actor_id, iter::once(params))
+                .update_entity_types(iter::once(params))
                 .await?
                 .pop()
                 .expect("created exactly one entity type"))
@@ -572,10 +577,10 @@ pub trait EntityTypeStore {
     /// - if the [`EntityType`]s do not exist.
     fn update_entity_types<P>(
         &mut self,
-        actor_id: ActorId,
         params: P,
     ) -> impl Future<Output = Result<Vec<EntityTypeMetadata>, Report<UpdateError>>> + Send
     where
+        Self::Context: CallerAttribution,
         P: IntoIterator<Item = UpdateEntityTypesParams, IntoIter: Send> + Send;
 
     /// Archives the definition of an existing [`EntityType`].
@@ -585,10 +590,11 @@ pub trait EntityTypeStore {
     /// - if the [`EntityType`] doesn't exist.
     fn archive_entity_type(
         &mut self,
-        actor_id: ActorId,
 
         params: ArchiveEntityTypeParams,
-    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Restores the definition of an existing [`EntityType`].
     ///
@@ -597,17 +603,19 @@ pub trait EntityTypeStore {
     /// - if the [`EntityType`] doesn't exist.
     fn unarchive_entity_type(
         &mut self,
-        actor_id: ActorId,
 
         params: UnarchiveEntityTypeParams,
-    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<OntologyTemporalMetadata, Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     fn update_entity_type_embeddings(
         &mut self,
-        actor_id: ActorId,
 
         params: UpdateEntityTypeEmbeddingParams<'_>,
-    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send
+    where
+        Self::Context: CallerAttribution;
 
     /// Re-indexes the cache for entity types.
     ///
@@ -619,7 +627,9 @@ pub trait EntityTypeStore {
     /// - if re-indexing the cache fails.
     fn reindex_entity_type_cache(
         &mut self,
-    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send;
+    ) -> impl Future<Output = Result<(), Report<UpdateError>>> + Send
+    where
+        Self::Context: OriginAttribution;
 
     /// Checks if the actor has permission for the given entity types.
     ///
@@ -633,7 +643,8 @@ pub trait EntityTypeStore {
     /// [`StoreError`]: CheckPermissionError::StoreError
     fn has_permission_for_entity_types(
         &self,
-        authenticated_actor: ActorId,
         params: HasPermissionForEntityTypesParams<'_>,
-    ) -> impl Future<Output = Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>> + Send;
+    ) -> impl Future<Output = Result<HashSet<VersionedUrl>, Report<CheckPermissionError>>> + Send
+    where
+        Self::Context: ActorAttribution<Actor = ActorId>;
 }

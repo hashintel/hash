@@ -38,7 +38,7 @@ const fitButtonStyle = css({
 });
 
 const messageStyle = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s85",
   "&[data-tone='error']": { color: "red.s100" },
 });

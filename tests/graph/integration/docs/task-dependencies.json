@@ -4,6 +4,7 @@
     "error-stack",
     "hash-codec",
     "hash-crypto",
+    "hash-graph-audit",
     "hash-graph-authorization",
     "hash-graph-postgres-store",
     "hash-graph-store",

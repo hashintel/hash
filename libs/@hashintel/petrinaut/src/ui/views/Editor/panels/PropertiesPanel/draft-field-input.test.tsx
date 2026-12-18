@@ -7,7 +7,10 @@ import { DraftFieldInput } from "./draft-field-input";
 
 afterEach(cleanup);
 
-/** A name field over "Belt" on an editable net, whose validator trims and refuses a blank. */
+/**
+ * A name field over "Belt", whose validator trims and refuses a blank. Its
+ * note says the length of a draft, and nothing of a blank one.
+ */
 const renderName = () => {
   const onCommit = vi.fn();
   render(
@@ -22,6 +25,9 @@ const renderName = () => {
             : { valid: true, name: draft.trim() }
         }
         onCommit={onCommit}
+        describeDraft={(draft) =>
+          draft.trim() === "" ? null : `${draft.trim().length} characters`
+        }
       />
     </ReadOnlyReasonContext>,
   );
@@ -61,5 +67,28 @@ describe("DraftFieldInput", () => {
 
     expect(screen.getByText("Name cannot be empty")).not.toBeNull();
     expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("says what the draft would do while the input has focus", () => {
+    const { input } = renderName();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    fireEvent.focus(input);
+    expect(screen.getByRole("status").textContent).toBe("4 characters");
+
+    fireEvent.change(input, { target: { value: "Conveyor" } });
+    expect(screen.getByRole("status").textContent).toBe("8 characters");
+
+    fireEvent.blur(input);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows no note for a draft there is nothing to say about", () => {
+    const { input } = renderName();
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "  " } });
+
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
