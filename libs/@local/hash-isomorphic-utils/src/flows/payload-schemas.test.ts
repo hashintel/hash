@@ -199,7 +199,6 @@ describe("payloadKindSchemas", () => {
     ["Number", Number.NaN, ""],
     ["PersistedEntityMetadata", { entityId, operation: "delete" }, "operation"],
     ["PersonAttributes", { tags: ["a"] }, "tags"],
-    ["PersonAttributes", { title: null }, "title"],
     ["PersonAttributes", { bio: "é".repeat(501) }, "bio"],
     ["PersonAttributes", { _update: false }, "_update"],
     ["PersonFilter", { match: "all", conditions: [] }, "conditions"],
@@ -669,4 +668,14 @@ describe("validatePayloadValue", () => {
       ).toEqual({ path: "[1].index", message: expect.any(String) as string });
     });
   });
+});
+
+it("accepts a missing person attribute alongside zero and false", () => {
+  expect(
+    payloadKindSchemas.PersonAttributes.safeParse({
+      title: null,
+      score: 0,
+      verified: false,
+    }).success,
+  ).toBe(true);
 });

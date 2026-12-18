@@ -243,7 +243,9 @@ export const getRunBlocker = (
   }
 
   for (const [stepId, errors] of attributeErrorsByStep) {
-    for (const [attribute, message] of errors) {
+    const first = errors.entries().next();
+    if (!first.done) {
+      const [attribute, message] = first.value;
       return `Fix "${attribute}" in step "${stepId}" to run this flow: ${message}`;
     }
   }

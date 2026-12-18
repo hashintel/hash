@@ -277,7 +277,7 @@ export const validateBuiltSource = (
     }
 
     /* A fixed value is known now, so one Customer.io would refuse fails here rather than when the step runs. */
-    const [oversized] = getOversizedPersonAttributes(
+    const oversized = getOversizedPersonAttributes(
       buildSourcePayload(source, (partKey) => {
         const { from } = source.values[Number(partKey)]!;
 
@@ -285,9 +285,9 @@ export const validateBuiltSource = (
       }).value as PersonAttributes,
     );
 
-    return oversized === undefined
+    return oversized.length === 0
       ? undefined
-      : `"${oversized}" is longer than Customer.io's ${maxPersonAttributeValueBytes.toLocaleString("en")} bytes.`;
+      : `${oversized.map((name) => `"${name}"`).join(", ")} ${oversized.length === 1 ? "is" : "are"} longer than Customer.io's ${maxPersonAttributeValueBytes.toLocaleString("en")} bytes.`;
   }
 
   const { value } = buildSourcePayload(source, () => null);

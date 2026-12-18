@@ -173,9 +173,23 @@ const parseRetryAfterMs = (header: string | null): number | undefined => {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 };
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
+const waitForRetry = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted();
+    let timer: ReturnType<typeof setTimeout>;
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(
+        signal?.reason instanceof Error
+          ? signal.reason
+          : new Error("Customer.io request cancelled"),
+      );
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", cancel, { once: true });
   });
 
 type Reply = { status: number; body: unknown };
@@ -196,9 +210,11 @@ export const createCustomerIoClient = ({
   privateKey,
   workspace,
   fetch: fetchImpl = fetch,
+  signal,
 }: CustomerIoConnection & {
   /** Replaces the global `fetch`, e.g. in tests. */
   fetch?: typeof fetch;
+  signal?: AbortSignal;
 }): CustomerIoClient => {
   const appHost = customerIoAppApiHosts[workspace.region];
   const trackHost = customerIoTrackApiHosts[workspace.region];
@@ -224,7 +240,9 @@ export const createCustomerIoClient = ({
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(requestTimeoutMs),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)])
+          : AbortSignal.timeout(requestTimeoutMs),
       });
       text = await response.text().catch((error: unknown) => {
         if (response.ok) {
@@ -233,6 +251,7 @@ export const createCustomerIoClient = ({
         return "";
       });
     } catch (error) {
+      signal?.throwIfAborted();
       return {
         error: new CustomerIoRequestError(
           "unavailable",
@@ -300,6 +319,7 @@ export const createCustomerIoClient = ({
     body?: unknown,
   ): Promise<Reply> => {
     for (let attempt = 1; ; attempt++) {
+      signal?.throwIfAborted();
       const result = await attemptRequest(method, url, body, attempt);
       if ("reply" in result) {
         return result.reply;
@@ -307,7 +327,10 @@ export const createCustomerIoClient = ({
       if (result.retryDelayMs === undefined || attempt >= maxAttempts) {
         throw result.error;
       }
-      await sleep(result.retryDelayMs + randomInt(retryJitterMs));
+      await waitForRetry(
+        result.retryDelayMs + randomInt(retryJitterMs),
+        signal,
+      );
     }
   };
 

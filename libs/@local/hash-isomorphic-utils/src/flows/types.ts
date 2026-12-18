@@ -140,7 +140,7 @@ export type PayloadKindValues = {
   Number: number;
   PersistedEntityMetadata: PersistedEntityMetadata;
   /** The attributes Update person saves to a Customer.io profile, by name */
-  PersonAttributes: PersonAttributes;
+  PersonAttributes: Record<string, PersonAttributes[string] | null>;
   PersonFilter: PersonFilter;
   /** An entity's properties with their metadata, as the graph takes them to create an entity */
   PropertyObjectWithMetadata: PropertyObjectWithMetadata;

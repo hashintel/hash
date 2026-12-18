@@ -73,7 +73,10 @@ export const createUpdatePersonAction =
     }
 
     const saved: PersonAttributes = Object.fromEntries(
-      Object.entries(attributes).filter(([, value]) => value !== ""),
+      Object.entries(attributes).filter(
+        (entry): entry is [string, PersonAttributes[string]] =>
+          entry[1] != null && entry[1] !== "",
+      ),
     );
 
     const oversized = getOversizedPersonAttributes(saved);
@@ -91,20 +94,30 @@ export const createUpdatePersonAction =
       return { code: StatusCode.Ok, contents: [{ outputs }] };
     }
 
-    const timestamp = Math.floor(
-      Context.current().info.scheduledTimestampMs / 1_000,
-    );
+    const context = Context.current();
+    const timestamp = Math.floor(context.info.scheduledTimestampMs / 1_000);
 
     if (stamp) {
       saved[stamp] = timestamp;
     }
 
-    const result = await runWithCustomerIo(services, async (client) => {
-      await client.updatePerson({ cioId, attributes: saved, timestamp });
-      return outputs;
-    });
-    if (result.code === StatusCode.Unavailable) {
-      throw new Error(result.message);
+    context.heartbeat();
+    const heartbeat = setInterval(() => context.heartbeat(), 2_000);
+    try {
+      const result = await runWithCustomerIo(
+        services,
+        async (client) => {
+          await client.updatePerson({ cioId, attributes: saved, timestamp });
+          return outputs;
+        },
+        context.cancellationSignal,
+      );
+      context.cancellationSignal.throwIfAborted();
+      if (result.code === StatusCode.Unavailable) {
+        throw new Error(result.message);
+      }
+      return result;
+    } finally {
+      clearInterval(heartbeat);
     }
-    return result;
   };

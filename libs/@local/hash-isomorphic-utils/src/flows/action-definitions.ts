@@ -1791,7 +1791,11 @@ const integrationFlowActionDefinitionsAsConst = {
   },
   updatePerson: {
     actionDefinitionId: "updatePerson",
-    activitySettings: defaultActivitySettings,
+    activitySettings: {
+      ...defaultActivitySettings,
+      heartbeatTimeoutSeconds: 10,
+      handlesCancellation: true,
+    },
     name: "Update Person",
     description:
       "Save attributes to an existing person in the Customer.io workspace of the user the flow runs as, by their Customer.io ID, leaving their other attributes as they are. Never creates a person.",

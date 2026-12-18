@@ -287,7 +287,7 @@ export const payloadKindSchemas = {
           context.addIssue({ code: "custom", message: problem });
         }
       }),
-      z.union([z.string(), z.number(), z.boolean()]),
+      z.union([z.string(), z.number(), z.boolean(), z.null()]),
     )
     .superRefine((attributes, context) => {
       for (const name of getOversizedPersonAttributes(attributes)) {

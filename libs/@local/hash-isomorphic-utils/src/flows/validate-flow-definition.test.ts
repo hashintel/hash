@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { validateBuiltSource } from "./built-sources.js";
 import { ftseInvestorsFlow } from "./definitions/ftse-investors-flow-definition.js";
 import { goalFlow } from "./definitions/goal-flow-definitions.js";
 import { noPersonIdentifierMessage } from "./enrich-person.js";
@@ -2665,6 +2666,21 @@ describe("validateFlowDefinition", () => {
         ]);
       },
     );
+
+    it("names all oversized fixed attributes", () => {
+      expect(
+        validateBuiltSource({
+          kind: "person-attributes",
+          values: ["bio", "notes"].map((attribute) => ({
+            attribute,
+            from: {
+              kind: "constant",
+              payload: { kind: "Text", value: "é".repeat(501) },
+            },
+          })),
+        }),
+      ).toBe('"bio", "notes" are longer than Customer.io\'s 1,000 bytes.');
+    });
 
     it("rejects a fixed value longer than 1,000 bytes", () => {
       expect(

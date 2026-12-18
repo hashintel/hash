@@ -36,9 +36,14 @@ vi.mock("./shared/get-integration-flow-context.js", () => ({
 /** When the activity was first scheduled, which Temporal gives every attempt of it. */
 const scheduled = { timestampMs: 1_765_800_000_250 };
 
+let cancellation: AbortController;
+const heartbeat = vi.fn();
+
 vi.mock("@temporalio/activity", () => ({
   Context: {
     current: () => ({
+      cancellationSignal: cancellation.signal,
+      heartbeat,
       log: { warn: vi.fn() },
       info: { scheduledTimestampMs: scheduled.timestampMs },
     }),
@@ -70,6 +75,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  cancellation = new AbortController();
+  heartbeat.mockClear();
   connected.mockResolvedValue(usConnection);
 });
 
@@ -309,7 +316,7 @@ describe("updatePersonAction", () => {
     stamp,
   }: {
     person?: string;
-    attributes?: PersonAttributes;
+    attributes?: Record<string, PersonAttributes[string] | null>;
     stamp?: string;
   }) =>
     updatePersonAction({
@@ -347,6 +354,7 @@ describe("updatePersonAction", () => {
       attributes: {
         title: "Founder",
         company_domain: "",
+        missing_title: null,
         employee_count: 0,
         is_customer: false,
       },
@@ -407,6 +415,27 @@ describe("updatePersonAction", () => {
     expect(sentBodies()[0]).toMatchObject({ _update: true });
   });
 
+  it("cancels the retry wait without sending another update", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(() =>
+        Promise.resolve(
+          new Response("{}", { status: 429, headers: { "retry-after": "20" } }),
+        ),
+      );
+      const attempt = updatePerson({ attributes: { title: "Founder" } });
+      const stopped = expect(attempt).rejects.toThrow("run stopped");
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(heartbeat.mock.calls.length).toBeGreaterThan(1);
+      cancellation.abort(new Error("run stopped"));
+      await stopped;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends the first attempt's time again when Temporal retries the step later", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(scheduledSeconds * 1_000);
@@ -418,7 +447,7 @@ describe("updatePersonAction", () => {
         stamp: "enriched_at",
       }),
     ).rejects.toThrow("HTTP 503");
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(60_000);
     await firstAttempt;
 
     const firstAttemptBodies = sentBodies();

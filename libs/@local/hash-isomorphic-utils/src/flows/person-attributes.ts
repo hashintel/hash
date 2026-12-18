@@ -49,7 +49,9 @@ export const validatePersonAttributeName = (
 const textEncoder = new TextEncoder();
 
 /** The attributes whose value is longer than Customer.io accepts, by name. */
-export const getOversizedPersonAttributes = (attributes: PersonAttributes) =>
+export const getOversizedPersonAttributes = (
+  attributes: Record<string, PersonAttributeValue | null>,
+) =>
   Object.entries(attributes)
     .filter(
       ([, value]) =>
