@@ -17,6 +17,7 @@ autobenches       = false
 error-stack                    = { workspace = true }
 hash-crypto                    = { workspace = true }
 hash-graph-api                 = { workspace = true }
+hash-graph-audit               = { workspace = true }
 hash-graph-authorization       = { workspace = true }
 # `test-utils` enables the `BeginReadOnlyTransaction` impl for `InTransaction` stores, which the
 # transaction-wrapped seeding helpers rely on. See `TODO(BE-688)`.

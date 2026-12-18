@@ -14,6 +14,9 @@ const hideDelayMs = 150;
 
 const disconnect = css({ position: "absolute", pointerEvents: "all" });
 
+// React Flow disables pointer events on unselectable edges, but Start lines still need a context menu.
+const startLine = css({ pointerEvents: "[visibleStroke]" });
+
 export const ConnectionEdge = ({
   id,
   data,
@@ -25,7 +28,8 @@ export const ConnectionEdge = ({
   targetY,
   targetPosition,
 }: EdgeProps<ConnectionEdgeType>) => {
-  const removeConnection = useCanvasActions().editing?.removeConnection;
+  const { editing } = useCanvasActions();
+  const removeConnection = editing?.removeConnection;
   const [hovered, setHovered] = useState(false);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -60,7 +64,10 @@ export const ConnectionEdge = ({
 
   return (
     <>
-      <g {...hover}>
+      <g
+        {...hover}
+        className={editing && data?.kind === "start" ? startLine : undefined}
+      >
         <BaseEdge
           id={id}
           path={path}

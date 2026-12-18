@@ -42,7 +42,7 @@ const chipStyle = css({
   height: "[18px]",
   borderRadius: "sm",
   borderWidth: "[0]",
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontWeight: "medium",
   fontVariantNumeric: "tabular-nums",
   color: "neutral.s100",
@@ -96,7 +96,7 @@ const labelStyle = css({
   display: "inline-flex",
   alignItems: "center",
   gap: "1",
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s100",
   whiteSpace: "nowrap",
   overflow: "hidden",
@@ -130,7 +130,7 @@ const fillStyle = css({
 });
 
 const countStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   color: "neutral.s80",
   fontVariantNumeric: "tabular-nums",
   textAlign: "right",

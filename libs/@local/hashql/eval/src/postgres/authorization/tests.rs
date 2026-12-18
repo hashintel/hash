@@ -7,6 +7,7 @@ use core::{fmt::Write as _, future};
 use std::{collections::HashSet, path::PathBuf};
 
 use error_stack::Report;
+use hash_graph_audit::Contextual;
 use hash_graph_authorization::policies::{
     ContextBuilder, Effect, MergePolicies, Policy, PolicyComponents, PolicyId, ResolvedPolicy,
     action::ActionName,
@@ -117,13 +118,20 @@ pub(crate) struct MockStore<F> {
     pub policies: Vec<F>,
 }
 
+impl<F> Contextual for MockStore<F> {
+    type Context = ();
+
+    fn context(&self) -> &() {
+        &()
+    }
+}
+
 impl<F> PolicyStore for MockStore<F>
 where
     F: Fn() -> ResolvedPolicy + Send + Sync,
 {
     async fn create_policy(
         &mut self,
-        _: ActorId,
         _: PolicyCreationParams,
     ) -> Result<PolicyId, Report<CreatePolicyError>> {
         unimplemented!("not needed for authorization expression tests")
@@ -131,7 +139,6 @@ where
 
     async fn get_policy_by_id(
         &self,
-        _: ActorId,
         _: PolicyId,
     ) -> Result<Option<Policy>, Report<GetPoliciesError>> {
         unimplemented!("not needed for authorization expression tests")
@@ -139,7 +146,6 @@ where
 
     async fn query_policies(
         &self,
-        _: ActorId,
         _: &PolicyFilter,
     ) -> Result<Vec<Policy>, Report<GetPoliciesError>> {
         unimplemented!("not needed for authorization expression tests")
@@ -164,26 +170,17 @@ where
 
     async fn update_policy_by_id(
         &mut self,
-        _: ActorId,
         _: PolicyId,
         _: &[PolicyUpdateOperation],
     ) -> Result<Policy, Report<UpdatePolicyError>> {
         unimplemented!("not needed for authorization expression tests")
     }
 
-    async fn archive_policy_by_id(
-        &mut self,
-        _: ActorId,
-        _: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>> {
+    async fn archive_policy_by_id(&mut self, _: PolicyId) -> Result<(), Report<RemovePolicyError>> {
         unimplemented!("not needed for authorization expression tests")
     }
 
-    async fn delete_policy_by_id(
-        &mut self,
-        _: ActorId,
-        _: PolicyId,
-    ) -> Result<(), Report<RemovePolicyError>> {
+    async fn delete_policy_by_id(&mut self, _: PolicyId) -> Result<(), Report<RemovePolicyError>> {
         unimplemented!("not needed for authorization expression tests")
     }
 
@@ -233,7 +230,6 @@ where
 
     async fn create_web(
         &mut self,
-        _: ActorId,
         _: CreateWebParameter,
     ) -> Result<CreateWebResponse, Report<WebCreationError>> {
         unimplemented!("not needed for authorization expression tests")
@@ -241,7 +237,6 @@ where
 
     async fn get_web_roles(
         &mut self,
-        _: ActorId,
         _: WebId,
     ) -> Result<std::collections::HashMap<WebRoleId, WebRole>, Report<WebRoleError>> {
         unimplemented!("not needed for authorization expression tests")
@@ -249,7 +244,6 @@ where
 
     async fn get_team_roles(
         &mut self,
-        _: ActorId,
         _: TeamId,
     ) -> Result<std::collections::HashMap<TeamRoleId, TeamRole>, Report<TeamRoleError>> {
         unimplemented!("not needed for authorization expression tests")
@@ -257,7 +251,6 @@ where
 
     async fn assign_role(
         &mut self,
-        _: ActorId,
         _: ActorEntityUuid,
         _: ActorGroupEntityUuid,
         _: RoleName,
@@ -283,7 +276,6 @@ where
 
     async fn unassign_role(
         &mut self,
-        _: ActorId,
         _: ActorEntityUuid,
         _: ActorGroupEntityUuid,
         _: RoleName,

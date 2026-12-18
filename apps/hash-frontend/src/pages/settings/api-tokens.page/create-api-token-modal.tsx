@@ -193,7 +193,7 @@ export const CreateApiTokenModal: FunctionComponent<{
                 color: palette.common.white,
                 display: "block",
                 flex: 1,
-                fontFamily: "monospace",
+                fontFamily: "var(--salt-font-mono), monospace",
                 fontSize: 14,
                 lineHeight: 1.6,
                 overflowWrap: "anywhere",
@@ -237,7 +237,7 @@ export const CreateApiTokenModal: FunctionComponent<{
               sx={({ palette }) => ({
                 background: palette.gray[20],
                 borderRadius: 0.5,
-                fontFamily: "monospace",
+                fontFamily: "var(--salt-font-mono), monospace",
                 px: 0.5,
               })}
             >

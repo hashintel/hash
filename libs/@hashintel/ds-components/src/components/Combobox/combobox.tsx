@@ -53,7 +53,6 @@ import {
 } from "./combobox.recipe";
 
 import type { FormInputSize } from "../../util/form-shared";
-import type { ChipSize } from "../Chip/chip-util";
 import type { TextInput } from "../TextInput/text-input";
 
 type ComboboxItemBase<TValue extends string> = {
@@ -289,14 +288,6 @@ const newValueOptionIconSizeMap: Record<FormInputSize, FormInputSize> = {
   sm: "xs",
   md: "sm",
   lg: "sm",
-};
-
-const chipSizeMap: Record<FormInputSize, ChipSize> = {
-  xxs: "xxs",
-  xs: "xs",
-  sm: "md",
-  md: "lg",
-  lg: "xl",
 };
 
 const loadingSizeMap: Record<FormInputSize, FormInputSize> = {
@@ -1118,7 +1109,7 @@ export const Combobox = <TValue extends string>({
         id: val,
         children: (
           <Chip
-            size={chipSizeMap[size]}
+            size={size}
             removeable={
               chipsRemovable
                 ? {
@@ -1553,6 +1544,7 @@ export const Combobox = <TValue extends string>({
               renderAdornment("prefix", prefix, size, adornmentClasses)}
             {connectsLeft && (
               <InputConnector
+                size={size}
                 className={cx(
                   adornmentClasses.connector,
                   adornmentClasses.connectLeft,
@@ -1630,6 +1622,7 @@ export const Combobox = <TValue extends string>({
               renderAdornment("suffix", suffix, size, adornmentClasses)}
             {connectsRight && (
               <InputConnector
+                size={size}
                 className={cx(
                   adornmentClasses.connector,
                   adornmentClasses.connectRight,

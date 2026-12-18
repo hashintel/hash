@@ -13,9 +13,9 @@ const itemStack = css({
 });
 
 const matnrLine = css({
-  textStyle: "xs",
+  textStyle: "xxs",
   color: "fg.subtle",
-  mt: "[-2px]",
+  mt: "0.5",
 });
 
 /**

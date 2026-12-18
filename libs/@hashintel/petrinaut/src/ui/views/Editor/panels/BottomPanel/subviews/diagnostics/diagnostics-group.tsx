@@ -14,7 +14,7 @@ const entityButtonStyle = css({
   border: "none",
   cursor: "pointer",
   textAlign: "left",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s115",
   _hover: {

@@ -10,7 +10,7 @@ const indicator = css({
   display: "flex",
   flexShrink: "0",
   /* Centred on the first line. */
-  mt: "0.5",
+  mt: "[1px]",
   color: "status.error.fg.muted",
 });
 const body = css({

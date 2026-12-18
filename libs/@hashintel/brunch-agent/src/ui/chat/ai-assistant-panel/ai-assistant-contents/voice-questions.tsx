@@ -29,7 +29,7 @@ const sectionStyle = css({
 
 const titleStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 
@@ -44,7 +44,7 @@ const questionsStyle = css({
 
 const labelStyle = css({
   color: "neutral.s90",
-  fontSize: "xs",
+  textStyle: "xs",
   fontWeight: "medium",
 });
 

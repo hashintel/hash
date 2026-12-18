@@ -58,7 +58,7 @@ const sliderRowStyle = css({
 const speedTextStyle = css({
   minWidth: "[34px]",
   color: "neutral.s80",
-  fontSize: "xs",
+  textStyle: "xs",
   fontVariantNumeric: "tabular-nums",
   textAlign: "right",
 });
@@ -171,7 +171,7 @@ export const AudioSettings = ({
                       display: "flex",
                       alignItems: "center",
                       gap: "1",
-                      fontSize: "xs",
+                      textStyle: "xs",
                       color: "neutral.s90",
                     })}
                   >
