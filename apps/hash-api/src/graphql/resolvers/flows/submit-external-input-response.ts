@@ -33,6 +33,7 @@ export const submitExternalInputResponse: ResolverFn<
   { response: responseWithoutUser, flowRunEntityId },
   { authentication, dataSources, temporal },
 ) => {
+  const submittedAt = Date.now();
   const flowRun = await getFlowRunEntityWithWorkflowId({
     flowRunEntityId,
     graphApiClient: dataSources.graphApi,
@@ -61,6 +62,7 @@ export const submitExternalInputResponse: ResolverFn<
   const response: ExternalInputResponseSignal = {
     ...responseWithoutUser,
     resolvedBy: authentication.actorId,
+    submittedAt,
   };
 
   const openInputRequests = (flowRunEntity.properties[
@@ -82,6 +84,14 @@ export const submitExternalInputResponse: ResolverFn<
     throw Error.forbidden(
       `Only the people asked can respond to request ${request.requestId}`,
     );
+  }
+
+  if (
+    request.type === "decision" &&
+    request.expiresAt !== undefined &&
+    submittedAt >= Date.parse(request.expiresAt)
+  ) {
+    throw Error.badUserInput(`Request ${request.requestId} has expired`);
   }
 
   if (
