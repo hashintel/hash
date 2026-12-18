@@ -48,6 +48,22 @@ describe("generateRunViewPath", () => {
       flowRunEntityId,
     );
   });
+
+  it("names the step to select after the run, when given one", () => {
+    const flowRunEntityId = `${otherWeb}~${runUuid}` as EntityId;
+    const path = generateRunViewPath({
+      shortname: "acme",
+      flowDefinitionEntityId,
+      flowRunEntityId,
+      stepId: "approve&send",
+    });
+    const params = new URLSearchParams(path.split("?")[1]);
+
+    expect(params.get("step")).toBe("approve&send");
+    expect(parseRunParam(runParamOf(path), flowDefinitionEntityId)).toBe(
+      flowRunEntityId,
+    );
+  });
 });
 
 describe("parseRunParam", () => {

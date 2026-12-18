@@ -16,7 +16,7 @@ export type StatusLine = {
   state: StepState;
   word: string;
   facts: string[];
-  /** Only when there's a reason: retries, waiting on a person, or a timeout. */
+  /** Only when there's a reason: retries, or a timeout. */
   notes: string[];
 };
 
@@ -65,7 +65,6 @@ export const getStatusLine = ({
   runs,
   perItem,
   running,
-  askedAt,
   now,
 }: {
   mark: StepRunMark;
@@ -74,8 +73,6 @@ export const getStatusLine = ({
   perItem: boolean;
   /** Still running, so timed up to now, though its runs so far may all have closed. */
   running: boolean;
-  /** When it asked a person the questions it's waiting on them to answer, if it is. */
-  askedAt: string | null;
   now: Date;
 }): StatusLine => {
   const state = getShownState(mark.state, live);
@@ -91,9 +88,7 @@ export const getStatusLine = ({
 
   const facts = count ? [count] : [];
 
-  if (askedAt && state === "needsReview") {
-    facts.push(`Asked ${formatRunTime(new Date(askedAt), now)}`);
-  } else if (start && duration) {
+  if (start && duration) {
     facts.push(duration, formatRunTime(start, now));
   } else {
     /* Scheduled but not started, or skipped. */
@@ -123,10 +118,6 @@ export const getStatusLine = ({
     if (attempts > 1) {
       notes.push(`${attempts} attempts`);
     }
-  }
-
-  if (askedAt) {
-    notes.push("Waiting on a person to answer");
   }
 
   if (
