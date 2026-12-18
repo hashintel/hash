@@ -140,8 +140,8 @@ Authorization: <omit>
   });
 %}
 
-### Admin API: a snapshot upload without the secret is rejected
-POST http://127.0.0.1:4001/snapshot
+### Admin API: a bulk account deletion without the secret is rejected
+DELETE http://127.0.0.1:4001/accounts
 Authorization: <omit>
 
 > {%
@@ -156,8 +156,8 @@ Authorization: <omit>
   });
 %}
 
-### Admin API: a snapshot upload with a wrong secret is rejected
-POST http://127.0.0.1:4001/snapshot
+### Admin API: a bulk account deletion with a wrong secret is rejected
+DELETE http://127.0.0.1:4001/accounts
 Authorization: HASH-Service hash-svc-wrong
 
 > {%

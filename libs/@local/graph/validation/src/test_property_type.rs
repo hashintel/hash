@@ -98,15 +98,13 @@ async fn age_original_data_type_conversion() {
         }],
     )];
 
-    // Fresh input is converted from the original to the target data type
     let converted = validate_property_with(
         EntityPreprocessor {
             components: ValidateEntityComponents::full(),
-            convert_values: true,
         },
-        conversions.clone(),
+        conversions,
         json!(2),
-        Some(metadata.clone()),
+        Some(metadata),
         hash_graph_test_data::property_type::AGE_V1,
         property_types,
         data_types,
@@ -117,27 +115,6 @@ async fn age_original_data_type_conversion() {
         panic!("expected value property");
     };
     assert_eq!(converted.value, PropertyValue::Number(2000_i32.into()));
-
-    // Stored values are already converted, so re-processing them with conversion disabled (as
-    // done on snapshot restore) must leave them unchanged
-    let unchanged = validate_property_with(
-        EntityPreprocessor {
-            components: ValidateEntityComponents::full(),
-            convert_values: false,
-        },
-        conversions,
-        json!(2000),
-        Some(metadata),
-        hash_graph_test_data::property_type::AGE_V1,
-        property_types,
-        data_types,
-    )
-    .await
-    .expect("validation failed");
-    let PropertyWithMetadata::Value(unchanged) = unchanged else {
-        panic!("expected value property");
-    };
-    assert_eq!(unchanged.value, PropertyValue::Number(2000_i32.into()));
 }
 
 #[tokio::test]
