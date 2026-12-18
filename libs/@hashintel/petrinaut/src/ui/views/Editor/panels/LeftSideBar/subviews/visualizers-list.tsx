@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { Button, Icon } from "@hashintel/ds-components";
+import { Button, Icon, Menu } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
@@ -11,6 +11,7 @@ import {
   useEditorState,
 } from "../../../../../../react/state/editor-context";
 import { useOpenNetVisualizerList } from "../../../../../../react/state/use-open-net-visualizers";
+import { useVisualizerPlugins } from "../../../../../plugins/visualizer-plugins";
 import { usePetrinautPresentation } from "../../../../../presentation/presentation-context";
 import { focusLands } from "../../../../../worksheet/focus-flow";
 import { useFocusStops } from "../../../../../worksheet/use-focus-stops";
@@ -25,6 +26,7 @@ import {
   titleLineStyle,
 } from "./row-list-styles";
 
+import type { VisualizerPluginChoice } from "../../../../../../react/editing/use-add-open-net-visualizer";
 import type {
   FocusStop,
   FocusStopTarget,
@@ -39,13 +41,23 @@ const emptyStyle = css({
  * Adds a visualizer to the open net and opens it: its code is what there is
  * to write next. A simulation does not read a visualizer's code, so only a
  * document the host made read-only refuses the button.
+ *
+ * Where a running plugin draws visualizers, the button opens a menu of who
+ * draws the new one: the editor, or one of those plugins.
  */
 export const VisualizersHeaderAction: React.FC = () => {
   const readonly = useSDCPNState((document) => document.readonly);
   const addVisualizer = useAddOpenNetVisualizer();
+  const plugins = useVisualizerPlugins();
   const { selectItem } = useEditorActions();
 
-  return (
+  const add = (drawnBy?: VisualizerPluginChoice) => {
+    const id = addVisualizer(drawnBy);
+    if (id !== null) {
+      selectItem({ type: "visualizer", id });
+    }
+  };
+  const button = (
     <Button
       aria-label="Add visualizer"
       size="xs"
@@ -53,12 +65,23 @@ export const VisualizersHeaderAction: React.FC = () => {
       iconName="plus"
       disabled={readonly}
       tooltip={readonly ? UI_MESSAGES.READ_ONLY_MODE : "Add visualizer"}
-      onClick={() => {
-        const id = addVisualizer();
-        if (id !== null) {
-          selectItem({ type: "visualizer", id });
-        }
-      }}
+      onClick={plugins.length === 0 ? () => add() : undefined}
+    />
+  );
+
+  return plugins.length === 0 ? (
+    button
+  ) : (
+    <Menu
+      trigger={button}
+      items={[
+        { id: "editor", text: "Drawn by the editor", onClick: () => add() },
+        ...plugins.map(({ id, name, template }) => ({
+          id: `plugin:${id}`,
+          text: `Drawn by ${name}`,
+          onClick: () => add({ plugin: id, code: template }),
+        })),
+      ]}
     />
   );
 };

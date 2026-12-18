@@ -12,6 +12,11 @@
  * plain data, and drawn by the 3D renderer of `visualizer-scene`, which
  * loads with the first scene and keeps nothing of a scene between frames.
  *
+ * A net's visualizer that names a plugin is that plugin's to read and to
+ * draw. `plugin-visualization.tsx` has the plugin compile the code and
+ * drives its picture on a canvas: one update per state of the run, with
+ * what produced the state and whether to show it at once.
+ *
  * This is where code a user wrote becomes DOM. The tags, attributes and
  * style properties it may produce are Core's (`VIEW_ELEMENT_TAGS`,
  * `VIEW_ELEMENT_ATTRIBUTES`, `VIEW_STYLE_PROPERTIES`, `isSafeViewValue`).

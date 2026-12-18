@@ -112,6 +112,11 @@ describe("indexCompositionState", () => {
     expect(index.flatPlaceId(["l1", "m1"], "in")).toBe("l1::m1::in");
   });
 
+  it("names a transition as the run does: its own id, under the instances that lead to it", () => {
+    expect(index.flatTransitionId([], "ship")).toBe("ship");
+    expect(index.flatTransitionId(["l1", "m2"], "start")).toBe("l1::m2::start");
+  });
+
   it("gives each instance the parameter values it runs with", () => {
     expect(index.instanceParameterValues(["top"])).toEqual({ rate: 3 });
     expect(index.instanceParameterValues(["l1", "m1"])).toEqual({ rate: 1 });

@@ -91,9 +91,18 @@ path to produce a single root element, `Visualizer.Svg` or `Visualizer.Scene`. T
 | `check-view.ts`               | Allowlists, attribute and child types, the root element requirement.    |
 | `interpret-view.ts`           | Evaluates a view into `ViewElementValue` trees for the renderer.        |
 | `view-elements.ts`            | The elements, attributes and style properties a visualizer may draw.    |
+| `view-language.ts`            | A picture language given as a table, and the check of a view in it.     |
 | `visualizer.ts`               | Lowers and checks one visualizer; the worker's `sdcpn/lowerVisualizer`. |
 
 `net-visualizer.test.ts` holds the tests of the `net` subject.
+
+## Picture languages
+
+A picture can be written in elements other than the editor's own. A `ViewLanguage` is a table: the root element, and each element with its attributes, the kind of value each attribute holds, and whether the element holds elements, text or nothing. `lowerVisualizerToHir(code, context, language)` then accepts those elements and no others, and `checkViewInLanguage` checks each value against its kind. The code is still JavaScript with JSX over the same props, and `interpretViewHir` evaluates the view as any other.
+
+A kind is one of a scene's kinds, `text`, `boolean`, `{ oneOf }` for one word of a list, `{ record }` for an object of fields that each hold a kind, or `{ map }` for an object whose fields the code names itself. An object written out in the code is checked field by field, and one that a `const` holds is checked by its type.
+
+The table is plain data, so it crosses the worker boundary with the code. A plugin that draws a net's visualizers states its language this way: see [the plugin guide](doc:ui.plugins/writing-a-plugin).
 
 `Visualizer.Svg` accepts `backgroundColor`, `origin`, `viewBox`, and `navigation`. An explicit viewBox and an origin are mutually exclusive. The editor fits fixed drawings proportionally and keeps a navigable scene's camera through frame and code updates.
 

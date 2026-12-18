@@ -805,7 +805,11 @@ workerRuntime.onMessage((data) => {
         const { id } = data;
         respond(
           id,
-          lowerVisualizerToHir(data.params.code, data.params.context),
+          lowerVisualizerToHir(
+            data.params.code,
+            data.params.context,
+            data.params.language,
+          ),
         );
         break;
       }

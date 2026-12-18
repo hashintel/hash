@@ -9,6 +9,7 @@ type PluginPlace =
   | "hook"
   | "root"
   | "assistant"
+  | "visualizer"
   | "settings"
   | "bottom-panel"
   | PluginButtonPlace;

@@ -179,7 +179,7 @@ export const EventPlaybackProvider: React.FC<EventPlaybackProviderProps> = ({
     const target =
       targetIndex === null ? null : simulation.getEvent(targetIndex);
     if (target) {
-      playback.setTime(target.time, coveredTimeRef.current);
+      playback.setTime(target.time, coveredTimeRef.current, "step");
     }
   };
 

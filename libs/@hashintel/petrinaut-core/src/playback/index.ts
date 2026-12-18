@@ -10,6 +10,7 @@ export {
   type EventPlaybackSnapshot,
   type EventTickInput,
   type EventTickResult,
+  type PlaybackMove,
 } from "./event-playback";
 export {
   createPlayback,

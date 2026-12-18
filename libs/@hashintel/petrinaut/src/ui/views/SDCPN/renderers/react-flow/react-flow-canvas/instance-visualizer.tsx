@@ -61,6 +61,7 @@ export const InstanceVisualizer: React.FC<{
           <NetStateVisualization
             net={net}
             code={visualizer.code}
+            plugin={visualizer.plugin}
             path={openNetPath === null ? null : [...openNetPath, instanceId]}
             // Less the line that parts the panel from the ports.
             size={{ width, height: height - 1 }}

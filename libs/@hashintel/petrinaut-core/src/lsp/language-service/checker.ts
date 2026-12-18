@@ -244,6 +244,10 @@ export function checkSDCPN(
     }
     const context = buildNetVisualizerContext(sdcpn, net, extensions);
     for (const visualizer of net.visualizers) {
+      // A plugin reads and checks the code of the visualizers it handles.
+      if (visualizer.plugin !== undefined) {
+        continue;
+      }
       const filePath = getItemFilePath("net-visualizer-code", {
         visualizerId: visualizer.id,
       });

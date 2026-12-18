@@ -503,6 +503,11 @@ export type {
 // modules of ./view-hir that carry no compiler.
 export type { VisualizerHir } from "./view-hir/visualizer";
 export type { ViewHir, ViewNode } from "./view-hir/view-hir";
+export type {
+  ViewAttributeKind,
+  ViewLanguage,
+  ViewLanguageElement,
+} from "./view-hir/view-language";
 export { VIEW_FRAGMENT_TAG } from "./view-hir/view-hir";
 export {
   interpretViewHir,
@@ -789,6 +794,7 @@ export type {
   EventTickResult,
   Playback,
   ComputePlayMode,
+  PlaybackMove,
   PlaybackSnapshot,
   PlaybackSpeed,
   PlaybackState,
