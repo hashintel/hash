@@ -385,8 +385,11 @@ export const RunView = ({
         {selected && (
           <>
             <StepRunPanel
-              /* Each step's panel starts afresh, e.g. with its outputs open. */
-              key={selected.step.stepId}
+              /*
+               * Each step's panel starts afresh, e.g. with its outputs open, and again after a reset, so that a request
+               * answered before it can be answered in the new execution.
+               */
+              key={`${events.runId}:${selected.step.stepId}`}
               step={selected.step}
               inner={selected.parent !== null}
               flowDefinition={flowDefinition}
