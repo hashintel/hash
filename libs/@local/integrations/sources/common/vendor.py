@@ -16,6 +16,7 @@ VENDORS = Path(__file__).resolve().parents[1] / "vendors"
 # The made-up vendor that the shared code is checked against is a vendor of the tests.
 TESTS = Path(__file__).resolve().parents[1] / "tests"
 KINDS = Path(__file__).resolve().parents[1] / "kinds"
+TYPES_SCHEMA = Path(__file__).resolve().parent / "types.schema.yaml"
 
 
 def folder_of(name: str) -> Path:
@@ -83,11 +84,20 @@ class Vendor:
             (KINDS / str(settings.get("api")) / "vendor.schema.yaml").read_text()
         )
         errors = sorted(Draft202012Validator(schema).iter_errors(settings), key=str)
-        if errors:
-            lines = [
-                f"  {'.'.join(map(str, error.path)) or 'vendor.yaml'}: {error.message}"
-                for error in errors
+        lines = [
+            f"  {'.'.join(map(str, error.path)) or 'vendor.yaml'}: {error.message}"
+            for error in errors
+        ]
+        # The `types` block is the same for every kind of API, and has a schema of its own.
+        if isinstance(settings.get("types"), dict):
+            types_schema = yaml.safe_load(TYPES_SCHEMA.read_text())
+            lines += [
+                f"  {'.'.join(map(str, ['types', *error.path]))}: {error.message}"
+                for error in sorted(
+                    Draft202012Validator(types_schema).iter_errors(settings["types"]), key=str
+                )
             ]
+        if lines:
             raise RefusedError(
                 f"{folder.name}/vendor.yaml does not fit {schema['title'].lower()}:\n"
                 + "\n".join(lines)

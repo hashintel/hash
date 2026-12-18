@@ -42,7 +42,8 @@ def block_issues(block: dict, spec: dict) -> list[str]:
 
     An entity type is read from a table of the file and has the table's key. A property is read
     from a column of that table, and a new property type has a data type that the column's type
-    fits. A link is a reference of the table, to the table of the entity type it links to.
+    fits. A link is a reference of the table, to the table of the entity type it links to. A
+    link that names a table between the two is two references of that table, one to each.
     """
     tables = {table["name"]: table for table in spec["resources"] if "columns" in table}
     new_properties = block.get("property_types", {})
@@ -73,15 +74,24 @@ def block_issues(block: dict, spec: dict) -> list[str]:
             target = entity_types.get(link["to"])
             if target is None:
                 issues.append(f"{title}: {link['to']} is no entity type of the block")
-            elif not any(
-                reference["columns"] == [link["column"]]
-                and reference["referenced_table"] == target["table"]
-                for reference in table.get("x-references", [])
-            ):
-                issues.append(
-                    f"{title}: `{table['name']}` has no reference from `{link['column']}` to "
-                    f"`{target['table']}`"
+                continue
+            # The link's rows are those of the entity's table, or of a table between the two.
+            if "table" in link:
+                ends = [(link["left"], table["name"]), (link["right"], target["table"])]
+            else:
+                ends = [(link["column"], target["table"])]
+            holder = tables.get(link.get("table", table["name"]))
+            if holder is None:
+                issues.append(f"{title}: `{link['table']}` is no table of the source file")
+                continue
+            issues += [
+                f"{title}: `{holder['name']}` has no reference from `{column}` to `{referenced}`"
+                for column, referenced in ends
+                if not any(
+                    reference["columns"] == [column] and reference["referenced_table"] == referenced
+                    for reference in holder.get("x-references", [])
                 )
+            ]
     return issues
 
 
