@@ -1442,18 +1442,18 @@ export type SummarizeEntities = (
 ) => Promise<SummarizeEntitiesQuery>;
 
 /**
- * The graph as a count by links reaches it (`runHashEntityJoinCount`):
- * resolves one server-clock `QueryTemporalAxes` snapshot via a `limit: 0`
- * subgraph probe and reuses that exact pinned snapshot across every
- * `summarizeEntities` (`size`) and `queryEntitySubgraph` (`page`) call of the
- * join, so concurrent edits between requests cannot fabricate phantom paths
- * or drift `size` against `page`. Non-id reads stay in `webScope` and omit
- * entity-type resolution and labelling; post-join id reads span any web,
- * resolve types to compute clipped labels for displayed entities only, and
- * mark entities outside the user's webs `external`; `isExternal` applies the
- * same rule to an id alone, for a grouped entity the join couldn't read.
+ * Opens the graph as a count by links reaches it (`runHashEntityJoinCount`):
+ * a `limit: 0` subgraph probe pins one server-clock `QueryTemporalAxes`
+ * snapshot, which every `summarizeEntities` (`size`) and `queryEntitySubgraph`
+ * (`page`) call of the join reuses, so concurrent edits between requests
+ * cannot fabricate phantom paths or drift `size` against `page`. Non-id reads
+ * stay in `webScope` and omit entity-type resolution and labelling; post-join
+ * id reads span any web, resolve types to compute clipped labels for displayed
+ * entities only, and mark entities outside the user's webs `external`;
+ * `isExternal` applies the same rule to an id alone, for a grouped entity the
+ * join couldn't read.
  */
-const hashJoinGraph = (
+const openHashJoinGraph = async (
   summarizeEntities: SummarizeEntities,
   queryEntitySubgraph: QueryEntitySubgraph,
   webScope: HashReadWebScope,
@@ -1462,33 +1462,28 @@ const hashJoinGraph = (
     includeDrafts,
     includeArchived,
   }: { readonly includeDrafts: boolean; readonly includeArchived: boolean },
-): HashJoinGraph<EntityQueryCursor> => {
+  openSignal: AbortSignal,
+): Promise<HashJoinGraph<EntityQueryCursor>> => {
   const ownWebIds = ownWebIdsOf(user);
   const isExternal = (entityId: string) =>
     !ownWebIds.has(extractWebIdFromEntityId(entityId as EntityId));
-  let snapshotPromise: Promise<QueryTemporalAxes> | undefined;
-  const resolveSnapshot = (signal: AbortSignal): Promise<QueryTemporalAxes> => {
-    snapshotPromise ??= queryEntitySubgraph(
-      {
-        filter: { all: [] },
-        temporalAxes: currentTimeInstantTemporalAxes,
-        traversalPaths: [],
-        includeDrafts: false,
-        includePermissions: false,
-        limit: 0,
-      },
-      signal,
-    ).then(
-      (response) =>
-        deserializeQueryEntitySubgraphResponse(response.queryEntitySubgraph)
-          .subgraph.temporalAxes.resolved,
-    );
-    return snapshotPromise;
-  };
+  const probe = await queryEntitySubgraph(
+    {
+      filter: { all: [] },
+      temporalAxes: currentTimeInstantTemporalAxes,
+      traversalPaths: [],
+      includeDrafts: false,
+      includePermissions: false,
+      limit: 0,
+    },
+    openSignal,
+  );
+  const temporalAxes: QueryTemporalAxes =
+    deserializeQueryEntitySubgraphResponse(probe.queryEntitySubgraph).subgraph
+      .temporalAxes.resolved;
   return {
     isExternal,
     size: async (selector, signal) => {
-      const temporalAxes = await resolveSnapshot(signal);
       const response = await summarizeEntities(
         {
           filter: entityCountFilter(selector, webScope.webIds, includeArchived),
@@ -1505,7 +1500,6 @@ const hashJoinGraph = (
       return count;
     },
     page: async (selector, limit, cursor, signal) => {
-      const temporalAxes = await resolveSnapshot(signal);
       const isLabelLookup = "entityIds" in selector;
       // Label lookups use base entity IDs, matched as the entity read matches
       // them (`entityEditionsFilter`), so with drafts, draft-only and
@@ -1626,16 +1620,18 @@ export const createHashEntityCountTool = (
         runHashEntityJoinCount(
           countInput,
           webScope.scope,
-          hashJoinGraph(
-            summarizeEntities,
-            queryEntitySubgraph,
-            webScope,
-            user,
-            {
-              includeDrafts: countInput.includeDrafts === true,
-              includeArchived: countInput.includeArchived === true,
-            },
-          ),
+          (openSignal) =>
+            openHashJoinGraph(
+              summarizeEntities,
+              queryEntitySubgraph,
+              webScope,
+              user,
+              {
+                includeDrafts: countInput.includeDrafts === true,
+                includeArchived: countInput.includeArchived === true,
+              },
+              openSignal,
+            ),
           signal,
         ),
       );

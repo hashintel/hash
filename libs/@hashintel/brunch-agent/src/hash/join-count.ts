@@ -711,12 +711,18 @@ const groupOrder = (left: CountedGroup, right: CountedGroup) => {
  * Sizes and reads run at most `hashEntityCountJoinConcurrency` at a time, and
  * the call makes at most `hashEntityCountMaxJoinRequests` requests. A failed
  * page, or the entity or request budget spent part-way, settles `incomplete`
- * with no count. A failed size count throws; a cancelled call rejects.
+ * with no count. A failed open or size count throws; a cancelled call rejects.
  */
 export const runHashEntityJoinCount = async <Cursor>(
   input: HashEntityCountInput,
   webScope: HashWebScope,
-  graph: HashJoinGraph<Cursor>,
+  /**
+   * The graph, open, or a function that opens it with exactly one graph
+   * request, called once the plan is admissible and charged as a request.
+   */
+  source:
+    | HashJoinGraph<Cursor>
+    | ((signal: AbortSignal) => Promise<HashJoinGraph<Cursor>>),
   signal: AbortSignal,
   options?: Pick<HashEntityJoinCountOptions, "maxExpansionSteps">,
 ): Promise<HashEntityCountJoinResult> => {
@@ -749,6 +755,14 @@ export const runHashEntityJoinCount = async <Cursor>(
     } satisfies HashJoinTypeSelector,
   }));
   let requests = 0;
+
+  let graph: HashJoinGraph<Cursor>;
+  if (typeof source === "function") {
+    requests += 1;
+    graph = await source(signal);
+  } else {
+    graph = source;
+  }
 
   const countedSize = await graph.size(plan.counted, signal);
   requests += 1;

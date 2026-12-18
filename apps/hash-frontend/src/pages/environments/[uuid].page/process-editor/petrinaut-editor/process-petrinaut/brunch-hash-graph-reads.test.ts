@@ -8,6 +8,8 @@ import {
   type HashEntityReadResult,
   type HashEntityTypeReadInput,
   type HashEntityTypeReadResult,
+  hashEntityCountMaxJoinLinkTypes,
+  hashEntityCountMaxJoinRequests,
   hashEntityReadDefaultLimit,
   hashEntityReadInputSchema,
   hashEntityReadMaxPayloadBytes,
@@ -3325,9 +3327,93 @@ const undeliveredByCustomer = {
   groupBy: { linkType: "Has Customer", direction: "outgoing" },
 } satisfies HashEntityCountInput;
 
+test("a count by links charges the request that pins its snapshot, even when the counted size is zero", async () => {
+  const summarize = vi.fn<SummarizeEntities>(() =>
+    Promise.resolve(summary({ count: 0 })),
+  );
+  const query = joinQuery();
+  const result = await count(summarize, undeliveredByCustomer, { query });
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(summarize).toHaveBeenCalledTimes(1);
+  expect(result).toMatchObject({ outcome: "counted", count: 0, requests: 2 });
+});
+
+test("a count by links makes at most its graph-request limit, the snapshot probe included", async () => {
+  const summarize = vi.fn<SummarizeEntities>(() =>
+    Promise.resolve(summary({ count: 1 })),
+  );
+  // Every page gives a cursor until the reads are past the limit.
+  let pages = 0;
+  const query = vi.fn<QueryEntitySubgraph>((request) => {
+    if (request.limit === 0) {
+      return Promise.resolve(joinPage([]));
+    }
+    pages += 1;
+    return Promise.resolve(
+      joinPage(
+        [],
+        pages <= hashEntityCountMaxJoinRequests ? [String(pages)] : undefined,
+      ),
+    );
+  });
+  const result = await count(summarize, undeliveredByCustomer, { query });
+  expect(query.mock.calls.length + summarize.mock.calls.length).toBe(
+    hashEntityCountMaxJoinRequests,
+  );
+  expect(result).toMatchObject({
+    outcome: "incomplete",
+    reason: expect.stringContaining(
+      `past the ${hashEntityCountMaxJoinRequests} graph requests`,
+    ),
+    requests: hashEntityCountMaxJoinRequests,
+  });
+});
+
+test("a count by links following more link types than it may settles incomplete before pinning a snapshot", async () => {
+  const summarize = vi.fn<SummarizeEntities>();
+  const query = joinQuery();
+  const linkTypes = Array.from(
+    { length: hashEntityCountMaxJoinLinkTypes + 1 },
+    (_, index) => `Link ${index}`,
+  );
+  const result = await count(
+    summarize,
+    {
+      entityTypes: ["Sales Order"],
+      where: linkTypes.slice(0, 10).map((linkType) => ({
+        path: [{ linkType, direction: "outgoing" }],
+        exists: true,
+      })),
+      groupBy: {
+        path: linkTypes
+          .slice(10)
+          .map((linkType) => ({ linkType, direction: "outgoing" })),
+      },
+    },
+    { query },
+  );
+  expect(result).toMatchObject({ outcome: "incomplete", requests: 0 });
+  expect(query).not.toHaveBeenCalled();
+  expect(summarize).not.toHaveBeenCalled();
+});
+
+test("a count by links whose snapshot probe fails settles { error } and sizes nothing", async () => {
+  const summarize = vi.fn<SummarizeEntities>();
+  await expect(
+    count(summarize, undeliveredByCustomer, {
+      query: () => Promise.reject(new Error("Response not successful")),
+    }),
+  ).resolves.toEqual({ error: "Response not successful" });
+  expect(summarize).not.toHaveBeenCalled();
+});
+
 test("a count by links reads every page of the counted type and of each link type in the count's webs, with no traversal or drafts, and joins them", async () => {
   const query = joinQuery();
+  const sizesBefore = joinSizes.mock.calls.length;
   const output = await count(joinSizes, undeliveredByCustomer, { query });
+  // 1 snapshot probe, 2 + 2 + 1 + 2 pages and 1 combined label lookup.
+  expect(query).toHaveBeenCalledTimes(9);
+  expect(joinSizes.mock.calls.length - sizesBefore).toBe(4);
   expect(output).toEqual({
     outcome: "counted",
     webScope: "default",
@@ -3363,8 +3449,7 @@ test("a count by links reads every page of the counted type and of each link typ
       },
       { role: "labelled", entityTypes: [], entities: 2 },
     ],
-    // 4 sizes, then 2 + 2 + 1 + 2 pages and 1 combined label lookup for the displayed group and example.
-    requests: 12,
+    requests: 13,
   });
 
   const scoped = { any: [webIs(aliceWebId), webIs(acmeWebId)] };
@@ -4088,7 +4173,7 @@ test("a count by links settles its total only when every short page's cursor was
       },
       { role: "labelled", entityTypes: [], entities: 3 },
     ],
-    requests: 14,
+    requests: counted.steps.length,
   });
 
   const lateBulk = await countPair(pairInput, { read: "B", page: 2 });
@@ -4118,7 +4203,7 @@ test("a count by links settles its total only when every short page's cursor was
       },
       { role: "labelled", entityTypes: [], entities: 0 },
     ],
-    requests: 12,
+    requests: lateLabel.steps.length,
   });
   for (const { steps, output } of [lateBulk, lateLabel]) {
     expect(brokenCountLaws(steps, output)).toEqual([]);
