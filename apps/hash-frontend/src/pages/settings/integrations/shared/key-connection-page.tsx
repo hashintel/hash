@@ -84,7 +84,7 @@ export const KeyConnectionPage = ({
               : "Set up connection"
         }
         topRightElement={
-          enabled && connection ? (
+          enabled && (connection || settings === "failed") ? (
             <Button
               variant="secondary"
               size="xs"
@@ -113,8 +113,8 @@ export const KeyConnectionPage = ({
               variant="smallTextParagraphs"
               sx={({ palette }) => ({ color: palette.red[70] })}
             >
-              Couldn't load your {name} connection. Refresh the page to try
-              again.
+              {errorMessage ??
+                `Couldn't load your ${name} connection. Refresh the page to try again.`}
             </Typography>
           </Box>
         ) : (
