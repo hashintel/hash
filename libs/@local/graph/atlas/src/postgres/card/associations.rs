@@ -2,7 +2,7 @@
 
 use hash_graph_postgres_store::store::postgres::query::{
     Aliased, Binder, BoundStatement, ColumnName, CommonTableExpression, Constant, Correlation,
-    Expression, FromItem, Function, JoinType, NonEmptyVec, Placeholder, PostgresType,
+    Expression, FromItem, Function, JoinType, NonEmptyVec, ParameterIndex, PostgresType,
     SelectExpression, SelectList, SelectStatement, SimpleSelect, SortBy, Table, WithClause,
     table::{DatabaseColumn, EntityTypes, OntologyIds, OntologyTemporalMetadata},
 };
@@ -255,7 +255,7 @@ const RELATIONS: Correlation<Relation> = Correlation::new("relations");
 const MATCHED: Correlation<Matched> = Correlation::new("matched");
 
 /// Builds the `current_types` table: the latest current version of every entity type.
-fn current_types(transaction_point: Placeholder) -> SelectStatement {
+fn current_types(transaction_point: ParameterIndex) -> SelectStatement {
     const TYPES: Aliased<EntityTypes> = Aliased::of(Table::EntityTypes, "types");
     const IDS: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "ids");
     const META: Aliased<OntologyTemporalMetadata> =
@@ -341,7 +341,7 @@ fn current_types(transaction_point: Placeholder) -> SelectStatement {
 }
 
 /// Builds the `relations` table: the type table with each type's ordinality and base id.
-fn relations(types: Placeholder) -> SelectStatement {
+fn relations(types: ParameterIndex) -> SelectStatement {
     const IDS: Aliased<OntologyIds> = Aliased::of(Table::OntologyIds, "ids");
 
     SelectStatement::builder()
@@ -376,7 +376,7 @@ fn relations(types: Placeholder) -> SelectStatement {
 /// remainder is exactly a version suffix. A source constraining more than one version
 /// contributes the newest, which the version-descending ordering under the DISTINCT pair
 /// selects.
-fn matched(version_suffix: Placeholder) -> SelectStatement {
+fn matched(version_suffix: ParameterIndex) -> SelectStatement {
     const SOURCE: Correlation<CurrentType> = Correlation::new("source");
     const CONSTRAINT_ENTRY: Correlation<ConstraintEntry> = Correlation::new("constraint_entry");
 
@@ -493,7 +493,10 @@ fn matched(version_suffix: Placeholder) -> SelectStatement {
 }
 
 /// Builds the `targets` lateral: the constraint's references resolved to latest-current prose.
-fn targets(trailing_version_suffix: Placeholder, version_erasure: Placeholder) -> SelectStatement {
+fn targets(
+    trailing_version_suffix: ParameterIndex,
+    version_erasure: ParameterIndex,
+) -> SelectStatement {
     const ELEMENTS: Correlation<ReferenceValue> = Correlation::new("reference");
     const REFERENCE: Correlation<ReferenceBase> = Correlation::new("reference");
     const TARGET: Aliased<CurrentType> = CURRENT_TYPES.renames("target");

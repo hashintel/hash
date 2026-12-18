@@ -12,14 +12,14 @@ mod column_reference;
 mod expression;
 mod identifier;
 mod non_empty;
+mod parameter;
 mod set_quantifier;
 mod statement;
 mod table_reference;
+pub mod visit;
 
 pub use self::{
-    assembly::{
-        Aliased, AliasedCorrelation, Binder, BoundStatement, Correlation, Placeholder, SelectList,
-    },
+    assembly::{Aliased, AliasedCorrelation, Binder, BoundStatement, Correlation, SelectList},
     clause::{
         CommonTableExpression, FromItem, FromItemFunctionBuilder, FromItemJoinBuilder,
         FromItemSubqueryBuilder, FromItemTableBuilder, GroupByClause, GroupingElement, JoinType,
@@ -33,10 +33,12 @@ pub use self::{
     },
     identifier::Identifier,
     non_empty::{EmptyVecError, NonEmptyVec},
+    parameter::{ParameterIndex, ZeroParameterIndexError},
     set_quantifier::SetQuantifier,
     statement::{
         OnConflict, SelectClause, SelectQuantifier, SelectStatement, SetOperator, SimpleSelect,
         Statement, bulk_insert,
     },
     table_reference::{TableName, TableReference},
+    visit::{Visitor, VisitorMut},
 };

@@ -11,7 +11,7 @@ use core::{alloc::Allocator, mem};
 
 use hash_graph_authorization::policies::PolicyComponents;
 use hash_graph_postgres_store::store::postgres::query::{
-    Expression, FromItem, Function, SelectExpression, Table, TableName,
+    Expression, FromItem, Function, ParameterIndex, SelectExpression, Table, TableName,
     table::{self, DatabaseColumn as _},
 };
 use hash_graph_store::filter::{PathToken, protection::PropertyProtectionFilterConfig};
@@ -215,7 +215,7 @@ impl<A: Allocator + Clone, S: Allocator> PatchPreparedQueryLayer<A, S>
             let is_metadata =
                 alias.as_ref() == table::EntityEditions::PropertyMetadata.name().as_str();
             if alias.as_ref() == table::EntityEditions::Properties.name().as_str() || is_metadata {
-                let base = mem::replace(expression, Expression::Parameter(0));
+                let base = mem::replace(expression, Expression::Parameter(ParameterIndex::MIN));
 
                 *expression = if is_metadata {
                     // `property_metadata` has some indirection. values live under `value`.

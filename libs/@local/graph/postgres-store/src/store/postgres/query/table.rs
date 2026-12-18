@@ -2,6 +2,7 @@ use core::{
     fmt::{self, Debug},
     hash::Hash,
     iter::{Chain, Once, once},
+    num::NonZero,
 };
 
 use hash_graph_store::{
@@ -12,6 +13,7 @@ use hash_graph_temporal_versioning::TimeAxis;
 use postgres_types::ToSql;
 
 use super::{
+    ParameterIndex,
     ast::{ColumnName, ColumnReference, TableName, TableReference},
     postgres_type::PostgresType,
 };
@@ -397,13 +399,13 @@ const JSON_SCALAR_TYPES: &[&str] = &["string", "number", "boolean", "null"];
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum JsonField<'p> {
     JsonPath(&'p JsonPath<'p>),
-    JsonPathParameter(usize),
+    JsonPathParameter(ParameterIndex),
     StaticText(&'static str),
     /// 1-based Postgres array subscript, e.g. `("table"."column")[1]`.
     ///
     /// Filter parameters against subscripted columns are typed as [`ParameterType::Text`],
     /// so this is only valid for text arrays.
-    ArrayElement(usize),
+    ArrayElement(NonZero<usize>),
     /// The object's scalar entries, aggregated into one `jsonb` map.
     ///
     /// Compiles to a scalar subquery over `jsonb_each` that keeps every entry whose value is a
@@ -413,7 +415,7 @@ pub enum JsonField<'p> {
     /// [`ScalarEntriesParameter`](Self::ScalarEntriesParameter).
     ScalarEntries,
     /// [`ScalarEntries`](Self::ScalarEntries) with its type names bound at the parameter index.
-    ScalarEntriesParameter(usize),
+    ScalarEntriesParameter(ParameterIndex),
     /// The object's whole entry count, as `int4`.
     ///
     /// Compiles to a scalar subquery over `jsonb_each`, so it also counts the entries a
@@ -428,7 +430,7 @@ impl<'p> JsonField<'p> {
     #[must_use]
     pub const fn into_owned(
         self,
-        current_parameter_index: usize,
+        current_parameter_index: ParameterIndex,
     ) -> (JsonField<'static>, Option<&'p (dyn ToSql + Sync)>) {
         match self {
             Self::JsonPath(path) => (
