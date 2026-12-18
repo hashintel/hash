@@ -1,5 +1,7 @@
 import { use, useEffect, useState } from "react";
 
+import { resolveArcRoutingSettings } from "@hashintel/petrinaut-core";
+
 import { usePublished } from "../shared/select-from-context";
 import {
   createPlainSettingSetters,
@@ -92,6 +94,9 @@ const loadSettings = (): UserSettings => {
       return {
         ...defaultUserSettings,
         ...parsed,
+        // Stored whole, so a value the stored object lacks, or one out of
+        // range, is filled in here.
+        arcRouting: resolveArcRoutingSettings(parsed.arcRouting),
       };
     }
   } catch {
