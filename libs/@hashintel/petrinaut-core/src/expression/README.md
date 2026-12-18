@@ -18,6 +18,11 @@ A text goes through four stages, each in the file of its name. `analyzeExpressio
 | Check    | `check.ts`                          | What each name stands for in a model, the type of each part, and what does not fit.       |
 | Lower    | `lower.ts`, `constraint-program.ts` | The body of a metric function, or the program of a constraint.                            |
 
+## Where it is used
+
+- A metric keeps its expression in its `code`, and reaches the simulator through the TypeScript body the expression lowers to.
+- A constraint is kept in the model as its text, in `SDCPN.constraints`. The net-wide check reports what does not check in it.
+
 ## Grammar
 
 ```text
@@ -103,13 +108,15 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 - **Every stage in one call.** `analyzeExpression(text, model, target)` tokenizes, parses, checks and lowers a text. It answers the tokens, the tree, each name with what it stands for, the diagnostics, the type, the formatted text and the lowered form.
 - **Values.** `evaluateExpression(tree, checked, values)` computes a tree on the values of one instant. A part that reads a whole run has no value there. `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
 - **The code of a metric.** `readMetricExpression(code)` and `writeMetricExpression(text, body, previousCode)` read and write the expression kept in a metric's code, and `isTypeScriptMetric(code)` says whether a metric holds none. `staleMetricCodes(metrics, names)` answers the code of every metric whose body is not the one its text lowers to.
-- **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, renames)` writes a text again with the names that changed.
+- **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, renames)` writes a text again with the names that changed. A change of name calls it for each metric and constraint, in [the document](layer:core.document).
 
 ## Rules
 
 **The text is the stored form.** A metric's `code` stays what the simulator compiles. Its first lines are comments that hold the expression, one per line of it, and the rest is the body lowered from it. An expression that does not check keeps the body of the last one that did, so a metric never stops compiling while its text is being typed. A blank text has the body that returns 0.
 
 **A body follows its text.** A body reads each metric by its name, so it changes with its own text and with what the names it reads stand for, and with nothing else. `staleMetricCodes` answers the code of every metric whose body is not the one its text lowers to. It stores none of them: whoever changes a net calls it and stores what it answers.
+
+- `writeStaleMetricBodies`, in [the document](layer:core.document), does so after every edit that adds an entity or names one, and after every update of a metric's code.
 
 **A model is a snapshot.** Nothing in an `ExpressionModel` changes once it is built: a change of a name, of an expression or of a value is a new model, as `expressionModelOfNet` builds one from a net. The analysis and the value of each metric are computed once for a model object and kept with it, so a long chain of metrics is read in linear time and nothing kept goes stale.
 

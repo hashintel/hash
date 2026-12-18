@@ -123,6 +123,23 @@ describe("checkEntityNames", () => {
     ]);
   });
 
+  test("a constraint shares the namespace of the root net too", () => {
+    const problems = checkEntityNames(
+      net({
+        places: [place("p1", "Infected")],
+        constraints: [
+          { id: "c1", name: "Infected", expression: "Infected < 5" },
+        ],
+      }),
+    );
+    expect(
+      problems.map(({ entityKind, reason }) => [entityKind, reason]),
+    ).toEqual([
+      ["place", "duplicate"],
+      ["constraint", "duplicate"],
+    ]);
+  });
+
   test("the net of a component is a namespace of its own", () => {
     const stage = component({ places: [place("p2", "Queue")] });
     expect(

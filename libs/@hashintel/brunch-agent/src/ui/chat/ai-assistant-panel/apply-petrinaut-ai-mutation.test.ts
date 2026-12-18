@@ -646,6 +646,7 @@ describe("a create whose ID the net already holds", () => {
         "addParameter",
         "addScenario",
         "addMetric",
+        "addConstraint",
         "addComponent",
         "addComponentInstance",
         "addFusion",

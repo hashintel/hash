@@ -134,7 +134,8 @@ function toTsCategory(
   }
 }
 
-function toTsDiagnostic(diagnostic: HirDiagnostic): ts.Diagnostic {
+/** An HIR diagnostic as the TypeScript diagnostic the language service answers with. */
+export function toTsDiagnostic(diagnostic: HirDiagnostic): ts.Diagnostic {
   return {
     file: undefined,
     start: diagnostic.span.start,
