@@ -133,8 +133,9 @@ const metricName = (
   metricId: string,
 ): string | undefined => labelOf(findById(definition?.metrics, metricId));
 
-const typeElementName = (
-  definition: SDCPN | undefined,
+/** A type element's name, found through its type: its ID is its own only there. */
+export const typeElementName = (
+  definition: Pick<SDCPN, "types"> | undefined,
   typeId: string,
   elementId: string,
 ): string | undefined =>

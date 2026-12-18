@@ -26,6 +26,7 @@ import {
   type DestructivePetrinautOperation,
   petrinautToolEffects,
 } from "../../petrinaut/petrinaut-tool-effects";
+import { typeElementName } from "../chat/ai-assistant-panel/tool-summaries";
 import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveTool,
@@ -299,7 +300,6 @@ const namedNetItemsOf = (
   ...net.places,
   ...net.transitions,
   ...net.types,
-  ...net.types.flatMap(({ elements }) => elements),
   ...net.differentialEquations,
   ...net.parameters,
   ...(net.componentInstances ?? []),
@@ -310,7 +310,11 @@ const namedNetItemsOf = (
   })),
 ];
 
-/** The document's named items, components included. Ids are UUIDs, so names describe removals. */
+/**
+ * The document's named items, components included. Ids are UUIDs, so names
+ * describe removals. A type element's ID is its own only within its type, so
+ * type elements are named through their type instead.
+ */
 const namedItemsOf = (definition: SDCPN): NamedItem[] => [
   ...namedNetItemsOf(definition, definition),
   ...(definition.scenarios ?? []),
@@ -369,6 +373,7 @@ const isDestructiveOperation = (
 const canonicalRemovalDescriptions = (
   toolName: string,
   input: unknown,
+  definition: SDCPN,
   nameOf: (id: string) => string,
 ): readonly string[] => {
   if (toolName === "updatePlace")
@@ -405,9 +410,14 @@ const canonicalRemovalDescriptions = (
         `Remove type — ${nameOf(mutationActionInputSchemas.removeType.parse(input).typeId)}`,
       ];
     case "removeTypeElement": {
-      const { elementId, typeId } =
+      const { elementId, targetComponentId, typeId } =
         mutationActionInputSchemas.removeTypeElement.parse(input);
-      return [`Remove type element — ${nameOf(typeId)} / ${nameOf(elementId)}`];
+      const net = targetComponentId
+        ? definition.components?.find(({ id }) => id === targetComponentId)
+        : definition;
+      return [
+        `Remove type element — ${nameOf(typeId)} / ${typeElementName(net, typeId, elementId) ?? elementId}`,
+      ];
     }
     case "removeDifferentialEquation":
       return [
@@ -470,11 +480,13 @@ const canonicalRemovalDescriptions = (
 const removalDescriptions = (
   toolName: string,
   input: unknown,
-  nameOf: (id: string) => string,
-): readonly string[] =>
-  canonicalCallsOf(toolName, input).flatMap((call) =>
-    canonicalRemovalDescriptions(call.toolName, call.input, nameOf),
+  definition: SDCPN,
+): readonly string[] => {
+  const nameOf = nameLookupOf(definition);
+  return canonicalCallsOf(toolName, input).flatMap((call) =>
+    canonicalRemovalDescriptions(call.toolName, call.input, definition, nameOf),
   );
+};
 
 /** The document a save names. */
 const saveInputParser = { parse: parseHashSaveInput };
@@ -624,7 +636,7 @@ export const createBrunchMutationApprovalWidget = (toolName: string) => {
     /** The open net, which names the items being removed. */
     readonly net: BrunchEditorApi["document"]["net"];
   }) => {
-    const nameOf = nameLookupOf(useStore(net));
+    const definition = useStore(net);
     return (
       <section
         className={containerStyle}
@@ -638,9 +650,11 @@ export const createBrunchMutationApprovalWidget = (toolName: string) => {
             fontSize: "sm",
           })}
         >
-          {removalDescriptions(toolName, args, nameOf).map((description) => (
-            <li key={description}>{description}</li>
-          ))}
+          {removalDescriptions(toolName, args, definition).map(
+            (description) => (
+              <li key={description}>{description}</li>
+            ),
+          )}
         </ul>
         <p className={css({ textStyle: "xs", color: "neutral.s90" })}>
           Associated arcs or references may also be removed. Always allow
