@@ -11,14 +11,14 @@ import type { ExternalInputRequest } from "@local/hash-isomorphic-utils/flows/ty
 
 const mocks = vi.hoisted(() => ({
   getFlowRuns: vi.fn(),
-  getFlowRunRecordState: vi.fn(),
+  getRecordOfFlowRun: vi.fn(),
 }));
 
 vi.mock("@local/hash-backend-utils/flows", () => ({
   getFlowRuns: mocks.getFlowRuns,
 }));
 vi.mock("./shared/get-record-of-flow-run", () => ({
-  getFlowRunRecordState: mocks.getFlowRunRecordState,
+  getRecordOfFlowRun: mocks.getRecordOfFlowRun,
 }));
 
 const viewer = "viewer";
@@ -54,6 +54,15 @@ const flowRun = (
  * The runs the viewer can see, two to a page as the graph gives them, the ids of those that have ended, and of those
  * whose workflow can't be verified.
  */
+const runningRecord = (requests: ExternalInputRequest[], runId = "first") => ({
+  header: { status: FlowRunStatus.Running, runId },
+  events: requests.map((request) => ({
+    kind: "inputRequested",
+    request,
+    occurredAt: request.raisedAt,
+  })),
+});
+
 const givenRuns = (
   runs: FlowRunParent[],
   ended: string[] = [],
@@ -71,15 +80,15 @@ const givenRuns = (
       });
     },
   );
-  mocks.getFlowRunRecordState.mockImplementation(
-    ({ flowRunEntityId }: FlowRunParent) =>
+  mocks.getRecordOfFlowRun.mockImplementation(
+    ({ flowRunEntityId, openInputRequests }: FlowRunParent) =>
       unverified.includes(flowRunEntityId)
         ? Promise.reject(notFound("Flow run not found"))
-        : Promise.resolve({
-            runningExecutionId: ended.includes(flowRunEntityId)
-              ? null
-              : "first",
-          }),
+        : Promise.resolve(
+            ended.includes(flowRunEntityId)
+              ? { header: { status: FlowRunStatus.Completed }, events: [] }
+              : runningRecord(openInputRequests),
+          ),
   );
 };
 
@@ -107,7 +116,7 @@ describe("getMyOpenInputRequestsResolver", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date("2026-12-14T00:00:00.000Z") });
     mocks.getFlowRuns.mockReset();
-    mocks.getFlowRunRecordState.mockReset();
+    mocks.getRecordOfFlowRun.mockReset();
   });
 
   it("gives only the open requests that ask the viewer, across every page of runs, the soonest to expire first", async () => {
@@ -163,7 +172,7 @@ describe("getMyOpenInputRequestsResolver", () => {
 
   it("rejects the read rather than counting a temporary verification failure as an empty Inbox", async () => {
     givenRuns([flowRun("a", [decision("open")])]);
-    mocks.getFlowRunRecordState.mockRejectedValueOnce(
+    mocks.getRecordOfFlowRun.mockRejectedValueOnce(
       new Error("Temporal unavailable"),
     );
     await expect(resolve()).rejects.toThrow("Temporal unavailable");
@@ -259,14 +268,35 @@ describe("getMyOpenInputRequestsResolver", () => {
         expect((await resolve({ answered })).pendingAnswerKeys).toEqual([]);
         givenRuns([flowRun("a", [decision("approve")])]);
       }
-      mocks.getFlowRunRecordState.mockResolvedValue({
-        runningExecutionId: "reset",
-      });
+      mocks.getRecordOfFlowRun.mockResolvedValue(
+        runningRecord([decision("approve")], "reset"),
+      );
 
       expect(requestIds(await resolve({ answered }))).toEqual(["approve"]);
       expect((await resolve({ answered, limit: 0 })).totalCount).toBe(1);
     },
   );
+
+  it("displays the question and choices recorded by the current execution", async () => {
+    givenRuns([flowRun("a", [decision("approve"), decision("cached-only")])]);
+    const current = decision("approve", {
+      data: {
+        question: "Approve this version?",
+        choices: [{ value: "approve", label: "Approve" }],
+      },
+    });
+    mocks.getRecordOfFlowRun.mockResolvedValue(
+      runningRecord(
+        [current, decision("private", { assignees: [someoneElse] })],
+        "current",
+      ),
+    );
+    const result = await resolve();
+    expect(result.totalCount).toBe(1);
+    expect(result.requests).toMatchObject([
+      { executionId: "current", request: current },
+    ]);
+  });
 
   it("counts without listing when the limit is 0", async () => {
     givenRuns([flowRun("a", [decision("1"), decision("2")])]);
