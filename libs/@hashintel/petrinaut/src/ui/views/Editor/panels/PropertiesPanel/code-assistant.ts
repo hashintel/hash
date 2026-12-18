@@ -1,3 +1,7 @@
+import { use } from "react";
+
+import { ActiveNetContext } from "../../../../../react/document/active-net-context";
+import { useIsReadOnly } from "../../../../../react/editing/use-is-read-only";
 import { usePluginAssistantEdit } from "../../../../plugins/plugin-assistant";
 
 import type { CodeAssistant } from "../../../../monaco/code-assistant";
@@ -37,6 +41,19 @@ export const codeGuidance = (kind: CodeKind, template: string): string =>
  * the editor shows, where it can, with what it is told of this code.
  * Undefined where no assistant can, and the section then offers no request.
  */
+/**
+ * The `edit` of the plugin's assistant, where a code section offers a
+ * request for it: the document can be edited, and the code is of the net
+ * itself. The editor has no check for the code of a component, so nothing
+ * could say whether a text written for it passes.
+ */
+export const useCodeAssistantEdit = (): CodeAssistant["edit"] | undefined => {
+  const edit = usePluginAssistantEdit();
+  const readOnly = useIsReadOnly();
+  const { activeComponentId } = use(ActiveNetContext);
+  return readOnly || activeComponentId !== null ? undefined : edit;
+};
+
 export const useCodeAssistant = ({
   kind,
   label,
@@ -48,6 +65,6 @@ export const useCodeAssistant = ({
   /** Gives the text the section loads as the default of this code. Called only where an assistant can write. */
   template: () => string;
 }): CodeAssistant | undefined => {
-  const edit = usePluginAssistantEdit();
+  const edit = useCodeAssistantEdit();
   return edit && { edit, label, guidance: codeGuidance(kind, template()) };
 };

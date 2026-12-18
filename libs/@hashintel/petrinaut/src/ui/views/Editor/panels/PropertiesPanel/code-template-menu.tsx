@@ -3,7 +3,7 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { writeWithAssistantLabel } from "../../../../monaco/code-assistant";
 import { useCodeNavigation } from "../../../../monaco/code-navigation-context";
-import { usePluginAssistantEdit } from "../../../../plugins/plugin-assistant";
+import { useCodeAssistantEdit } from "./code-assistant";
 
 const assistantItemStyle = css({
   display: "flex",
@@ -13,8 +13,8 @@ const assistantItemStyle = css({
 
 /**
  * The "More options" menu in the header of a code section: it loads the
- * section's default template and, where the assistant the editor shows can
- * write code, opens the request line over the section's editor.
+ * section's default template and, where the section's editor takes a request
+ * for the assistant, opens its request line.
  */
 export const CodeTemplateMenu: React.FC<{
   /** The code of the section, as code navigation names it. */
@@ -22,7 +22,7 @@ export const CodeTemplateMenu: React.FC<{
   onLoadDefault: () => void;
   disabled?: boolean;
 }> = ({ path, onLoadDefault, disabled }) => {
-  const canWrite = usePluginAssistantEdit() !== undefined;
+  const canWrite = useCodeAssistantEdit() !== undefined;
   const { open } = useCodeNavigation();
 
   return (

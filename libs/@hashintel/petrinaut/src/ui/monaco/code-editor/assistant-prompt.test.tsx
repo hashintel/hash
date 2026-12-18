@@ -78,9 +78,20 @@ const fakeEditor = (initial: string, selected: Span | null = null) => {
     ) => {
       const [{ range, text: written }] = edits as [(typeof edits)[number]];
       type(
-        text.slice(0, offsetAt(range.getStartPosition())) +
+        text.slice(
+          0,
+          offsetAt({
+            lineNumber: range.startLineNumber,
+            column: range.startColumn,
+          }),
+        ) +
           written +
-          text.slice(offsetAt(range.getEndPosition())),
+          text.slice(
+            offsetAt({
+              lineNumber: range.endLineNumber,
+              column: range.endColumn,
+            }),
+          ),
       );
       return true;
     },
@@ -95,6 +106,8 @@ const fakeEditor = (initial: string, selected: Span | null = null) => {
     getValue: () => text,
     getVersionId: () => version,
     getOffsetAt: offsetAt,
+    getLineMaxColumn: (lineNumber: number) =>
+      text.split("\n")[lineNumber - 1]!.length + 1,
     getLanguageId: () => "typescript",
     isDisposed: () => false,
     getFullModelRange: () => {
@@ -110,6 +123,7 @@ const fakeEditor = (initial: string, selected: Span | null = null) => {
     getSelection: () => (selected ? rangeOf(selected) : null),
     onDidChangeCursorSelection: listen,
     onDidChangeModelContent: listen,
+    onDidChangeModel: listen,
     pushUndoStop,
     executeEdits,
     addAction,
@@ -324,6 +338,34 @@ describe("AssistantPrompt", () => {
     // One edit to undo: a stop before it and one after.
     expect(pushUndoStop).toHaveBeenCalledTimes(2);
     expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the line break after whole lines that are selected", async () => {
+    const edit = vi.fn(
+      (_request: AssistantEditRequest): Promise<AssistantEditReply> =>
+        Promise.resolve({ kind: "edit", text: "const rate = 2;", note: "" }),
+    );
+    // What a click on a line number selects: up to the start of the next line.
+    const { checked, text, closePrompt } = mount({
+      code: twoLines,
+      selected: {
+        start: { lineNumber: 1, column: 1 },
+        end: { lineNumber: 2, column: 1 },
+      },
+      edit,
+    });
+    expect(
+      screen.getByText(
+        "Changes the selection on line 1, and leaves the rest as it is.",
+      ),
+    ).toBeTruthy();
+
+    ask("make it 2");
+
+    await waitFor(() => expect(closePrompt).toHaveBeenCalledOnce());
+    expect(edit.mock.calls[0]?.[0].selection).toEqual({ from: 0, to: 15 });
+    expect(checked).toEqual(["const rate = 2;\nreturn rate;"]);
+    expect(text()).toBe("const rate = 2;\nreturn rate;");
   });
 
   it("writes the whole code where nothing is selected, after a text that did not check", async () => {

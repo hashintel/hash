@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getDocumentUri } from "@hashintel/petrinaut-core";
 
+import { ActiveNetContext } from "../../../../../react/document/active-net-context";
 import { CodeNavigationContext } from "../../../../monaco/code-navigation-context";
 import { definePetrinautPlugin } from "../../../../plugins/define-petrinaut-plugin";
 import { renderPlugins } from "../../../../plugins/plugins-test-harness";
@@ -49,12 +50,16 @@ const Navigation = ({ children }: { children: ReactNode }) => (
   </CodeNavigationContext>
 );
 
-const openMenu = (plugins: readonly PetrinautPlugin[]) => {
+const openMenu = (
+  plugins: readonly PetrinautPlugin[],
+  { readonly = false, Around = Navigation } = {},
+) => {
   renderPlugins(
     plugins,
-    <Navigation>
+    <Around>
       <CodeTemplateMenu path={path} onLoadDefault={() => {}} />
-    </Navigation>,
+    </Around>,
+    { readonly },
   );
   fireEvent.click(screen.getByRole("button", { name: "More options" }));
   return screen.findByRole("menuitem", { name: "Load default template" });
@@ -77,6 +82,34 @@ describe("CodeTemplateMenu", () => {
     cleanup();
 
     await openMenu([]);
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+  });
+
+  it("offers no request for a document that cannot be edited, or for the code of a component", async () => {
+    await openMenu([writingPlugin], { readonly: true });
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1);
+    cleanup();
+
+    const InComponent = ({ children }: { children: ReactNode }) => (
+      <ActiveNetContext
+        value={{
+          activeNet: {
+            places: [],
+            transitions: [],
+            types: [],
+            differentialEquations: [],
+            parameters: [],
+            componentInstances: [],
+            fusions: [],
+          },
+          activeComponentId: "stage",
+          setActiveComponentId: () => {},
+        }}
+      >
+        <Navigation>{children}</Navigation>
+      </ActiveNetContext>
+    );
+    await openMenu([writingPlugin], { Around: InComponent });
     expect(screen.getAllByRole("menuitem")).toHaveLength(1);
   });
 });

@@ -11,7 +11,7 @@ import { useCodeNavigation } from "../code-navigation-context";
 import { problemsOf, useCodeCheck } from "./use-code-check";
 
 import type { CodeAssistant } from "../code-assistant";
-import type { editor } from "monaco-editor";
+import type { editor, IRange } from "monaco-editor";
 
 const promptStyle = css({
   flexShrink: "0",
@@ -30,23 +30,43 @@ const outdated = "The code changed while the assistant was writing. Ask again.";
 /** What a request changes: the whole code, where there is some, or the lines selected. */
 type Scope = "empty" | "all" | `${number}-${number}`;
 
+/**
+ * The part of the code a request changes, or null where it changes all of
+ * it. A selection of whole lines ends before the first character of the
+ * line after them: it holds nothing of that line, and the request leaves
+ * the break before it where it is, so that the lines stay apart.
+ */
+const selectedRange = (
+  instance: editor.IStandaloneCodeEditor,
+): IRange | null => {
+  const model = instance.getModel();
+  const selection = instance.getSelection();
+  if (!model || !selection || selection.isEmpty()) {
+    return null;
+  }
+  const { startLineNumber, startColumn, endLineNumber, endColumn } = selection;
+  if (endColumn !== 1 || endLineNumber === startLineNumber) {
+    return { startLineNumber, startColumn, endLineNumber, endColumn };
+  }
+  const lastLine = endLineNumber - 1;
+  const lastColumn = model.getLineMaxColumn(lastLine);
+  return lastLine === startLineNumber && lastColumn === startColumn
+    ? null
+    : {
+        startLineNumber,
+        startColumn,
+        endLineNumber: lastLine,
+        endColumn: lastColumn,
+      };
+};
+
 const scopeOf = (instance: editor.IStandaloneCodeEditor): Scope => {
   const model = instance.getModel();
   if (!model || model.getValue().trim() === "") {
     return "empty";
   }
-  const selection = instance.getSelection();
-  if (!selection || selection.isEmpty()) {
-    return "all";
-  }
-  // A selection that ends before the first character of a line holds
-  // nothing of that line.
-  const lastLine =
-    selection.endColumn === 1 &&
-    selection.endLineNumber > selection.startLineNumber
-      ? selection.endLineNumber - 1
-      : selection.endLineNumber;
-  return `${selection.startLineNumber}-${lastLine}`;
+  const range = selectedRange(instance);
+  return range ? `${range.startLineNumber}-${range.endLineNumber}` : "all";
 };
 
 const describeScope = (scope: Scope): string => {
@@ -81,6 +101,7 @@ const CodeRequest: React.FC<{
       const subscriptions = [
         editorInstance.onDidChangeCursorSelection(notify),
         editorInstance.onDidChangeModelContent(notify),
+        editorInstance.onDidChangeModel(notify),
       ];
       return () => {
         for (const subscription of subscriptions) {
@@ -115,11 +136,16 @@ const CodeRequest: React.FC<{
           }
           const text = model.getValue();
           const version = model.getVersionId();
-          const selected = editorInstance.getSelection();
-          const range = selected && !selected.isEmpty() ? selected : null;
+          const range = selectedRange(editorInstance);
           const selection = range && {
-            from: model.getOffsetAt(range.getStartPosition()),
-            to: model.getOffsetAt(range.getEndPosition()),
+            from: model.getOffsetAt({
+              lineNumber: range.startLineNumber,
+              column: range.startColumn,
+            }),
+            to: model.getOffsetAt({
+              lineNumber: range.endLineNumber,
+              column: range.endColumn,
+            }),
           };
           const result = await editUntilChecked({
             edit: assistant.edit,
