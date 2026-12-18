@@ -178,6 +178,47 @@ export const buildFlowRunEvents = (
       index += 1;
     };
 
+    /** Reports an answer the workflow took, and finishes the step it was waiting for, if a decision's step was. */
+    const resolveInput = (response: ExternalInputResponseSignal) => {
+      const requested = inputRequestsById.get(response.requestId);
+
+      if (requested?.request.type === "decision") {
+        const accepted =
+          !requested.decisionOutputs &&
+          getAcceptedDecision(requested.request, response);
+
+        if (!accepted) {
+          return;
+        }
+
+        requested.decisionOutputs = getDecisionOutputs(
+          requested.request,
+          accepted,
+        );
+      }
+
+      const requestStepRun = requested?.stepRun;
+
+      addEvent({
+        kind: "inputResolved",
+        ...(requestStepRun ? { requestStepRun } : {}),
+        requestId: response.requestId,
+        response,
+      });
+
+      const awaitingStep = stepsAwaitingDecisions.get(response.requestId);
+
+      if (requested?.decisionOutputs && awaitingStep) {
+        stepsAwaitingDecisions.delete(response.requestId);
+        addEvent({
+          kind: "attemptSucceeded",
+          stepRun: awaitingStep.stepRun,
+          attempt: awaitingStep.attempt,
+          outputs: requested.decisionOutputs,
+        });
+      }
+    };
+
     const parseFirstPayload = <T>(
       payloads: proto.temporal.api.common.v1.IPayloads | null | undefined,
       description: string,
@@ -531,6 +572,15 @@ export const buildFlowRunEvents = (
           }
         }
 
+        if (memoFields?.answeredInputRequest) {
+          resolveInput(
+            parseFirstPayload<ExternalInputResponseSignal>(
+              { payloads: [memoFields.answeredInputRequest] },
+              "answered input request",
+            ),
+          );
+        }
+
         /* Each update holds one closure: the history holds them all. */
         if (memoFields?.closedInputRequest) {
           const { requestId, reason, closedAt } =
@@ -731,52 +781,17 @@ export const buildFlowRunEvents = (
               attributes?.input,
               "input response",
             );
-            const requested = inputRequestsById.get(response.requestId);
 
-            /* Match the workflow: only the first accepted answer to an open decision counts. */
+            /*
+             * The answer to a decision counts once the workflow records taking it (`answeredInputRequest`), as it may
+             * refuse one, or never get to it if the run ends first.
+             */
             if (
-              requested?.request.type === "decision" ||
-              response.type === "decision"
+              response.type !== "decision" &&
+              inputRequestsById.get(response.requestId)?.request.type !==
+                "decision"
             ) {
-              if (
-                requested?.request.type !== "decision" ||
-                requested.decisionOutputs ||
-                requested.closed
-              ) {
-                break;
-              }
-
-              const accepted = getAcceptedDecision(requested.request, response);
-
-              if (!accepted) {
-                break;
-              }
-
-              requested.decisionOutputs = getDecisionOutputs(
-                requested.request,
-                accepted,
-              );
-            }
-
-            const requestStepRun = requested?.stepRun;
-
-            addEvent({
-              kind: "inputResolved",
-              ...(requestStepRun ? { requestStepRun } : {}),
-              requestId: response.requestId,
-              response,
-            });
-
-            const awaitingStep = stepsAwaitingDecisions.get(response.requestId);
-
-            if (requested?.decisionOutputs && awaitingStep) {
-              stepsAwaitingDecisions.delete(response.requestId);
-              addEvent({
-                kind: "attemptSucceeded",
-                stepRun: awaitingStep.stepRun,
-                attempt: awaitingStep.attempt,
-                outputs: requested.decisionOutputs,
-              });
+              resolveInput(response);
             }
             break;
           }

@@ -24,7 +24,7 @@ import {
   researchActionCheckpointSignal,
 } from "../../src/shared/signals.js";
 
-import type { UserId } from "@blockprotocol/type-system";
+import type { EntityUuid, UserId } from "@blockprotocol/type-system";
 import type {
   ExternalInputResponseSignal,
   FlowDefinitionWithId,
@@ -1043,18 +1043,86 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
     },
 
     /*
+     * The answer arrives after the request expires but before the step's activity completes, as one can when a retry
+     * of the activity is held up, so its timer hasn't started. The run takes no answer then, and fails the step.
+     */
+    "decision-answered-late": (client) => {
+      const raiseRequest = askAPerson(client, { expiresInMs: 1_000 });
+
+      return {
+        workflowType: "processFlowWorkflow",
+        flow: askFlow,
+        flowInputs: {},
+        actions: {
+          askAPersonAction: async (params) => {
+            const { workflowId, runId } = getActivityRun();
+            const raised = await raiseRequest(params);
+            await sleep(2_000);
+            await answerDecision(
+              client.workflow.getHandle(workflowId, runId),
+              "ask",
+              "approved",
+            );
+            return raised;
+          },
+        },
+      };
+    },
+
+    /*
      * No one answers any item of a For each, whose requests all expire at the same time, so the run closes them
-     * together, each in an update of its own.
+     * together, each in an update of its own. The run fails, though no output needs the For each.
      */
     "decision-for-each-expired": (client) => {
       const expiresAt = new Date(Date.now() + 5_000);
 
       return {
-        flow: approvalFlow,
+        flow: {
+          ...approvalFlow,
+          flowDefinitionId: "00000000-0000-4000-8000-000000002032" as EntityUuid,
+          flowDefinition: { ...approvalFlow.flowDefinition, outputs: [] },
+        },
         flowInputs: numbers,
         actions: {
           askAPersonAction: askAPerson(client, { expiresAt }),
           takeFirstAction: takeFirst,
+        },
+        /* Each closure is recorded once, as repeating the earlier ones grows the history with their square. */
+        steer: async ({ handle }) => {
+          await handle.result().catch(() => undefined);
+          const { events = [] } = await handle.fetchHistory();
+          const payloadsOf = (
+            payloads: (proto.temporal.api.common.v1.IPayload | null | undefined)[],
+          ) =>
+            payloads.flatMap((payload) =>
+              payload?.data
+                ? [JSON.parse(new TextDecoder().decode(payload.data)) as unknown]
+                : [],
+            );
+          const requested = payloadsOf(
+            events.map(
+              ({ workflowExecutionSignaledEventAttributes: signal }) =>
+                signal?.signalName === "externalInputRequest"
+                  ? signal.input?.payloads?.[0]
+                  : undefined,
+            ),
+          ).map((request) => (request as { requestId: string }).requestId);
+          const closed = payloadsOf(
+            events.map(
+              (event) =>
+                event.workflowPropertiesModifiedEventAttributes?.upsertedMemo
+                  ?.fields?.closedInputRequest,
+            ),
+          ).map((closure) => (closure as { requestId?: string }).requestId);
+
+          if (
+            closed.length !== requested.length ||
+            requested.some((requestId) => !closed.includes(requestId))
+          ) {
+            throw new Error(
+              `Expected one closure per request, each in an update of its own, for ${JSON.stringify(requested)}, but got ${JSON.stringify(closed)}`,
+            );
+          }
         },
       };
     },
@@ -1183,10 +1251,8 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
           await raised.promise;
           const { runId: baseRunId } = await handle.describe();
 
-          /* Ignored, but gives a workflow task to reset to once the timer has started. */
-          await answerDecision(handle, "ask", "approved", unaskedUserId);
-
-          const resetPoint = await waitForHistory(
+          /* The reply comes after the timer starts, so that the task that takes it is one during the wait. */
+          await waitForHistory(
             handle,
             (events) =>
               events.some(
@@ -1194,14 +1260,21 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
                   event.eventType ===
                   proto.temporal.api.enums.v1.EventType
                     .EVENT_TYPE_TIMER_STARTED,
-              )
-                ? findWorkflowTaskCompletionAfter(
-                    (event) =>
-                      event.workflowExecutionSignaledEventAttributes
-                        ?.signalName === "externalInputResponse",
-                  )(events)
-                : undefined,
-            "a workflow task after the timer started",
+              ) || undefined,
+            "the timer to start",
+          );
+
+          /* Ignored, but gives a workflow task to reset to while the step waits. */
+          await answerDecision(handle, "ask", "approved", unaskedUserId);
+
+          const resetPoint = await waitForHistory(
+            handle,
+            findWorkflowTaskCompletionAfter(
+              (event) =>
+                event.workflowExecutionSignaledEventAttributes?.signalName ===
+                "externalInputResponse",
+            ),
+            "a workflow task after the reply",
           );
           await resetRun(client, handle, baseRunId, resetPoint);
           await record("decision-reset-while-waiting-base-run", baseRunId);
