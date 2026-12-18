@@ -39,14 +39,7 @@ SELECT
     ("continuation_0_0"."row")."values" AS "continuation_0_0_values"
 FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
 CROSS JOIN LATERAL (
-    SELECT
-        "ee"."entity_edition_id" AS "entity_edition_id",
-        "ee"."properties" AS "properties",
-        "ee"."archived" AS "archived",
-        "ee"."confidence" AS "confidence",
-        "ee"."provenance" AS "provenance",
-        "ee"."property_metadata" AS "property_metadata",
-        "ee"."created_by_id" AS "created_by_id"
+    SELECT "ee"."properties" AS "properties", "ee"."archived" AS "archived"
     FROM "entity_editions" AS "ee"
     WHERE
         "ee"."entity_edition_id"

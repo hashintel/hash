@@ -1,0 +1,141 @@
+---
+source: libs/@local/hashql/eval/src/postgres/authorization/tests.rs
+expression: report
+---
+===================================== MIR ======================================
+
+fn {graph::read::filter@4294967040}(%0: (), %1: Entity) -> Boolean {
+    let %2: ?
+    let %3: ?
+    let %4: Boolean
+    let %5: ?
+    let %6: ?
+    let %7: Boolean
+    let %8: Boolean
+
+    bb0(): {
+        %2 = %1.properties.name
+        %3 = input LOAD expected_name
+
+        goto -> bb1()
+    }
+
+    bb1(): {
+        %4 = %2 == %3
+        %5 = %1.metadata.entity_type_ids
+        %6 = input LOAD expected_types
+        %7 = %5 == %6
+        %8 = %4 & %7
+
+        return %8
+    }
+}
+===================================== SQL ======================================
+
+SELECT
+    COALESCE(
+        (
+            SELECT
+                JSONB_AGG(
+                    JSONB_BUILD_OBJECT(
+                        ($5::text),
+                        "type_id"."base_url",
+                        ($6::text),
+                        "type_id"."version"
+                    )
+                )
+            FROM
+                UNNEST(
+                    ("entity_edition_cache_0_0_2"."base_urls")[
+                        1:"entity_edition_cache_0_0_2"."direct_types"
+                    ],
+                    (
+                        ("entity_edition_cache_0_0_2"."versions")[
+                            1:"entity_edition_cache_0_0_2"."direct_types"
+                        ]::text []
+                    )
+                ) AS "type_id" ("base_url", "version")
+        ), JSONB_BUILD_ARRAY()
+    ) AS "entity_type_ids",
+    ("continuation_0_0"."row")."block" AS "continuation_0_0_block",
+    ("continuation_0_0"."row")."locals" AS "continuation_0_0_locals",
+    ("continuation_0_0"."row")."values" AS "continuation_0_0_values"
+FROM "entity_temporal_metadata" AS "entity_temporal_metadata_0_0_0"
+LEFT OUTER JOIN "entity_edition_cache" AS "entity_edition_cache_0_0_2"
+    ON
+        "entity_edition_cache_0_0_2"."entity_edition_id"
+        = "entity_temporal_metadata_0_0_0"."entity_edition_id"
+CROSS JOIN LATERAL (
+    SELECT
+        (
+            "ee"."properties"
+            - (
+                CASE
+                    WHEN
+                        (
+                            ($9::text)
+                            = ANY("entity_edition_cache_0_0_2"."base_urls")
+                        ) IS NOT FALSE
+                        THEN ARRAY[($10::text)]::text []
+                    ELSE ARRAY[]::text []
+                END
+            )
+        ) AS "properties"
+    FROM "entity_editions" AS "ee"
+    WHERE
+        "ee"."entity_edition_id"
+        = "entity_temporal_metadata_0_0_0"."entity_edition_id"
+) AS "entity_editions_0_0_1"
+CROSS JOIN LATERAL
+    (
+        SELECT
+            (
+                ROW(
+                    (NULL::bool),
+                    1,
+                    ARRAY[2, 3]::int4 [],
+                    ARRAY[
+                        JSONB_EXTRACT_PATH(
+                            "entity_editions_0_0_1"."properties", ($3::text)
+                        ),
+                        ($4::jsonb)
+                    ]::jsonb []
+                )::continuation
+            ) AS "row"
+    ) AS "continuation_0_0"
+WHERE
+    (
+        (
+            (
+                "entity_edition_cache_0_0_2"."base_urls"
+                @> ARRAY[($7::text)]::text []
+            )
+        )
+        AND (
+            NOT (
+                (
+                    "entity_edition_cache_0_0_2"."versioned_urls"
+                    @> ARRAY[($8::text)]::text []
+                )
+            )
+        )
+    )
+    AND (
+        ("entity_temporal_metadata_0_0_0"."transaction_time" && ($1::tstzrange))
+        AND (
+            "entity_temporal_metadata_0_0_0"."decision_time" && ($2::tstzrange)
+        )
+        AND (("continuation_0_0"."row")."filter" IS NOT FALSE)
+    )
+
+============================= Compiled Parameters ==============================
+
+$1: TemporalAxis(Transaction)
+$2: TemporalAxis(Decision)
+$3: Symbol(name)
+$4: Input(expected_name)
+$5: Symbol(base_url)
+$6: Symbol(version)
+============================= Auxiliary Parameters =============================
+
+AuxiliaryParameters { initial_offset: 6, parameters: ["https://hash.ai/@h/types/entity-type/user/", VersionedUrl { base_url: "https://hash.ai/@h/types/entity-type/restricted/", version: OntologyTypeVersion { major: OntologyTypeMajorVersion(1), pre_release: None } }, "https://hash.ai/@h/types/entity-type/user/", "https://hash.ai/@h/types/property-type/email/"] }
