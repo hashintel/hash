@@ -1,7 +1,10 @@
 import { Context } from "@temporalio/activity";
 
 import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
-import { externalInputRequestSignal } from "@local/hash-backend-utils/flows/input-request-signals";
+import {
+  externalInputRequestSignal,
+  maxInputRequestLength,
+} from "@local/hash-backend-utils/flows/input-request-signals";
 import {
   getStorageProvider,
   resolvePayloadValue,
@@ -185,6 +188,14 @@ export const createAskAPersonAction =
       runActorId: actorId,
       expiresAt: new Date(Date.now() + expiresAfterSeconds * 1000),
     });
+
+    if (JSON.stringify(request).length > maxInputRequestLength) {
+      return {
+        code: StatusCode.ResourceExhausted,
+        message: `The question, context and entities are too long to ask about at once (${request.data.entityIds?.length ?? 0} entities). Narrow the entities down, or shorten the context.`,
+        contents: [],
+      };
+    }
 
     const temporalClient = await getTemporalClient();
 

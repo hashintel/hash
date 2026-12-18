@@ -12,6 +12,12 @@ import type {
  * the workers send. The run's workflow handles these (see `processFlowWorkflow`).
  */
 
+/**
+ * The longest a request may be as JSON, in characters, well under Temporal's 4 MiB message limit even when every
+ * character takes three bytes. A longer one wouldn't reach the run, or would make saving the run's open requests fail.
+ */
+export const maxInputRequestLength = 500_000;
+
 export const externalInputRequestSignal = defineSignal<
   [ExternalInputRequestSignal]
 >("externalInputRequest" satisfies FlowSignalType);
