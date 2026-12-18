@@ -38,8 +38,15 @@ import {
   NotificationsContext,
   NotificationsProvider,
 } from "@hashintel/petrinaut/react";
+import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import {
+  createBrunchMutationAdmission,
+  createBrunchMutationApprovalComponents,
+  createBrunchMutationApprovalCoordinator,
+  createBrunchMutationApprovalInteractiveTools,
+} from "../tools/brunch-mutation-approval";
 import { hashPetrinautHostTools } from "../tools/hash-petrinaut-host-tools";
 import { createHashPetrinautSaveTool } from "../tools/hash-petrinaut-save";
 import {
@@ -389,6 +396,46 @@ describe("AiAssistantPanel composer submissions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(secondSend).toHaveBeenCalledOnce());
     expect(firstSend).toHaveBeenCalledOnce();
+  });
+
+  test("a tool's Result shows a browser result's own output, without its envelope or metadata", async () => {
+    renderTestPanel({
+      aiAssistant: {
+        messages: [
+          {
+            id: "assistant-metadata",
+            role: "assistant",
+            metadata: { stopped: true },
+            parts: [
+              {
+                type: "dynamic-tool",
+                toolName: "readNet",
+                toolCallId: "read-1",
+                state: "output-available",
+                input: {},
+                output: {
+                  brunchBrowserResult: true,
+                  output: { title: "Read the net", places: 3 },
+                  metadata: { marker: "hidden-marker" },
+                },
+              },
+            ],
+          },
+        ],
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => new ReadableStream<UIMessageChunk>(),
+        },
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Stopped after 1 tool" }),
+    );
+    const row = await screen.findByRole("button", { name: /Read the net/u });
+    fireEvent.click(row);
+    await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.getByText(/"places": 3/u)).not.toBeNull();
+    expect(screen.queryByText(/hidden-marker|brunchBrowserResult/u)).toBeNull();
   });
 
   test("host display projection never changes canonical composer history", async () => {
@@ -880,6 +927,81 @@ describe("AiAssistantPanel composer submissions", () => {
 
     expect(await screen.findByText("The stream was lost.")).not.toBeNull();
     expect(textarea.value).toBe("");
+  });
+
+  // The refusal answers only the retry: the first attempt may have arrived.
+  test.each([429, 401])(
+    "keeps an uncertain message whose retry is refused (%i)",
+    async (status) => {
+      const sendMessages = vi
+        .fn<PetrinautAiTransport["sendMessages"]>()
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "ambiguous" }),
+        )
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "rejected", status }),
+        );
+      let latest: PetrinautAiComposerControlContext | undefined;
+      renderTestPanel({
+        aiAssistant: {
+          transport: { reconnectToStream: async () => null, sendMessages },
+          renderComposerControl: (context) => {
+            latest = context;
+            return null;
+          },
+        },
+      });
+      const userMessageIds = () =>
+        latest?.messages
+          .filter((message) => message.role === "user")
+          .map((message) => message.id);
+
+      const sendAndFail = async (attempt: number) => {
+        await act(async () => {
+          await latest
+            ?.submitText({ id: "uncertain-message", text: "Hello" })
+            .catch(() => undefined);
+        });
+        await waitFor(() =>
+          expect(sendMessages).toHaveBeenCalledTimes(attempt),
+        );
+        await waitFor(() => expect(latest?.status).toBe("error"));
+      };
+      await sendAndFail(1);
+      await sendAndFail(2);
+
+      expect(userMessageIds()).toEqual(["uncertain-message"]);
+    },
+  );
+
+  test("still removes a message whose first send is refused", async () => {
+    let latest: PetrinautAiComposerControlContext | undefined;
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => {
+            throw new FlueChatAdmissionError({ kind: "rejected", status: 429 });
+          },
+        },
+        renderComposerControl: (context) => {
+          latest = context;
+          return null;
+        },
+      },
+    });
+
+    await act(async () => {
+      await latest
+        ?.submitText({ id: "refused-message", text: "Hello" })
+        .catch(() => undefined);
+    });
+
+    await waitFor(() =>
+      expect(
+        latest?.messages.some((message) => message.id === "refused-message"),
+      ).toBe(false),
+    );
   });
 
   test("keeps an expected composer refusal as UI state without capturing it", async () => {
@@ -4484,6 +4606,388 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(admit).not.toHaveBeenCalled();
   });
 
+  const getNetInput = { editor_id: hashProcessEditorId, detail: "outline" };
+  const streamingGetNet = () =>
+    vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async ({ abortSignal }) =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start-step" });
+            controller.enqueue({
+              type: "tool-input-available",
+              dynamic: true,
+              toolCallId: "read-call",
+              toolName: "petrinaut_get_net",
+              input: getNetInput,
+            });
+            abortSignal?.addEventListener("abort", () =>
+              controller.error(new DOMException("Aborted", "AbortError")),
+            );
+          },
+        }),
+    );
+
+  test("passes the fields an automatic tool handed its in-band call to the call's metadata, the last handed replacing the first", async () => {
+    const binding = { conversationId: "conversation", documentId: "net" };
+    const brunchFetch = vi.fn<typeof fetch>(async (_url, init) =>
+      init?.method === "POST"
+        ? new Response(null, { status: 200 })
+        : Response.json({
+            capability: "capability",
+            binding: canonicalContent(binding),
+            toolName: "petrinaut_get_net",
+            input: getNetInput,
+          }),
+    );
+    const metadataFor = vi.fn<
+      Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"]
+    >(() => undefined);
+    const calls = createInBandBrowserCalls({
+      client: Promise.resolve({
+        url: "http://brunch.local/agents/hash/instance",
+      } as FlueClient),
+      actorKey: "owner",
+      fetch: brunchFetch,
+      binding,
+      metadataFor,
+      prepareInput: () => {},
+      admit: async () => ({ admitted: true }),
+      acceptsRevision: () => true,
+    });
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: streamingGetNet(),
+        },
+        automaticTools: [
+          {
+            toolName: "petrinaut_get_net",
+            inputParser: { parse: (raw: unknown) => raw },
+            outputParser: { parse: (raw: unknown) => raw },
+            execute: ({ handResultMetadata }) => {
+              handResultMetadata({ run: { format: "first" } });
+              handResultMetadata({ run: { format: "last" } });
+              return { read: true };
+            },
+          },
+        ],
+        inBandBrowserTools: { has: calls.has, run: calls.run },
+      },
+      initialMessage: "Read the net",
+    });
+
+    await waitFor(() => expect(metadataFor).toHaveBeenCalledOnce());
+    expect(metadataFor).toHaveBeenCalledWith(
+      "read-call",
+      { read: true },
+      { run: { format: "last" } },
+    );
+  });
+
+  test("a stopped automatic tool's in-band call settles without the fields it handed", async () => {
+    const release = Promise.withResolvers<void>();
+    const started = vi.fn();
+    const settled: unknown[] = [];
+    const run = vi.fn<
+      NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
+    >(async ({ input }, execute) => {
+      settled.push(await execute(input));
+    });
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: streamingGetNet(),
+        },
+        automaticTools: [
+          {
+            toolName: "petrinaut_get_net",
+            inputParser: { parse: (raw: unknown) => raw },
+            outputParser: { parse: (raw: unknown) => raw },
+            execute: async ({ handResultMetadata }) => {
+              handResultMetadata({ run: { format: "test" } });
+              started();
+              await release.promise;
+              return { read: true };
+            },
+          },
+        ],
+        inBandBrowserTools: {
+          has: (toolName) => toolName === "petrinaut_get_net",
+          run,
+        },
+      },
+      initialMessage: "Read the net",
+    });
+
+    await waitFor(() => expect(started).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
+    await act(async () => release.resolve());
+
+    await waitFor(() => expect(settled).toEqual([{ output: undefined }]));
+  });
+
+  /**
+   * Brunch with a net open: the server issues an ask-first `applyAutoLayout`
+   * as a held call, and Brunch's admission and approval tools decide it.
+   * `claim` stands in for the server's answer to the page's claim, so a test
+   * can hold it while the part is already drawn. `stalePending` keeps the
+   * approval tools built from a snapshot in which the call still waits, so
+   * they handle it on every render.
+   */
+  const renderHeldAutoLayout = ({
+    claim = Promise.resolve(),
+    stalePending = false,
+  }: { claim?: Promise<void>; stalePending?: boolean } = {}) => {
+    const binding = { conversationId: "conversation", documentId: "net" };
+    const posts: { path: string; body: unknown }[] = [];
+    let settle = (_post: { path: string; body: unknown }) => {};
+    const settled = new Promise<{ path: string; body: unknown }>((resolve) => {
+      settle = resolve;
+    });
+    let claimRequested = false;
+    // The Brunch server: it issues the held call on the first claim.
+    const brunchFetch = vi.fn<typeof fetch>(async (url, init) => {
+      const path = new URL(url instanceof Request ? url.url : url.toString())
+        .pathname;
+      const body: unknown =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      if (init?.method === "POST") {
+        if (!path.endsWith("/lease")) {
+          posts.push({ path, body });
+          settle({ path, body });
+        }
+        return new Response(null, { status: 200 });
+      }
+      claimRequested = true;
+      await claim;
+      return Response.json({
+        capability: "capability",
+        binding: canonicalContent(binding),
+        toolName: "applyAutoLayout",
+        input: { askUserFirst: true },
+      });
+    });
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    let readDefinition = (): SDCPN | undefined => undefined;
+    const calls = createInBandBrowserCalls({
+      client: Promise.resolve({
+        url: "http://brunch.local/agents/hash/instance",
+      } as FlueClient),
+      actorKey: "owner",
+      fetch: brunchFetch,
+      binding,
+      metadataFor: () => undefined,
+      prepareInput: () => {},
+      admit: createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => readDefinition(),
+        netIsAsModelBuiltIt: () => false,
+        forgetModelChange: () => {},
+      }),
+      acceptsRevision: () => true,
+    });
+    // Only the first request streams the call, and the server holds the turn
+    // open until the page settles it; the continuation is empty.
+    let requests = 0;
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      ++requests > 1
+        ? streamChunks([])
+        : new ReadableStream<UIMessageChunk>({
+            async start(controller) {
+              controller.enqueue({ type: "start-step" });
+              controller.enqueue({
+                type: "tool-input-available",
+                dynamic: true,
+                toolCallId: "layout-1",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              });
+              const { path, body } = await settled;
+              controller.enqueue(
+                path.endsWith("/fail")
+                  ? {
+                      type: "tool-output-error",
+                      dynamic: true,
+                      toolCallId: "layout-1",
+                      errorText: "The browser could not run applyAutoLayout.",
+                    }
+                  : {
+                      type: "tool-output-available",
+                      dynamic: true,
+                      toolCallId: "layout-1",
+                      output: (body as { output?: unknown } | undefined)
+                        ?.output,
+                    },
+              );
+              controller.enqueue({ type: "finish-step" });
+              controller.enqueue({ type: "finish", finishReason: "stop" });
+              controller.close();
+            },
+          }),
+    );
+    // Brunch passes its approval tools, rebuilt from each pending snapshot.
+    const approvalComponents =
+      createBrunchMutationApprovalComponents(coordinator);
+    const aiAssistantWith = (
+      pending: ReadonlySet<string>,
+    ): PetrinautAiAssistant => ({
+      transport: { reconnectToStream: async () => null, sendMessages },
+      inBandBrowserTools: { has: calls.has, run: calls.run },
+      interactiveTools: createBrunchMutationApprovalInteractiveTools(
+        approvalComponents,
+        stalePending ? new Set(["layout-1"]) : pending,
+      ),
+    });
+    const captureException = vi.fn();
+    const { instance, rerenderPanel } = renderTestPanel({
+      aiAssistant: aiAssistantWith(coordinator.getPendingSnapshot()),
+      errorTracker: { captureException },
+      initialMessage: "Tidy the layout",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    readDefinition = () => instance.definition.get();
+    const unsubscribe = coordinator.subscribe(() =>
+      rerenderPanel(aiAssistantWith(coordinator.getPendingSnapshot())),
+    );
+    const layout = vi.spyOn(instance.commands, "applyAutoLayout");
+    return {
+      posts,
+      layout,
+      sendMessages,
+      captureException,
+      unsubscribe,
+      claimRequested: () => claimRequested,
+    };
+  };
+
+  const layoutResultPost = (output: unknown) => ({
+    path: "/agents/hash/instance/browser-calls/layout-1",
+    body: expect.objectContaining({
+      toolName: "applyAutoLayout",
+      output,
+    }) as unknown,
+  });
+
+  test("asks before an ask-first auto layout issued in band, and Allow applies it", async () => {
+    const { posts, layout, captureException, unsubscribe } =
+      renderHeldAutoLayout();
+
+    expect(await screen.findByRole("button", { name: "Deny" })).not.toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("tells the agent nothing changed when the person denies an ask-first auto layout issued in band", async () => {
+    const { posts, layout, captureException, unsubscribe } =
+      renderHeldAutoLayout();
+
+    expect(
+      await screen.findByRole("region", { name: "Approve auto layout" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost({
+          applied: false,
+          reason: "The user declined the auto layout; nothing changed.",
+        }),
+      ]),
+    );
+    expect(layout).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("asks only once the server issues an ask-first auto layout drawn before it", async () => {
+    let answerClaim = () => {};
+    const claim = new Promise<void>((resolve) => {
+      answerClaim = resolve;
+    });
+    const { posts, layout, captureException, unsubscribe, claimRequested } =
+      renderHeldAutoLayout({ claim });
+
+    // The part is drawn and its call claimed, but the server hasn't issued it.
+    await waitFor(() => expect(claimRequested()).toBe(true));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deny" })).toBeNull();
+    expect(posts).toEqual([]);
+
+    answerClaim();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("runs an admitted held auto layout even while an approval tool still handles its call", async () => {
+    // A render from before the approval settled: Brunch's layout tool still
+    // claims the call, but the held call, not the tool, now runs it.
+    const { posts, layout, captureException, unsubscribe } =
+      renderHeldAutoLayout({ stalePending: true });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  test("keeps the built-in auto layout prompt where the host holds no calls", async () => {
+    let requests = 0;
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      streamChunks(
+        ++requests > 1
+          ? [{ type: "finish", finishReason: "stop" }]
+          : [
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                toolCallId: "layout-1",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              },
+              { type: "finish-step" },
+              { type: "finish", finishReason: "tool-calls" },
+            ],
+      ),
+    );
+    const { instance } = renderTestPanel({
+      aiAssistant: {
+        transport: { reconnectToStream: async () => null, sendMessages },
+      },
+      initialMessage: "Tidy the layout",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    const layout = vi.spyOn(instance.commands, "applyAutoLayout");
+
+    expect(
+      await screen.findByText(/The assistant suggests running auto-layout/),
+    ).not.toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
+  });
+
   test("keeps hosts seeing a busy conversation between a tool-calls step and its follow-up", async () => {
     const observedStatuses: PetrinautAiComposerControlContext["status"][] = [];
     let requestCount = 0;
@@ -7755,6 +8259,7 @@ describe("AiAssistantPanel host interactive tools", () => {
         readDiagnosticsContext: expect.any(Function) as () => Promise<string>,
         toolCallId: "automatic-call-1",
         signal: expect.any(AbortSignal) as AbortSignal,
+        handResultMetadata: expect.any(Function) as () => void,
       });
       expect(requestMessages[1]?.at(-1)?.parts).toContainEqual(
         expect.objectContaining({
@@ -8118,7 +8623,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, await execute(input));
+      outputs.set(toolCallId, (await execute(input)).output);
     });
     // The response stays open, as it does while the server awaits browser calls.
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
@@ -8175,7 +8680,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, await execute(input));
+      outputs.set(toolCallId, (await execute(input)).output);
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>
@@ -8233,7 +8738,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, await execute(input));
+      outputs.set(toolCallId, (await execute(input)).output);
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>

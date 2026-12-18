@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useRef, useState } from "react";
 
+import { useLatest } from "../../../../shared/use-latest";
 import { AiAssistantEditorApiContext } from "../../editor-api";
-import { useLatest } from "../../use-latest";
 import { loadOnce, type RendererErrorTracker } from "./load-once";
 import { useLateLayoutSignal } from "./markdown-late-layout";
 import {

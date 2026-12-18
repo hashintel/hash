@@ -15,7 +15,7 @@ const meta = {
   title: "Components/SortMenu",
   component: SortMenu,
   args: {
-    size: "sm",
+    size: "md",
     variant: "ghost",
     align: "left",
     searchable: false,

@@ -1,5 +1,6 @@
 import { useStoreSelector } from "@hashintel/petrinaut/ui/plugin";
 
+import { browserToolOutput } from "../../../../client-tools/browser-tool-result";
 import { useAiAssistantEditorApi } from "../editor-api";
 import { ExperimentExecutionCard } from "./experiment-execution-card";
 
@@ -34,7 +35,9 @@ export const ExperimentCard = ({
 }) => {
   const api = useAiAssistantEditorApi();
   const result =
-    part.state === "output-available" ? part.output : state?.result;
+    part.state === "output-available"
+      ? browserToolOutput(part.output)
+      : state?.result;
   const experimentId = result?.experimentId ?? state?.progress?.experimentId;
   const recorded = useStoreSelector(api.experiments.records, (records) =>
     records.some((experiment) => experiment.id === experimentId),

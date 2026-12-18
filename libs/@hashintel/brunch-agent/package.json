@@ -59,6 +59,7 @@
   "dependencies": {
     "@ai-sdk/react": "3.0.289",
     "@ark-ui/react": "5.40.0",
+    "@assistant-ui/react": "0.15.38",
     "@flue/sdk": "2.3.0",
     "@hashintel/petrinaut-core": "workspace:*",
     "@local/flue-aisdk-transport": "workspace:*",
@@ -73,6 +74,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@fast-check/vitest": "catalog:",
     "@hashintel/ds-components": "workspace:*",
     "@hashintel/ds-helpers": "workspace:*",
     "@hashintel/ds-icons": "workspace:*",

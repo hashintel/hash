@@ -1,13 +1,15 @@
 /* eslint-disable @typescript-eslint/no-use-before-define */
 
 import { Combobox } from "@ark-ui/react/combobox";
-import { Menu, useMenuContext } from "@ark-ui/react/menu";
+import { Menu, useMenu } from "@ark-ui/react/menu";
 import { Portal } from "@ark-ui/react/portal";
 import { Select } from "@ark-ui/react/select";
+import { isPointInPolygon } from "@zag-js/rect-utils";
 import {
   createContext,
   use,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -81,18 +83,18 @@ const NestedMenu = ({
   ctx: RenderCtx;
 }) => {
   const portalContainerRef = usePortalContainerRef();
-  const parentMenu = useMenuContext();
   const parentDepth = use(NestedMenuDepthContext);
   const depth = parentDepth + 1;
   const triggerRef = useRef<HTMLDivElement>(null);
-  const positioner = useRef<HTMLDivElement>(null);
-  const bridge = useRef<HTMLSpanElement>(null);
+  const crossing = useRef(false);
+  const [open, setOpen] = useState(false);
   const [skipFadeIn, setSkipFadeIn] = useState(false);
   const [skipFadeOut, setSkipFadeOut] = useState(false);
   const itemId = getItemId(item);
 
   // Both the trigger and its portaled panel can lead directly to a sibling.
-  const handlePointerLeave = (event: React.PointerEvent, open: boolean) => {
+  const handlePointerLeave = (event: React.PointerEvent) => {
+    crossing.current = false;
     const trigger = triggerRef.current;
     if (!trigger || (!open && ctx.pendingSubmenu !== itemId)) {
       return;
@@ -110,135 +112,118 @@ const NestedMenu = ({
     }
   };
 
-  // Ark closes 100ms after leaving the trigger, even inside its intent polygon.
-  // Extend the trigger only between the mouse and the submenu's near edge, so
-  // moving vertically to another trigger still goes straight to Ark.
-  const followPointer = (event: React.PointerEvent<HTMLElement>) => {
+  const submenu = useMenu({
+    open,
+    loopFocus: false,
+    ids: { trigger: itemId },
+    positioning: {
+      placement: "right-start",
+      offset: { mainAxis: 0 },
+      shift: -contentPaddingPx[ctx.size],
+      overflowPadding: viewportGapPx,
+    },
+    onOpenChange: ({ open: nextOpen }) => {
+      // Zag keeps tracking exits from its polygon even after its 100ms timer fires.
+      if (
+        submenu.service.event.current().type === "DELAY.CLOSE" &&
+        crossing.current
+      ) {
+        return;
+      }
+      if (nextOpen) {
+        setSkipFadeIn(ctx.pendingSubmenu === itemId);
+        setSkipFadeOut(false);
+        ctx.setPendingSubmenu(null);
+      }
+      setOpen(nextOpen);
+    },
+  });
+
+  const onPanelOpen = useEffectEvent(() => {
+    // On the first controlled keyboard open, Zag skips its usual first-item highlight.
     if (
-      !bridge.current ||
-      !positioner.current ||
-      event.pointerType !== "mouse"
+      submenu.service.event.current().type === "CONTROLLED.OPEN" &&
+      submenu.service.event.previous().type === "OPEN_AUTOFOCUS"
+    ) {
+      submenu.service.send({ type: "HOME" });
+    }
+  });
+
+  // Don't start a sibling's hover timer on the way to this submenu.
+  const onParentPointer = useEffectEvent((event: PointerEvent) => {
+    if (
+      event.pointerType !== "mouse" ||
+      !submenu.service.state.matches("closing")
     ) {
       return;
     }
-    const trigger = event.currentTarget.getBoundingClientRect();
-    // Keep the last point on the row as the apex while crossing the bridge.
-    if (event.clientY < trigger.top || event.clientY >= trigger.bottom) {
+    if (event.type === "pointerdown") {
+      submenu.api.setOpen(false);
       return;
     }
-    const panel = positioner.current.getBoundingClientRect();
-    const { left, top } = bridge.current.getBoundingClientRect();
-    const opensLeft = event.currentTarget.getAttribute("data-side") === "left";
-    const edge = (opensLeft ? panel.right : panel.left) - left;
-    bridge.current.style.clipPath = `polygon(
-      ${event.clientX - left}px ${event.clientY - top}px,
-      ${edge}px ${panel.top - top}px,
-      ${edge}px ${panel.bottom - top}px
-    )`;
-  };
+    const polygon = submenu.service.context.get("intentPolygon");
+    // The first point after a vertical move is also the polygon's apex.
+    const towardPanel =
+      triggerRef.current?.getAttribute("data-side") === "left"
+        ? event.movementX < 0
+        : event.movementX > 0;
+    if (
+      (crossing.current || towardPanel) &&
+      polygon &&
+      isPointInPolygon(polygon, { x: event.clientX, y: event.clientY })
+    ) {
+      crossing.current = true;
+      event.stopPropagation();
+    }
+  });
+
+  useEffect(() => {
+    const parent = triggerRef.current?.closest<HTMLElement>('[role="menu"]');
+    if (!submenu.api.open || !parent) {
+      return;
+    }
+    onPanelOpen();
+    const onPointer = (event: PointerEvent) => onParentPointer(event);
+    parent.addEventListener("pointermove", onPointer, true);
+    parent.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      parent.removeEventListener("pointermove", onPointer, true);
+      parent.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, [submenu.api.open]);
 
   return (
-    <Menu.Root
-      loopFocus={false}
-      ids={{ trigger: itemId }}
-      onOpenChange={({ open }) => {
-        if (open) {
-          setSkipFadeIn(ctx.pendingSubmenu === itemId);
-          setSkipFadeOut(false);
-          ctx.setPendingSubmenu(null);
-        }
-      }}
-      positioning={{
-        placement: "right-start",
-        offset: { mainAxis: 0 },
-        overlap: true,
-        shift: -contentPaddingPx[ctx.size],
-        overflowPadding: viewportGapPx,
-      }}
-    >
-      <Menu.Context>
-        {(menu) => (
-          <>
-            <Menu.TriggerItem
-              ref={triggerRef}
-              className={className}
-              data-selected={isSelected || undefined}
-              onPointerMove={followPointer}
-              onClickCapture={(event) => {
-                const overlay = bridge.current;
-                if (!overlay || event.target !== overlay) {
-                  return;
-                }
-                // The bridge holds the submenu open for hover only. Hit-test the actual row on click.
-                overlay.style.clipPath = "inset(100%)";
-                const row = overlay.ownerDocument
-                  .elementFromPoint(event.clientX, event.clientY)
-                  ?.closest<HTMLElement>('[role^="menuitem"]');
-                const value = row?.getAttribute("data-value");
-                if (row === event.currentTarget) {
-                  return;
-                }
-                event.stopPropagation();
-                if (
-                  !row ||
-                  row.closest('[role="menu"]') !==
-                    event.currentTarget.closest('[role="menu"]') ||
-                  row.hasAttribute("data-disabled") ||
-                  value == null
-                ) {
-                  return;
-                }
-                menu.setOpen(false);
-                parentMenu.setHighlightedValue(value);
-                row.click();
-              }}
-              onPointerLeave={(event) => {
-                if (bridge.current) {
-                  bridge.current.style.clipPath = "inset(100%)";
-                }
-                handlePointerLeave(event, menu.open);
-              }}
-            >
-              {body}
-              {menu.open && (
-                <span
-                  ref={bridge}
-                  aria-hidden
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    zIndex: 1,
-                    clipPath: "inset(100%)",
-                  }}
-                />
-              )}
-            </Menu.TriggerItem>
-            <Portal container={portalContainerRef}>
-              <Menu.Positioner
-                ref={positioner}
-                onPointerLeave={(event) => handlePointerLeave(event, menu.open)}
-                data-skip-fade-in={skipFadeIn || undefined}
-                data-skip-fade-out={skipFadeOut || undefined}
-                style={{
-                  zIndex: `calc(var(--z-index-popover) + ${depth})`,
-                }}
-                onKeyDownCapture={(event) => loopSelectionKeyDown(event, menu)}
-              >
-                <NestedMenuDepthContext value={depth}>
-                  <SelectableList
-                    items={subItems}
-                    size={ctx.size}
-                    selected={ctx.selectedSet}
-                    className={item.subMenuClassName}
-                    footer={item.subMenuFooter}
-                  />
-                </NestedMenuDepthContext>
-              </Menu.Positioner>
-            </Portal>
-          </>
-        )}
-      </Menu.Context>
-    </Menu.Root>
+    <Menu.RootProvider value={submenu}>
+      <Menu.TriggerItem
+        ref={triggerRef}
+        className={className}
+        data-selected={isSelected || undefined}
+        onPointerLeave={handlePointerLeave}
+      >
+        {body}
+      </Menu.TriggerItem>
+      <Portal container={portalContainerRef}>
+        <Menu.Positioner
+          onPointerLeave={handlePointerLeave}
+          data-skip-fade-in={skipFadeIn || undefined}
+          data-skip-fade-out={skipFadeOut || undefined}
+          style={{
+            zIndex: `calc(var(--z-index-popover) + ${depth})`,
+          }}
+          onKeyDownCapture={(event) => loopSelectionKeyDown(event, submenu.api)}
+        >
+          <NestedMenuDepthContext value={depth}>
+            <SelectableList
+              items={subItems}
+              size={ctx.size}
+              selected={ctx.selectedSet}
+              className={item.subMenuClassName}
+              footer={item.subMenuFooter}
+            />
+          </NestedMenuDepthContext>
+        </Menu.Positioner>
+      </Portal>
+    </Menu.RootProvider>
   );
 };
 

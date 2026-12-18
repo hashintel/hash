@@ -20,6 +20,7 @@ import {
 import { pruningUpdateActions } from "@hashintel/petrinaut-core/ai";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import { getInteractiveTool } from "../chat/ai-assistant-panel/interactive-tools/registry";
 import {
   createBrunchMutationAdmission,
   createBrunchMutationApprovalComponents,
@@ -30,6 +31,11 @@ import {
   type BrunchHostSave,
   type ReadBrunchDocumentSaveState,
 } from "./brunch-mutation-approval";
+import { approvalOptionsFor } from "./brunch-mutation-approval/approval-policy";
+import {
+  createCanonicalPetrinautHostTools,
+  EMPTY_CANONICAL_PETRINAUT_REPLAY,
+} from "./brunch-petrinaut-tools";
 
 import type { FlueClient } from "@flue/sdk";
 
@@ -146,6 +152,23 @@ const moveLine = {
   member: inPortOf("m1"),
   replacement: inPortOf("m2"),
 };
+
+describe("approval options", () => {
+  test("a destructive edit offers Allow once, Always allow and Reject", () => {
+    expect(approvalOptionsFor("deleteItemsByIds")).toEqual([
+      "allow-once",
+      "allow-always",
+      "reject-once",
+    ]);
+  });
+
+  test("a save never offers Always allow", () => {
+    expect(approvalOptionsFor(brunchTools.appSaveNet)).toEqual([
+      "allow-once",
+      "reject-once",
+    ]);
+  });
+});
 
 describe("Brunch destructive edit approval", () => {
   test("covers every destructive canonical tool, the updates that can prune, and no other", () => {
@@ -324,7 +347,7 @@ describe("Brunch destructive edit approval", () => {
       toolName: "deleteItemsByIds",
       signal: new AbortController().signal,
     });
-    coordinator.resolve("delete-1", "always-allow");
+    coordinator.resolve("delete-1", "allow-always");
     await expect(first).resolves.toEqual({ decision: "allow" });
     await expect(
       coordinator.request({
@@ -346,8 +369,30 @@ describe("Brunch destructive edit approval", () => {
       decision: "deny",
       reason: "The destructive edit was stopped before approval.",
     });
-    expect(fresh.resolve("delete-3", "allow")).toBe(false);
+    expect(fresh.resolve("delete-3", "allow-once")).toBe(false);
     expect(fresh.hasPending("delete-3")).toBe(false);
+  });
+
+  test("a save refuses Always allow: it keeps waiting and grants no standing consent", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const save = coordinator.request({
+      toolCallId: "save-1",
+      toolName: brunchTools.appSaveNet,
+      signal: new AbortController().signal,
+    });
+    expect(coordinator.resolve("save-1", "allow-always")).toBe(false);
+    expect(coordinator.approvalState("save-1")).toBe("awaiting");
+
+    void coordinator.request({
+      toolCallId: "remove-1",
+      toolName: "removePlace",
+      signal: new AbortController().signal,
+    });
+    expect(coordinator.hasPending("remove-1")).toBe(true);
+
+    expect(coordinator.resolve("save-1", "allow-once")).toBe(true);
+    await expect(save).resolves.toEqual({ decision: "allow" });
+    coordinator.close();
   });
 
   test("approval state reports waiting and refused calls, not allowed ones", async () => {
@@ -363,8 +408,8 @@ describe("Brunch destructive edit approval", () => {
     const aborted = request("aborted", stopped.signal);
     expect(coordinator.approvalState("denied")).toBe("awaiting");
 
-    coordinator.resolve("allowed", "allow");
-    coordinator.resolve("denied", "deny");
+    coordinator.resolve("allowed", "allow-once");
+    coordinator.resolve("denied", "reject-once");
     stopped.abort();
     await Promise.all([allowed, denied, aborted]);
     expect(coordinator.approvalState("allowed")).toBeNull();
@@ -375,6 +420,37 @@ describe("Brunch destructive edit approval", () => {
     coordinator.close();
     await request("after-close");
     expect(coordinator.approvalState("after-close")).toBe("refused");
+  });
+
+  test("only a person's Deny is recorded as their refusal, not a stopped or closed call", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const request = (
+      toolCallId: string,
+      signal = new AbortController().signal,
+    ) => coordinator.request({ toolCallId, toolName: "removePlace", signal });
+
+    const allowed = request("allowed");
+    const denied = request("denied");
+    const stopped = new AbortController();
+    const aborted = request("aborted", stopped.signal);
+    const closedWhileWaiting = request("closed-while-waiting");
+    expect(coordinator.refusedByPerson("denied")).toBe(false);
+
+    coordinator.resolve("allowed", "allow-once");
+    coordinator.resolve("denied", "reject-once");
+    stopped.abort();
+    coordinator.close();
+    await Promise.all([allowed, denied, aborted, closedWhileWaiting]);
+    await request("arrived-closed");
+
+    expect(coordinator.refusedByPerson("denied")).toBe(true);
+    expect(coordinator.refusedByPerson("allowed")).toBe(false);
+    expect(coordinator.refusedByPerson("aborted")).toBe(false);
+    expect(coordinator.refusedByPerson("closed-while-waiting")).toBe(false);
+    expect(coordinator.refusedByPerson("arrived-closed")).toBe(false);
+    expect(coordinator.refusedByPerson("unknown")).toBe(false);
+    expect(coordinator.approvalState("closed-while-waiting")).toBe("refused");
+    expect(coordinator.approvalState("arrived-closed")).toBe("refused");
   });
 
   test("closing stops waiting approvals and reopening accepts new ones", async () => {
@@ -426,7 +502,7 @@ describe("Brunch destructive edit approval", () => {
     const bothWaiting = coordinator.getPendingSnapshot();
     expect(bothWaiting).not.toBe(waiting);
     expect([...bothWaiting]).toEqual(["remove-1", "remove-2"]);
-    coordinator.resolve("remove-1", "deny");
+    coordinator.resolve("remove-1", "reject-once");
     expect([...coordinator.getPendingSnapshot()]).toEqual(["remove-2"]);
     // An earlier snapshot never changes under a reader.
     expect([...bothWaiting]).toEqual(["remove-1", "remove-2"]);
@@ -437,10 +513,12 @@ describe("Brunch destructive edit approval", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const request = vi.spyOn(coordinator, "request");
     await expect(
-      createBrunchMutationAdmission(
-        coordinator,
-        () => undefined,
-      )({
+      createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => undefined,
+        netIsAsModelBuiltIt: () => false,
+        forgetModelChange: () => {},
+      })({
         toolCallId: "remove-1",
         toolName: "removePlace",
         input: {},
@@ -468,7 +546,7 @@ describe("Brunch destructive edit approval", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(coordinator.hasPending("historical-call")).toBe(false);
-    expect(coordinator.resolve("historical-call", "allow")).toBe(false);
+    expect(coordinator.resolve("historical-call", "allow-once")).toBe(false);
   });
 });
 
@@ -554,9 +632,15 @@ describe("Brunch save approval card", () => {
     const coordinator = createBrunchMutationApprovalCoordinator();
     const request = vi.spyOn(coordinator, "request");
     await expect(
-      createBrunchMutationAdmission(coordinator, () => undefined, {
-        read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
-        save: vi.fn<BrunchHostSave["save"]>(),
+      createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => undefined,
+        netIsAsModelBuiltIt: () => false,
+        forgetModelChange: () => {},
+        hostSave: {
+          read: () => ({ title: "Net", lastSavedTime: null, refusal: null }),
+          save: vi.fn<BrunchHostSave["save"]>(),
+        },
       })({
         toolCallId: "save-1",
         toolName: brunchTools.appSaveNet,
@@ -581,6 +665,297 @@ describe("Brunch save approval card", () => {
         save: vi.fn<BrunchHostSave["save"]>(),
       }),
     ).toContain(brunchTools.appSaveNet);
+  });
+});
+
+describe("Brunch auto layout approval", () => {
+  const admitLayout = (
+    coordinator: ReturnType<typeof createBrunchMutationApprovalCoordinator>,
+    askUserFirst: boolean,
+    netIsAsModelBuiltIt = true,
+  ) =>
+    createBrunchMutationAdmission({
+      approval: coordinator,
+      readDefinition: () => undefined,
+      netIsAsModelBuiltIt: () => netIsAsModelBuiltIt,
+      forgetModelChange: () => {},
+    })({
+      toolCallId: "layout-1",
+      toolName: "applyAutoLayout",
+      input: { askUserFirst },
+      signal: new AbortController().signal,
+    });
+
+  test("admits an auto layout the agent doesn't ask about without asking, on a net the agent built from empty", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const request = vi.spyOn(coordinator, "request");
+    await expect(admitLayout(coordinator, false, true)).resolves.toEqual({
+      admitted: true,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test("asks before an auto layout the agent doesn't ask about on a net the agent didn't build from empty, or that has changed since", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, false, false);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.resolve("layout-1", "reject-once");
+    await expect(admission).resolves.toEqual({
+      admitted: false,
+      output: {
+        applied: false,
+        reason: "The user declined the auto layout; nothing changed.",
+      },
+    });
+  });
+
+  test("asks before an ask-first auto layout even on a net the agent built from empty", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true, true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.resolve("layout-1", "allow-once");
+    await expect(admission).resolves.toEqual({ admitted: true });
+  });
+
+  describe("an auto layout the agent doesn't ask about, over the real host record", () => {
+    const setup = () => {
+      const instance = createPetrinaut({
+        document: createJsonDocHandle({
+          initial: {
+            places: [],
+            transitions: [],
+            types: [],
+            differentialEquations: [],
+            parameters: [],
+          },
+        }),
+      });
+      const host = createCanonicalPetrinautHostTools({
+        handle: instance.handle,
+        readTitle: () => "Net",
+        replayReadiness: {
+          status: "ready",
+          replay: EMPTY_CANONICAL_PETRINAUT_REPLAY,
+        },
+      });
+      const coordinator = createBrunchMutationApprovalCoordinator();
+      const admit = createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => instance.handle.doc(),
+        netIsAsModelBuiltIt: host.netIsAsModelBuiltIt,
+        forgetModelChange: host.forgetModelChange,
+      });
+      /** An applied agent change, as a held call records it. */
+      const placeNamed = (name: string) => ({
+        id: name.toLowerCase(),
+        name,
+        colorId: null,
+        dynamicsEnabled: false,
+        x: 0,
+        y: 0,
+        targetComponentId: null,
+      });
+      const agentAddsPlace = (toolCallId: string, name: string) => {
+        host.mapClientToolInput({
+          toolName: "addPlace",
+          toolCallId,
+          input: {},
+        });
+        instance.mutations.addPlace(placeNamed(name));
+        host.clientToolResultMetadataFor(toolCallId, { applied: true });
+      };
+      const call = (
+        toolCallId: string,
+        toolName: string,
+        input: unknown,
+        signal = new AbortController().signal,
+      ) => admit({ toolCallId, toolName, input, signal });
+      /** Whether a layout with `askUserFirst: false` runs without a card. */
+      const runsWithoutAsking = async (toolCallId: string) => {
+        const admission = call(toolCallId, "applyAutoLayout", {
+          askUserFirst: false,
+        });
+        const asked = coordinator.hasPending(toolCallId);
+        if (asked) coordinator.resolve(toolCallId, "reject-once");
+        await admission;
+        return !asked;
+      };
+      return {
+        instance,
+        host,
+        coordinator,
+        agentAddsPlace,
+        placeNamed,
+        call,
+        runsWithoutAsking,
+      };
+    };
+
+    test("runs without asking on a net the agent built from empty, unchanged since", async () => {
+      const { agentAddsPlace, runsWithoutAsking } = setup();
+      agentAddsPlace("create", "Queue");
+      agentAddsPlace("more", "Waiting");
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(true);
+    });
+
+    test("asks when the agent's change lands on the person's own net", async () => {
+      const { instance, placeNamed, agentAddsPlace, runsWithoutAsking } =
+        setup();
+      instance.mutations.addPlace(placeNamed("Arranged"));
+      agentAddsPlace("create", "Queue");
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(false);
+    });
+
+    test("asks when the person moves a node of the net the agent built", async () => {
+      const { instance, agentAddsPlace, runsWithoutAsking } = setup();
+      agentAddsPlace("create", "Queue");
+      instance.mutations.updatePlacePosition({
+        placeId: "queue",
+        position: { x: 120, y: 80 },
+        targetComponentId: null,
+      });
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(false);
+    });
+
+    test("asks after a reload, though the agent built the net before it", async () => {
+      const { instance, placeNamed, agentAddsPlace, runsWithoutAsking } =
+        setup();
+      // A reloaded page starts with the agent's earlier net and no record.
+      instance.mutations.addPlace(placeNamed("Queue"));
+      agentAddsPlace("again", "Waiting");
+      await expect(runsWithoutAsking("layout-1")).resolves.toBe(false);
+    });
+
+    test("after a Deny, a later auto layout the agent doesn't ask about asks, even once the agent changes the net again", async () => {
+      const { host, coordinator, agentAddsPlace, call, runsWithoutAsking } =
+        setup();
+      agentAddsPlace("create", "Queue");
+      expect(host.netIsAsModelBuiltIt()).toBe(true);
+
+      const asked = call("layout-1", "applyAutoLayout", { askUserFirst: true });
+      coordinator.resolve("layout-1", "reject-once");
+      await expect(asked).resolves.toMatchObject({ admitted: false });
+
+      await expect(runsWithoutAsking("layout-2")).resolves.toBe(false);
+      agentAddsPlace("again", "Waiting");
+      await expect(runsWithoutAsking("layout-3")).resolves.toBe(false);
+    });
+
+    test("a stop before approval counts as a refusal too", async () => {
+      const { coordinator, agentAddsPlace, call } = setup();
+      agentAddsPlace("create", "Queue");
+      const stop = new AbortController();
+      const asked = call(
+        "layout-1",
+        "applyAutoLayout",
+        { askUserFirst: true },
+        stop.signal,
+      );
+      stop.abort();
+      await expect(asked).resolves.toMatchObject({ admitted: false });
+
+      void call("layout-2", "applyAutoLayout", { askUserFirst: false });
+      expect(coordinator.hasPending("layout-2")).toBe(true);
+      coordinator.close();
+    });
+
+    test("a denied destructive edit leaves the agent's last change standing", async () => {
+      const { host, coordinator, agentAddsPlace, call } = setup();
+      agentAddsPlace("create", "Queue");
+      const removal = call("remove-1", "removePlace", { placeId: "queue" });
+      coordinator.resolve("remove-1", "reject-once");
+      await expect(removal).resolves.toMatchObject({ admitted: false });
+      expect(host.netIsAsModelBuiltIt()).toBe(true);
+    });
+  });
+
+  test("asks before an ask-first auto layout, and Allow admits it", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.resolve("layout-1", "allow-once");
+    await expect(admission).resolves.toEqual({ admitted: true });
+  });
+
+  test("a denied auto layout settles as not applied, saying nothing changed", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true);
+    coordinator.resolve("layout-1", "reject-once");
+    await expect(admission).resolves.toEqual({
+      admitted: false,
+      output: {
+        applied: false,
+        reason: "The user declined the auto layout; nothing changed.",
+      },
+    });
+  });
+
+  test("a stopped auto layout settles as not applied, saying nothing changed", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const admission = admitLayout(coordinator, true);
+    coordinator.close();
+    await expect(admission).resolves.toEqual({
+      admitted: false,
+      output: {
+        applied: false,
+        reason: "The auto layout was stopped before approval; nothing changed.",
+      },
+    });
+  });
+
+  test("Always allow for destructive edits doesn't cover an ask-first auto layout", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const removal = coordinator.request({
+      toolCallId: "remove-1",
+      toolName: "removePlace",
+      signal: new AbortController().signal,
+    });
+    coordinator.resolve("remove-1", "allow-always");
+    await removal;
+    void admitLayout(coordinator, true);
+    expect(coordinator.hasPending("layout-1")).toBe(true);
+    coordinator.close();
+  });
+
+  test("shows its card only while the call waits, offering only Allow and Deny", async () => {
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    const components = createBrunchMutationApprovalComponents(coordinator);
+    const call = {
+      toolName: "applyAutoLayout",
+      toolCallId: "layout-1",
+      input: { askUserFirst: true },
+    };
+    const shownFor = (pending: ReadonlySet<string>) =>
+      getInteractiveTool(
+        call,
+        createBrunchMutationApprovalInteractiveTools(components, pending),
+      ) !== undefined;
+    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
+
+    const admission = admitLayout(coordinator, true);
+    expect(shownFor(coordinator.getPendingSnapshot())).toBe(true);
+    const LayoutCard = components.applyAutoLayout;
+    render(
+      <LayoutCard
+        input={{ askUserFirst: true }}
+        state="awaiting"
+        submit={vi.fn()}
+        toolCallId="layout-1"
+      />,
+    );
+
+    expect(
+      screen.getByRole("region", { name: "Approve auto layout" }),
+    ).not.toBeNull();
+    expect(
+      screen.getByText(/suggests running auto layout on the net/iu),
+    ).not.toBeNull();
+    expect(
+      screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Allow", "Deny"]);
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await expect(admission).resolves.toEqual({ admitted: true });
+    expect(shownFor(coordinator.getPendingSnapshot())).toBe(false);
   });
 });
 
@@ -625,11 +1000,13 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       binding,
       metadataFor: () => undefined,
       prepareInput,
-      admit: createBrunchMutationAdmission(
-        coordinator,
-        () => definition,
+      admit: createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => definition,
+        netIsAsModelBuiltIt: () => false,
+        forgetModelChange: () => {},
         hostSave,
-      ),
+      }),
       acceptsRevision: () => true,
     });
     return { calls, coordinator, posted, prepareInput };
@@ -648,7 +1025,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   });
   const runSave = (
     calls: ReturnType<typeof issuedCalls>["calls"],
-    execute: (issuedInput: unknown) => Promise<unknown>,
+    execute: (issuedInput: unknown) => Promise<{ readonly output: unknown }>,
     signal = new AbortController().signal,
   ) =>
     calls.run(
@@ -668,11 +1045,11 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       saveInput,
       hostSave,
     );
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(hostSave.read).toHaveBeenCalledWith("web~net");
-    coordinator.resolve("save-1", "deny");
+    coordinator.resolve("save-1", "reject-once");
 
     await run;
     expect(execute).not.toHaveBeenCalled();
@@ -694,7 +1071,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       saveState("A save of this net is already in progress."),
     );
     const request = vi.spyOn(coordinator, "request");
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
 
     await runSave(calls, execute);
     expect(request).not.toHaveBeenCalled();
@@ -721,10 +1098,10 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       title: "Replenishment",
       stillDirty: false,
     };
-    const execute = vi.fn(async () => saved);
+    const execute = vi.fn(async () => ({ output: saved }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
-    coordinator.resolve("save-1", "allow");
+    coordinator.resolve("save-1", "allow-once");
 
     await run;
     expect(execute).toHaveBeenCalledExactlyOnceWith(saveInput);
@@ -743,14 +1120,14 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       toolName: "removePlace",
       signal: new AbortController().signal,
     });
-    coordinator.resolve("remove-1", "always-allow");
+    coordinator.resolve("remove-1", "allow-always");
     await expect(removal).resolves.toEqual({ decision: "allow" });
 
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     expect(execute).not.toHaveBeenCalled();
-    coordinator.resolve("save-1", "allow");
+    coordinator.resolve("save-1", "allow-once");
     await run;
     expect(execute).toHaveBeenCalledOnce();
 
@@ -770,7 +1147,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
       saveInput,
       saveState(),
     );
-    const execute = vi.fn(async () => ({ saved: true }));
+    const execute = vi.fn(async () => ({ output: { saved: true } }));
     const run = runSave(calls, execute);
     await vi.waitFor(() => expect(coordinator.hasPending("save-1")).toBe(true));
     coordinator.close();
@@ -790,7 +1167,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
   test("a denied removal settles as not applied without running", async () => {
     const input = { placeId: "queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
-    const execute = vi.fn(async () => ({ applied: true }));
+    const execute = vi.fn(async () => ({ output: { applied: true } }));
     const run = calls.run(
       {
         toolCallId: "remove-1",
@@ -803,7 +1180,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     await vi.waitFor(() =>
       expect(coordinator.hasPending("remove-1")).toBe(true),
     );
-    coordinator.resolve("remove-1", "deny");
+    coordinator.resolve("remove-1", "reject-once");
 
     await expect(run).resolves.toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
@@ -821,8 +1198,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const input = { placeId: "queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
     const execute = vi.fn(async () => ({
-      applied: true,
-      title: "Removed place",
+      output: { applied: true, title: "Removed place" },
     }));
     const run = calls.run(
       {
@@ -836,7 +1212,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     await vi.waitFor(() =>
       expect(coordinator.hasPending("remove-1")).toBe(true),
     );
-    coordinator.resolve("remove-1", "allow");
+    coordinator.resolve("remove-1", "allow-once");
 
     await run;
     expect(execute).toHaveBeenCalledOnce();
@@ -857,13 +1233,13 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         input,
         signal: new AbortController().signal,
       },
-      vi.fn(async () => ({ applied: true })),
+      vi.fn(async () => ({ output: { applied: true } })),
     );
     await vi.waitFor(() =>
       expect(denied.coordinator.hasPending("remove-1")).toBe(true),
     );
     expect(denied.prepareInput).not.toHaveBeenCalled();
-    denied.coordinator.resolve("remove-1", "deny");
+    denied.coordinator.resolve("remove-1", "reject-once");
     await deniedRun;
     expect(denied.prepareInput).not.toHaveBeenCalled();
 
@@ -875,13 +1251,13 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         input,
         signal: new AbortController().signal,
       },
-      vi.fn(async () => ({ applied: true })),
+      vi.fn(async () => ({ output: { applied: true } })),
     );
     await vi.waitFor(() =>
       expect(allowed.coordinator.hasPending("remove-2")).toBe(true),
     );
     expect(allowed.prepareInput).not.toHaveBeenCalled();
-    allowed.coordinator.resolve("remove-2", "allow");
+    allowed.coordinator.resolve("remove-2", "allow-once");
     await allowedRun;
     expect(allowed.prepareInput).toHaveBeenCalledOnce();
   });
@@ -896,7 +1272,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     "%s waits for approval, as taking the member out alone does",
     async (toolName, input) => {
       const { calls, coordinator } = issuedCalls(toolName, input);
-      const execute = vi.fn(async () => ({ applied: true }));
+      const execute = vi.fn(async () => ({ output: { applied: true } }));
       const run = calls.run(
         {
           toolCallId: "replace-1",
@@ -910,7 +1286,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         expect(coordinator.hasPending("replace-1")).toBe(true),
       );
       expect(execute).not.toHaveBeenCalled();
-      coordinator.resolve("replace-1", "allow");
+      coordinator.resolve("replace-1", "allow-once");
 
       await run;
       expect(execute).toHaveBeenCalledOnce();
@@ -928,7 +1304,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     };
     const { calls, coordinator } = issuedCalls("addPlace", input);
     const request = vi.spyOn(coordinator, "request");
-    const execute = vi.fn(async () => ({ applied: true }));
+    const execute = vi.fn(async () => ({ output: { applied: true } }));
 
     await calls.run(
       {
@@ -951,7 +1327,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
         undefined,
         netWith(wiredNet).get(),
       );
-      const execute = vi.fn(async () => ({ applied: true }));
+      const execute = vi.fn(async () => ({ output: { applied: true } }));
       const run = calls.run(
         {
           toolCallId: "update-1",
@@ -981,7 +1357,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
           expect(coordinator.hasPending("update-1")).toBe(true),
         );
         expect(execute).not.toHaveBeenCalled();
-        coordinator.resolve("update-1", "allow");
+        coordinator.resolve("update-1", "allow-once");
 
         await run;
         expect(execute).toHaveBeenCalledOnce();
@@ -1035,7 +1411,7 @@ describe("Brunch destructive edit approval on in-band browser calls", () => {
     const input = { placeId: "queue" };
     const { calls, coordinator, posted } = issuedCalls("removePlace", input);
     const controller = new AbortController();
-    const execute = vi.fn(async () => ({ applied: true }));
+    const execute = vi.fn(async () => ({ output: { applied: true } }));
     const run = calls.run(
       {
         toolCallId: "remove-1",

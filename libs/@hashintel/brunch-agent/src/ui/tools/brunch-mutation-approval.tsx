@@ -4,6 +4,7 @@ import { brunchTools } from "@hashintel/brunch-agent";
 import { Button } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
+  aiCommandActionInputSchemas,
   fusionLabel,
   mutationActionInputSchemas,
   parseArcEndpointKey,
@@ -34,11 +35,15 @@ import {
   WithBrunchEditorApi,
   type BrunchEditorApi,
 } from "../editor-api-plugin";
+import {
+  layoutToolName,
+  offers,
+  policyFor,
+} from "./brunch-mutation-approval/approval-policy";
 
+import type { ApprovalOptionKind } from "../../client/conversation/conversation-view";
 import type { InBandBrowserCallAdmission } from "../../client/tools/in-band-browser-call";
 import type { ToolApprovalState } from "../../client/tools/tool-approval-state";
-
-type BrunchMutationApprovalChoice = "allow" | "always-allow" | "deny";
 
 type BrunchMutationApprovalDecision =
   | { readonly decision: "allow" }
@@ -56,13 +61,22 @@ export interface BrunchMutationApprovalCoordinator {
     readonly toolName: string;
     readonly signal: AbortSignal;
   }): Promise<BrunchMutationApprovalDecision>;
-  resolve(toolCallId: string, choice: BrunchMutationApprovalChoice): boolean;
+  /**
+   * Answers a waiting call. Returns `false`, changing nothing, for a call that
+   * isn't waiting or an answer its tool doesn't offer.
+   */
+  resolve(toolCallId: string, kind: ApprovalOptionKind): boolean;
   hasPending(toolCallId: string): boolean;
   /**
    * A refused call keeps its streamed input-available state until the refusal
    * output round-trips, so its part alone cannot tell it from an executing call.
    */
   approvalState(toolCallId: string): ToolApprovalState | null;
+  /**
+   * Whether the person answered the call with Deny. A call stopped or closed
+   * before anyone answered is refused in `approvalState` but not here.
+   */
+  refusedByPerson(toolCallId: string): boolean;
   /**
    * The calls waiting for a decision. A new set whenever a call enters or
    * leaves the approval gate, so rendering from it re-renders on every change.
@@ -112,38 +126,12 @@ export interface BrunchHostSave {
   ) => Promise<HashSaveOutcome>;
 }
 
-type ApprovalPolicy = {
-  readonly canAlwaysAllow: boolean;
-  readonly stoppedReason: string;
-  readonly deniedReason: string;
-};
-
-const destructiveEditPolicy: ApprovalPolicy = {
-  canAlwaysAllow: true,
-  stoppedReason: "The destructive edit was stopped before approval.",
-  deniedReason: "The user denied this destructive edit.",
-};
-
-/**
- * The person decides each time when work in progress becomes the version
- * others see, so Always allow never covers a save.
- */
-const savePolicy: ApprovalPolicy = {
-  canAlwaysAllow: false,
-  stoppedReason: "The save was stopped before approval; nothing was saved.",
-  deniedReason: "The user declined this save; nothing was saved.",
-};
-
-const policyFor = (toolName: string): ApprovalPolicy =>
-  toolName === saveToolName ? savePolicy : destructiveEditPolicy;
-
-const canAlwaysAllow = (toolName: string) => policyFor(toolName).canAlwaysAllow;
-
 /** One ephemeral approval authority. Create once per mounted conversation. */
 export const createBrunchMutationApprovalCoordinator =
   (): BrunchMutationApprovalCoordinator => {
     const pending = new Map<string, PendingApproval>();
     const refused = new Set<string>();
+    const deniedByPerson = new Set<string>();
     const listeners = new Set<() => void>();
     let alwaysAllow = false;
     let closed = false;
@@ -176,7 +164,7 @@ export const createBrunchMutationApprovalCoordinator =
           refused.add(toolCallId);
           return Promise.resolve(stopped);
         }
-        if (alwaysAllow && canAlwaysAllow(toolName))
+        if (alwaysAllow && offers(toolName, "allow-always"))
           return Promise.resolve({ decision: "allow" });
         return new Promise((resolve) => {
           const onAbort = () => {
@@ -192,13 +180,15 @@ export const createBrunchMutationApprovalCoordinator =
           notify();
         });
       },
-      resolve: (toolCallId, choice) => {
+      resolve: (toolCallId, kind) => {
         const approval = pending.get(toolCallId);
-        if (!approval || closed) return false;
-        if (choice === "always-allow") alwaysAllow = true;
+        if (!approval || closed || !offers(approval.toolName, kind))
+          return false;
+        if (kind === "allow-always") alwaysAllow = true;
+        if (kind === "reject-once") deniedByPerson.add(toolCallId);
         return settle(
           toolCallId,
-          choice === "deny"
+          kind === "reject-once"
             ? {
                 decision: "deny",
                 reason: policyFor(approval.toolName).deniedReason,
@@ -213,6 +203,7 @@ export const createBrunchMutationApprovalCoordinator =
           : refused.has(toolCallId)
             ? "refused"
             : null,
+      refusedByPerson: (toolCallId) => deniedByPerson.has(toolCallId),
       getPendingSnapshot: () => pendingSnapshot,
       subscribe: (listener) => {
         listeners.add(listener);
@@ -252,20 +243,29 @@ const parseIssuedInput = (toolName: string, input: unknown): unknown => {
   return tool.inputParser.parse(input);
 };
 
+/** Whether the agent asked the person before this auto layout. */
+const asksBeforeLayout = (input: unknown): boolean =>
+  aiCommandActionInputSchemas.applyAutoLayout.parse(input).askUserFirst;
+
 /**
  * Whether the user approves a call first: every call of a tool that removes
- * what the user built, and a call of an update that would take arcs or fusion
- * memberships off `definition`, the open document. With none open there is
- * nothing to take.
+ * what the user built; an auto layout the agent asks about first, or one on
+ * a net the agent didn't build from empty in this page session or that
+ * anything else has changed since, moves and descriptions included;
+ * and a call of an update that would take arcs or fusion memberships off
+ * `definition`, the open document. With none open there is nothing to take.
  */
 const requiresBrunchMutationApproval = (
   toolName: string,
   input: unknown,
   definition: SDCPN | undefined,
+  netIsAsModelBuiltIt: () => boolean,
 ): boolean => {
   const { destructive, prunes } = browserToolFacts(toolName);
   return (
     destructive ||
+    (toolName === layoutToolName &&
+      (asksBeforeLayout(input) || !netIsAsModelBuiltIt())) ||
     (prunes &&
       definition !== undefined &&
       canonicalCallsOf(toolName, input).some((call) =>
@@ -489,14 +489,26 @@ const saveNotStarted = (reason: string): HashSaveOutcome => ({
  * applied. A save asks every time, after the host's own refusals, which
  * settle the same way without a card. `readDefinition` reads the open
  * document as the call's turn finds it, which says what an update would take
- * with it.
+ * with it; `netIsAsModelBuiltIt` says whether the agent built the net from
+ * empty in this page session with nothing else changing it, moves and
+ * descriptions included. A refused auto layout, denied or stopped, calls
+ * `forgetModelChange`, so every later one asks until the agent builds a net
+ * from empty again.
  */
 export const createBrunchMutationAdmission =
-  (
-    approval: BrunchMutationApprovalCoordinator,
-    readDefinition: () => SDCPN | undefined,
-    hostSave?: BrunchHostSave,
-  ): InBandBrowserCallAdmission =>
+  ({
+    approval,
+    readDefinition,
+    netIsAsModelBuiltIt,
+    forgetModelChange,
+    hostSave,
+  }: {
+    readonly approval: BrunchMutationApprovalCoordinator;
+    readonly readDefinition: () => SDCPN | undefined;
+    readonly netIsAsModelBuiltIt: () => boolean;
+    readonly forgetModelChange: () => void;
+    readonly hostSave?: BrunchHostSave;
+  }): InBandBrowserCallAdmission =>
   async ({ toolCallId, toolName, input, signal }) => {
     if (toolName === saveToolName) {
       if (hostSave === undefined)
@@ -511,17 +523,24 @@ export const createBrunchMutationAdmission =
         ? { admitted: true }
         : { admitted: false, output: saveNotStarted(decision.reason) };
     }
-    if (!requiresBrunchMutationApproval(toolName, input, readDefinition()))
+    if (
+      !requiresBrunchMutationApproval(
+        toolName,
+        input,
+        readDefinition(),
+        netIsAsModelBuiltIt,
+      )
+    )
       return { admitted: true };
     // An approval row renders only for inputs its schema accepts.
     parseIssuedInput(toolName, input);
     const decision = await approval.request({ toolCallId, toolName, signal });
-    return decision.decision === "allow"
-      ? { admitted: true }
-      : {
-          admitted: false,
-          output: { applied: false, reason: decision.reason },
-        };
+    if (decision.decision === "allow") return { admitted: true };
+    if (toolName === layoutToolName) forgetModelChange();
+    return {
+      admitted: false,
+      output: { applied: false, reason: decision.reason },
+    };
   };
 
 const containerStyle = css({
@@ -553,16 +572,16 @@ const ApprovalActions = ({
       size="xs"
       tone="brand"
       type="button"
-      onClick={() => coordinator.resolve(toolCallId, "allow")}
+      onClick={() => coordinator.resolve(toolCallId, "allow-once")}
     >
       Allow
     </Button>
-    {canAlwaysAllow(toolName) && (
+    {offers(toolName, "allow-always") && (
       <Button
         size="xs"
         variant="subtle"
         type="button"
-        onClick={() => coordinator.resolve(toolCallId, "always-allow")}
+        onClick={() => coordinator.resolve(toolCallId, "allow-always")}
       >
         Always allow
       </Button>
@@ -572,7 +591,7 @@ const ApprovalActions = ({
       variant="ghost"
       type="button"
       className={css({ marginLeft: "auto" })}
-      onClick={() => coordinator.resolve(toolCallId, "deny")}
+      onClick={() => coordinator.resolve(toolCallId, "reject-once")}
     >
       Deny
     </Button>
@@ -676,6 +695,30 @@ export const createBrunchSaveApprovalWidget = (
 };
 
 /**
+ * The card for an auto layout the agent asks about first: Allow or Deny,
+ * never Always allow.
+ */
+export const createBrunchLayoutApprovalWidget = (
+  coordinator: BrunchMutationApprovalCoordinator,
+) => {
+  const Widget = ({ toolCallId }: WidgetProps) => (
+    <section className={containerStyle} aria-label="Approve auto layout">
+      <strong>Run auto layout?</strong>
+      <p className={css({ fontSize: "sm" })}>
+        The assistant suggests running auto layout on the net. This may
+        reposition places and transitions.
+      </p>
+      <ApprovalActions
+        coordinator={coordinator}
+        toolCallId={toolCallId}
+        toolName={layoutToolName}
+      />
+    </section>
+  );
+  return Widget;
+};
+
+/**
  * Approval widgets for the calls in `pending`, a coordinator snapshot. Build
  * them from each new snapshot: a widget shows only while its call waits.
  */
@@ -685,13 +728,15 @@ type ApprovalComponent = ComponentType<
 
 export type BrunchMutationApprovalComponents = Readonly<
   Record<string, ApprovalComponent> &
-    Partial<Record<typeof saveToolName, ApprovalComponent>>
+    Partial<Record<typeof saveToolName, ApprovalComponent>> &
+    Record<typeof layoutToolName, ApprovalComponent>
 >;
 
 /**
- * One approval widget per tool with calls to approve, and the save card when
- * the host can save. Create once per coordinator and reuse across snapshots,
- * so a waiting approval re-renders instead of remounting.
+ * One approval widget per tool with calls to approve, the auto layout card,
+ * and the save card when the host can save. Create once per coordinator and
+ * reuse across snapshots, so a waiting approval re-renders instead of
+ * remounting.
  */
 export const createBrunchMutationApprovalComponents = (
   coordinator: BrunchMutationApprovalCoordinator,
@@ -708,6 +753,7 @@ export const createBrunchMutationApprovalComponents = (
       return [toolName, component];
     }),
   ) as Record<string, ApprovalComponent>),
+  [layoutToolName]: createBrunchLayoutApprovalWidget(coordinator),
   ...(hostSave === undefined
     ? {}
     : {
@@ -727,6 +773,8 @@ export const createBrunchMutationApprovalInteractiveTools = (
   pending: ReadonlySet<string>,
 ): readonly PetrinautAiInteractiveTool[] => {
   const saveComponent = components[saveToolName];
+  const pendingCall = ({ toolCallId }: { readonly toolCallId: string }) =>
+    pending.has(toolCallId);
   return [
     ...approvalToolNames.flatMap((toolName) => {
       const component = components[toolName];
@@ -740,10 +788,21 @@ export const createBrunchMutationApprovalInteractiveTools = (
               },
               outputParser: passthrough,
               // Earlier rows of the same tool keep their normal presentation.
-              shouldHandle: ({ toolCallId }) => pending.has(toolCallId),
+              shouldHandle: pendingCall,
               component,
             }),
           ];
+    }),
+    definePetrinautAiInteractiveTool<unknown, unknown>({
+      toolName: layoutToolName,
+      // Brunch's card asks in place of the built-in auto layout prompt.
+      replacesBuiltIn: true,
+      inputParser: {
+        parse: (value) => parseIssuedInput(layoutToolName, value),
+      },
+      outputParser: passthrough,
+      shouldHandle: pendingCall,
+      component: components[layoutToolName],
     }),
     ...(saveComponent === undefined
       ? []
@@ -752,7 +811,7 @@ export const createBrunchMutationApprovalInteractiveTools = (
             toolName: saveToolName,
             inputParser: saveInputParser,
             outputParser: passthrough,
-            shouldHandle: ({ toolCallId }) => pending.has(toolCallId),
+            shouldHandle: pendingCall,
             component: saveComponent,
           }),
         ]),

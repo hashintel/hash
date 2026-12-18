@@ -19,11 +19,6 @@ export const styles = sva({
   ],
   base: {
     content: {
-      // Keep native controls above a nested trigger's hover bridge so they receive pointer events and focus.
-      "& [data-selectable-list-custom]": {
-        position: "relative",
-        zIndex: "[2]",
-      },
       "--selectable-list-viewport-gap": `${viewportGapPx}px`,
       // A flex column so the header/footer can swap edges by placement when
       // swapHeaderFooterOnFlip is set. Children must not shrink, or long
