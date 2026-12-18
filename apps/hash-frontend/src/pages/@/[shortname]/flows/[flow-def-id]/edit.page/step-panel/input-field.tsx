@@ -585,7 +585,10 @@ export const InputField = ({
         errors={fallbackErrors.length > 0 ? fallbackErrors : undefined}
       >
         <div className={missingChoice}>
-          {/* Neither is picked for a value that became optional without saying what to do when it's missing. */}
+          {/*
+           * A run skips this step when the value's step is skipped, so an output that's always given when its step runs
+           * shows Skip this step. Neither is picked for a value that became optional without saying what to do.
+           */}
           <RadioGroup<"skip" | "fallback" | "">
             size="sm"
             items={[
@@ -599,9 +602,10 @@ export const InputField = ({
             value={
               fallback || choosingFallback
                 ? "fallback"
-                : source &&
-                    "whenMissing" in source &&
-                    source.whenMissing === "skip"
+                : missableShape?.required ||
+                    (source &&
+                      "whenMissing" in source &&
+                      source.whenMissing === "skip")
                   ? "skip"
                   : ""
             }

@@ -15,7 +15,11 @@ import { createFlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor
 import { actionStep, flowWith } from "../shared/step-fixtures";
 import { InputField } from "./input-field";
 
-import type { StepInputSource } from "@local/hash-isomorphic-utils/flows/types";
+import type {
+  ActionStepDefinition,
+  StepDefinition,
+  StepInputSource,
+} from "@local/hash-isomorphic-utils/flows/types";
 
 vi.mock("../../../../../../../shared/entity-types-context/hooks", () => ({
   useLatestEntityTypesOptional: () => ({ latestEntityTypes: [] }),
@@ -27,7 +31,15 @@ afterEach(() => {
 });
 
 /** Take first's Items field, taking `items` from a flow input that may not be given, as the editor saves it. */
-const renderItemsField = (items: StepInputSource) => {
+const renderItemsField = (
+  items: StepInputSource,
+  {
+    runAfter,
+    earlierSteps = [],
+  }: Pick<ActionStepDefinition<string>, "runAfter"> & {
+    earlierSteps?: StepDefinition<string>[];
+  } = {},
+) => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -41,7 +53,9 @@ const renderItemsField = (items: StepInputSource) => {
       actionStep("take", {
         actionDefinitionId: "takeFirst",
         inputs: { items },
+        runAfter,
       }),
+      ...earlierSteps,
     ]),
     inputs: [
       { name: "original", payloadKind: "Text", array: false, required: false },
@@ -118,6 +132,28 @@ it("picks neither choice for a value that became optional with none saved, and s
   await waitFor(() =>
     expect(getSaved()).toEqual({ ...primary, whenMissing: "skip" }),
   );
+  expect(
+    screen.getByRole("radio", { name: "Skip this step", checked: true }),
+  ).toBeTruthy();
+});
+
+it("picks Skip this step for an output that's only missing when its step is skipped", () => {
+  /* `first` runs on one path of the If, and `take` runs where both paths rejoin. */
+  renderItemsField(
+    { kind: "step-output", stepId: "first", outputName: "items" },
+    {
+      runAfter: [{ stepId: "first" }, { stepId: "check", outputName: "false" }],
+      earlierSteps: [
+        actionStep("first", {
+          actionDefinitionId: "takeFirst",
+          inputs: { items: { kind: "flow-input", inputName: "list" } },
+          runAfter: [{ stepId: "check", outputName: "true" }],
+        }),
+        actionStep("check", { actionDefinitionId: "if" }),
+      ],
+    },
+  );
+
   expect(
     screen.getByRole("radio", { name: "Skip this step", checked: true }),
   ).toBeTruthy();
