@@ -280,6 +280,7 @@ export const StepRunPanel = ({
     live && (mark.state === "running" || mark.state === "needsReview");
   const lastError = useMemo(() => getLastError(runs), [runs]);
   const itemCount = mark.items ? getItemTotal(mark.items) : 0;
+  const hasItems = inner && itemCount > 0;
 
   const usesOf = useMemo(
     () => indexValueUses(flowDefinition.steps),
