@@ -32,6 +32,7 @@ const getRunningFlowRuns = async (
       filters: { executionStatus: FlowRunStatus.Running, cursor },
       graphApiClient: context.dataSources.graphApi,
       includeCount: false,
+      includeFlowInputs: false,
     });
 
     flowRuns.push(...page.flowRuns);
