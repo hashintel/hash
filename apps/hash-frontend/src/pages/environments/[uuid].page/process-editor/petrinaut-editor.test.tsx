@@ -106,6 +106,7 @@ vi.mock("@hashintel/petrinaut", async () => {
     normalizeSDCPN: core.normalizeSDCPN,
     ErrorTrackerContext: errorTrackerContext,
     PetrinautOptimizationContext: createContext(null),
+    menuPlugin: { id: "menu" },
     Petrinaut,
   };
 });

@@ -23,6 +23,7 @@ import {
 } from "@hashintel/brunch-agent/ui";
 import {
   ErrorTrackerContext,
+  menuPlugin,
   Petrinaut,
   type PetrinautDocHandle,
 } from "@hashintel/petrinaut";
@@ -54,8 +55,8 @@ const browserOptimization = createBrowserOptimization({
   },
 });
 
-const editorPlugins = [topBarPlugin];
-const editorPluginsWithBrunch = [topBarPlugin, brunchPlugin];
+const editorPlugins = [menuPlugin, topBarPlugin];
+const editorPluginsWithBrunch = [...editorPlugins, brunchPlugin];
 
 /** Brunch's HASH agent, which the page calls directly. */
 const brunchChatEndpoint = (origin: string) =>
