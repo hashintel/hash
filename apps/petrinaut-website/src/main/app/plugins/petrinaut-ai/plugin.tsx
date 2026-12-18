@@ -1,13 +1,18 @@
 import { DefaultChatTransport } from "ai";
 
 import {
+  type AssistantEditRequest,
   definePetrinautPlugin,
   type PluginHook,
 } from "@hashintel/petrinaut/ui/plugin";
 
-import { stockChatEndpoint } from "../../local-storage-demo/assistant-selection";
+import {
+  stockChatEndpoint,
+  stockEditEndpoint,
+} from "../../local-storage-demo/assistant-selection";
 import { AssistantChat } from "./chat/assistant-chat";
 import { useAssistantChatStart } from "./chat/assistant-chat-start";
+import { requestEdit } from "./edit/request-edit";
 import { useLocalStorageAiMessages } from "./plugin/use-local-storage-ai-messages";
 
 import type { PetrinautAiMessage } from "./chat/ai-message";
@@ -26,6 +31,10 @@ const PetrinautAiPlugin = definePetrinautPlugin({
 const transport = new DefaultChatTransport<PetrinautAiMessage>({
   api: stockChatEndpoint,
 });
+
+/** Writes the text of an input of the editor. It keeps nothing, so one serves every document. */
+const edit = (request: AssistantEditRequest) =>
+  requestEdit(stockEditEndpoint, request);
 
 const usePetrinautAiPlugin: PluginHook<typeof PetrinautAiPlugin> = (api) => {
   const [messages, setMessages, ready] = useLocalStorageAiMessages(
@@ -49,6 +58,7 @@ const usePetrinautAiPlugin: PluginHook<typeof PetrinautAiPlugin> = (api) => {
         />
       ),
       onPrompt: chatStart.onPrompt,
+      edit,
     },
   };
 };
