@@ -9,6 +9,8 @@ import {
 
 import companies from "./flow-company-outreach/companies.json";
 
+import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
+
 vi.mock("node:timers/promises", () => ({ setTimeout: async () => {} }));
 
 const webId = "00000000-0000-4000-8000-000000000001";
@@ -44,6 +46,7 @@ describe("company outreach seeding", () => {
   let propertyTypes: ReturnType<typeof ontologyType>[];
   let activeScheduleIds: string[];
   let savedFlows: { id: string; name: string }[];
+  let savedDefinitions: FlowDefinition[];
   let output: string[];
   let errors: string[];
 
@@ -60,6 +63,7 @@ describe("company outreach seeding", () => {
     );
     activeScheduleIds = [];
     savedFlows = [];
+    savedDefinitions = [];
     output = [];
     errors = [];
     process.exitCode = 0;
@@ -80,7 +84,7 @@ describe("company outreach seeding", () => {
               all: { equal?: [{ path: string[] }, { parameter: unknown }] }[];
             };
           };
-          definition?: { name: string };
+          definition?: FlowDefinition;
           flowDefinitionEntityId?: string;
         };
       };
@@ -127,6 +131,7 @@ describe("company outreach seeding", () => {
           : "createFlowDefinition";
         const id = variables.flowDefinitionEntityId ?? selectedId;
         savedFlows.push({ id, name: variables.definition.name });
+        savedDefinitions.push(variables.definition);
         data = {
           [operation]: {
             flowDefinitionEntityId: id,
@@ -231,6 +236,46 @@ describe("company outreach seeding", () => {
     expect(errors).toEqual([expect.stringContaining("No flow")]);
     expect(savedFlows).toEqual([]);
     expect(output.join("\n")).not.toContain("/flows/");
+  });
+
+  it("seeds only Outreach approval, which sends a lead's draft only on Approved and asks whoever started the run", async () => {
+    existingIds = [];
+    process.argv = ["node", "seed", "--only", "Outreach approval"];
+    await import("./seed-flow-company-outreach");
+
+    expect(errors).toEqual([]);
+    expect(savedFlows).toEqual([{ id: selectedId, name: "Outreach approval" }]);
+
+    const forEachLead = savedDefinitions[0]?.steps.find(
+      ({ stepId }) => stepId === "forEachLead",
+    );
+    const steps = Object.fromEntries(
+      (forEachLead?.kind === "for-each" ? forEachLead.steps : []).map(
+        (step) => [step.stepId, step],
+      ),
+    );
+
+    expect(steps.sendEmail).toMatchObject({
+      actionDefinitionId: "sendEmail",
+      runAfter: [{ stepId: "askToSend", outputName: "approved" }],
+      inputs: {
+        to: { stepId: "readContactEmail", outputName: "value" },
+        body: { stepId: "draftEmail", outputName: "body" },
+      },
+    });
+    expect(steps.askToSend).toMatchObject({
+      actionDefinitionId: "askAPerson",
+      inputs: {
+        context: { stepId: "draftEmail", outputName: "body" },
+        entities: { kind: "item" },
+      },
+    });
+    /* Without assignees, it asks the user the run acts for. */
+    expect(steps.askToSend).not.toHaveProperty("inputs.assignees");
+    /* Nothing runs on Rejected, so it ends that lead. */
+    expect(
+      Object.values(steps).flatMap(({ runAfter }) => runAfter ?? []),
+    ).not.toContainEqual(expect.objectContaining({ outputName: "rejected" }));
   });
 
   it("still creates a flow when the name is unused", async () => {
