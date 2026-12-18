@@ -220,6 +220,7 @@ const contributionKinds: Record<
   provides: { label: "Provides", icon: "plug", code: true },
   root: { label: "Renders", icon: "layer" },
   assistant: { label: "Assistant", icon: "magic" },
+  visualizer: { label: "Draws", icon: "image" },
 };
 
 const ContributionTag = ({ item }: { item: PluginContributionItem }) => {
