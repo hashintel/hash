@@ -1079,7 +1079,8 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
       return {
         flow: {
           ...approvalFlow,
-          flowDefinitionId: "00000000-0000-4000-8000-000000002032" as EntityUuid,
+          flowDefinitionId:
+            "00000000-0000-4000-8000-000000002032" as EntityUuid,
           flowDefinition: { ...approvalFlow.flowDefinition, outputs: [] },
         },
         flowInputs: numbers,
@@ -1090,21 +1091,28 @@ export const recordingCases: Record<string, (client: Client) => RecordingCase> =
         /* Each closure is recorded once, as repeating the earlier ones grows the history with their square. */
         steer: async ({ handle }) => {
           await handle.result().catch(() => undefined);
-          const { events = [] } = await handle.fetchHistory();
+          const events = (await handle.fetchHistory()).events ?? [];
           const payloadsOf = (
-            payloads: (proto.temporal.api.common.v1.IPayload | null | undefined)[],
+            payloads: (
+              | proto.temporal.api.common.v1.IPayload
+              | null
+              | undefined
+            )[],
           ) =>
             payloads.flatMap((payload) =>
               payload?.data
-                ? [JSON.parse(new TextDecoder().decode(payload.data)) as unknown]
+                ? [
+                    JSON.parse(
+                      new TextDecoder().decode(payload.data),
+                    ) as unknown,
+                  ]
                 : [],
             );
           const requested = payloadsOf(
-            events.map(
-              ({ workflowExecutionSignaledEventAttributes: signal }) =>
-                signal?.signalName === "externalInputRequest"
-                  ? signal.input?.payloads?.[0]
-                  : undefined,
+            events.map(({ workflowExecutionSignaledEventAttributes: signal }) =>
+              signal?.signalName === "externalInputRequest"
+                ? signal.input?.payloads?.[0]
+                : undefined,
             ),
           ).map((request) => (request as { requestId: string }).requestId);
           const closed = payloadsOf(
