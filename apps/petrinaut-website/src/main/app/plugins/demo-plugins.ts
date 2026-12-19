@@ -7,6 +7,7 @@ import { commandPalettePlugin } from "./command-palette/plugin";
 import { sentryFeedbackPlugin } from "./sentry-feedback/plugin";
 import { sharePlugin } from "./share/plugin";
 import { walkthroughPlugin } from "./walkthrough/plugin";
+import { zerothPlugin } from "./zeroth/plugin";
 
 import type { PetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 
@@ -16,4 +17,5 @@ export const demoPlugins: readonly PetrinautPlugin[] = [
   sentryFeedbackPlugin,
   commandPalettePlugin,
   walkthroughPlugin,
+  zerothPlugin,
 ];

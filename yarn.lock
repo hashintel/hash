@@ -849,6 +849,7 @@ __metadata:
     "@hashintel/petrinaut": "workspace:*"
     "@hashintel/petrinaut-core": "workspace:*"
     "@local/flue-aisdk-transport": "workspace:*"
+    "@local/petrinaut-zeroth": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@pandacss/dev": "npm:1.11.1"
     "@sentry/react": "npm:11.12.0"
@@ -9507,6 +9508,23 @@ __metadata:
 "@local/petrinaut-optimizer-core@workspace:*, @local/petrinaut-optimizer-core@workspace:libs/@local/petrinaut-optimizer-core/typescript":
   version: 0.0.0-use.local
   resolution: "@local/petrinaut-optimizer-core@workspace:libs/@local/petrinaut-optimizer-core/typescript"
+  languageName: unknown
+  linkType: soft
+
+"@local/petrinaut-zeroth@workspace:*, @local/petrinaut-zeroth@workspace:libs/@local/petrinaut-zeroth":
+  version: 0.0.0-use.local
+  resolution: "@local/petrinaut-zeroth@workspace:libs/@local/petrinaut-zeroth"
+  dependencies:
+    "@hashintel/petrinaut-core": "workspace:*"
+    "@local/tsconfig": "workspace:*"
+    "@tsconfig/bases": "catalog:"
+    "@types/node": "catalog:"
+    oxlint: "catalog:"
+    tsx: "catalog:"
+    typescript: "catalog:"
+    vitest: "catalog:"
+  bin:
+    petrinaut-zeroth: ./bin/petrinaut-zeroth.js
   languageName: unknown
   linkType: soft
 

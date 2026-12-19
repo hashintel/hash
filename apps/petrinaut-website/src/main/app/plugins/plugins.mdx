@@ -8,13 +8,14 @@ Each plugin here is written against the [plugin API](doc:ui.plugins/overview).
 
 ## The plugins
 
-| Folder             | Plugin id                 | Contributes                                                                                                            |
-| ------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `command-palette/` | `website.command-palette` | The ⌘K palette over the editor's commands, as a `root`, and a top-bar button that toggles it.                          |
-| `petrinaut-ai/`    | `website.petrinaut-ai`    | The stock AI assistant: `AssistantChat` in the assistant panel, with each document's transcript saved in this browser. |
-| `sentry-feedback/` | `website.sentry-feedback` | A button under the viewport controls that opens Sentry's feedback form.                                                |
-| `share/`           | `website.share`           | **Share** in the top bar: a dropdown with a `/share` snapshot link of the net, Copy, and a file download.              |
-| `walkthrough/`     | `website.walkthrough`     | The welcome guide as a `root` marked `overlay` while open, and its "Show welcome guide" row.                           |
+| Folder             | Plugin id                 | Contributes                                                                                                                                                  |
+| ------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `command-palette/` | `website.command-palette` | The ⌘K palette over the editor's commands, as a `root`, and a top-bar button that toggles it.                                                                |
+| `petrinaut-ai/`    | `website.petrinaut-ai`    | The stock AI assistant: `AssistantChat` in the assistant panel, with each document's transcript saved in this browser.                                       |
+| `sentry-feedback/` | `website.sentry-feedback` | A button under the viewport controls that opens Sentry's feedback form.                                                                                      |
+| `share/`           | `website.share`           | **Share** in the top bar: a dropdown with a `/share` snapshot link of the net, Copy, and a file download.                                                    |
+| `walkthrough/`     | `website.walkthrough`     | The welcome guide as a `root` marked `overlay` while open, and its "Show welcome guide" row.                                                                 |
+| `zeroth/`          | `website.zeroth`          | A top-bar button and a bottom-panel tab that connect to the Zeroth CLI on the user's computer and show the open net as a Zeroth file; off until switched on. |
 
 ## The list the editor receives
 
@@ -39,6 +40,26 @@ says what it saves and where the copy opens. It imports the local net storage
 from `local-storage-demo/`.
 
 The shell provides the command registry, and the editor reuses it.
+
+## The Zeroth connection
+
+`website.zeroth` shows nothing until **Show Zeroth connection** is on in User
+settings. It then connects to the CLI of `@local/petrinaut-zeroth`, which the
+user starts on their own computer. The page never calls the CLI: it opens a
+bridge window the CLI serves on `http://127.0.0.1:4930`, and that window posts
+the CLI's hello back on every heartbeat. The package's README says why.
+
+While the connected CLI names the `compile` capability, the plugin sends it
+the open net: at once, and again after each change once the net has rested
+for 400 ms. The CLI answers with the net as a Zeroth file, and the Zeroth tab
+shows it beside the connection, with the number of parts the file leaves out.
+Only the answer to the latest net is kept. The plugin declares
+`access: { document: "read" }` for this.
+
+`plugin/connection.ts` holds the connection as plain data with one reducer,
+`plugin/bridge.ts` opens and watches the window, relays requests through it
+and keeps the connection in a store, and one bridge serves the whole page.
+`plugin/file-sync.ts` keeps the file of one editor's net current.
 
 ## Folder layout
 

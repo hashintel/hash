@@ -1,0 +1,37 @@
+{
+  "name": "@local/petrinaut-zeroth",
+  "version": "0.0.0-private",
+  "private": true,
+  "description": "The local CLI that Petrinaut's Zeroth plugin connects to, and the contract the two share",
+  "license": "(MIT OR Apache-2.0)",
+  "bin": "./bin/petrinaut-zeroth.js",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/protocol.ts",
+      "default": "./src/protocol.ts"
+    }
+  },
+  "scripts": {
+    "fix:eslint": "oxlint --fix --report-unused-disable-directives-severity=error .",
+    "lint:eslint": "oxlint --report-unused-disable-directives-severity=error .",
+    "lint:tsc": "tsc --noEmit",
+    "serve": "node bin/petrinaut-zeroth.js serve",
+    "test:unit": "vitest --run src"
+  },
+  "dependencies": {
+    "@hashintel/petrinaut-core": "workspace:*",
+    "tsx": "catalog:"
+  },
+  "devDependencies": {
+    "@local/tsconfig": "workspace:*",
+    "@tsconfig/bases": "catalog:",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
