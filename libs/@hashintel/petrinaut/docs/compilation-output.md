@@ -28,7 +28,7 @@ The net passed the structural checks, but the generator could not turn some expr
 
 When a transition kernel reads as **CPU**, the detail names what WGSL cannot express — a `string` attribute, a generated `uuid`. A net with such a kernel is refused rather than run: a produced token whose attributes were never written would report zeros as results.
 
-A metric reads as **CPU** when the shader cannot translate its body — `.concat` over two places, indexing a token by position, a `string` attribute. A metric is not a node on the canvas, so its row has no detail to open here; the **Run on GPU** switch in the Create Experiment drawer names the metric and the construct on hover when that metric is measured, and the experiment runs on the CPU with the same message.
+A metric reads as **CPU** when the shader cannot translate it: `MIN` or `MAX` over the tokens of a place, a `string` attribute, or, in a metric written in TypeScript, `.concat` over two places or a token indexed by position. A metric is not a node on the canvas, so its row has no detail to open here; the **Run on GPU** switch in the Create Experiment drawer names the metric and the construct on hover when that metric is measured, and the experiment runs on the CPU with the same message.
 
 ### Compiled code
 
