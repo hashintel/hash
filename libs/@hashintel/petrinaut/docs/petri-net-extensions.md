@@ -35,7 +35,7 @@ Once a place has a type, its tokens are accessible in code as structured objects
 
 ## Global parameters
 
-Parameters are named values available in all user-authored code: dynamics, firing rate, kernels, metrics, scenarios, and visualizers. Read them as `parameters.<name>`: the `parameters` object is in scope without declaring it (see [Code surfaces and their variables](#code-surfaces-and-their-variables) below). Note that metrics can read these **net parameters** but not scenario parameters.
+Parameters are named values available in all user-authored code: dynamics, firing rate, kernels, scenarios, and visualizers. Code reads them as `parameters.<name>`: the `parameters` object is in scope without declaring it (see [Code surfaces and their variables](#code-surfaces-and-their-variables) below). The expression of a metric or a constraint reads a parameter by its name alone. Note that metrics can read these **net parameters** but not scenario parameters.
 
 **To create a parameter:**
 
@@ -51,7 +51,7 @@ Override parameter values before running a simulation in the **Simulation Settin
 
 ## Code surfaces and their variables
 
-Kernel, firing rate/predicate, differential equation, visualizer, metric, and scenario code is a plain function body ending in `return`. The variables each surface needs are in scope without declaring them:
+Kernel, firing rate/predicate, differential equation, visualizer and scenario code is a plain function body ending in `return`. The variables each surface needs are in scope without declaring them. A metric is written as an [expression](drawing-a-net.md#properties-panel) and is no code surface; the last row is for a metric a model saved before that holds in TypeScript:
 
 | Code surface                                              | Variables in scope                        | Must return                                             |
 | --------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
@@ -59,7 +59,7 @@ Kernel, firing rate/predicate, differential equation, visualizer, metric, and sc
 | [Firing rate / predicate](#firing-rate--predicate)        | `input`, `parameters`                     | `true`/`false` (predicate) or a rate (stochastic)       |
 | [Differential equation](#differential-equations-dynamics) | `token` or `tokens`, `parameters`         | one derivative object per coupled token                 |
 | [Visualizer](#visualizer)                                 | `tokens`, `parameters`, `width`, `height` | one `<Visualizer.Svg>` element                          |
-| Metric (see [Experiments](experiments.md#metric-charts))  | `state`, `parameters`                     | a finite number                                         |
+| Metric written in TypeScript                              | `state`, `parameters`                     | a finite number                                         |
 | Scenario initial state (see [Scenarios](scenarios.md))    | `parameters`, `scenario`, `range`         | tokens or counts, keyed by place name                   |
 
 `input` holds one entry per input place of the transition, keyed by place name: the tokens it delivers and the place's token count (see [Reading input places](#reading-input-places)); `token` is the token a differential equation integrates, and an equation that couples several tokens sees them as the `tokens` tuple instead; `state` exposes every place's tokens and counts to a metric written in TypeScript, and `metrics` gives a lambda, a kernel or such a metric the value of each metric of the model (see [Reading metrics](#reading-metrics)).
@@ -380,6 +380,6 @@ Dynamics, firing-rate, transition-kernel, metric and visualizer code is compiled
 - Arithmetic, comparisons, boolean logic, ternaries, and `Math.*` functions.
 - Token access (`input.Place[0].attr`), input place counts (`input.Place.count`), and `Distribution.*` constructors (with `.map` transforms). `input.Place.length` is deprecated (see [Reading input places](#reading-input-places)).
 - Collection operators depend on the code surface: dynamics and statically sized transition token arrays support `.map(...)`; metric place-token arrays support `.reduce(...)` and `.concat(...)`, but not `.map(...)`. On the GPU, `.reduce(...)` over one place's tokens compiles to a loop; `.concat(...)` keeps a metric on the CPU.
-- In metric code, place state access via `state.places.<Name>.count` and `state.places.<Name>.tokens` (a metric must `return` a number). `state.places.<Name>.tokens.length` is deprecated: read `state.places.<Name>.count`. Net parameters are available ambiently as `parameters.<name>` (scenario parameters are not).
+- In the code of a metric written in TypeScript, place state access via `state.places.<Name>.count` and `state.places.<Name>.tokens` (a metric must `return` a number). `state.places.<Name>.tokens.length` is deprecated: read `state.places.<Name>.count`. Net parameters are available ambiently as `parameters.<name>` (scenario parameters are not).
 
 Loops, `let`/`var`, object spread and arbitrary function calls are rejected with an error pointing at the offending code and suggesting the idiomatic alternative. Visualizers add JSX elements from a fixed SVG set, template literals, `.filter`, `.slice` and `.toFixed`; see [Visualizer](#visualizer). This is what lets Petrinaut analyze your model (e.g. which parameters a rate depends on) and compile it to fast code that reads token values directly from the simulation's internal buffers — metrics included, so they stay cheap even across thousands of Monte Carlo runs. Scenario code is not affected by this subset.

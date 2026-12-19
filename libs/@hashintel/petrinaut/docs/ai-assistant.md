@@ -346,6 +346,8 @@ The assistant has tools for inspecting and modifying the current net. Expand the
 
 Clicking a mutation card usually selects the entity it touched (place, transition, scenario, metric, etc.) so you can inspect what changed.
 
+The stock assistant writes a metric and a constraint as an expression, in the language of the **Expression** and **Condition** fields (see [Properties panel](drawing-a-net.md#properties-panel)), so you can edit what it wrote in the same field. Where an expression cannot say what you ask for, it tells you so and writes no metric: it does not write TypeScript for one. A metric in TypeScript that a model already holds stays as it is unless you ask the assistant to replace it with an expression.
+
 An embedding application can check its live document immediately before and after a mutation, or refuse the change if the document no longer matches the request. A refusal leaves the document unchanged; an execution error remains attached to the matching tool call. These optional host checks do not change the stock assistant, read-only restrictions, or Stop behaviour. They do not cover title changes or auto-layout commands.
 
 ### Document titles
