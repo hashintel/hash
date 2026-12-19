@@ -55,6 +55,20 @@ test("a say picks where a label matches, ignoring case, and types its message in
   });
 });
 
+test("a message-only say types into the first docked question and skips the others", () => {
+  expect(
+    resolvePersonaIntent(opening, { kind: "say", message: "Choose the lane." }),
+  ).toEqual({
+    submission: [
+      { kind: "text", text: "Choose the lane." },
+      { kind: "skip" },
+      { kind: "skip" },
+    ],
+    unanswered: ["Shipment scope", "Session depth"],
+    unmatchedPicks: [],
+  });
+});
+
 test("a question takes the first pick in pick order that names one of its options", () => {
   expect(
     resolvePersonaIntent([depth], {
