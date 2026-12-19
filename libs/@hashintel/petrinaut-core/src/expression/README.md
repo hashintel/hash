@@ -120,7 +120,7 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 
 ## Rules
 
-**The text is the stored form.** A metric holds its expression as text in `expression`, and no code. A metric of a net written before metrics were expressions holds TypeScript in `code` and no expression: it runs, and an expression reads it by its name.
+**The text is the stored form.** A metric holds its expression as text in `expression`, and no code. A metric of a net written before metrics were expressions holds TypeScript in `code` and no expression: it runs, an expression reads it by its name, and no action writes one.
 
 **A body is derived, never stored.** `metricBodiesOf(net)` lowers each expression against the net it is given, once per net object, so a body cannot outlive a name it reads. The compile of a net, in [the HIR](layer:core.hir), and the net-wide check compile those bodies. A blank expression has the body that returns 0. An expression that does not check has no body: its metric computes nothing until it checks, the compile reports it among its failures, and the rest of the net compiles.
 

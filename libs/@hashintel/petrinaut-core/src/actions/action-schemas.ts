@@ -23,8 +23,6 @@ import {
   transitionSchema,
 } from "../schemas/entity-schemas";
 import {
-  metricCodeSchema,
-  metricExpressionSchema,
   metricFieldsSchema,
   metricSchema as simulationMetricSchema,
 } from "../schemas/metric-schema";
@@ -123,34 +121,31 @@ export const scenarioUpdateSchema = simulationScenarioSchema
   });
 
 /**
- * A metric to add: its fields, and what it computes as an `expression` or as
- * TypeScript `code`. It is one object with both optional, where a stored
- * metric is a union, so that a tool can extend it and read its keys. The
- * action refuses a metric with both, and one with neither.
+ * What a metric computes, as an action takes it: the text of an expression.
+ * An action writes no TypeScript: a metric that holds some keeps it until an
+ * expression is written in its place.
  */
-export const metricInputSchema = metricFieldsSchema.extend({
-  expression: metricExpressionSchema.optional(),
-  code: metricCodeSchema.optional(),
+const metricExpressionInputSchema = z.string().meta({
+  description: [
+    "What the metric computes, in the expression language: one formula over the places, parameters and other metrics of the root net by name, giving one number at an instant of a run.",
+    "A place written where a number is needed is how many tokens it holds.",
+    "Examples: `Infected`, `RATIO(Infected, Susceptible + Infected + Recovered)`, `AVERAGE(Queue, .wait)`.",
+    "This is how a metric is written. It is not TypeScript: no `return`, no `state`, no `parameters.` prefix.",
+  ].join(" "),
 });
 
-/**
- * The fields to assign to a metric. An `expression` or a `code` takes the
- * place of what the metric was written in.
- */
+/** A metric to add: its fields and its expression. */
+export const metricInputSchema = metricFieldsSchema.extend({
+  expression: metricExpressionInputSchema,
+});
+
 export const metricUpdateSchema = metricFieldsSchema
   .omit({ id: true })
   .partial()
-  .extend({
-    expression: metricExpressionSchema.optional(),
-    code: metricCodeSchema.optional(),
-  })
-  .refine(
-    ({ expression, code }) => expression === undefined || code === undefined,
-    { message: "A metric takes `expression` or `code`, and not both." },
-  )
+  .extend({ expression: metricExpressionInputSchema.optional() })
   .meta({
     description:
-      "Fields to assign to an existing metric. Omitted fields are left unchanged. `expression` or `code` writes what the metric computes, in place of what it held.",
+      "Fields to assign to an existing metric. Omitted fields are left unchanged. `expression` writes what the metric computes, also for one that held TypeScript.",
   });
 
 export const modelConstraintUpdateSchema = modelConstraintSchema
@@ -544,7 +539,7 @@ export const mutationActionInputSchemas = {
     .meta({ description: "Remove a simulation scenario." }),
   addMetric: metricInputSchema.meta({
     description:
-      "Add a simulation metric (a time-series scalar plotted in the simulate view), written as `expression` or as `code`, and not both. Note: metric `code` is a plain function body with `state` in scope — do NOT wrap it in `export default Metric(...)` or any other module syntax.",
+      "Add a simulation metric (a time-series scalar plotted in the simulate view), written as `expression` in the expression language.",
   }),
   updateMetric: z
     .strictObject({

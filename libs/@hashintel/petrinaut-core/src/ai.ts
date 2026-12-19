@@ -4,6 +4,7 @@ import { mutationActionInputSchemas } from "./actions/action-schemas";
 import { aiCommandActionInputSchemas } from "./actions/command-schemas";
 import { probabilisticSatellitesSDCPN } from "./examples";
 import { petrinautExperimentRequestSchema } from "./experiments/host";
+import { expressionLanguageReference } from "./expression/language-reference";
 
 export {
   petrinautExperimentRequestSchema,
@@ -33,6 +34,7 @@ export type {
   MutationActionName as PetrinautAiMutationToolName,
 } from "./actions/action-schemas";
 export { aiCommandActionInputSchemas } from "./actions/command-schemas";
+export { expressionLanguageReference as petrinautExpressionLanguageReference } from "./expression/language-reference";
 export type {
   AiCommandActionInput as PetrinautAiCommandToolInput,
   AiCommandActionName as PetrinautAiCommandToolName,
@@ -161,7 +163,7 @@ const getLatestNetDefinitionToolInputSchema = z
 const getNetCompilationErrorsToolInputSchema = z
   .strictObject({})
   .describe(
-    "Validate the current Petrinaut net snapshot and return its TypeScript and HIR diagnostics. Saved scenario and metric compilation is checked separately when creating an experiment.",
+    "Validate the current Petrinaut net snapshot and return its diagnostics: the TypeScript and HIR diagnostics of its code, and what does not check in the expression of a metric or a constraint. Saved scenario compilation is checked separately when creating an experiment.",
   );
 
 export const setNetTitleToolInputSchema = z
@@ -263,26 +265,41 @@ const petrinautAiConstructionGuidance = `When creating or revising a net:
 - Name every object in the form of its kind. A \`name\` is what code reads, at most 32 characters: PascalCase (\`ServeCustomer\`, \`Stage1\`) for places, transitions, component instances, token types, differential equations, components, metrics, constraints and scenarios, and snake_case (\`arrival_rate\`) for parameters, token attributes and scenario parameters. Put wording for readers, with spaces and punctuation, in the optional \`title\`, and omit \`title\` when the name says enough.
 - Title the net. After building or substantially extending a model, check the title returned by \`${getLatestNetDefinitionToolName}\`. If it is \`Untitled\` or an obvious placeholder, call \`${setNetTitleToolName}\` with a concise, descriptive title (sentence case, ideally under ~60 characters). Don't overwrite a user-chosen title without being asked.
 
-Validate every code-writing change. After any tool call that writes code — lambda, transition kernel, dynamics, visualizer, metric, or scenario code-mode initial state — call ${getNetCompilationErrorsToolName} before continuing and fix any reported diagnostics before relying on the new code. Do not assume a code edit is correct just because the tool call succeeded; mutations only validate the schema, not the runtime contract.
+Validate every change that writes code or an expression. After any tool call that writes one — lambda, transition kernel, dynamics, visualizer, metric, constraint, or scenario code-mode initial state — call ${getNetCompilationErrorsToolName} before continuing and fix any reported diagnostics before relying on the new code. Do not assume a code edit is correct just because the tool call succeeded; mutations only validate the schema, not the runtime contract.
 
-Place names are part of the code surface: lambdas/kernels read \`input.PlaceName\`, metrics read \`state.places.PlaceName.count\`, and scenario code-mode initial state keys are place names. Renaming a place, a parameter, a token attribute, a component instance, a scenario parameter or a metric through its \`update*\` tool rewrites the code and the expressions that read it, in the same change: do not also rewrite that code for the rename. Removing an entity to add it again under another name loses that, and the code keeps the former name.
+Place names are part of the code surface: lambdas/kernels read \`input.PlaceName\`, metrics and constraints read a place by its name, and scenario code-mode initial state keys are place names. Renaming a place, a parameter, a token attribute, a component instance, a scenario parameter or a metric through its \`update*\` tool rewrites the code and the expressions that read it, in the same change: do not also rewrite that code for the rename. Removing an entity to add it again under another name loses that, and the code keeps the former name.
 
 Code-surface cheatsheet (exact shapes expected by the runtime). Lambda, kernel, and dynamics code is a plain function body ending in \`return\` — no module, no \`export default\`, no wrapper — with the input object and \`parameters\` available ambiently. (The legacy \`export default Lambda((input, parameters) => …)\` / \`TransitionKernel(…)\` / \`Dynamics(…)\` module form still runs but is deprecated: remove the export, wrapper and callback declaration, keep its body, and add return for an expression callback. Preserve renamed or destructured arguments as local bindings. Deprecation hints do not block simulation; write new code as a bare body.)
 - Transition lambda (\`transition.lambdaCode\`): function body returning the firing condition; \`input\` and \`parameters\` are ambient. Available when stochasticity is enabled OR when colours are enabled and the transition has at least one standard or read input arc from a coloured place. \`input.PlaceName\` is a tuple sized to the input arc weight for coloured standard and read input arcs; token attributes are typed by the colour element: real/integer → number, boolean → boolean, uuid → bigint, string → string (plain JS strings everywhere, compared by value). Read arcs expose tokens in \`input\` but do not consume them when the transition fires. Inhibitor arcs and uncoloured input places are NOT in \`input\`. Predicate → return a boolean; stochastic → return a non-negative rate in firings per simulation second (0 disables, Infinity always fires). Must be deterministic. If unavailable or empty, the runtime uses true for predicate-style transitions and Infinity for stochastic-style transitions. Example: \`return input.Queue[0].priority > parameters.threshold;\`.
 - Transition kernel (\`transition.transitionKernelCode\`): function body returning \`{ OutputPlaceName: [token, …] }\` sized to the output arc weight; \`input\` and \`parameters\` are ambient. Available only for transitions with coloured output places. Include only coloured output places; uncoloured output places are auto-populated. Output values must match element types: real/integer use numbers, boolean uses booleans, string uses plain strings (REQUIRED in the token type; a missing/undefined value becomes the empty string \`""\`, and non-string values are stringified via \`String(value)\`). uuid attributes are OPTIONAL in output tokens: omit them to auto-generate a fresh UUID deterministically from the seeded simulation RNG, use \`Uuid.generate()\` for an explicit fresh UUID, \`Uuid.from(value)\` to derive one from a number or arbitrary string, use a UUID string directly, or forward an input token's uuid bigint unchanged. Plain non-UUID values must be wrapped in \`Uuid.from(...)\`; supplying them directly is a type error. When stochasticity is enabled, real attributes may use \`Distribution.Gaussian(mean, sd)\` / \`Distribution.Uniform(min, max)\` / \`Distribution.Lognormal(mu, sigma)\` (never integer/boolean/uuid/string attributes), and chained \`.map(fn)\` on the same distribution shares one draw. When stochasticity is disabled, kernel outputs must use plain values only. Leave empty when no coloured outputs exist. Example: \`return { Processed: [{ id: input.Queue[0].id, done: true }] };\`.
 - Differential equation (\`differentialEquation.code\`, with \`differentialEquation.arity\`): function body returning derivatives; the input and \`parameters\` are ambient. With arity 1, the usual case, the input is \`token\`, ONE token of THIS place, and \`tokens\` is not defined; with arity 2 and above it is \`tokens\`, a tuple of exactly \`arity\` tokens of THIS place (\`const [a, b] = tokens;\`). The body runs once per combination of that many tokens and returns one record of real-valued derivatives (i.e. dx/dt, not the new value) for arity 1, or an array of \`arity\` records, one per token in order, above that. Integer, boolean, uuid, and string elements are discrete and remain unchanged by dynamics (they can be read but never written). A place lists the equations it composes in \`place.dynamics\` (\`[{ differentialEquationId }]\`, derivatives summed) and runs them while \`place.dynamicsEnabled\`; every listed equation's \`colorId\` MUST match the place's \`colorId\`. Example (arity 1): \`return { level: -token.level * parameters.decay_rate };\`.
 - Place visualizer (\`place.visualizerCode\`): a JavaScript function body returning one \`<Visualizer.Svg backgroundColor="#eff6ff">…</Visualizer.Svg>\`; \`tokens\`, \`parameters\`, \`width\`, and \`height\` are already in scope. Dimensions are the drawable window size in screen pixels, independent of Canvas zoom. A place with no type has tokens with no values: draw from \`tokens.length\`, or one mark per token with \`tokens.map((_, index) => …)\`. No function wrapper or export is needed. Set \`backgroundColor="#eff6ff"\` for a full-window background; Petrinaut controls the SVG size and window corners, so omit width, height and borderRadius on the root. Root properties are backgroundColor, origin ("top-left" or "center"), optional viewBox (mutually exclusive with origin), and navigation ("none" or "pan-zoom"). Use ambient dimensions for responsive charts; use viewBox for fixed proportional drawings. Only SVG drawing elements and fragments are allowed inside Visualizer.Svg; nested Visualizer.Svg is forbidden. Legacy export default Visualization(...) wrappers and native <svg> elements still render but carry @deprecated editor hints. Migrate to a bare body and Visualizer.Svg: move style.backgroundColor to backgroundColor, retain a needed viewBox, remove root layout styles and dimensions, and move inherited paint/text attributes to a child <g>. For nested legacy SVG, preserve coordinates and clipping with groups, transforms and clip paths. Visualizer.Svg itself is not deprecated. These compatibility forms are scheduled for removal; do not generate them in new code. Imports, hooks and event handlers are not supported.
-- Metric (\`metric.code\`): a plain function body — NOT a module, no \`export default\`, no wrapper. \`state\` is in scope, and net \`parameters\` are available ambiently (read them as \`parameters.<name>\`). Must \`return\` a finite number. Example: \`return state.places.Infected.count / (state.places.Susceptible.count + state.places.Infected.count + state.places.Recovered.count);\`. \`scenario\` parameters are NOT available inside metrics (only net parameters are). Another metric is read as \`metrics.<Name>\`; a lambda and a kernel of the root net read metrics the same way, and a differential equation does not.
+- Metric: NOT a code surface. A metric is written in the expression language, as \`expression\` on \`addMetric\` and \`updateMetric\` (see below). A lambda and a kernel of the root net read a metric as \`metrics.<Name>\`, and a differential equation does not.
 - Scenario per_place initial state: \`content\` keys are place IDs; uncoloured values are expressions with \`parameters\` and \`scenario\` in scope; coloured values are row arrays in colour element order using numbers and booleans; string columns take literal text; uuid columns accept UUID strings (any other text converts deterministically to a UUID via UUIDv5).
 - Scenario code-mode initial state: function body returning \`{ PlaceName: tokens }\` keyed by NAME (asymmetric with per_place IDs); unknown names are silently dropped.
 - Parameter access in any code surface: use \`parameters.<name>\` where \`<name>\` is the parameter's snake_case \`name\` (e.g. \`parameters.crash_threshold\`, never \`parameters.crashThreshold\`).
 
+Expression language (metrics and constraints). ${expressionLanguageReference}
+Reading a metric back: in the net definition a metric holds its text in \`expression\`. Change it by passing \`expression\` to \`updateMetric\`. A metric that holds \`code\` and no \`expression\` is TypeScript from an older model: it runs, expressions read it by its name, and the editor does not let the user edit it. Leave it as it is unless the user asks to change it, and then pass \`expression\` to \`updateMetric\`, which replaces the TypeScript. No tool writes \`code\` for a metric: where the expression language cannot say what the user asks for, say so.
+
 Auto-layout policy. Once you've finished adding or restructuring places and transitions, call \`applyAutoLayout\` so the canvas isn't littered with overlapping nodes at the origin. Pass \`askUserFirst: false\` ONLY when the net was empty at the start of the conversation and you built it from scratch. If user-arranged content existed beforehand — even if you only added a few nodes to it — pass \`askUserFirst: true\` and the user will be shown a Yes/No prompt. If they decline, leave the layout alone and continue without retrying unless they ask.`;
+
+/**
+ * The example as a prompt shows it: without its metrics, which are
+ * TypeScript, where the guidance has an assistant write expressions.
+ */
+const exampleDocument = {
+  ...probabilisticSatellitesSDCPN,
+  petriNetDefinition: {
+    ...probabilisticSatellitesSDCPN.petriNetDefinition,
+    metrics: undefined,
+  },
+};
 
 const petrinautAiCapabilityExample = `Here is a compact example Petrinaut document demonstrating coloured tokens, stochastic and predicate transitions, transition kernels with distributions, continuous dynamics, parameters, visualizer code, and scenarios:
 
 \`\`\`json
-${JSON.stringify(probabilisticSatellitesSDCPN, null, 2)}
+${JSON.stringify(exampleDocument, null, 2)}
 \`\`\``;
 
 /**
