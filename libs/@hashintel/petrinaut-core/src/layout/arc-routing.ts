@@ -1,6 +1,5 @@
 /**
- * Where the arcs of a net meet their nodes, and the line each one follows:
- * arc-routing.mdx.
+ * Where the arcs of a net meet their nodes, and the line each one follows.
  */
 
 import {
