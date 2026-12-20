@@ -119,7 +119,7 @@ export const ArcItem = ({
     <div className={cx(rowStyle)}>
       <Select
         required
-        size="md"
+        size="sm"
         connectToRightInput
         className={cx(!hasSelect && readOnlyStyle)}
         readonly={!hasSelect}
@@ -150,7 +150,7 @@ export const ArcItem = ({
         value={weight}
         min={1}
         disabled={disabled}
-        size="md"
+        size="sm"
         hideStepper
         connectToLeftInput={hasSelect}
         className={weightInputStyle}

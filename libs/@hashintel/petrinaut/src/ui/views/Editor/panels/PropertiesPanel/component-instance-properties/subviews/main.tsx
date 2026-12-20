@@ -98,7 +98,7 @@ const ImplementationField: React.FC = () => {
   return (
     <Form.Field
       label="Implementation"
-      size="md"
+      size="sm"
       descriptionBottom={
         description === undefined ? undefined : (
           <span className={hintTextStyle}>{description}</span>
@@ -111,7 +111,7 @@ const ImplementationField: React.FC = () => {
       >
         <Select
           required
-          size="md"
+          size="sm"
           value={
             instance.implementation
               ? componentKey(instance.implementation)
@@ -152,7 +152,7 @@ const ComponentField: React.FC = () => {
 
   if (from === undefined) {
     return (
-      <Form.Field label="Component" size="md">
+      <Form.Field label="Component" size="sm">
         <div className={hintTextStyle}>
           {component
             ? entityLabel(component)
@@ -173,7 +173,7 @@ const ComponentField: React.FC = () => {
     text = `${text} ${state.message}`;
   }
   return (
-    <Form.Field label="Component" size="md">
+    <Form.Field label="Component" size="sm">
       <div className={hintTextStyle}>{text}</div>
     </Form.Field>
   );
@@ -253,7 +253,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
                 key={param.id}
                 label={entityLabel(param)}
                 labelTooltip={`Name: ${param.name} (${param.type})`}
-                size="md"
+                size="sm"
                 disabled={isDisabled}
                 className={paramFieldLabelStyle}
                 descriptionBottom={
@@ -271,7 +271,7 @@ export const ComponentInstanceMainContent: React.FC = () => {
                     value={
                       instance.parameterValues[param.id] ?? param.defaultValue
                     }
-                    size="md"
+                    size="sm"
                     onChange={(value) =>
                       updateComponentInstance({
                         instanceId: instance.id,
