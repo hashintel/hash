@@ -50,6 +50,7 @@ export const warmEditor = (monaco: MonacoContextValue["monaco"]) => {
           language: "typescript",
           theme: "petrinaut-light",
           fontFamily: CODE_FONT_FAMILY,
+          fontLigatures: true,
           fontSize: 12,
           minimap: { enabled: false },
           dimension: { width: 600, height: 480 },

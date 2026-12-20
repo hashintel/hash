@@ -96,13 +96,20 @@
   font-display: swap;
   src: url("/fonts/OpenSauceTwo-BoldItalic.ttf") format("truetype");
 }
-/* Latin subset, for run IDs (`shortRunIdFont`) and the design system's mono font. */
+/* For run IDs (`shortRunIdFont`) and the design system's mono font. */
 @font-face {
-  font-family: "JetBrains Mono";
+  font-family: "HASH Mono";
   font-style: normal;
-  font-weight: 100 800;
+  font-weight: 200 900;
   font-display: swap;
-  src: url("/fonts/JetBrainsMono-Variable.woff2") format("woff2");
+  src: url("/fonts/HASHMono-Variable.woff2") format("woff2");
+}
+@font-face {
+  font-family: "HASH Mono";
+  font-style: italic;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("/fonts/HASHMono-VariableItalic.woff2") format("woff2");
 }
 
 /*
@@ -128,7 +135,7 @@
 /* The design system and Petrinaut use the system fonts unless these name others. */
 :root {
   --salt-font-body: "Inter for Salt";
-  --salt-font-mono: "JetBrains Mono";
+  --salt-font-mono: "HASH Mono";
 }
 
 * {
