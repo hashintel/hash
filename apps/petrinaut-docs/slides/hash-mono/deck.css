@@ -10,7 +10,7 @@
 @font-face {
   font-family: "Mono Shipped";
   font-weight: 200 900;
-  src: url("../../../../libs/@local/brand-fonts/hash-sans/HASHMono-Variable.woff2")
+  src: url("./fonts/HASHMono-shipped.woff2")
     format("woff2");
 }
 
@@ -140,7 +140,7 @@
 }
 
 .deck .hm-specimen[data-face="reference"] {
-  font-family: var(--pnd-font-mono);
+  font-family: "JetBrains Mono Variable", monospace;
   font-variant-ligatures: none;
 }
 
