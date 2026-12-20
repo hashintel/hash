@@ -6,6 +6,7 @@ import {
   renderHook,
   waitFor,
 } from "@testing-library/react";
+import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Program } from "@local/hashql";
@@ -312,6 +313,91 @@ test("previous value dropped once new input values have failed", async () => {
   expect(runs).toHaveLength(1);
 });
 
+test("previous value dropped while failed input values run again", async () => {
+  const runs = pending();
+  const program = greeting();
+  const { result, rerender } = renderHook(
+    ({ guest }) => useHashqlProgram(program, { guest }, { keepPrevious: true }),
+    { initialProps: { guest: "alice" } },
+  );
+  await waitFor(() => expect(runs).toHaveLength(1));
+  await act(async () => {
+    runs[0]!.resolve("for alice");
+    await Promise.resolve();
+  });
+
+  rerender({ guest: "bob" });
+  await waitFor(() => expect(runs).toHaveLength(2));
+  expect(result.current.value).toBe("for alice");
+
+  // The run starts again before React has rendered its failure.
+  const { refetch } = result.current;
+  await act(async () => {
+    runs[1]!.reject(new Error("down"));
+    await Promise.resolve();
+    void refetch();
+  });
+
+  expect(result.current).toMatchObject({ value: undefined, loading: true });
+});
+
+test.each([
+  { name: "ended", end: "resolve", value: "for bob" },
+  { name: "failed", end: "reject", value: undefined },
+] as const)(
+  "previous value of input values that $name before React rendered it",
+  async ({ end, value }) => {
+    const runs = pending();
+    const program = greeting();
+    const { result, rerender } = renderHook(
+      ({ guest }) =>
+        useHashqlProgram(program, { guest }, { keepPrevious: true }),
+      { initialProps: { guest: "alice" } },
+    );
+    await waitFor(() => expect(runs).toHaveLength(1));
+    await act(async () => {
+      runs[0]!.resolve("for alice");
+      await Promise.resolve();
+    });
+
+    rerender({ guest: "bob" });
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(result.current.value).toBe("for alice");
+
+    await act(async () => {
+      if (end === "resolve") {
+        runs[1]!.resolve("for bob");
+      } else {
+        runs[1]!.reject(new Error("down"));
+      }
+      await Promise.resolve();
+      rerender({ guest: "carol" });
+    });
+
+    expect(result.current).toMatchObject({ value, loading: true });
+  },
+);
+
+test("previous value of a principal that was answered the same", async () => {
+  run.mockImplementation(() => answer("same"));
+  const program = greeting();
+  const { result, rerender } = renderHook(
+    ({ guest }) => useHashqlProgram(program, { guest }, { keepPrevious: true }),
+    { initialProps: { guest: "alice" } },
+  );
+  await waitFor(() => expect(result.current.value).toBe("same"));
+
+  act(() => {
+    enterPrincipal("bob");
+  });
+  await waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(result.current.value).toBe("same"));
+
+  pending();
+  rerender({ guest: "carol" });
+  expect(result.current.value).toBe("same");
+});
+
 test("skipped program", async () => {
   const program = greeting();
 
@@ -373,6 +459,41 @@ test("change of principal while its provider renders", async () => {
 
   expect(values).not.toContain("for alice");
   expect(errors).not.toHaveBeenCalled();
+});
+
+test("run again after a change of principal while it mounts", async () => {
+  const signals: AbortSignal[] = [];
+  let signedIn = "alice";
+  run.mockImplementation((_program, _values, options) => {
+    const { signal } = options as { signal: AbortSignal };
+    signals.push(signal);
+    return (
+      signedIn === "alice"
+        ? new Promise((_resolve, reject) => {
+            signal.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            );
+          })
+        : answer("for bob")
+    ) as never;
+  });
+  const program = greeting();
+
+  const Reader = () => {
+    const { value, loading } = useHashqlProgram(program, { guest: "both" });
+    return <span>{loading ? "loading" : String(value)}</span>;
+  };
+  const Provider = () => {
+    const [principal, setPrincipal] = useState("alice");
+    signedIn = principal;
+    enterPrincipal(principal);
+    useLayoutEffect(() => setPrincipal("bob"), []);
+    return <Reader />;
+  };
+
+  const { container } = render(<Provider />);
+  await waitFor(() => expect(container.textContent).toBe("for bob"));
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, false]);
 });
 
 test("run aborted on a change of principal", async () => {

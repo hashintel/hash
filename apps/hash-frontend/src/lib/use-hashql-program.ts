@@ -12,6 +12,8 @@ interface State {
   readonly value?: unknown;
   readonly error?: unknown;
   readonly loading: boolean;
+  /** Whether a run has ended since the entry was last idle. */
+  readonly ended: boolean;
 }
 
 interface Entry {
@@ -21,7 +23,8 @@ interface Entry {
   readonly listeners: Set<() => void>;
 }
 
-const idle: State = { loading: false };
+/** The state before a first run. A change of principal makes a new one. */
+let idle: State = { loading: false, ended: false };
 
 const jExprs = new WeakMap<Program.Program.Any, string>();
 
@@ -76,8 +79,8 @@ const stop = (entry: Entry) => {
 };
 
 /**
- * Rejects when its run fails, and resolves once another run or an abort has taken the entry from
- * that run.
+ * Rejects when its run fails. A run that another run or an abort has taken the entry from resolves
+ * when it settles.
  */
 const start = (
   entry: Entry,
@@ -88,7 +91,11 @@ const start = (
   const controller = new AbortController();
   // eslint-disable-next-line no-param-reassign -- the entry is the store
   entry.controller = controller;
-  publish(entry, { value: entry.state.value, loading: true });
+  publish(entry, {
+    value: entry.state.value,
+    loading: true,
+    ended: entry.state.ended,
+  });
 
   const settle = (state: State): boolean => {
     const isCurrent = entry.controller === controller;
@@ -102,10 +109,16 @@ const start = (
 
   return execute(controller.signal).then(
     ({ value }) => {
-      settle({ value, loading: false });
+      settle({ value, loading: false, ended: true });
     },
     (error: unknown) => {
-      if (settle({ value: entry.state.value, error, loading: false })) {
+      const failed = {
+        value: entry.state.value,
+        error,
+        loading: false,
+        ended: true,
+      };
+      if (settle(failed)) {
         throw error;
       }
     },
@@ -116,6 +129,7 @@ const start = (
 // must not publish under the next.
 registerPrincipalScopedReset(() => {
   principals += 1;
+  idle = { loading: false, ended: false };
 
   for (const entry of entries.values()) {
     stop(entry);
@@ -154,7 +168,7 @@ type Provided<P> = Omit<Program.Program.Inputs<P>, "now">;
  * changes its `values`, and when the signed-in user changes.
  *
  * `refetch` starts a run in place of the one under way and settles with it: it rejects when that
- * run fails, and resolves when another run or an abort takes its place.
+ * run fails, and resolves when another run or an abort has taken its place.
  */
 export const useHashqlProgram = <
   P extends Program.Program.Any,
@@ -182,7 +196,7 @@ export const useHashqlProgram = <
 } => {
   const key = keyOf(program, values);
 
-  const { value, error, loading } = useSyncExternalStore(
+  const state = useSyncExternalStore(
     useCallback(
       (listener) => {
         let entry = entries.get(key);
@@ -207,17 +221,24 @@ export const useHashqlProgram = <
     () => idle,
   );
 
+  const { value, error, loading, ended } = state;
+
+  // The value of the `values` before these, as their entry held it when the component left them.
   const [previous, setPrevious] = useState<{
+    readonly key: string;
     readonly principal: number;
-    readonly value: unknown;
-  }>();
-  // A run has ended once the entry holds its value or its failure.
-  const hasEnded = value !== undefined || error !== undefined;
-  if (keepPrevious && hasEnded && previous?.value !== value) {
-    setPrevious({ principal: principals, value });
+    readonly value?: unknown;
+  }>({ key, principal: principals });
+  if (previous.key !== key) {
+    const left = entries.get(previous.key)?.state;
+    setPrevious(
+      left?.ended
+        ? { key, principal: principals, value: left.value }
+        : { ...previous, key },
+    );
   }
   const kept =
-    keepPrevious && previous?.principal === principals
+    keepPrevious && previous.principal === principals
       ? previous.value
       : undefined;
 
@@ -239,8 +260,9 @@ export const useHashqlProgram = <
   }, [key, skip]);
 
   // An entry is idle before its first run and after a change of principal, which leaves a mounted
-  // component without a value until the program runs again.
-  const isIdle = !loading && value === undefined && error === undefined;
+  // component without a value until the program runs again. Each change of principal makes a new
+  // idle state, so that the program runs again for a component that rendered the one before.
+  const idleState = loading || ended ? undefined : state;
 
   useEffect(() => {
     if (skip) {
@@ -260,16 +282,14 @@ export const useHashqlProgram = <
       const interval = setInterval(run, pollInterval);
       return () => clearInterval(interval);
     }
-  }, [key, skip, pollInterval, refetch, isIdle]);
+  }, [key, skip, pollInterval, refetch, idleState]);
 
   return {
     // SAFETY: only a run of `program` writes the entry of `key`, which names `program`, and a kept
     // value is of a program this call took before, all of which are a `P`.
-    value: (value === undefined ? kept : value) as
-      | Client.Output.Of<P>["value"]
-      | undefined,
+    value: (ended ? value : kept) as Client.Output.Of<P>["value"] | undefined,
     error,
-    loading: loading || (!skip && isIdle),
+    loading: loading || (!skip && idleState !== undefined),
     refetch,
   };
 };
