@@ -190,7 +190,7 @@ export const DiffEqMainContent: React.FC = () => {
             }
           />
 
-          <Form.Field label="Associated Type" size="md">
+          <Form.Field label="Associated Type" size="sm">
             <PropertyValue text={equationType?.name}>
               <Tooltip
                 content={UI_MESSAGES.READ_ONLY_MODE}
@@ -209,7 +209,7 @@ export const DiffEqMainContent: React.FC = () => {
                     text: type.name,
                   }))}
                   placeholder="Select a type"
-                  size="md"
+                  size="sm"
                   renderItem={(value) => {
                     const type = types.find((tp) => tp.id === value);
                     return (
@@ -227,7 +227,7 @@ export const DiffEqMainContent: React.FC = () => {
             </PropertyValue>
           </Form.Field>
 
-          <Form.Field label="Tokens" size="md">
+          <Form.Field label="Tokens" size="sm">
             <PropertyValue text={tokenCountLabel(differentialEquation.arity)}>
               <Tooltip
                 content={UI_MESSAGES.READ_ONLY_MODE}
@@ -239,7 +239,7 @@ export const DiffEqMainContent: React.FC = () => {
                   value={String(differentialEquation.arity)}
                   onChange={handleArityChange}
                   items={arityItems(differentialEquation.arity)}
-                  size="md"
+                  size="sm"
                 />
               </Tooltip>
             </PropertyValue>
@@ -282,7 +282,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="subtle"
                   tone="neutral"
-                  size="md"
+                  size="sm"
                   onClick={cancelTypeChange}
                 >
                   Cancel
@@ -290,7 +290,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="solid"
                   tone="brand"
-                  size="md"
+                  size="sm"
                   onClick={confirmTypeChange}
                 >
                   Change Type

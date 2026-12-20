@@ -129,8 +129,6 @@ interface VerticalSubViewsContainerProps {
   name: string;
   /** Array of subviews to display */
   subViews: SubView[];
-  /** Headers one size down, for a panel whose own controls are the smaller size. */
-  compact?: boolean;
 }
 
 /**
@@ -140,7 +138,7 @@ interface VerticalSubViewsContainerProps {
  */
 export const VerticalSubViewsContainer: React.FC<
   VerticalSubViewsContainerProps
-> = ({ name, subViews, compact = false }) => {
+> = ({ name, subViews }) => {
   // By selector: the settings are saved each time a panel opens or closes,
   // and every section of this panel renders with this component.
   const showAnimations = useUserSettings((settings) => settings.showAnimations);
@@ -246,7 +244,6 @@ export const VerticalSubViewsContainer: React.FC<
               >
                 <SubViewHeader
                   subView={subView}
-                  compact={compact}
                   main={isMain || fillsContainer}
                   isExpanded={fillsContainer || isExpanded}
                   onToggle={() => toggleSection(subView)}
