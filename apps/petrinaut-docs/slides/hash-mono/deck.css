@@ -1,0 +1,278 @@
+/* A typographic deck: one sans, one mono, black on white, one red. */
+
+@font-face {
+  font-family: "Deck Sans";
+  font-weight: 300 900;
+  src: url("../../../../libs/@local/brand-fonts/hash-sans/HASHSans-Variable.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Mono Shipped";
+  font-weight: 200 900;
+  src: url("../../../../libs/@local/brand-fonts/hash-sans/HASHMono-Variable.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Mono Width";
+  font-weight: 200 900;
+  font-stretch: 60% 100%;
+  src: url("./fonts/HASHMono-wdth.woff2") format("woff2");
+}
+
+.deck .hm {
+  --hm-ink: #111;
+  --hm-muted: #8a8a8a;
+  --hm-rule: #d9d9d9;
+  --hm-red: #e4002b;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  justify-content: stretch;
+  padding: 4cqw 5cqw 3.5cqw;
+  background: #fff;
+  color: var(--hm-ink);
+  font-family: "Deck Sans", var(--pnd-font-sans);
+  text-align: left;
+}
+
+.deck .hm__head {
+  display: grid;
+  grid-template-columns: 11cqw 1fr;
+  align-items: baseline;
+  padding-bottom: 1cqw;
+  border-bottom: 1px solid var(--hm-ink);
+  font-size: 1.2cqw;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.deck .hm__index {
+  color: var(--hm-red);
+  font-variant-numeric: tabular-nums;
+}
+
+.deck .hm h1.hm__title {
+  max-width: 24ch;
+  margin-top: 2.25cqw;
+  margin-left: 11cqw;
+  font-size: 4.25cqw;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  text-align: left;
+}
+
+.deck .hm__body {
+  display: grid;
+  align-content: end;
+  gap: 1.5cqw;
+  height: 100%;
+  margin-left: 11cqw;
+}
+
+/* A row of the body: a small label in the margin column, the specimen beside it. */
+.deck .hm-row {
+  display: grid;
+  grid-template-columns: 11cqw 1fr;
+  align-items: baseline;
+  margin-left: -11cqw;
+}
+
+.deck .hm-label {
+  color: var(--hm-muted);
+  padding-right: 1cqw;
+  font-size: 1.15cqw;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.deck .hm-label b {
+  display: block;
+  color: var(--hm-ink);
+  font-weight: 500;
+}
+
+.deck .hm-caption {
+  max-width: 46ch;
+  font-size: 1.75cqw;
+  line-height: 1.3;
+}
+
+.deck .hm-caption code,
+.deck .hm-mono {
+  font-family: "Mono Width", monospace;
+}
+
+/* The deck draws its own numbered head, so the corner label would say it twice. */
+.deck:has(.hm, .hm-cover) .deck-head {
+  display: none;
+}
+
+.deck :is(.hm, .hm-cover) :is(p, div, li, span, b) {
+  text-align: left;
+}
+
+.deck .hm-caption code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.9em;
+}
+
+.deck .hm-red {
+  color: var(--hm-red);
+}
+
+.deck .hm-specimen {
+  font-family: "Mono Width", monospace;
+  font-weight: 410;
+  line-height: 1.1;
+  white-space: pre;
+  transition:
+    font-variation-settings 900ms cubic-bezier(0.65, 0, 0.35, 1),
+    letter-spacing 900ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.deck .hm-specimen[data-face="shipped"] {
+  font-family: "Mono Shipped", monospace;
+}
+
+.deck .hm-specimen[data-face="reference"] {
+  font-family: var(--pnd-font-mono);
+  font-variant-ligatures: none;
+}
+
+.deck .hm-readout {
+  display: flex;
+  gap: 5cqw;
+  padding-top: 1.25cqw;
+  border-top: 1px solid var(--hm-rule);
+  font-size: 1.15cqw;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck .hm-readout span {
+  color: var(--hm-muted);
+}
+
+.deck .hm-readout b {
+  display: block;
+  font-size: 2.4cqw;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.deck .hm-masters {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  font-size: 7cqw;
+}
+
+.deck .hm-figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: end;
+}
+
+.deck .hm-figure b {
+  display: block;
+  font-size: 15cqw;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck .hm-figure span {
+  display: block;
+  margin-top: 1cqw;
+  padding-top: 0.75cqw;
+  border-top: 1px solid var(--hm-ink);
+  margin-right: 2cqw;
+  font-size: 1.4cqw;
+  font-weight: 500;
+}
+
+.deck .hm-list {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  counter-reset: hm;
+}
+
+.deck .hm-list li {
+  display: grid;
+  grid-template-columns: 11cqw 24cqw 1fr;
+  align-items: baseline;
+  margin-left: -11cqw;
+  padding: 1.4cqw 0;
+  border-top: 1px solid var(--hm-rule);
+  font-size: 1.9cqw;
+  counter-increment: hm;
+}
+
+.deck .hm-list li::before {
+  content: "0" counter(hm);
+  color: var(--hm-red);
+  font-size: 1.2cqw;
+  font-weight: 500;
+}
+
+.deck .hm-list b {
+  font-weight: 600;
+}
+
+.deck .hm-cover {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: end;
+  justify-content: stretch;
+  padding: 4cqw 5cqw 3.5cqw;
+  background: #fff;
+  color: #111;
+  font-family: "Deck Sans", var(--pnd-font-sans);
+  text-align: left;
+}
+
+.deck .hm-cover h1 {
+  font-family: "Mono Width", monospace;
+  font-size: 11cqw;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 0.95;
+  text-align: left;
+  white-space: pre;
+  animation: hm-breathe 6s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+}
+
+.deck .hm-cover p {
+  max-width: 30ch;
+  margin-top: 2.5cqw;
+  padding-top: 1.25cqw;
+  border-top: 1px solid #111;
+  font-size: 2cqw;
+  line-height: 1.25;
+}
+
+@keyframes hm-breathe {
+  from {
+    font-variation-settings: "wdth" 100;
+  }
+
+  to {
+    font-variation-settings: "wdth" 70;
+  }
+}
+
+@media print, (prefers-reduced-motion: reduce) {
+  .deck .hm-cover h1 {
+    animation: none;
+    font-variation-settings: "wdth" 88;
+  }
+
+  .deck .hm-specimen {
+    transition: none;
+  }
+}
