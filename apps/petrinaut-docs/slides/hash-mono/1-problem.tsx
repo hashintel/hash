@@ -38,9 +38,9 @@ const Problem = () => {
       </Reveal>
       <Reveal at={2}>
         <p className="hm-caption">
-          <span className="hm-red">4.8% wider per character.</span> Names
-          fill their fields sooner, and the two views of the same code do not
-          line up.
+          <span className="hm-red">4.8% wider per character.</span> Names fill
+          their fields sooner, and the two views of the same code do not line
+          up.
         </p>
       </Reveal>
     </Page>

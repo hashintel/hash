@@ -276,3 +276,82 @@
     transition: none;
   }
 }
+
+/* The playground: a line to type, the options of the first row, then four settings of the line. */
+.deck .hm-play {
+  display: grid;
+  gap: 1.25cqw;
+  padding-bottom: 1.25cqw;
+  border-bottom: 1px solid var(--hm-rule);
+}
+
+.deck .hm-play__text {
+  width: 100%;
+  padding: 0.6cqw 0;
+  border: 0;
+  border-bottom: 1px solid var(--hm-ink);
+  border-radius: 0;
+  outline: none;
+  background: none;
+  color: var(--hm-ink);
+  font-family: "Mono Width", monospace;
+  font-size: 1.9cqw;
+  font-variation-settings:
+    "wght" 410,
+    "wdth" 88;
+}
+
+.deck .hm-play__text:focus-visible {
+  border-bottom-color: var(--hm-red);
+}
+
+.deck .hm-play__options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.9cqw 3cqw;
+  font-size: 1.15cqw;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck .hm-range {
+  display: grid;
+  gap: 0.4cqw;
+  color: var(--hm-muted);
+}
+
+.deck .hm-range b {
+  color: var(--hm-ink);
+  font-weight: 500;
+}
+
+.deck .hm-range input,
+.deck .hm-toggle input {
+  margin: 0;
+  accent-color: var(--hm-ink);
+}
+
+.deck .hm-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+  cursor: pointer;
+}
+
+.deck .hm-play__row {
+  overflow: hidden;
+}
+
+.deck .hm-play__row .hm-specimen {
+  overflow: hidden;
+  transition: none;
+}
+
+.deck .hm:has(.hm-play) h1.hm__title {
+  max-width: none;
+  font-size: 2.6cqw;
+}
+
+.deck .hm:has(.hm-play) .hm__body {
+  gap: 1cqw;
+}

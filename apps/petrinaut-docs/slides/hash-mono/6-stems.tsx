@@ -31,10 +31,7 @@ const Stems = () => {
       title="Squeezing thins the stems; weight puts them back"
     >
       <div className="hm-row">
-        <Label
-          name={`Width ${state.width}`}
-          value={`weight ${state.weight}`}
-        />
+        <Label name={`Width ${state.width}`} value={`weight ${state.weight}`} />
         <Specimen size={12.5} weight={state.weight} width={state.width}>
           minimum
         </Specimen>
