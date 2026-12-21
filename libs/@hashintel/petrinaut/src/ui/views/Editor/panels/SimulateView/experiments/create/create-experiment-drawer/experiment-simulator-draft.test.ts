@@ -93,6 +93,17 @@ describe("simulatorRefusalsFor", () => {
     });
   });
 
+  it("keeps a refusal standing while the analysis runs again", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      gpuVerdict({ reason: "Coloured places", pending: true }),
+      null,
+    );
+    const standing = { reason: "Coloured places", pending: false };
+    expect(refusals.get(webGpu.id)).toEqual(standing);
+    expect(refusals.get(gpuAdaptive.id)).toEqual(standing);
+  });
+
   it("refuses a simulator the browser does not support, whatever the net", () => {
     const refusals = simulatorRefusalsFor(
       [{ ...webGpu, isAvailable: () => false }],
