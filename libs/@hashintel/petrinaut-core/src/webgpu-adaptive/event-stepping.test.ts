@@ -73,7 +73,9 @@ describe("event stepping", () => {
 
   it("takes the sample period and the event budget from the config, not from the source", () => {
     const { wgsl } = eventShader();
-    expect(wgsl).toContain("  event_budget: u32,\n  sample_period: f32,");
+    expect(wgsl).toContain(
+      "  event_budget: u32,\n  sample_period: f32,\n  last_period: f32,",
+    );
     expect(wgsl).not.toContain("const DT");
     expect(wgsl).toContain("var budget: u32 = config.event_budget;");
   });
@@ -97,7 +99,14 @@ describe("event stepping", () => {
     // The firing that would land past the sample time is dropped: the rate
     // is constant until the next event, so the run draws again from there.
     expect(wgsl).toContain(
-      "if (time_in_frame + waiting > config.sample_period) {\n              frame_over = true;",
+      "if (time_in_frame + waiting > period) {\n              frame_over = true;",
+    );
+  });
+
+  it("ends the last period at the run's end time, not at a whole period", () => {
+    const { wgsl } = eventShader();
+    expect(wgsl).toContain(
+      "let period = select(config.sample_period, config.last_period, cursor + 1u >= config.frame_limit);",
     );
   });
 

@@ -138,8 +138,9 @@ function toMetricFrame(
   histogram: GpuHistogramFrame,
   spec: GpuServedMetricSpec,
   dt: number,
+  endTime: number,
 ): MonteCarloUserDefinedMetricFrame {
-  const time = histogram.frameNumber * dt;
+  const time = Math.min(histogram.frameNumber * dt, endTime);
 
   if (spec.runOutput?.type === "distribution") {
     return {
@@ -216,11 +217,15 @@ function toMetricFrame(
  * Histograms whose metric id is not in `specs` are dropped rather than guessed
  * at; that can only happen if the shader and the spec list disagree, which
  * would be a bug worth failing quietly over rather than mislabelling.
+ *
+ * A frame's time is its place on the grid, and no later than `endTime`: the
+ * runs of a stepped shader stop there when it falls between two samples.
  */
 export function toGpuMetricFrames(
   histograms: readonly GpuHistogramFrame[],
   specs: readonly MonteCarloMetricSpec[],
   dt: number,
+  endTime: number = Number.POSITIVE_INFINITY,
 ): MonteCarloUserDefinedMetricFrame[] {
   const specById = new Map(
     specs.flatMap((spec) =>
@@ -230,6 +235,6 @@ export function toGpuMetricFrames(
 
   return histograms.flatMap((histogram) => {
     const spec = specById.get(histogram.metricId);
-    return spec ? [toMetricFrame(histogram, spec, dt)] : [];
+    return spec ? [toMetricFrame(histogram, spec, dt, endTime)] : [];
   });
 }

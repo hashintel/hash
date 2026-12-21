@@ -265,6 +265,26 @@ describe("toGpuMetricFrames", () => {
     ]);
   });
 
+  it("stamps a frame with its place on the grid, and no later than the end time", () => {
+    const histogram = (frameNumber: number): GpuHistogramFrame => ({
+      frameNumber,
+      metricId: "susceptible",
+      bins: [[3, 1]],
+      binExtent: { below: 0.5, above: 0.5 },
+      sampleCount: 1,
+    });
+    const times = (endTime?: number) =>
+      toGpuMetricFrames(
+        [histogram(2), histogram(3)],
+        [susceptibleCount],
+        0.1,
+        endTime,
+      ).map((frame) => frame.time);
+
+    expect(times(0.25)).toStrictEqual([0.2, 0.25]);
+    expect(times()).toStrictEqual([0.2, 3 * 0.1]);
+  });
+
   it("maps an expression spec's scalar frame and drops histograms no served spec names", () => {
     const histogram = (metricId: string): GpuHistogramFrame => ({
       frameNumber: 0,

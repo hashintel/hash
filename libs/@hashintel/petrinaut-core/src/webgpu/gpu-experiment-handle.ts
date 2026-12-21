@@ -251,6 +251,11 @@ export async function createGpuMonteCarloExperiment(
   // The CPU's rounding: snap within an epsilon of a whole step, else ceil
   // (`monte-carlo/time.ts`), so both backends step the same frame count.
   const frameLimit = Math.max(1, getMaxFrameNumber(config.maxTime, config.dt));
+  // A stepped run stops at the end time itself, which the last sample time
+  // passes when the end falls between two samples, as a run the CPU drives
+  // does. A run on the grid takes its whole last step.
+  const endTime =
+    config.stepping === undefined ? Number.POSITIVE_INFINITY : config.maxTime;
   const status = createReadableStore<MonteCarloExperimentState>("Initializing");
   const progress = createReadableStore<MonteCarloWorkerProgress | null>(null);
   const metrics = createReadableStore(createEmptyMetricsState());
@@ -410,6 +415,7 @@ export async function createGpuMonteCarloExperiment(
     runGpuExperiment(backend.handle, shader, {
       runCount: attemptRunCount,
       frameLimit,
+      ...(config.stepping === undefined ? {} : { endTime }),
       framesPerDispatch: backend.framesPerDispatch,
       seed: config.seed,
       initial: { placeCounts, placeTokenWords },
@@ -425,7 +431,12 @@ export async function createGpuMonteCarloExperiment(
         metrics.set(
           frameMerger.ingest(
             metrics.get(),
-            toGpuMetricFrames(chunkFrames, config.metricSpecs, config.dt),
+            toGpuMetricFrames(
+              chunkFrames,
+              config.metricSpecs,
+              config.dt,
+              endTime,
+            ),
           ),
         );
       },
@@ -463,7 +474,7 @@ export async function createGpuMonteCarloExperiment(
           erroredRuns: 0,
           frameNumber: overallFrames,
           runCount: config.runCount,
-          time: overallFrames * config.dt,
+          time: Math.min(overallFrames * config.dt, endTime),
         });
       },
     });
@@ -573,7 +584,12 @@ export async function createGpuMonteCarloExperiment(
     metrics.set(
       appendMetricFrames(
         createEmptyMetricsState(),
-        toGpuMetricFrames(result.frames, config.metricSpecs, config.dt),
+        toGpuMetricFrames(
+          result.frames,
+          config.metricSpecs,
+          config.dt,
+          endTime,
+        ),
       ),
     );
     progress.set({
@@ -584,7 +600,7 @@ export async function createGpuMonteCarloExperiment(
       erroredRuns: 0,
       frameNumber: frameLimit,
       runCount: config.runCount,
-      time: frameLimit * config.dt,
+      time: Math.min(frameLimit * config.dt, endTime),
     });
 
     finish(result.cancelled ? "cancelled" : "complete");

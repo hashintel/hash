@@ -207,10 +207,10 @@ export type CompiledNetShader = {
   compiledLambdas: string[];
   /**
    * What the runner needs to drive a shader compiled with a stepping; null
-   * for a grid-stepped one. Its config block carries an event budget and the
-   * sample period after `chunk_frames`, and it binds the progress buffer
-   * (`GPU_PROGRESS_WORDS` atomics: late runs, events, most events of one
-   * run) at binding 6.
+   * for a grid-stepped one. Its config block carries an event budget, the
+   * sample period and the last period after `chunk_frames`, and it binds the
+   * progress buffer (`GPU_PROGRESS_WORDS` atomics: late runs, events, most
+   * events of one run) at binding 6.
    */
   events: {
     /** Word offset, in a run's state, of its experiment-wide index. */

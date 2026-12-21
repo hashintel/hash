@@ -8,7 +8,9 @@
  *
  * What the shader and the runner hold for any stepping:
  *
- * - `config.event_budget` and `config.sample_period`, after `chunk_frames`.
+ * - `config.event_budget`, `config.sample_period` and `config.last_period`,
+ *   after `chunk_frames`. The last period ends at the run's end time, which
+ *   falls short of a whole period when the end is between two samples.
  * - The `progress` atomics at binding 6: `[0]` runs that fell behind the
  *   frame, `[1]` events of the dispatch, `[2]` most events of one run. The
  *   runner dispatches again while `[0]` is not zero.
@@ -95,6 +97,7 @@ export type ShaderStepping = {
 export const steppingConfigFieldLines = (): string[] => [
   `  event_budget: u32,`,
   `  sample_period: f32,`,
+  `  last_period: f32,`,
 ];
 
 export const steppingBindingLines = (): string[] => [
