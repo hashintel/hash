@@ -159,11 +159,30 @@ export const indexFlowSteps = (flowDefinition: FlowDefinition) => {
   const getSubnetName = (step: ActionStepDefinition) =>
     generateActionSubnetName(step.actionDefinitionId, getResolvedKinds(step));
 
+  /** The shape of the value connected to an action step's input, before any wrapping. */
+  const getInputShape = (
+    step: ActionStepDefinition,
+    inputName: string,
+  ): ValueShape => {
+    const source = step.inputs[inputName];
+    const shape =
+      source && shapes.getSourceShape(source, getStep(step.stepId).scope);
+
+    if (!shape) {
+      throw new Error(
+        `Input "${inputName}" of step "${step.stepId}" has no value`,
+      );
+    }
+
+    return { payloadKind: shape.payloadKind, array: shape.array };
+  };
+
   return {
     /** Every step, including those nested in for-each steps, in the order they appear in the definition. */
     entries: [...stepsById.values()],
     getStep,
     getForEachArrayShape,
+    getInputShape,
     getOutputShape,
     getResolvedKinds,
     getSubnetName,

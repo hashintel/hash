@@ -43,10 +43,11 @@ const LedgerBesideCanvas = ({
 
 /**
  * The Ledger tab: reads the editor's selection through Brunch's editor plugin
- * so the Ledger explains it, and sets it from a reflection's net elements,
- * found in the open net. Comments written here wait in the editor until the
- * composer sends them. After the host loads another saved version, it marks
- * the reflections on elements the open net lacks.
+ * so the Ledger explains it, through the open net where a reflection names
+ * what a selected element is stored on, and sets it from a reflection's net
+ * elements, found in the open net. Comments written here wait in the editor
+ * until the composer sends them. After the host loads another saved version,
+ * it marks the reflections on elements the open net lacks.
  */
 export const BrunchLedgerTab = ({
   messages,
