@@ -230,7 +230,6 @@ async fn initial_metadata() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 properties: vec![PropertyPatchOperation::Replace {
                     path: once(PropertyPathElement::Property(Cow::Owned(
@@ -288,7 +287,6 @@ async fn initial_metadata() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 properties: Vec::new(),
                 entity_type_ids: HashSet::new(),
@@ -367,7 +365,6 @@ async fn no_initial_metadata() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 properties: Vec::new(),
                 entity_type_ids: HashSet::new(),
@@ -391,7 +388,6 @@ async fn no_initial_metadata() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 properties: Vec::new(),
                 entity_type_ids: HashSet::new(),
@@ -436,7 +432,6 @@ async fn no_initial_metadata() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 properties: vec![PropertyPatchOperation::Replace {
                     path: once(PropertyPathElement::from(name_property_type_id())).collect(),
@@ -493,7 +488,6 @@ async fn no_initial_metadata() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 properties: Vec::new(),
                 entity_type_ids: HashSet::new(),
@@ -571,7 +565,6 @@ async fn properties_add() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id,
                 decision_time: None,
                 entity_type_ids: HashSet::new(),
@@ -686,7 +679,6 @@ async fn properties_remove() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id,
                 decision_time: None,
                 entity_type_ids: HashSet::new(),
@@ -781,7 +773,6 @@ async fn properties_remove() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id,
                 decision_time: None,
                 entity_type_ids: HashSet::new(),

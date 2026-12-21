@@ -93,7 +93,6 @@ async fn draft_of_published_entity_preserves_published() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -232,7 +231,6 @@ async fn partial_draft_match_not_promoted() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -254,7 +252,6 @@ async fn partial_draft_match_not_promoted() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -341,7 +338,6 @@ async fn published_and_draft_matched_becomes_full_delete() {
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -415,7 +411,6 @@ async fn mixed_full_and_draft_targets() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id: id_b,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -499,7 +494,6 @@ async fn empty_target_guards() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -578,7 +572,6 @@ async fn draft_link_entity_edge_survives() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id: link_entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -682,7 +675,6 @@ async fn summary_counts_draft_ids_not_entities() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -704,7 +696,6 @@ async fn summary_counts_draft_ids_not_entities() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),

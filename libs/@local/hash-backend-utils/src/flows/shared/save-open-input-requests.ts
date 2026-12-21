@@ -45,7 +45,6 @@ const patchRequests = async (
   propertyPatches: PropertyPatchOperation[],
 ) =>
   entity.patch(graphApiClient, userAuthentication, {
-    expectedEditionId: entity.metadata.recordId.editionId,
     propertyPatches,
     provenance: {
       actorType: "machine",
@@ -53,7 +52,7 @@ const patchRequests = async (
     },
   });
 
-const withCurrentEdition = async <T>(
+const retryOnConcurrentUpdate = async <T>(
   params: GraphRunParams & { flowRunEntityId?: EntityId },
   update: (entity: RunEntity) => Promise<T>,
 ): Promise<T> => {
@@ -78,8 +77,7 @@ const withCurrentEdition = async <T>(
           error instanceof Error &&
           "status" in error &&
           isStatus(error.status) &&
-          (error.status.code === StatusCode.Aborted ||
-            error.status.code === StatusCode.Cancelled)
+          error.status.code === StatusCode.Cancelled
         )
       ) {
         throw error;
@@ -152,12 +150,11 @@ const restoreSnapshot = async (
   }
 };
 
-/** Read Temporal after the Graph edition so a competing writer invalidates the snapshot. */
 export const restoreOpenInputRequests = (
   params: GraphRunParams & { flowRunEntityId: EntityId },
   readRecord: () => Promise<FlowRunRecord>,
 ) =>
-  withCurrentEdition(params, async (entity) => {
+  retryOnConcurrentUpdate(params, async (entity) => {
     const { header, events } = await readRecord();
     await restoreSnapshot(params, entity, getOpenInputRequests(events));
     return header;
@@ -166,7 +163,7 @@ export const restoreOpenInputRequests = (
 export const saveOpenInputRequests = (
   params: SaveOpenInputRequestsParams & { graphApiClient: GraphApi },
 ): Promise<void> =>
-  withCurrentEdition(params, async (initialEntity) => {
+  retryOnConcurrentUpdate(params, async (initialEntity) => {
     let entity = initialEntity;
     if ("openInputRequests" in params && !params.append) {
       await restoreSnapshot(params, entity, params.openInputRequests);

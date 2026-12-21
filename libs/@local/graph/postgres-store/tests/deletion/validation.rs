@@ -276,7 +276,6 @@ async fn past_decision_time_deletes_all_editions() {
     api.store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::default(),

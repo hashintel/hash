@@ -69,7 +69,6 @@ async fn modify(
     api.patch_entity(
         actor,
         PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
