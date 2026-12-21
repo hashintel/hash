@@ -1,5 +1,5 @@
 /** One token, as the values of its attributes by their names. */
-export type TokenValues = Readonly<Record<string, number | boolean>>;
+export type TokenValues = Readonly<Record<string, number | boolean | string>>;
 
 /**
  * What an expression is written against: the names of a model, each with the
@@ -19,7 +19,7 @@ export type ExpressionModel = {
     /** What each of its tokens carries. None for a place with no token type. */
     readonly attributes?: readonly {
       readonly name: string;
-      readonly type: "number" | "boolean";
+      readonly type: "number" | "boolean" | "text";
     }[];
     /** Its tokens, where they are known one by one. */
     readonly tokens?: readonly TokenValues[] | null;

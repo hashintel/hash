@@ -20,13 +20,14 @@ import type { ExpressionModel, ExpressionTarget } from "./model";
 
 /** What an expression can be made of, one rule to a line. */
 const expressionLanguageRules: readonly string[] = [
-  "Values are numbers, conditions (`true`, `false`) and lists of tokens. There are no strings, no arrays, no objects and no statements.",
+  "Values are numbers, conditions (`true`, `false`), texts and lists of tokens. There are no arrays, no objects and no statements.",
   "Arithmetic is `+`, `-`, `*`, `/` and `^`. Parentheses group.",
   "A place is the list of its tokens. Written where a number is needed, a list is how many tokens it holds: `Infected / Population`, `Queue > 10`. `Place.count` says the same and is never needed. `count` is the only thing written after a dot on a list, and no token is reached by its position.",
   "In the argument a function computes for each token, an attribute of that token is a name after a dot: `.wait`. An attribute is never read from a place itself.",
   "A place whose tokens carry no attributes is its count only: no function on a list works on it.",
   "A parameter stands for its value, and so does a metric. A metric cannot read itself.",
   'A name that is not one plain word is written between double quotes: `"Served today"`.',
+  "A text is written between single quotes, with a quote inside it written twice: `'contract'`, `'driver''s seat'`. An attribute of a token can be a text, and a text is compared with `=` or `<>` to another text and nothing else: `FILTER(Orders, .kind = 'contract')`. No function takes or gives a text, and neither a parameter nor a metric is one.",
   "Where a function has nothing to compute from, it gives 0, or its last argument where it takes an `otherwise`.",
   "A function is written before its arguments, in capitals: `ROUND(RATIO(Infected, Population) * 100)`.",
   "Comparisons are `<`, `<=`, `>`, `>=`, `=` and `<>`. Conditions combine with `AND`, `OR` and `NOT`.",
@@ -65,6 +66,13 @@ const describeExpressionFunctions = (
 const isWritable = (name: string): boolean =>
   !/[`"\n\r\u2028\u2029]/u.test(name);
 
+/** What an attribute of a token is, as a model is told of it. */
+const attributeWords = {
+  number: "a number",
+  boolean: "a condition",
+  text: "a text",
+} as const;
+
 /**
  * The names of the net as the model is told of them: places with the
  * attributes of their tokens, parameters, and the metrics an expression can
@@ -88,7 +96,7 @@ const describeNet = (
           : `tokens with ${attributes
               .map(
                 (attribute) =>
-                  `\`.${attribute.name}\` (${attribute.type === "number" ? "a number" : "a condition"})`,
+                  `\`.${attribute.name}\` (${attributeWords[attribute.type]})`,
               )
               .join(", ")}`
       }`;

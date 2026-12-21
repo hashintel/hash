@@ -1,5 +1,6 @@
 import {
   keywordOf,
+  readText,
   type BinaryOperator,
   type CallNode,
   type ExpressionDiagnostic,
@@ -106,7 +107,9 @@ export const parseExpression = (
         severity: "error",
         message: token.text.startsWith('"')
           ? 'A quoted name needs a closing ".'
-          : `"${token.text}" is not part of an expression.`,
+          : token.text.startsWith("'")
+            ? "A text needs a closing '."
+            : `"${token.text}" is not part of an expression.`,
         from: token.from,
         to: token.to,
       });
@@ -414,6 +417,14 @@ export const parseExpression = (
         return {
           kind: "reference",
           name: token.text.slice(1, -1),
+          from: token.from,
+          to: token.to,
+        };
+      case "text":
+        index += 1;
+        return {
+          kind: "text",
+          value: readText(token.text),
           from: token.from,
           to: token.to,
         };

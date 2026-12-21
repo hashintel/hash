@@ -1,4 +1,4 @@
-import { writeName, type ExpressionNode } from "./syntax";
+import { writeName, writeText, type ExpressionNode } from "./syntax";
 
 /**
  * `text`, which writes `operand`, as an operand of `-` or of an operator that
@@ -23,6 +23,8 @@ export const formatExpression = (tree: ExpressionNode): string => {
       return String(tree.value);
     case "boolean":
       return String(tree.value).toUpperCase();
+    case "text":
+      return writeText(tree.value);
     case "reference":
       return writeName(tree.name);
     case "group":

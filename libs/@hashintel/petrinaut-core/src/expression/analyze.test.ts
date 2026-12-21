@@ -9,11 +9,11 @@ import type { HirMetricContext } from "../hir/surface-context";
 import type { ExpressionModel } from "./model";
 
 const queue = [
-  { wait: 4, priority: 1, urgent: false },
-  { wait: 12, priority: 2, urgent: true },
-  { wait: 30, priority: 2, urgent: false },
-  { wait: 8, priority: 3, urgent: true },
-  { wait: 21, priority: 1, urgent: false },
+  { wait: 4, priority: 1, urgent: false, kind: "walk-in" },
+  { wait: 12, priority: 2, urgent: true, kind: "vip" },
+  { wait: 30, priority: 2, urgent: false, kind: "walk-in" },
+  { wait: 8, priority: 3, urgent: true, kind: 'it\'s "new"' },
+  { wait: 21, priority: 1, urgent: false, kind: "walk-in" },
 ];
 
 const model: ExpressionModel = {
@@ -28,6 +28,7 @@ const model: ExpressionModel = {
         { name: "wait", type: "number" },
         { name: "priority", type: "number" },
         { name: "urgent", type: "boolean" },
+        { name: "kind", type: "text" },
       ],
       tokens: queue,
     },
@@ -568,6 +569,10 @@ describe("lowering", () => {
     "FILTER(Queue, .wait > AVERAGE(Queue, .wait)).count",
     "MAX(FILTER(Queue, .wait > MIN(FILTER(Queue, .urgent), .wait, .priority)), .wait)",
     "IF(open AND NOT Queue > 9, Population, FILTER(Queue, open).count)",
+    "FILTER(Queue, .kind = 'walk-in').count",
+    "SUM(FILTER(Queue, .kind <> 'walk-in' AND .wait > 10), .wait)",
+    "SUM(Queue, IF('vip' = .kind, .wait, 0))",
+    `FILTER(Queue, .kind = 'it''s "new"' OR 'a' = 'a').count`,
   ];
 
   /** The net the model stands for, as the metric surface is checked against it. */
@@ -581,7 +586,9 @@ describe("lowering", () => {
       name: place.name,
       elements: (place.attributes ?? []).map((attribute) => ({
         name: attribute.name,
-        type: attribute.type === "boolean" ? "boolean" : "real",
+        type: ({ number: "real", boolean: "boolean", text: "string" } as const)[
+          attribute.type
+        ],
       })),
     })),
   };
@@ -831,6 +838,66 @@ describe("what a later stage adds", () => {
       );
       expect(lowered).toBeNull();
     }
+  });
+});
+
+describe("a text", () => {
+  it("is compared with the attribute of each token", () => {
+    expect(valueOf("FILTER(Queue, .kind = 'walk-in')")).toBe(3);
+    expect(valueOf("SUM(FILTER(Queue, .kind <> 'walk-in'), .wait)")).toBe(20);
+    expect(valueOf("SUM(Queue, IF(.kind = 'vip', .wait, 0))")).toBe(12);
+    expect(valueOf("FILTER(Queue, .kind = 'Walk-in')")).toBe(0);
+  });
+
+  it("lowers to a string of the body, whatever it holds", () => {
+    expect(bodyOf("FILTER(Queue, .kind = 'walk-in').count")).toBe(
+      'return state.places["Queue"].tokens.reduce(($acc, $token) => (($token.kind === "walk-in") ? $acc + 1 : $acc), 0);',
+    );
+    expect(bodyOf(`FILTER(Queue, .kind <> 'a "b" \\').count`)).toContain(
+      String.raw`($token.kind !== "a \"b\" \\")`,
+    );
+  });
+
+  it("is written back between its quotes, as it was typed", () => {
+    expect(metric("filter(Queue,.kind='Walk  in')").formatted).toBe(
+      "FILTER(Queue, .kind = 'Walk  in')",
+    );
+    expect(metric("FILTER(Queue, .kind='it''s')").formatted).toBe(
+      "FILTER(Queue, .kind = 'it''s')",
+    );
+    expect(valueOf(`FILTER(Queue, .kind = 'it''s "new"')`)).toBe(1);
+  });
+
+  it("has no value where it is compared with nothing it can be", () => {
+    expect(valueOf("FILTER(Queue, .kind = 3)")).toBeNull();
+    expect(valueOf("SUM(Queue, .kind)")).toBeNull();
+  });
+
+  it("compared with a text in a constraint is an atom of margin 1 or -1", () => {
+    const { lowered } = constraint("'open' = 'open' AND NOT 'a' <> 'a'");
+    expect(lowered).toMatchObject({
+      kind: "constraint",
+      program: {
+        atoms: [
+          {
+            body: 'return (("open" === "open") ? 1 : -1);',
+            holdsAtZero: false,
+          },
+          { body: 'return (("a" !== "a") ? 1 : -1);', holdsAtZero: false },
+        ],
+      },
+    });
+    const { lowered: counted } = constraint(
+      "FILTER(Queue, .kind = 'vip') <= 3",
+    );
+    expect(
+      counted?.kind === "constraint" ? counted.program.atoms : [],
+    ).toMatchObject([
+      {
+        body: 'return (3 - state.places["Queue"].tokens.reduce(($acc, $token) => (($token.kind === "vip") ? $acc + 1 : $acc), 0));',
+        holdsAtZero: true,
+      },
+    ]);
   });
 });
 

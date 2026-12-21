@@ -275,6 +275,57 @@ describe("the grammar", () => {
   });
 });
 
+describe("a text", () => {
+  it("is read between single quotes, with what the quotes hold as its value", () => {
+    const text = ".kind = 'walk in'";
+    const tokens = tokenizeExpression(text);
+    expect(tokens.map(({ kind, text: written }) => [kind, written])).toEqual([
+      ["operator", "."],
+      ["name", "kind"],
+      ["operator", "="],
+      ["text", "'walk in'"],
+    ]);
+    expect(parseExpression(tokens, text.length)).toMatchObject({
+      tree: {
+        kind: "binary",
+        operator: "=",
+        right: { kind: "text", value: "walk in", from: 8, to: 17 },
+      },
+      diagnostics: [],
+    });
+  });
+
+  it("holds a double quote, and a single one written twice", () => {
+    expect(read("'it''s new'").tree).toMatchObject({
+      kind: "text",
+      value: "it's new",
+      from: 0,
+      to: 11,
+    });
+    expect(read("''").tree).toMatchObject({ kind: "text", value: "" });
+
+    const text = `'5" pipe' = "Driver's seat"`;
+    expect(
+      parseExpression(tokenizeExpression(text), text.length),
+    ).toMatchObject({
+      tree: {
+        left: { kind: "text", value: '5" pipe' },
+        right: { kind: "reference", name: "Driver's seat" },
+      },
+      diagnostics: [],
+    });
+  });
+
+  it.each(["'walk in", "'walk\nin'"])(
+    "needs its closing quote on the line it starts on: %j",
+    (text) => {
+      expect(
+        parseExpression(tokenizeExpression(text), text.length).diagnostics,
+      ).toMatchObject([{ message: "A text needs a closing '.", from: 0 }]);
+    },
+  );
+});
+
 describe("a time window", () => {
   it("is read in square brackets between a name and its arguments", () => {
     const { tree, diagnostics } = read("ALWAYS[0, 10](rate < 5)");

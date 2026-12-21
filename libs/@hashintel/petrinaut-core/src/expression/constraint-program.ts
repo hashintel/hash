@@ -23,7 +23,7 @@ export type ConstraintAtom = {
    * where the two sides of a comparison are equal, and otherwise more than
    * zero where it holds and less where it does not. At zero `<=`, `>=` and
    * `=` hold, and `<`, `>` and `<>` do not. A parameter is 1 where it is
-   * true and -1 where it is false.
+   * true and -1 where it is false, and so is a comparison of two texts.
    *
    * The margin of a comparison is the difference of its two sides and
    * nothing more, so it is not finite where a side is not, or where the two
@@ -155,6 +155,11 @@ export const lowerConstraint = (
         if (isArithmetic(operator)) {
           break;
         }
+        // Two texts are the same or are not: there is no distance between
+        // them, so the margin is that of a condition, 1 or -1.
+        if (checked.types.get(node.left)?.type === "text") {
+          return atom(node, false, (write) => `(${write(node)} ? 1 : -1)`);
+        }
         return atom(
           node,
           operator === "<=" || operator === ">=" || operator === "=",
@@ -178,6 +183,7 @@ export const lowerConstraint = (
       case "access":
       case "path":
       case "number":
+      case "text":
       case "missing":
         break;
     }

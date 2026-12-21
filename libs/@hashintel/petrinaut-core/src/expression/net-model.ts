@@ -12,8 +12,19 @@ type TokenAttribute = NonNullable<
   ExpressionModel["places"][number]["attributes"]
 >[number];
 
-/** An element of a token type that an expression can read: a number or a condition. */
-type ReadableElement = { name: string; type: "real" | "integer" | "boolean" };
+/** An element of a token type that an expression can read: a number, a condition or a text. */
+type ReadableElement = {
+  name: string;
+  type: "real" | "integer" | "boolean" | "string";
+};
+
+/** What an expression reads an element of each type as. */
+const attributeTypes = {
+  real: "number",
+  integer: "number",
+  boolean: "boolean",
+  string: "text",
+} as const satisfies Record<ReadableElement["type"], TokenAttribute["type"]>;
 
 const isReadable = (element: {
   name: string;
@@ -21,7 +32,8 @@ const isReadable = (element: {
 }): element is ReadableElement =>
   element.type === "real" ||
   element.type === "integer" ||
-  element.type === "boolean";
+  element.type === "boolean" ||
+  element.type === "string";
 
 /** How many tokens a marking gives a place: none where it gives it no marking. */
 const markingCount = (marking: InitialPlaceMarking | undefined): number => {
@@ -39,11 +51,13 @@ const markingCount = (marking: InitialPlaceMarking | undefined): number => {
 const attributeValue = (
   { name, type }: ReadableElement,
   held: unknown,
-): number | boolean | null => {
+): number | boolean | string | null => {
   const policy = TYPE_POLICIES[type];
   try {
     const value = policy.coerce(held ?? policy.defaultValue, name);
-    return typeof value === "number" || typeof value === "boolean"
+    return typeof value === "number" ||
+      typeof value === "boolean" ||
+      typeof value === "string"
       ? value
       : null;
   } catch {
@@ -114,7 +128,7 @@ export const expressionModelOfNet = (
       ).filter(isReadable);
       const attributes = elements.map(({ name, type }): TokenAttribute => ({
         name,
-        type: type === "boolean" ? "boolean" : "number",
+        type: attributeTypes[type],
       }));
       const shape =
         attributes.length === 0
@@ -134,13 +148,15 @@ export const expressionModelOfNet = (
         tokens: Array.isArray(placeMarking)
           ? placeMarking.map((token) =>
               Object.fromEntries(
-                elements.flatMap<[string, number | boolean]>((element) => {
-                  const value = attributeValue(
-                    element,
-                    getOwn(token, element.name),
-                  );
-                  return value === null ? [] : [[element.name, value]];
-                }),
+                elements.flatMap<[string, number | boolean | string]>(
+                  (element) => {
+                    const value = attributeValue(
+                      element,
+                      getOwn(token, element.name),
+                    );
+                    return value === null ? [] : [[element.name, value]];
+                  },
+                ),
               ),
             )
           : null,

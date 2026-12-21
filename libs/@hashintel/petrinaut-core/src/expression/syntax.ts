@@ -5,6 +5,8 @@ export type ExpressionToken = {
     | "number"
     | "name"
     | "quotedName"
+    /** A text between single quotes: `'contract'`. A quote inside it is written twice. */
+    | "text"
     /** `and`, `or`, `not`, `true`, `false`, in any case. */
     | "keyword"
     | "operator"
@@ -84,6 +86,8 @@ export type PathNode = Span & {
 export type ExpressionNode =
   | (Span & { kind: "number"; value: number })
   | (Span & { kind: "boolean"; value: boolean })
+  /** A text written out between single quotes. `value` is what the quotes hold. */
+  | (Span & { kind: "text"; value: string })
   | ReferenceNode
   | (Span & { kind: "unary"; operator: "-" | "not"; operand: ExpressionNode })
   | (Span & {
@@ -137,6 +141,14 @@ export const keywordOf = (word: string): Keyword | null => {
 /** The word a text starts with: what a name is written as without quotes. */
 export const wordPattern = /^[A-Za-z_][A-Za-z0-9_]*/u;
 
+/** A text as it is written in an expression: between single quotes, with each quote it holds written twice. */
+export const writeText = (value: string): string =>
+  `'${value.replaceAll("'", "''")}'`;
+
+/** What a text written between single quotes holds. */
+export const readText = (written: string): string =>
+  written.slice(1, -1).replaceAll("''", "'");
+
 /** A name as it is written in an expression: quoted unless it is one word that is no keyword. */
 export const writeName = (name: string): string =>
   wordPattern.exec(name)?.[0] === name && keywordOf(name) === null
@@ -170,6 +182,7 @@ export const walkExpression = (
       break;
     case "number":
     case "boolean":
+    case "text":
     case "reference":
     case "path":
     case "missing":

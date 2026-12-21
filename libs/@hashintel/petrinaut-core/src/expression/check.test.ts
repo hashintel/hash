@@ -25,6 +25,7 @@ const model: ExpressionModel = {
         { name: "wait", type: "number" },
         { name: "priority", type: "number" },
         { name: "urgent", type: "boolean" },
+        { name: "kind", type: "text" },
       ],
     },
     { name: "Served", attributes: [{ name: "wait", type: "number" }] },
@@ -387,6 +388,79 @@ describe("lists of tokens", () => {
     ]);
     expect(metric("1 + SUM(Queue, .wait)").overTokens).toEqual([4]);
     expect(metric("SUM(rate, 2)").overTokens).toEqual([]);
+  });
+});
+
+describe("a text", () => {
+  it("is an attribute of a token or is written out, and is compared with = and <>", () => {
+    expect(messages(metric("FILTER(Queue, .kind = 'walk-in')"))).toEqual([]);
+    expect(
+      messages(metric("SUM(FILTER(Queue, 'walk-in' <> .kind), .wait)")),
+    ).toEqual([]);
+    expect(messages(constraint("FILTER(Queue, .kind = 'vip') <= 3"))).toEqual(
+      [],
+    );
+    expect(constraint("'open' = 'open'").type).toEqual({
+      type: "boolean",
+      temporal: false,
+    });
+  });
+
+  it("is put in no order, and compared with nothing but a text", () => {
+    expect(messages(metric("FILTER(Queue, .kind < 'vip')"))).toEqual([
+      "Texts are compared with = and <>: < puts numbers in order.",
+    ]);
+    expect(messages(metric("FILTER(Queue, .kind = 3)"))).toEqual([
+      "A text is compared with a text, and this is a number.",
+    ]);
+    expect(messages(metric("FILTER(Queue, .wait = 'long')"))).toEqual([
+      "A text is compared with a text, and this is a number.",
+    ]);
+    expect(messages(metric("FILTER(Queue, Served = .kind)"))).toEqual([
+      "A text is compared with a text, and this is a list of tokens.",
+    ]);
+  });
+
+  it("is no number, no condition and no argument of a function", () => {
+    expect(messages(metric("SUM(Queue, .kind)"))).toEqual([
+      "SUM takes a number, and this is a text.",
+    ]);
+    expect(messages(metric("FILTER(Queue, .kind)"))).toEqual([
+      "FILTER takes a condition, and this is a text.",
+    ]);
+    expect(messages(metric("SUM(Queue, .wait + 'late')"))).toEqual([
+      "+ takes a number, and this is a text.",
+    ]);
+    expect(messages(metric("'open'"))).toEqual([
+      "A metric is a number, and this is a text.",
+    ]);
+    expect(messages(constraint("'open'"))).toEqual([
+      "A constraint is a condition, and this is a text: compare it, as in = 'open'.",
+    ]);
+  });
+
+  it("written between double quotes is a name, and beside a text the fix writes it between single ones", () => {
+    expect(
+      metric('FILTER(Queue, .kind = "walk-in")').diagnostics,
+    ).toMatchObject([
+      {
+        message: "A text is written between single quotes: 'walk-in'.",
+        from: 22,
+        to: 31,
+        fix: { label: "Use 'walk-in'", replacement: "'walk-in'" },
+      },
+    ]);
+    expect(messages(metric('FILTER(Queue, "vip" = .kind)'))).toEqual([
+      "A text is written between single quotes: 'vip'.",
+    ]);
+    // A name that something has is read as that name.
+    expect(messages(metric('FILTER(Queue, .kind = "Waiting room")'))).toEqual([
+      "A text is compared with a text, and this is a list of tokens.",
+    ]);
+    // Beside a number it is a name nothing has.
+    expect(messages(metric('FILTER(Queue, .wait = "long")'))).toEqual([
+      'No place, parameter or metric named "long".',
+    ]);
   });
 });
 
