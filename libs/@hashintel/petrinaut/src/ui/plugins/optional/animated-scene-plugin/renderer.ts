@@ -94,7 +94,14 @@ export const disposeScene = (canvas: HTMLCanvasElement) => {
 };
 
 export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
-  const { size, pixelRatio, scene, models, modelStates, fitTo, orbit } = frame;
+  const { size, scene, models, modelStates, fitTo, orbit } = frame;
+  // Three passes over every pixel cost more than a dense screen shows: draw
+  // at most two pixels to a point, and about three million in all.
+  const pixelRatio = Math.min(
+    frame.pixelRatio,
+    2,
+    Math.sqrt(3.15e6 / (size.width * size.height)),
+  );
   const width = Math.round(size.width * pixelRatio);
   const height = Math.round(size.height * pixelRatio);
   if (width <= 0 || height <= 0) {
