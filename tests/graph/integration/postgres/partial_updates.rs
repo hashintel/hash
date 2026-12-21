@@ -14,7 +14,6 @@ use hash_graph_store::{
 };
 use hash_graph_temporal_versioning::{ClosedTemporalBound, OpenTemporalBound};
 use hash_graph_test_data::{data_type, entity, entity_type, property_type};
-use hash_status::StatusCode;
 use pretty_assertions::assert_eq;
 use type_system::{
     knowledge::{
@@ -120,7 +119,6 @@ async fn properties_add() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
-            expected_edition_id: Some(entity.metadata.record_id.edition_id),
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -164,34 +162,6 @@ async fn properties_add() {
     )
     .await
     .expect("could not patch entity");
-
-    let stale_patch = api
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                expected_edition_id: Some(entity.metadata.record_id.edition_id),
-                decision_time: None,
-                entity_type_ids: HashSet::new(),
-                properties: vec![PropertyPatchOperation::Remove {
-                    path: once(PropertyPathElement::from(age_property_type_id())).collect(),
-                }],
-                draft: None,
-                archived: None,
-                confidence: None,
-                provenance: ProvidedEntityEditionProvenance {
-                    actor_type: ActorType::User,
-                    origin: OriginProvenance::from_empty_type(OriginType::Api),
-                    sources: Vec::new(),
-                },
-            },
-        )
-        .await
-        .expect_err("a patch against the previous edition must fail");
-    assert_eq!(
-        stale_patch.request_ref::<StatusCode>().next(),
-        Some(&StatusCode::Aborted)
-    );
 
     let entities = Box::pin(api.query_entities(
         Some(api.account_id),
@@ -261,7 +231,6 @@ async fn properties_remove() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -341,7 +310,6 @@ async fn properties_replace() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -436,7 +404,6 @@ async fn type_ids() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::new(),
@@ -486,7 +453,6 @@ async fn type_ids() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::from([person_entity_type_id(), org_entity_type_id()]),
@@ -538,7 +504,6 @@ async fn type_ids() {
     api.patch_entity(
         api.account_id,
         PatchEntityParams {
-            expected_edition_id: None,
             entity_id,
             decision_time: None,
             entity_type_ids: HashSet::from([person_entity_type_id()]),
@@ -614,7 +579,6 @@ async fn create_person(api: &mut DatabaseApi<'_>) -> Entity {
 
 fn patch_params(entity_id: EntityId, properties: Vec<PropertyPatchOperation>) -> PatchEntityParams {
     PatchEntityParams {
-        expected_edition_id: None,
         entity_id,
         decision_time: None,
         entity_type_ids: HashSet::new(),

@@ -332,7 +332,6 @@ fn add_age(
     sources: Vec<SourceProvenance>,
 ) -> PatchEntityParams {
     PatchEntityParams {
-        expected_edition_id: None,
         entity_id,
         decision_time: None,
         entity_type_ids: HashSet::new(),

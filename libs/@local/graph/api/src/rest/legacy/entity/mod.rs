@@ -559,7 +559,6 @@ where
     responses(
         (status = 200, content_type = "application/json", description = "The updated entity", body = Entity),
         (status = 422, content_type = "text/plain", description = "Provided request body is invalid"),
-        (status = 409, content_type = "application/json", description = "The entity no longer has the expected edition", body = Status),
         (status = 423, content_type = "text/plain", description = "The entity that should be updated was unexpectedly updated at the same time"),
 
         (status = 404, description = "Entity ID or Entity Type URL was not found"),
@@ -607,7 +606,6 @@ where
     responses(
         (status = 200, content_type = "application/json", description = "The updated entities", body = [Entity]),
         (status = 422, content_type = "text/plain", description = "Provided request body is invalid"),
-        (status = 409, content_type = "application/json", description = "The entity no longer has the expected edition", body = Status),
         (status = 423, content_type = "text/plain", description = "The entity that should be updated was unexpectedly updated at the same time"),
 
         (status = 404, description = "Entity ID or Entity Type URL was not found"),
