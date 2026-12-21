@@ -8,6 +8,8 @@
     uv run sources.py tables
     uv run sources.py tree github
     uv run sources.py run github --secret-from GITHUB_TOKEN --set owner=hashintel --set repo=hash
+    uv run sources.py compare
+    uv run sources.py cases
     uv run sources.py test
 
 `pin`, `inventory` and `generate` are done by the code for the vendor's kind of API, which
@@ -22,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from common import check, run, selection, source_file, tables
+from common import cases, check, compare, run, selection, source_file, tables
 from common.vendor import Vendor, folder_of
 
 SECRET: dict[str, Any] = {
@@ -86,14 +88,39 @@ def arguments_of() -> argparse.Namespace:
     collect.add_argument("--data-dir", type=Path, help="keep the collected data in this folder")
     collect.add_argument("--version", **VERSION)
 
-    tested = steps.add_parser("test", help="run every check that needs no key: the definitions")
+    compared = steps.add_parser(
+        "compare", help="compare what each node collects alone with the whole collection"
+    )
+    compared.add_argument(
+        "vendor", nargs="?", help="the vendor to compare; every vendor when omitted"
+    )
+    compared.add_argument(
+        "--rows", type=int, default=10, help="how many rows of every list are collected"
+    )
+    compared.add_argument("--version", **VERSION)
+
+    replayed = steps.add_parser(
+        "cases", help="collect each case of a vendor from recorded answers and check what it did"
+    )
+    replayed.add_argument("vendor", nargs="?", help="the vendor; every vendor when omitted")
+    replayed.add_argument("--case", help="the name of the one case to run")
+    replayed.add_argument(
+        "--record",
+        action="store_true",
+        help="ask the vendor for every answer that is not recorded yet, and keep it",
+    )
+    replayed.add_argument("--secret-from", **SECRET)
+
+    tested = steps.add_parser(
+        "test", help="run every check that needs no key: the definitions and the cases"
+    )
     tested.add_argument(
         "--live",
         action="store_true",
         help="also check against what each vendor publishes now, which needs the network",
     )
     arguments = parser.parse_args()
-    if arguments.step == "check" and arguments.version and not arguments.vendor:
+    if arguments.step in {"check", "compare"} and arguments.version and not arguments.vendor:
         parser.error("--version needs the name of a vendor")
     return arguments
 
@@ -118,7 +145,10 @@ def failed_checks(*, live: bool) -> list[str]:
     With `live`, the definitions are also checked against what each vendor publishes now.
     """
     every = {"vendor": None, "version": None, "secret_from": None}
-    checks = [("the definitions", check.main, argparse.Namespace(**every, live=False))]
+    checks = [
+        ("the definitions", check.main, argparse.Namespace(**every, live=False)),
+        ("the cases", cases.main, argparse.Namespace(**every, case=None, record=False)),
+    ]
     if live:
         title = "the definitions against what each vendor publishes now"
         checks.append((title, check.main, argparse.Namespace(**every, live=True)))
@@ -144,6 +174,12 @@ def main() -> None:
         return
     if arguments.step == "check":
         check.main(arguments)
+        return
+    if arguments.step == "compare":
+        compare.main(arguments)
+        return
+    if arguments.step == "cases":
+        cases.main(arguments)
         return
     if arguments.step == "tree":
         print_tree(arguments)

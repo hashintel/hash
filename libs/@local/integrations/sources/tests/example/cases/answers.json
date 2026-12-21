@@ -1,0 +1,4 @@
+{"host": "library.example", "answers": [
+{"recorded": "2026-12-16", "method": "GET", "url": "https://library.example/books?per_page=100&sort=updated", "body": null, "status": 403, "json": {"message": "this key may not read the books"}},
+{"recorded": "2026-12-16", "method": "GET", "url": "https://library.example/genres?per_page=100", "body": null, "status": 403, "json": {"message": "too many requests"}}
+]}

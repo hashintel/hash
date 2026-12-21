@@ -1,0 +1,11 @@
+case: A request that the API refuses with the status of "too many requests" and another text fails the collection at once.
+
+clock: 1797264162
+select: [books]
+
+# The list of books is answered with the status 403 as well, and with a text that `throttled`
+# does not name. It is sent once.
+expect:
+  fails: 403 Client Error
+  requests:
+    /books: 1

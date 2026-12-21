@@ -174,17 +174,17 @@ A reference says that a column of one table holds the key of a row of another ta
 
 ## Tests
 
-Two checks need no key, and one command runs them:
+There are five checks. Three of them need no key, and one command runs those:
 
 ```sh
 uv run sources.py test
 uv run sources.py test --live
 ```
 
-- **`test` runs the check on the definitions,** and calls no API. It exits with 1 when it finds something.
+- **`test` runs the check on the definitions and the cases,** and calls no API. It exits with 1 when one of them finds something.
 - **`--live` adds the check against what each vendor publishes now.** It needs no key and it needs the network, and it finds a change at a vendor, which is no fault of a change here.
 - **CI also runs the repository's ruff, formatter and ty on this folder.** The root `pyproject.toml` names the rules that do not apply here, each with its reason: the code prints, builds SQL from the names of source files, and reads JSON as it comes.
-- **CI runs the first** for every change to this folder, as the task `test:unit` of the package `hash-integrations-sources`. There each vendor is a test of its own: `turbo run test:unit --filter hash-integrations-sources`, or `uv run pytest .` in this folder, and `uv run pytest . --live` with the live check.
+- **CI runs the first** for every change to this folder, as the task `test:unit` of the package `hash-integrations-sources`. There each vendor and each case is a test of its own: `turbo run test:unit --filter hash-integrations-sources`, or `uv run pytest .` in this folder, and `uv run pytest . --live` with the live check.
 
 ### On the definitions
 
@@ -234,6 +234,125 @@ linear/source.v1.yaml: 633 columns of 29 tables against what the vendor publishe
 - **Breaking:** everything else.
 - **To take a change over,** run the steps again from `pin`. `generate` writes the next version beside the old one.
 - **`--version`** checks an older version, which shows whether an integration that still uses it is affected.
+
+### On real data
+
+```sh
+LINEAR_API_KEY=... uv run sources.py run linear --secret-from LINEAR_API_KEY
+```
+
+It needs a real key and is run locally, not in CI. It collects twice into a local DuckDB file.
+
+It ensures, for the tenant and the tables that were collected:
+
+- **Each table can be fetched with this key.**
+- **The values fit the declared types,** and no column declared not null holds a null. dlt refuses such a row.
+- **No key repeats** in a table.
+- **The values of each reference find their row.** This is the only check that catches a reference that is right on paper and wrong in practice.
+- **The cursors work.** The second collection fetches only changed rows, and each collection prints the requests it made.
+
+It reports each reference as one of four:
+
+- **Resolved:** every value found a row.
+- **Values without a row:** some values point at nothing, with the count.
+- **Not exercised:** no value was collected, so the reference is unproven.
+- **Left out:** the selection does not store the rows it points at.
+
+It does not ensure:
+
+- **Anything about data the tenant does not hold.** Another tenant's data can differ.
+- **Complete references in a partial run.** With `--since`, rows that older rows point at are missing. Test references without it.
+- **That every field of a response is declared.** For REST, a field that the file does not declare is dropped without a report.
+- **That deletions at the vendor are noticed.**
+
+### A part against the whole
+
+```sh
+GITHUB_TOKEN=$(gh auth token) uv run sources.py compare
+```
+
+It needs real keys and is run locally, not in CI. `compare.yaml` names the tenant of each vendor and the variable that holds its key. A vendor whose variable is not set is skipped. Both vendors with a key take about two minutes.
+
+- **The whole first.** Everything is collected once, the first ten rows of every list, and the vendor's answers are kept in memory.
+- **Then every node of the tree alone,** from the kept answers. The vendor is not asked again, so the data cannot change in between.
+- **`--rows`** sets how many rows of every list are collected.
+
+```text
+github: collecting the first 10 rows of every list
+  the whole: 359 rows in 20 tables, 70 requests
+  issues                                             10 rows,    1 requests: all in the whole
+  issues/users                                       11 rows,    1 requests: all in the whole
+  pull_requests/pull_request_reviews                 83 rows,   11 requests: all in the whole
+```
+
+It ensures, for every node:
+
+- **Its rows are rows of the whole,** with the same values. Otherwise the columns that differ are named.
+- **Nothing is only there when everything is selected.** The nodes that fill a table give, together, every row that the whole holds.
+- **It sends no request that the whole did not send.**
+
+It does not ensure:
+
+- **That a node stores no rows of another node of the same table.** Such rows are rows of the whole too. The check on the definitions covers which lists are read and which tables are stored.
+- **Anything about a second collection,** or about a node that is ticked later.
+- **Anything about the rows after the first ones.**
+
+### From recorded answers
+
+```sh
+uv run sources.py cases
+uv run sources.py cases slack
+```
+
+It needs no key and calls no API. A case is one collection of a vendor: a file in `vendors/<name>/cases` that names the state the collection starts with, the time it runs at, and what it has to do. The collection reads the vendor's answers from `answers.json` beside the cases, as they were recorded from the vendor's API. A case of Slack, shortened:
+
+```yaml
+case: A thread is read when its latest reply is newer than the position of its channel, and no other thread is.
+clock: 1797264162
+select: [channels/messages]
+state:
+  fetched_messages:
+    positions: { C0CRQ1HBF5G: "1797000000.000000" }
+expect:
+  requests:
+    {
+      /api/conversations.list: 1,
+      /api/conversations.history: 4,
+      /api/conversations.replies: 1,
+    }
+  rows: { messages: 60 }
+```
+
+- **A case is one thing a vendor's API does that the collection has to handle,** and its `case` says it as a sentence. Something a collection does not find is a case as well.
+- **`state` is the state of dlt that the collection starts with,** by dlt resource. Without it the collection is a first one.
+- **`clock` is the time the collection runs at.** A vendor's Python file that reads the time gets this one.
+- **`expect` names the requests that are sent, by path, the rows that are written, by table, and the state that is left.** Or `fails`, with a part of the failure, and beside it the requests that are sent until then. A person writes it from what the vendor's answers hold, and the comments of the case say how. It is never taken from what the collection did.
+- **A path of `requests` can hold a `*`,** which counts the requests of every path that fits: `/drive/v3/files/*/comments` is the comments of every file.
+- **`holds` under `expect` names rows that a table has to hold,** each by some of its columns. Notion's cases name a block with its position and its depth. **`lacks` names rows that it must not hold,** which is how a case shows something that a collection does not find.
+- **What `expect` leaves out is not checked.**
+- **`again` is a second collection,** into the tables that the first one wrote and from the state that it left, with an `expect` of its own. It shows what dlt keeps between two collections and a case cannot write by hand, such as the rows at a cursor's last value. With a `state` of its own it starts from that state, which shows what a collection does to rows that are already held, such as deleting one.
+- **`since` is where a first collection starts,** for a vendor whose first collection would otherwise read everything.
+- **The state is compared without the hashes** that dlt keeps of the rows at a cursor's last value.
+- **A request without a recorded answer fails the case.** So a change to which requests a collection sends shows.
+- **Several cases read the same answers.** What differs between them is the state they start with.
+- **A request that dlt sends again is sent at once,** and each time counts as a request. A recorded answer is the same after any wait.
+- **The cases of the made-up vendor read answers that are written by hand.** They show what the shared code does with an answer that cannot be recorded when it is wanted, such as one that `throttled` names.
+
+Recording asks the vendor, with a real key, and only reads:
+
+```sh
+SLACK_TOKEN=... uv run sources.py cases slack --record --secret-from SLACK_TOKEN
+```
+
+- **Only a request that has no recorded answer is sent.** Its answer is added to the file, with the day it was recorded. To read every answer again, after the vendor's API changed, delete the file first.
+- **The answers are stored as the vendor gave them,** one answer a line and without the request's headers. Of an answer's headers only `Link` is kept, which says where the next part of a list is. Record from a tenant that was made for testing, and never from a customer's.
+- **A situation that the tenant does not hold is made by hand in the vendor's own app,** and then recorded.
+- **A tenant that was not made for testing needs a `shrink.py` beside the cases.** Its function `shrink` gets every answer before it is kept, and returns what is recorded. Notion's keeps six pages and two data sources of the workspace and replaces every text, so that the ids, the types, the times and the way a list is cut into answers are Notion's, and nothing else is. The collection that records reads the shrunk answers as well, so the answer as the vendor gave it is written nowhere.
+
+It does not ensure:
+
+- **That the vendor still answers as recorded.**
+- **Anything about a situation that no case holds.**
 
 ## Reference
 

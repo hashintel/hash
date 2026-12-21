@@ -1,0 +1,5 @@
+# The tenant that each vendor is compared with by `sources.py compare`.
+# `secret_from` names the environment variable that holds the key or token; a
+# vendor whose variable is not set is skipped. `values` fill the placeholders
+# of the paths.
+{}
