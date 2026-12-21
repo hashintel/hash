@@ -23,14 +23,14 @@ Those are the variables through which `@hashintel/ds-components`, and so `@hashi
 
 Both are variable fonts with a weight axis, upright and italic: HASH Sans from 300 to 900, and HASH Mono from 200 to 900. They cover Latin text, arrows and the common mathematical symbols. The system fonts follow them in the stack for everything else.
 
-The stylesheet uses three points on that axis, and no others. Each `@font-face` rule names one of them as its `font-weight`, which pins the axis there, and the browser sends a CSS weight to the nearest rule:
+The stylesheet uses three points on that axis, and no others. Each `@font-face` rule names one of them as its `font-weight`, which pins the axis there. They are the values of the design system's three font weight tokens:
 
-| CSS weight    | Design-system token | Rendered at |
-| ------------- | ------------------- | ----------- |
-| 400, `normal` | `normal`            | 410         |
-| 500           | `medium`            | 450         |
-| 700, `bold`   | `semibold`          | 700         |
+| Design-system token | Weight |
+| ------------------- | ------ |
+| `normal`            | 410    |
+| `medium`            | 450    |
+| `semibold`          | 600    |
 
-Any other weight falls on one of the three: up to 410 renders at 410, from 411 to 500 at 450, and above 500 at 700.
+The browser sends any other CSS weight to one of the three: up to 410 renders at 410, from 411 to 500 at 450, and above 500 at 600. So `normal` and 400 render at 410, 500 at 450, and `bold` and 700 at 600.
 
 The files of both families are in `hash-sans/`, beside the EULA.

@@ -1,5 +1,5 @@
 import { Button, Icon, Menu, SegmentedControl } from "@hashintel/ds-components";
-import { css, cva } from "@hashintel/ds-helpers/css";
+import { css } from "@hashintel/ds-helpers/css";
 
 import type { FlowNetControls } from "../../../shared/flow-visualizer/flow-net-view";
 import type { FlowShape } from "./run-path";
@@ -45,36 +45,33 @@ const divider = css({
 const netRow = css({ display: "flex", alignItems: "center", gap: "2" });
 const netGlyph = css({ display: "flex", color: "fg.muted" });
 
-/* Over the net, below the switch, whose box there is wider for the net's subnets. */
-const notices = cva({
-  base: {
-    position: "absolute",
-    zIndex: "docked",
-    left: "4",
-    right: "4",
-    display: "flex",
-    flexDirection: "column",
-    gap: "2",
-    maxWidth: "[560px]",
-    mx: "auto",
-  },
-  variants: { overNet: { false: { top: "4" }, true: { top: "16" } } },
+/* Keep banners below the switch even when the canvas is too narrow to fit them side by side. */
+const notices = css({
+  position: "absolute",
+  zIndex: "docked",
+  top: "16",
+  left: "4",
+  right: "4",
+  display: "flex",
+  flexDirection: "column",
+  gap: "2",
+  maxWidth: "[560px]",
+  mx: "auto",
+  /* A refusal can quote a long run without spaces, such as a list of payload kinds. */
+  overflowWrap: "anywhere",
 });
 
 /** Banners floating over the top of the canvas or the net, as the switch does. */
 export const CanvasNotices = ({
-  overNet = false,
   coveredRight = 0,
   children,
 }: {
-  /** Whether they float over the net, below the switch. */
-  overNet?: boolean;
   /** How much of the canvas's right a panel covers. */
   coveredRight?: number;
   children: ReactNode;
 }) => (
   <div
-    className={notices({ overNet })}
+    className={notices}
     style={coveredRight ? { right: coveredRight + 16 } : undefined}
   >
     {children}

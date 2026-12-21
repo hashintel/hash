@@ -1,4 +1,8 @@
-import { parseSDCPNDocument, type SDCPN } from "@hashintel/petrinaut-core";
+import {
+  type EntityNameChanges,
+  parseSDCPNDocument,
+  type SDCPN,
+} from "@hashintel/petrinaut-core";
 
 import { layOutNet } from "./lay-out-net";
 import { pickFile } from "./pick-file";
@@ -13,6 +17,11 @@ export type ImportedNet =
       };
       /** The file gave no positions, so the net comes laid out and its view wants fitting. */
       readonly laidOut: boolean;
+      /**
+       * The names reading the file changed to fit the rule of their kind, and
+       * the code that could not follow. Null where every name of the file stood.
+       */
+      readonly nameChanges: EntityNameChanges | null;
     }
   | { readonly ok: false; readonly error: string };
 
@@ -34,11 +43,12 @@ export const importNet = async (): Promise<ImportedNet | null> => {
     return result;
   }
 
-  const { sdcpn, hadMissingPositions } = result;
+  const { sdcpn, hadMissingPositions, nameChanges } = result;
 
   return {
     ok: true,
     laidOut: hadMissingPositions,
+    nameChanges,
     net: {
       title: sdcpn.title,
       // Laid out before the net opens, so it opens once, in place.

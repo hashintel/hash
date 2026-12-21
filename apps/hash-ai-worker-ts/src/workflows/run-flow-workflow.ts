@@ -2,8 +2,6 @@ import { proxyActivities } from "@temporalio/workflow";
 
 import { processFlowWorkflow } from "@local/hash-backend-utils/flows/process-flow-workflow";
 
-import { setQueryAndSignalHandlers } from "./run-flow-workflow/set-query-and-signal-handlers.js";
-
 import type { createFlowActivities } from "../activities/flow-activities.js";
 import type { EntityId } from "@blockprotocol/type-system";
 import type {
@@ -33,8 +31,6 @@ const generateFlowRunName = (params: {
 export const runFlowWorkflow = async (
   params: RunAiFlowWorkflowParams,
 ): Promise<RunFlowWorkflowResponse> => {
-  setQueryAndSignalHandlers({ userAuthentication: params.userAuthentication });
-
   return await processFlowWorkflow({
     ...params,
     generateFlowRunName,
