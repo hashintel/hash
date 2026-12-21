@@ -2,9 +2,8 @@
  * The picture of an animated scene on one canvas.
  *
  * It reads each state it is given into `SceneMotion`, and draws on animation
- * frames for as long as a node is on its way. It draws with the renderer of
- * the editor's own 3D scenes, so a scene looks the same in both, and it
- * takes the pointer to turn the view.
+ * frames for as long as a node is on its way. It takes the pointer to turn
+ * the view and releases the picture's meshes when the canvas goes away.
  *
  * This module brings the 3D library with it. The plugin loads it with the
  * first canvas (`lazy-picture.ts`).
@@ -18,11 +17,9 @@ import {
   homeOrbit,
   wheelOrbit,
 } from "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/orbit";
-import {
-  colorOf,
-  drawScene,
-} from "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer";
+import { colorOf } from "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer";
 import { readSceneState } from "./read-scene-state";
+import { disposeScene, drawScene } from "./renderer";
 import { SceneMotion } from "./scene-motion";
 
 import type {
@@ -285,6 +282,7 @@ export const mountAnimatedScene = (
       }
       listeners.abort();
       stopModels();
+      disposeScene(canvas);
       canvas.style.cursor = "";
       canvas.style.touchAction = "";
     },

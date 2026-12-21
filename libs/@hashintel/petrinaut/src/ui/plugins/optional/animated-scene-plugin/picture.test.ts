@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { drawScene } from "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer";
 import { compileScene, placesOf } from "./animated-scene.test-helpers";
 import { mountAnimatedScene } from "./picture";
+import { disposeScene, drawScene } from "./renderer";
 
 import type {
   VisualizerPicture,
@@ -11,19 +11,20 @@ import type {
   VisualizerUpdate,
 } from "../../plugin-visualizer";
 
-// The renderer needs WebGL, and reads colours through a canvas. Neither is
-// here, and neither is what a picture is: it decides what to draw, and when.
+// Colours are read through a canvas, which is not here.
 vi.mock(
   "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer",
   async () => {
     const { Color } = await import("three");
     return {
-      drawScene: vi.fn(),
       colorOf: (css: string) => new Color(css),
     };
   },
 );
 
+// The renderer needs WebGL, which is not here either, and is not what a
+// picture is: it decides what to draw, and when.
+vi.mock("./renderer", () => ({ drawScene: vi.fn(), disposeScene: vi.fn() }));
 const drawn = vi.mocked(drawScene);
 
 /** The animation frames asked for and not yet run. */
@@ -339,6 +340,7 @@ describe("the picture of an animated scene", () => {
 
     picture.dispose();
 
+    expect(disposeScene).toHaveBeenCalledWith(canvas);
     expect(frames).toEqual([]);
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -32 }));
     expect(frames).toEqual([]);
