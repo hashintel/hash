@@ -67,7 +67,8 @@ drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // renderer.t
 - **A node told to move again before it arrived is cut where it is drawn**, and
   goes on from there to its new place in the time of a move. It does not reach
   the place it was on its way to. A node that is moving when it is cut does
-  not ease into the new move.
+  not ease into the new move or wait its delay again. One still waiting
+  keeps the time it has waited.
 - **A state with no firing cuts nothing.** Between two firings of a net with
   dynamics the picture calls `motion.drift(state)`: a node at rest is drawn
   where it is now, and one on its way is carried along by as much as its place

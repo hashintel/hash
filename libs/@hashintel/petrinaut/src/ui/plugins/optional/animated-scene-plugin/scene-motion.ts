@@ -6,7 +6,8 @@
  * where it is drawn to where it is now. A node that is told to move again
  * before it arrived is cut where it is, and goes on from there to its new
  * place: it does not reach the place it was on its way to, and it does not
- * ease into the new move, since it is moving already. `drift` takes a
+ * ease into the new move or wait its delay again, since it is moving
+ * already. One still waiting keeps the time it has waited. `drift` takes a
  * state that time alone made of the one before, and cuts nothing: every node
  * is carried along by as much as its place changed. `settle` ends every move
  * and shows a state as it is.
@@ -111,13 +112,28 @@ const cutEase: Record<Ease, Ease> = {
 };
 
 /**
- * `timing` for a move `track` starts from where it is drawn: as given for a
- * node that stands still, and without the ease in for one that is moving.
+ * `timing` for a move `track` starts from where it is drawn, and the seconds
+ * into it to start at. A node that stands still takes it as given. One still
+ * waiting out its delay keeps the time it has waited, so firings that come
+ * faster than the delay do not hold it back for ever. One that is moving
+ * sets out at once, without the delay or the ease in.
  */
-const timingFrom = (track: Track, timing: Timing): Timing =>
-  track.leg && track.elapsed > track.leg.timing.delay
-    ? { ...timing, ease: cutEase[timing.ease] }
-    : timing;
+const cutFrom = (
+  track: Track,
+  timing: Timing,
+): { timing: Timing; elapsed: number } => {
+  const { leg, elapsed } = track;
+  if (!leg) {
+    return { timing, elapsed: 0 };
+  }
+  if (elapsed > leg.timing.delay) {
+    return {
+      timing: { ...timing, delay: 0, ease: cutEase[timing.ease] },
+      elapsed: 0,
+    };
+  }
+  return { timing, elapsed: Math.min(elapsed, timing.delay) };
+};
 
 /** What a track shows now. */
 const shownOf = (track: Track): { node: SceneNode; pose: Pose } => {
@@ -206,14 +222,15 @@ export class SceneMotion {
         // Cut where it is drawn, and on its way out from there.
         const { node, pose } = shownOf(track);
         const passage = track.exit(fired);
+        const { timing, elapsed } = cutFrom(track, passage?.timing ?? atOnce);
         track.leg = {
           from: pose,
           to: passage?.pose ?? pose,
           node,
-          timing: passage ? timingFrom(track, passage.timing) : atOnce,
+          timing,
           leaving: true,
         };
-        track.elapsed = 0;
+        track.elapsed = elapsed;
       }
     }
     for (const { key, node, pose, move, enter, exit } of state.keyed) {
@@ -261,15 +278,16 @@ export class SceneMotion {
       } else {
         // Cut where it is drawn, and on its way to the new place from there.
         const from = shownOf(track).pose;
-        const timing = timingFrom(track, move);
-        track.elapsed = 0;
         if (samePose(from, pose)) {
           // It is there already.
           track.leg = null;
+          track.elapsed = 0;
           track.node = node;
           track.pose = pose;
         } else {
+          const { timing, elapsed } = cutFrom(track, move);
           track.leg = { from, to: pose, node, timing, leaving: false };
+          track.elapsed = elapsed;
         }
       }
     }

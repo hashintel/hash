@@ -93,6 +93,27 @@ describe("a node told to move again before it arrived", () => {
     expect(first(motion)).toBe(48);
   });
 
+  it("waits out its delay once, when firings come faster than the delay", () => {
+    const delayed = (x: number): KeyedNode => {
+      const node = keyed("a", x);
+      return { ...node, move: { ...node.move, delay: 0.2 } };
+    };
+    const motion = new SceneMotion();
+    motion.settle(stateOf(delayed(0)));
+
+    motion.follow(stateOf(delayed(4)), []);
+    motion.advance(0.15);
+    motion.follow(stateOf(delayed(8)), []);
+    motion.advance(0.15);
+    // Its delay ran from the first firing: a tenth of the way to 8.
+    expect(first(motion)).toBeCloseTo(0.8);
+
+    // It is moving, so it sets out for 12 with no delay.
+    motion.follow(stateOf(delayed(12)), []);
+    motion.advance(0.5);
+    expect(first(motion)).toBeCloseTo(6.4);
+  });
+
   it.each([
     // Half way through an ease in and out it is half way, and at its fastest.
     { ease: "inOut", cutAt: 2, halfASecondOn: 7.25 },
