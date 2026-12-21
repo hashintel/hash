@@ -5,10 +5,12 @@ import { createServerAdapter } from "@whatwg-node/server";
 import {
   createUIMessageStreamResponse,
   DefaultChatTransport,
+  parseJsonEventStream,
   type UIMessage,
   type UIMessageChunk,
 } from "ai";
 import { afterEach, expect, test, vi } from "vitest";
+import { z } from "zod";
 
 import { sseHeartbeatComment, withSseHeartbeat } from "./sse-heartbeat";
 
@@ -46,6 +48,8 @@ const openStream = (
     reader: response.body!.getReader(),
     cancel,
     write: (text: string) => source!.enqueue(encoder.encode(text)),
+    writeBytes: (bytes: readonly number[]) =>
+      source!.enqueue(Uint8Array.from(bytes)),
     writeEmpty: () => source!.enqueue(new Uint8Array(0)),
     close: () => source!.close(),
     fail: (error: unknown) => source!.error(error),
@@ -385,3 +389,111 @@ test("AI SDK's chat transport reads the same chunks from a stream with heartbeat
     expect(raw).toContain(sseHeartbeatComment);
   });
 });
+
+const utf8Bom = [0xef, 0xbb, 0xbf];
+const twoEvents = [...encoder.encode('data: "one"\n\ndata: "two"\n\n')];
+const heartbeatBytes = [...encoder.encode(sseHeartbeatComment)];
+
+/** The events AI SDK's event-stream parser reads from `chunks`. */
+const parsedEvents = async (chunks: readonly Uint8Array[]) => {
+  const results = parseJsonEventStream({
+    stream: new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        for (const chunk of chunks) {
+          controller.enqueue(chunk);
+        }
+        controller.close();
+      },
+    }),
+    schema: z.string(),
+  });
+  const values: unknown[] = [];
+  for await (const result of results) {
+    values.push(result.success ? result.value : result.rawValue);
+  }
+  return values;
+};
+
+test.each<{
+  start: string;
+  /** Quiet intervals and the source's chunks, in turn. */
+  steps: readonly ("idle" | readonly number[])[];
+  sent: readonly number[];
+}>([
+  {
+    start: "a BOM whose stream begins after a heartbeat",
+    steps: ["idle", [...utf8Bom, ...twoEvents]],
+    sent: [...heartbeatBytes, ...twoEvents],
+  },
+  {
+    start: "a BOM split over chunks, empty ones and a heartbeat",
+    steps: ["idle", [0xef], [], "idle", [0xbb], [], [0xbf], twoEvents],
+    sent: [...heartbeatBytes, ...heartbeatBytes, ...twoEvents],
+  },
+  {
+    start: "a BOM that comes at once",
+    steps: [[...utf8Bom, ...twoEvents]],
+    sent: [...utf8Bom, ...twoEvents],
+  },
+  {
+    start: "no BOM",
+    steps: ["idle", twoEvents],
+    sent: [...heartbeatBytes, ...twoEvents],
+  },
+  {
+    start: "two BOMs",
+    steps: ["idle", [...utf8Bom, ...utf8Bom, ...twoEvents]],
+    sent: [...heartbeatBytes, ...utf8Bom, ...twoEvents],
+  },
+  {
+    start: "a BOM's first bytes, then others",
+    steps: ["idle", [0xef, 0xbb], [0x41, 0x0a, 0x0a, ...twoEvents]],
+    sent: [...heartbeatBytes, 0xef, 0xbb, 0x41, 0x0a, 0x0a, ...twoEvents],
+  },
+  {
+    start: "a BOM's first bytes, then the end",
+    steps: ["idle", [0xef, 0xbb]],
+    sent: [...heartbeatBytes, 0xef, 0xbb],
+  },
+  {
+    start: "a multibyte character",
+    steps: ["idle", [0xef, 0xbc, 0x81, 0x0a, 0x0a, ...twoEvents]],
+    sent: [...heartbeatBytes, 0xef, 0xbc, 0x81, 0x0a, 0x0a, ...twoEvents],
+  },
+])(
+  "a stream that starts with $start reads the same events as without heartbeats",
+  async ({ steps, sent }) => {
+    vi.useFakeTimers();
+    const stream = openStream();
+    const chunks: Uint8Array[] = [];
+    void (async () => {
+      for (;;) {
+        // Each read waits for the one before.
+        // eslint-disable-next-line no-await-in-loop
+        const next = await stream.reader.read();
+        if (next.done) {
+          break;
+        }
+        chunks.push(next.value);
+      }
+    })();
+    const sourceChunks: Uint8Array[] = [];
+    for (const step of steps) {
+      if (step === "idle") {
+        // eslint-disable-next-line no-await-in-loop
+        await vi.advanceTimersByTimeAsync(interval);
+      } else {
+        sourceChunks.push(Uint8Array.from(step));
+        stream.writeBytes(step);
+        // eslint-disable-next-line no-await-in-loop
+        await vi.advanceTimersByTimeAsync(1);
+      }
+    }
+    stream.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chunks.flatMap((chunk) => [...chunk])).toEqual(sent);
+    expect(await parsedEvents(chunks)).toEqual(
+      await parsedEvents(sourceChunks),
+    );
+  },
+);
