@@ -172,7 +172,7 @@ export const createPictureDriver = (
       }
       const event = atEvent ? planned.index : run.eventAt(planned.time);
       if (event !== null) {
-        shown = { event, time };
+        shown = { event, time, settled: planned.settle };
       }
     }
   };

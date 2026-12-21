@@ -3,8 +3,8 @@
  * them it shows at once.
  *
  * A picture is given every firing play passes, in order, so it can draw the
- * way from each state to the next. A view that is put somewhere, back, or
- * far ahead, gets the one state it lands on, to show at once.
+ * way from each state to the next. A view that is put somewhere by a scrub,
+ * back, or far ahead, gets the one state it lands on, to show at once.
  */
 
 import type { PlaybackMove } from "@hashintel/petrinaut-core";
@@ -34,6 +34,8 @@ export interface ShownState {
   /** The firing whose state it was, or the last one before its time. */
   readonly event: number;
   readonly time: number;
+  /** Whether it was shown at once: the picture draws nothing of the way to it. */
+  readonly settled: boolean;
 }
 
 /** One state to give a picture. */
@@ -95,10 +97,12 @@ export const planUpdates = (
     return [landing];
   }
   if (target === shown.event) {
-    // A discrete run holds nothing between two firings: a view that stays
-    // on one, as a pause does, leaves the picture to finish what it draws.
+    // A discrete run holds nothing between two firings: play that stays on
+    // one leaves the picture to finish what it draws. A scrub ends that, and
+    // so does a pause, which puts the view where it rests as a scrub does:
+    // the picture is given the state again, once, to show at once.
     if (!run.continuous || view.time === shown.time) {
-      return [];
+      return view.movedBy === "scrub" && !shown.settled ? [landing] : [];
     }
     return view.movedBy === "playback" && animate
       ? [{ at: "time", time: view.time, settle: false }]
@@ -108,13 +112,13 @@ export const planUpdates = (
     !animate ||
     !Number.isFinite(view.speed) ||
     view.movedBy === "reset" ||
+    view.movedBy === "scrub" ||
     target < shown.event
   ) {
     return [landing];
   }
-  // Play draws the way through every firing it passes. A view put
-  // somewhere draws it through one: the step to the next event, or a scrub
-  // that crosses a single firing.
+  // Play draws the way through every firing it passes, and a step the way
+  // to the next event.
   const firings = firingsBetween(
     run,
     shown.event,

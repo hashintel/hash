@@ -54,8 +54,8 @@ export const SatelliteLauncher: Story = {
  * start a simulation: a part travels from one station to the next when a
  * transition moves its token, a crate comes out of the packing table, and a
  * truck drives off with two of them. Drag the scene to turn it. In the
- * timeline, a move forward over one firing is animated; a jump over several,
- * or a move back, lands at once.
+ * timeline, a step to the next firing is animated; a scrub, a pause or a
+ * move back lands at once.
  */
 export const FactoryLine: Story = {
   name: "Factory line",

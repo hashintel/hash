@@ -7,8 +7,7 @@
  * Nothing but the renderer and the frames is stubbed, so each test holds what
  * the editor and the plugin do together. A test named "today" holds
  * behaviour that is not decided: when it fails, rewrite it with what was
- * decided. A test marked `it.fails` holds what was already agreed and is not
- * so yet: when it starts to pass, take the mark off.
+ * decided.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -198,7 +197,7 @@ const liftedGauge = `return (
 );`;
 
 /** A gauge that stands as far along as the part weighs. */
-const gauge = () => `return (
+const gauge = `return (
   <Animated.Scene>
     {places.Dock.tokens.map((part) => (
       <box key={part.id} position={[part.weight, 0, 0]} />
@@ -281,16 +280,20 @@ const showRun = async (
         frame();
       }
     },
-    /** Seconds of the page's clock until no frame waits, the view staying where it is. */
-    secondsToRest: (): number => {
-      let count = 0;
-      while (frame()) {
-        count += 1;
-      }
-      return (count * frameLength) / 1000;
+    /**
+     * A pause, as the editor makes it: the store tells its readers that play
+     * stopped, then the view is put on the event it last passed, as a scrub
+     * puts it. A run with dynamics rests at the time it is at.
+     */
+    pause: () => {
+      driver.moved(view);
+      const time = run.continuous
+        ? view.time
+        : run.timeOf(run.eventAt(view.time) ?? 0);
+      viewed = time * 1000;
+      view = { ...view, time, movedBy: "scrub" };
+      driver.moved(view);
     },
-    /** A pause changes neither the viewed time nor what moved it: the store only tells its readers. */
-    pause: () => driver.moved(view),
     /** Puts the view at `time`, as a click or one move of a drag on the timeline does. */
     scrub: (time: number) => {
       viewed = time * 1000;
@@ -314,113 +317,81 @@ const showRun = async (
   };
 };
 
-describe("a pause in the middle of a move, today", () => {
-  it("gives the picture nothing: the move runs on to its end while the run stands still", async () => {
+describe("a pause in the middle of a move", () => {
+  it("shows the state the run is paused in, in the next frame, with nothing on its way", async () => {
     const run = await showRun(carriage, loading);
     run.play(1.5);
     expect(run.at()).toBeCloseTo(2);
-    const givenBefore = run.given.length;
 
     run.pause();
+    run.wait(oneFrame);
 
-    expect(run.given).toHaveLength(givenBefore);
-    run.wait(0.25);
-    expect(run.at()).toBeCloseTo(3);
-    run.wait(0.25);
-    expect(run.at()).toBeCloseTo(4);
+    expect(run.given.at(-1)).toMatchObject({ cause: "scrub", settle: true });
+    expect(run.at()).toBe(4);
     expect(run.atRest()).toBe(true);
   });
 
-  it("runs on at the speed of the play before", async () => {
-    const run = await showRun(carriage, loading, { speed: 2 });
-    // Half a second of the page for the first second of the run, then half the move.
-    run.play(0.75);
-    expect(run.viewedTime()).toBe(1.5);
-    expect(run.at()).toBeCloseTo(2);
+  it("gives the picture nothing more while the run stays paused, and the next firing once it plays on", async () => {
+    const run = await showRun(carriage, loading);
+    run.play(1.5);
+    run.pause();
+    const givenBefore = run.given.length;
 
     run.pause();
+    run.wait(0.5);
+    expect(run.given).toHaveLength(givenBefore);
 
-    run.wait(0.125);
-    expect(run.at()).toBeCloseTo(3);
-    expect(run.secondsToRest()).toBeCloseTo(0.125);
+    // Play goes on from the firing the view rests on.
+    run.play(1);
+    expect(run.given.at(-1)).toMatchObject({
+      cause: "playback",
+      settle: false,
+      event: { index: 2 },
+    });
   });
 });
 
 describe("a scrub in the middle of a move", () => {
-  it("shows the state a scrub back lands on, in the next frame, with nothing on its way", async () => {
-    const run = await showRun(carriage, loading);
-    run.play(1.5);
+  it.each([
+    { landing: "back", time: 0.5, at: 0 },
+    { landing: "forward over one firing", time: 2.2, at: 8 },
+    { landing: "forward over several firings", time: 3.2, at: 12 },
+  ])(
+    "shows the state a scrub $landing lands on, in the next frame, with nothing on its way",
+    async ({ time, at }) => {
+      const run = await showRun(carriage, loading);
+      run.play(1.5);
 
-    run.scrub(0.5);
-    run.wait(oneFrame);
+      run.scrub(time);
+      run.wait(oneFrame);
 
-    expect(run.given.at(-1)).toMatchObject({ cause: "scrub", settle: true });
-    expect(run.at()).toBe(0);
-    expect(run.atRest()).toBe(true);
-  });
+      expect(run.given.at(-1)).toMatchObject({ cause: "scrub", settle: true });
+      expect(run.at()).toBe(at);
+      expect(run.atRest()).toBe(true);
+    },
+  );
 
-  it("shows the state a scrub over several firings lands on, in the next frame", async () => {
-    const run = await showRun(carriage, loading);
-    run.play(1.5);
-
-    run.scrub(3.2);
-    run.wait(oneFrame);
-
-    expect(run.given.at(-1)).toMatchObject({ cause: "scrub", settle: true });
-    expect(run.at()).toBe(12);
-    expect(run.atRest()).toBe(true);
-  });
-
-  it("today: leaves the move to run on when the scrub stays on the same firing", async () => {
+  it("shows the state in view in the next frame when the scrub stays on the same firing", async () => {
     const run = await showRun(carriage, loading);
     run.play(1.5);
     const givenBefore = run.given.length;
 
     run.scrub(1.8);
-
-    expect(run.given).toHaveLength(givenBefore);
-    run.wait(0.25);
-    expect(run.at()).toBeCloseTo(3);
-    expect(run.atRest()).toBe(false);
-  });
-
-  it("today: draws the way through a scrub forward over one firing, from where the move under way is cut", async () => {
-    const run = await showRun(carriage, loading);
-    run.play(1.5);
-
-    run.scrub(2.2);
-
-    expect(run.given.at(-1)).toMatchObject({
-      cause: "scrub",
-      settle: false,
-      event: { index: 2 },
-    });
-    // Half way to 4, it sets out for 8, in a second of its own.
-    run.wait(0.25);
-    expect(run.at()).toBeCloseTo(3.5);
-    run.wait(0.5);
-    expect(run.at()).toBeCloseTo(6.5);
-    expect(run.secondsToRest()).toBeCloseTo(0.25);
-    expect(run.at()).toBe(8);
-  });
-
-  // Decided for every scrub: it jumps straight to the state it lands on, and
-  // replays no animation.
-  it.fails("jumps straight to the state a scrub forward over one firing lands on", async () => {
-    const run = await showRun(carriage, loading);
-    run.play(1.5);
-
-    run.scrub(2.2);
     run.wait(oneFrame);
+    // The moves of a drag that follow change nothing, and are given nothing.
+    run.scrub(1.9);
 
-    expect(run.at()).toBe(8);
+    expect(run.given.slice(givenBefore)).toMatchObject([
+      { cause: "scrub", settle: true },
+    ]);
+    expect(run.at()).toBe(4);
     expect(run.atRest()).toBe(true);
   });
 
-  it("today: draws the way through a drag forward that crosses firings one at a time, for a move's time after the last", async () => {
+  it("shows each state of a drag forward at once, though it crosses the firings one at a time", async () => {
     const run = await showRun(carriage, loading);
     run.play(0.5);
-    const givenBefore = run.given.length;
+    const drawnFrom = shown.length;
 
     // Three moves of the pointer, a frame apart, each over one firing.
     for (const time of [1.1, 2.1, 3.1]) {
@@ -428,19 +399,8 @@ describe("a scrub in the middle of a move", () => {
       run.wait(oneFrame);
     }
 
-    expect(
-      run.given.slice(givenBefore).map(({ cause, settle }) => [cause, settle]),
-    ).toEqual([
-      ["scrub", false],
-      ["scrub", false],
-      ["scrub", false],
-    ]);
-    // The pointer has stopped, and the carriage has hardly set out.
-    expect(run.at()).toBeLessThan(1);
-    run.wait(0.5);
-    expect(run.at()).toBeLessThan(12);
-    expect(0.5 + run.secondsToRest()).toBeCloseTo(0.975);
-    expect(run.at()).toBe(12);
+    expect(shown.slice(drawnFrom)).toEqual([4, 8, 12]);
+    expect(run.atRest()).toBe(true);
   });
 });
 
@@ -469,8 +429,8 @@ describe("a user who switched animations off", () => {
   });
 });
 
-describe("a system that asks for reduced motion, today", () => {
-  it("is not read by the picture, which moves as it is told", async () => {
+describe("a system that asks for reduced motion", () => {
+  it("is not read by the picture, which moves as the editor tells it", async () => {
     const matchMedia = vi.fn(() => ({ matches: true }));
     vi.stubGlobal("matchMedia", matchMedia);
     const run = await showRun(carriage, loading);
@@ -514,10 +474,10 @@ describe("a draw that fails", () => {
     run.play(1.5);
     const drawnMidway = run.at();
 
-    // The move ends while no draw works, the run paused.
+    // The run is paused while no draw works: the paused state is not drawn.
     drawFailure = new Error("A 3D scene needs WebGL.");
     run.pause();
-    run.wait(0.6);
+    run.wait(oneFrame);
     expect(run.atRest()).toBe(true);
     drawFailure = null;
     const draws = draw.mock.calls.length;
@@ -532,7 +492,7 @@ describe("a draw that fails", () => {
     ]);
 
     // The next firing draws again.
-    run.play(0.5);
+    run.play(1);
     run.wait(oneFrame);
     expect(run.notify).toHaveBeenLastCalledWith([]);
     expect(run.at()).toBeGreaterThan(4);
@@ -541,7 +501,7 @@ describe("a draw that fails", () => {
 
 describe("a run whose state changes between two firings", () => {
   it("draws a value that changes with time where the state has it, with nothing on its way", async () => {
-    const run = await showRun(gauge(), filling);
+    const run = await showRun(gauge, filling);
 
     run.play(3);
 
@@ -553,7 +513,7 @@ describe("a run whose state changes between two firings", () => {
   });
 
   it("shows the state a scrub lands on in the next frame, whatever it crossed", async () => {
-    const run = await showRun(gauge(), filling);
+    const run = await showRun(gauge, filling);
     run.play(3);
 
     run.scrub(3.2);
