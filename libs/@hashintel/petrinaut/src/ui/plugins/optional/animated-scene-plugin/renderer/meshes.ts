@@ -151,9 +151,15 @@ export const createMeshes = () => {
     }
     // A fade changes opacity every frame. Use its slot, not the current
     // alpha, as the persistent batch key. Opaque batches always use slot 0.
+    // Opacity goes in hundredths, as the editor's scenes draw it, so
+    // staggered fades share at most a hundred batches.
     const slots = new Map([[1, 0]]);
     const buckets = new Map<string, SolidDraw[]>();
-    for (const solid of solids) {
+    for (const drawn of solids) {
+      const solid = {
+        ...drawn,
+        opacity: Math.round(drawn.opacity * 100) / 100,
+      };
       const slot = slots.get(solid.opacity) ?? slots.size;
       slots.set(solid.opacity, slot);
       const key = `${solid.shape}:${finishOf(colorOf(solid.color))}:${slot}`;

@@ -51,6 +51,14 @@ it("updates positions, colours and live counts without replacing the batch", () 
   picture.update({ ...frame, solids: [box(3, "blue", 0.6)] });
   expect(picture.group.children[0]).toBe(fading);
   expect(fading).toMatchObject({ material: { opacity: 0.6 } });
+  picture.update({
+    ...frame,
+    solids: [box(1, "blue", 0.601), box(2, "blue", 0.604), box(3, "blue", 1)],
+  });
+  expect(picture.group.children).toMatchObject([
+    { count: 2, material: { opacity: 0.6 } },
+    { count: 1, material: { opacity: 1 } },
+  ]);
   picture.dispose();
   expect(picture.group.children).toHaveLength(0);
 });
