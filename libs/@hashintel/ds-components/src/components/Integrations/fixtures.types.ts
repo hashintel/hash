@@ -264,7 +264,7 @@ export type SourceFieldSchema = { nullable?: boolean } & (
   | { type: "union"; anyOf: SourceFieldSchema[] }
 );
 
-export type SourceRecordSchema<Source> = {
+export type SourceRecordSchema<Source = Record<string, unknown>> = {
   title: string;
   titlePlural: string;
   fields: { [Field in keyof Source]: SourceFieldSchema };
@@ -569,6 +569,14 @@ export type HashLinkEntityType = {
   inverseTitle: string;
   description: string;
   properties: HashEntityTypeProperty[];
+};
+
+/** The HASH types that a mapping can refer to, each set keyed by name. */
+export type HashTypes = {
+  dataTypes: Record<string, HashDataType>;
+  propertyTypes: Record<string, HashPropertyType>;
+  linkEntityTypes: Record<string, HashLinkEntityType>;
+  entityTypes: Record<string, HashEntityType>;
 };
 
 export const hashDataTypes = {
@@ -1224,3 +1232,10 @@ export const hashEntityTypes = {
     ],
   },
 } satisfies Record<string, HashEntityType>;
+
+export const hashTypes: HashTypes = {
+  dataTypes: hashDataTypes,
+  propertyTypes: hashPropertyTypes,
+  linkEntityTypes: hashLinkEntityTypes,
+  entityTypes: hashEntityTypes,
+};

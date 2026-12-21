@@ -51,7 +51,12 @@ export type Lookup = {
   };
 }[GitHubRecordType];
 
-export type PropertyTarget<Source> = {
+/**
+ * The types below take the paths that a mapping may name. `FieldPath` gives
+ * the paths of one kind of record. Without it, any path is allowed.
+ */
+
+export type PropertyTarget<Path extends string = string> = {
   propertyTypeId: VersionedUrl;
   /**
    * The data type of the value, for a property type that allows several. It
@@ -59,7 +64,7 @@ export type PropertyTarget<Source> = {
    */
   dataTypeId?:
     | VersionedUrl
-    | { field: FieldPath<Source>; byValue: Record<string, VersionedUrl> };
+    | { field: Path; byValue: Record<string, VersionedUrl> };
   /**
    * Limits the target to values of one type, so that a rule can send values of
    * different types to different properties.
@@ -78,8 +83,8 @@ export type LinkTarget = {
   direction: "outgoing" | "incoming";
 };
 
-export type MappingRule<Source> = {
-  sources: [FieldPath<Source>, ...FieldPath<Source>[]];
+export type MappingRule<Path extends string = string> = {
+  sources: [Path, ...Path[]];
   /** Applies to a rule with one source, before any transform. */
   lookup?: Lookup;
   /**
@@ -88,36 +93,36 @@ export type MappingRule<Source> = {
    * its single source value as it is.
    */
   transform?: string;
-  targets: (PropertyTarget<Source> | LinkTarget)[];
+  targets: (PropertyTarget<Path> | LinkTarget)[];
 };
 
 /** Each record becomes an entity. */
-export type EntityMapping<Source> = {
+export type EntityMapping<Path extends string = string> = {
   kind: "entity";
   entityTypeId: VersionedUrl;
-  rules: MappingRule<Source>[];
+  rules: MappingRule<Path>[];
 };
 
 /**
  * Each record becomes a link between the entities of two other records, as
  * the rows of a join table do.
  */
-export type LinkEntityMapping<Source> = {
+export type LinkEntityMapping<Path extends string = string> = {
   kind: "link";
   linkEntityTypeId: VersionedUrl;
   /** The fields that hold the IDs of the records the link runs from and to. */
-  fromField: keyof Source & string;
-  toField: keyof Source & string;
-  rules: MappingRule<Source>[];
+  fromField: Path;
+  toField: Path;
+  rules: MappingRule<Path>[];
 };
 
-export type ResultMapping<Source> =
-  | EntityMapping<Source>
-  | LinkEntityMapping<Source>;
+export type ResultMapping<Path extends string = string> =
+  | EntityMapping<Path>
+  | LinkEntityMapping<Path>;
 
 export type GitHubMapping = {
   [RecordType in GitHubRecordType]: ResultMapping<
-    GitHubRecordTypes[RecordType]
+    FieldPath<GitHubRecordTypes[RecordType]>
   >[];
 };
 

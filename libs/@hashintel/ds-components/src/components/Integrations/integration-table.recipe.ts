@@ -1,0 +1,288 @@
+import { sva } from "@hashintel/ds-helpers/css";
+
+import { srOnly } from "../../util/css-mixins";
+
+/**
+ * The table has three columns: the fields, as wide as the widest of them; the
+ * results, at a fixed share of the width; and a gap that takes what is left.
+ */
+export const styles = sva({
+  slots: [
+    "root",
+    "table",
+    "fieldColumn",
+    "resultColumn",
+    "header",
+    "headerContent",
+    "iconButton",
+    "sortButton",
+    "title",
+    "deleteButton",
+    "columnHeaders",
+    "cell",
+    "gap",
+    "arrow",
+    "labelRow",
+    "label",
+    "field",
+    "fieldName",
+    "fieldType",
+    "result",
+    "line",
+    "text",
+    "fieldRef",
+    "sizerCell",
+    "sizerSpacer",
+    "sizer",
+    "footer",
+    "toggle",
+    "toggleIcon",
+    "toggleCount",
+    "toggleLabel",
+  ],
+  base: {
+    root: {
+      // Contains the hidden column headers, which would otherwise be placed
+      // against the page and add to its height from inside a scrolling list.
+      position: "relative",
+      // Field names do not wrap, so a narrow box scrolls rather than cuts off.
+      overflowX: "auto",
+      overflowY: "hidden",
+      borderWidth: "[1px]",
+      borderStyle: "solid",
+      borderColor: "bd.subtle",
+      borderRadius: "xl",
+      backgroundColor: "bg.surface",
+      fontFamily: "body",
+      color: "fg.body",
+    },
+    table: {
+      width: "[100%]",
+      borderCollapse: "collapse",
+    },
+    // Asks for less than its content needs, so that it shrinks to fit it.
+    fieldColumn: {
+      width: "[1px]",
+    },
+    resultColumn: {
+      width: "[62%]",
+    },
+    header: {
+      paddingX: "3",
+      paddingY: "2",
+      textAlign: "start",
+      backgroundColor: "bg.subtle",
+    },
+    // As tall as its buttons, whether or not it has any.
+    headerContent: {
+      display: "flex",
+      alignItems: "center",
+      gap: "0.5",
+      minHeight: "[24px]",
+    },
+    // A bare button around an icon: only its color changes.
+    iconButton: {
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      flexShrink: "0",
+      width: "[24px]",
+      height: "[24px]",
+      padding: "0",
+      appearance: "none",
+      borderWidth: "[0px]",
+      borderRadius: "sm",
+      backgroundColor: "[transparent]",
+      cursor: "pointer",
+      transition: "[color 0.15s ease]",
+      "&:focus-visible": {
+        outlineWidth: "2px",
+        outlineStyle: "solid",
+        outlineColor: "black.a60",
+        outlineOffset: "[-2px]",
+      },
+    },
+    // Each button is pulled outwards, so that its icon rather than its edge
+    // lines up with the content below.
+    //
+    // Faint until a sort is applied, which turns it a bright blue. The pointer
+    // turns it a darker blue in either case.
+    sortButton: {
+      marginLeft: "[-6px]",
+      color: "fg.subtle",
+      "&[aria-pressed=true]": { color: "blue.fg.muted" },
+      "&:hover": { color: "blue.s100" },
+      "&[aria-pressed=true]:hover": { color: "blue.fg.link" },
+    },
+    title: {
+      flex: "1",
+      minWidth: "0",
+      textStyle: "sm",
+      fontWeight: "semibold",
+      color: "fg.heading",
+    },
+    // The color of the title, and red under the pointer.
+    deleteButton: {
+      marginRight: "[-6px]",
+      color: "fg.heading",
+      "&:hover": { color: "red.fg.muted" },
+    },
+    // Kept for screen readers, which announce them with each cell.
+    columnHeaders: srOnly,
+    // Draws the line above each row.
+    cell: {
+      paddingX: "3",
+      paddingY: "2",
+      borderTopWidth: "[1px]",
+      borderTopStyle: "solid",
+      borderTopColor: "bd.subtle",
+      textAlign: "start",
+    },
+    // Centres its arrow between the fields and the results, and in the height
+    // of the row.
+    gap: {
+      paddingX: "2",
+      paddingY: "2",
+      borderTopWidth: "[1px]",
+      borderTopStyle: "solid",
+      borderTopColor: "bd.subtle",
+      verticalAlign: "middle",
+    },
+    // As faint as a border.
+    arrow: {
+      display: "flex",
+      justifyContent: "center",
+      color: "bd.strong",
+    },
+    // A label reads as part of the row beneath it, so no line divides them.
+    labelRow: {
+      "& + tr > *": { borderTopWidth: "[0px]" },
+    },
+    label: {
+      paddingX: "3",
+      paddingTop: "2.5",
+      paddingBottom: "0",
+      borderTopWidth: "[1px]",
+      borderTopStyle: "solid",
+      borderTopColor: "bd.subtle",
+      textAlign: "start",
+      textStyle: "xs",
+      fontWeight: "medium",
+      color: "fg.heading",
+    },
+    field: {
+      fontWeight: "normal",
+      verticalAlign: "top",
+    },
+    // Neither line wraps, so that the column is as wide as the widest field.
+    fieldName: {
+      display: "block",
+      fontFamily: "mono",
+      textStyle: "xs",
+      whiteSpace: "nowrap",
+    },
+    fieldType: {
+      display: "block",
+      marginTop: "0.5",
+      textStyle: "xs",
+      color: "fg.muted",
+      whiteSpace: "nowrap",
+    },
+    result: {
+      textStyle: "sm",
+      verticalAlign: "middle",
+    },
+    line: {
+      display: "flex",
+      flexWrap: "wrap",
+      alignItems: "center",
+      columnGap: "1.5",
+      rowGap: "1",
+      "& + &": { marginTop: "1.5" },
+    },
+    text: {
+      textStyle: "xs",
+      color: "fg.muted",
+    },
+    fieldRef: {
+      fontFamily: "mono",
+      textStyle: "xs",
+    },
+    // Pads the sizer as a field cell is padded, but adds no height.
+    sizerCell: {
+      paddingX: "3",
+      paddingY: "0",
+    },
+    sizerSpacer: {
+      padding: "0",
+    },
+    sizer: {
+      height: "0",
+      overflow: "hidden",
+      visibility: "hidden",
+    },
+    // Stays in view when a narrow box scrolls sideways.
+    footer: {
+      position: "sticky",
+      left: "0",
+      borderTopWidth: "[1px]",
+      borderTopStyle: "solid",
+      borderTopColor: "bd.subtle",
+    },
+    // The middle column holds the chevron, so that it is centred in the bar
+    // whatever is beside it.
+    //
+    // The bar has the background of the header, and its chevron and count are
+    // dark enough to read on it.
+    toggle: {
+      display: "grid",
+      gridTemplateColumns: "[1fr auto 1fr]",
+      alignItems: "center",
+      columnGap: "2",
+      width: "[100%]",
+      paddingX: "3",
+      paddingY: "1.5",
+      appearance: "none",
+      borderWidth: "[0px]",
+      backgroundColor: "bg.subtle",
+      fontFamily: "body",
+      textStyle: "xs",
+      textAlign: "start",
+      color: "fg.body",
+      cursor: "pointer",
+      "&:hover": {
+        backgroundColor: "bg.subtle.hover",
+        color: "fg.heading",
+      },
+      "&:focus-visible": {
+        outlineWidth: "2px",
+        outlineStyle: "solid",
+        outlineColor: "black.a60",
+        outlineOffset: "[-2px]",
+      },
+    },
+    // The icon set has a regular and a heavy chevron. This is the regular one,
+    // enlarged to the size of the heavy one and given a stroke, for a weight
+    // between the two.
+    toggleIcon: {
+      gridColumn: "[2]",
+      display: "inline-flex",
+      scale: "[1.2]",
+      "& svg": {
+        stroke: "[currentColor]",
+        strokeWidth: "[8px]",
+        strokeLinejoin: "round",
+      },
+    },
+    // A step lighter than the chevron, at rest and under the pointer.
+    toggleCount: {
+      gridColumn: "[3]",
+      justifySelf: "end",
+      whiteSpace: "nowrap",
+      color: "neutral.s90",
+      "button:hover > &": { color: "neutral.s100" },
+    },
+    // Says what the count is about, for screen readers.
+    toggleLabel: srOnly,
+  },
+});
