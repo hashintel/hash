@@ -113,6 +113,14 @@ const emitFrame = (
         `transition \`${name}\` consumes typed tokens, which the WebGPU adaptive simulator does not take yet`,
       );
     }
+    if (transition.lambdaDrawsRandom) {
+      // The lambda is read again after every firing and at every sample time.
+      // A rate drawn anew at each sample time makes the run depend on how
+      // often it is sampled, which a waiting time must not.
+      throw new WgslBailError(
+        `transition \`${name}\` draws a random number in its lambda, which would be drawn again at every sample`,
+      );
+    }
     push(`        // rate: ${commentSafe(name)}`);
     push(`        if (${enabledCondition}) {`);
     push(`          any_enabled = true;`);

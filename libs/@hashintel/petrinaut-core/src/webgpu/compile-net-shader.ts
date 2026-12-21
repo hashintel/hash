@@ -58,6 +58,7 @@ import {
   emitConsumption,
   emitFiringChoice,
   emitLambda,
+  lambdaDrawsRandom,
   planTransitionFiring,
   resolveArcPlaces,
 } from "./compile-net-shader/transition-firing";
@@ -570,6 +571,8 @@ export function compileNetShader(
                       firing.tokenSlots,
                       firing.inputCounts,
                     ),
+            lambdaDrawsRandom:
+              lambda !== undefined && lambdaDrawsRandom(lambda),
             emitEffect: (pushEffect) => {
               const kernelWrites = emitKernelValues(pushEffect, {
                 transition,

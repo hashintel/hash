@@ -49,6 +49,8 @@ export type SteppingTransition = {
   emitLambda:
     | (() => { statements: string[]; expression: string; isPredicate: boolean })
     | null;
+  /** Holds when the lambda draws a random number each time it is read. */
+  lambdaDrawsRandom: boolean;
   /** Emits the tokens a firing consumes and produces, into `pending`. */
   emitEffect: (push: Push) => void;
 };
