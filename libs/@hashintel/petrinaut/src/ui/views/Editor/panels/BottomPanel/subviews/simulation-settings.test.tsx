@@ -20,6 +20,7 @@ import {
 } from "../../../../../../react/simulation/context";
 import { SimulatorsContext } from "../../../../../../react/simulators/context";
 import { SimulationSettingsContent as SimulationSettings } from "./simulation-settings";
+import { SimulationSettingsHeaderActions } from "./simulation-settings/header-actions";
 
 import type { SDCPNContextValue } from "../../../../../../react/document/sdcpn-context";
 import type { SimulationContextValue } from "../../../../../../react/simulation/context";
@@ -222,7 +223,7 @@ const Providers = ({
 );
 
 describe("SimulationSettings", () => {
-  it("reads what Play computes on one line, beside the scenario", () => {
+  it("reads what Play computes on one line, in the panel's header", () => {
     render(
       <Providers
         simulation={{
@@ -232,6 +233,7 @@ describe("SimulationSettings", () => {
           },
         }}
       >
+        <SimulationSettingsHeaderActions />
         <SimulationSettings />
       </Providers>,
     );

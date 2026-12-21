@@ -12,10 +12,13 @@ import {
 import { RunSettingsPopoverContent } from "./run-settings-picker/popover-content";
 import { summarizeRunSettings } from "./run-settings-picker/summary";
 
-// One capsule, so that what Play computes reads as a unit apart from the
-// scenario's fields beside it. It never wraps: the summary gives way first.
+// One capsule, so that what Play computes reads as a unit in the panel's
+// header. It never wraps: the summary gives way first, then the simulator's
+// name, down to the trigger's icons. A grid, so that this least width is the
+// capsule's own and the header's tabs give way after it.
 const capsuleStyle = css({
-  display: "flex",
+  display: "grid",
+  gridTemplateColumns: "[max-content minmax(44px, auto)]",
   alignItems: "stretch",
   gap: "[2px]",
   flexShrink: 1,
