@@ -1,9 +1,15 @@
 /** One call that reads, checks and lowers a text, and the values of a model computed from it. */
 import { checkExpression } from "./check";
 import { lowerConstraint, type ConstraintProgram } from "./constraint-program";
-import { evaluateExpression, type ExpressionValues } from "./evaluate";
+import {
+  evaluateExpression,
+  evaluationBudget,
+  type EvaluationBudget,
+  type ExpressionValues,
+} from "./evaluate";
 import { formatExpression } from "./format";
 import { lowerToTypeScript } from "./lower";
+import { metricChains, type MetricChains } from "./metric-chains";
 import { parseExpression } from "./parse";
 import { tokenizeExpression } from "./tokenize";
 
@@ -96,6 +102,53 @@ const metricsReadBy = (model: ExpressionModel, name: string): string[] =>
       .map((reference) => reference.name);
   });
 
+/**
+ * Calls `settle` on each metric that `name` reads, straight or through
+ * others, after the metrics that one reads, and leaves out the ones `settled`
+ * says are done. What `settle` then asks of the metrics its own reads is
+ * done already, so a long chain of reads is no deeper a call than a short one.
+ */
+const readsFirst = (
+  model: ExpressionModel,
+  name: string,
+  settled: (read: string) => boolean,
+  settle: (read: string) => void,
+): void => {
+  const started = new Set([name]);
+  const path = [{ name, reads: metricsReadBy(model, name), next: 0 }];
+  while (path.length > 0) {
+    const step = path.at(-1)!;
+    const read = step.reads[step.next];
+    if (read === undefined) {
+      path.pop();
+      if (path.length > 0) {
+        settle(step.name);
+      }
+      continue;
+    }
+    step.next += 1;
+    if (!started.has(read) && !settled(read)) {
+      started.add(read);
+      path.push({ name: read, reads: metricsReadBy(model, read), next: 0 });
+    }
+  }
+};
+
+const chainsCache = new WeakMap<ExpressionModel, MetricChains>();
+
+/** The chains of reads among the metrics of a model, walked once per model object. */
+const chainsOf = (model: ExpressionModel): MetricChains => {
+  let chains = chainsCache.get(model);
+  if (!chains) {
+    chains = metricChains(
+      model.metrics.map((metric) => metric.name),
+      (name) => metricsReadBy(model, name),
+    );
+    chainsCache.set(model, chains);
+  }
+  return chains;
+};
+
 /** `analyzeRead` gives the analysis of a metric the text reads. */
 const analyze = (
   text: string,
@@ -122,8 +175,11 @@ const analyze = (
       lowered: null,
     };
   }
-  const { types, ...checked } = checkExpression(tree, model, target, (name) =>
-    metricsReadBy(model, name),
+  const { types, ...checked } = checkExpression(
+    tree,
+    model,
+    target,
+    chainsOf(model).chainFrom,
   );
   const { references } = checked;
   const diagnostics = [...syntaxDiagnostics, ...checked.diagnostics];
@@ -180,18 +236,29 @@ const analysisCache: MetricCache<ExpressionAnalysis | null> = new WeakMap();
 const analyzeMetric = (
   model: ExpressionModel,
   name: string,
-): ExpressionAnalysis | null =>
-  cached(analysisCache, model, name, () => {
-    const metric = metricOf(model, name);
-    return typeof metric?.expression === "string"
-      ? analyze(
-          metric.expression.trim() === "" ? "0" : metric.expression,
-          model,
-          { kind: "metric", self: name },
-          (read) => analyzeMetric(model, read),
-        )
-      : null;
-  });
+): ExpressionAnalysis | null => {
+  const analyzeOne = (one: string): ExpressionAnalysis | null =>
+    cached(analysisCache, model, one, () => {
+      const metric = metricOf(model, one);
+      return typeof metric?.expression === "string"
+        ? analyze(
+            metric.expression.trim() === "" ? "0" : metric.expression,
+            model,
+            { kind: "metric", self: one },
+            (read) => analyzeMetric(model, read),
+          )
+        : null;
+    });
+  if (!analysisCache.get(model)?.has(name)) {
+    readsFirst(
+      model,
+      name,
+      (read) => analysisCache.get(model)?.has(read) === true,
+      analyzeOne,
+    );
+  }
+  return analyzeOne(name);
+};
 
 /**
  * Tokenizes, parses, checks and lowers an expression against a model. A
@@ -207,10 +274,23 @@ export const analyzeExpression = (
 
 const valueCache: MetricCache<number | null> = new WeakMap();
 
+const budgets = new WeakMap<ExpressionModel, EvaluationBudget>();
+
+/** What is left of the work the values of one model object may take. */
+const budgetOf = (model: ExpressionModel): EvaluationBudget => {
+  let budget = budgets.get(model);
+  if (!budget) {
+    budget = evaluationBudget();
+    budgets.set(model, budget);
+  }
+  return budget;
+};
+
 /**
  * The values of a model at the instant its counts and parameter values
  * describe. A metric's value is computed from its expression, once per model
- * object, and is null where that does not check.
+ * object, and is null where that does not check. The metrics of one model
+ * object share one budget of work: a metric it runs out on has no value.
  */
 export const valuesOfModel = (model: ExpressionModel): ExpressionValues => {
   const values: ExpressionValues = {
@@ -225,15 +305,32 @@ export const valuesOfModel = (model: ExpressionModel): ExpressionValues => {
     },
     parameter: (name) =>
       model.parameters.find((parameter) => parameter.name === name)?.value,
-    metric: (name) =>
-      cached(valueCache, model, name, () => {
-        const analysis = analyzeMetric(model, name);
-        const value =
-          analysis?.tree && analysis.lowered
-            ? evaluateExpression(analysis.tree, analysis, values)
-            : null;
-        return typeof value === "number" ? value : null;
-      }),
+    metric: (name) => {
+      /** The value of one metric, computed where the values of the metrics it reads are kept. */
+      const valueOf = (one: string): number | null =>
+        cached(valueCache, model, one, () => {
+          const analysis = analyzeMetric(model, one);
+          const value =
+            analysis?.tree && analysis.lowered
+              ? evaluateExpression(
+                  analysis.tree,
+                  analysis,
+                  values,
+                  budgetOf(model),
+                )
+              : null;
+          return typeof value === "number" ? value : null;
+        });
+      if (!valueCache.get(model)?.has(name)) {
+        readsFirst(
+          model,
+          name,
+          (read) => valueCache.get(model)?.has(read) === true,
+          valueOf,
+        );
+      }
+      return valueOf(name);
+    },
   };
   return values;
 };

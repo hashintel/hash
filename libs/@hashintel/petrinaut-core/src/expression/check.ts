@@ -9,6 +9,7 @@ import {
   type ExpressionFunction,
   type ValueType,
 } from "./functions";
+import { type MetricChains } from "./metric-chains";
 import {
   resolveName,
   type ExpressionModel,
@@ -92,30 +93,53 @@ export type RowScope = Span & { place: string };
 /** The most edits between a word and the name suggested in its place. */
 const maxEdits = 2;
 
-/** The edits that turn one word into another, or `maxEdits + 1` for words whose lengths differ by more. */
+/**
+ * The edits that turn one word into another, or `maxEdits + 1` for words
+ * further apart than `maxEdits`.
+ *
+ * Two words within `maxEdits` of each other line up within `maxEdits`
+ * letters, so only that band of each row is computed, and a row with nothing
+ * near enough ends the count: the work grows with the length of the words,
+ * and never with the product of the two lengths.
+ */
 const editDistance = (left: string, right: string): number => {
+  const beyond = maxEdits + 1;
   if (Math.abs(left.length - right.length) > maxEdits) {
-    return maxEdits + 1;
+    return beyond;
   }
-  let previous = Array.from(
-    { length: right.length + 1 },
-    (_, column) => column,
-  );
+  const width = 2 * maxEdits + 1;
+  /** The letter of `right` a place in the band of a row stands at. */
+  const columnAt = (row: number, place: number) => row + place - maxEdits;
+  let previous = Array.from({ length: width }, (_, place) => {
+    const column = columnAt(0, place);
+    return column >= 0 && column <= right.length ? column : beyond;
+  });
   for (let row = 1; row <= left.length; row += 1) {
-    const current = [row];
-    for (let column = 1; column <= right.length; column += 1) {
-      current.push(
-        Math.min(
-          previous[column]! + 1,
-          current[column - 1]! + 1,
-          previous[column - 1]! +
+    const current: number[] = [];
+    let nearest = beyond;
+    for (let place = 0; place < width; place += 1) {
+      const column = columnAt(row, place);
+      let edits = beyond;
+      if (column === 0) {
+        edits = row;
+      } else if (column > 0 && column <= right.length) {
+        edits = Math.min(
+          beyond,
+          (previous[place + 1] ?? beyond) + 1,
+          (current[place - 1] ?? beyond) + 1,
+          (previous[place] ?? beyond) +
             (left.charAt(row - 1) === right.charAt(column - 1) ? 0 : 1),
-        ),
-      );
+        );
+      }
+      current.push(edits);
+      nearest = Math.min(nearest, edits);
+    }
+    if (nearest > maxEdits) {
+      return beyond;
     }
     previous = current;
   }
-  return previous[right.length]!;
+  return previous[right.length - left.length + maxEdits] ?? beyond;
 };
 
 /** Whether a tree lacks no operand. One that lacks any has no format. */
@@ -140,6 +164,10 @@ const suggestion = (
   let best: string | null = null;
   let bestDistance = maxEdits + 1;
   for (const name of names) {
+    // A name of another length is not put in lower case to be told apart.
+    if (Math.abs(name.length - word.length) > maxEdits) {
+      continue;
+    }
     const distance = editDistance(lowered, name.toLowerCase());
     if (distance < bestDistance) {
       best = name;
@@ -149,37 +177,6 @@ const suggestion = (
   return best === null
     ? undefined
     : { label: `Use ${write(best)}`, replacement: write(best) };
-};
-
-/**
- * The chain of metrics from `start` back to one already on the chain, or to
- * `self`: the proof that reading `start` never ends. Null where it does end.
- * `readsOf` gives the metrics a metric's expression reads.
- */
-const circularChain = (
-  start: string,
-  self: string | undefined,
-  readsOf: (name: string) => readonly string[],
-): string[] | null => {
-  /** The metrics whose reading is known to end. */
-  const ends = new Set<string>();
-  const visit = (name: string, chain: string[]): string[] | null => {
-    if (chain.includes(name)) {
-      return [...chain, name];
-    }
-    if (ends.has(name)) {
-      return null;
-    }
-    for (const read of readsOf(name)) {
-      const found = visit(read, [...chain, name]);
-      if (found) {
-        return found;
-      }
-    }
-    ends.add(name);
-    return null;
-  };
-  return visit(start, self === undefined ? [] : [self]);
 };
 
 const articles: Record<ValueType, string> = {
@@ -209,14 +206,14 @@ type Row = {
  * and reports what does not fit: a name nobody has, a metric that reads
  * itself, a function given the wrong arguments, a text that is not compared
  * with a text, and a result that is not what the target is. A list of tokens where a number is needed is how many
- * tokens it holds. A chain of metrics that never ends is looked for where
- * `metricsReadBy` is given.
+ * tokens it holds. A chain of metrics that never ends is reported where
+ * `chainFrom` is given: `metricChains` gives one for the metrics of a model.
  */
 export const checkExpression = (
   tree: ExpressionNode,
   model: ExpressionModel,
   target: ExpressionTarget,
-  metricsReadBy?: (name: string) => readonly string[],
+  chainFrom?: MetricChains["chainFrom"],
 ): {
   references: ResolvedReference[];
   diagnostics: ExpressionDiagnostic[];
@@ -360,8 +357,8 @@ export const checkExpression = (
     const metric = model.metrics.find((entry) => entry.name === name)!;
     if (name === self) {
       error(node, "A metric cannot read itself.");
-    } else if (metric.expression !== null && metricsReadBy) {
-      const chain = circularChain(name, self, metricsReadBy);
+    } else if (metric.expression !== null && chainFrom) {
+      const chain = chainFrom(name, self);
       if (chain) {
         error(
           node,

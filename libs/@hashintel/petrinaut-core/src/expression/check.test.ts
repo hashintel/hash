@@ -8,6 +8,7 @@ import {
   parametersOf,
   signatureOf,
 } from "./functions";
+import { metricChains } from "./metric-chains";
 import { parseExpression } from "./parse";
 import { tokenizeExpression } from "./tokenize";
 
@@ -47,13 +48,13 @@ const model: ExpressionModel = {
 const check = (
   text: string,
   target: ExpressionTarget,
-  metricsReadBy?: (name: string) => readonly string[],
+  chainFrom?: Parameters<typeof checkExpression>[3],
 ) => {
   const { tree, diagnostics: syntaxDiagnostics } = parseExpression(
     tokenizeExpression(text),
     text.length,
   );
-  const checked = checkExpression(tree!, model, target, metricsReadBy);
+  const checked = checkExpression(tree!, model, target, chainFrom);
   return {
     ...checked,
     diagnostics: [...syntaxDiagnostics, ...checked.diagnostics].sort(
@@ -81,9 +82,31 @@ describe("names", () => {
       },
     ]);
     expect(metric("Waiting").diagnostics[0]?.fix).toBeUndefined();
+    expect(metric("Popluation").diagnostics[0]?.fix?.replacement).toBe(
+      "Population",
+    );
+    expect(metric("Pxpxlxtion").diagnostics[0]?.fix).toBeUndefined();
     expect(messages(metric("max + 1"))).toEqual([
       "MAX is a function: write MAX(…).",
     ]);
+  });
+
+  it("suggests a name for a very long word in time that grows with its length", () => {
+    const long = "a".repeat(50_000);
+    const crowded: ExpressionModel = {
+      places: [
+        { name: `${long}b`, count: 0 },
+        { name: `b${long}`, count: 0 },
+      ],
+      parameters: [],
+      metrics: [],
+    };
+    const text = `${long}c`;
+    const { tree } = parseExpression(tokenizeExpression(text), text.length);
+    const started = Date.now();
+    const { diagnostics } = checkExpression(tree!, crowded, { kind: "metric" });
+    expect(diagnostics[0]?.fix?.replacement).toBe(`${long}b`);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it("refuses a metric that reads itself, and a chain of reads that never ends where it is told who reads whom", () => {
@@ -99,7 +122,8 @@ describe("names", () => {
         check(
           '"Infected share" * 2',
           { kind: "metric", self: "Population" },
-          (name) => reads[name] ?? [],
+          metricChains(Object.keys(reads), (name) => reads[name] ?? [])
+            .chainFrom,
         ),
       ),
     ).toEqual([

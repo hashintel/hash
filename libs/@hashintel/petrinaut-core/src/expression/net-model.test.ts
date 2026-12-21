@@ -48,6 +48,18 @@ describe("expressionModelOfNet", () => {
     });
   });
 
+  it("lists the attributes of a token type once, for every place of the type", () => {
+    const { places } = expressionModelOfNet({
+      ...net,
+      places: [
+        { id: "place-queue", name: "Queue", colorId: "type-customer" },
+        { id: "place-desk", name: "Desk", colorId: "type-customer" },
+      ],
+    });
+    expect(places[0]?.attributes).toHaveLength(4);
+    expect(places[1]?.attributes).toBe(places[0]?.attributes);
+  });
+
   it("gives each place the tokens of a marking and each parameter its default", () => {
     expect(
       expressionModelOfNet(net, {

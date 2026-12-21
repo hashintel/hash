@@ -22,6 +22,25 @@ export type ExpressionValues = {
 };
 
 /**
+ * The parts of trees still to be read before an evaluation gives up. One
+ * budget can be given to several evaluations, which then share it.
+ */
+export type EvaluationBudget = { reads: number };
+
+/**
+ * The parts one budget lets be read. A function on a list reads its argument
+ * once per token, and one inside another once per pair of tokens: ten nested
+ * levels over ten tokens each would read ten billion parts.
+ */
+const maxReads = 2_000_000;
+
+/** A budget with nothing spent. */
+export const evaluationBudget = (): EvaluationBudget => ({ reads: maxReads });
+
+/** Thrown where a budget runs out, and caught by the evaluation it ends. */
+const budgetSpent = new Error("The evaluation budget is spent.");
+
+/**
  * What a part of an expression comes to: a number, a condition, a text, a
  * list of tokens, or null where it cannot be computed.
  */
@@ -141,7 +160,8 @@ const computeBinary = (
 /**
  * Computes a checked tree on the values of one instant. A tree that is a
  * list of tokens comes to how many tokens it holds. Null where a value it
- * needs is unknown, an operand is missing, or a part reads a whole run.
+ * needs is unknown, an operand is missing, a part reads a whole run, or the
+ * budget runs out before the tree is computed.
  *
  * An unknown value is not needed where the rest settles the result, as in
  * the body a text lowers to: beside the FALSE of an AND or the TRUE of an
@@ -151,6 +171,7 @@ export const evaluateExpression = (
   tree: ExpressionNode,
   checked: CheckedNames,
   values: ExpressionValues,
+  budget: EvaluationBudget = evaluationBudget(),
 ): number | boolean | null => {
   const { references } = checked;
 
@@ -160,6 +181,11 @@ export const evaluateExpression = (
     /** The token each function computing per token around the part is on, outermost first. */
     rows: readonly TokenValues[],
   ): ExpressionValue => {
+    if (budget.reads <= 0) {
+      throw budgetSpent;
+    }
+    // oxlint-disable-next-line no-param-reassign -- the budget is shared, and spent here
+    budget.reads -= 1;
     const sub = (part: ExpressionNode) => read(part, rows);
     /** The fallback of a function that has nothing to compute from: its argument, or 0. */
     const otherwise = (part: ExpressionNode | undefined) =>
@@ -281,6 +307,13 @@ export const evaluateExpression = (
     }
   };
 
-  const value = read(tree, []);
-  return typeof value === "boolean" ? value : numberOf(value);
+  try {
+    const value = read(tree, []);
+    return typeof value === "boolean" ? value : numberOf(value);
+  } catch (error) {
+    if (error === budgetSpent) {
+      return null;
+    }
+    throw error;
+  }
 };
