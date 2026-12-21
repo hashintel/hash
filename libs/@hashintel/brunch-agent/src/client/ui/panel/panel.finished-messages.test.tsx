@@ -29,8 +29,8 @@ import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { AiAssistantPanel } from "./panel";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage } from "./types";
 import type { UIMessageChunk } from "ai";
 
 // Installed before `react-dom` loads, so React reports each commit to it.

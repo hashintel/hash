@@ -55,3 +55,11 @@ export type ObservedConversation = {
   readonly record: ConversationRecord | undefined;
   readonly error: Error | undefined;
 };
+
+/**
+ * A replay derived from the first authoritative history of one binding:
+ * `pending` until that history is captured and verified, which fails closed.
+ */
+export type ReplayReadiness<Replay> =
+  | { readonly status: "pending" }
+  | { readonly status: "ready"; readonly replay: Replay };

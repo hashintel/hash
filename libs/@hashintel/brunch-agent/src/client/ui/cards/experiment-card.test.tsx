@@ -30,7 +30,7 @@ import {
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 import { ExperimentCard } from "./experiment-card";
 
-import type { PetrinautAiMessage } from "../panel/types";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { ExperimentToolCall } from "./experiment-card";
 import type {
   PetrinautExperimentRequest,

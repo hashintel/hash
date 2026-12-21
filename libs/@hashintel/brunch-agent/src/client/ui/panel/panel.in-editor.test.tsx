@@ -30,7 +30,10 @@ import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
 import { BrunchAssistantContext, brunchPlugin } from "./editor-api-plugin";
 import { AiAssistantPanel } from "./panel";
 
-import type { PetrinautAiMessage, PetrinautAiTransport } from "./panel";
+import type {
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiAssistant } from "./petrinaut";
 import type { FlueClient } from "@flue/sdk";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";

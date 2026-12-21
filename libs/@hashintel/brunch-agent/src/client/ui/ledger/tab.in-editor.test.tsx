@@ -18,11 +18,10 @@ import {
   InProcessLspWorker,
   NoopResizeObserver,
 } from "../../../testing/petrinaut-jsdom";
+import { WithBrunchEditorApi } from "../editor-api";
 import {
   brunchPlugin,
   BrunchAssistantContext,
-  type BrunchEditorApi,
-  WithBrunchEditorApi,
 } from "../panel/editor-api-plugin";
 import { fixedBrunchAssistant } from "../testing/fixed-brunch-assistant";
 import { pendingCommentsFor } from "./comments";
@@ -30,6 +29,7 @@ import { BrunchLedgerCommentsBar } from "./comments-bar";
 import { BrunchLedgerTab } from "./tab";
 import { reflectionsSwitchLabel } from "./wording";
 
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { PetrinautAiAssistant } from "../panel/petrinaut";
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
 import type { UIMessageChunk } from "ai";

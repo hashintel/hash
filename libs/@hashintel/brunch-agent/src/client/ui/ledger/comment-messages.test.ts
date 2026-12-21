@@ -4,7 +4,7 @@ import { ledgerCommentsMessage } from "@hashintel/brunch-agent";
 
 import { showLedgerComments } from "./comment-messages";
 
-import type { PetrinautAiMessage } from "../panel/panel";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 
 const { body } = ledgerCommentsMessage([
   {

@@ -5,7 +5,7 @@ import {
 
 import { isLedgerCommentsMessage } from "../../../contracts/conversation/ledger-comments-turn";
 
-import type { PetrinautAiMessage } from "../panel/panel";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 
 const quoteLimit = 120;
 

@@ -25,9 +25,12 @@ import {
   usePanelConversation,
 } from "./use-panel-conversation";
 
+import type {
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../../hosts/petrinaut/chat-message";
 import type { ConversationMessage } from "../../../thread/view";
 import type { PetrinautAiAssistant } from "../petrinaut";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "../types";
 import type { UIMessageChunk } from "ai";
 
 // The early edit check reads the editor's read-only state through a hook that

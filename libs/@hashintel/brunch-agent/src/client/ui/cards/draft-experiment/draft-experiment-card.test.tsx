@@ -60,9 +60,9 @@ vi.hoisted(() => {
   });
 });
 
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerControlContext } from "../../../hosts/petrinaut/composer-control";
 import type { PetrinautAiInteractiveToolWidgetProps } from "../../../tools/ai-interactive-tool";
-import type { PetrinautAiComposerControlContext } from "../../panel/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../../panel/panel";
 import type { FlueClient } from "@flue/sdk";
 import type {
   DraftPetrinautExperimentInput,

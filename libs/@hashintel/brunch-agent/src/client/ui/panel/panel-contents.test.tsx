@@ -42,7 +42,7 @@ import {
 } from "../testing/create-test-editor-api";
 import { TestAssistantPanel } from "../testing/test-assistant-panel";
 
-import type { PetrinautAiMessage } from "./types";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 
 // The contents fill the plugin panel's title bar; a renderer stand-in draws
 // it here, inside a stand-in panel. The editor's panel draws placement,

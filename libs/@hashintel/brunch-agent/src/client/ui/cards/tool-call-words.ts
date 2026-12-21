@@ -21,9 +21,11 @@ import {
   summarizePetrinautAiToolCall,
 } from "../../hosts/petrinaut/tool-summaries";
 import { isActive, isStopped } from "../chat/thread/thread-rules";
-import { userGuidePageUrl } from "./user-guide-url";
 
-import type { PetrinautAiToolPresentationResolver } from "../panel/petrinaut";
+import type {
+  PetrinautAiToolPresentationResolver,
+  PetrinautAiToolPresentationTone,
+} from "./brunch-tool-presentation";
 import type {
   ToolCallMessagePartProps,
   useToolArgsStatus,
@@ -49,7 +51,7 @@ export type ToolCallFacts<
 > &
   Pick<ReturnType<typeof useToolArgsStatus>, "argsStatus">;
 
-type ToolTone = "danger" | "info" | "neutral" | "pending" | "success";
+type ToolTone = PetrinautAiToolPresentationTone;
 
 type ToolRenderItem = {
   summary: AiToolSummary;
@@ -161,6 +163,20 @@ const getAiToolTarget = (value: unknown): AiToolTarget | undefined => {
   return undefined;
 };
 
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+/** `value`'s `property` when it is a string. */
+const stringProperty = (
+  value: unknown,
+  property: string,
+): string | undefined => {
+  const candidate = asRecord(value)?.[property];
+  return typeof candidate === "string" ? candidate : undefined;
+};
+
 const isNotAppliedResult = (output: unknown): boolean =>
   typeof output === "object" &&
   output !== null &&
@@ -186,20 +202,10 @@ const hashPetrinautToolTitle = (toolName: HashPetrinautToolName): string =>
   operationTitle(hashPetrinautTools[toolName].operations[0]);
 
 const experimentSummary = (input: unknown, output: unknown): AiToolSummary => {
-  const name =
-    typeof input === "object" &&
-    input !== null &&
-    typeof (input as { name?: unknown }).name === "string"
-      ? (input as { name: string }).name
-      : undefined;
+  const name = stringProperty(input, "name");
   const label = name === undefined ? "experiment" : `experiment ${name}`;
-  const result =
-    typeof output === "object" && output !== null
-      ? (output as { status?: unknown; message?: unknown })
-      : undefined;
-  const message =
-    typeof result?.message === "string" ? result.message : undefined;
-  switch (result?.status) {
+  const message = stringProperty(output, "message");
+  switch (asRecord(output)?.status) {
     case "complete":
       return { title: `Ran ${label}`, detail: message };
     case "cancelled":
@@ -257,6 +263,7 @@ const summaryOf = (
   // Until a successful result exists, a row names the requested action: an
   // unanswered or failed call may or may not have run.
   const succeeded = output !== undefined && !isNotAppliedResult(output);
+  const wording = succeeded ? "result" : "action";
   if (toolName === getLatestNetDefinitionToolName) {
     return {
       title: succeeded
@@ -272,17 +279,9 @@ const summaryOf = (
     };
   }
   if (toolName === readPetrinautDocToolName) {
-    const docName =
-      typeof input === "object" &&
-      input !== null &&
-      typeof (input as { doc?: unknown }).doc === "string"
-        ? (input as { doc: string }).doc
-        : undefined;
+    const docName = stringProperty(input, "doc");
     return {
       title: docName ? `Read user guide: ${docName}` : "Read user guide",
-      // User-guide pages are published in the repo, so a doc tool row links
-      // to the matching markdown page on GitHub.
-      href: docName ? userGuidePageUrl(docName) : undefined,
     };
   }
   if (isNotAppliedResult(output)) {
@@ -318,12 +317,7 @@ const summaryOf = (
   }
 
   if (toolName === setNetTitleToolName) {
-    const proposedTitle =
-      typeof input === "object" &&
-      input !== null &&
-      typeof (input as { title?: unknown }).title === "string"
-        ? (input as { title: string }).title
-        : undefined;
+    const proposedTitle = stringProperty(input, "title");
     if (proposedTitle) {
       return {
         title: `${succeeded ? "Renamed" : "Rename"} net to "${proposedTitle}"`,
@@ -335,9 +329,7 @@ const summaryOf = (
     return summarizeHashPetrinautCall(
       partToolName,
       { input, output },
-      {
-        wording: succeeded ? "result" : "action",
-      },
+      { wording },
     );
   }
   if (!(toolName in petrinautAiMutationTools)) {
@@ -349,7 +341,7 @@ const summaryOf = (
         toolName: toolName as never,
         input: input as never,
       },
-      { wording: succeeded ? "result" : "action" },
+      { wording },
     );
   } catch {
     return { title: toolName };

@@ -356,6 +356,121 @@
       }
     },
     {
+      "files": ["src/client/hosts/petrinaut/editor-api.ts"],
+      "rules": {
+        "react/memo-dependencies": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(\\.\\./)+((apps|libs|tests|@[a-z0-9-]+)/|[^./][^/]*/(src|dist|test)/)",
+                "message": "Import another workspace package by its package name, not a relative path into it."
+              },
+              {
+                "group": ["@earendil-works/*"],
+                "message": "Lower-level Pi packages stay out of the Brunch library."
+              },
+              {
+                "regex": "^(\\.\\./|\\./)+server(/|\\.[cm]?[jt]sx?$|$)",
+                "message": "Headless client code must not import ./server."
+              },
+              {
+                "regex": "^@hashintel/brunch-agent/(ui|server)$",
+                "message": "Headless client code must not import ./ui or ./server."
+              },
+              {
+                "regex": "^(\\.\\./|\\./)+testing(/|$)",
+                "message": "Headless client code must not import the testing helpers; only tests and their fixtures may."
+              },
+              {
+                "regex": "^@hashintel/brunch-agent/testing(/|$)",
+                "message": "Headless client code must not import the testing helpers; only tests and their fixtures may."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?(\\.?[^/.][^/]*|\\.\\.[^/]+)/\\.\\./(.*/)?(ui|server|testing)(/|\\.[cm]?[jt]sx?$|$)",
+                "message": "Headless client code: write this import without '..' after a folder name, so the layer check sees where it leads."
+              },
+              {
+                "regex": "^\\.{1,2}/(.*/)?/",
+                "message": "Headless client code: remove the empty path segment ('//') from this import."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/*",
+                  "react-dom",
+                  "react-dom/*",
+                  "streamdown",
+                  "@pierre/highlights",
+                  "@pierre/highlights/*",
+                  "pele",
+                  "pele/*",
+                  "react-icons/*",
+                  "@ai-sdk/react",
+                  "@ark-ui/*"
+                ],
+                "message": "Headless client code may import only types from React and React UI packages.",
+                "allowTypeImports": true
+              },
+              {
+                "regex": "^@hashintel/petrinaut/ui/plugin$",
+                "allowImportNames": ["definePetrinautPlugin", "pluginService"],
+                "allowTypeImports": true,
+                "message": "Only definePetrinautPlugin and pluginService may be imported as values from @hashintel/petrinaut/ui/plugin here; read the service in the UI."
+              },
+              {
+                "group": [
+                  "@hashintel/petrinaut",
+                  "@hashintel/petrinaut/*",
+                  "@hashintel/petrinaut/**",
+                  "@hashintel/ds-components",
+                  "@hashintel/ds-components/*",
+                  "@hashintel/ds-helpers",
+                  "@hashintel/ds-helpers/*",
+                  "@hashintel/ds-icons",
+                  "@hashintel/ds-icons/*",
+                  "!@hashintel/petrinaut/ui/plugin"
+                ],
+                "message": "Headless client code may import only types from Petrinaut and the design system.",
+                "allowTypeImports": true
+              },
+              {
+                "regex": "^\\.\\./(.*/)?ui/(panel/(ai-assistant-panel|ai-assistant-composer-control|petrinaut|types|use-brunch-assistant|use-brunch-assistant/use-immutable-replay-baseline)|cards/brunch-mutation-approval)(\\.[^/]*)?$",
+                "message": "Headless client code may import only types from this client/ui module (a temporary exception); import values from the headless client or contracts.",
+                "allowTypeImports": true
+              },
+              {
+                "group": [
+                  "./**/ui",
+                  "./**/ui/**",
+                  "./**/ui.*",
+                  "../**/ui",
+                  "../**/ui/**",
+                  "../**/ui.*",
+                  "!../**/ui/panel/ai-assistant-panel",
+                  "!../**/ui/panel/ai-assistant-panel.*",
+                  "!../**/ui/panel/ai-assistant-composer-control",
+                  "!../**/ui/panel/ai-assistant-composer-control.*",
+                  "!../**/ui/panel/petrinaut",
+                  "!../**/ui/panel/petrinaut.*",
+                  "!../**/ui/panel/types",
+                  "!../**/ui/panel/types.*",
+                  "!../**/ui/panel/use-brunch-assistant",
+                  "!../**/ui/panel/use-brunch-assistant.*",
+                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline",
+                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline.*",
+                  "!../**/ui/cards/brunch-mutation-approval",
+                  "!../**/ui/cards/brunch-mutation-approval.*"
+                ],
+                "message": "Headless client code must not import client/ui, src/ui or ./ui; move what it needs into the headless client or contracts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/client/hosts/petrinaut/user-guide.ts"],
       "rules": {
         "react/memo-dependencies": "error",

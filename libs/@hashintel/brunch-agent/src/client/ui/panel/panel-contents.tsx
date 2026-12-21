@@ -31,6 +31,7 @@ import {
 import { Composer } from "../chat/composer";
 import { PromptChips } from "../chat/prompt-chips";
 import { Thread } from "../chat/thread";
+import { useAiAssistantEditorApi } from "../editor-api";
 import {
   latestReplyOf,
   useConversationExtras,
@@ -38,20 +39,18 @@ import {
 } from "../thread-runtime";
 import { useAnswerDock } from "./answer-dock";
 import { BrunchResponseStatus } from "./brunch-response-status";
-import { ChatTabMark } from "./chat-tab-mark";
 import { ComposerSelection } from "./composer-selection";
-import { useAiAssistantEditorApi } from "./editor-api";
 import { errorNotification } from "./error-notification";
 import { aiFooterMinHeight } from "./footer-height";
 import { HorizontalTabsHeader } from "./horizontal-tabs-container";
 import { BrunchTranscriptHost, BrunchTranscriptPiece } from "./transcript-host";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
+import type { PetrinautAiInputMode } from "../../hosts/petrinaut/composer-control";
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { OnInteractiveToolSubmit } from "../cards/tool-call-words";
-import type { PetrinautAiInputMode } from "./ai-assistant-composer-control";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage } from "./types";
 import type { ChatStatus } from "ai";
 
 export type { OnInteractiveToolSubmit };
@@ -120,6 +119,24 @@ const headerButtonStyle = css({
     color: "neutral.s110",
   },
 });
+
+/** The chat tab's speech-bubble mark, beside the host tab's icon. */
+const ChatTabMark = () => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 16 16"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3 2.5h10v8H7l-4 3v-11Z"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 const messagesStyle = css({
   display: "flex",

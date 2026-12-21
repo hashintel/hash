@@ -66,13 +66,14 @@ import {
 } from "./panel";
 import { REVIEW_CHIPS } from "./select-prompt-chips";
 
-import type { BrunchHostSave } from "../cards/brunch-mutation-approval";
+import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
 import type {
-  PetrinautAiComposerControlContext,
-  PetrinautAiVoiceModeContext,
-} from "./ai-assistant-composer-control";
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../voice/session/voice-mode";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "./types";
 import type { FlueClient } from "@flue/sdk";
 import type { AddNotificationInput } from "@hashintel/petrinaut/ui/plugin";
 import type { UIMessageChunk } from "ai";

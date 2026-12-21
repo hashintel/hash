@@ -18,8 +18,8 @@ import {
 } from "./legacy-bridge/use-chat-source";
 import { BrunchTranscriptHost, BrunchTranscriptPiece } from "./transcript-host";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { WorkFold } from "../chat/thread/work";
-import type { PetrinautAiMessage } from "./types";
 
 /** Renders of a reply's work fold, by the reply's message id. */
 const foldRenders = vi.hoisted(() => new Map<string, number>());

@@ -31,8 +31,8 @@ import {
 import { summarizeApplyAutoLayout } from "./tool-summaries";
 
 import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
+import type { ReplayReadiness } from "../../session/server-record";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
-import type { ReplayReadiness } from "../../ui/panel/use-brunch-assistant/use-immutable-replay-baseline";
 import type { FlueConversationState } from "@flue/sdk";
 
 type RetainedCall = Pick<ClientToolHistoryResult, "toolName"> &

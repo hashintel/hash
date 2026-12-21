@@ -23,7 +23,7 @@ import {
 } from "../session/voice-interview-control";
 
 import type { ToolApprovalState } from "../../../tools/tool-approval-state";
-import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
 import type { FlueClient, FlueConversationState } from "@flue/sdk";
 
 const liveConversationMocks = vi.hoisted(() => ({

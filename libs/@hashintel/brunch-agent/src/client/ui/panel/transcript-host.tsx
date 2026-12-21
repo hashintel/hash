@@ -28,8 +28,8 @@ import {
 import { StreamingWords } from "./transcript-host/streaming-words";
 import { VoiceInputProvenance } from "./transcript-host/voice-input-provenance";
 
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 import type { PetrinautAiAssistant } from "./petrinaut";
-import type { PetrinautAiMessage } from "./types";
 
 /** What the host hands the pieces on each render. */
 export type TranscriptHostInputs = {

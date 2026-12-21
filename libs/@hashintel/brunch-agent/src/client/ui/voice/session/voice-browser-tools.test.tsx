@@ -25,7 +25,7 @@ import { submitVoiceInputWithAdmission } from "./voice-interview-control";
 import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
 import type { OpenAIRealtimeSessionEvent } from "../../../voice/realtime/openai-realtime-session";
 import type { RealtimeBrunchBridgeEvent } from "../../../voice/realtime/realtime-brunch-bridge";
-import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
 import type { AgentSendResult, FlueClient } from "@flue/sdk";
 import type { LspWorkerFactory } from "@hashintel/petrinaut-core";
 

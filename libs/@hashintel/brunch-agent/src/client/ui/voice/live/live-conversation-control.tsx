@@ -24,7 +24,7 @@ import {
   VoiceInterviewRetry,
 } from "../session/voice-interview-disclosure";
 
-import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
 import type {
   OpenAIVoiceConfig,
   VoiceInterviewControl,

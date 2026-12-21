@@ -15,8 +15,8 @@ import { readRequestInputMode } from "../../contracts/conversation/request-input
 import { brunchSubmittedUserMessage } from "../flue/submitted-user-message";
 import { canonicalBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiComposerSubmitText } from "../ui/panel/ai-assistant-composer-control";
-import type { PetrinautAiChatTransport } from "../ui/panel/petrinaut";
+import type { PetrinautAiChatTransport } from "../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerSubmitText } from "../hosts/petrinaut/composer-control";
 import type { BrunchFlueAdapter } from "./replay-adapter";
 import type {
   AgentSendResult,

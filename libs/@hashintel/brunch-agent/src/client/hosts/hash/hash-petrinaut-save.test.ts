@@ -5,7 +5,7 @@ import * as brunchAgent from "@hashintel/brunch-agent";
 import { createHashPetrinautSaveTool } from "./hash-petrinaut-save";
 
 import type { PetrinautAiAutomaticToolExecuteParams } from "../../tools/ai-automatic-tool";
-import type { BrunchHostSave } from "../../ui/cards/brunch-mutation-approval";
+import type { BrunchHostSave } from "./hash-petrinaut-save";
 
 const params = (
   signal: AbortSignal,

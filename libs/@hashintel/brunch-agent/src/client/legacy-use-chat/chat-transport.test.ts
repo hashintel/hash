@@ -23,8 +23,8 @@ import {
 } from "./chat-transport";
 import { createBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiComposerSubmitText } from "../ui/panel/ai-assistant-composer-control";
-import type { PetrinautAiMessage } from "../ui/panel/panel";
+import type { PetrinautAiMessage } from "../hosts/petrinaut/chat-message";
+import type { PetrinautAiComposerSubmitText } from "../hosts/petrinaut/composer-control";
 import type { AgentSendResult, FlueClient } from "@flue/sdk";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 

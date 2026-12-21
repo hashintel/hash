@@ -10,7 +10,7 @@ import {
   type BridgeViewInputs,
 } from "./use-chat-source";
 
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 
 const noCalls: BridgeViewInputs["calls"] = {
   isBrowserTool: () => false,

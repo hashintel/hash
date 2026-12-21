@@ -1,6 +1,6 @@
 import { petrinautDocsContent } from "@hashintel/petrinaut/ui";
 
-import brunchAssistantPage from "./user-guide.md?raw";
+import userGuide from "./user-guide.md?raw";
 
 import type { PetrinautDocName } from "@hashintel/petrinaut-core";
 
@@ -9,4 +9,4 @@ import type { PetrinautDocName } from "@hashintel/petrinaut-core";
  * copy describes its assistant; every other page is Petrinaut's.
  */
 export const readUserGuidePage = (doc: PetrinautDocName): string =>
-  doc === "ai-assistant" ? brunchAssistantPage : petrinautDocsContent[doc];
+  doc === "ai-assistant" ? userGuide : petrinautDocsContent[doc];

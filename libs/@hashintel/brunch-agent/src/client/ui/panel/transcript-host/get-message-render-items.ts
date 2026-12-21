@@ -1,4 +1,4 @@
-import type { PetrinautAiMessage } from "../types";
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 
 export type MessagePart = PetrinautAiMessage["parts"][number];
 export type TextPart = Extract<MessagePart, { type: "text" }>;

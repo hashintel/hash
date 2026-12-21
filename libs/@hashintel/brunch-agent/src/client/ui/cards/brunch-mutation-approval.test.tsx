@@ -38,11 +38,13 @@ import {
   createBrunchMutationApprovalInteractiveTools,
   createBrunchMutationApprovalWidget,
   createBrunchSaveApprovalWidget,
-  type BrunchHostSave,
-  type ReadBrunchDocumentSaveState,
 } from "./brunch-mutation-approval";
 import { getInteractiveTool } from "./interactive-tools/registry";
 
+import type {
+  BrunchHostSave,
+  ReadBrunchDocumentSaveState,
+} from "../../hosts/hash/hash-petrinaut-save";
 import type { ToolApprovalResponse } from "@assistant-ui/react";
 import type { FlueClient } from "@flue/sdk";
 

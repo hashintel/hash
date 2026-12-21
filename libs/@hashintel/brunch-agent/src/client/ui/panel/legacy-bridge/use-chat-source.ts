@@ -15,6 +15,7 @@ import {
   isToolUIPart,
 } from "ai";
 
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 import type {
   ApprovalOptionKind,
   ConversationActions,
@@ -29,7 +30,6 @@ import type {
 } from "../../../thread/view";
 import type { approvalOptionsFor } from "../../../tools/approval-policy";
 import type { BrunchMutationApprovalCoordinator } from "../../cards/brunch-mutation-approval";
-import type { PetrinautAiMessage } from "../types";
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 
 type ConversationNotice = ConversationView["notice"];

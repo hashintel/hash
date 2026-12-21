@@ -17,7 +17,7 @@ import {
 import { BaseTooltip, Button, Popover } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
-import type { PetrinautAiComposerControlContext } from "./ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 
 const lastStop = interviewBudgetLevels.length - 1;
 const stopPercent = (index: number) => (index / lastStop) * 100;

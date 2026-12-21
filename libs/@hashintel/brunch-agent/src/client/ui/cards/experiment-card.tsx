@@ -11,7 +11,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { useStoreSelector } from "@hashintel/petrinaut/ui/plugin";
 
-import { useAiAssistantEditorApi } from "../panel/editor-api";
+import { useAiAssistantEditorApi } from "../editor-api";
 import { ExperimentExecutionCard } from "./experiment-execution-card";
 
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";

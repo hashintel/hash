@@ -38,7 +38,7 @@ import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-t
 import type { ToolApprovalState } from "../../../tools/tool-approval-state";
 import type { VoiceMediationHistory } from "../../../voice/history/voice-mediation-history";
 import type { CanonicalSpeechSegment } from "../../../voice/live/canonical-speech";
-import type { PetrinautAiVoiceModeContext } from "../../panel/ai-assistant-composer-control";
+import type { PetrinautAiVoiceModeContext } from "../../../voice/session/voice-mode";
 import type { AgentSendResult, FlueConversationState } from "@flue/sdk";
 import type { InterviewBudgetLevel } from "@hashintel/brunch-agent";
 

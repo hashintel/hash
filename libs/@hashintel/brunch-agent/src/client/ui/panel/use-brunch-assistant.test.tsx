@@ -33,15 +33,13 @@ import { createTestEditorApi } from "../testing/create-test-editor-api";
 import { InterviewBudgetControl } from "./interview-budget-control";
 import { useBrunchAssistant } from "./use-brunch-assistant";
 
+import type { BrunchHostSave } from "../../hosts/hash/hash-petrinaut-save";
 import type {
   BrunchPanelConversationTracker,
   createBrunchPanelTransport,
 } from "../../legacy-use-chat/chat-transport";
 import type { createBrunchFlueAdapter } from "../../legacy-use-chat/replay-adapter";
-import type {
-  BrunchHostSave,
-  BrunchMutationApprovalCoordinator,
-} from "../cards/brunch-mutation-approval";
+import type { BrunchMutationApprovalCoordinator } from "../cards/brunch-mutation-approval";
 import type { PetrinautAiAssistant } from "./petrinaut";
 import type { BrunchOpenDocument } from "./use-brunch-assistant";
 import type {

@@ -32,8 +32,8 @@ import type { BrunchPanelAdmissionTarget } from "../../../legacy-use-chat/chat-t
 import type {
   PetrinautAiVoiceModeContext,
   PetrinautAiVoiceModeSessionControls,
-  PetrinautAiVoiceSessionState,
-} from "../../panel/ai-assistant-composer-control";
+} from "../../../voice/session/voice-mode";
+import type { PetrinautAiVoiceSessionState } from "../../../voice/session/voice-session-state";
 import type { AgentSendResult } from "@flue/sdk";
 
 const config = { available: true as const, connectionTimeoutMs: 15_000 };

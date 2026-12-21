@@ -8,9 +8,9 @@ import {
 } from "@hashintel/petrinaut-core";
 
 import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
-import { AiAssistantEditorApiContext } from "../panel/editor-api";
+import { AiAssistantEditorApiContext } from "../editor-api";
 
-import type { AiAssistantEditorApi } from "../panel/editor-api";
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
 import type { PetrinautNavigationState } from "@hashintel/petrinaut/ui";
 import type {
@@ -37,7 +37,7 @@ interface TestEditorApiOptions {
   /** The experiment records; a store lets a test change them. */
   readonly records?: ReadableStore<readonly ExperimentRecord[]>;
   readonly notify?: (input: AddNotificationInput) => string;
-  readonly capture?: AiAssistantEditorApi["errors"]["capture"];
+  readonly capture?: BrunchEditorApi["errors"]["capture"];
 }
 
 /** The editor at rest: Edit mode on the canvas, nothing selected. */
@@ -90,7 +90,7 @@ export const createTestEditorApi = (
     notify = () => "",
     capture = () => {},
   }: TestEditorApiOptions = {},
-): AiAssistantEditorApi => {
+): BrunchEditorApi => {
   const titleStore = createReadableStore(title);
   const refused = (apply: () => void): EditResult => {
     const reason = refusal();
@@ -169,7 +169,7 @@ export const TestEditorApi = ({
   api = createTestEditorApi(),
   children,
 }: {
-  api?: AiAssistantEditorApi;
+  api?: BrunchEditorApi;
   children: ReactNode;
 }) => (
   <AiAssistantEditorApiContext value={api}>

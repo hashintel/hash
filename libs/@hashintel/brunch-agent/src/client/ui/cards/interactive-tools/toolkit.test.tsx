@@ -32,7 +32,7 @@ import {
 } from "../brunch-mutation-approval";
 import { useInteractiveToolResults } from "./toolkit";
 
-import type { PetrinautAiMessage } from "../../panel/types";
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 import type { AddToolResultOptions } from "@assistant-ui/react";
 import type { ReactNode } from "react";
 

@@ -8,7 +8,7 @@ import {
 
 import { canonicalBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiMessage } from "../ui/panel/panel";
+import type { PetrinautAiMessage } from "../hosts/petrinaut/chat-message";
 import type {
   AgentSendResult,
   ConversationStreamChunk,

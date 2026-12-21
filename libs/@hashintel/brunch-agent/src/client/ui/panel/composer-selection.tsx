@@ -7,7 +7,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
 import { itemLabel } from "../../hosts/petrinaut/tool-summaries";
-import { useAiAssistantEditorApi } from "./editor-api";
+import { useAiAssistantEditorApi } from "../editor-api";
 
 const selectionStyle = css({
   display: "flex",

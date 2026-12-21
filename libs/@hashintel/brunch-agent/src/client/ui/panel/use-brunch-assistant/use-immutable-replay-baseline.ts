@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 
+import type { ReplayReadiness } from "../../../session/server-record";
 import type { AgentConversationObservationPhase } from "@flue/sdk";
-
-export type ReplayReadiness<Replay> =
-  | { readonly status: "pending" }
-  | { readonly status: "ready"; readonly replay: Replay };
 
 type ReplayBaseline<Snapshot, Replay> = {
   readonly key: string;

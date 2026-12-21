@@ -37,12 +37,14 @@ import {
   type PetrinautAiInteractiveToolWidgetProps,
 } from "../../tools/ai-interactive-tool";
 import { layoutToolName, offers, policyFor } from "../../tools/approval-policy";
-import {
-  WithBrunchEditorApi,
-  type BrunchEditorApi,
-} from "../panel/editor-api-plugin";
+import { WithBrunchEditorApi } from "../editor-api";
 import { approvedByKind, isApprovalOptionKind } from "../thread-runtime";
 
+import type {
+  BrunchHostSave,
+  ReadBrunchDocumentSaveState,
+} from "../../hosts/hash/hash-petrinaut-save";
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { ApprovalOptionKind } from "../../thread/view";
 import type { InBandBrowserCallAdmission } from "../../tools/in-band-browser-call";
 import type { ToolApprovalState } from "../../tools/tool-approval-state";
@@ -92,41 +94,6 @@ export interface BrunchMutationApprovalCoordinator {
 }
 
 const saveToolName = brunchTools.appSaveNet;
-
-/**
- * What the host's own Save would do with the open document now: the title and
- * last saved time its card shows, and why an agent's save of `documentId`
- * can't start, if it can't.
- */
-export interface BrunchDocumentSaveState {
-  readonly title: string;
-  /** When the open version was saved, or `null` when it never was. */
-  readonly lastSavedTime: string | null;
-  /** Why the save can't start now, or `null` when it can. */
-  readonly refusal: string | null;
-}
-
-/** Reads the host's save state for the document an agent's save names. */
-export type ReadBrunchDocumentSaveState = (
-  documentId: string,
-) => BrunchDocumentSaveState;
-
-/**
- * The host's own Save, for its agent: what it would do now, and running it.
- * Brunch builds the agent's save, its card and its refusals from it.
- */
-export interface BrunchHostSave {
-  readonly read: ReadBrunchDocumentSaveState;
-  /**
-   * Runs the host's Save of the document `documentId` names, once the person
-   * has approved it, and settles with its outcome. Rejects, settling
-   * nothing, when `signal` aborts first.
-   */
-  readonly save: (
-    documentId: string,
-    signal: AbortSignal,
-  ) => Promise<HashSaveOutcome>;
-}
 
 /** One ephemeral approval authority. Create once per mounted conversation. */
 export const createBrunchMutationApprovalCoordinator =

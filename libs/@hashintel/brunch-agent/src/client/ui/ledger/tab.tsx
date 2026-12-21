@@ -1,12 +1,10 @@
 import { useStore } from "@hashintel/petrinaut/ui/plugin";
 
-import {
-  WithBrunchEditorApi,
-  type BrunchEditorApi,
-} from "../panel/editor-api-plugin";
+import { WithBrunchEditorApi } from "../editor-api";
 import { pendingCommentsFor } from "./comments";
 import { BrunchLedgerPane } from "./pane";
 
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
 
 /** The Ledger beside the canvas, following the open net and its selection. */

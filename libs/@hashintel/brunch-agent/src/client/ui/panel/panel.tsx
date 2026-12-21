@@ -28,13 +28,9 @@ import { preloadMarkdown } from "../chat/markdown";
 import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
 import { MarkdownCodeHighlightingContext } from "../chat/markdown/markdown-code-block";
 import { suggestionOf } from "../chat/prompt-chips";
+import { AiAssistantEditorApiContext } from "../editor-api";
 import { ConversationRuntimeProvider } from "../thread-runtime";
-import { VoiceSessionProvider } from "../voice/voice-session/provider";
 import { useBrunchThreadRuntime } from "./brunch-thread-runtime";
-import {
-  AiAssistantEditorApiContext,
-  type AiAssistantEditorApi,
-} from "./editor-api";
 import {
   usePanelConversation,
   type ComposerHandle,
@@ -42,14 +38,10 @@ import {
 import { AiAssistantContents, getTranscriptLabel } from "./panel-contents";
 import { selectPromptChips } from "./select-prompt-chips";
 
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 import type { PetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import type { PetrinautAiAssistant } from "./petrinaut";
 
-export type {
-  PetrinautAiMessage,
-  PetrinautAiMessageMetadata,
-  PetrinautAiTransport,
-} from "./types";
 // Owned helpers Brunch's tools use beside the chat, which imports them too.
 export { ExperimentExecutionCard } from "../cards/experiment-execution-card";
 export { executePetrinautAiMutation } from "../../hosts/petrinaut/apply-petrinaut-ai-mutation";
@@ -68,7 +60,7 @@ const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
 interface AiAssistantPanelProps {
   aiAssistant: PetrinautAiAssistant;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
-  api: AiAssistantEditorApi;
+  api: BrunchEditorApi;
   /** Text from the empty-net prompt, sent as a typed message. */
   initialMessage?: string | null;
   onInitialMessageConsumed?: () => void;
@@ -327,15 +319,13 @@ const ConversationAiAssistantPanel = ({
 /**
  * Brunch's chat, for the Brunch plugin's `assistant.content`. Replaces every
  * conversation-owned hook and callback together when identity changes; the
- * Voice session store and the plugin `api` outlive that remount.
+ * plugin `api` outlives that remount.
  */
 export const AiAssistantPanel = (props: AiAssistantPanelProps) => (
   <AiAssistantEditorApiContext value={props.api}>
-    <VoiceSessionProvider>
-      <ConversationAiAssistantPanel
-        key={props.aiAssistant.conversationId ?? "generated-conversation"}
-        {...props}
-      />
-    </VoiceSessionProvider>
+    <ConversationAiAssistantPanel
+      key={props.aiAssistant.conversationId ?? "generated-conversation"}
+      {...props}
+    />
   </AiAssistantEditorApiContext>
 );

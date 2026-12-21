@@ -1,7 +1,7 @@
 import { HelpTooltip } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import type { SubView } from "./horizontal-tabs-container/types";
+import type { ReactNode } from "react";
 
 const tabsContainerStyle = css({
   display: "flex",
@@ -129,27 +129,14 @@ const liveRegionStyle = css({
   border: "0",
 });
 
-export type HorizontalTabView = Pick<SubView, "id" | "title" | "tooltip"> & {
-  mark?: React.ReactNode;
+export type HorizontalTabView = {
+  id: string;
+  title: string;
+  /** Shown in a help tooltip after the title. */
+  tooltip?: string;
+  mark?: ReactNode;
   attention?: { count?: number; marker?: boolean };
 };
-
-const contentStyle = cva({
-  base: {
-    fontSize: "xs",
-    flex: "[1]",
-    overflowY: "auto",
-  },
-  variants: {
-    padded: {
-      // Includes the 4px that previously came from the outer panel container,
-      // so padded subviews keep the same visual inset.
-      true: { padding: "[16px]" },
-      false: { padding: "0" },
-    },
-  },
-  defaultVariants: { padded: true },
-});
 
 interface TabButtonProps {
   subView: HorizontalTabView;
@@ -273,55 +260,5 @@ export const HorizontalTabsHeader: React.FC<{
         {announcement}
       </span>
     </>
-  );
-};
-
-/**
- * Returns the header action for the currently active tab.
- * Used to render custom actions (like add buttons) in the panel header.
- */
-export const HorizontalTabsHeaderAction: React.FC<{
-  subViews: SubView[];
-  activeTabId: string;
-}> = ({ subViews, activeTabId }) => {
-  const activeSubView =
-    subViews.find((sv) => sv.id === activeTabId) ?? subViews[0];
-
-  if (!activeSubView?.renderHeaderAction) {
-    return null;
-  }
-
-  return <>{activeSubView.renderHeaderAction()}</>;
-};
-
-/**
- * Renders just the content portion of the horizontal tabs.
- * Useful when you need to compose the content separately from the tabs header.
- */
-export const HorizontalTabsContent: React.FC<{
-  subViews: SubView[];
-  activeTabId: string;
-}> = ({ subViews, activeTabId }) => {
-  const activeSubView =
-    subViews.find((sv) => sv.id === activeTabId) ?? subViews[0];
-
-  if (!activeSubView) {
-    return null;
-  }
-
-  const Component = activeSubView.component;
-
-  const tabpanelId = `tabpanel-${activeTabId}`;
-  const tabId = `tab-${activeTabId}`;
-
-  return (
-    <div
-      id={tabpanelId}
-      className={contentStyle({ padded: !activeSubView.noPadding })}
-      role="tabpanel"
-      aria-labelledby={tabId}
-    >
-      <Component />
-    </div>
   );
 };

@@ -20,7 +20,7 @@ import {
 } from "../../../contracts/conversation/question-kinds";
 import { responseIndexOf } from "./legacy-bridge/use-chat-source";
 
-import type { PetrinautAiMessage } from "./types";
+import type { PetrinautAiMessage } from "../../hosts/petrinaut/chat-message";
 
 const dockStyle = css({
   display: "flex",

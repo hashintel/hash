@@ -25,11 +25,8 @@ import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveToolWidgetProps,
 } from "../../../tools/ai-interactive-tool";
-import {
-  WithBrunchEditorApi,
-  type BrunchEditorApi,
-} from "../../panel/editor-api-plugin";
-import { ExperimentExecutionCard } from "../../panel/panel";
+import { WithBrunchEditorApi } from "../../editor-api";
+import { ExperimentExecutionCard } from "../experiment-execution-card";
 import { LocalToolCallAuthorityContext } from "../local-tool-call-authority";
 import {
   describeBudget,
@@ -45,6 +42,7 @@ import {
   resetEditorDrafts,
 } from "./drafts";
 
+import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
 import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
 import type { FlueConversationState } from "@flue/sdk";
 import type {

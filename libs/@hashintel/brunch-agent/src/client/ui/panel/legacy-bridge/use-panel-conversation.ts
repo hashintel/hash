@@ -14,7 +14,6 @@ import {
   type ChatStatus,
 } from "ai";
 import {
-  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -74,7 +73,6 @@ import {
   resolveDynamicInteractiveTool,
 } from "../../cards/interactive-tools/registry";
 import { useLatest } from "../../shared/use-latest";
-import { VoiceSessionContext } from "../../voice/voice-session/context";
 import { useTemporaryEditRefusal } from "../temporary-editor-compat";
 import {
   type BridgeHandlers,
@@ -87,20 +85,24 @@ import { finalizeStreamingMessageParts } from "./use-panel-conversation/finalize
 
 import type { HostToolResultMetadata } from "../../../../contracts/hosts/petrinaut/browser-metadata";
 import type {
+  PetrinautAiMessage,
+  PetrinautAiTransport,
+} from "../../../hosts/petrinaut/chat-message";
+import type {
   PetrinautAiComposerControlContext,
   PetrinautAiComposerStatus,
   PetrinautAiComposerSubmitText,
   PetrinautAiComposerSubmitTextResult,
   PetrinautAiInputMode,
+} from "../../../hosts/petrinaut/composer-control";
+import type { BrunchEditorApi } from "../../../hosts/petrinaut/editor-api";
+import type {
   PetrinautAiVoiceModeContext,
   PetrinautAiVoiceModeControls,
   PetrinautAiVoiceModeSessionControls,
-  PetrinautAiVoiceSessionState,
-} from "../ai-assistant-composer-control";
-import type { AiAssistantEditorApi } from "../editor-api";
+} from "../../../voice/session/voice-mode";
 import type { OnInteractiveToolSubmit } from "../panel-contents";
 import type { PetrinautAiAssistant } from "../petrinaut";
-import type { PetrinautAiMessage, PetrinautAiTransport } from "../types";
 
 /** The composer's text, reached from above `ConversationRuntimeProvider`. */
 export type ComposerHandle = {
@@ -127,6 +129,12 @@ type RunnableStaticToolPart = Extract<
   PetrinautAiMessagePart,
   { state: "input-available" }
 > & { type: `tool-${string}` };
+
+/**
+ * Voice mode reports its session state through the context contract, but no
+ * surface under this panel reads it, so the report goes nowhere.
+ */
+const ignoreVoiceSessionState = () => {};
 
 /** A submission is in flight or its reply is streaming. */
 const isBusy = (status: ChatStatus) =>
@@ -651,7 +659,7 @@ export const toolCallsTakingTypedText = ({
 interface UsePanelConversationParams {
   aiAssistant: PetrinautAiAssistant;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
-  api: AiAssistantEditorApi;
+  api: BrunchEditorApi;
   /** Text from the empty-net prompt, sent as a typed message. */
   initialMessage?: string | null;
   onInitialMessageConsumed?: () => void;
@@ -701,7 +709,6 @@ export const usePanelConversation = ({
   // read the editor's latest state; the plugin's edits still check again.
   const editRefusal = useTemporaryEditRefusal();
 
-  const voiceSessionStore = use(VoiceSessionContext);
   const errorTrackerRef = useLatest(api.errors);
   // Operational failures — the stream, tool execution, continuation, Stop —
   // reach the host's tracker at their source. Expected refusals (empty text,
@@ -934,75 +941,16 @@ export const usePanelConversation = ({
     [selectInteractionMode, setVoiceActive],
   );
 
-  // Petrinaut renders the live Voice dock itself from the state the host
-  // reports here, so hosts never draw their own session status.
-  const reportVoiceSessionState = useCallback(
-    (state: PetrinautAiVoiceSessionState | null) => {
-      voiceSessionStore.setState(state);
-    },
-    [voiceSessionStore],
-  );
-
   const registerVoiceModeSessionControls = useCallback(
     (controls: PetrinautAiVoiceModeSessionControls) => {
       voiceModeControlsRef.current = controls;
-      voiceSessionStore.setActions({
-        ...(controls.audioSettings
-          ? { audioSettings: controls.audioSettings }
-          : {}),
-        // Ending returns the composer to text, which is also the path that
-        // invalidates the host's active generation.
-        end: () => requestInputMode("text"),
-        pause: () => controls.pause(),
-        ...(controls.readFullResponse
-          ? { readFullResponse: () => controls.readFullResponse?.() }
-          : {}),
-        ...(controls.reconnect
-          ? { reconnect: () => controls.reconnect?.() }
-          : {}),
-        ...(controls.repeatQuestion
-          ? { repeatQuestion: () => controls.repeatQuestion?.() }
-          : {}),
-        ...(controls.retryPlayback
-          ? { retryPlayback: () => controls.retryPlayback?.() }
-          : {}),
-        ...(controls.resume ? { resume: () => controls.resume?.() } : {}),
-        ...(controls.setInterruptionBySpeaking
-          ? {
-              setInterruptionBySpeaking: (enabled: boolean) =>
-                controls.setInterruptionBySpeaking?.(enabled),
-            }
-          : {}),
-        ...(controls.setMicrophoneMuted
-          ? {
-              setMicrophoneMuted: (muted: boolean) =>
-                controls.setMicrophoneMuted?.(muted),
-            }
-          : {}),
-        ...(controls.setSpeakerMuted
-          ? {
-              setSpeakerMuted: (muted: boolean) =>
-                controls.setSpeakerMuted?.(muted),
-            }
-          : {}),
-        ...(controls.setSpeakerVolume
-          ? {
-              setSpeakerVolume: (volume: number) =>
-                controls.setSpeakerVolume?.(volume),
-            }
-          : {}),
-        ...(controls.takeTurn ? { takeTurn: () => controls.takeTurn?.() } : {}),
-      });
-
       return () => {
         if (voiceModeControlsRef.current === controls) {
           voiceModeControlsRef.current = null;
-          voiceSessionStore.setActions(null);
-          voiceSessionStore.setState(null);
         }
       };
     },
-    [requestInputMode, voiceSessionStore],
+    [],
   );
   const registerVoiceModeControls = useCallback(
     (controls: PetrinautAiVoiceModeControls) =>
@@ -2629,7 +2577,7 @@ export const usePanelConversation = ({
     readSelection,
     registerVoiceModeControls,
     registerVoiceModeSessionControls,
-    reportVoiceSessionState,
+    reportVoiceSessionState: ignoreVoiceSessionState,
     setInputMode: requestInputMode,
     setVoiceActive,
     submitVoiceInput,

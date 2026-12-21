@@ -24,8 +24,8 @@ import {
 import { fixedBrunchAssistant } from "../../testing/fixed-brunch-assistant";
 import { createBrunchDraftExperimentInteractiveTool } from "./draft-experiment-card";
 
+import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 import type { createInBandBrowserCalls } from "../../../tools/in-band-browser-call";
-import type { PetrinautAiMessage } from "../../panel/panel";
 import type { PetrinautAiAssistant } from "../../panel/petrinaut";
 import type { DraftPetrinautExperimentInput } from "@hashintel/brunch-agent";
 import type { UIMessageChunk } from "ai";

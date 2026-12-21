@@ -35,7 +35,7 @@ import {
   reflectionsSwitchLabel,
 } from "./wording";
 
-import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
 import type { SDCPN } from "@hashintel/petrinaut-core";
 
 // jsdom does not implement scrolling or layout.

@@ -1,8 +1,5 @@
 import type { RecordedBrowserOutput } from "../../../contracts/conversation/client-tools/browser-tool-result";
-import type {
-  AiToolCall,
-  AiToolOutput,
-} from "../../hosts/petrinaut/tool-summaries";
+import type { AiToolOutput } from "./tool-summaries";
 import type {
   createExperimentToolName,
   PetrinautExperimentRequest,
@@ -20,17 +17,6 @@ import type {
   setNetTitleToolName,
 } from "@hashintel/petrinaut-core";
 import type { ChatTransport, UIDataTypes, UIMessage } from "ai";
-
-/**
- * Synchronous host boundary for canonical mutations, not commands or title changes.
- */
-export type PetrinautAiMutationExecutor = (
-  mutation: Extract<AiToolCall, { toolName: PetrinautAiMutationToolName }> & {
-    toolCallId: string;
-    /** May be called once, only before the executor returns. */
-    execute: () => AiToolOutput;
-  },
-) => AiToolOutput;
 
 /** The tools of Brunch's chat, with their inputs and outputs. */
 export type PetrinautAiUiTools = {
@@ -108,21 +94,5 @@ export type PetrinautAiMessage = UIMessage<
 /** Sends each request and streams the reply. */
 export type PetrinautAiTransport = ChatTransport<PetrinautAiMessage>;
 
-/**
- * Provider metadata shape that the Petrinaut server-side transport attaches to
- * reasoning chunks so the UI can render an accurate elapsed time even after
- * the panel has been closed and reopened.
- *
- * The keys live under a `petrinaut` namespace inside the standard AI SDK
- * `providerMetadata` map. The SDK merges per-chunk metadata into the final
- * reasoning part, so reading either timestamp from the persisted message is
- * sufficient.
- */
-export type PetrinautReasoningMetadata = {
-  petrinaut?: {
-    /** ms since epoch when the model started this reasoning summary. */
-    startedAt?: number;
-    /** ms since epoch when the model finished this reasoning summary. */
-    finishedAt?: number;
-  };
-};
+/** Sends each request and streams the reply. */
+export type PetrinautAiChatTransport = PetrinautAiTransport;

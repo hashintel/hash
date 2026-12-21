@@ -5,8 +5,8 @@ import { css } from "@hashintel/ds-helpers/css";
 
 import { pendingCommentsFor } from "./comments";
 
-import type { PetrinautAiComposerControlContext } from "../panel/ai-assistant-composer-control";
-import type { BrunchEditorApi } from "../panel/editor-api-plugin";
+import type { PetrinautAiComposerControlContext } from "../../hosts/petrinaut/composer-control";
+import type { BrunchEditorApi } from "../../hosts/petrinaut/editor-api";
 
 /** Sends the user's pending Ledger comments to Brunch as one turn, from either tab. */
 export const BrunchLedgerCommentsBar = ({
