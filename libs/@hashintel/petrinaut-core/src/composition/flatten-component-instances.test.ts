@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   flattenComponentInstancesForSimulation,
   getArcPlaceNameOverrideKey,
+  maxFlattenedEntries,
 } from "./flatten-component-instances";
 
 import type { InitialMarking } from "../simulation/api";
@@ -431,6 +432,52 @@ describe("flattenComponentInstancesForSimulation", () => {
 
     expect(() => flatten({ definition })).toThrow(
       "Component cycle detected: `outer-component` -> `inner-component` -> `outer-component`",
+    );
+  });
+
+  /** A chain of `depth` components, each holding one place and two instances of the next. */
+  const doubling = (depth: number): SDCPN =>
+    sdcpn({
+      componentInstances: [componentInstance("top", "level0")],
+      components: Array.from({ length: depth }, (_, index) =>
+        component(`level${index}`, {
+          places: [place(`place${index}`)],
+          componentInstances:
+            index + 1 < depth
+              ? ["left", "right"].map((side) =>
+                  componentInstance(`${side}${index}`, `level${index + 1}`),
+                )
+              : [],
+        }),
+      ),
+    });
+
+  it("flattens components that each hold two instances of the next, within the limit", () => {
+    // One place for each instance: 1 + 2 + 4 + 8.
+    expect(flatten({ definition: doubling(4) }).sdcpn.places).toHaveLength(15);
+  });
+
+  it("throws before copying anything when the instances expand past the limit", () => {
+    const definition = doubling(25);
+
+    const started = Date.now();
+    expect(() => flatten({ definition })).toThrow(
+      `The component instances of this net expand to more than ${maxFlattenedEntries} places, transitions and other entries, the most a net may flatten to.`,
+    );
+    // Copying the 2^25 places takes gigabytes; counting them reads each
+    // component once.
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it("throws for instances that expand past the limit before they reach a cycle", () => {
+    // The last component holds itself, under 2^24 instances of it.
+    const definition = doubling(25);
+    definition.components
+      ?.at(-1)
+      ?.componentInstances?.push(componentInstance("again", "level24"));
+
+    expect(() => flatten({ definition })).toThrow(
+      `more than ${maxFlattenedEntries} places`,
     );
   });
 

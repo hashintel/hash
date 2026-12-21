@@ -1005,4 +1005,68 @@ return tokens.length > 0 && tokens[0].x > 0;`,
       ),
     ).toBeNull();
   });
+
+  it("compiles a concatenation of a few lists, one loop for each", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const lists = ["Pool", "Buffer", "Pool", "Buffer", "Pool"].map(
+      (name) => `state.places.${name}.tokens`,
+    );
+    const [first, ...rest] = lists;
+    const fn = compileMetric(
+      `const all = ${first}${rest.map((list) => `.concat(${list})`).join("")};
+return all.reduce((sum, token) => sum + token.x, 0) + all.length;`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool adds up to 7 over three tokens and Buffer to 30 over two.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(3 * 7 + 2 * 30 + 3 * 3 + 2 * 2);
+  });
+
+  it("bails to null on a list concatenated with itself thirty times over", () => {
+    const lines = ["const list0 = state.places.Pool.tokens;"];
+    for (let index = 1; index <= 30; index++) {
+      lines.push(
+        `const list${index} = list${index - 1}.concat(list${index - 1});`,
+      );
+    }
+    lines.push("return 1;");
+    const fn = lower(lines.join("\n"), "metric");
+
+    const started = Date.now();
+    const program = emitBufferMetricJs(fn, metricContext);
+    const elapsedMs = Date.now() - started;
+
+    expect(program).toBeNull();
+    // Each line doubles the parts of the list: holding them all takes
+    // gigabytes.
+    expect(elapsedMs).toBeLessThan(500);
+  });
+
+  it("bails to null on reduces inside one another over a list of many parts", () => {
+    const parts = Array.from({ length: 40 }, () => "state.places.Pool.tokens");
+    const [first, ...rest] = parts;
+    const fn = lower(
+      `const all = ${first}${rest.map((part) => `.concat(${part})`).join("")};
+return all.reduce((outerSum, outerToken) => outerSum + all.reduce((middleSum, middleToken) => middleSum + all.reduce((sum, token) => sum + token.x, 0), 0), 0);`,
+      "metric",
+    );
+
+    const started = Date.now();
+    const program = emitBufferMetricJs(fn, metricContext);
+    const elapsedMs = Date.now() - started;
+
+    expect(program).toBeNull();
+    // Each reduce writes its body once for each part: over 64,000 loops in
+    // all.
+    expect(elapsedMs).toBeLessThan(500);
+  });
 });

@@ -95,6 +95,20 @@ const RESERVED_NAMES = [
 /** Internal bail signal: shape outside the buffer-ABI subset. */
 class BailError extends Error {}
 
+/**
+ * The most parts one concatenation of token lists may hold. A list
+ * concatenated with itself doubles its parts, so a few lines of code reach any
+ * number of them.
+ */
+const maxConcatParts = 128;
+
+/**
+ * The most loops the reduces of one program may emit. A reduce emits one loop
+ * for each part of its list, and its body once more for each of them, so
+ * reduces written inside one another multiply.
+ */
+const maxReduceLoops = 512;
+
 /** One place referenced by a metric program (registered ordinal + color). */
 type MetricPlaceRef = {
   ordinal: number;
@@ -194,6 +208,8 @@ class BufferEmitter {
     { name: string; elements: HirTokenElementInfo[] }
   > | null;
   private readonly metricOrdinalByName = new Map<string, number>();
+  /** The loops emitted so far for the reduces of this program. */
+  private reduceLoopCount = 0;
 
   constructor(
     readonly inputSlots: HirArcSlot[],
@@ -698,9 +714,14 @@ class BufferEmitter {
       case "arrayConcat": {
         const left = this.eval(expr.left, env);
         const right = this.eval(expr.right, env);
+        const leftParts = this.concatParts(left);
+        const rightParts = this.concatParts(right);
+        if (leftParts.length + rightParts.length > maxConcatParts) {
+          throw new BailError();
+        }
         return {
           kind: "placeTokensConcat",
-          parts: [...this.concatParts(left), ...this.concatParts(right)],
+          parts: [...leftParts, ...rightParts],
         };
       }
       case "distribution": {
@@ -750,6 +771,10 @@ class BufferEmitter {
   ): Value {
     const target = this.eval(expr.target, env);
     const parts = this.concatParts(target);
+    this.reduceLoopCount += parts.length;
+    if (this.reduceLoopCount > maxReduceLoops) {
+      throw new BailError();
+    }
     const initial = this.scalar(this.eval(expr.initial, env));
 
     const accName = this.names.allocate(expr.accParam.name);

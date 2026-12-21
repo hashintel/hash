@@ -9,8 +9,14 @@ import {
 import { createMonteCarloSimulator } from "../simulation/monte-carlo/monte-carlo-simulator";
 import { createAdaptiveStepper } from "../simulation/steppers/adaptive-stepper";
 import { compileHirArtifacts } from "./compile";
+import { createMetricLinkBudget, linkMetricReads } from "./link-metrics";
 import { lintHirUserCode } from "./lint";
-import { buildDynamicsContext, buildLambdaContext } from "./surface-context";
+import { lowerTypeScriptToHir } from "./lower-typescript";
+import {
+  buildDynamicsContext,
+  buildLambdaContext,
+  buildMetricContext,
+} from "./surface-context";
 
 import type { Metric, Place, SDCPN, Transition } from "../types/sdcpn";
 
@@ -395,5 +401,56 @@ describe("metrics read by a transition", () => {
       lintHirUserCode("return { size: metrics.Remaining };", context!)
         .diagnostics[0]?.message,
     ).toMatch(/^Metrics are not available in a differential equation/u);
+  });
+});
+
+describe("metric bodies bound within a budget", () => {
+  const context = buildMetricContext(
+    net({
+      places: [place("A")],
+      metrics: [metric("Total", "return state.places.A.count + 1;")],
+    }),
+  );
+  const reader = () => {
+    const lowered = lowerTypeScriptToHir("return metrics.Total * 2;", "metric");
+    if (!lowered.ok) {
+      throw new Error(lowered.diagnostics[0]?.message);
+    }
+    return lowered.fn;
+  };
+
+  /** The nodes linking the reader binds: the smallest budget that links it. */
+  const boundNodes = (): number => {
+    for (let nodes = 1; nodes < 100; nodes++) {
+      if (
+        linkMetricReads(reader(), context, createMetricLinkBudget(nodes)).ok
+      ) {
+        return nodes;
+      }
+    }
+    throw new Error("The reader does not link within 100 nodes");
+  };
+
+  it("takes the nodes a function binds out of the budget", () => {
+    // Enough for one reader and one node short of a second.
+    const budget = createMetricLinkBudget(2 * boundNodes() - 1);
+    expect(linkMetricReads(reader(), context, budget).ok).toBe(true);
+    expect(linkMetricReads(reader(), context, budget).ok).toBe(false);
+  });
+
+  it("reports a function that would bind more than the budget has left, at its first read", () => {
+    const budget = createMetricLinkBudget(boundNodes() - 1);
+    expect(linkMetricReads(reader(), context, budget)).toEqual({
+      ok: false,
+      diagnostics: [
+        {
+          code: "hir:metric-read",
+          message:
+            "Each reader of a metric compiles its own copy of it, and this net has more of those copies than one net may compile.",
+          severity: "error",
+          span: { start: "return ".length, length: "metrics.Total".length },
+        },
+      ],
+    });
   });
 });

@@ -25,25 +25,67 @@ import { typecheckHir } from "./typecheck";
 import type { HirDiagnostic, HirExpr, HirFunction, Span } from "./hir";
 import type { HirFunctionContext, HirMetricContext } from "./surface-context";
 
-/** A metric's body with the places it reads, or why it has none to read. */
+/**
+ * A metric's body with the metrics it reads and the number of nodes it holds,
+ * or why it has none to read.
+ */
 type ResolvedMetric =
-  | { ok: true; body: HirExpr; reads: string[] }
+  | { ok: true; body: HirExpr; reads: string[]; nodeCount: number }
   | { ok: false; message: string };
+
+/**
+ * The most nodes of metric bodies one compilation binds into the code that
+ * reads them. Each function that reads a metric takes a copy of its body, so
+ * a net with one large metric and many readers of it grows with their product.
+ */
+const maxLinkedMetricNodes = 200_000;
+
+/** The nodes of metric bodies one compilation may still bind. */
+export type MetricLinkBudget = {
+  /**
+   * Takes `nodeCount` nodes out of the budget. Where it has fewer left it
+   * takes none and answers `false`.
+   */
+  take: (nodeCount: number) => boolean;
+};
+
+/** A budget of `nodes` nodes: by default, what one compilation starts with. */
+export const createMetricLinkBudget = (
+  nodes = maxLinkedMetricNodes,
+): MetricLinkBudget => {
+  let remaining = nodes;
+  return {
+    take: (nodeCount) => {
+      if (nodeCount > remaining) {
+        return false;
+      }
+      remaining -= nodeCount;
+      return true;
+    },
+  };
+};
 
 const resolvedMetrics = new WeakMap<
   HirMetricContext,
   Map<string, ResolvedMetric>
 >();
 
-/** The names of the metrics `expr` reads, each once, in the order of the code. */
-const metricReadsOf = (expr: HirExpr): string[] => {
+/**
+ * The names of the metrics `expr` reads, each once, in the order of the code,
+ * and the number of nodes `expr` holds.
+ */
+const metricReadsOf = (
+  expr: HirExpr,
+): { reads: string[]; nodeCount: number } => {
   const names = new Set<string>();
+  let nodeCount = 0;
   walkHir(expr, (node) => {
+    nodeCount += 1;
     if (node.kind === "metricRef") {
       names.add(node.name);
     }
   });
-  return [...names];
+  return { reads: [...names], nodeCount };
 };
 
 /** A metric's own body, lowered and checked as a metric, once per context. */
@@ -90,7 +132,7 @@ const resolveMetric = (
     return {
       ok: true,
       body: lowered.fn.body,
-      reads: metricReadsOf(lowered.fn.body),
+      ...metricReadsOf(lowered.fn.body),
     };
   };
   const resolved = compute();
@@ -260,10 +302,14 @@ export const metricContextOf = (
  * Binds every metric `fn` reads at the top of its body. A function that
  * reads none comes back as it is. A metric that does not compile, or that
  * reads itself through the metrics it reads, is reported at each read of it.
+ * With a `budget`, the bodies to bind are counted before any is copied, and a
+ * function that would bind more than the budget has left is reported at its
+ * first read.
  */
 export const linkMetricReads = (
   fn: HirFunction,
   context: HirMetricContext | null,
+  budget?: MetricLinkBudget,
 ): LinkMetricsResult => {
   const references: { name: string; span: Span }[] = [];
   walkHir(fn.body, (node) => {
@@ -319,13 +365,29 @@ export const linkMetricReads = (
     return { ok: false, diagnostics };
   }
 
+  let nodeCount = 0;
   const bodies = order.map((name) => {
     const resolved = resolveMetric(context, name);
     if (!resolved.ok) {
       throw new Error(`Metric ${name} was visited and does not resolve`);
     }
+    nodeCount += resolved.nodeCount;
     return resolved.body;
   });
+  if (budget && !budget.take(nodeCount)) {
+    return {
+      ok: false,
+      diagnostics: [
+        {
+          code: "hir:metric-read",
+          message:
+            "Each reader of a metric compiles its own copy of it, and this net has more of those copies than one net may compile.",
+          severity: "error",
+          span: references[0]?.span ?? fn.body.span,
+        },
+      ],
+    };
+  }
 
   const taken = new Set(fn.params.map((param) => param.name));
   taken.add(hirMetricStateName);

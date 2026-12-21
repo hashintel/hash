@@ -527,4 +527,126 @@ describe("compileHirArtifacts with constraints", () => {
     );
     expect(Object.keys(artifacts.constraints ?? {})).toEqual(["__proto__"]);
   });
+
+  /**
+   * A metric that adds up `rows` rows of fifty counts each, and `comparisons`
+   * constraints that each read it.
+   */
+  const readingOneMetric = (rows: number, comparisons: number): SDCPN => {
+    const sumOf = (values: string[]) => values.join(" + ");
+    const rowNames = Array.from({ length: rows }, (_, row) => `row${row}`);
+    const counts = Array.from(
+      { length: 50 },
+      () => "state.places.Served.count",
+    );
+    return {
+      ...net(
+        Object.fromEntries(
+          Array.from({ length: comparisons }, (_, index) => [
+            `c${index}`,
+            `Sum < ${index}`,
+          ]),
+        ),
+      ),
+      metrics: [
+        {
+          id: "sum",
+          name: "Sum",
+          code: [
+            ...rowNames.map((name) => `const ${name} = ${sumOf(counts)};`),
+            `return ${sumOf(rowNames)};`,
+          ].join("\n"),
+        },
+      ],
+    };
+  };
+
+  it("compiles every comparison that reads one small metric", () => {
+    const { artifacts, failures } = compileHirArtifacts(readingOneMetric(1, 4));
+    expect(failures).toEqual([]);
+    expect(
+      Object.values(artifacts.constraints ?? {}).map(
+        ({ compiled }) => compiled,
+      ),
+    ).toEqual([true, true, true, true]);
+  });
+
+  it("stops binding a large metric into the comparisons that read it at the limit", () => {
+    const comparisons = 60;
+    const started = Date.now();
+    const { artifacts, failures } = compileHirArtifacts(
+      readingOneMetric(40, comparisons),
+    );
+    const elapsedMs = Date.now() - started;
+
+    expect(failures).toEqual([]);
+    expect(artifacts.metrics.sum).toBeDefined();
+    expect(artifacts.constraints?.c0).toMatchObject({ compiled: true });
+    expect(artifacts.constraints?.[`c${comparisons - 1}`]).toEqual({
+      compiled: false,
+      reason: expect.stringContaining(
+        "more of those copies than one net may compile",
+      ) as string,
+    });
+    // Each comparison takes its own copy of the metric: without a limit the
+    // copies grow with the number of comparisons.
+    expect(elapsedMs).toBeLessThan(2_000);
+  });
+
+  it("leaves the places as written where the components expand past the limit", () => {
+    // Each component holds two instances of the next: 2^25 places in all.
+    const depth = 25;
+    const base = net({ bounded: "Served <= 10" });
+    const started = Date.now();
+    const { artifacts, failures } = compileHirArtifacts({
+      ...base,
+      componentInstances: [
+        {
+          id: "top",
+          name: "top",
+          component: { id: "level0" },
+          parameterValues: {},
+          x: 0,
+          y: 0,
+        },
+      ],
+      components: Array.from({ length: depth }, (_, index) => ({
+        id: `level${index}`,
+        name: `level${index}`,
+        types: [],
+        differentialEquations: [],
+        parameters: [],
+        transitions: [],
+        places: [
+          {
+            id: `inner${index}`,
+            name: `Inner${index}`,
+            colorId: null,
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          },
+        ],
+        componentInstances:
+          index + 1 < depth
+            ? ["left", "right"].map((side) => ({
+                id: `${side}${index}`,
+                name: `${side}${index}`,
+                component: { id: `level${index + 1}` },
+                parameterValues: {},
+                x: 0,
+                y: 0,
+              }))
+            : [],
+      })),
+    });
+    const elapsedMs = Date.now() - started;
+
+    expect(failures).toEqual([]);
+    expect(artifacts.constraints?.bounded).toMatchObject({
+      compiled: true,
+      atoms: [{ shape: "discrete" }],
+    });
+    expect(elapsedMs).toBeLessThan(1_000);
+  });
 });

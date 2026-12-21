@@ -386,6 +386,86 @@ const collectFusionGroups = ({
   }
 };
 
+/**
+ * The most entries a net may flatten to: its places, transitions, types,
+ * equations and parameters, and those of every component instance in it,
+ * with the instances themselves. A component that holds two instances of
+ * another doubles what it expands to, so a few components reach any number.
+ */
+export const maxFlattenedEntries = 250_000;
+
+/** What flattening copies of `net` itself, whatever its instances hold. */
+const ownEntryCount = (net: SDCPN | Component): number =>
+  net.places.length +
+  net.transitions.length +
+  net.types.length +
+  net.differentialEquations.length +
+  net.parameters.length;
+
+/**
+ * How many entries flattening `root` copies, counted without copying any.
+ * Each component is counted once and its count used for every instance of
+ * it, so the count takes time in the size of the definitions, whatever they
+ * expand to. An instance that runs nothing, or that runs a component it is
+ * inside of, counts as itself alone: flattening stops there and says why.
+ */
+const flattenedEntryCount = (ctx: FlattenContext, root: SDCPN): number => {
+  type Frame = {
+    net: SDCPN | Component;
+    /** The component the frame counts, `null` for the root net. */
+    component: Component | null;
+    nextInstance: number;
+    count: number;
+  };
+  const countOf = new Map<Component, number>();
+  const activeComponentIds = new Set<ID>();
+  const stack: Frame[] = [
+    { net: root, component: null, nextInstance: 0, count: ownEntryCount(root) },
+  ];
+  let total = 0;
+  for (let frame = stack.at(-1); frame; frame = stack.at(-1)) {
+    const instance = (frame.net.componentInstances ?? [])[frame.nextInstance];
+    if (!instance) {
+      stack.pop();
+      if (frame.component) {
+        activeComponentIds.delete(frame.component.id);
+        countOf.set(frame.component, frame.count);
+      }
+      const parent = stack.at(-1);
+      if (parent) {
+        parent.count += frame.count;
+      } else {
+        total = frame.count;
+      }
+      continue;
+    }
+    frame.nextInstance += 1;
+    frame.count += 1;
+    let running: Component;
+    try {
+      running = requireRunningComponent(ctx, instance).running;
+    } catch {
+      continue;
+    }
+    if (activeComponentIds.has(running.id)) {
+      continue;
+    }
+    const known = countOf.get(running);
+    if (known !== undefined) {
+      frame.count += known;
+      continue;
+    }
+    activeComponentIds.add(running.id);
+    stack.push({
+      net: running,
+      component: running,
+      nextInstance: 0,
+      count: ownEntryCount(running),
+    });
+  }
+  return total;
+};
+
 const flattenNet = ({
   ctx,
   net,
@@ -612,6 +692,12 @@ export const flattenComponentInstancesForSimulation = ({
     equationKeys: new Map(),
     runningComponents: new Map(),
   };
+
+  if (flattenedEntryCount(ctx, sdcpn) > maxFlattenedEntries) {
+    throw new Error(
+      `The component instances of this net expand to more than ${maxFlattenedEntries} places, transitions and other entries, the most a net may flatten to.`,
+    );
+  }
 
   flattenNet({
     ctx,
