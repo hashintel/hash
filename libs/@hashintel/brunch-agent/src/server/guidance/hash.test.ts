@@ -75,6 +75,23 @@ test("a skill's resource reads as its packaged text", () => {
   );
 });
 
+test("a caller changing its activation's resource list changes no later activation or read", () => {
+  const resources = activateHashSkill("modelling")?.resources as
+    | string[]
+    | undefined;
+  resources?.reverse();
+  resources?.splice(0, 1);
+
+  expect(activateHashSkill("modelling")?.resources).toEqual([
+    "references/checks.md",
+    "references/experiment-configuration.md",
+    "references/mapping.md",
+  ]);
+  expect(readHashSkillResource("modelling", "references/mapping.md")).toBe(
+    read("skills/modelling/references/mapping.md"),
+  );
+});
+
 test("no resource for an unknown skill, another skill's resource, or a name the skill doesn't list", () => {
   expect(activateHashSkill("unknown")).toBeUndefined();
   expect(activateHashSkill("toString")).toBeUndefined();

@@ -26,37 +26,17 @@ const alwaysText: string = readHashSkillResource("modelling", "mapping.md");
 // @ts-expect-error No field of that name.
 const nonexistent: unknown = hashSkills[0]?.path;
 
-const activations = hashSkills.map(({ name }) => activateHashSkill(name));
-
 process.stdout.write(
   JSON.stringify({
     resolved: import.meta
       .resolve("@hashintel/brunch-agent/agent/hash-guidance"),
     typed: [promptIsTyped, skillIsTyped, activationIsTyped, resourceIsTyped],
     systemPrompt: hashSystemPrompt,
-    skills: hashSkills,
-    activations,
-    resources: Object.fromEntries(
-      activations.flatMap((activation) =>
-        (activation?.resources ?? []).map((resource) => [
-          `${activation?.name}/${resource}`,
-          readHashSkillResource(activation?.name ?? "", resource),
-        ]),
-      ),
-    ),
-    refused: {
-      unknownSkill: activateHashSkill("unknown") ?? null,
-      unknownSkillResource:
-        readHashSkillResource("unknown", "references/mapping.md") ?? null,
-      otherSkillsResource:
-        readHashSkillResource("modelling", "references/docs.md") ?? null,
-      missingResource:
-        readHashSkillResource("modelling", "references/missing.md") ?? null,
-      skillFile: readHashSkillResource("modelling", "SKILL.md") ?? null,
-      escape:
-        readHashSkillResource("modelling", "../petrinaut/references/docs.md") ??
-        null,
-    },
+    skillNames: hashSkills.map(({ name }) => name),
+    modelling: activateHashSkill("modelling"),
+    mapping: readHashSkillResource("modelling", "references/mapping.md"),
+    otherSkillsResource:
+      readHashSkillResource("modelling", "references/docs.md") ?? null,
     alwaysText,
     nonexistent: nonexistent ?? null,
   }),

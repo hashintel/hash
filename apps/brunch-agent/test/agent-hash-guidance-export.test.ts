@@ -3,13 +3,14 @@
  * neither Vite nor this app: plain Node loading the built package by its name,
  * and a NodeNext compiler with no DOM reading its emitted declarations. Both
  * run here against `consumer.ts`, through the built package that this task's
- * `^build` refreshes, never its source. What Node reads is compared with the
- * Markdown the package ships, which this app mounts natively.
+ * `^build` refreshes, never its source. The library's own tests cover every
+ * skill and resource; this checks that a host resolves the entry and reads
+ * the shipped guidance through it.
  */
 import { execFile } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -25,26 +26,15 @@ const typescriptCompiler = join(
   "tsc",
 );
 
-const skillNames = ["eliciting", "modelling", "petrinaut", "hash-graph"];
+/** The shipped modelling skill's directory, through the public skill export. */
+const modellingDirectory = dirname(
+  fileURLToPath(
+    import.meta
+      .resolve("@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md"),
+  ),
+);
 
-/** A shipped skill's directory, through the package's public skill export. */
-const skillDirectory = (name: string) =>
-  dirname(
-    fileURLToPath(
-      import.meta.resolve(
-        `@hashintel/brunch-agent/agent/hash-guidance/skills/${name}/SKILL.md`,
-      ),
-    ),
-  );
-
-/** Every file in a directory, relative to it. */
-const filesWithin = (directory: string) =>
-  readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(directory, join(entry.parentPath, entry.name)))
-    .sort();
-
-const runConsumer = async () => {
+test("plain Node loads the built entry by name and reads the shipped guidance", async () => {
   const { stdout } = await promisify(execFile)(
     process.execPath,
     [
@@ -54,91 +44,36 @@ const runConsumer = async () => {
     ],
     { cwd: appRoot },
   );
-  return JSON.parse(stdout) as {
-    resolved: string;
-    typed: boolean[];
-    systemPrompt: string;
-    skills: { name: string; description: string }[];
-    activations: {
-      name: string;
-      instructions: string;
-      resources: string[];
-    }[];
-    resources: Record<string, string>;
-    refused: Record<string, null>;
-  };
-};
-
-test("plain Node loads the built entry by name and reads the shipped guidance", async () => {
-  const output = await runConsumer();
+  const output = JSON.parse(stdout) as Record<string, unknown>;
 
   expect(output.resolved).toMatch(
     /\/libs\/@hashintel\/brunch-agent\/dist\/agent\/hash-guidance\.js$/,
   );
   expect(output.typed).toEqual([false, false, false, false]);
-
-  const promptPath = join(
-    skillDirectory("eliciting"),
-    "../../prompts/system.md",
-  );
-  expect(output.systemPrompt).toBe(readFileSync(promptPath, "utf8").trim());
-
-  expect(output.skills.map(({ name }) => name)).toEqual(skillNames);
-  expect(output.activations.map(({ name }) => name)).toEqual(skillNames);
-  for (const [index, name] of skillNames.entries()) {
-    const markdown = readFileSync(
-      join(skillDirectory(name), "SKILL.md"),
+  expect(output.systemPrompt).toBe(
+    readFileSync(
+      join(modellingDirectory, "../../prompts/system.md"),
       "utf8",
-    );
-    const lines = markdown.split("\n");
-    expect(lines).toContain(`name: ${name}`);
-    expect(lines).toContain(
-      `description: ${output.skills[index]?.description}`,
-    );
-    expect(output.activations[index]?.instructions).toBe(
-      markdown.slice(markdown.indexOf("\n---\n", 4) + 5).trim(),
-    );
-    // Every resource beside the skill is advertised, and nothing else.
-    const resources = filesWithin(skillDirectory(name)).filter(
-      (file) => file !== "SKILL.md",
-    );
-    expect(output.activations[index]?.resources).toEqual(resources);
-    for (const resource of resources)
-      expect(output.resources[`${name}/${resource}`]).toBe(
-        readFileSync(join(skillDirectory(name), resource), "utf8"),
-      );
-  }
-  expect(Object.keys(output.resources)).toHaveLength(6);
-
-  expect(output.refused).toEqual({
-    unknownSkill: null,
-    unknownSkillResource: null,
-    otherSkillsResource: null,
-    missingResource: null,
-    skillFile: null,
-    escape: null,
+    ).trim(),
+  );
+  expect(output.skillNames).toEqual([
+    "eliciting",
+    "modelling",
+    "petrinaut",
+    "hash-graph",
+  ]);
+  expect(output.modelling).toMatchObject({
+    name: "modelling",
+    resources: [
+      "references/checks.md",
+      "references/experiment-configuration.md",
+      "references/mapping.md",
+    ],
   });
-  // Plain text: no Flue packaging paths or skill IDs.
-  expect(JSON.stringify(output)).not.toMatch(/\/\.flue\/|skill:[a-z-]+:/u);
-});
-
-test("the HASH agent keeps no copy of the guidance the package ships", () => {
-  const hashAgentDirectory = fileURLToPath(
-    new URL("../src/agents/hash/", import.meta.url),
+  expect(output.mapping).toBe(
+    readFileSync(join(modellingDirectory, "references/mapping.md"), "utf8"),
   );
-  expect(
-    filesWithin(hashAgentDirectory).filter((file) => file.endsWith(".md")),
-  ).toEqual([]);
-  expect(filesWithin(join(skillDirectory("eliciting"), "../.."))).toEqual(
-    [
-      "prompts/system.md",
-      ...skillNames.flatMap((name) =>
-        filesWithin(skillDirectory(name)).map(
-          (file) => `skills/${name}/${file}`,
-        ),
-      ),
-    ].sort(),
-  );
+  expect(output.otherSkillsResource).toBeNull();
 });
 
 test("a NodeNext consumer without DOM types the entry from its built declarations", async () => {

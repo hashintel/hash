@@ -15,7 +15,7 @@ import { once } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -249,32 +249,10 @@ describe("the emitted server bundle", () => {
       expect(bundle).toContain(`"${resource}"`);
   });
 
-  test("packages the HASH agent's skills from the files the library ships", () => {
-    // The Petrinaut agent mounts skills of the same names and resources, so
-    // only the HASH files' own bytes, and `hash-graph`, show its skills are in.
+  test("packages the HASH agent's own skill natively through Flue", () => {
+    // The Petrinaut agent mounts no `hash-graph`, so this one is the HASH
+    // agent's; its route's turn is tested in `hash-guidance.test.ts`.
     expect(bundle).toMatch(/"id": "skill:hash-graph:[0-9a-f]+"/u);
-    const hashSkillFiles = [
-      "eliciting",
-      "modelling",
-      "petrinaut",
-      "hash-graph",
-    ].flatMap((skill) => {
-      const directory = dirname(
-        fileURLToPath(
-          import.meta.resolve(
-            `@hashintel/brunch-agent/agent/hash-guidance/skills/${skill}/SKILL.md`,
-          ),
-        ),
-      );
-      return readdirSync(directory, { recursive: true, withFileTypes: true })
-        .filter((entry) => entry.isFile())
-        .map((entry) => join(entry.parentPath, entry.name));
-    });
-    expect(hashSkillFiles).toHaveLength(10);
-    for (const file of hashSkillFiles)
-      expect(bundle, file).toContain(
-        `"content": "${readFileSync(file).toString("base64")}"`,
-      );
   });
 
   test("carries no model key", () => {

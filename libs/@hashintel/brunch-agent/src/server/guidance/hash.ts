@@ -106,7 +106,8 @@ export const activateHashSkill = (
   return {
     name: skill.name,
     instructions: skill.instructions,
-    resources: skill.resources,
+    // A copy: the caller's list never changes which resources the skill lists.
+    resources: [...skill.resources],
   };
 };
 
