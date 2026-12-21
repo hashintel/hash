@@ -233,9 +233,7 @@ const startDriver = (
             input: part.input,
             signal: record.controller.signal,
           };
-          await calls.run(call, async () => ({
-            output: await options.execute(call),
-          }));
+          await calls.run(call, async () => options.execute(call));
           record.outcome = "resolved";
         } catch (error) {
           record.outcome = {
@@ -978,9 +976,7 @@ const clientThrough = (
 const storeFor = (
   conversation: Conversation,
   client: FlueClient = conversation.client,
-  execute: SessionStoreOptions<unknown>["execute"] = async () => ({
-    output: outline,
-  }),
+  execute: SessionStoreOptions<unknown>["execute"] = async () => outline,
   gate?: {
     readonly admit: ReturnType<typeof createBrunchMutationAdmission>;
     readonly approvals: ApprovalGate;
@@ -1597,9 +1593,7 @@ test("the store shows a removal awaiting consent, and runs it once the person al
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
+      return toolName === "removePlace" ? { applied: true } : outline;
     },
     gate,
   );
@@ -1660,9 +1654,7 @@ test("a Stop while a removal awaits consent ends it, and an answer after that ch
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
+      return toolName === "removePlace" ? { applied: true } : outline;
     },
     gate,
   );
@@ -1727,9 +1719,7 @@ test("a removal the person denies shows their refusal to the thread, and a Stop'
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
+      return toolName === "removePlace" ? { applied: true } : outline;
     },
     gate,
   );
@@ -1792,9 +1782,7 @@ test("a Stop right after the person allows a removal, before its admission resum
     conversation.client,
     async ({ toolName }) => {
       executed.push(toolName);
-      return {
-        output: toolName === "removePlace" ? { applied: true } : outline,
-      };
+      return toolName === "removePlace" ? { applied: true } : outline;
     },
     gate,
   );
@@ -1890,9 +1878,7 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
             // The editor finishes after the session ended: nothing is posted.
             await release.promise;
           }
-          return {
-            output: toolName === "removePlace" ? { applied: true } : outline,
-          };
+          return toolName === "removePlace" ? { applied: true } : outline;
         },
       },
       approvals: {
