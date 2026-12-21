@@ -117,6 +117,7 @@ describe("analyzeCompilation", () => {
       sirModel: true,
       sirMassActionModel: true,
       cafeQueue: true,
+      bakeryCounter: true,
       dronePatrol: true,
       supplyChainWithDisruption: true,
       supplyChainProfit: true,
@@ -355,6 +356,10 @@ describe("analyzeCompilation", () => {
         metric__attack_rate: "gpu-ready",
       },
       cafeQueue: {},
+      bakeryCounter: {
+        metric__service_level: "gpu-ready",
+        metric__shelf_room: "gpu-ready",
+      },
       dronePatrol: {},
       supplyChainWithDisruption: {
         metric_service_level: "gpu-ready",

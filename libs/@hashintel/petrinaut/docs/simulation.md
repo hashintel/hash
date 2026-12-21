@@ -294,7 +294,7 @@ Select a constraint and the row under its **Condition** says the same, such as `
 - **A comparison with no value**, such as `1 / Queue` while `Queue` is empty, ends the judging of its constraint: the mark is the orange triangle, and its hover text gives the time and the reason. A state that lasts no time does not count, and a constraint the run has already settled keeps its verdict.
 - **A Stochastic simulation judges no constraint.** It shows no marks. Select a constraint and the row under its **Condition** says why, such as `Not judged by this simulation. JS fixed step judges constraints on a single run only.`
 
-Resetting the simulation removes the marks.
+Resetting the simulation removes the marks. The [Bakery Counter](examples.md#bakery-counter) example has seven constraints to try this on.
 
 ## Viewing state during simulation
 
