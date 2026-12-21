@@ -60,7 +60,7 @@ export const TypeMainContent: React.FC = () => {
           }
         />
 
-        <Form.Field label="Color" size="sm" disabled={isDisabled}>
+        <Form.Field label="Color" size="md" disabled={isDisabled}>
           <Tooltip
             content={isDisabled ? UI_MESSAGES.READ_ONLY_MODE : ""}
             disableTooltip={!isDisabled}
@@ -83,7 +83,7 @@ export const TypeMainContent: React.FC = () => {
         <Form.Field
           as="legend"
           label="Dimensions"
-          size="sm"
+          size="md"
           disabled={isDisabled}
           labelTooltip="A type is an ordered tuple of token attributes. Real attributes can be updated by dynamics; the other kinds are discrete. Drag a row's gutter, or press Alt with an arrow key, to reorder."
         >

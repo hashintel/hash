@@ -89,6 +89,12 @@ export const generateValuePlaceKey = (valueKey: string) =>
 export const generateCopyPlaceKey = (valueKey: string, consumerKey: string) =>
   joinKey("p", generateCopyKey(valueKey, consumerKey));
 
+/** The value chosen for a step's input with a fallback: the value itself, or its fallback when it's missing. */
+export const generateChosenValuePlaceKey = (
+  stepId: string,
+  inputName: string,
+) => joinKey("p", "chosen", generateInputConsumerKey(stepId, inputName));
+
 /** The place holding a step's `Pending` token until it starts. */
 export const generatePendingPlaceKey = (stepId: string) =>
   joinKey("p", "pending", stepId);
@@ -113,13 +119,20 @@ export const generateAccumulatorPlaceKey = (forEachStepId: string) =>
 /** The roles of the root net's transitions that are each added once per step. */
 export type StepTransitionRole = Exclude<
   TransitionRole,
-  "copyOutput" | ActionLifecycleRole
+  "copyOutput" | "useValue" | "useFallback" | ActionLifecycleRole
 >;
 
 export const generateStepTransitionKey = (
   role: StepTransitionRole,
   stepId: string,
 ) => joinKey("t", role, stepId);
+
+/** A transition choosing a step's input with a fallback (see `generateChosenValuePlaceKey`). */
+export const generateChooseValueTransitionKey = (
+  role: "useValue" | "useFallback",
+  stepId: string,
+  inputName: string,
+) => joinKey("t", role, generateInputConsumerKey(stepId, inputName));
 
 export const generateCopyOutputTransitionKey = (
   stepId: string,

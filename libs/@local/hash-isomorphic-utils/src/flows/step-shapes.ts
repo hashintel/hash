@@ -1,5 +1,9 @@
 import { actionDefinitions as defaultActionDefinitions } from "./action-definitions.js";
-import { getBuiltSourceShape } from "./built-sources.js";
+import {
+  getBuiltSourceShape,
+  getValueSources,
+  isBuiltSource,
+} from "./built-sources.js";
 import { getTypeArgument } from "./types.js";
 
 import type { ConnectionSource } from "./can-connect.js";
@@ -111,6 +115,10 @@ export const createStepShapeResolver = (
       case "properties":
       case "property-patches":
         return getBuiltSourceShape(source);
+
+      /* Its value's: the fallback replaces a missing one, so the input's kind is that of its value. */
+      case "fallback":
+        return getSourceShape(source.primary, scope);
     }
   };
 
@@ -221,7 +229,235 @@ export const createStepShapeResolver = (
     }
   };
 
-  return { getSourceShape, getInputKind, getStepOutputShape };
+  /** Steps being checked, so that a step that leads back to itself counts as never skipped. */
+  const checking = new Set<string>();
+  const skippable = new Map<string, boolean>();
+  const skippedWith = new Map<string, ReadonlySet<string>>();
+
+  /* A skipped loop skips its children. Other steps wait for all incoming lines to be skipped. */
+  const dependents = new Map<
+    string,
+    { stepId: string; insideLoop: boolean }[]
+  >();
+  const addDependent = (
+    before: string,
+    stepId: string,
+    insideLoop: boolean,
+  ) => {
+    const list = dependents.get(before) ?? [];
+    list.push({ stepId, insideLoop });
+    dependents.set(before, list);
+  };
+
+  /* A step is also skipped with a step whose output it needs, as the engine skips it without the value. */
+  const needers = new Map<string, Map<string, Set<string | undefined>>>();
+  const addNeededValue = (
+    value: StepInputSource,
+    stepId: string,
+    inputName?: string,
+  ) => {
+    if (value.kind !== "step-output") {
+      return;
+    }
+    const consumers =
+      needers.get(value.stepId) ?? new Map<string, Set<string | undefined>>();
+    const inputs = consumers.get(stepId) ?? new Set<string | undefined>();
+    inputs.add(inputName);
+    consumers.set(stepId, inputs);
+    needers.set(value.stepId, consumers);
+  };
+
+  for (const [stepId, { step, scope }] of stepsById) {
+    const parent = scope.at(-1);
+    if (parent !== undefined) {
+      addDependent(parent, stepId, true);
+    }
+    for (const line of step.runAfter ?? []) {
+      addDependent(line.stepId, stepId, false);
+    }
+    if (step.kind === "for-each") {
+      if (step.over) {
+        addNeededValue(step.over, stepId);
+      }
+    } else {
+      const action = getActionDefinition(step.actionDefinitionId);
+      for (const [inputName, source] of Object.entries(step.inputs)) {
+        if (isBuiltSource(source)) {
+          for (const part of getValueSources(source)) {
+            addNeededValue(part, stepId, inputName);
+          }
+        } else if (
+          action?.inputs.find(({ name }) => name === inputName)?.required
+        ) {
+          addNeededValue(source, stepId, inputName);
+        }
+      }
+    }
+  }
+
+  /**
+   * The steps skipped with the producer. A fallback can remove the dependency for the input being edited only
+   * when no other required input of the same consumer still needs that producer.
+   *
+   * Iterating the growing set visits each skipped step once, regardless of definition order. Each producer costs at
+   * most one pass over the lines and one cached entry per step, and one more for each step that needs its output.
+   */
+  const getStepsSkippedWith = (
+    skippedStepId: string,
+    consumerStepId: string,
+    inputName?: string,
+  ): ReadonlySet<string> => {
+    const inputs = needers.get(skippedStepId)?.get(consumerStepId);
+    const ignoredNeeder =
+      inputName !== undefined && inputs?.size === 1 && inputs.has(inputName)
+        ? consumerStepId
+        : undefined;
+    const key =
+      ignoredNeeder === undefined
+        ? skippedStepId
+        : `${skippedStepId}\u0000${ignoredNeeder}`;
+    const known = skippedWith.get(key);
+    if (known) {
+      return known;
+    }
+
+    const skipped = new Set([skippedStepId]);
+    const skippedLines = new Map<string, number>();
+    for (const before of skipped) {
+      for (const stepId of needers.get(before)?.keys() ?? []) {
+        if (before !== skippedStepId || stepId !== ignoredNeeder) {
+          skipped.add(stepId);
+        }
+      }
+      for (const { stepId, insideLoop } of dependents.get(before) ?? []) {
+        if (skipped.has(stepId)) {
+          continue;
+        }
+        const count = (skippedLines.get(stepId) ?? 0) + 1;
+        if (
+          insideLoop ||
+          count === stepsById.get(stepId)?.step.runAfter?.length
+        ) {
+          skipped.add(stepId);
+        } else {
+          skippedLines.set(stepId, count);
+        }
+      }
+    }
+
+    skippedWith.set(key, skipped);
+    return skipped;
+  };
+
+  /**
+   * Whether a value can be missing when the step that takes it gets to its inputs: a flow input that may not be given,
+   * an output its action may not produce, or the output of a step a run may skip (see `mayBeSkipped`) without always
+   * skipping the step that takes it too, as it does down a path not taken. A value whose step fails isn't missing, as
+   * the run fails.
+   */
+  const mayBeMissing = (
+    source: StepInputSource,
+    consumerStepId: string,
+    inputName?: string,
+  ): boolean => {
+    switch (source.kind) {
+      case "flow-input":
+        return (
+          getSourceShape(source, stepsById.get(consumerStepId)?.scope ?? [])
+            ?.required === false
+        );
+      case "step-output":
+        return (
+          getStepOutputShape(source.stepId, source.outputName)?.required ===
+            false ||
+          // eslint-disable-next-line @typescript-eslint/no-use-before-define -- the two resolve each other
+          (mayBeSkipped(source.stepId) &&
+            !getStepsSkippedWith(source.stepId, consumerStepId, inputName).has(
+              consumerStepId,
+            ))
+        );
+      case "fallback":
+        return (
+          mayBeMissing(source.primary, consumerStepId, inputName) &&
+          mayBeMissing(source.fallback, consumerStepId, inputName)
+        );
+      case "item":
+      case "constant":
+        return false;
+      case "properties":
+      case "property-patches":
+        return getValueSources(source).some((part) =>
+          mayBeMissing(part, consumerStepId, inputName),
+        );
+    }
+  };
+
+  /**
+   * Whether a run can skip a step, as the engine does: when it follows none of the lines into it, which a path can
+   * always not be, or when a value it needs may be missing and it's skipped without it.
+   */
+  const mayBeSkipped = (stepId: string): boolean => {
+    const known = skippable.get(stepId);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const entry = stepsById.get(stepId);
+
+    if (!entry || checking.has(stepId)) {
+      return false;
+    }
+
+    checking.add(stepId);
+
+    const { step } = entry;
+    const { runAfter = [] } = step;
+
+    /* A value built from several needs every one of them, and a fallback skips the step once both values are missing. */
+    const skipsWithout = (
+      source: StepInputSource,
+      required: boolean,
+      inputName?: string,
+    ) =>
+      isBuiltSource(source)
+        ? getValueSources(source).some(
+            (part) =>
+              (part.kind === "step-output" && mayBeSkipped(part.stepId)) ||
+              mayBeMissing(part, stepId, inputName),
+          )
+        : source.kind === "fallback"
+          ? mayBeMissing(source, stepId, inputName)
+          : required &&
+            ((source.kind === "step-output" && mayBeSkipped(source.stepId)) ||
+              ("whenMissing" in source &&
+                source.whenMissing === "skip" &&
+                mayBeMissing(source, stepId, inputName)));
+
+    const result =
+      (runAfter.length > 0 &&
+        runAfter.every(
+          (line) => line.outputName !== undefined || mayBeSkipped(line.stepId),
+        )) ||
+      (step.kind === "for-each"
+        ? step.over !== undefined && skipsWithout(step.over, true)
+        : Object.entries(step.inputs).some(([inputName, source]) =>
+            skipsWithout(
+              source,
+              getActionDefinition(step.actionDefinitionId)?.inputs.find(
+                ({ name }) => name === inputName,
+              )?.required ?? false,
+              inputName,
+            ),
+          ));
+
+    checking.delete(stepId);
+    skippable.set(stepId, result);
+
+    return result;
+  };
+
+  return { getSourceShape, getInputKind, getStepOutputShape, mayBeMissing };
 };
 
 export type StepShapeResolver = ReturnType<typeof createStepShapeResolver>;

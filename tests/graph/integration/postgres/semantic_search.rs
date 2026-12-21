@@ -11,8 +11,8 @@ use std::collections::HashSet;
 use hash_graph_authorization::policies::{Effect, action::ActionName};
 use hash_graph_store::{
     entity::{
-        CreateEntityParams, CreateEntityPolicyParams, EntityStore as _, SearchEntitiesFilter,
-        SearchEntitiesParams, UpdateEntityEmbeddingsParams,
+        CreateEntityParams, CreateEntityPolicyParams, SearchEntitiesFilter, SearchEntitiesParams,
+        UpdateEntityEmbeddingsParams,
     },
     filter::SemanticDistance,
 };

@@ -84,6 +84,23 @@ export type TransitionMetadata =
       | { array: PlaceArcEndpoint }
     ))
   | { role: "copyOutput"; stepId: string; outputName: string }
+  /**
+   * Choose the value of a step's input with a fallback (see `FallbackSource`) for each run of the step while it's
+   * pending, putting it in `chosen`, where the step's `startStep` takes it from. `useValue` reads the value once it's
+   * present, and `useFallback` reads the fallback once the value is marked absent: so the step waits for the value to
+   * settle, and for the fallback only when it needs it. A fallback marked absent is chosen as absent, which holds the
+   * step for the executor to skip.
+   */
+  | {
+      role: "useValue" | "useFallback";
+      stepId: string;
+      inputName: string;
+      /** Where the value is read from. */
+      value: PlaceArcEndpoint;
+      /** Where the fallback is read from. */
+      fallback: PlaceArcEndpoint;
+      chosen: PlaceArcEndpoint;
+    }
   | {
       role: "collectItem";
       stepId: string;

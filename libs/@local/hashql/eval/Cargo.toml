@@ -36,6 +36,7 @@ uuid              = { workspace = true }
 
 [dev-dependencies]
 error-stack            = { workspace = true }
+hash-graph-audit       = { workspace = true }
 hash-graph-test-data   = { workspace = true }
 hashql-compiletest     = { workspace = true }
 hashql-diagnostics     = { workspace = true, features = ["render"] }

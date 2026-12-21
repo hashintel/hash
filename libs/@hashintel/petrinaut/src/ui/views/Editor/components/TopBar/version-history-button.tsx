@@ -63,7 +63,7 @@ export const VersionHistoryButton = () => {
     <Menu
       trigger={
         <Button
-          size="md"
+          size="sm"
           variant="ghost"
           aria-label="Recent changes"
           tooltip="Recent changes"

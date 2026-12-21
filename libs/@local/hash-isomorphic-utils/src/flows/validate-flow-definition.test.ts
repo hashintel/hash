@@ -4,10 +4,15 @@ import { ftseInvestorsFlow } from "./definitions/ftse-investors-flow-definition.
 import { goalFlow } from "./definitions/goal-flow-definitions.js";
 import { noPersonIdentifierMessage } from "./enrich-person.js";
 import { linkEndsMessage, noEntityChangesMessage } from "./entity-steps.js";
-import { maxEntitiesPerStep } from "./limits.js";
+import {
+  maxEntitiesPerStep,
+  maxFlowSteps,
+  maxFlowConnections,
+} from "./limits.js";
 import {
   addStepIdsToDiagnostics,
   type FlowDefinitionDiagnostic,
+  formatFlowDefinitionDiagnostics,
   getOutputsAvailableToFlow,
   getValidFlowDefinition,
   validateFlowDefinition,
@@ -54,6 +59,46 @@ describe("validateFlowDefinition", () => {
     }
   });
 
+  it("counts steps across loops before validating any of them", () => {
+    const steps = Array.from({ length: maxFlowSteps }, (_, index) =>
+      answerStep(String(index)),
+    );
+    expect(
+      validateFlowDefinition({ ...baseDefinition, steps }).diagnostics,
+    ).toEqual([]);
+    const oversized = validateFlowDefinition({
+      ...baseDefinition,
+      steps: [{ kind: "for-each", stepId: "loop", description: "", steps }],
+    });
+    expect(oversized.flowDefinition).toBeNull();
+    expect(oversized.diagnostics).toMatchObject([
+      { code: "schema", message: expect.stringContaining("steps") },
+    ]);
+  });
+
+  it("counts repeated lines and both fallback sources towards the connection limit", () => {
+    const source = { kind: "flow-input", inputName: "question" };
+    const definition = {
+      ...baseDefinition,
+      steps: [
+        answerStep("first"),
+        {
+          ...answerStep("second", {
+            question: { kind: "fallback", primary: source, fallback: source },
+          }),
+          runAfter: Array.from({ length: maxFlowConnections - 3 }, () => ({
+            stepId: "first",
+          })),
+        },
+      ],
+    };
+    const result = validateFlowDefinition(definition);
+    expect(result.flowDefinition).toBeNull();
+    expect(result.diagnostics).toMatchObject([
+      { code: "schema", message: expect.stringContaining("connections") },
+    ]);
+  });
+
   it("reports schema problems without running semantic checks", () => {
     const result = validateFlowDefinition({
       ...baseDefinition,
@@ -64,6 +109,58 @@ describe("validateFlowDefinition", () => {
     expect(result.diagnostics).toMatchObject([
       { severity: "error", code: "schema", path: ["steps", 0, "kind"] },
     ]);
+  });
+
+  it("names a payload kind it doesn't know, without listing those it does", () => {
+    const result = validateFlowDefinition({
+      ...baseDefinition,
+      steps: [
+        answerStep("answer", {
+          question: {
+            kind: "constant",
+            payload: { kind: "NotAKind", value: "Personal" },
+          },
+        }),
+      ],
+    });
+
+    expect(result.diagnostics).toEqual([
+      {
+        severity: "error",
+        code: "schema",
+        message:
+          'Values of kind "NotAKind" aren\'t supported by this version of HASH',
+        path: ["steps", 0, "inputs", "question", "payload", "kind"],
+      },
+    ]);
+  });
+
+  it("lists at most 20 schema problems, then how many more there are", () => {
+    const inputs = Object.fromEntries(
+      Array.from({ length: 25 }, (_, index) => [
+        `input${index}`,
+        { kind: "constant", payload: { kind: "NotAKind", value: index } },
+      ]),
+    );
+
+    const { diagnostics } = validateFlowDefinition({
+      ...baseDefinition,
+      steps: [answerStep("answer", inputs)],
+    });
+
+    expect(diagnostics).toHaveLength(21);
+    expect(diagnostics[19]).toMatchObject({
+      path: ["steps", 0, "inputs", "input19", "payload", "kind"],
+    });
+    expect(diagnostics[20]).toEqual({
+      severity: "error",
+      code: "schema",
+      message: "Not listed: 5 more problems with the definition's shape",
+      path: [],
+    });
+    expect(formatFlowDefinitionDiagnostics(diagnostics.slice(19))).toBe(
+      `- steps.0.inputs.input19.payload.kind: Values of kind "NotAKind" aren't supported by this version of HASH\n- Not listed: 5 more problems with the definition's shape`,
+    );
   });
 
   it('rejects "~" in step ids wherever a step is named, which the engine uses to name branch steps', () => {
@@ -364,6 +461,182 @@ describe("validateFlowDefinition", () => {
         path: ["steps", 0, "runAfter", 1, "stepId"],
       },
     ]);
+  });
+
+  describe("values with a fallback", () => {
+    const withInputs = {
+      ...baseDefinition,
+      inputs: [
+        ...baseDefinition.inputs,
+        { name: "backup", payloadKind: "Text", array: false, required: false },
+        { name: "count", payloadKind: "Number", array: false, required: true },
+      ],
+    } satisfies FlowDefinition;
+
+    /* Each definition leaves some of the flow's inputs unused, which is only a warning. */
+    const errorsOf = (flowDefinition: unknown) =>
+      diagnosticsOf(flowDefinition).filter(
+        ({ severity }) => severity === "error",
+      );
+
+    const sourceCode = (stepId: string) => ({
+      kind: "step-output",
+      stepId,
+      outputName: "sourceCode",
+    });
+
+    /* `fetch` takes its URL, or `context` for `answer`, from a's source code or else from `fallback`. */
+    const definitionWith = (
+      fallback: unknown,
+      {
+        inputName = "url",
+        primary = sourceCode("a"),
+      }: { inputName?: string; primary?: unknown } = {},
+    ) => ({
+      ...withInputs,
+      steps: [
+        answerStep("a"),
+        answerStep("b"),
+        inputName === "url"
+          ? {
+              kind: "action",
+              stepId: "fetch",
+              actionDefinitionId: "getFileFromUrl",
+              description: "",
+              inputs: { url: { kind: "fallback", primary, fallback } },
+            }
+          : answerStep("answer", {
+              question: { kind: "flow-input", inputName: "question" },
+              context: { kind: "fallback", primary, fallback },
+            }),
+      ],
+    });
+
+    it("accepts a fallback from another step or a flow input, either of which may be missing too", () => {
+      expect(errorsOf(definitionWith(sourceCode("b")))).toEqual([]);
+      expect(
+        errorsOf(definitionWith({ kind: "flow-input", inputName: "backup" })),
+      ).toEqual([]);
+    });
+
+    it("rejects a fallback of another kind, a fixed one, or one that can't be read here", () => {
+      const fetchPath = ["steps", 2, "inputs", "url"];
+
+      expect(
+        errorsOf(definitionWith({ kind: "flow-input", inputName: "count" })),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "kindMismatch",
+          path: [...fetchPath, "fallback"],
+        },
+      ]);
+      expect(
+        errorsOf(
+          definitionWith({
+            kind: "constant",
+            payload: { kind: "Text", value: "hash.ai" },
+          }),
+        ).map(({ code }) => code),
+      ).toEqual(["schema"]);
+      expect(errorsOf(definitionWith(sourceCode("later")))).toEqual([
+        {
+          severity: "error",
+          code: "unknownStep",
+          path: [...fetchPath, "fallback"],
+        },
+      ]);
+    });
+
+    it("rejects a fallback on an optional input, or for a value that's always there", () => {
+      expect(
+        errorsOf(definitionWith(sourceCode("b"), { inputName: "context" })),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidFallback",
+          path: ["steps", 2, "inputs", "context"],
+        },
+      ]);
+      expect(
+        errorsOf(
+          definitionWith(sourceCode("b"), {
+            primary: { kind: "flow-input", inputName: "question" },
+          }),
+        ),
+      ).toEqual([
+        {
+          severity: "error",
+          code: "invalidFallback",
+          path: ["steps", 2, "inputs", "url", "fallback"],
+        },
+      ]);
+    });
+
+    it("accepts a fallback for a value that's always given only when a run can skip its step without skipping this one", () => {
+      const explanation = { ...sourceCode("a"), outputName: "explanation" };
+      const check = {
+        kind: "action",
+        stepId: "check",
+        actionDefinitionId: "if",
+        description: "",
+        inputs: {
+          value: { kind: "flow-input", inputName: "count" },
+          condition: {
+            kind: "constant",
+            payload: {
+              kind: "FilterCondition",
+              value: {
+                kind: "all",
+                conditions: [
+                  {
+                    kind: "condition",
+                    subject: { kind: "input", payloadKind: "Number" },
+                    operator: "greaterThan",
+                    value: { kind: "Number", value: 1 },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      };
+      /* `a` runs after `check` by `aRunsAfter`, and `fetch`, which takes its explanation, by `fetchRunsAfter`. */
+      const withLines = (aRunsAfter: unknown[], fetchRunsAfter?: unknown[]) => {
+        const definition = definitionWith(sourceCode("b"), {
+          primary: explanation,
+        });
+        const [a, b, fetch] = definition.steps;
+
+        return {
+          ...definition,
+          steps: [
+            check,
+            { ...a, runAfter: aRunsAfter },
+            b,
+            { ...fetch, runAfter: fetchRunsAfter },
+          ],
+        };
+      };
+      const onYes = [{ stepId: "check", outputName: "true" }];
+      const neverUsed = [
+        {
+          severity: "error",
+          code: "invalidFallback",
+          path: ["steps", 3, "inputs", "url", "fallback"],
+        },
+      ];
+
+      expect(errorsOf(withLines(onYes))).toEqual([]);
+      /* `a` always runs. */
+      expect(errorsOf(withLines([{ stepId: "check" }]))).toEqual(neverUsed);
+      /* `fetch` is only reached through `a`, so it's skipped whenever `a` is. */
+      expect(errorsOf(withLines(onYes, [{ stepId: "a" }]))).toEqual(neverUsed);
+      /* The paths rejoin at `fetch`: it runs after `b` when `a` was skipped. */
+      expect(
+        errorsOf(withLines(onYes, [{ stepId: "a" }, { stepId: "b" }])),
+      ).toEqual([]);
+    });
   });
 
   describe("for-each steps", () => {
@@ -2463,6 +2736,85 @@ describe("validateFlowDefinition", () => {
         ]);
       },
     );
+  });
+
+  describe("transforms of transformText steps", () => {
+    /* Enrich company looks up the domain the step gets from the email. */
+    const transformTextDefinition = (transform: unknown) => ({
+      ...baseDefinition,
+      inputs: [
+        { name: "email", payloadKind: "Text", array: false, required: true },
+      ],
+      steps: [
+        {
+          kind: "action",
+          stepId: "domain",
+          actionDefinitionId: "transformText",
+          description: "",
+          inputs: {
+            text: { kind: "flow-input", inputName: "email" },
+            transform: {
+              kind: "constant",
+              payload: { kind: "TextTransform", value: transform },
+            },
+          },
+        },
+        {
+          kind: "action",
+          stepId: "company",
+          actionDefinitionId: "enrichCompany",
+          description: "",
+          inputs: {
+            company: {
+              kind: "step-output",
+              stepId: "domain",
+              outputName: "result",
+              whenMissing: "skip",
+            },
+          },
+        },
+      ],
+    });
+
+    it.each([
+      { operation: "extractEmailDomain" },
+      { operation: "split", separator: " ", part: "first" },
+    ])("accepts %j, and its result as a company's domain", (transform) => {
+      expect(diagnosticsOf(transformTextDefinition(transform))).toEqual([]);
+    });
+
+    it("reports a split without a separator as missing it", () => {
+      expect(
+        validateFlowDefinition(
+          transformTextDefinition({
+            operation: "split",
+            separator: "",
+            part: "last",
+          }),
+        ).diagnostics,
+      ).toEqual([
+        {
+          severity: "error",
+          code: "missingInput",
+          message: "A split needs a separator.",
+          path: [
+            "steps",
+            0,
+            "inputs",
+            "transform",
+            "payload",
+            "value",
+            "separator",
+          ],
+        },
+      ]);
+    });
+
+    it("reports a transform that isn't an object as an invalid constant", () => {
+      expect(
+        diagnosticsOf(transformTextDefinition(null)).map(({ code }) => code),
+      ).toContain("invalidConstant");
+    });
   });
 
   describe("identifiers of enrichPerson steps", () => {

@@ -41,7 +41,7 @@ const row = css({
   alignItems: "center",
   gap: "3",
   width: "full",
-  minHeight: "[34px]",
+  minHeight: "[30px]",
   px: "1.5",
   bg: "[transparent]",
   borderWidth: "0",

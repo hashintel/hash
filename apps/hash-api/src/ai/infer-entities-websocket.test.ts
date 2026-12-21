@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   serverOn: vi.fn(),
   getUserAndSession: vi.fn(),
   getFlowRuns: vi.fn(),
-  getFlowRunEntityById: vi.fn(),
+  getFlowRunEntityWithWorkflowId: vi.fn(),
   handleCancelInferEntitiesRequest: vi.fn(),
   handleInferEntitiesRequest: vi.fn(),
   signal: vi.fn(),
@@ -32,7 +32,7 @@ vi.mock("../auth/create-auth-handlers", () => ({
 
 vi.mock("@local/hash-backend-utils/flows", () => ({
   getFlowRuns: mocks.getFlowRuns,
-  getFlowRunEntityById: mocks.getFlowRunEntityById,
+  getFlowRunEntityWithWorkflowId: mocks.getFlowRunEntityWithWorkflowId,
 }));
 
 vi.mock(
@@ -97,7 +97,7 @@ const send = async (socket: TestSocket, message: object) => {
 
 const connect = async (upgradeCookie?: string) => {
   openInferEntitiesWebSocket({
-    context: { graphApi: {} } as ImpureGraphContext,
+    context: { graphApi: {}, uploadProvider: {} } as ImpureGraphContext<true>,
     httpServer: {} as Server,
     logger: {} as Logger,
     temporalClient: {
@@ -128,7 +128,11 @@ const operations = [
     message: {
       type: "external-input-response",
       flowRunEntityId: "web~flow",
-      payload: {},
+      payload: {
+        requestId: "request",
+        type: "get-urls-html-content",
+        data: { webPages: [] },
+      },
     },
     dispatch: mocks.signal,
   },
@@ -151,7 +155,7 @@ const operations = [
 const expectRejected = (socket: TestSocket) => {
   expect(socket.close).toHaveBeenCalledWith(1008, "Unauthenticated");
   expect(mocks.getFlowRuns).not.toHaveBeenCalled();
-  expect(mocks.getFlowRunEntityById).not.toHaveBeenCalled();
+  expect(mocks.getFlowRunEntityWithWorkflowId).not.toHaveBeenCalled();
   expect(mocks.signal).not.toHaveBeenCalled();
   expect(mocks.handleCancelInferEntitiesRequest).not.toHaveBeenCalled();
   expect(mocks.handleInferEntitiesRequest).not.toHaveBeenCalled();
@@ -163,10 +167,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getUserAndSession.mockResolvedValue(authentication());
   mocks.getFlowRuns.mockResolvedValue({ flowRuns: [] });
-  mocks.getFlowRunEntityById.mockResolvedValue({
-    properties: {
-      "https://hash.ai/@h/types/property-type/workflow-id/": "flow",
-    },
+  mocks.getFlowRunEntityWithWorkflowId.mockResolvedValue({
+    flowRunEntity: {},
+    workflowId: "flow",
   });
 });
 
@@ -276,6 +279,21 @@ it.each(["invalid", "different-user"])(
     expectRejected(socket);
   },
 );
+
+it("closes a socket that sends a response whose data isn't what its type requires, and signals nothing", async () => {
+  const socket = await connect(cookie);
+  await send(socket, {
+    type: "external-input-response",
+    flowRunEntityId: "web~flow",
+    payload: {
+      requestId: "request",
+      type: "human-input",
+      data: { answers: "Yes" },
+    },
+  });
+  expect(socket.close).toHaveBeenCalledWith(1003, "Invalid message shape");
+  expect(mocks.signal).not.toHaveBeenCalled();
+});
 
 it("fails closed when live session validation throws", async () => {
   const socket = await connect(cookie);

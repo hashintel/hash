@@ -1,6 +1,3 @@
 # HASH Integrations
 
-Library crates for [`apps/hash-integrations`](../../../apps/hash-integrations). Each crate has a `hash-integrations-` prefix:
-
-- `definition`: Holds the checked model of an integration definition.
-- `engine`: Runs an integration's pipelines in DuckDB.
+See [`apps/hash-integrations`](../../../apps/hash-integrations) for the CLI. Integrations use dbt for transformations instead of the former Rust engine and YAML pipeline definitions.

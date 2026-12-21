@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { createContext, use, useEffect, useLayoutEffect } from "react";
+import { createContext, use, useEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ErrorTrackerContext } from "@hashintel/petrinaut";
@@ -11,7 +11,8 @@ import { ProcessPetrinaut } from "./process-petrinaut";
 
 import type { EntityId } from "@blockprotocol/type-system";
 import type * as BrunchUi from "@hashintel/brunch-agent/ui";
-import type { ErrorTracker, PetrinautDocHandle } from "@hashintel/petrinaut";
+import type { ErrorTracker } from "@hashintel/petrinaut";
+import type * as BrowserOptimization from "@hashintel/petrinaut-core/browser-optimization";
 
 vi.hoisted(() => {
   window.matchMedia = (media) => ({
@@ -30,58 +31,73 @@ const observed = vi.hoisted(() => ({
   /** The plugins each editor render got. */
   petrinautPlugins: [] as unknown[][],
   petrinautMounts: 0,
-  brunchInputs: [] as Parameters<typeof BrunchUi.useBrunchAssistant>[0][],
+  /** The optimization each editor render got from its context. */
+  optimizations: [] as unknown[],
+  brunchInputs: [] as BrunchUi.BrunchProviderSession[],
 }));
 
 const brunchPluginMarker = vi.hoisted(() => ({ id: "brunch" }));
 const topBarPluginMarker = vi.hoisted(() => ({ id: "top-bar" }));
-const brunchHostContext = await vi.hoisted(async () => {
-  const { createContext: createHostContext } = await import("react");
-  return createHostContext<BrunchUi.BrunchAssistantHost | null>(null);
+
+vi.mock("@hashintel/petrinaut", async () => {
+  const { PetrinautOptimizationContext } =
+    await import("@hashintel/petrinaut/react");
+  return {
+    ErrorTrackerContext: createContext<ErrorTracker>({
+      captureException: () => {},
+    }),
+    Petrinaut: ({ plugins }: { plugins: unknown[] }) => {
+      observed.petrinautPlugins.push(plugins);
+      observed.optimizations.push(use(PetrinautOptimizationContext));
+      useEffect(() => {
+        observed.petrinautMounts += 1;
+      }, []);
+      return null;
+    },
+  };
 });
 
-vi.mock("@hashintel/petrinaut", () => ({
-  ErrorTrackerContext: createContext<ErrorTracker>({
-    captureException: () => {},
-  }),
-  Petrinaut: ({
-    handle: editorHandle,
-    plugins,
-  }: {
-    handle: PetrinautDocHandle;
-    plugins: unknown[];
-  }) => {
-    observed.petrinautPlugins.push(plugins);
-    useEffect(() => {
-      observed.petrinautMounts += 1;
-    }, []);
-    // Brunch is the only assistant, so the editor shows it, mounting its
-    // content, which marks it as shown, while its plugin is listed.
-    const show = use(brunchHostContext)?.show;
-    const brunchListed = plugins.includes(brunchPluginMarker);
-    useLayoutEffect(
-      () => (brunchListed ? show?.(editorHandle.id) : undefined),
-      [brunchListed, show, editorHandle.id],
-    );
-    return null;
-  },
-}));
-
-vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
-  createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
-    .createHashPetrinautSaveTool,
-  BrunchAssistantContext: brunchHostContext,
-  brunchPlugin: brunchPluginMarker,
-  hashPetrinautHostTools: [],
-  useBrunchAssistant: (
-    input: Parameters<typeof BrunchUi.useBrunchAssistant>[0],
-  ) => {
-    observed.brunchInputs.push(input);
-    return { assistant: {}, openAIVoiceConfig: null };
-  },
-}));
+vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
+  const [original, { brunchProviderStandIn }] = await Promise.all([
+    importOriginal<typeof BrunchUi>(),
+    import("./process-petrinaut/brunch-provider-stand-in"),
+  ]);
+  return {
+    createHashPetrinautSaveTool: original.createHashPetrinautSaveTool,
+    BrunchProvider: brunchProviderStandIn({
+      useSession: (session) => {
+        observed.brunchInputs.push(session);
+      },
+    }),
+    brunchPlugin: brunchPluginMarker,
+    hashPetrinautHostTools: [],
+  };
+});
 
 const hashGraphReadTools = vi.hoisted((): unknown[] => []);
+
+/** The options the page created its in-browser optimizer with. */
+const optimizationOptions = vi.hoisted(
+  (): Parameters<
+    typeof BrowserOptimization.createBrowserOptimization
+  >[0][] => [],
+);
+
+vi.mock(
+  "@hashintel/petrinaut-core/browser-optimization",
+  async (importOriginal) => {
+    const original = await importOriginal<typeof BrowserOptimization>();
+    return {
+      ...original,
+      createBrowserOptimization: (
+        options: Parameters<typeof original.createBrowserOptimization>[0],
+      ) => {
+        optimizationOptions.push(options);
+        return original.createBrowserOptimization(options);
+      },
+    };
+  },
+);
 
 vi.mock("./process-petrinaut/brunch-hash-graph-reads", () => ({
   useBrunchHashGraphReadTools: () => hashGraphReadTools,
@@ -140,6 +156,7 @@ const fetchMock = vi.fn<typeof fetch>(() => identityResponse());
 beforeEach(() => {
   observed.petrinautPlugins.length = 0;
   observed.petrinautMounts = 0;
+  observed.optimizations.length = 0;
   observed.brunchInputs.length = 0;
   captureException.mockClear();
   fetchMock.mockClear();
@@ -220,9 +237,7 @@ test("Brunch is offered on an editable saved net only once the actor key is know
   await waitFor(() =>
     expect(lastPlugins()).toEqual([topBarPluginMarker, brunchPluginMarker]),
   );
-  await waitFor(() =>
-    expect(observed.brunchInputs.at(-1)).toMatchObject({ selected: true }),
-  );
+  await waitFor(() => expect(observed.brunchInputs).not.toHaveLength(0));
   for (const input of observed.brunchInputs) {
     expect(input.starterChips).toBeUndefined();
     expect(input).toMatchObject({
@@ -339,4 +354,27 @@ test("a null conversationPointer disables Brunch without unmounting the editor",
   );
 
   expect(observed.petrinautMounts).toBe(1);
+});
+
+test("the editor gets the in-browser optimizer, the same one on every render", async () => {
+  const { rerender } = renderEditor({ savedEntityId, readonly: false });
+  await settleIdentity();
+  rerender({ savedEntityId, readonly: true });
+
+  const [first, ...rest] = observed.optimizations;
+  expect(first).toMatchObject({ kind: "connected" });
+  for (const optimization of rest) {
+    expect(optimization).toBe(first);
+  }
+});
+
+test("the optimizer loads Pyodide from the directory the copy step fills, on this origin", () => {
+  expect(optimizationOptions).toEqual([
+    { pyodide: { indexURL: `${window.location.origin}/pyodide/` } },
+  ]);
+  // The worker resolves a relative URL against its own script, so the URL
+  // must already be absolute.
+  const indexURL = optimizationOptions[0]?.pyodide.indexURL ?? "";
+  expect(URL.canParse(indexURL)).toBe(true);
+  expect(new URL(indexURL).origin).toBe(window.location.origin);
 });

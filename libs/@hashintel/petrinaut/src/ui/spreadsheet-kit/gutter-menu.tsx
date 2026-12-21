@@ -27,7 +27,7 @@ const menuItemStyle = css({
   background: "[transparent]",
   paddingX: "2.5",
   paddingY: "1",
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.s110",
   cursor: "pointer",
   textAlign: "left",

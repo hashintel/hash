@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   canonicalizePetrinautIds,
+  DEFAULT_PETRINAUT_EXTENSIONS,
   createJsonDocHandle,
   createPetrinaut,
   createReadableStore,
@@ -72,6 +73,7 @@ import type {
 } from "@hashintel/brunch-agent";
 import type {
   AbortSignalLike,
+  ImportStates,
   Petrinaut,
   PetrinautExperimentHost,
   PetrinautExperimentProgress,
@@ -82,22 +84,21 @@ import type {
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
-// Distributive so the awaiting/submitted discriminant survives the Pick.
-type DistributivePick<T, K extends keyof T> = T extends unknown
-  ? Pick<T, K>
-  : never;
-type WidgetState = DistributivePick<
+type WidgetState = Pick<
   PetrinautAiInteractiveToolWidgetProps<
     DraftPetrinautExperimentInput,
     DraftPetrinautExperimentOutput
   >,
-  "state" | "submittedOutput"
+  "result" | "status"
 >;
 
-const awaiting: WidgetState = { state: "awaiting" };
+const awaiting: WidgetState = {
+  result: undefined,
+  status: { type: "requires-action", reason: "tool-calls" },
+};
 const submitted: WidgetState = {
-  state: "submitted",
-  submittedOutput: { status: "drafted", summary: "", diagnostics: [] },
+  result: { status: "drafted", summary: "", diagnostics: [] },
+  status: { type: "complete" },
 };
 
 const makeDefinition = (): SDCPN =>
@@ -236,7 +237,11 @@ const renderWidget = ({
       handle: { doc: () => definition.get() },
     } as unknown as Petrinaut);
   const api: BrunchDraftExperimentApi = {
-    document: { net: instance.definition },
+    document: {
+      net: instance.definition,
+      imports: createReadableStore<ImportStates>(new Map()),
+      extensions: DEFAULT_PETRINAUT_EXTENSIONS,
+    },
     experiments: {
       records: createReadableStore<readonly ExperimentRecord[]>([]),
       optimizationUnavailableReason: createReadableStore(
@@ -250,13 +255,14 @@ const renderWidget = ({
     <BrunchDraftExperimentWidget
       {...widgetState}
       api={api}
-      input={input}
+      args={input}
       readTitle={() => "Support desk"}
       handle={instance.handle}
       readDraftAuthority={
         readDraftAuthority ?? (async () => revisionOfHandle(instance))
       }
-      submit={() => {}}
+      addResult={() => {}}
+      respondToApproval={async () => {}}
       claimAndSubmit={claimAndSubmit}
       toolCallId={toolCallId}
     />
@@ -289,7 +295,13 @@ const heading = () =>
     .getAllByRole("region", { name: "Drafted experiment" })
     .map((section) => section.getAttribute("data-draft-status"));
 
-describe("BrunchDraftExperimentWidget", () => {
+/**
+ * A run calls the host only once it has imported the code check, which brings
+ * the TypeScript compiler; the first import takes seconds in CI.
+ */
+const checkedRunStartTimeout = 15_000;
+
+describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
   beforeEach(() => {
     resetBrunchEditorDrafts();
   });
@@ -392,10 +404,11 @@ describe("BrunchDraftExperimentWidget", () => {
       <BrunchDraftExperimentWidget
         {...submitted}
         api={api}
-        input={makeInput()}
+        args={makeInput()}
         readTitle={() => "Support desk"}
         handle={handle}
-        submit={() => {}}
+        addResult={() => {}}
+        respondToApproval={async () => {}}
         claimAndSubmit={claimAndSubmit}
         toolCallId="call_draft_1"
         readDraftAuthority={async () => "test-revision"}
@@ -528,7 +541,9 @@ describe("BrunchDraftExperimentWidget", () => {
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]?.[0]).toMatchObject({ status: "drafted" });
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
     expect(
       screen.queryByText(/model changed since this was drafted/u),
     ).toBeNull();
@@ -922,7 +937,18 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
+    // A request that compiles reaches the host as the card prepared it.
+    expect(runExperiment).toHaveBeenCalledWith(
+      prepareExperiment(makeRequest(), makeDefinition(), "Support desk")
+        .request,
+      expect.objectContaining({
+        signal: expect.any(AbortSignal) as unknown,
+        onProgress: expect.any(Function) as unknown,
+      }),
+    );
     expect(runExperiment.mock.calls[0]![0]).toMatchObject({
       scenarioId: toPetrinautId("scenario__peak_demand"),
       execution: { mode: "optimize", direction: "minimize" },
@@ -963,6 +989,39 @@ describe("BrunchDraftExperimentWidget", () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
+  it("starts nothing when a metric doesn't compile, and shows the errors as the run's failure", async () => {
+    const runExperiment = vi.fn(() => Promise.resolve(finishedResult));
+    const definition = makeDefinition();
+    const { submit } = renderWidget({
+      input: makeInput(),
+      toolCallId: "call_draft_uncompiled",
+      state: awaiting,
+      definition: createReadableStore({
+        ...definition,
+        metrics: (definition.metrics ?? []).map((metric) =>
+          metric.name === "AbandonmentRate"
+            ? { ...metric, code: "return 0 +;" }
+            : metric,
+        ),
+      }),
+      runExperiment,
+    });
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+
+    await waitFor(
+      () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+      { timeout: checkedRunStartTimeout },
+    );
+    expect(runExperiment).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(
+        /Metric "Abandonment rate" did not compile: Expression expected\./u,
+      ),
+    ).toBeTruthy();
+  });
+
   it("retries a run failure from the host", async () => {
     const runExperiment = vi
       .fn()
@@ -979,8 +1038,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe("Failed"),
+    await waitFor(
+      () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+      { timeout: checkedRunStartTimeout },
     );
     expect(screen.getByRole("status").textContent).toBe("Failed");
     expect(screen.getByText("Compilation failed")).toBeTruthy();
@@ -989,7 +1049,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
 
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe("Finished"),
     );
@@ -1017,8 +1079,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe("Failed"),
+    await waitFor(
+      () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+      { timeout: checkedRunStartTimeout },
     );
     expect(screen.getByText("Compilation failed")).toBeTruthy();
     expect(screen.getByText("3 runs")).toBeTruthy();
@@ -1029,7 +1092,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
 
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe("Finished"),
     );
@@ -1075,8 +1140,9 @@ describe("BrunchDraftExperimentWidget", () => {
     );
     expect(reportExperimentRunning).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() =>
-      expect(reportExperimentRunning).toHaveBeenLastCalledWith(true),
+    await waitFor(
+      () => expect(reportExperimentRunning).toHaveBeenLastCalledWith(true),
+      { timeout: checkedRunStartTimeout },
     );
     followUp.rerender(
       <BrunchExperimentFollowUp
@@ -1104,7 +1170,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByText("Finished");
+    await screen.findByText(
+      "Finished",
+      {},
+      { timeout: checkedRunStartTimeout },
+    );
     const send = vi
       .fn<FlueClient["send"]>()
       .mockRejectedValueOnce(
@@ -1249,7 +1319,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByRole("button", { name: "Retry run" });
+    await screen.findByRole(
+      "button",
+      { name: "Retry run" },
+      { timeout: checkedRunStartTimeout },
+    );
     definition.set({
       ...definition.get(),
       places: [
@@ -1265,7 +1339,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
     expect(
-      await screen.findByRole("button", { name: "Accept current model" }),
+      await screen.findByRole(
+        "button",
+        { name: "Accept current model" },
+        { timeout: checkedRunStartTimeout },
+      ),
     ).toBeTruthy();
     expect(runExperiment).toHaveBeenCalledOnce();
     fireEvent.click(
@@ -1274,7 +1352,9 @@ describe("BrunchDraftExperimentWidget", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Retry against current model" }),
     );
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(2), {
+      timeout: checkedRunStartTimeout,
+    });
   });
 
   it("shows the run error when a run against an accepted model fails", async () => {
@@ -1292,7 +1372,11 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByRole("button", { name: "Retry run" });
+    await screen.findByRole(
+      "button",
+      { name: "Retry run" },
+      { timeout: checkedRunStartTimeout },
+    );
     definition.set({
       ...definition.get(),
       places: [
@@ -1308,13 +1392,23 @@ describe("BrunchDraftExperimentWidget", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Retry run" }));
     fireEvent.click(
-      await screen.findByRole("button", { name: "Accept current model" }),
+      await screen.findByRole(
+        "button",
+        { name: "Accept current model" },
+        { timeout: checkedRunStartTimeout },
+      ),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Retry against current model" }),
     );
 
-    expect(await screen.findByText("Still unavailable")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Still unavailable",
+        {},
+        { timeout: checkedRunStartTimeout },
+      ),
+    ).toBeTruthy();
     expect(
       screen.queryByText(/model changed since this was drafted/u),
     ).toBeNull();
@@ -1432,6 +1526,138 @@ describe("BrunchDraftExperimentWidget", () => {
     },
   );
 
+  // The refusal answers only the retry: the first attempt may have arrived.
+  it.each([429, 401])(
+    "keeps a summary unconfirmed when its retry is refused (%i)",
+    async (status) => {
+      const definition = createReadableStore(makeDefinition());
+      const drafts = editorDraftsFor(definition);
+      drafts.register({
+        toolCallId: "summary",
+        input: makeInput(),
+        definition: makeDefinition(),
+        prepared: null,
+        invalid: null,
+        dismissed: false,
+        run: { phase: "finished", result: finishedResult },
+      });
+      const submitText = vi
+        .fn<PetrinautAiComposerControlContext["submitText"]>()
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "ambiguous" }),
+        )
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "rejected", status }),
+        );
+      render(
+        <BrunchExperimentFollowUp
+          net={definition}
+          context={{
+            conversationId: "original",
+            messages: [
+              {
+                id: "drafts",
+                role: "assistant",
+                parts: [
+                  {
+                    type: "dynamic-tool",
+                    toolCallId: "summary",
+                    toolName: "draft_petrinaut_experiment",
+                    state: "output-available",
+                    input: {},
+                    output: {},
+                  },
+                ],
+              },
+            ],
+            status: "ready",
+            submitText,
+            stop: async () => {},
+          }}
+        />,
+      );
+
+      await waitFor(() =>
+        expect(drafts.get().drafts.get("summary")?.followUp).toBe(
+          "unconfirmed",
+        ),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry result summary" }),
+      );
+      await waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(drafts.get().drafts.get("summary")?.followUp).not.toBe(
+          "pending",
+        ),
+      );
+      expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed");
+      expect(submitText.mock.calls[1]?.[0].id).toBe(
+        submitText.mock.calls[0]?.[0].id,
+      );
+    },
+  );
+
+  it("keeps a summary unconfirmed when its retry fails with a plain error", async () => {
+    const definition = createReadableStore(makeDefinition());
+    const drafts = editorDraftsFor(definition);
+    drafts.register({
+      toolCallId: "summary",
+      input: makeInput(),
+      definition: makeDefinition(),
+      prepared: null,
+      invalid: null,
+      dismissed: false,
+      run: { phase: "finished", result: finishedResult },
+    });
+    const submitText = vi
+      .fn<PetrinautAiComposerControlContext["submitText"]>()
+      .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
+      .mockRejectedValueOnce(new Error("The network was down."));
+    render(
+      <BrunchExperimentFollowUp
+        net={definition}
+        context={{
+          conversationId: "original",
+          messages: [
+            {
+              id: "drafts",
+              role: "assistant",
+              parts: [
+                {
+                  type: "dynamic-tool",
+                  toolCallId: "summary",
+                  toolName: "draft_petrinaut_experiment",
+                  state: "output-available",
+                  input: {},
+                  output: {},
+                },
+              ],
+            },
+          ],
+          status: "ready",
+          submitText,
+          stop: async () => {},
+        }}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry result summary" }),
+    );
+    await waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).not.toBe("pending"),
+    );
+    expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed");
+    expect(submitText.mock.calls[1]?.[0].id).toBe(
+      submitText.mock.calls[0]?.[0].id,
+    );
+  });
+
   it.each(["simulate", "optimize"] as const)(
     "shows a %s run failure from the host",
     async (mode) => {
@@ -1460,8 +1686,9 @@ describe("BrunchDraftExperimentWidget", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Run" }));
 
-      await waitFor(() =>
-        expect(screen.getByRole("status").textContent).toBe("Failed"),
+      await waitFor(
+        () => expect(screen.getByRole("status").textContent).toBe("Failed"),
+        { timeout: checkedRunStartTimeout },
       );
       expect(screen.getByRole("status").textContent).toBe("Failed");
       expect(screen.getByText("Compilation failed")).toBeTruthy();
@@ -1514,7 +1741,10 @@ describe("BrunchDraftExperimentWidget", () => {
         runButton.click();
         runButton.click();
       });
-      expect(runExperiment).toHaveBeenCalledTimes(1);
+      // The run starts once the check has loaded, still only once.
+      await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+        timeout: checkedRunStartTimeout,
+      });
       expect(screen.getByRole("status").textContent).toBe("Validating");
       act(() =>
         reportProgress?.({
@@ -1620,7 +1850,9 @@ describe("BrunchDraftExperimentWidget", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Run against current model" }),
     );
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
   });
 
   it("requires a separate acknowledgement before running a changed model", async () => {
@@ -1653,7 +1885,9 @@ describe("BrunchDraftExperimentWidget", () => {
     });
 
     fireEvent.click(runReviewed);
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(runExperiment).toHaveBeenCalledTimes(1), {
+      timeout: checkedRunStartTimeout,
+    });
   });
 
   it("refuses to run when the current model no longer prepares", async () => {

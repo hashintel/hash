@@ -82,19 +82,17 @@ async fn feed_cursor(api: &DatabaseApi<'_>) -> Timestamp<TransactionTime> {
 /// Patches the entity's draft flag: `true` creates a draft of it, `false` publishes the draft.
 async fn set_draft(api: &mut DatabaseApi<'_>, entity: &Entity, draft: bool) -> Entity {
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: entity.metadata.record_id.entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::new(),
-                properties: Vec::new(),
-                draft: Some(draft),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: entity.metadata.record_id.entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::new(),
+            properties: Vec::new(),
+            draft: Some(draft),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not change draft state")
 }
@@ -102,19 +100,17 @@ async fn set_draft(api: &mut DatabaseApi<'_>, entity: &Entity, draft: bool) -> E
 /// Patches the entity's archived flag to the given value.
 async fn set_archived(api: &mut DatabaseApi<'_>, entity: &Entity, archived: bool) -> Entity {
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: entity.metadata.record_id.entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::new(),
-                properties: Vec::new(),
-                draft: None,
-                archived: Some(archived),
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: entity.metadata.record_id.entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::new(),
+            properties: Vec::new(),
+            draft: None,
+            archived: Some(archived),
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not change archived state")
 }
@@ -127,23 +123,21 @@ async fn patch_properties(
     decision_time: Option<Timestamp<DecisionTime>>,
 ) -> Entity {
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: entity.metadata.record_id.entity_id,
-                decision_time,
-                entity_type_ids: HashSet::new(),
-                properties: vec![PropertyPatchOperation::Replace {
-                    path: PropertyPath::default(),
-                    property: PropertyWithMetadata::from_parts(Property::Object(properties), None)
-                        .expect("could not create property with metadata"),
-                }],
-                draft: None,
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: entity.metadata.record_id.entity_id,
+            decision_time,
+            entity_type_ids: HashSet::new(),
+            properties: vec![PropertyPatchOperation::Replace {
+                path: PropertyPath::default(),
+                property: PropertyWithMetadata::from_parts(Property::Object(properties), None)
+                    .expect("could not create property with metadata"),
+            }],
+            draft: None,
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not patch entity")
 }
@@ -335,10 +329,8 @@ async fn purge_with_archived_links_ends_link_and_deletes_target() {
     let cursor = feed_cursor(&api).await;
 
     api.store
-        .delete_entities(
-            api.account_id,
-            purge_params(&person_b, LinkDeletionBehavior::Archive),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(&person_b, LinkDeletionBehavior::Archive))
         .await
         .expect("could not purge entity");
 
@@ -371,10 +363,8 @@ async fn purge_fires_deleted_only() {
     let cursor = feed_cursor(&api).await;
 
     api.store
-        .delete_entities(
-            api.account_id,
-            purge_params(&entity, LinkDeletionBehavior::Ignore),
-        )
+        .acting_as(api.account_id)
+        .delete_entities(purge_params(&entity, LinkDeletionBehavior::Ignore))
         .await
         .expect("could not purge entity");
 
@@ -404,16 +394,14 @@ async fn erase_fires_nothing() {
     let entity = create_person(&mut api, alice(), false).await;
 
     api.store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity.metadata.record_id.entity_id),
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                include_drafts: false,
-                scope: DeletionScope::Erase,
-                decision_time: None,
-            },
-        )
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity.metadata.record_id.entity_id),
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            include_drafts: false,
+            scope: DeletionScope::Erase,
+            decision_time: None,
+        })
         .await
         .expect("could not erase entity");
 
