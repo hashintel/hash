@@ -1,22 +1,8 @@
 import { latestReplyOf } from "../../../thread/reading";
 
-import type {
-  MessageStatus,
-  ThreadMessage,
-  ToolCallMessagePartStatus,
-} from "@assistant-ui/react";
+import type { ThreadMessage } from "@assistant-ui/react";
 
 type Content = ThreadMessage["content"];
-
-/** A message's status, or a tool call's. */
-type Status = MessageStatus | ToolCallMessagePartStatus;
-
-/** Still being written: running, or waiting on a decision. */
-export const isActive = (status: Status | undefined) =>
-  status?.type === "running" || status?.type === "requires-action";
-
-export const isStopped = (status: Status | undefined) =>
-  status?.type === "incomplete" && status.reason === "cancelled";
 
 /**
  * The runtime's own stand-in for a reply that hasn't started, added while it

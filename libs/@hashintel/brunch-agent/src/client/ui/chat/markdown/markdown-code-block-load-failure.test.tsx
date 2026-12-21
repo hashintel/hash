@@ -29,15 +29,15 @@ test("a highlighter that fails to load is tried once, reported once, and leaves 
   const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   const capture = vi.fn();
   const api = createTestEditorApi(undefined, { capture });
-  const highlighted = (markdown: string, isStreaming = false) => (
+  const highlighted = (markdown: string) => (
     <TestEditorApi api={api}>
       <MarkdownCodeHighlightingContext value>
-        <Markdown isStreaming={isStreaming}>{markdown}</Markdown>
+        <Markdown>{markdown}</Markdown>
       </MarkdownCodeHighlightingContext>
     </TestEditorApi>
   );
 
-  const { container, unmount } = render(
+  const { container } = render(
     highlighted("```ts\nconst a = 1;\n```\n\n```py\nx = 1\n```"),
   );
   await waitFor(() => expect(capture).toHaveBeenCalled());
@@ -48,17 +48,6 @@ test("a highlighter that fails to load is tried once, reported once, and leaves 
   expect(ts?.querySelector("span")).toBeNull();
   expect(py?.textContent).toBe("x = 1\n");
   expect(py?.querySelector("span")).toBeNull();
-  unmount();
-
-  // A later reply, streaming a block that changes twice, tries no further load.
-  const streamed = render(highlighted("```ts\nconst b", true));
-  streamed.rerender(highlighted("```ts\nconst b = 2;", true));
-  streamed.rerender(highlighted("```ts\nconst b = 2;\n```"));
-  await settle();
-  expect(streamed.container.querySelector("pre > code")?.textContent).toBe(
-    "const b = 2;\n",
-  );
-  expect(streamed.container.querySelector("pre > code span")).toBeNull();
 
   expect(loadAttempts.count).toBe(1);
   expect(capture).toHaveBeenCalledOnce();

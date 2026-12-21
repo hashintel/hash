@@ -8,7 +8,8 @@ import { createContext, use } from "react";
 import { Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
-import { collapsibleContentStyle, useElapsedTime } from "../chat/thread";
+import { collapsibleContentStyle } from "../shared/collapsible-content-style";
+import { useElapsedTime } from "../shared/use-elapsed-time";
 import { toToolRenderItem } from "./tool-call-words";
 
 import type { AiToolTarget } from "../../hosts/petrinaut/tool-summaries";

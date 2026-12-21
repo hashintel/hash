@@ -20,7 +20,7 @@ import {
   type AiToolSummaryContext,
   summarizePetrinautAiToolCall,
 } from "../../hosts/petrinaut/tool-summaries";
-import { isActive, isStopped } from "../chat/thread/thread-rules";
+import { isActive, isStopped } from "../shared/message-status";
 
 import type {
   PetrinautAiToolPresentationResolver,

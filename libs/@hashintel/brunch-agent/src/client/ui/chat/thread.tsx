@@ -29,8 +29,6 @@ import {
   type ThreadProps,
 } from "./thread/thread-settings";
 
-export { collapsibleContentStyle } from "./thread/collapsible-content-style";
-export { markdownStyle } from "./markdown/markdown-style";
 export { answerStyle } from "./thread/styles";
 export { ThreadSystemNote } from "./thread/thread-messages";
 export type {
@@ -38,7 +36,6 @@ export type {
   ThreadPieceProps,
   ThreadProps,
 } from "./thread/thread-settings";
-export { useElapsedTime } from "./thread/use-elapsed-time";
 
 const EmptyThread = () => (
   <div className={emptyStyle}>

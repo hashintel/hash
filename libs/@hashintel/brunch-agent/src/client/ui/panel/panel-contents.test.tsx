@@ -34,7 +34,7 @@ import { definePetrinautAiInteractiveTool } from "../../tools/ai-interactive-too
 import { approvalOptionsFor } from "../../tools/approval-policy";
 import { resolveBrunchToolPresentation } from "../cards/brunch-tool-presentation";
 import { preloadMarkdown } from "../chat/markdown";
-import { FoldTriggerContext } from "../chat/thread/work";
+import { FoldTriggerContext } from "../shared/fold-trigger";
 import { AiAssistantContentsUnderRuntime as AiAssistantContents } from "../testing/contents-under-runtime";
 import {
   createTestEditorApi,

@@ -6,8 +6,7 @@
  * Realtime session, the Realtime bridge, and the page session (`openSession`)
  * with the thread source and view it gives a host; the rest of `src/client/` is
  * internal. Imports the contracts root by package name, its own entry, and
- * `src/contracts/` by relative path; the one allowed exception is a type-only
- * import from `src/client/ui/` by relative path (see the README).
+ * `src/contracts/` by relative path, and never imports `src/client/ui/`.
  */
 
 export * from "./client/legacy-use-chat/replay-adapter";

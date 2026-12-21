@@ -9,7 +9,6 @@ import {
 
 import { loadOnce, MarkdownErrorTrackerContext } from "./load-once";
 import { MarkdownDiagram } from "./markdown-diagram";
-import { useLateLayoutSignal } from "./markdown-late-layout";
 import { markdownCodeTokenStyle } from "./markdown-style";
 
 import type { HighlightCode } from "./code-highlighter";
@@ -116,7 +115,6 @@ const HighlightedCode = ({
   language: string | undefined;
 }) => {
   const highlighter = useCodeHighlighter();
-  useLateLayoutSignal(highlighter);
   const lines = useMemo(
     () => (highlighter && language ? highlighter(code, language) : null),
     [highlighter, code, language],

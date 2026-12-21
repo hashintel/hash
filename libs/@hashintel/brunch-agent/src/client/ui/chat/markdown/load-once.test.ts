@@ -47,3 +47,61 @@ test("a load shared with a caller that has no error tracker reports to the one t
 
   consoleError.mockRestore();
 });
+
+test("concurrent and later loads share one load of the renderer", async () => {
+  const load = vi.fn(async () => "renderer");
+  const renderer = loadOnce({
+    load,
+    renderer: "diagrams",
+    failureMessage: "Diagrams failed to load",
+  });
+
+  expect(renderer.current()).toBeUndefined();
+  await expect(
+    Promise.all([renderer.load(undefined), renderer.load(undefined)]),
+  ).resolves.toEqual(["renderer", "renderer"]);
+  await expect(renderer.load(undefined)).resolves.toBe("renderer");
+
+  expect(load).toHaveBeenCalledOnce();
+  expect(renderer.current()).toBe("renderer");
+});
+
+test("a failed load is never tried again", async () => {
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const load = vi.fn(async () => {
+    throw new Error("chunk failed to load");
+  });
+  const renderer = loadOnce({
+    load,
+    renderer: "highlighter",
+    failureMessage: "Code highlighting failed to load",
+  });
+
+  await Promise.all([renderer.load(undefined), renderer.load(undefined)]);
+  await expect(renderer.load(undefined)).resolves.toBeNull();
+
+  expect(load).toHaveBeenCalledOnce();
+  consoleError.mockRestore();
+});
+
+test("a renderer turned off after it loaded stays off and does not load again", async () => {
+  const capture = vi.fn();
+  const load = vi.fn(async () => "renderer");
+  const renderer = loadOnce({
+    load,
+    renderer: "diagrams",
+    failureMessage: "Diagrams failed to load",
+  });
+
+  await renderer.load({ capture });
+  const failure = new Error("a later part failed");
+  renderer.turnOff(failure, { capture });
+  await expect(renderer.load({ capture })).resolves.toBeNull();
+
+  expect(load).toHaveBeenCalledOnce();
+  expect(renderer.current()).toBeNull();
+  expect(capture).toHaveBeenCalledExactlyOnceWith(failure, {
+    source: "ai-assistant.markdown-renderer",
+    tags: { renderer: "diagrams" },
+  });
+});

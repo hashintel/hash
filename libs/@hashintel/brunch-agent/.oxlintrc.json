@@ -644,14 +644,11 @@
                   "!./composer",
                   "!./composer.*",
                   "!./composer/**",
-                  "!../shared/thread-extras",
-                  "!../shared/thread-extras.*",
+                  "!../shared/*",
                   "!./markdown",
                   "!./markdown.*",
                   "!./markdown/markdown-style",
                   "!./markdown/markdown-style.*",
-                  "!../voice/use-conversation-words",
-                  "!../voice/use-conversation-words.*",
                   "!../../../client",
                   "!../../../client.*",
                   "!../../session/**",
@@ -662,7 +659,7 @@
                   "!../../hosts/**",
                   "!../../voice/**"
                 ],
-                "message": "Standalone chat imports, outside its own folders, only the thread extras (client/ui/shared/thread-extras), ./markdown, use-conversation-words and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
+                "message": "Standalone chat imports, outside its own folders, only client/ui/shared, ./markdown and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
               }
             ]
           }
@@ -743,14 +740,11 @@
                   "!./**/*",
                   "!../thread/**",
                   "!../composer/**",
-                  "!../../shared/thread-extras",
-                  "!../../shared/thread-extras.*",
+                  "!../../shared/*",
                   "!../markdown",
                   "!../markdown.*",
                   "!../markdown/markdown-style",
                   "!../markdown/markdown-style.*",
-                  "!../../voice/use-conversation-words",
-                  "!../../voice/use-conversation-words.*",
                   "!../../../../client",
                   "!../../../../client.*",
                   "!../../../session/**",
@@ -761,7 +755,7 @@
                   "!../../../hosts/**",
                   "!../../../voice/**"
                 ],
-                "message": "Standalone chat imports, outside its own folders, only the thread extras (client/ui/shared/thread-extras), ./markdown, use-conversation-words and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
+                "message": "Standalone chat imports, outside its own folders, only client/ui/shared, ./markdown and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
               }
             ]
           }
@@ -844,14 +838,11 @@
                   "!../[!.]*/**",
                   "!../../thread/**",
                   "!../../composer/**",
-                  "!../../../shared/thread-extras",
-                  "!../../../shared/thread-extras.*",
+                  "!../../../shared/*",
                   "!../../markdown",
                   "!../../markdown.*",
                   "!../../markdown/markdown-style",
                   "!../../markdown/markdown-style.*",
-                  "!../../../voice/use-conversation-words",
-                  "!../../../voice/use-conversation-words.*",
                   "!../../../../../client",
                   "!../../../../../client.*",
                   "!../../../../session/**",
@@ -862,7 +853,7 @@
                   "!../../../../hosts/**",
                   "!../../../../voice/**"
                 ],
-                "message": "Standalone chat imports, outside its own folders, only the thread extras (client/ui/shared/thread-extras), ./markdown, use-conversation-words and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
+                "message": "Standalone chat imports, outside its own folders, only client/ui/shared, ./markdown and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
               }
             ]
           }

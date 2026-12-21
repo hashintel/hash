@@ -301,7 +301,9 @@ const layersReachableFrom: Readonly<
  * whether written as a relative path or through one of the package's own
  * entries. The panel composes the rest of the UI, so nothing else in the UI
  * imports it or the `./ui` entry that exports it; the standalone chat imports
- * neither the cards nor the editor, through its host or its UI adapter.
+ * no UI outside its own folder and `client/ui/shared/`, so neither the cards
+ * nor the editor, through its host or its UI adapter; and the cards never
+ * import the chat's thread.
  */
 const layerViolationsFrom = (edges: readonly ImportEdge[]): string[] =>
   edges.flatMap((edge) => {
@@ -333,9 +335,24 @@ const layerViolationsFrom = (edges: readonly ImportEdge[]): string[] =>
         (target.owner === "cards" || target.owner === "editor-api")
       ) {
         reasons.push("standalone chat imports the cards or the editor API");
-      }
-      if (source.owner === "chat" && target.owner === "thread-runtime") {
+      } else if (source.owner === "chat" && target.owner === "thread-runtime") {
         reasons.push("standalone chat imports the thread runtime provider");
+      } else if (
+        source.owner === "chat" &&
+        target.owner !== "chat" &&
+        target.owner !== "shared" &&
+        target.owner !== "panel" &&
+        target.owner !== "entry"
+      ) {
+        reasons.push("standalone chat imports UI outside client/ui/shared");
+      }
+      if (
+        source.owner === "cards" &&
+        /^client\/ui\/chat\/thread([./]|$)/.test(
+          edge.dependency.resolved.slice(librarySource.length),
+        )
+      ) {
+        reasons.push("the cards import the chat's thread");
       }
     }
     if (isStandaloneChat(source) && target.layer === "headless client") {
@@ -658,6 +675,30 @@ describe("Brunch library layers", () => {
       "standalone chat imports headless client values outside thread/reading",
       "client/ui/chat/markdown.tsx -> client.ts",
     ],
+    [
+      "standalone chat imports UI outside client/ui/shared",
+      "client/ui/chat/composer.tsx -> client/ui/voice/use-conversation-words.ts",
+    ],
+    [
+      "standalone chat imports UI outside client/ui/shared",
+      "client/ui/chat/thread/a.tsx -> type client/ui/ledger/a.tsx",
+    ],
+    [
+      "UI below the panel imports the panel or ./ui",
+      "client/ui/cards/a.tsx -> type client/ui/panel/a.ts",
+    ],
+    [
+      "the cards import the chat's thread",
+      "client/ui/cards/a.tsx -> client/ui/chat/thread/work.tsx",
+    ],
+    [
+      "the cards import the chat's thread",
+      "client/ui/cards/a/b.tsx -> type client/ui/chat/thread.tsx",
+    ],
+    [
+      "headless client imports UI",
+      "client.ts -> type client/ui/shared/thread-extras.ts",
+    ],
     ["library module outside every layer", "client/ui/a.tsx -> shared/a.ts"],
   ])("refuses '%s' (%s)", (rule, witness) => {
     expect(layerViolationsFrom([layerEdge(witness)])).toEqual([
@@ -677,15 +718,17 @@ describe("Brunch library layers", () => {
     "client/ui/panel/a.tsx -> client/ui/cards/a.tsx",
     "client/ui/chat/thread/a.tsx -> client/thread/reading.ts",
     "client/ui/chat/composer.tsx -> client/ui/shared/thread-extras.ts",
+    "client/ui/chat/thread/a.tsx -> client/ui/shared/fold-trigger.ts",
+    "client/ui/cards/a.tsx -> client/ui/shared/message-status.ts",
     "client/ui/chat/thread/a.tsx -> type client/thread/view.ts",
     "client/ui/chat/thread.tsx -> type client/thread/to-thread-messages.ts",
-    "client/ui/chat/composer.tsx -> client/ui/voice/use-conversation-words.ts",
     "client/ui/chat/thread.test.tsx -> client/ui/thread-runtime.tsx",
     "client/ui/panel/a.tsx -> client/ui/thread-runtime.tsx",
     "client/ui/panel/a.tsx -> client/thread/to-thread-messages.ts",
     "ui.ts -> client/ui/panel/a.tsx",
     "client/ui/cards/a.test.tsx -> client/ui/panel/a.tsx",
     "client/ui/chat/thread.stories.tsx -> client/thread/testing/fixed-thread.ts",
+    "contracts/hosts/petrinaut/recorded-net-changes-revision.test.ts -> client/hosts/petrinaut/document-revision.ts",
   ])("admits %s", (witness) => {
     expect(layerViolationsFrom([layerEdge(witness)])).toEqual([]);
   });
@@ -728,6 +771,10 @@ describe("Brunch library layers", () => {
     const panel = `${librarySource}client/ui/panel/panel.tsx`;
     expect(modules.map(({ source }) => source)).toContain(panel);
     expect(libraryModuleOf(panel)).toEqual({ layer: "UI", owner: "panel" });
+    // A contracts test that reads the headless client is test support, not a contract module.
+    const contractsTest = `${librarySource}contracts/hosts/petrinaut/recorded-net-changes-revision.test.ts`;
+    expect(modules.map(({ source }) => source)).toContain(contractsTest);
+    expect(libraryModuleOf(contractsTest)).toEqual({ layer: "test support" });
     // Resolved imports include type-only ones, the package's own name and the guide's `?raw` read.
     const typeOnlySelfImport = edges.find(
       ({ source, dependency }) =>
