@@ -37,7 +37,7 @@ Keep evidence levels separate:
 2. agent-reviewed structural correspondence with the account; and
 3. observed behaviour from a named simulation or stronger analysis with its scenario and scope.
 
-A lower level never implies a higher one. A compilation diagnostic does not prove scenario or metric code, reachability, conservation, semantic fidelity or behaviour.
+A lower level never implies a higher one. A compilation diagnostic does not prove scenario code, reachability, conservation, semantic fidelity or behaviour.
 
 ## Prepare experiments
 

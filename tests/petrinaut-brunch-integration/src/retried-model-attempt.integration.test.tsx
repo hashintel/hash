@@ -183,7 +183,7 @@ const scenarioNamed = (id: string, name: string) => ({
 });
 const supersededScenario = scenarioNamed("superseded", "SupersededScenario");
 const replacementScenario = scenarioNamed("replacement", "ReplacementScenario");
-const laterMetric = { id: "later", name: "LaterMetric", code: "return 1;" };
+const laterMetric = { id: "later", name: "LaterMetric", expression: "1" };
 const finalText = "Recorded the scenario and metric after the retry.";
 
 const chunkIndex = (predicate: (chunk: UIMessageChunk) => boolean): number =>

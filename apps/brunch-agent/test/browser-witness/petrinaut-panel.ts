@@ -178,7 +178,7 @@ const canonicalConstruction = async () => {
   );
   assert.equal(
     call("diagnostics-clean").output,
-    "No errors or warnings found in net function code. Scenario and metric compilation is checked when creating an experiment.",
+    "No errors or warnings found in net function code. Scenario compilation is checked when creating an experiment.",
   );
   assertContentRevision(repair.revisionAfter);
   assert.notEqual(repair.revisionAfter, repair.revisionBefore);

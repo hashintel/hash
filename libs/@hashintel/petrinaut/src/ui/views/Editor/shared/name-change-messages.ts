@@ -70,8 +70,9 @@ type Named = { id: string; name: string };
 /**
  * The entities of `sdcpn` that carry code, by id. The Diagnostics tab lists
  * the errors of the transitions, differential equations and visualizers of
- * the root net. It checks no code of a component, and the code of a metric
- * or a scenario is checked where it is edited.
+ * the root net, and of the metrics and constraints of the document. It checks
+ * no code of a component, and the code of a scenario is checked where it is
+ * edited.
  */
 const codeCarriersOf = (sdcpn: SDCPN): Map<string, CodeCarrier> => {
   const carriers = new Map<string, CodeCarrier>();
@@ -87,7 +88,15 @@ const codeCarriersOf = (sdcpn: SDCPN): Map<string, CodeCarrier> => {
   const withCode = (
     net: Pick<SDCPN, "transitions" | "differentialEquations" | "places">,
   ) => [...net.transitions, ...net.differentialEquations, ...net.places];
-  carry(withCode(sdcpn), quoted, true);
+  carry(
+    [
+      ...withCode(sdcpn),
+      ...(sdcpn.metrics ?? []),
+      ...(sdcpn.constraints ?? []),
+    ],
+    quoted,
+    true,
+  );
   for (const component of sdcpn.components ?? []) {
     // A name is one of its net alone, so the component is named with it.
     carry(
@@ -96,7 +105,7 @@ const codeCarriersOf = (sdcpn: SDCPN): Map<string, CodeCarrier> => {
       false,
     );
   }
-  carry([...(sdcpn.metrics ?? []), ...(sdcpn.scenarios ?? [])], quoted, false);
+  carry(sdcpn.scenarios ?? [], quoted, false);
   return carriers;
 };
 

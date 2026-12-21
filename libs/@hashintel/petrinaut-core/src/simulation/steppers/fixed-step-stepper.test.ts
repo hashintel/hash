@@ -229,6 +229,44 @@ describe("createFixedStepStepper", () => {
   });
 });
 
+describe("the times of a fixed-step run", () => {
+  const timesOf = (dt: number, steps: number): number[] => {
+    const { artifacts } = compileHirArtifacts(idle);
+    const stepper = createFixedStepStepper(
+      {
+        sdcpn: idle,
+        hirArtifacts: artifacts,
+        initialMarking: { hold: 1 },
+        parameterValues: {},
+        seed: 1,
+        maxTime: null,
+      },
+      { dt },
+    );
+    const times: number[] = [];
+    while (times.length < steps) {
+      // A stop on each step in turn, so every step hands its time back.
+      const stop = stepper.time + dt;
+      stepper.advance(stop);
+      times.push(stepper.time);
+    }
+    return times;
+  };
+
+  it("are the decimals the step count and the step size stand for", () => {
+    // In floating point `3 * 0.1` is 0.30000000000000004.
+    expect(timesOf(0.1, 7)).toEqual([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]);
+    expect(timesOf(0.05, 4)).toEqual([0.05, 0.1, 0.15, 0.2]);
+    expect(timesOf(0.001, 1000).at(-1)).toBe(1);
+    expect(timesOf(2.5, 3)).toEqual([2.5, 5, 7.5]);
+  });
+
+  it("are the product for a step size with no short decimal", () => {
+    const dt = 1 / 3;
+    expect(timesOf(dt, 3)).toEqual([dt, 2 * dt, 3 * dt]);
+  });
+});
+
 describe("createFixedStepStepper stopped at times of the caller's", () => {
   it("stops at the last step at or before the time, keeping nothing, and resumes from there", () => {
     const { artifacts } = compileHirArtifacts(idle);

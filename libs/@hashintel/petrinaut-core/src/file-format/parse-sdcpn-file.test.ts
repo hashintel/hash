@@ -257,7 +257,34 @@ describe("parseSDCPNFile", () => {
         parameterOverrides: {},
         initialState: { type: "per_place", content: {} },
       });
-      expect(result.sdcpn.metrics?.[0]?.code).toBe("");
+      expect(result.sdcpn.metrics?.[0]?.expression).toBe("");
+      expect(result.sdcpn.metrics?.[0]).not.toHaveProperty("code");
+    });
+
+    it("reads a metric as its expression, or as the TypeScript of an older file", () => {
+      const result = parseSDCPNFile({
+        version: 1,
+        meta: { generator: "Petrinaut" },
+        ...minimalSDCPN,
+        metrics: [
+          { id: "metric-1", name: "Written", expression: "1 + 1" },
+          { id: "metric-2", name: "Older", code: "return 2;" },
+          { id: "metric-3", name: "Both", expression: "3", code: "return 3;" },
+        ],
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(
+        result.sdcpn.metrics?.map(({ expression, code }) => ({
+          expression,
+          code,
+        })),
+      ).toEqual([
+        { expression: "1 + 1", code: undefined },
+        { expression: undefined, code: "return 2;" },
+        { expression: "3", code: undefined },
+      ]);
     });
 
     it("defaults optional transition lambda and kernel fields", () => {

@@ -66,6 +66,20 @@ describe("basisQueryTarget", () => {
     });
   });
 
+  test("finds a constraint on the root net by name", () => {
+    const constraint = { id: "capacity", name: "Capacity", expression: "true" };
+    expect(
+      basisQueryTarget(netOf({ constraints: [constraint] }), {
+        kind: "constraint",
+        name: "Capacity",
+      }),
+    ).toEqual({
+      kind: "found",
+      target: constraint,
+      element: { kind: "constraint", id: "capacity" },
+    });
+  });
+
   test("finds an arc by its endpoints and a component in a view written with `subnets`", () => {
     const arc = {
       transitionId: "serve",

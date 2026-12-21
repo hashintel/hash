@@ -44,6 +44,7 @@ const skillResources = new Map<string, readonly string[]>([
       "references/docs.md",
       "references/examples.md",
       "references/experiments.md",
+      "references/expressions.md",
     ],
   ],
   ["hash-graph", []],

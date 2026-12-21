@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { walkHir } from "../hir/hir";
 import { constraintListSchema } from "./constraint";
 import { lowerConstraint } from "./lower";
 
@@ -188,6 +189,61 @@ describe("lowerConstraint", () => {
         diagnostic.span.start + diagnostic.span.length,
       ),
     ).toBe("Missing");
+  });
+
+  const withMetrics: LowerConstraintContext = {
+    ...context,
+    sdcpn: {
+      ...sdcpn,
+      metrics: [
+        {
+          id: "metric-waiting",
+          name: "Waiting",
+          code: "return state.places.Queue.count;",
+        },
+        { id: "metric-loop", name: "Loop", code: "return metrics.Loop + 1;" },
+      ],
+    },
+  };
+
+  it("binds the metric a state condition reads into its function", () => {
+    const result = lowerConstraint(
+      { space: "state", id: "c-waiting", code: "metrics.Waiting <= 10" },
+      withMetrics,
+    );
+    if (!result.ok) {
+      throw new Error(result.diagnostics[0]?.message);
+    }
+    const kinds = new Set<string>();
+    walkHir(result.constraint.hir.body, (node) => kinds.add(node.kind));
+    expect(kinds.has("metricRef")).toBe(false);
+    expect(result.constraint.hir).toMatchObject({
+      surface: "metric",
+      params: [{ name: "state" }],
+      body: { kind: "let", bindings: [{ name: "metricValue0" }] },
+    });
+    expect(constraintListSchema.safeParse([result.constraint]).success).toBe(
+      true,
+    );
+  });
+
+  it("reports a metric that cannot be bound, at the read of it", () => {
+    const code = "metrics.Loop > 0";
+    const result = lowerConstraint(
+      { space: "state", id: "c-loop", code },
+      withMetrics,
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      return;
+    }
+    expect(result.diagnostics).toMatchObject([
+      { code: "hir:metric-read", message: "Metric `Loop` reads itself." },
+    ]);
+    const { span } = result.diagnostics[0]!;
+    expect(code.slice(span.start, span.start + span.length)).toBe(
+      "metrics.Loop",
+    );
   });
 
   it("produces constraints the list schema accepts verbatim", () => {
