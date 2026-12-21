@@ -22,6 +22,7 @@ A text goes through four stages, each in the file of its name. `analyzeExpressio
 
 - A metric keeps its expression in its `expression` field, and reaches the simulator through the TypeScript body the expression lowers to.
 - A constraint is kept in the model as its text, in `SDCPN.constraints`. The net-wide check reports what does not check in it.
+- `compileHirArtifacts` compiles the comparisons of a constraint, which is what a simulator is given to judge it on a run.
 - `evaluateExpression` computes a text on the values of one instant. The editor's expression field uses it for the value it shows under a text.
 
 ## Grammar
