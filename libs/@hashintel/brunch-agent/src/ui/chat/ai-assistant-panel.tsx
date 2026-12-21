@@ -9,7 +9,14 @@
  */
 
 import { useAui } from "@assistant-ui/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 
 import {
   useAssistantPanel,
@@ -22,16 +29,23 @@ import {
   getTranscriptLabel,
 } from "./ai-assistant-panel/ai-assistant-contents";
 import { selectPromptChips } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { MarkdownErrorTrackerContext } from "./ai-assistant-panel/ai-assistant-contents/shared/load-once";
 import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { MarkdownCodeHighlightingContext } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown-code-block";
+import { useBrunchThreadRuntime } from "./ai-assistant-panel/brunch-thread-runtime";
 import {
   AiAssistantEditorApiContext,
   type AiAssistantEditorApi,
 } from "./ai-assistant-panel/editor-api";
-import { usePanelConversation } from "./ai-assistant-panel/use-panel-conversation";
+import {
+  usePanelConversation,
+  type ComposerHandle,
+} from "./ai-assistant-panel/use-panel-conversation";
 import { LocalToolCallAuthorityContext } from "./local-tool-call-authority";
+import { suggestionOf } from "./prompt-chips";
 import { VoiceSessionProvider } from "./voice-session/provider";
 
+import type { PetrinautAiInteractiveTool } from "./ai-interactive-tool";
 import type { PetrinautAiAssistant } from "./petrinaut";
 
 export type {
@@ -52,6 +66,8 @@ export {
   safelyAddToolOutput,
 } from "./ai-assistant-panel/use-panel-conversation";
 
+const noInteractiveTools: readonly PetrinautAiInteractiveTool[] = [];
+
 interface AiAssistantPanelProps {
   aiAssistant: PetrinautAiAssistant;
   /** The Brunch plugin's `api`: the chat's only way into the editor. */
@@ -62,27 +78,21 @@ interface AiAssistantPanelProps {
 }
 
 /**
- * Hands its children the conversation runtime's Send and Stop, which reach the
- * source's `send` and `stop` in the caller's tick. Stop is only offered while
- * the view's `mayStop` holds, since `cancelRun` throws without it.
+ * Gives the bridge, which runs above the provider, the composer's text. It
+ * binds for the provider's whole life, so a write is dropped only before the
+ * provider's first commit or after it unmounts.
  */
-const WithRuntimeSendAndStop = ({
-  children,
-}: {
-  children: (runtime: {
-    send: (text: string) => void;
-    stop: () => void;
-  }) => ReactNode;
-}) => {
+const ComposerHandleBinder = ({ ref }: { ref: Ref<ComposerHandle> }) => {
   const aui = useAui();
-  return children({
-    send: (text) => {
-      aui.thread().append(text);
-    },
-    stop: () => {
-      aui.thread().cancelRun();
-    },
-  });
+  useImperativeHandle(
+    ref,
+    () => ({
+      getText: () => aui.composer().getState().text,
+      setText: (text) => aui.composer().setText(text),
+    }),
+    [aui],
+  );
+  return null;
 };
 
 const ConversationAiAssistantPanel = ({
@@ -98,6 +108,14 @@ const ConversationAiAssistantPanel = ({
   // The panel owns open state. Voice runs inside the open panel; the plugin
   // panel has no compact dock (FE-2046).
   const { isOpen: isAiAssistantOpen } = useAssistantPanel();
+  const { source, composerHandleRef, panel } = usePanelConversation({
+    aiAssistant,
+    api,
+    initialMessage,
+    onInitialMessageConsumed,
+    isOpen: isAiAssistantOpen,
+  });
+  const { messages, status, inputMode: interactionMode } = panel;
 
   // Replies need Streamdown, which loads on demand: start it when the panel
   // first opens, not while the editor keeps it closed. It loads once a page;
@@ -107,14 +125,6 @@ const ConversationAiAssistantPanel = ({
       void preloadMarkdown(api.errors);
     }
   }, [isAiAssistantOpen, api.errors]);
-  const { source, panel } = usePanelConversation({
-    aiAssistant,
-    api,
-    initialMessage,
-    onInitialMessageConsumed,
-    isOpen: isAiAssistantOpen,
-  });
-  const { messages, status, inputMode: interactionMode } = panel;
   const revealInEditor = (target: Parameters<typeof api.editor.reveal>[0]) =>
     api.editor.reveal(target);
 
@@ -226,19 +236,32 @@ const ConversationAiAssistantPanel = ({
     isNetEmpty,
     starterChips: aiAssistant.starterChips,
   });
-
-  const hiddenAutomaticToolNames = new Set(
-    aiAssistant.automaticTools
-      ?.filter(({ visibility }) => visibility === "hidden")
-      .map(({ toolName }) => toolName),
+  const suggestions = useMemo(
+    () => promptChips.map(suggestionOf),
+    [promptChips],
   );
 
-  // Only the typed composer's Send and Stop go through the conversation
-  // runtime; every other send goes to the controller directly.
-  const renderContents = (runtime: {
-    send: (text: string) => void;
-    stop: () => void;
-  }) => (
+  // The thread converts a finished message again when this set changes, so it
+  // changes only with the tools: not on a keystroke or a streamed chunk.
+  const { automaticTools } = aiAssistant;
+  const hiddenAutomaticToolNames = useMemo(
+    () =>
+      new Set(
+        automaticTools
+          ?.filter(({ visibility }) => visibility === "hidden")
+          .map(({ toolName }) => toolName),
+      ),
+    [automaticTools],
+  );
+  const threadRuntime = useBrunchThreadRuntime({
+    interactiveTools: aiAssistant.interactiveTools ?? noInteractiveTools,
+    hiddenToolNames: hiddenAutomaticToolNames,
+    onInteractiveToolSubmit: panel.onInteractiveToolSubmit,
+  });
+
+  // The composer's Send and Stop, a prompt chip and Retry go through the
+  // conversation runtime; every other send goes to the controller directly.
+  const contents = (
     <AiAssistantContents
       additionalTab={aiAssistant.additionalTab}
       headerActions={aiAssistant.headerActions}
@@ -248,51 +271,29 @@ const ConversationAiAssistantPanel = ({
         panel.voiceActive || aiAssistant.canClearMessages === false
       }
       composerFocusRequest={panel.composerFocusRequest}
+      sendCount={panel.sendCount}
       composerControl={panel.composerControl}
       composerStatus={panel.composerStatus}
-      error={panel.error}
       experimentStates={panel.experimentStates}
       hostExperimentRunning={panel.hostExperimentRunning}
       onCancelExperiment={panel.onCancelExperiment}
-      input={panel.input}
-      inputMode={interactionMode}
       interactiveTools={aiAssistant.interactiveTools}
       isOpen={isAiAssistantOpen}
       hostAttentionCount={hostAttentionCount}
       hostTabSelected={hostTabSelected}
-      hiddenToolNames={hiddenAutomaticToolNames}
       messages={panel.displayMessages}
-      noReply={panel.noReply}
       renderSystemMessage={aiAssistant.renderSystemMessage}
       onClearMessages={panel.onClearMessages}
-      onInputChange={panel.onInputChange}
-      onInputModeChange={panel.onInputModeChange}
-      onInteractiveToolSubmit={panel.onInteractiveToolSubmit}
       onHostTabSelectedChange={setHostTabSelected}
       onSelectToolTarget={revealInEditor}
-      onSendPrompt={(prompt) => {
-        panel.submitUserText(prompt, "message");
-      }}
       onSendAnswer={(answer) => {
         panel.submitUserText(answer, "message");
       }}
-      onRetryPrompt={(prompt) => {
-        panel.submitUserText(prompt, "message", true);
-      }}
-      onStop={() => {
-        runtime.stop();
-      }}
-      onSubmit={() => {
-        runtime.send(panel.input);
-      }}
-      promptChips={promptChips}
       primaryAttention={primaryAttention}
       primaryLabel={aiAssistant.primaryLabel}
       status={status}
       stopped={panel.stopped}
-      voiceHandoffPending={panel.voiceHandoffPending}
-      voiceMode={panel.voiceMode}
-      voiceModeAvailable={aiAssistant.renderVoiceMode !== undefined}
+      typedTextAnswersTool={panel.typedTextAnswersTool}
       resolveToolPresentation={aiAssistant.resolveToolPresentation}
       workingLabel={aiAssistant.workingLabel}
     />
@@ -304,13 +305,24 @@ const ConversationAiAssistantPanel = ({
         deliveries: panel.toolCallDeliveries,
       }}
     >
-      <MarkdownCodeHighlightingContext
-        value={aiAssistant.highlightCode ?? false}
+      <ConversationRuntimeProvider
+        source={source}
+        // Retry sends the answer's prompt as a new message and keeps the draft.
+        resendPrompt={({ text }) => {
+          panel.submitUserText(text, "message", true);
+        }}
+        suggestions={suggestions}
+        {...threadRuntime}
       >
-        <ConversationRuntimeProvider source={source}>
-          <WithRuntimeSendAndStop>{renderContents}</WithRuntimeSendAndStop>
-        </ConversationRuntimeProvider>
-      </MarkdownCodeHighlightingContext>
+        <ComposerHandleBinder ref={composerHandleRef} />
+        <MarkdownErrorTrackerContext value={api.errors}>
+          <MarkdownCodeHighlightingContext
+            value={aiAssistant.highlightCode ?? false}
+          >
+            {contents}
+          </MarkdownCodeHighlightingContext>
+        </MarkdownErrorTrackerContext>
+      </ConversationRuntimeProvider>
     </LocalToolCallAuthorityContext>
   );
 };

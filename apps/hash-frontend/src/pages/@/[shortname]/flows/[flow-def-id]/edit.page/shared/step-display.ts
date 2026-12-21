@@ -1,6 +1,8 @@
 import { typedKeys } from "@local/advanced-types/typed-entries";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
+import { textTransformOperations } from "./text-transform-operations";
+
 import type { TriggerKind } from "./flow-triggers";
 import type { IconName } from "@hashintel/ds-components";
 import type {
@@ -41,6 +43,7 @@ const actionGroups = {
   research: { label: "Research", icon: "microscope", tone: "orange" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
+  text: { label: "Text", icon: "text", tone: "purple" },
   lists: { label: "Lists", icon: "list", tone: "purple" },
   flowControl: { label: "Flow control", icon: "rotate", tone: "purple" },
 } as const satisfies Record<
@@ -54,6 +57,8 @@ type ActionListing = {
   /** What people call the action, which can differ from its definition's name. */
   label: string;
   description: string;
+  /** What else a search finds the action by, such as the operations it offers. */
+  searchTerms?: string[];
   groupId: ActionGroupId;
   icon: IconName;
   /** Set when the tile's hue isn't its group's: AI steps are pink in any group. */
@@ -177,6 +182,16 @@ const listedActions: ListedAction[] = [
     icon: "pencil",
   },
   {
+    actionDefinitionId: "transformText",
+    label: "Transform text",
+    description:
+      "Split, trim or change the case of text, or get an email's domain",
+    /* Format is what other flow builders call a step like this. */
+    searchTerms: [...textTransformOperations.map(({ text }) => text), "Format"],
+    groupId: "text",
+    icon: "text",
+  },
+  {
     actionDefinitionId: "filterList",
     label: "Filter list",
     description: "Split a list into matching and other items",
@@ -279,7 +294,10 @@ export const getListedActionGroups = ({
     ),
   }));
 
-/** The listed actions whose name contains `query`, ignoring case, in the order their groups list them. */
+/**
+ * The listed actions whose name or one of whose search terms contains `query`, ignoring case, in the order their
+ * groups list them.
+ */
 export const searchListedActions = (
   query: string,
   options: { insideForEach?: boolean } = {},
@@ -288,7 +306,11 @@ export const searchListedActions = (
 
   return getListedActionGroups(options)
     .flatMap(({ actions }) => actions)
-    .filter(({ label }) => label.toLowerCase().includes(needle));
+    .filter(({ label, searchTerms = [] }) =>
+      [label, ...searchTerms].some((term) =>
+        term.toLowerCase().includes(needle),
+      ),
+    );
 };
 
 export const startDisplay = {

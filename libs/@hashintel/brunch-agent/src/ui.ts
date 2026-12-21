@@ -21,3 +21,8 @@ export * from "./ui/tools/shared/document-revision";
 export * from "./ui/use-brunch-assistant";
 export * from "./ui/voice/session/voice-interview-control";
 export * from "./ui/words/conversation-words";
+export {
+  createBrunchMutationAdmission,
+  createBrunchMutationApprovalCoordinator,
+} from "./ui/tools/brunch-mutation-approval";
+export { approvalOptionsFor } from "./ui/tools/brunch-mutation-approval/approval-policy";

@@ -17,10 +17,15 @@ export const vBasisQueryInput = v.object({
       name: v.optional(
         v.pipe(
           v.string(),
-          v.description("The element's recorded name, unique within its kind."),
+          v.description(
+            "The element's recorded name, unique within its kind; a type element's, within its type.",
+          ),
         ),
       ),
       id: v.optional(v.pipe(v.string(), v.description("The element's ID."))),
+      typeId: v.optional(
+        v.pipe(v.string(), v.description("For a type element: its type's ID.")),
+      ),
       transitionId: v.optional(
         v.pipe(v.string(), v.description("For an arc: its transition's ID.")),
       ),
@@ -63,6 +68,14 @@ export const basisQueryReasons = {
   "basis-absent":
     "No reflection names this element, and Brunch did not change it in this conversation, so its basis was not recorded.",
 } as const;
+
+/**
+ * The reason a `not-found` result gives when more than one type holds an
+ * element of the ID or name asked for: a type element's are its own only
+ * among its type's elements.
+ */
+export const basisQueryAmbiguousTypeElementReason =
+  "More than one type holds an element of this ID or name in the latest net view; name its type with typeId.";
 
 /**
  * The reason a `basis-declared` result gives when no reflection names the

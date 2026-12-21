@@ -1,8 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { toThreadMessages } from "../../../conversation-runtime/to-thread-messages";
 import { definePetrinautAiInteractiveTool } from "../../ai-interactive-tool";
 import { applyAutoLayoutInteractiveTool } from "./apply-auto-layout-widget";
-import { getInteractiveTool, resolveDynamicInteractiveTool } from "./registry";
+import {
+  awaitsPerson,
+  getInteractiveTool,
+  resolveDynamicInteractiveTool,
+} from "./registry";
 
 const hostTool = definePetrinautAiInteractiveTool({
   toolName: "confirmRelease",
@@ -290,5 +295,69 @@ describe("interactive tool registry", () => {
         layout(),
       ]),
     ).toThrow("registered more than once");
+  });
+});
+
+describe("a call awaiting the person", () => {
+  const latestReply = (input: unknown) =>
+    toThreadMessages(
+      {
+        messages: [
+          {
+            id: "a1",
+            role: "assistant",
+            status: { type: "complete" },
+            parts: [
+              {
+                type: "dynamic-tool",
+                toolName: "confirmRelease",
+                toolCallId: "confirmRelease-call",
+                state: "input-available",
+                input,
+              },
+            ],
+          },
+        ],
+        isRunning: false,
+        stopPending: false,
+        mayStop: false,
+        calls: {},
+        outOfDate: false,
+        notice: undefined,
+      },
+      { awaitsPerson: (call) => awaitsPerson(call, [hostTool]) },
+    )[0];
+
+  test("waits on a work tool's call whose input its parser accepts", () => {
+    expect(
+      awaitsPerson(toolCall("confirmRelease", { question: "Ship?" }), [
+        hostTool,
+      ]),
+    ).toBe(true);
+    expect(latestReply({ question: "Ship?" })?.status).toEqual({
+      type: "requires-action",
+      reason: "tool-calls",
+    });
+  });
+
+  test("doesn't wait on a call whose input its tool's parser rejects", () => {
+    expect(
+      awaitsPerson(toolCall("confirmRelease", { title: "Peak" }), [hostTool]),
+    ).toBe(false);
+    expect(latestReply({ title: "Peak" })?.status).toEqual({
+      type: "complete",
+      reason: "stop",
+    });
+  });
+
+  test("doesn't wait on a card's call", () => {
+    const card = definePetrinautAiInteractiveTool({
+      toolName: "confirmRelease",
+      placement: "card",
+      inputParser: { parse: (raw: unknown) => raw },
+      outputParser: { parse: (raw: unknown) => raw },
+      component: () => null,
+    });
+    expect(awaitsPerson(toolCall("confirmRelease", {}), [card])).toBe(false);
   });
 });

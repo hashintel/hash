@@ -65,6 +65,7 @@
     "@local/flue-aisdk-transport": "workspace:*",
     "@pierre/highlights": "0.6.0",
     "ai": "6.0.286",
+    "assistant-stream": "0.3.59",
     "md-pen": "1.2.0",
     "p-memoize": "9.0.0",
     "pele": "1.13.0",

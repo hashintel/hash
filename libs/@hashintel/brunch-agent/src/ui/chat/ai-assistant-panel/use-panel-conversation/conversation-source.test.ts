@@ -26,6 +26,7 @@ const inputsOf = (overrides: Partial<BridgeViewInputs>): BridgeViewInputs => ({
   noReplyMessageId: null,
   failedMessageId: null,
   sendingMessageId: null,
+  awaitingReplyToSend: false,
   unconfirmedMessageId: null,
   stopPending: false,
   calls: noCalls,
@@ -147,10 +148,11 @@ describe("the bridge's message statuses", () => {
       failedMessageId: "a1",
     });
     expect(statusOf(underNote, "a1")).toEqual(failedStatus);
-    expect(conversationViewOf(underNote).messages.map(({ id }) => id)).toEqual([
-      "u1",
-      "a1",
-    ]);
+    expect(conversationViewOf(underNote).messages.at(-1)).toEqual({
+      id: "note",
+      role: "system",
+      parts: note.parts,
+    });
 
     const underSpoken = inputsOf({
       messages: [user("u1"), assistant("a1"), spoken],
@@ -187,6 +189,198 @@ describe("the bridge's message statuses", () => {
         "a1",
       ),
     ).toEqual({ type: "complete", noReply: true });
+  });
+});
+
+describe("the bridge's system notes and spoken lines", () => {
+  const note = (id: string): PetrinautAiMessage => ({
+    id,
+    role: "system",
+    parts: [{ type: "text", text: "Short interview" }],
+  });
+  const spokenLine = (id: string): PetrinautAiMessage => ({
+    id,
+    role: "assistant",
+    metadata: { source: "voice" },
+    parts: [
+      {
+        type: "data-voiceAgentReply",
+        data: { text: "I'll check", state: "done" },
+      },
+    ],
+  });
+
+  test("a system note reaches the view in its place, with no status", () => {
+    const view = conversationViewOf(
+      inputsOf({ messages: [user("u1"), note("n1"), assistant("a1")] }),
+    );
+    expect(view.messages.map(({ id, role }) => ({ id, role }))).toEqual([
+      { id: "u1", role: "user" },
+      { id: "n1", role: "system" },
+      { id: "a1", role: "assistant" },
+    ]);
+    expect(view.messages[1]).toEqual({
+      id: "n1",
+      role: "system",
+      parts: [{ type: "text", text: "Short interview" }],
+    });
+  });
+
+  test("the reply runs past a trailing system note", () => {
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1"), note("n1")],
+      isRunning: true,
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "running" });
+  });
+
+  test("the reply runs past a trailing spoken line, which stays complete", () => {
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1"), spokenLine("v1")],
+      isRunning: true,
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "running" });
+    expect(statusOf(inputs, "v1")).toEqual({ type: "complete" });
+  });
+
+  test("nothing runs while the response is still the user's message", () => {
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1"), user("u2"), spokenLine("v1")],
+      isRunning: true,
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "complete" });
+    expect(statusOf(inputs, "v1")).toEqual({ type: "complete" });
+  });
+
+  test("nothing runs while this page's send awaits its reply", () => {
+    // The display may not show the sent message yet, or at all.
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1")],
+      isRunning: true,
+      awaitingReplyToSend: true,
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "complete" });
+  });
+
+  test("a reply continued without a new user message keeps running", () => {
+    // A tool answer or an automatic follow-up continues the same reply.
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1")],
+      isRunning: true,
+    });
+    expect(statusOf(inputs, "a1")).toEqual({ type: "running" });
+    expect(
+      statusOf({ ...inputs, sendingMessageId: "u2" }, "a1"),
+      "a sending id the messages don't hold leaves the response where it is",
+    ).toEqual({ type: "running" });
+  });
+
+  test("a failed reply keeps its failure past a trailing note", () => {
+    const inputs = inputsOf({
+      messages: [user("u1"), assistant("a1"), note("n1")],
+      failedMessageId: "a1",
+    });
+    expect(statusOf(inputs, "a1")).toEqual({
+      type: "incomplete",
+      reason: "error",
+    });
+  });
+});
+
+describe("a Stop before any reply", () => {
+  const stoppedOf = (inputs: BridgeViewInputs) =>
+    conversationViewOf(inputs).messages.filter(
+      (message) =>
+        message.role === "assistant" &&
+        message.status.type === "incomplete" &&
+        message.status.reason === "cancelled",
+    );
+
+  test("ends in an empty cancelled reply after everything else", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        messages: [user("u1"), assistant("a1"), user("u2")],
+        stoppedMessageId: "u2",
+      }),
+    );
+    expect(view.messages.map(({ id }) => id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+      "u2:stopped",
+    ]);
+    expect(view.messages.at(-1)).toEqual({
+      id: "u2:stopped",
+      role: "assistant",
+      parts: [],
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+  });
+
+  test("keeps the same message while the stop holds", () => {
+    const messages = [user("u1")];
+    const first = conversationViewOf(
+      inputsOf({ messages, stoppedMessageId: "u1" }),
+    );
+    const second = conversationViewOf(
+      inputsOf({ messages, stoppedMessageId: "u1" }),
+    );
+    expect(second.messages.at(-1)).toBe(first.messages.at(-1));
+  });
+
+  test("goes once a reply arrives, a new message is sent or the conversation is cleared", () => {
+    // A reply arriving after the Stop is the response.
+    expect(
+      stoppedOf(
+        inputsOf({
+          messages: [user("u1"), assistant("a1")],
+          stoppedMessageId: "u1",
+        }),
+      ),
+    ).toEqual([]);
+    // A new send drops the anchor; were it kept, a later message still ends it.
+    expect(stoppedOf(inputsOf({ messages: [user("u1"), user("u2")] }))).toEqual(
+      [],
+    );
+    expect(
+      stoppedOf(
+        inputsOf({
+          messages: [user("u1"), user("u2")],
+          stoppedMessageId: "u1",
+        }),
+      ),
+    ).toEqual([]);
+    // Clear empties the transcript.
+    expect(
+      stoppedOf(inputsOf({ messages: [], stoppedMessageId: "u1" })),
+    ).toEqual([]);
+  });
+
+  test("still ends the turn when a spoken line or note follows the user's message", () => {
+    const view = conversationViewOf(
+      inputsOf({
+        messages: [
+          user("u1"),
+          {
+            id: "v1",
+            role: "assistant",
+            metadata: { source: "voice" },
+            parts: [
+              {
+                type: "data-voiceAgentReply",
+                data: { text: "I'll check", state: "done" },
+              },
+            ],
+          },
+        ],
+        stoppedMessageId: "u1",
+      }),
+    );
+    expect(view.messages.map(({ id }) => id)).toEqual([
+      "u1",
+      "v1",
+      "u1:stopped",
+    ]);
   });
 });
 
@@ -252,6 +446,20 @@ describe("the bridge's view fields", () => {
       message: "The stream was lost.",
     });
     expect(conversationViewOf(inputsOf({})).mayStop).toBe(false);
+  });
+
+  test("the notice is one object while it is the same failure, and a new one for a new failure with the same message", () => {
+    const failure = new Error("The stream was lost.");
+    const { notice } = conversationViewOf(inputsOf({ notice: failure }));
+    expect(
+      conversationViewOf(inputsOf({ messages: [user("u1")], notice: failure }))
+        .notice,
+    ).toBe(notice);
+    expect(
+      conversationViewOf(
+        inputsOf({ notice: new Error("The stream was lost.") }),
+      ).notice,
+    ).not.toBe(notice);
   });
 
   test("outOfDate follows the host's staleness", () => {
@@ -490,6 +698,16 @@ describe("the bridge's source", () => {
       second.messages[0],
       "an unchanged message keeps its envelope, so its conversion stays cached",
     ).toBe(first.messages[0]);
+  });
+
+  test("a new failure with the same message is a new view", () => {
+    const store = createConversationSourceStore(
+      () => handlers,
+      conversationViewOf(inputsOf({ notice: new Error("Busy.") })),
+    );
+    const first = store.source.getView();
+    store.update(conversationViewOf(inputsOf({ notice: new Error("Busy.") })));
+    expect(store.source.getView()).not.toBe(first);
   });
 
   test("publish tells subscribers once per new view", () => {

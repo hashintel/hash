@@ -42,7 +42,7 @@ const openBridge = async (handlers: Partial<PersonaBridgeHandlers>) => {
   const bridge = await openPersonaBrowserBridge({
     opening: undefined,
     prompt: async (_message, turn) => {
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       return { text: "Brunch reply.", submissionIds: ["sub_1"] };
     },
     getState: () => ({ conversationId: "TEST-conversation" }),
@@ -108,6 +108,18 @@ test.each([
     { steps: [{ type: "end" }, { type: "end" }] },
     /`end` may appear only as the final step/,
   ],
+  [
+    { steps: [{ type: "say", message: "Hi.", pick: "Quick" }] },
+    /Invalid persona script/,
+  ],
+  [
+    { steps: [{ type: "say", message: "Hi.", pick: [] }] },
+    /Invalid persona script/,
+  ],
+  [
+    { steps: [{ type: "say", message: "Hi.", pick: ["  "] }] },
+    /Expected nonblank text/,
+  ],
 ])("rejects invalid script payload %o", (payload, pattern) => {
   expect(() => parsePersonaScript(payload)).toThrow(pattern);
 });
@@ -142,7 +154,7 @@ test("runs open, say, and end sequentially without adapting to Brunch replies", 
     opening: "Opening from case.",
     prompt: async (message, turn) => {
       received.push({ message, opening: turn.opening });
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       replyCount += 1;
       return {
         text:
@@ -171,9 +183,9 @@ test("runs open, say, and end sequentially without adapting to Brunch replies", 
 
   expect(result).toEqual({ ok: true, completedSteps: 4 });
   expect(received).toEqual([
-    { message: "Opening from case.", opening: true },
-    { message: "Fixed follow-up 1.", opening: false },
-    { message: "Fixed follow-up 2.", opening: false },
+    { message: { kind: "opening", text: "Opening from case." }, opening: true },
+    { message: { kind: "say", message: "Fixed follow-up 1." }, opening: false },
+    { message: { kind: "say", message: "Fixed follow-up 2." }, opening: false },
   ]);
   await vi.waitFor(() => expect(ended).toHaveBeenCalledWith("Completed"));
   expect(events.filter((event) => event.type === "step_ok")).toHaveLength(4);
@@ -220,7 +232,7 @@ test("stops immediately when an admitted turn settles as failed", async () => {
   const bridge = await openBridge({
     prompt: async (_message, turn) => {
       turns += 1;
-      turn.admitted();
+      turn.admitted({ sent: "Sent." });
       if (turns === 2) throw new Error("Provider rate limit");
       return { text: "OK", submissionIds: ["sub_1"] };
     },
@@ -244,6 +256,57 @@ test("stops immediately when an admitted turn settles as failed", async () => {
     error: "Brunch turn failed: Provider rate limit",
   });
   expect(turns).toBe(2);
+});
+
+test("accepts a say step with labels to pick", () => {
+  expect(
+    parsePersonaScript({
+      steps: [{ type: "say", message: "Hi.", pick: ["Quick", "Standard"] }],
+    }).steps,
+  ).toEqual([{ type: "say", message: "Hi.", pick: ["Quick", "Standard"] }]);
+});
+
+test("a say step needs a message or a pick, and may have only picks", () => {
+  expect(() => parsePersonaScript({ steps: [{ type: "say" }] })).toThrow(
+    /needs a message, a pick or both/,
+  );
+  expect(
+    parsePersonaScript({ steps: [{ type: "say", pick: ["Quick"] }] }).steps,
+  ).toEqual([{ type: "say", pick: ["Quick"] }]);
+});
+
+test("a say hands its message and picks to the bridge as written; the runner resolves nothing", async () => {
+  const received: PersonaUtterance[] = [];
+  const bridge = await openBridge({
+    prompt: async (utterance, turn) => {
+      received.push(utterance);
+      turn.admitted({ sent: "Sent." });
+      return {
+        text: "Reply whose prose the script ignores.",
+        submissionIds: ["sub_1"],
+        questions: [
+          { kind: "open", label: "Decision", text: "What to choose?" },
+          { kind: "open", label: "Scope", text: "Which stretch?" },
+        ],
+      };
+    },
+  });
+
+  const result = await runPersonaScript({
+    script: parsePersonaScript({
+      steps: [
+        { type: "say", message: "Detail on the lane.", pick: ["quick"] },
+        { type: "say", pick: ["Standard"] },
+      ],
+    }),
+    socketPath: bridge.socketPath,
+  });
+
+  expect(result).toEqual({ ok: true, completedSteps: 2 });
+  expect(received).toEqual([
+    { kind: "say", message: "Detail on the lane.", pick: ["quick"] },
+    { kind: "say", pick: ["Standard"] },
+  ]);
 });
 
 test("script runner CLI runs non-interactively over BRUNCH_PERSONA_SOCKET and exits non-zero on failure", async () => {
@@ -310,7 +373,7 @@ test("script runner CLI refuses to send any command when the script file changed
     JSON.stringify({ steps: [{ type: "say", message: "Mutated." }] }),
   );
   const prompt = vi.fn<PersonaBridgeHandlers["prompt"]>(async (_msg, turn) => {
-    turn.admitted();
+    turn.admitted({ sent: "Sent." });
     return { text: "Reply.", submissionIds: ["sub_1"] };
   });
   const bridge = await openBridge({ opening: undefined, prompt });

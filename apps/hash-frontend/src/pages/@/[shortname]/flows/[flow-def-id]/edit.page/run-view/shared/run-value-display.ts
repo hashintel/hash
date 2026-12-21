@@ -79,6 +79,7 @@ const kindDisplays: {
   ProposedEntityWithResolvedLinks: null,
   SortKey: null,
   Text: { text: (value) => value },
+  TextTransform: null,
   VersionedUrl: { text: (value) => value },
   WebPage: { text: ({ title, url }) => title || url },
   WebSearchResult: { text: ({ title, url }) => title || url },

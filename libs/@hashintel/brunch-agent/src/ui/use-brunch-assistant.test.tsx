@@ -490,6 +490,77 @@ test("keeps durable Flue Stop distinct from local playback cancellation", async 
   vi.unstubAllGlobals();
 });
 
+// The transcript keeps a finished message's drawing while the tool lists keep
+// their identity. The React Compiler holds them across the assistant's memo.
+test("a new history snapshot keeps the tool lists, so the transcript keeps its finished messages", async () => {
+  const snapshotAt = (
+    offset: string,
+    settlements: NonNullable<
+      AgentConversationObservationSnapshot["conversation"]
+    >["settlements"],
+  ): AgentConversationObservationSnapshot => ({
+    conversation: {
+      conversationId: "conversation-refresh",
+      settlements,
+      messages: [],
+    },
+    offset,
+    phase: "live" as const,
+    error: undefined,
+  });
+  let snapshot = snapshotAt("offset-1", []);
+  const listeners = new Set<() => void>();
+  flueClientMock.current = {
+    observe: () => ({
+      close: vi.fn(),
+      getSnapshot: () => snapshot,
+      refresh: vi.fn(),
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    }),
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ available: false }),
+    ),
+  );
+
+  const rendered = renderAssistant();
+  const currentAssistant = rendered.assistant;
+  await waitFor(() =>
+    expect(currentAssistant().inBandBrowserTools).toBeDefined(),
+  );
+  // The tools are rebuilt once the replay of the history first read is ready.
+  await act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  });
+  const before = currentAssistant();
+
+  act(() => {
+    snapshot = snapshotAt("offset-2", [
+      { submissionId: "submission-1", outcome: "completed" as const },
+    ]);
+    for (const listener of listeners) listener();
+  });
+
+  await waitFor(() =>
+    expect(
+      currentAssistant(),
+      "The new snapshot reached the assistant.",
+    ).not.toBe(before),
+  );
+  expect(currentAssistant().automaticTools).toBe(before.automaticTools);
+  expect(currentAssistant().interactiveTools).toBe(before.interactiveTools);
+
+  rendered.unmount();
+  vi.unstubAllGlobals();
+});
+
 test("a destructive edit waiting for approval settles when the conversation is replaced", async () => {
   flueClientMock.current = {
     url: "http://brunch.local/agents/petrinaut/instance",
@@ -534,7 +605,6 @@ test("a destructive edit waiting for approval settles when the conversation is r
       expect(currentAssistant().inBandBrowserTools).toBeDefined(),
     );
     const assistant = currentAssistant() as PetrinautAiAssistant;
-    const initialTools = assistant.interactiveTools;
     const execute = vi.fn(async () => ({ output: { applied: true } }));
     const run = assistant.inBandBrowserTools?.run(
       {
@@ -545,14 +615,15 @@ test("a destructive edit waiting for approval settles when the conversation is r
       },
       execute,
     );
-    const interactiveTools = () => currentAssistant().interactiveTools;
     await waitFor(() => expect(claimed).toHaveBeenCalled());
-    await waitFor(() => expect(interactiveTools()).not.toBe(initialTools));
-    const waitingTools = interactiveTools();
+    // The coordinator holding the call: clearing the conversation replaces it.
+    const pending = () =>
+      assistant.toolApprovals?.getPendingSnapshot().has("remove-1");
+    await waitFor(() => expect(pending()).toBe(true));
     act(() => assistant.onClearMessages?.());
 
     await run;
-    expect(interactiveTools()).not.toBe(waitingTools);
+    await waitFor(() => expect(pending()).toBe(false));
     expect(execute).not.toHaveBeenCalled();
     expect(posted).toEqual([
       expect.objectContaining({

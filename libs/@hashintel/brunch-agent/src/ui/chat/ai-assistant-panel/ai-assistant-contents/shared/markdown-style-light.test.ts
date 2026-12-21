@@ -5,7 +5,7 @@ import {
   markdownDiagramPlaceholderStyle,
   markdownDiagramStyle,
   markdownStyle,
-} from "./markdown-style";
+} from "../../../thread/markdown-style";
 
 /**
  * Every class a code block or a diagram draws with: the reply's `pre` and

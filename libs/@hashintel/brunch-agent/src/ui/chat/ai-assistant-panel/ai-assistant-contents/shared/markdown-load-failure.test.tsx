@@ -6,8 +6,8 @@ import {
   createTestEditorApi,
   TestEditorApi,
 } from "../../../testing/create-test-editor-api";
+import { markdownPlainTextStyle } from "../../../thread/markdown-style";
 import { Markdown } from "./markdown";
-import { markdownPlainTextStyle } from "./markdown-style";
 
 const loadAttempts = vi.hoisted(() => ({ count: 0 }));
 

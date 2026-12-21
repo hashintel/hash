@@ -84,22 +84,21 @@ import type {
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
-// Distributive so the awaiting/submitted discriminant survives the Pick.
-type DistributivePick<T, K extends keyof T> = T extends unknown
-  ? Pick<T, K>
-  : never;
-type WidgetState = DistributivePick<
+type WidgetState = Pick<
   PetrinautAiInteractiveToolWidgetProps<
     DraftPetrinautExperimentInput,
     DraftPetrinautExperimentOutput
   >,
-  "state" | "submittedOutput"
+  "result" | "status"
 >;
 
-const awaiting: WidgetState = { state: "awaiting" };
+const awaiting: WidgetState = {
+  result: undefined,
+  status: { type: "requires-action", reason: "tool-calls" },
+};
 const submitted: WidgetState = {
-  state: "submitted",
-  submittedOutput: { status: "drafted", summary: "", diagnostics: [] },
+  result: { status: "drafted", summary: "", diagnostics: [] },
+  status: { type: "complete" },
 };
 
 const makeDefinition = (): SDCPN =>
@@ -256,13 +255,14 @@ const renderWidget = ({
     <BrunchDraftExperimentWidget
       {...widgetState}
       api={api}
-      input={input}
+      args={input}
       readTitle={() => "Support desk"}
       handle={instance.handle}
       readDraftAuthority={
         readDraftAuthority ?? (async () => revisionOfHandle(instance))
       }
-      submit={() => {}}
+      addResult={() => {}}
+      respondToApproval={async () => {}}
       claimAndSubmit={claimAndSubmit}
       toolCallId={toolCallId}
     />
@@ -404,10 +404,11 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       <BrunchDraftExperimentWidget
         {...submitted}
         api={api}
-        input={makeInput()}
+        args={makeInput()}
         readTitle={() => "Support desk"}
         handle={handle}
-        submit={() => {}}
+        addResult={() => {}}
+        respondToApproval={async () => {}}
         claimAndSubmit={claimAndSubmit}
         toolCallId="call_draft_1"
         readDraftAuthority={async () => "test-revision"}

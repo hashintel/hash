@@ -6985,6 +6985,7 @@ __metadata:
     "@vitejs/plugin-react": "npm:6.1.1"
     "@whatwg-node/server": "npm:0.10.18"
     ai: "npm:6.0.286"
+    assistant-stream: "npm:0.3.59"
     jsdom: "npm:24.1.3"
     md-pen: "npm:1.2.0"
     monaco-editor: "npm:0.55.1"
@@ -22115,7 +22116,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"assistant-stream@npm:^0.3.58, assistant-stream@npm:^0.3.59":
+"assistant-stream@npm:0.3.59, assistant-stream@npm:^0.3.58, assistant-stream@npm:^0.3.59":
   version: 0.3.59
   resolution: "assistant-stream@npm:0.3.59"
   dependencies:

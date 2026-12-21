@@ -4,14 +4,13 @@ import {
   ThreadPrimitive,
   useAui,
   useAuiState,
-  type DataMessagePartComponent,
   type RespondToToolApprovalOptions,
   type ThreadMessage,
+  type Toolkit,
   type ToolApprovalResponse,
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
@@ -23,7 +22,6 @@ import {
 import type {
   ApprovalOptionKind,
   ConversationActions,
-  ConversationMessage,
   ConversationSource,
   ConversationView,
 } from "../client/conversation/conversation-view";
@@ -126,7 +124,7 @@ test("wires the source's view and actions into the runtime", async () => {
   render(
     <ConversationRuntimeProvider
       source={source}
-      blocks={[{ kind: "tool", toolName: "setNetTitle", render: ApprovalCard }]}
+      toolkit={{ setNetTitle: { type: "backend", render: ApprovalCard } }}
     >
       <Reader read={onRead} />
       <ThreadPrimitive.Messages
@@ -238,9 +236,7 @@ test("an approval without an option id falls back to allow-once or reject-once",
   render(
     <ConversationRuntimeProvider
       source={source}
-      blocks={[
-        { kind: "tool", toolName: "setNetTitle", render: BareApprovalCard },
-      ]}
+      toolkit={{ setNetTitle: { type: "backend", render: BareApprovalCard } }}
     >
       <ThreadPrimitive.Messages
         components={{ AssistantMessage: Message, UserMessage: Message }}
@@ -311,13 +307,9 @@ const answer = async (
   render(
     <ConversationRuntimeProvider
       source={source}
-      blocks={[
-        {
-          kind: "tool",
-          toolName: "setNetTitle",
-          render: answerCard(response, onError),
-        },
-      ]}
+      toolkit={{
+        setNetTitle: { type: "backend", render: answerCard(response, onError) },
+      }}
     >
       <ThreadPrimitive.Messages
         components={{ AssistantMessage: Message, UserMessage: Message }}
@@ -478,11 +470,15 @@ const ThreadAnswerer = ({
 const answerThroughThread = async (
   threadView: ConversationView,
   response: RespondToToolApprovalOptions,
+  hiddenToolNames?: ReadonlySet<string>,
 ) => {
   const source = fixedSource(threadView);
   const onError = vi.fn<(message: string) => void>();
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ConversationRuntimeProvider
+      source={source}
+      hiddenToolNames={hiddenToolNames}
+    >
       <ThreadAnswerer response={response} onError={onError} />
     </ConversationRuntimeProvider>,
   );
@@ -518,13 +514,12 @@ describe("an approval answer is taken only where the thread shows one pending", 
     render(
       <ConversationRuntimeProvider
         source={source}
-        blocks={[
-          {
-            kind: "tool",
-            toolName: "setNetTitle",
+        toolkit={{
+          setNetTitle: {
+            type: "backend",
             render: answerCard({ approved: true }, onError),
           },
-        ]}
+        }}
       >
         <Reader read={(message) => seen.push(message)} />
         <ThreadPrimitive.Messages
@@ -589,56 +584,16 @@ describe("an approval answer is taken only where the thread shows one pending", 
     },
   );
 
-  test("an answer to a part's own approval reaches the source under the call's id, as a plain decision", async () => {
-    const [message] = view.messages;
-    const [part] = message?.parts ?? [];
-    if (message?.role !== "assistant" || part?.type !== "tool-setNetTitle") {
-      throw new Error("expected the fixture's assistant message and tool part");
-    }
-    const source = fixedSource({
-      ...view,
-      messages: [
-        {
-          ...message,
-          parts: [
-            {
-              type: part.type,
-              toolCallId: "t1",
-              state: "approval-requested",
-              input: { title: "Net" },
-              approval: { id: "ap1" },
-            },
-          ],
-        },
-      ],
-      calls: {},
-    });
-    const onError = vi.fn<(message: string) => void>();
-    render(
-      <ConversationRuntimeProvider
-        source={source}
-        blocks={[
-          {
-            kind: "tool",
-            toolName: "setNetTitle",
-            render: answerCard({ approved: true }, onError),
-          },
-        ]}
-      >
-        <ThreadPrimitive.Messages
-          components={{ AssistantMessage: Message, UserMessage: Message }}
-        />
-      </ConversationRuntimeProvider>,
+  test("an answer for a hidden tool's approval is refused, as the thread shows no such call", async () => {
+    const { respondToApproval, onError } = await answerThroughThread(
+      view,
+      { approvalId: "t1", approved: true, optionId: "allow-once" },
+      new Set(["setNetTitle"]),
     );
-
-    await act(async () => {
-      screen.getByRole("button", { name: "Answer" }).click();
-    });
-    expect(onError).not.toHaveBeenCalled();
-    expect(source.actions.respondToApproval).toHaveBeenCalledWith({
-      toolCallId: "t1",
-      kind: "allow-once",
-    });
+    expect(onError).toHaveBeenCalledWith(
+      'Tool call "t1" was answered with option "allow-once" and approved: true, but no tool call carries that approval',
+    );
+    expect(respondToApproval).not.toHaveBeenCalled();
   });
 
   test("an answer through the thread for a pending approval reaches the source", async () => {
@@ -822,48 +777,85 @@ test("a view change keeps an unchanged message's thread message and converts a c
   });
 });
 
-const ChartBlock: DataMessagePartComponent = ({ data }) => {
-  const [clicks, setClicks] = useState(0);
-  return (
-    <button type="button" onClick={() => setClicks(clicks + 1)}>
-      {`${JSON.stringify(data)} clicked ${clicks}`}
-    </button>
-  );
-};
-
-test("a data block renders its part, updates with it and keeps its mount", () => {
-  const chartMessage = (points: number[]): ConversationMessage => ({
-    id: "a1",
-    role: "assistant",
-    status: { type: "running" },
-    parts: [{ type: "data-chart", id: "c1", data: { points } }],
-  });
-  const { source, setView } = settableSource({
+describe("a toolkit", () => {
+  const decisionView: ConversationView = {
     ...view,
-    messages: [chartMessage([1])],
+    messages: [
+      {
+        id: "a1",
+        role: "assistant",
+        status: { type: "complete" },
+        parts: [
+          {
+            type: "dynamic-tool",
+            toolName: "decide",
+            toolCallId: "d1",
+            state: "input-available",
+            input: { question: "Apply?" },
+          },
+        ],
+      },
+    ],
+    isRunning: false,
     calls: {},
+  };
+  const toolkit: Toolkit = {
+    decide: {
+      type: "backend",
+      render: ({ args, addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
+          {String(args.question)}
+        </button>
+      ),
+    },
+  };
+
+  test("draws a call by its entry, and a result the entry adds reaches onAddToolResult", async () => {
+    const onAddToolResult = vi.fn();
+    render(
+      <ConversationRuntimeProvider
+        source={fixedSource(decisionView)}
+        toolkit={toolkit}
+        onAddToolResult={onAddToolResult}
+      >
+        <ThreadPrimitive.Messages
+          components={{ AssistantMessage: Message, UserMessage: Message }}
+        />
+      </ConversationRuntimeProvider>,
+    );
+    await act(async () => {
+      screen.getByRole("button", { name: "Apply?" }).click();
+    });
+    expect(onAddToolResult).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        toolCallId: "d1",
+        toolName: "decide",
+        result: { approved: true },
+      }),
+    );
   });
 
-  render(
-    <ConversationRuntimeProvider
-      source={source}
-      blocks={[{ kind: "data", name: "chart", render: ChartBlock }]}
-    >
-      <ThreadPrimitive.Messages
-        components={{ AssistantMessage: Message, UserMessage: Message }}
-      />
-    </ConversationRuntimeProvider>,
-  );
-
-  act(() => {
-    screen.getByRole("button", { name: '{"points":[1]} clicked 0' }).click();
+  test("describes no tool to a model and gives none a way to run", () => {
+    const auis: ReturnType<typeof useAui>[] = [];
+    const Reader = ({
+      read,
+    }: {
+      read: (aui: ReturnType<typeof useAui>) => void;
+    }) => {
+      read(useAui());
+      return null;
+    };
+    render(
+      <ConversationRuntimeProvider
+        source={fixedSource(decisionView)}
+        toolkit={toolkit}
+      >
+        <Reader read={(aui) => auis.push(aui)} />
+      </ConversationRuntimeProvider>,
+    );
+    // Registered in an effect, so read once the provider has mounted.
+    expect(auis.at(-1)?.modelContext().getModelContext().tools).toEqual({
+      decide: { type: "backend" },
+    });
   });
-  screen.getByRole("button", { name: '{"points":[1]} clicked 1' });
-
-  act(() => {
-    setView({ ...view, messages: [chartMessage([1, 2])], calls: {} });
-  });
-  expect(
-    screen.getByRole("button", { name: '{"points":[1,2]} clicked 1' }),
-  ).toBeDefined();
 });

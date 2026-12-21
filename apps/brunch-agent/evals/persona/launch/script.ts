@@ -9,7 +9,18 @@ import { nonblankTextSchema, type PersonaCommand } from "../rpc-protocol.ts";
 
 export const personaScriptStepSchema = v.variant("type", [
   v.object({ type: v.literal("open") }),
-  v.object({ type: v.literal("say"), message: nonblankTextSchema }),
+  v.pipe(
+    v.object({
+      type: v.literal("say"),
+      message: v.optional(nonblankTextSchema),
+      /** Option labels to click on the docked questions, in preference order. */
+      pick: v.optional(v.pipe(v.array(nonblankTextSchema), v.minLength(1))),
+    }),
+    v.check(
+      (step) => step.message !== undefined || step.pick !== undefined,
+      "A `say` needs a message, a pick or both",
+    ),
+  ),
   v.object({ type: v.literal("end"), reason: v.optional(v.string()) }),
 ]);
 export type PersonaScriptStep = v.InferOutput<typeof personaScriptStepSchema>;
@@ -120,6 +131,10 @@ export const writePersonaScriptSnapshot = async (
 export const personaScriptHasOpenStep = (script: PersonaScript): boolean =>
   script.steps.some((step) => step.type === "open");
 
+/**
+ * The bridge command for a step. A `say` carries its message and picks as
+ * given; the launcher resolves them against whatever is docked when it sends.
+ */
 export const scriptStepToPersonaCommand = (
   step: PersonaScriptStep,
 ): PersonaCommand => {
@@ -127,7 +142,11 @@ export const scriptStepToPersonaCommand = (
     case "open":
       return { type: "open" };
     case "say":
-      return { type: "prompt", message: step.message };
+      return {
+        type: "prompt",
+        ...(step.message === undefined ? {} : { message: step.message }),
+        ...(step.pick === undefined ? {} : { pick: step.pick }),
+      };
     case "end":
       return {
         type: "end",
