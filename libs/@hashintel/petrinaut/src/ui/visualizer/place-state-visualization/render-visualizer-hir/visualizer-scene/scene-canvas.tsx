@@ -8,7 +8,14 @@ import { useUserSettings } from "../../../../../react/state/user-settings-contex
 import { ViewportControls } from "../viewport-controls";
 import { viewportStyle } from "../viewport-style";
 import { modelNotices, modelStore } from "./model-store";
-import { homeOrbit, isHomeOrbit, turnOrbit, zoomOrbit } from "./orbit";
+import {
+  dragOrbit,
+  homeOrbit,
+  isHomeOrbit,
+  turnOrbit,
+  wheelOrbit,
+  zoomOrbit,
+} from "./orbit";
 import { drawScene } from "./scene-renderer";
 
 import type { SceneModels, VisualizerScene } from "@hashintel/petrinaut-core";
@@ -40,8 +47,6 @@ const failureStyle = css({
   textStyle: "xs",
 });
 
-/** Radians turned per pixel dragged. */
-const turnPerPixel = 0.008;
 const turnPerKey = Math.PI / 24;
 
 export type SceneCanvasProps = {
@@ -99,13 +104,7 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
-      setOrbit((previous) =>
-        zoomOrbit(
-          previous,
-          Math.exp(-Math.max(-200, Math.min(200, delta)) * 0.005),
-        ),
-      );
+      setOrbit((previous) => wheelOrbit(previous, event));
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
@@ -161,14 +160,14 @@ export const SceneCanvas = ({ scene, models, size }: SceneCanvasProps) => {
           const previous = dragged.current;
           if (!exploring || previous?.id !== event.pointerId) return;
           event.stopPropagation();
-          const yaw = (event.clientX - previous.x) * turnPerPixel;
-          const pitch = (event.clientY - previous.y) * turnPerPixel;
+          const x = event.clientX - previous.x;
+          const y = event.clientY - previous.y;
           dragged.current = {
             id: event.pointerId,
             x: event.clientX,
             y: event.clientY,
           };
-          setOrbit((current) => turnOrbit(current, yaw, pitch));
+          setOrbit((current) => dragOrbit(current, x, y));
         }}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}

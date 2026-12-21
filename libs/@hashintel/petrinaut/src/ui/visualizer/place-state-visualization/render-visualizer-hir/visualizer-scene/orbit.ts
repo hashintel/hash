@@ -37,3 +37,20 @@ export const zoomOrbit = (orbit: Orbit, factor: number): Orbit => ({
   ...orbit,
   zoom: clamp(orbit.zoom * factor, minZoom, maxZoom),
 });
+
+/** Radians turned per pixel dragged. */
+const turnPerPixel = 0.008;
+
+/** The orbit after a drag of `x` by `y` pixels. */
+export const dragOrbit = (orbit: Orbit, x: number, y: number): Orbit =>
+  turnOrbit(orbit, x * turnPerPixel, y * turnPerPixel);
+
+/** The orbit after a turn of the wheel: away from the person moves closer. */
+export const wheelOrbit = (
+  orbit: Orbit,
+  wheel: Pick<WheelEvent, "deltaY" | "deltaMode">,
+): Orbit => {
+  // A wheel that counts lines turns one about sixteen pixels' worth.
+  const pixels = wheel.deltaY * (wheel.deltaMode === 1 ? 16 : 1);
+  return zoomOrbit(orbit, Math.exp(-clamp(pixels, -200, 200) * 0.005));
+};

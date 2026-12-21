@@ -123,3 +123,11 @@ A model is the one resource a visualizer loads, which the SVG vocabulary forbids
 - `sceneModelsOfView` reads the table from the lowered code, not from a frame. What a document loads is known without running it, and is the same for every frame.
 
 `isSceneModelUrl` says which URLs a table may hold: `http(s)`, a path, or a `data:` URL of a binary glTF. Whether to fetch one is the editor's decision.
+
+### A scene under another root
+
+A [picture language](#picture-languages) can draw the elements of a scene under a root of its own, with more attributes on them. Three readers take such a view apart with the checks a scene gets:
+
+- `readSceneNodes(children, options)` reads element values as nodes. `extraAttributes` names the attributes the language adds, which the reader accepts and leaves alone, and `onNode` gives the element each node came from, where the language finds its own attributes and the `key`.
+- `parseVisualizerSceneOptions` reads the root's attributes as a scene's options.
+- `readSceneModelsOfView(view, root)` reads the models a root of that name declares, with what is wrong with each declaration it refuses.

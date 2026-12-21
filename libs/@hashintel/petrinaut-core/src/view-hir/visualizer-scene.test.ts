@@ -5,6 +5,8 @@ import { interpretViewHir, ViewElementValue } from "./interpret-view";
 import { lowerVisualizerToHir } from "./visualizer";
 import {
   isSceneModelUrl,
+  readSceneModelsOfView,
+  readSceneNodes,
   readVisualizerScene,
   sceneModelsOfView,
 } from "./visualizer-scene";
@@ -12,6 +14,7 @@ import {
 import type { HirNetVisualizerContext } from "../hir/surface-context";
 import type { ViewPlaces } from "./interpret-view";
 import type { ViewHir } from "./view-hir";
+import type { ViewLanguage } from "./view-language";
 import type { VisualizerScene } from "./visualizer-scene";
 
 const context: HirNetVisualizerContext = {
@@ -281,6 +284,113 @@ describe("a visualizer that returns a scene", () => {
     expect(() => sceneOf(code)).toThrow(
       "`position` of `<box>` takes three numbers",
     );
+  });
+});
+
+describe("the elements of a scene under another root", () => {
+  /** A language that draws a scene's boxes and groups, each with a `glide`. */
+  const language: ViewLanguage = {
+    root: "Stage.Floor",
+    elements: {
+      "Stage.Floor": {
+        attributes: { models: { map: "text" } },
+        children: "elements",
+      },
+      group: { attributes: { position: "vector" }, children: "elements" },
+      box: {
+        attributes: { position: "vector", size: "size", glide: "number" },
+      },
+    },
+  };
+
+  const lowerInLanguage = (code: string): ViewHir => {
+    const result = lowerVisualizerToHir(code, context, language);
+    if (!result.ok) {
+      throw new Error(
+        result.diagnostics.map((diagnostic) => diagnostic.message).join("; "),
+      );
+    }
+    return result.view;
+  };
+
+  const rootOf = (code: string): ViewElementValue => {
+    const picture = interpretViewHir(lowerInLanguage(code), {
+      places: placesOf({ Queue: [{ size: 2 }, { size: 4 }], Done: [] }),
+      parameters: { spacing: 1.5 },
+      width: 200,
+      height: 124,
+    });
+    expect(picture).toBeInstanceOf(ViewElementValue);
+    return picture as ViewElementValue;
+  };
+
+  const code = `return (
+    <Stage.Floor>
+      <group position={[0, 1, 0]}>
+        {places.Queue.tokens.map((part, index) => (
+          <box key={index} position={[index, 0, 0]} size={part.size} glide={0.5} />
+        ))}
+      </group>
+    </Stage.Floor>
+  );`;
+
+  it("reads as the nodes of a scene, and says which element each came from", () => {
+    const read: [kind: string, key: unknown, glide: unknown][] = [];
+    const nodes = readSceneNodes(rootOf(code).children, {
+      extraAttributes: new Set(["glide"]),
+      onNode: (node, element) =>
+        read.push([node.kind, element.key, element.attributes.get("glide")]),
+    });
+
+    expect(nodes).toEqual([
+      expect.objectContaining({
+        kind: "group",
+        position: [0, 1, 0],
+        children: [
+          expect.objectContaining({ kind: "box", size: [2, 2, 2] }),
+          expect.objectContaining({ kind: "box", size: [4, 4, 4] }),
+        ],
+      }),
+    ]);
+    // An element inside a group comes before the group.
+    expect(read).toEqual([
+      ["box", 0, 0.5],
+      ["box", 1, 0.5],
+      ["group", undefined, undefined],
+    ]);
+  });
+
+  it("refuses an attribute that neither the element nor the language names", () => {
+    expect(() => readSceneNodes(rootOf(code).children)).toThrow(
+      "`glide` is not an attribute of `<box>`.",
+    );
+  });
+
+  it("reads the models its root declares, and what is wrong with one", () => {
+    const declared = lowerInLanguage(
+      `return <Stage.Floor models={{ Crate: "/crate.glb" }} />;`,
+    );
+    expect(readSceneModelsOfView(declared, "Stage.Floor")).toEqual({
+      models: new Map([["Crate", "/crate.glb"]]),
+      problems: [],
+    });
+    // The root of another language declares nothing for this one.
+    expect(readSceneModelsOfView(declared).models.size).toBe(0);
+
+    const source = `return <Stage.Floor models={{ Crate: "javascript:alert(1)" }} />;`;
+    const { models, problems } = readSceneModelsOfView(
+      lowerInLanguage(source),
+      "Stage.Floor",
+    );
+    expect(models.size).toBe(0);
+    expect(
+      problems.map(({ message, span }) => [
+        message,
+        source.slice(span.start, span.start + span.length),
+      ]),
+    ).toEqual([
+      [expect.stringContaining("http(s) address"), '"javascript:alert(1)"'],
+    ]);
   });
 });
 
