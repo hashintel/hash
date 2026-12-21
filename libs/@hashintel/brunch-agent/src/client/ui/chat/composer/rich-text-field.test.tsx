@@ -10,7 +10,10 @@ import {
 import { createRef, useEffect, useLayoutEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { directiveLabelMaxLength } from "@hashintel/brunch-agent";
+import {
+  directiveLabelMaxLength,
+  messageReferences,
+} from "@hashintel/brunch-agent";
 
 import {
   composerField,
@@ -18,7 +21,6 @@ import {
   pressInComposer,
   typeInComposer,
 } from "../../../../testing/composer-field";
-import { messageReferences } from "../../../flue/message-references";
 import { netElementReferences } from "../../../hosts/petrinaut/net-element-references";
 import { source as threadSource } from "../../../thread/testing/source";
 import { ThreadRuntimeProvider } from "../../thread-runtime";

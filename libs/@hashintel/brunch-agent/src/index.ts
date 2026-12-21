@@ -180,6 +180,7 @@ export {
   decodeTypeElementDirectiveId,
   directiveLabelMaxLength,
   isReferenceKind,
+  messageReferences,
   referenceDirectiveFormatter,
   typeElementDirectiveId,
   type MessageReference,

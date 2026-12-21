@@ -1,5 +1,6 @@
 import {
   ledgerCommentsMessage,
+  messageReferences,
   parseLedgerComments,
   petrinautContextualUserMessageBody,
   petrinautSubmissionContext,
@@ -8,7 +9,6 @@ import { petrinautDiagnosticsContextMessageId } from "@hashintel/petrinaut-core"
 import { finalUserMessage } from "@local/flue-aisdk-transport";
 
 import { isLedgerCommentsMessage } from "../../contracts/conversation/ledger-comments-turn";
-import { messageReferences } from "./message-references";
 
 import type { PetrinautSubmissionContext } from "@hashintel/brunch-agent";
 import type { SubmittedUserMessage } from "@local/flue-aisdk-transport";
