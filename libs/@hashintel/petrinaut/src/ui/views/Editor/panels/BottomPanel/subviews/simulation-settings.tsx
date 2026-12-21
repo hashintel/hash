@@ -11,10 +11,7 @@ import {
 
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { usePetrinautDefinitionSelector } from "../../../../../../react/document/use-document";
-import {
-  SimulationContext,
-  type SimulationState,
-} from "../../../../../../react/simulation/context";
+import { SimulationContext } from "../../../../../../react/simulation/context";
 import { useScenarioHir } from "../../../../../../react/simulation/use-scenario-hir";
 import { useEditorActions } from "../../../../../../react/state/editor-context";
 import {
@@ -29,11 +26,11 @@ import { FocusRoot, FocusStack } from "../../../../../worksheet/focus-stack";
 import { scenarioExpressions } from "../../../shared/scenario-run/scenario-expressions";
 import { useScenarioRun } from "../../../shared/scenario-run/use-scenario-run";
 import { ViewScenarioDrawer } from "../../SimulateView/scenarios/view-scenario-drawer";
-import { RunSettingsPicker } from "./run-settings-picker";
 import {
   scenarioRunParameterValues,
   seedScenarioRunState,
 } from "./scenario-run-state";
+import { runIsUnderWay } from "./simulation-settings/run-is-under-way";
 import { scenarioRunPreview } from "./simulation-settings/scenario-run-preview";
 
 import type { AdHocScenarioState } from "@hashintel/petrinaut-core";
@@ -58,8 +55,6 @@ const rootStyle = css({
 const scenarioRowStyle = css({
   display: "flex",
   alignItems: "center",
-  // One line at any width: the run settings give way before anything wraps,
-  // so the columns below never move.
   columnGap: "3",
   flexShrink: 0,
   // Small right inset so the row's controls don't hug the panel edge,
@@ -68,8 +63,7 @@ const scenarioRowStyle = css({
   marginBottom: "1.5",
 });
 
-// The picker reads as one control, not a full-panel bar; the run settings
-// take the row's right edge.
+// The picker reads as one control, not a full-panel bar.
 const scenarioPickerGroupStyle = css({
   display: "flex",
   alignItems: "center",
@@ -101,7 +95,7 @@ const scenarioSelectWrapperStyle = css({
 });
 
 // The form's two columns: Variables and Parameters on the left, the wider
-// Initial state on the right. The scenario picker and the run settings sit
+// Initial state on the right. The scenario picker sits
 // above the grid, so the columns keep the full panel width and their headers
 // align.
 const containerStyle = css({
@@ -214,13 +208,9 @@ const ParametersScrollArea: React.FC<{ children: React.ReactNode }> = ({
 
 const NO_SCENARIO = "__none__";
 
-/** A run that is going or paused: what it was started with is locked. */
-const runIsUnderWay = (state: SimulationState) =>
-  state === "Running" || state === "Paused";
-
 /**
  * SimulationSettingsContent displays simulation settings in the BottomPanel:
- * a scenario picker, the run settings, and the scenario form — editable with no
+ * a scenario picker and the scenario form — editable with no
  * scenario selected, in run mode for a saved scenario.
  */
 export const SimulationSettingsContent: React.FC = () => {
@@ -381,9 +371,9 @@ export const SimulationSettingsContent: React.FC = () => {
             scenario={isViewScenarioOpen ? selectedScenario : undefined}
           />
 
-          {/* The scenario picker and the run settings share the top row, so
-          the form's two columns below keep the full panel width and their
-          headers start at the same height. */}
+          {/* The scenario picker has the top row, so the form's two columns
+          below keep the full panel width and their headers start at the same
+          height. */}
           <FocusControls axis="horizontal">
             <div className={scenarioRowStyle}>
               <div className={scenarioPickerGroupStyle}>
@@ -471,7 +461,6 @@ export const SimulationSettingsContent: React.FC = () => {
                   />
                 </div>
               </div>
-              <RunSettingsPicker locked={isRunUnderWay} />
             </div>
           </FocusControls>
 
