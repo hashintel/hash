@@ -10,6 +10,11 @@ import { SDCPNContext } from "../../react/document/sdcpn-context";
 import { EventPlaybackContext } from "../../react/event-playback/context";
 import { LanguageClientContext } from "../../react/lsp/context";
 import { SimulationContext } from "../../react/simulation/context";
+import {
+  defaultUserSettingsContextValue,
+  UserSettingsContext,
+  UserSettingsPublishedContext,
+} from "../../react/state/user-settings-context";
 import { definePetrinautPlugin } from "../plugins/define-petrinaut-plugin";
 import { renderPlugins } from "../plugins/plugins-test-harness";
 import { NetStateVisualization } from "./net-state-visualization";
@@ -202,7 +207,10 @@ const loadingRun = (): EventSimulation => {
   } as unknown as EventSimulation;
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("a visualizer that names a plugin", () => {
   it("is read and drawn by the plugin, on a canvas of the picture's size", async () => {
@@ -317,6 +325,78 @@ describe("a visualizer that names a plugin", () => {
       time: 1,
       speed: 2,
     });
+  });
+
+  /** A run in view of a picture that writes down its updates, and how to play it on. */
+  const playedRun = async (showAnimations = true) => {
+    const { visualizer, calls } = recordingVisualizer();
+    const playbackStore = createReadableStore<EventPlaybackSnapshot>({
+      playState: "Playing",
+      time: 0,
+      speed: 1,
+      mode: "viewOnly",
+      movedBy: "reset",
+    });
+    await act(async () =>
+      renderPlugins(
+        [floorPlugin(visualizer)],
+        // The settings the editor publishes are the saved ones: a reader
+        // sees the ones given here once nothing is published.
+        <UserSettingsPublishedContext value={null}>
+          <UserSettingsContext
+            value={{ ...defaultUserSettingsContextValue, showAnimations }}
+          >
+            <Contexts
+              eventSimulation={loadingRun()}
+              playbackStore={playbackStore}
+            >
+              {picture("return <Floor.Plan />;")}
+            </Contexts>
+          </UserSettingsContext>
+        </UserSettingsPublishedContext>,
+      ),
+    );
+    return {
+      calls,
+      playTo: (time: number) =>
+        act(() =>
+          playbackStore.set({
+            ...playbackStore.get(),
+            time,
+            movedBy: "playback",
+          }),
+        ),
+    };
+  };
+
+  it("is given each firing at once for a user who switched animations off", async () => {
+    const { calls, playTo } = await playedRun(false);
+
+    playTo(1.1);
+
+    expect(calls.at(-1)).toBe("playback dock=2 truck=1 at once");
+  });
+
+  it("today: is given the way through a firing under reduced motion, which nothing here reads", async () => {
+    const matchMedia = vi.fn(() => ({ matches: true }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    const { calls, playTo } = await playedRun();
+
+    playTo(1.1);
+
+    expect(calls.at(-1)).toBe("playback dock=2 truck=1");
+    expect(matchMedia).not.toHaveBeenCalled();
+  });
+
+  // The rest of the editor moves nothing when the system asks for reduced
+  // motion, as when the Animations setting is off.
+  it.fails("is given each firing at once when the system asks for reduced motion", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const { calls, playTo } = await playedRun();
+
+    playTo(1.1);
+
+    expect(calls.at(-1)).toBe("playback dock=2 truck=1 at once");
   });
 
   it("ends the picture with the view", async () => {
