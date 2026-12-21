@@ -95,10 +95,35 @@ const targetOf = (selected: BasisQueryTarget) =>
     ? { kind: selected.kind, element: selected.element }
     : { kind: selected.kind, reason: selected.reason };
 
+type IsExactly<Actual, Expected> = [Actual] extends [Expected]
+  ? [Expected] extends [Actual]
+    ? true
+    : false
+  : false;
+
+// A record that already carries an `id` of its own is shown by its address.
+const modelTrace = basisTraceForModel({
+  reflections: [],
+  obligations: [],
+  claims: [{ address: "c1", id: 42, extra: { kept: true } }],
+  entities: [],
+  superseded: {},
+  turns: [],
+  missing: [],
+});
+type ModelClaim = (typeof modelTrace.claims)[number];
+// Fails to compile if the shown ID is the record's own or the two collapse to `never`.
+const claimIdIsString: IsExactly<ModelClaim["id"], string> = true;
+const claimExtraIsKept: IsExactly<ModelClaim["extra"], { kept: boolean }> =
+  true;
+// @ts-expect-error The address is shown as the ID, not under its own name.
+const claimAddress: unknown = modelTrace.claims[0]?.address;
+
 process.stdout.write(
   JSON.stringify({
     resolved: import.meta.resolve("@hashintel/brunch-agent/agent/basis"),
     typed: [viewIsTyped, readBackIsTyped, placesAreTyped, targetIsTyped],
+    traceTyped: [claimIdIsString, claimExtraIsKept],
     mayShowNet: {
       read: mayShowNet("readNetStructure"),
       change: mayShowNet("addPlace"),
@@ -133,14 +158,7 @@ process.stdout.write(
         }),
       ),
     },
-    trace: basisTraceForModel({
-      reflections: [],
-      obligations: [],
-      claims: [],
-      entities: [],
-      superseded: {},
-      turns: [],
-      missing: [],
-    }),
+    trace: modelTrace,
+    claimAddress,
   }),
 );

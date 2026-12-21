@@ -64,10 +64,11 @@ test("plain Node loads the built entry by name and gets each view, latest view a
         element: { kind: "typeElement", id: "size", typeId: "package" },
       },
     },
+    traceTyped: [true, true],
     trace: {
       reflections: [],
       obligations: [],
-      claims: [],
+      claims: [{ id: "c1", extra: { kept: true } }],
       entities: [],
       superseded: {},
       turns: [],

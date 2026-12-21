@@ -182,10 +182,13 @@ export const basisQueryTarget = (
   };
 };
 
-/** A Ledger record as the model reads it: its ID in place of its address. */
+/**
+ * A Ledger record as the model reads it: its address as its ID, in place of
+ * the address and of any `id` the record carried.
+ */
 export type BasisRecordForModel<Record extends { readonly address: string }> = {
   id: string;
-} & Omit<Record, "address">;
+} & Omit<Record, "address" | "id">;
 
 /** What `basisTraceForModel` reads of a Ledger trace (`traceLedger`'s result). */
 export interface BasisTrace {
@@ -209,8 +212,12 @@ export interface BasisTraceForModel<Trace extends BasisTrace> {
 
 const recordForModel = <Record extends { readonly address: string }>({
   address,
+  id: _replaced,
   ...fields
-}: Record): BasisRecordForModel<Record> => ({ id: address, ...fields });
+}: Record & { readonly id?: unknown }): BasisRecordForModel<Record> => ({
+  id: address,
+  ...fields,
+});
 
 /** The trace as the model reads it: record IDs in place of addresses. */
 export const basisTraceForModel = <Trace extends BasisTrace>(
