@@ -1,11 +1,6 @@
 import { use } from "react";
 
-import {
-  Icon,
-  NumberInput,
-  Popover,
-  SegmentedControl,
-} from "@hashintel/ds-components";
+import { Icon, NumberInput, SegmentedControl } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { SimulationContext } from "../../../../../../../react/simulation/context";
@@ -30,19 +25,21 @@ import {
 } from "../../../../shared/simulator-parameters";
 import { MODE_LABELS } from "./mode-labels";
 
-const containerStyle = css({
-  width: "[320px]",
-});
-
+// The sections stack on the panel's one surface, a hairline between them and
+// one after the last, which sets them off from the panel's own row.
 const sectionStyle = css({
-  padding: "1 !important",
-  paddingTop: "0 !important",
+  padding: "1",
+  borderBottomWidth: "[1px]",
+  borderBottomStyle: "solid",
+  borderBottomColor: "neutral.bd.subtle",
 });
 
-// The mode switch spans the popover, above the simulators it decides between.
+// The mode switch spans the panel, above the simulators it decides between.
 const modeSectionStyle = css({
-  padding: "2 !important",
-  paddingTop: "0 !important",
+  padding: "2",
+  borderBottomWidth: "[1px]",
+  borderBottomStyle: "solid",
+  borderBottomColor: "neutral.bd.subtle",
   "& > *": { width: "full" },
 });
 
@@ -182,9 +179,9 @@ const END_TIME_ID = "run-settings-end-time";
  * the picked one declares, and for a distribution how many runs and
  * until when. While a simulation exists everything here is read, not edited.
  */
-export const RunSettingsPopoverContent: React.FC<{
+export const RunSettingsPanelContent: React.FC<{
   locked: boolean;
-  /** Set to the picked simulator's radio, for the popover to focus. */
+  /** Set to the picked simulator's radio, for the panel to focus. */
   pickedSimulatorRef?: React.Ref<HTMLButtonElement>;
 }> = ({ locked, pickedSimulatorRef }) => {
   const { registrations } = use(SimulatorsContext);
@@ -244,10 +241,8 @@ export const RunSettingsPopoverContent: React.FC<{
       [registrations.indexOf(next)]?.focus();
   };
 
-  // The container takes a list of panels, so an absent one is left out of
-  // the list rather than rendered as nothing.
   const simulatorsPanel = (
-    <Popover.Body key="simulators" className={sectionStyle}>
+    <div key="simulators" className={sectionStyle}>
       <div role="radiogroup" aria-label="Simulator">
         {registrations.map((registration) => {
           const refusal = simulatorRefusal(registration, mode);
@@ -290,10 +285,10 @@ export const RunSettingsPopoverContent: React.FC<{
           );
         })}
       </div>
-    </Popover.Body>
+    </div>
   );
   const fieldsPanel = (
-    <Popover.Body key="fields" className={sectionStyle}>
+    <div key="fields" className={sectionStyle}>
       <div className={sectionLabelStyle}>Parameters</div>
       <div className={fieldsStyle}>
         {selected
@@ -392,10 +387,10 @@ export const RunSettingsPopoverContent: React.FC<{
           </>
         ) : null}
       </div>
-    </Popover.Body>
+    </div>
   );
   const steppedPanel = (
-    <Popover.Body key="stepped" className={sectionStyle}>
+    <div key="stepped" className={sectionStyle}>
       <div role="note" className={steppedNoteStyle}>
         This net is untimed: no transition has a stochastic rate and no place
         has dynamics.{" "}
@@ -403,10 +398,10 @@ export const RunSettingsPopoverContent: React.FC<{
           ? "A single run fires it step by step, and the simulator below is not used."
           : "A distribution fires every run step by step. The simulator below computes the runs, and its parameters are not used."}
       </div>
-    </Popover.Body>
+    </div>
   );
   const modePanel = (
-    <Popover.Body key="mode" className={modeSectionStyle}>
+    <div key="mode" className={modeSectionStyle}>
       <SegmentedControl
         size="sm"
         aria-label="Simulation mode"
@@ -415,27 +410,26 @@ export const RunSettingsPopoverContent: React.FC<{
         onChange={(next) => setMode(next as SimulationMode)}
         disabled={locked}
       />
-    </Popover.Body>
+    </div>
   );
   const lockedPanel = (
-    <Popover.Body key="locked" className={sectionStyle}>
+    <div key="locked" className={sectionStyle}>
       <div className={lockedNoteStyle}>
         <Icon name="lockClosed" size="xs" />
         Reset the simulation to change these.
       </div>
-    </Popover.Body>
+    </div>
   );
 
   return (
-    <Popover.Container className={containerStyle}>
+    <>
       {[
-        <Popover.Header key="header" title="Run settings" />,
         modePanel,
         ...(inSteps ? [steppedPanel] : []),
         simulatorsPanel,
         ...(hasFields ? [fieldsPanel] : []),
         ...(locked ? [lockedPanel] : []),
       ]}
-    </Popover.Container>
+    </>
   );
 };
