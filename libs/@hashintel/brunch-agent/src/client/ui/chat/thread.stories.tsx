@@ -28,6 +28,7 @@ import type {
   ViewMessage,
   ViewMessagePart,
 } from "../../thread/view";
+import type { ComposerFieldHandle } from "./composer/rich-text-field";
 
 const actions: ThreadActions = {
   send: action("send"),
@@ -205,7 +206,7 @@ const DockedComposer = ({
 }: {
   readonly offer: readonly PetrinautAiMessage[];
 }) => {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<ComposerFieldHandle>(null);
   const aui = useAui();
   const input = useAuiState((state) => state.composer.text);
   const dock = useAnswerDock({
@@ -219,7 +220,7 @@ const DockedComposer = ({
   return (
     <>
       {dock?.dock}
-      <Composer inputRef={inputRef} isOpen textEntry takeover={dock} />
+      <Composer inputRef={inputRef} textEntry takeover={dock} />
     </>
   );
 };

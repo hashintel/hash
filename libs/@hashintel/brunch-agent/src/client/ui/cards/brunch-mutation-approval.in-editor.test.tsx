@@ -19,6 +19,10 @@ import {
 } from "@hashintel/petrinaut/ui/plugin";
 
 import {
+  composerField,
+  replaceComposerText,
+} from "../../../testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
 } from "../../../testing/petrinaut-jsdom";
@@ -111,10 +115,7 @@ const sendFromComposer = async (text: string) => {
       await screen.findByRole("button", { name: "Show AI assistant" }),
     ),
   );
-  fireEvent.change(
-    screen.getByRole("textbox", { name: "Message AI assistant" }),
-    { target: { value: text } },
-  );
+  await replaceComposerText(composerField(), text);
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Send message" })),
   );

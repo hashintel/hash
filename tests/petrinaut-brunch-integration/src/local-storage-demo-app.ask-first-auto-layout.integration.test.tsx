@@ -14,6 +14,10 @@ import { assistantSelectionStorageKey } from "@apps/petrinaut-website/src/main/a
 import { LocalStorageDemoApp } from "@apps/petrinaut-website/src/main/app/local-storage-demo/local-storage-demo-app";
 import { clientToolHistoryFrom } from "@hashintel/brunch-agent";
 import {
+  findComposerField,
+  replaceComposerText,
+} from "@hashintel/brunch-agent/testing/composer-field";
+import {
   InProcessLspWorker,
   NoopResizeObserver,
   preloadMonaco,
@@ -303,10 +307,7 @@ const runAskFirstLayout = async ({
       changeCount += 1;
     });
     fireEvent.click(showPanel);
-    const composer = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(composer, { target: { value: "Tidy up this net." } });
+    await replaceComposerText(await findComposerField(), "Tidy up this net.");
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     if (decision) {

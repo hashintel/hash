@@ -1,0 +1,261 @@
+import { netElementKinds } from "./petrinaut-tool-effects";
+
+import type {
+  DirectiveFormatter,
+  DirectiveSegment,
+  TriggerItem,
+} from "@assistant-ui/core";
+
+/**
+ * What a reference directive in a message can name: a net element, by the
+ * kinds Brunch already names them, or a HASH entity by its full `EntityId`.
+ */
+const referenceKinds = [...netElementKinds, "entity"] as const;
+
+type ReferenceKind = (typeof referenceKinds)[number];
+
+export const isReferenceKind = (type: string): type is ReferenceKind =>
+  (referenceKinds as readonly string[]).includes(type);
+
+/**
+ * A reference directive in a message's text: a kind Brunch recognises, an id
+ * and a label, none of them verified. A type element's id is unique only
+ * within its type, so a type element names its owning type's id when the
+ * directive carried one; a directive written without it leaves it absent
+ * rather than guessing.
+ */
+export type MessageReference = {
+  readonly type: ReferenceKind;
+  readonly id: string;
+  readonly label: string;
+  readonly typeId?: string;
+};
+
+/** The host's submission-context key for a message's reference directives. */
+export const referencesContextKey = "references";
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0;
+
+const isMessageReference = (value: unknown): value is MessageReference => {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
+  const { type, id, label, typeId } = value as Record<string, unknown>;
+  return (
+    typeof type === "string" &&
+    isReferenceKind(type) &&
+    isNonEmptyString(id) &&
+    isNonEmptyString(label) &&
+    (typeId === undefined ||
+      (type === "typeElement" && isNonEmptyString(typeId)))
+  );
+};
+
+/**
+ * Read a message's references from untrusted submission context. A
+ * submission without them, or with an invalid list, names none.
+ */
+export const parseReferences = (value: unknown): readonly MessageReference[] =>
+  Array.isArray(value) && value.every(isMessageReference)
+    ? value.map(({ type, id, label, typeId }) => ({
+        type,
+        id,
+        label,
+        ...(typeId === undefined ? {} : { typeId }),
+      }))
+    : [];
+
+/**
+ * The longest label a directive carries. assistant-ui's directive syntax
+ * reads at most this many characters of a label, and leaves a longer one as
+ * plain text.
+ */
+export const directiveLabelMaxLength = 1024;
+
+/** An ASCII control character, line breaks and tabs included. */
+const isControlCode = (code: number) => code <= 0x1f;
+
+/** `text` with each run of control characters made one space. */
+const withControlRunsAsSpaces = (text: string): string => {
+  let result = "";
+  let inRun = false;
+  for (let index = 0; index < text.length; index++) {
+    if (isControlCode(text.charCodeAt(index))) {
+      if (!inRun) result += " ";
+      inRun = true;
+    } else {
+      result += text[index];
+      inRun = false;
+    }
+  }
+  return result;
+};
+
+const hasControlCharacter = (text: string): boolean => {
+  for (let index = 0; index < text.length; index++) {
+    if (isControlCode(text.charCodeAt(index))) return true;
+  }
+  return false;
+};
+
+/**
+ * A label a directive can carry whole: control characters and line breaks
+ * become single spaces, and a label longer than a directive reads is cut,
+ * never inside a surrogate pair, and ends with an ellipsis.
+ */
+export const boundDirectiveLabel = (label: string): string => {
+  const normalized = withControlRunsAsSpaces(label);
+  if (normalized.length <= directiveLabelMaxLength) return normalized;
+  const lastKept = normalized.charCodeAt(directiveLabelMaxLength - 2);
+  const cut =
+    lastKept >= 0xd800 && lastKept <= 0xdbff
+      ? directiveLabelMaxLength - 2
+      : directiveLabelMaxLength - 1;
+  return `${normalized.slice(0, cut)}…`;
+};
+
+const qualifiedPrefix = "q:";
+const unqualifiedPrefix = "u:";
+
+/**
+ * The one id a type element's directive goes by in the composer: its owning
+ * type's id and its own, so same-named elements of different types stay
+ * apart.
+ */
+export const typeElementDirectiveId = (typeId: string, id: string): string =>
+  `${qualifiedPrefix}${encodeURIComponent(typeId.toWellFormed())}:${encodeURIComponent(id.toWellFormed())}`;
+
+/**
+ * The composer id of a type element whose directive names no type, escaped
+ * so it never reads as a qualified one.
+ */
+const unqualifiedTypeElementDirectiveId = (id: string): string =>
+  id.startsWith(qualifiedPrefix) || id.startsWith(unqualifiedPrefix)
+    ? `${unqualifiedPrefix}${id}`
+    : id;
+
+/** Read a type element's composer id back into its own id and type's id. */
+export const decodeTypeElementDirectiveId = (
+  directiveId: string,
+): { readonly id: string; readonly typeId?: string } => {
+  if (directiveId.startsWith(qualifiedPrefix)) {
+    const parts = directiveId.slice(qualifiedPrefix.length).split(":");
+    if (parts.length === 2) {
+      try {
+        const typeId = decodeURIComponent(parts[0]!);
+        const id = decodeURIComponent(parts[1]!);
+        if (typeId.length > 0 && id.length > 0) return { typeId, id };
+      } catch {
+        // A malformed escape is not a qualified id; read it whole below.
+      }
+    }
+  }
+  if (directiveId.startsWith(unqualifiedPrefix))
+    return { id: directiveId.slice(unqualifiedPrefix.length) };
+  return { id: directiveId };
+};
+
+const spaceOrBrace = /[\s}]/;
+
+const isPlainValue = (value: string) =>
+  value.length <= directiveLabelMaxLength &&
+  !spaceOrBrace.test(value) &&
+  !hasControlCharacter(value);
+
+const quotedValue = String.raw`"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4})){1,1024}"`;
+const directivePattern = new RegExp(
+  String.raw`:([\w-]{1,64})(?:\[([^\]\n]{1,1024})\](?:\{name=([^}\s]{1,1024})(?: type=([^}\s]{1,1024}))?\}|\{name=([^}\n]{1,1024})\})?|\{label=(${quotedValue})(?: name=(${quotedValue}))?(?: type=(${quotedValue}))?\})`,
+  "gu",
+);
+
+type DirectiveMatch = {
+  readonly type: string;
+  readonly label: string;
+  readonly id: string;
+  readonly typeId: string | undefined;
+};
+
+const readMatch = (match: RegExpExecArray): DirectiveMatch => {
+  const type = match[1]!;
+  if (match[6] !== undefined) {
+    const label = JSON.parse(match[6]) as string;
+    return {
+      type,
+      label,
+      id: match[7] === undefined ? label : (JSON.parse(match[7]) as string),
+      typeId:
+        match[8] === undefined ? undefined : (JSON.parse(match[8]) as string),
+    };
+  }
+  const label = match[2]!;
+  return { type, label, id: match[3] ?? match[5] ?? label, typeId: match[4] };
+};
+
+/**
+ * assistant-ui's directive syntax, `:type[label]{name=id}`, with a type
+ * element's owning type as a `type=` attribute and every label bounded so the
+ * directive always reads back. A label containing `]`, or an id or type id
+ * containing a space or `}`, is written JSON-quoted instead:
+ * `:type{label="…" name="…" type="…"}`.
+ */
+export const referenceDirectiveFormatter = {
+  serialize(item: TriggerItem): string {
+    const label = boundDirectiveLabel(item.label);
+    const { id, typeId } =
+      item.type === "typeElement"
+        ? decodeTypeElementDirectiveId(item.id)
+        : { id: item.id, typeId: undefined };
+    if (
+      label.length > 0 &&
+      !label.includes("]") &&
+      ((id === label && typeId === undefined) ||
+        (isPlainValue(id) && (typeId === undefined || isPlainValue(typeId))))
+    ) {
+      if (typeId !== undefined)
+        return `:${item.type}[${label}]{name=${id} type=${typeId}}`;
+      return id === label
+        ? `:${item.type}[${label}]`
+        : `:${item.type}[${label}]{name=${id}}`;
+    }
+    const name =
+      id !== label || typeId !== undefined ? ` name=${JSON.stringify(id)}` : "";
+    const type = typeId === undefined ? "" : ` type=${JSON.stringify(typeId)}`;
+    return `:${item.type}{label=${JSON.stringify(label)}${name}${type}}`;
+  },
+
+  parse(text: string): DirectiveSegment[] {
+    const segments: DirectiveSegment[] = [];
+    let pendingText = "";
+    let lastIndex = 0;
+
+    for (const match of text.matchAll(directivePattern)) {
+      pendingText += text.slice(lastIndex, match.index);
+      lastIndex = match.index + match[0].length;
+      const { type, label, id, typeId } = readMatch(match);
+      if (typeId !== undefined && type !== "typeElement") {
+        pendingText += match[0];
+        continue;
+      }
+      if (pendingText.length > 0) {
+        segments.push({ kind: "text", text: pendingText });
+        pendingText = "";
+      }
+      segments.push({
+        kind: "mention",
+        type,
+        label,
+        id:
+          type !== "typeElement"
+            ? id
+            : typeId !== undefined && typeId.length > 0 && id.length > 0
+              ? typeElementDirectiveId(typeId, id)
+              : unqualifiedTypeElementDirectiveId(id),
+      });
+    }
+
+    pendingText += text.slice(lastIndex);
+    if (pendingText.length > 0)
+      segments.push({ kind: "text", text: pendingText });
+    return segments;
+  },
+} satisfies DirectiveFormatter;
