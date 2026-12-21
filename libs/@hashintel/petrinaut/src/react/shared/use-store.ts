@@ -26,14 +26,21 @@ export const constantStore = <T>(value: T): ReadableStore<T> => ({
   subscribe: () => () => {},
 });
 
+/**
+ * One part of a store's value. The reader renders when that part changes.
+ * `isSame` says when two parts say the same, for a part the store builds
+ * anew each time it is set.
+ */
 export function useStoreSelector<T, U>(
   store: ReadableStore<T>,
   selector: (value: T) => U,
+  isSame?: (previous: U, next: U) => boolean,
 ): U {
   return useSyncExternalStoreWithSelector(
     (onStoreChange) => store.subscribe(onStoreChange),
     () => store.get(),
     () => store.get(),
     selector,
+    isSame,
   );
 }
