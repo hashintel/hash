@@ -159,7 +159,11 @@ const emitFrame = (
   push(
     `            let waiting = -log(1.0 - rng_next_f32(&rng_state)) / total;`,
   );
-  push(`            if (time_in_frame + waiting > config.sample_period) {`);
+  // The last period ends at the run's end time, not at a whole period.
+  push(
+    `            let period = select(config.sample_period, config.last_period, cursor + 1u >= config.frame_limit);`,
+  );
+  push(`            if (time_in_frame + waiting > period) {`);
   push(`              frame_over = true;`);
   push(`            } else {`);
   push(`              time_in_frame = time_in_frame + waiting;`);

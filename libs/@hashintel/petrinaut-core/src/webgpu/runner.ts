@@ -27,7 +27,7 @@ import {
   now,
   uniformBufferSize,
 } from "./runner/device";
-import { catchUpDispatchLimit } from "./runner/event-stepped";
+import { catchUpDispatchLimit, lastSamplePeriod } from "./runner/event-stepped";
 import {
   decodeHistogramFrames,
   sampledFrameCount,
@@ -51,8 +51,11 @@ export type { GpuDeviceHandle, GpuHistogramFrame };
  * lo and stride, as f32).
  */
 const CONFIG_FIXED_WORDS = 5;
-/** An event-stepped shader adds two: its event budget and the sample period. */
-const CONFIG_EVENT_WORDS = 2;
+/**
+ * An event-stepped shader adds three: its event budget, the sample period
+ * and the length of the last period.
+ */
+const CONFIG_EVENT_WORDS = 3;
 
 /**
  * Events a run may execute in one dispatch of an event-stepped shader.
@@ -86,6 +89,12 @@ export type GpuExperimentRequest = {
    * `DEFAULT_GPU_EVENTS_PER_DISPATCH`.
    */
   eventsPerDispatch?: number;
+  /**
+   * The time the runs of an event-stepped shader end at. `frameLimit` rounds
+   * it up to whole sample periods, so the last period stops short when the
+   * end falls between two samples. Defaults to the last sample's time.
+   */
+  endTime?: number;
   seed: number;
   initial: GpuRunnerInitialState;
   /**
@@ -250,6 +259,11 @@ export async function runGpuExperiment(
   if (shader.events !== null) {
     configWords[CONFIG_FIXED_WORDS] = eventsPerDispatch;
     configFloats[CONFIG_FIXED_WORDS + 1] = shader.events.samplePeriod;
+    configFloats[CONFIG_FIXED_WORDS + 2] = lastSamplePeriod({
+      endTime: request.endTime,
+      frameLimit,
+      samplePeriod: shader.events.samplePeriod,
+    });
   }
 
   const bytesPerRun = shader.stateWordsPerRun * 4;

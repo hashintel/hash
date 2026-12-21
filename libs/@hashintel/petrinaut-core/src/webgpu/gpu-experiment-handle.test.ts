@@ -12,7 +12,7 @@ import { runGpuExperiment } from "./runner";
 import type { HirArtifacts } from "../hir-runtime";
 import type { SDCPN } from "../types/sdcpn";
 import type { GpuBackend } from "./backend";
-import type { CompiledNetShader } from "./compile-net-shader";
+import type { CompiledNetShader, ShaderStepping } from "./compile-net-shader";
 import type { GpuExperimentRequest, GpuExperimentResult } from "./runner";
 
 vi.mock("./backend", async (importOriginal) => ({
@@ -69,7 +69,10 @@ type PendingRun = {
 /** Every attempt the handles under test asked the runner for, unresolved until the test says. */
 const pendingRuns: PendingRun[] = [];
 
-const createHandle = async (backend: GpuBackend) => {
+const createHandle = async (
+  backend: GpuBackend,
+  overrides: { maxTime?: number; stepping?: ShaderStepping } = {},
+) => {
   vi.mocked(requestGpuExperimentBackend).mockResolvedValue(backend);
   const created = await createGpuMonteCarloExperiment({
     sdcpn: emptyNet,
@@ -81,6 +84,7 @@ const createHandle = async (backend: GpuBackend) => {
     maxTime: 1,
     runCount: 1000,
     metricSpecs: [],
+    ...overrides,
   });
   if (!created.supported) {
     throw new Error(created.reason);
@@ -231,6 +235,51 @@ describe("createGpuMonteCarloExperiment", () => {
     expect(handle.progress.get()).toMatchObject({
       completedRuns: 0,
       advancedRuns: 128,
+    });
+  });
+
+  it("gives a stepped shader the end of the run, and stamps the end no later", async () => {
+    // The backend is a fake, so only the stepping's presence is read.
+    const stepping = { id: "event" } as unknown as ShaderStepping;
+    const handle = await createHandle(fakeBackend({}), {
+      maxTime: 0.25,
+      stepping,
+    });
+
+    handle.start();
+    await flush();
+    expect(pendingRuns[0]!.request).toMatchObject({
+      frameLimit: 3,
+      endTime: 0.25,
+    });
+
+    pendingRuns[0]!.request.onChunk?.({
+      framesDone: 3,
+      frameLimit: 3,
+      runsCompleted: 0,
+      runsInTile: 1000,
+      runCount: 1000,
+    });
+    expect(handle.progress.get()?.time).toBe(0.25);
+
+    pendingRuns[0]!.resolve(outcome({ completedRuns: 1000 }));
+    await flush();
+    expect(handle.progress.get()).toMatchObject({ frameNumber: 3, time: 0.25 });
+  });
+
+  it("lets a run on the grid take its whole last step", async () => {
+    const handle = await createHandle(fakeBackend({}), { maxTime: 0.25 });
+
+    handle.start();
+    await flush();
+    expect(pendingRuns[0]!.request.frameLimit).toBe(3);
+    expect(pendingRuns[0]!.request.endTime).toBeUndefined();
+
+    pendingRuns[0]!.resolve(outcome({ completedRuns: 1000 }));
+    await flush();
+    expect(handle.progress.get()).toMatchObject({
+      frameNumber: 3,
+      time: 3 * 0.1,
     });
   });
 });

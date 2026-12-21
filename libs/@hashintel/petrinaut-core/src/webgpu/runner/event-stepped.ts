@@ -1,6 +1,7 @@
 /**
  * What the runner works out for an event-stepped shader from the request:
- * how many dispatches the runs that fell behind may take to reach the end.
+ * how long the last sample period is, and how many dispatches the runs that
+ * fell behind may take to reach the end.
  */
 
 /**
@@ -17,3 +18,27 @@ export const MAX_CATCH_UP_EVENTS = 8_388_608;
  */
 export const catchUpDispatchLimit = (eventsPerDispatch: number): number =>
   Math.ceil(MAX_CATCH_UP_EVENTS / Math.max(1, eventsPerDispatch));
+
+/**
+ * Length of the period that ends at the last row: what is left of the run
+ * after the whole periods before it.
+ *
+ * The frame count rounds the run's length up to whole periods, so an end
+ * between two samples leaves a last period shorter than the others. Without
+ * an end time the last period is a whole one.
+ */
+export const lastSamplePeriod = ({
+  endTime,
+  frameLimit,
+  samplePeriod,
+}: {
+  endTime: number | undefined;
+  frameLimit: number;
+  samplePeriod: number;
+}): number => {
+  if (endTime === undefined) {
+    return samplePeriod;
+  }
+  const remaining = endTime - (frameLimit - 1) * samplePeriod;
+  return Math.min(samplePeriod, Math.max(0, remaining));
+};
