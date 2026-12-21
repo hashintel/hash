@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { constraintListSchema } from "../constraints/constraint";
 import { petrinautIdSchema } from "../document/petrinaut-id";
+import { metricTextOf } from "../expression/metric-source";
 import { parseSDCPNSnapshot } from "../file-format/parse-sdcpn-file";
 import { sdcpnSchema } from "../file-format/types";
 
@@ -305,11 +306,17 @@ export const petrinautOptimizationManifestSchema = z
         "The objective metric must be the sole metric in the model snapshot",
       );
     }
-    if (objectiveMetric && objectiveMetric.code.trim() === "") {
+    if (objectiveMetric && metricTextOf(objectiveMetric).trim() === "") {
       addIssue(
         context,
-        ["model", "definition", "metrics", 0, "code"],
-        "The objective metric must contain custom expression code",
+        [
+          "model",
+          "definition",
+          "metrics",
+          0,
+          objectiveMetric.expression === undefined ? "code" : "expression",
+        ],
+        "The objective metric must not be blank",
       );
     }
 

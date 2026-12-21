@@ -7,8 +7,8 @@ export const sharedId = "queue";
  * A net in which a place and a transition hold one ID. Petrinaut's actions
  * refuse to build it, but a document stored before they checked IDs keeps
  * every ID it has when it loads, and so does a file that writes them. The
- * Serve transition takes from the place, and the Wait metric is a kind the
- * editor cannot select.
+ * Serve transition takes from the place, and the Wait metric is an element
+ * outside the canvas.
  */
 export const sharedIdNet = {
   places: [

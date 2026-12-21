@@ -11,4 +11,6 @@ export type {
   PetrinautRunCompletionReason,
   PetrinautRunConfig,
   PetrinautRunResult,
+  PetrinautSimulationConfig,
+  PetrinautSimulationResult,
 } from "./simulation/compiled-model";

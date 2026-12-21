@@ -288,3 +288,31 @@ test("deeply nested scenario state is scanned in linear time without overflowing
   expect(unreadParametersOf(malformed)).toEqual(["unread"]);
   expect(performance.now() - start).toBeLessThan(1_000);
 });
+
+test("counts a parameter that a metric or a constraint reads in its expression", () => {
+  expect(
+    unreadParametersOf(
+      net({
+        parameters: [
+          parameter("selling_price"),
+          parameter("limit"),
+          parameter("price"),
+        ],
+        metrics: [
+          {
+            id: "metric-revenue",
+            name: "Revenue",
+            expression: "SUM(Sold, .price) * selling_price",
+          },
+        ],
+        constraints: [
+          {
+            id: "constraint-queue",
+            name: "ShortQueue",
+            expression: "Queue <= limit",
+          },
+        ],
+      }),
+    ),
+  ).toEqual(["price"]);
+});

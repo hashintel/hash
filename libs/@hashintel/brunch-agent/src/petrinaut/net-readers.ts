@@ -30,9 +30,9 @@ export const parseNetReaderInput = (value: unknown) =>
 
 export const netReaderDescriptions: Record<NetReaderLevel, string> = {
   outline:
-    "Read a compact outline of the current net: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, components and component instances. Code and expressions are left out: lambda, kernel, equation and metric code, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
+    "Read a compact outline of the current net: ids, names and core properties of places, transitions with their input and output arcs, token types, parameters, equations, scenarios, metrics, constraints, components and component instances. Code and expressions are left out: lambda, kernel, equation and metric code, the expression of a metric or a constraint, parameter overrides, component parameter values, and scenario initial states other than the shape of an ad-hoc one. Canvas positions, visual settings and host metadata are left out too. Returns { title, definition, extensions }.",
   structure:
-    "Read the current net's structure with every core property, including lambda, kernel, equation, scenario and metric code. Canvas positions, visualizer code, icons, colours and host metadata are left out. Returns { title, definition, extensions }.",
+    "Read the current net's structure with every core property, including lambda, kernel, equation, scenario and metric code and the expression of each metric and constraint. Canvas positions, visualizer code, icons, colours and host metadata are left out. Returns { title, definition, extensions }.",
 };
 
 type Projection = (value: unknown) => unknown;
@@ -166,6 +166,7 @@ const itemCollections = [
   "parameters",
   "scenarios",
   "metrics",
+  "constraints",
   "componentInstances",
 ] as const satisfies readonly (keyof SDCPN)[];
 
@@ -182,7 +183,8 @@ const outlineItemRules: {
   transitions: omitAll<Transition>(["lambdaCode", "transitionKernelCode"]),
   differentialEquations: omitAll<DifferentialEquation>(["code"]),
   scenarios: { parameterOverrides: "omit", initialState: initialStateOutline },
-  metrics: omitAll<Metric>(["code"]),
+  metrics: omitAll<Metric>(["code", "expression"]),
+  constraints: { expression: "omit" },
   componentInstances: omitAll<ComponentInstance>(["parameterValues"]),
 };
 

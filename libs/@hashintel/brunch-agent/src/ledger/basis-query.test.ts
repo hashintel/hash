@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 
 import {
   basisDeclaredThroughParentReason,
+  basisQueryAmbiguousTypeElementReason,
   basisQueryReasons,
   queryBasisToolDescription,
   vBasisQueryInput,
@@ -21,6 +22,9 @@ test("the basis query's description and reasons are pinned", () => {
       "stale-read": "The net changed after the latest net view without a subsequent read-back; read it again, then query.",
     }
   `);
+  expect(basisQueryAmbiguousTypeElementReason).toMatchInlineSnapshot(
+    `"More than one type holds an element of this ID or name in the latest net view; name its type with typeId."`,
+  );
   expect(basisDeclaredThroughParentReason).toMatchInlineSnapshot(
     `"No reflection names this element itself; reflections name the element Petrinaut stores it on (namedThrough), which names it. The basis is what they rest on."`,
   );
@@ -30,6 +34,11 @@ test("the basis query takes one element by its selector", () => {
   expect(
     v.parse(vBasisQueryInput, { selector: { kind: "place", name: "Queue" } }),
   ).toEqual({ selector: { kind: "place", name: "Queue" } });
+  expect(
+    v.parse(vBasisQueryInput, {
+      selector: { kind: "typeElement", id: "size", typeId: "order" },
+    }),
+  ).toEqual({ selector: { kind: "typeElement", id: "size", typeId: "order" } });
   expect(() =>
     v.parse(vBasisQueryInput, { selector: { kind: "nothing" } }),
   ).toThrow(/Invalid/u);

@@ -124,7 +124,7 @@ const scenario = {
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
 };
-const metric = { id: "throughput", name: "Throughput", code: "return 1;" };
+const metric = { id: "throughput", name: "Throughput", expression: "1" };
 
 test("real panel scenario and metric add/update/remove calls produce persisted revisions and a Brunch continuation", async () => {
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";

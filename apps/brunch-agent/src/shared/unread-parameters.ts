@@ -31,10 +31,11 @@ const stringsIn = (value: unknown): string[] => {
 };
 
 /**
- * Every code and expression string that can read the root net's parameters.
- * Code inside component definitions reads the component's own parameters, so
- * it is left out, as are an instance's parameter values: Petrinaut reads each
- * as a literal number or boolean, not as an expression.
+ * Every code string that can read the root net's parameters as
+ * `parameters.<name>`. Code inside component definitions reads the
+ * component's own parameters, so it is left out, as are an instance's
+ * parameter values: Petrinaut reads each as a literal number or boolean, not
+ * as an expression.
  */
 const rootCodeOf = (net: NetStructure): string[] =>
   stringsIn([
@@ -49,6 +50,26 @@ const rootCodeOf = (net: NetStructure): string[] =>
       scenario.initialState,
     ]),
   ]);
+
+/**
+ * The expression of each metric and of each constraint of the root net. An
+ * expression reads a parameter by its name alone.
+ */
+const rootExpressionsOf = (net: NetStructure): string[] =>
+  stringsIn([
+    ...recordsOf(net.metrics).map((metric) => metric.expression),
+    ...recordsOf(net.constraints).map((constraint) => constraint.expression),
+  ]);
+
+/**
+ * Every name an expression holds outside an attribute read such as `.price`.
+ * It holds the names of places and functions too, which is harmless: a
+ * parameter that shares one of them is taken as read.
+ */
+const expressionNamesOf = (expression: string): string[] =>
+  [...expression.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)].map(
+    (match) => match[0],
+  );
 
 const withoutComments = (code: string): string =>
   code
@@ -79,11 +100,17 @@ const readNamesOf = (code: string): Set<string> | "all" => {
   return names;
 };
 
-/** The root net's declared parameters that no root code reads, by name. */
+/**
+ * The root net's declared parameters that no root code and no expression
+ * reads, by name.
+ */
 export const unreadParametersOf = (net: NetStructure): readonly string[] => {
   const readNames = readNamesOf(
     rootCodeOf(net).map(withoutComments).join("\n"),
   );
+  if (readNames !== "all")
+    for (const expression of rootExpressionsOf(net))
+      for (const name of expressionNamesOf(expression)) readNames.add(name);
   return readNames === "all"
     ? []
     : [
