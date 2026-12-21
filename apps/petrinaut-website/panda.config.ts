@@ -15,33 +15,42 @@ const scopedConfig = scopedThemeConfig(".petrinaut-root");
 
 /**
  * The Petrinaut preset is deliberately untyped (see its doc comment); checked
- * against Panda's `Preset` here, as in Petrinaut's own config. Listed last so
- * its token overrides (`fonts.mono` = JetBrains) win the deep-merge: this
- * app's tokens layer writes `--fonts-mono` onto the same `.petrinaut-root`
- * scope as the library's `styles.css`, and the two values must agree or
- * whichever stylesheet loads last silently wins — without the preset, the
- * ds-components default dangles on an undefined `--font-geist-mono` and the
- * form's mono cells fall back to the inherited sans face.
+ * against Panda's `Preset` here, as in Petrinaut's own config. Listed last,
+ * as it is there, so that this app's stylesheet and the library's
+ * `styles.css` are generated from one theme.
  */
 const checkedPetrinautPandaPreset: Preset = petrinautPandaPreset as Preset;
 
+const shippedBuildInfoPath = (packageName: string) =>
+  resolvePandaBuildInfoPath(
+    `${packageName}/panda.buildinfo.json`,
+    require.resolve,
+  );
+
 /**
- * Extracts utility classes from the website's own source and from Brunch's
- * client (`@hashintel/brunch-agent/ui`, through the build info it ships). The
- * petrinaut library ships a prebuilt `@hashintel/petrinaut/styles.css`
- * covering its components; this config emits a supplementary stylesheet for
- * any `css()` calls in this app and in Brunch's. Layer order matches the
- * library so utilities cascade together.
+ * Generates the stylesheet behind `src/app.css`: every Panda rule the page
+ * uses, from this app's own `css()` calls and from the style usage that
+ * ds-components, ds-icons, Petrinaut and Brunch's client ship as build info.
+ *
+ * `@hashintel/petrinaut/styles.css` is imported before it for the library's
+ * vendor CSS, and carries a prebuilt copy of the library's Panda rules. Panda
+ * orders atomic rules (a `margin` shorthand before `margin-bottom`) within one
+ * stylesheet only. A stylesheet holding just this app's rules would emit its
+ * shorthands after the library's longhands and override them, so the
+ * library's usage is compiled here too. This stylesheet then holds every rule
+ * the library's components use, at a polyfilled layer specificity that is
+ * never lower, and loaded last, its ordering decides the cascade.
  */
 export default defineConfig({
   ...scopedConfig,
   presets: [...scopedConfig.presets, checkedPetrinautPandaPreset],
+  // this order reproduces the rule order of the library's own stylesheet
   include: [
+    shippedBuildInfoPath("@hashintel/ds-components"),
+    shippedBuildInfoPath("@hashintel/ds-icons"),
+    shippedBuildInfoPath("@hashintel/petrinaut"),
+    shippedBuildInfoPath("@hashintel/brunch-agent"),
     "./src/**/*.{ts,tsx,js,jsx}",
-    resolvePandaBuildInfoPath(
-      "@hashintel/brunch-agent/panda.buildinfo.json",
-      require.resolve,
-    ),
   ],
   exclude: [],
   polyfill: true,

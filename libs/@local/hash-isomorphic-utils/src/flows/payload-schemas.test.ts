@@ -126,6 +126,7 @@ const validValues: { [Kind in PayloadKind]: PayloadKindValues[Kind] } = {
     direction: "descending",
   },
   Text: "",
+  TextTransform: { operation: "split", separator: "@", part: "last" },
   VersionedUrl: entityTypeId,
   WebPage: {
     url: "https://example.com" as PayloadKindValues["WebPage"]["url"],
@@ -248,6 +249,7 @@ describe("payloadKindSchemas", () => {
       "subject.kind",
     ],
     ["Text", null, ""],
+    ["TextTransform", { operation: "split", separator: "@" }, "part"],
     ["VersionedUrl", "https://hash.ai/@h/types/entity-type/person/", ""],
     [
       "WebPage",

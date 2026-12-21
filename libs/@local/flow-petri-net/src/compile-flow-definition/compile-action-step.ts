@@ -4,6 +4,8 @@ import {
 } from "@local/hash-isomorphic-utils/flows/built-sources";
 
 import {
+  generateChooseValueTransitionKey,
+  generateChosenValuePlaceKey,
   generateInputPortKey,
   generateInstanceKey,
   generatePendingPlaceKey,
@@ -60,7 +62,9 @@ export const compileActionStep = ({
   const actionDefinition = getActionDefinition(step);
   const subnetName = steps.getSubnetName(step);
 
-  const valueArcs: (InputArc & { endpoint: PlaceArcEndpoint })[] = [];
+  type ValueArc = InputArc & { endpoint: PlaceArcEndpoint };
+
+  const valueArcs: ValueArc[] = [];
 
   const constants: Record<string, JsonValue> = {};
 
@@ -116,6 +120,84 @@ export const compileActionStep = ({
         kind: "built",
         source: source as JsonValue,
         parts,
+      };
+    } else if (source.kind === "fallback") {
+      /*
+       * Its value and its fallback are read by the transitions that choose between them, which put the one chosen in a
+       * place the step takes it from, as any other value.
+       */
+      const [valueArc, fallbackArc] = [0, 1].map((partIndex) => {
+        const arc = values.stepInputPartArc(step.stepId, inputName, partIndex);
+
+        if (!arc) {
+          throw new Error(
+            `Input "${inputName}" of step "${step.stepId}" has a value with no place`,
+          );
+        }
+
+        return arc;
+      }) as [ValueArc, ValueArc];
+
+      const chosen = net.addPlace({
+        id: generateChosenValuePlaceKey(step.stepId, inputName),
+        name: generateChosenValuePlaceKey(step.stepId, inputName),
+        description: `The value of input ${inputName} of step ${step.stepId}, or its fallback when it's missing.`,
+        colorId: net.registerPayloadColor(steps.getInputShape(step, inputName)),
+      });
+      const chosenArc = inputArc(placeEndpoint(chosen.id));
+      const choice = {
+        stepId: step.stepId,
+        inputName,
+        value: toPetrinautEndpoint(valueArc.endpoint),
+        fallback: toPetrinautEndpoint(fallbackArc.endpoint),
+        chosen: toPetrinautEndpoint(chosenArc.endpoint),
+      };
+      /* Each run of the step, one per item inside a for-each step, chooses once while it's pending. */
+      const pendingArc = inputArc(
+        placeEndpoint(generatePendingPlaceKey(step.stepId)),
+        "read",
+      );
+      const readValue = inputArc(valueArc.endpoint, "read");
+      const fallbackInputs = [pendingArc, readValue];
+      if (valueArc.endpoint.placeId !== fallbackArc.endpoint.placeId) {
+        fallbackInputs.push(inputArc(fallbackArc.endpoint, "read"));
+      }
+
+      net.addTransitions(
+        createTransition({
+          id: generateChooseValueTransitionKey(
+            "useValue",
+            step.stepId,
+            inputName,
+          ),
+          name: `Use ${step.stepId}.${inputName}`,
+          description: `Gives input ${inputName} of step ${step.stepId} its value, once it's present.`,
+          metadata: { role: "useValue", ...choice },
+          inputArcs: [pendingArc, readValue],
+          outputArcs: [outputArc(placeEndpoint(chosen.id))],
+        }),
+        createTransition({
+          id: generateChooseValueTransitionKey(
+            "useFallback",
+            step.stepId,
+            inputName,
+          ),
+          name: `Use fallback for ${step.stepId}.${inputName}`,
+          description: `Gives input ${inputName} of step ${step.stepId} its fallback, once its value is missing.`,
+          metadata: { role: "useFallback", ...choice },
+          inputArcs: fallbackInputs,
+          outputArcs: [outputArc(placeEndpoint(chosen.id))],
+        }),
+      );
+
+      /* Chosen as absent when both are missing, which holds the step for the executor to skip, as `whenMissing` does. */
+      addValueArc(chosenArc);
+      inputSources[inputName] = {
+        kind: "value",
+        from: toPetrinautEndpoint(chosenArc.endpoint),
+        access: "consume",
+        ...(source.primary.wrap ? { wrap: true } : {}),
+        whenMissing: "skip",
       };
     } else if (source.kind === "constant") {
       constants[inputName] = source.payload as JsonValue;

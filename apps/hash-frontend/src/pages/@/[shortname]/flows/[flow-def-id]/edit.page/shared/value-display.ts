@@ -58,6 +58,7 @@ const kindDisplays: Record<
   },
   SortKey: { label: "sort order", icon: "sortDown" },
   Text: { label: "text", icon: "text" },
+  TextTransform: { label: "text transform", icon: "text" },
   VersionedUrl: { label: "type", icon: "shapes" },
   WebPage: { label: "web page", icon: "file" },
   WebSearchResult: { label: "web search result", icon: "search" },

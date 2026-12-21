@@ -87,6 +87,7 @@ const history = () => {
     experiments: api.experiments,
     readDiagnosticsContext: async () => "",
     signal: new AbortController().signal,
+    handResultMetadata: () => {},
   });
   const metadata = host.clientToolResultMetadataFor("read-1", output);
   const definition = instance.handle.doc();

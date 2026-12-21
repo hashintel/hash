@@ -18,6 +18,7 @@ import type { ConnectionSource, ConnectionTarget } from "./can-connect.js";
 import type { PersonAttributes } from "./person-attributes.js";
 import type {
   BuiltSource,
+  FallbackValueSource,
   Payload,
   PayloadKind,
   PropertyValueSource,
@@ -128,11 +129,13 @@ export const getSourceParts = (source: BuiltSource): SourcePart[] => {
   }
 };
 
-/** Every value a step input takes: its source, or each part of a built one. */
+/** Every value a step input takes: its source, each part of a built one, or a value and its fallback. */
 export const getValueSources = (source: StepInputSource): ValueSource[] =>
   isBuiltSource(source)
     ? getSourceParts(source).map(({ from }) => from)
-    : [source];
+    : source.kind === "fallback"
+      ? [source.primary, source.fallback]
+      : [source];
 
 /**
  * A step input's source with each value source it takes replaced by what `mapValueSource` returns for it. Returns the
@@ -142,6 +145,16 @@ export const mapValueSources = (
   source: StepInputSource,
   mapValueSource: (valueSource: ValueSource) => ValueSource,
 ): StepInputSource => {
+  if (source.kind === "fallback") {
+    /* Only the step or output a value names changes, so a connected value stays one a fallback can have. */
+    const primary = mapValueSource(source.primary) as FallbackValueSource;
+    const fallback = mapValueSource(source.fallback) as FallbackValueSource;
+
+    return primary === source.primary && fallback === source.fallback
+      ? source
+      : { ...source, primary, fallback };
+  }
+
   if (!isBuiltSource(source)) {
     return mapValueSource(source);
   }

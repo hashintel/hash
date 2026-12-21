@@ -32,12 +32,17 @@ const Labeled = ({
   children: React.ReactNode;
 }) => (
   <Stack spacing={0.5} flex={1} minWidth={0}>
-    <Stack direction="row" spacing={0.5} alignItems="center">
+    <Stack
+      direction="row"
+      spacing={0.5}
+      alignItems="center"
+      sx={{ fontSize: 12 }}
+    >
       <Typography
         sx={{
           fontSize: 12,
           fontWeight: 500,
-          lineHeight: "14px",
+          lineHeight: "16px",
           color: "#525252",
         }}
       >
@@ -67,8 +72,8 @@ const ColorInput = ({
       component="label"
       title="Pick a color"
       sx={{
-        width: 28,
-        height: 28,
+        width: 26,
+        height: 26,
         borderRadius: "6px",
         border: "1px solid #dfdfdf",
         flexShrink: 0,
@@ -132,7 +137,7 @@ const ToggleRow = ({
     }}
   >
     <Typography
-      sx={{ fontSize: 12, fontWeight: 500, color: "#000", lineHeight: "14px" }}
+      sx={{ fontSize: 12, fontWeight: 500, color: "#000", lineHeight: "16px" }}
     >
       {label}
     </Typography>
@@ -227,7 +232,7 @@ const SeriesEditor = ({
             onChange={(dataKey) => onChange({ ...series, dataKey })}
           />
           {onDelete && (
-            <Box sx={{ pb: 0.5 }}>
+            <Box sx={{ pb: "1px" }}>
               <DeleteIconButton label="Delete series" onClick={onDelete} />
             </Box>
           )}
@@ -325,7 +330,7 @@ export const ChartConfigBuilder = ({
           sx={{
             fontSize: 12,
             fontWeight: 600,
-            lineHeight: "14px",
+            lineHeight: "16px",
             color: "#000",
           }}
         >
@@ -355,7 +360,7 @@ export const ChartConfigBuilder = ({
           <Button
             variant="subtle"
             tone="neutral"
-            size="xs"
+            size="sm"
             iconName="plus"
             onClick={() =>
               onChange({

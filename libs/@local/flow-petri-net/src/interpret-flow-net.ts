@@ -26,6 +26,7 @@ import type {
   ComponentInstance,
   InputArc,
   JsonValue,
+  PlaceArcEndpoint,
   SDCPN,
   Transition,
 } from "@hashintel/petrinaut-core";
@@ -41,7 +42,7 @@ import type {
  * Each transition is either internal or held:
  *
  * - An internal transition fires as soon as it's enabled. Nothing outside the net has a say in it: `startAttempt`,
- *   `copyOutput`, `startItem`, `startCollecting`, `collectItem` and `finishCollecting`.
+ *   `copyOutput`, `useValue`, `useFallback`, `startItem`, `startCollecting`, `collectItem` and `finishCollecting`.
  * - A held transition can be enabled and still not fire, because what happens outside the net decides whether it
  *   does (see `heldRoles`). The driver fires it: the replay of a run's events now, and the executor eventually.
  *   - `startForEach` needs to know how many items its array has, unless the array is a constant, when it's internal.
@@ -1033,6 +1034,55 @@ export const startFlowNetRun = (
           stepRun: { stepId: metadata.stepId, itemPath: token.itemPath },
           bindings,
           produce: () => token,
+        });
+      }
+      case "useValue":
+      case "useFallback": {
+        const isUseValue = metadata.role === "useValue";
+        const chosenPath = rootPath(metadata.chosen);
+        const isValueAt =
+          (endpoint: PlaceArcEndpoint, present: boolean) =>
+          ({ path, token }: Binding) =>
+            !isSameFlowNetPath(path, rootPath(endpoint)) ||
+            (token.kind === "value" && token.present === present);
+
+        /* A step run chooses once, while it's pending: each read token is of its item or an enclosing one. */
+        const bindings = bind({
+          transition,
+          scope: null,
+          anchorPath: pendingPath(metadata.stepId),
+          anchorAccepts: (anchor) =>
+            !tokensAt(chosenPath).some(({ itemPath }) =>
+              isSameItemPath(itemPath, anchor.itemPath),
+            ),
+          guard: (candidate) =>
+            candidate.every(isValueAt(metadata.value, isUseValue)),
+        });
+
+        if (!bindings) {
+          return null;
+        }
+
+        const { itemPath } = bindings.find(({ path }) =>
+          isSameFlowNetPath(path, pendingPath(metadata.stepId)),
+        )!.token;
+
+        const chosen = bindings.find(({ path }) =>
+          isSameFlowNetPath(
+            path,
+            rootPath(isUseValue ? metadata.value : metadata.fallback),
+          ),
+        )?.token;
+
+        return fire({
+          transition,
+          scope: null,
+          stepRun: { stepId: metadata.stepId, itemPath },
+          bindings,
+          produce: () =>
+            chosen?.kind === "value" && chosen.present
+              ? { kind: "value", present: true, ref: chosen.ref, itemPath }
+              : { kind: "value", present: false, itemPath },
         });
       }
       case "startItem":

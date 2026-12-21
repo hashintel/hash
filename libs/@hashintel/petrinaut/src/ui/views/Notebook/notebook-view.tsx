@@ -74,7 +74,7 @@ const searchInputStyle = css({
 });
 
 const matchCountStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.subtle",
   whiteSpace: "nowrap",
 });
@@ -337,7 +337,7 @@ const NotebookViewContent = ({
         {toolbarStart}
         <TextInput
           className={searchInputStyle}
-          size="sm"
+          size="xs"
           value={searchQuery}
           onChange={(value) => setSearchQuery(value)}
           placeholder={`Search definitions… ("/" to focus)`}

@@ -12,6 +12,7 @@ import type { PersonAttributes } from "./person-attributes.js";
 import type { PersonFilter } from "./person-filter.js";
 import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
+import type { TextTransform } from "./text-transform.js";
 import type {
   ActorEntityUuid,
   EntityId,
@@ -150,6 +151,7 @@ export type PayloadKindValues = {
   ProposedEntityWithResolvedLinks: ProposedEntityWithResolvedLinks;
   SortKey: SortKey;
   Text: string;
+  TextTransform: TextTransform;
   VersionedUrl: VersionedUrl;
   WebPage: WebPage;
   WebSearchResult: WebSearchResult;
@@ -213,6 +215,7 @@ export const payloadKindTraits = {
   },
   SortKey: { primitive: null },
   Text: { primitive: "text" },
+  TextTransform: { primitive: null },
   VersionedUrl: { primitive: "text" },
   WebPage: { primitive: null, fields: true },
   WebSearchResult: { primitive: null, fields: true },
@@ -682,18 +685,22 @@ export type ConstantPayload = {
   value: unknown;
 };
 
-/**
- * Where one value comes from.
- */
-export type ValueSource =
-  | ({ kind: "flow-input"; inputName: string } & ConnectionOptions)
+/** A value connected from a flow input, a step's output or an item, with `Options` for the connection. */
+type ConnectedSource<Options> =
+  | ({ kind: "flow-input"; inputName: string } & Options)
   | ({
       kind: "step-output";
       stepId: string;
       outputName: string;
-    } & ConnectionOptions)
+    } & Options)
   /** The current item of the nearest enclosing for-each step. */
-  | ({ kind: "item" } & ConnectionOptions)
+  | ({ kind: "item" } & Options);
+
+/**
+ * Where one value comes from.
+ */
+export type ValueSource =
+  | ConnectedSource<ConnectionOptions>
   /** A fixed value, the same in every run. */
   | { kind: "constant"; payload: ConstantPayload };
 
@@ -748,9 +755,28 @@ export type BuiltSource =
   | PersonAttributesSource;
 
 /**
- * Where a step input's value comes from: one value, or several built into one.
+ * One of the values of a `FallbackSource`: connected, as a constant is never missing. It's read, never consumed, so a
+ * step that doesn't need its fallback leaves it, and never skips its step on its own.
  */
-export type StepInputSource = ValueSource | BuiltSource;
+export type FallbackValueSource = ConnectedSource<
+  Omit<ConnectionOptions, "whenMissing" | "access">
+>;
+
+/**
+ * An action input's value from `primary`, or from `fallback` when `primary` is missing: its step finished without it,
+ * or was skipped. A step that failed never gives a value, so nothing falls back from it. The step waits for `primary`
+ * to settle, then for `fallback` if it needs it, and is skipped when both are missing.
+ */
+export type FallbackSource = {
+  kind: "fallback";
+  primary: FallbackValueSource;
+  fallback: FallbackValueSource;
+};
+
+/**
+ * Where a step input's value comes from: one value, several built into one, or one with a fallback.
+ */
+export type StepInputSource = ValueSource | BuiltSource | FallbackSource;
 
 type StepDefinitionBase = {
   stepId: string;
@@ -1228,7 +1254,17 @@ export type StepAttemptFailedSignal = {
   error: { message: string };
 };
 
-type ExternalInputRequestType = "human-input" | "get-urls-html-content";
+type ExternalInputRequestType =
+  | "human-input"
+  | "get-urls-html-content"
+  | "decision";
+
+/** One answer a person can give to a `decision` request. */
+export type DecisionChoice = {
+  /** What the answer records, which stays the same when its label changes. */
+  value: string;
+  label: string;
+};
 
 type ExternalInputRequestDataByType = {
   "human-input": {
@@ -1236,6 +1272,13 @@ type ExternalInputRequestDataByType = {
   };
   "get-urls-html-content": {
     urls: string[];
+  };
+  decision: {
+    question: string;
+    context?: string;
+    /** Entities the person should look at before choosing. */
+    entityIds?: EntityId[];
+    choices: DecisionChoice[];
   };
 };
 
@@ -1247,6 +1290,13 @@ export type ExternalInputRequestSignal<
     stepId: string;
     type: Type;
     data: ExternalInputRequestDataByType[Type];
+    /**
+     * The accounts asked to answer. A `decision` request accepts an answer only from one of them, so one without
+     * assignees accepts none.
+     */
+    assignees?: ActorEntityUuid[];
+    /** When the request stops waiting for an answer, as an ISO 8601 datetime, if it does. */
+    expiresAt?: string;
   };
 }[RequestType];
 
@@ -1256,6 +1306,11 @@ export type ExternalInputResponseByType = {
   };
   "get-urls-html-content": {
     webPages: WebPage[];
+  };
+  decision: {
+    /** The `value` of one of the request's choices. */
+    choice: string;
+    comment?: string;
   };
 };
 
@@ -1280,6 +1335,8 @@ export type ExternalInputRequest<
 > = ExternalInputRequestSignal<RequestType> & {
   /** The answers given by the human, if it was a request for human input */
   answers?: string[];
+  /** The choice and comment given, if it was a request for a decision */
+  decision?: ExternalInputResponseByType["decision"];
   /** The time at which the request was resolved */
   resolvedAt?: string;
   /** The user that responded to the request (or the user whose device responded to the request) */

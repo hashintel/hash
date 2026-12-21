@@ -350,6 +350,21 @@ export const payloadKindSchemas = {
     direction: z.enum(["ascending", "descending"]),
   }),
   Text: z.string(),
+  TextTransform: z.discriminatedUnion("operation", [
+    z.object({
+      operation: z.enum([
+        "extractEmailDomain",
+        "trim",
+        "lowercase",
+        "uppercase",
+      ]),
+    }),
+    z.object({
+      operation: z.literal("split"),
+      separator: z.string(),
+      part: z.enum(["first", "last"]),
+    }),
+  ]),
   VersionedUrl: versionedUrlSchema,
   WebPage: z.object({
     url: urlSchema,
