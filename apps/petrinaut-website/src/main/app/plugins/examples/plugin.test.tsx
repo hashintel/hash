@@ -67,6 +67,7 @@ test("an example of Petrinaut's opens as a net the host creates", async () => {
 test.each([
   "Animated Factory Line",
   "Inventory Purchasing",
+  "Machine Showroom",
   "Satellite Launcher in 3D",
 ])("the website's model %s opens under its catalog title", async (title) => {
   const createNewNet = vi.fn<CreateNewNet>();
