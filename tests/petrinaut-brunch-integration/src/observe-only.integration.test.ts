@@ -805,18 +805,12 @@ test("the conversation store carries one send and one browser call to a settled 
     fetch: conversation.fetch,
     binding: conversation.initialData.binding,
     browserCalls: {
-      // Builds the result's metadata from the fields its call handed it.
-      metadataFor: (_toolCallId, _output, fields) =>
-        fields === undefined
-          ? undefined
-          : { documentRevision: { before: "revision-1" }, ...fields },
+      metadataFor: () => ({ documentRevision: { before: "revision-1" } }),
       prepareInput: () => {},
       admit: async () => ({ admitted: true }),
       acceptsRevision: () => true,
     },
   });
-  // What the editor hands its call's result, apart from the output.
-  const handed = { runOmitted: "no-record" } as const;
   const steps: {
     readonly at: number;
     readonly event: SessionEvent;
@@ -831,7 +825,7 @@ test("the conversation store carries one send and one browser call to a settled 
     },
     execute: async (call) => {
       executed.push(call.toolCallId);
-      return { output: outline, metadata: handed };
+      return outline;
     },
     restoreDraft: (text) => reported.push(new Error(`Restored: ${text}`)),
     report: (error) => reported.push(error),
@@ -915,7 +909,7 @@ test("the conversation store carries one send and one browser call to a settled 
         .map((message) => message.submissionId),
     ).toEqual([settlement.submissionId]);
     // The server records the output as the editor gave it, and beside it
-    // the metadata built from the fields the editor handed it.
+    // the metadata the page built for its call.
     expect(
       state.observation.record?.messages
         .flatMap((message) => message.parts)
@@ -927,10 +921,7 @@ test("the conversation store carries one send and one browser call to a settled 
       output: {
         brunchBrowserResult: true,
         output: outline,
-        metadata: {
-          documentRevision: { before: "revision-1" },
-          runOmitted: "no-record",
-        },
+        metadata: { documentRevision: { before: "revision-1" } },
       },
     });
     const view = viewFromSessionState(state);
@@ -1261,7 +1252,7 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
       entered.resolve();
       // The editor finishes its work after the Stop: `run` must post nothing.
       await release.promise;
-      return { output: outline };
+      return outline;
     },
   );
   const { views, unsubscribe } = viewsOf(store);
@@ -2218,7 +2209,7 @@ test("a live tool-input stream cut mid-input is reopened, and the input reaches 
     client,
     async (call) => {
       executed.push(call.toolCallId);
-      return { output: outline };
+      return outline;
     },
   );
   const source = sourceFromStore(store, { tools: browserTools });
@@ -2350,7 +2341,7 @@ test("the view is out of date while its observation reconnects, keeps the last r
     async (call) => {
       executed.push(call.toolCallId);
       await release.promise;
-      return { output: outline };
+      return outline;
     },
   );
   const source = sourceFromStore(store, { tools: browserTools });

@@ -3387,65 +3387,7 @@ describe("AiAssistantPanel composer submissions", () => {
         }),
     );
 
-  test("passes the fields an automatic tool handed its in-band call to the call's metadata, the last handed replacing the first", async () => {
-    const binding = { conversationId: "conversation", documentId: "net" };
-    const brunchFetch = vi.fn<typeof fetch>(async (_url, init) =>
-      init?.method === "POST"
-        ? new Response(null, { status: 200 })
-        : Response.json({
-            capability: "capability",
-            binding: canonicalContent(binding),
-            toolName: "petrinaut_get_net",
-            input: getNetInput,
-          }),
-    );
-    const metadataFor = vi.fn<
-      Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"]
-    >(() => undefined);
-    const calls = createInBandBrowserCalls({
-      client: Promise.resolve({
-        url: "http://brunch.local/agents/hash/instance",
-      } as FlueClient),
-      actorKey: "owner",
-      fetch: brunchFetch,
-      binding,
-      metadataFor,
-      prepareInput: () => {},
-      admit: async () => ({ admitted: true }),
-      acceptsRevision: () => true,
-    });
-    renderTestPanel({
-      aiAssistant: {
-        transport: {
-          reconnectToStream: async () => null,
-          sendMessages: streamingGetNet(),
-        },
-        automaticTools: [
-          {
-            toolName: "petrinaut_get_net",
-            inputParser: { parse: (raw: unknown) => raw },
-            outputParser: { parse: (raw: unknown) => raw },
-            execute: ({ handResultMetadata }) => {
-              handResultMetadata({ run: { format: "first" } });
-              handResultMetadata({ run: { format: "last" } });
-              return { read: true };
-            },
-          },
-        ],
-        inBandBrowserTools: { has: calls.has, run: calls.run },
-      },
-      initialMessage: "Read the net",
-    });
-
-    await waitFor(() => expect(metadataFor).toHaveBeenCalledOnce());
-    expect(metadataFor).toHaveBeenCalledWith(
-      "read-call",
-      { read: true },
-      { run: { format: "last" } },
-    );
-  });
-
-  test("a stopped automatic tool's in-band call settles without the fields it handed", async () => {
+  test("a stopped automatic tool's in-band call settles without an output", async () => {
     const release = Promise.withResolvers<void>();
     const started = vi.fn();
     const settled: unknown[] = [];
@@ -3465,8 +3407,7 @@ describe("AiAssistantPanel composer submissions", () => {
             toolName: "petrinaut_get_net",
             inputParser: { parse: (raw: unknown) => raw },
             outputParser: { parse: (raw: unknown) => raw },
-            execute: async ({ handResultMetadata }) => {
-              handResultMetadata({ run: { format: "test" } });
+            execute: async () => {
               started();
               await release.promise;
               return { read: true };
@@ -3485,7 +3426,7 @@ describe("AiAssistantPanel composer submissions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
     await act(async () => release.resolve());
 
-    await waitFor(() => expect(settled).toEqual([{ output: undefined }]));
+    await waitFor(() => expect(settled).toEqual([undefined]));
   });
 
   /**
@@ -7094,7 +7035,6 @@ describe("AiAssistantPanel host interactive tools", () => {
         readDiagnosticsContext: expect.any(Function) as () => Promise<string>,
         toolCallId: "automatic-call-1",
         signal: expect.any(AbortSignal) as AbortSignal,
-        handResultMetadata: expect.any(Function) as () => void,
       });
       expect(requestMessages[1]?.at(-1)?.parts).toContainEqual(
         expect.objectContaining({
@@ -7458,7 +7398,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, (await execute(input)).output);
+      outputs.set(toolCallId, await execute(input));
     });
     // The response stays open, as it does while the server awaits browser calls.
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
@@ -7515,7 +7455,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, (await execute(input)).output);
+      outputs.set(toolCallId, await execute(input));
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>
@@ -7573,7 +7513,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, (await execute(input)).output);
+      outputs.set(toolCallId, await execute(input));
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>

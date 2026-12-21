@@ -166,7 +166,7 @@ test.each([
     });
     await calls.run(issued("applied"), async () => {
       vi.advanceTimersByTime(5_000);
-      return { output: { applied: true } };
+      return { applied: true };
     });
     await expect(
       calls.run(issued("thrown"), async () => {

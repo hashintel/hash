@@ -1,4 +1,3 @@
-import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
 import type { ObservationSnapshot } from "./server-record";
 import type { LocalSend } from "./transition";
 
@@ -9,16 +8,6 @@ export type RunnableBrowserCall = {
   readonly input: unknown;
   /** Aborted when the page stops the call; nothing is reported after it. */
   readonly signal: AbortSignal;
-};
-
-/**
- * What a browser call settled with: its tool's output, posted as it is, and
- * apart from it the metadata fields the tool handed its result, which the
- * result's metadata is built from.
- */
-export type BrowserCallOutcome = {
-  readonly output: unknown;
-  readonly metadata?: HostToolResultMetadata;
 };
 
 /**
@@ -75,7 +64,7 @@ export type ServerAdapter<Context = unknown> = {
     /** Claims one issued call, runs it through `execute`, and posts what happened. */
     readonly run: (
       call: RunnableBrowserCall,
-      execute: (input: unknown) => Promise<BrowserCallOutcome>,
+      execute: (input: unknown) => Promise<unknown>,
     ) => Promise<void>;
   };
 };

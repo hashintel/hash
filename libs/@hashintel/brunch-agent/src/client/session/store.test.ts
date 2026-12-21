@@ -28,7 +28,7 @@ const storeWith = (
   const store = createSessionStore({
     serverAdapter,
     tools: { runsInBrowser: () => false },
-    execute: async () => ({ output: undefined }),
+    execute: async () => undefined,
     restoreDraft,
     report,
     onStep: (event) => events.push(event),
@@ -360,7 +360,7 @@ const approvalGate = () => {
 const storeWithApprovals = () => {
   const { approvals, request } = approvalGate();
   let emit: (observation: ObservationSnapshot) => void = () => {};
-  const execute = vi.fn(async () => ({ output: { removed: true } }));
+  const execute = vi.fn(async () => ({ removed: true }));
   const serverAdapter: ServerAdapter = {
     observe: (listener) => {
       emit = listener;

@@ -30,7 +30,6 @@ import {
 } from "./document-revision";
 import { summarizeApplyAutoLayout } from "./tool-summaries";
 
-import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
 import type { FlueConversationState } from "@flue/sdk";
 
@@ -504,24 +503,16 @@ export const createCanonicalPetrinautHostTools = (
         watchChanges(toolCallId, input.handle);
       return rawInput;
     },
-    /**
-     * Builds the metadata of call `toolCallId`'s result, once: a later build
-     * returns the first. `handedFields`, which the call's tool handed its
-     * result, sit beside the revision fields, which replace any they name.
-     */
+    /** Builds the metadata of call `toolCallId`'s result, once: a later build returns the first. */
     clientToolResultMetadataFor: (
       toolCallId: string,
       output?: unknown,
-      handedFields: HostToolResultMetadata = {},
     ): ClientToolResultMetadata | undefined => {
       // The document as this call's own change committed it, before any
       // later render wait let someone else's change in.
       const changes = stopWatch(toolCallId);
       const existing = metadata.get(toolCallId);
       if (existing) return existing;
-      // A handed `readBack` is dropped: the builder writes its own when the
-      // call changed the document. Its `documentRevision` replaces a handed one.
-      const { readBack: _readBack, ...handed } = handedFields;
       const toolName = toolNames.get(toolCallId);
       // A call whose tool was never recorded counts as a possible change.
       const recorded =
@@ -542,7 +533,6 @@ export const createCanonicalPetrinautHostTools = (
         recordModelChange({ toolCallId, toolName, output, changes });
       const definition = changed ? input.handle.doc() : undefined;
       const result: ClientToolResultMetadata = {
-        ...handed,
         documentRevision: {
           ...(revisionBefore === undefined ? {} : { before: revisionBefore }),
           ...(changed ? { after: revisionAfter } : {}),

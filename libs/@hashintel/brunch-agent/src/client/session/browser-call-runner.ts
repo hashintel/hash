@@ -1,14 +1,13 @@
-import type { BrowserCallOutcome, ServerAdapter } from "./server-adapter";
+import type { ServerAdapter } from "./server-adapter";
 import type { IssuedBrowserCall, StartedCallStatus } from "./transition";
 
 /**
  * Runs a browser call against the page once it is claimed, with the claimed
- * input, and resolves with its output and, apart from it, any metadata
- * fields its tool handed its result.
+ * input, and resolves with its output.
  */
 export type ExecuteBrowserCall = (
   call: IssuedBrowserCall & { readonly signal: AbortSignal },
-) => Promise<BrowserCallOutcome>;
+) => Promise<unknown>;
 
 export type BrowserCallRunner = {
   readonly start: (call: IssuedBrowserCall) => void;

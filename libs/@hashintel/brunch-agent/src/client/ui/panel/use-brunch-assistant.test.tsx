@@ -226,7 +226,6 @@ const executeAutomaticTool = (
     experiments: api.experiments,
     readDiagnosticsContext: async () => "",
     signal: new AbortController().signal,
-    handResultMetadata: () => {},
   });
 };
 const placeInput = {
@@ -605,7 +604,7 @@ test("a destructive edit waiting for approval settles when the conversation is r
       expect(currentAssistant().inBandBrowserTools).toBeDefined(),
     );
     const assistant = currentAssistant() as PetrinautAiAssistant;
-    const execute = vi.fn(async () => ({ output: { applied: true } }));
+    const execute = vi.fn(async () => ({ applied: true }));
     const run = assistant.inBandBrowserTools?.run(
       {
         toolCallId: "remove-1",
@@ -684,7 +683,7 @@ const handEdit = (handle: PetrinautDocHandle) =>
 /** A bound assistant whose host can save, waiting on an issued save's card. */
 const renderSaveAwaitingCard = async (
   expectedRevisionOf: (handle: PetrinautDocHandle) => string,
-  execute: (issuedInput: unknown) => Promise<{ readonly output: unknown }>,
+  execute: (issuedInput: unknown) => Promise<unknown>,
 ) => {
   flueClientMock.current = {
     url: "http://brunch.local/agents/hash/instance",
@@ -750,7 +749,7 @@ const renderSaveAwaitingCard = async (
 
 test("a save allowed after a hand edit of the net is refused as stale and never runs", async () => {
   try {
-    const execute = vi.fn(async () => ({ output: { saved: true } }));
+    const execute = vi.fn(async () => ({ saved: true }));
     const { handle, posted, run, coordinator } = await renderSaveAwaitingCard(
       (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
       execute,
@@ -784,7 +783,7 @@ test("a hand edit while an allowed save is pending is not credited to the agent"
       (current) => documentRevisionOf(current.doc() ?? emptyDefinition),
       async () => {
         editDuringSave();
-        return { output: saved };
+        return saved;
       },
     );
     editDuringSave = () => handEdit(handle);

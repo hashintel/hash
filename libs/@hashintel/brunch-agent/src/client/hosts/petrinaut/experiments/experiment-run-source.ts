@@ -1,8 +1,7 @@
 /**
- * What the reduction and the summary read of a settled experiment run: the
- * fields of Petrinaut's `ExperimentRecord` that describe its series and, for
- * an optimisation, the points it tried. A record is one as it stands, and so
- * is a stored copy.
+ * What the summary reads of a settled experiment run: the fields of
+ * Petrinaut's `ExperimentRecord` that describe its series and, for an
+ * optimisation, the points it tried.
  */
 import type { PluginExperiments } from "@hashintel/petrinaut/ui/plugin";
 
@@ -12,31 +11,21 @@ export type ExperimentRecord = ReturnType<
 >[number];
 
 export type MetricFrame = ExperimentRecord["metricFrames"][number];
-export type DistributionFrame = Extract<
+export type DistributionBin = Extract<
   MetricFrame,
   { outputType: "distribution" }
->;
-export type ScalarFrame = Extract<MetricFrame, { outputType: "scalar" }>;
-export type DistributionBin = DistributionFrame["bins"][number];
+>["bins"][number];
 export type ParameterAxis = ExperimentRecord["parameterAxes"][number];
-export type SweepState = NonNullable<ExperimentRecord["sweep"]>;
 
-export type RunSource = {
-  readonly id: string;
-  readonly name: string;
-  readonly clock: ExperimentRecord["clock"];
-  readonly dt: number;
-  readonly maxTime: number;
-  readonly runCount: number;
-  /** Of an authored spec, only what names the metric and its output's kind. */
+export type RunSource = Pick<
+  ExperimentRecord,
+  "name" | "clock" | "runCount" | "metricFrames" | "parameterAxes" | "sweep"
+> & {
+  /** Of an authored spec, only what names the metric. */
   readonly metricSpecs: readonly {
     readonly id: string;
     readonly label: string;
-    readonly runOutput?: { readonly type: "scalar" | "distribution" };
   }[];
-  readonly metricFrames: readonly MetricFrame[];
-  readonly parameterAxes: readonly ParameterAxis[];
-  readonly sweep: SweepState | null;
 };
 
 /** `value` to `digits` significant digits; zero and non-finite values as they are. */

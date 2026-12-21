@@ -298,7 +298,7 @@ const storeOn = (send: FlueClient["send"]) => {
   const store = createSessionStore<PetrinautSubmissionContext>({
     serverAdapter,
     tools: { runsInBrowser: () => false },
-    execute: async () => ({ output: undefined }),
+    execute: async () => undefined,
     restoreDraft: () => {},
     report,
   });

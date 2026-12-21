@@ -288,7 +288,6 @@ test.each(["Dismiss", "Run"] as const)(
       experiments: {} as never,
       readDiagnosticsContext: async () => "",
       signal: new AbortController().signal,
-      handResultMetadata: () => {},
     });
     const readMetadata = host.clientToolResultMetadataFor("read-1", readOutput);
     let history: FlueConversationState = {

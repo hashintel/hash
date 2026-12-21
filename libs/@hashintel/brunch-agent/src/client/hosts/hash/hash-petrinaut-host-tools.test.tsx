@@ -37,11 +37,9 @@ import {
 } from "../petrinaut/brunch-petrinaut-tools";
 import { documentRevisionOf } from "../petrinaut/document-revision";
 import { summariseRun } from "../petrinaut/experiments/experiment-run-summary";
-import { packRunWithin } from "../petrinaut/experiments/stored-experiment-run";
 import { readUserGuidePage } from "../petrinaut/user-guide";
 import { hashPetrinautHostTools } from "./hash-petrinaut-host-tools";
 
-import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
 import type { ExperimentRecord } from "../petrinaut/experiments/experiment-run-source";
 import type { FlueClient } from "@flue/sdk";
 import type {
@@ -49,19 +47,12 @@ import type {
   ClientToolResultMetadata,
 } from "@hashintel/brunch-agent";
 
-// The real summary and packing, which a test can make throw.
+// The real summary, which a test can make throw.
 vi.mock(
   import("../petrinaut/experiments/experiment-run-summary"),
   async (importOriginal) => {
     const actual = await importOriginal();
     return { ...actual, summariseRun: vi.fn(actual.summariseRun) };
-  },
-);
-vi.mock(
-  import("../petrinaut/experiments/stored-experiment-run"),
-  async (importOriginal) => {
-    const actual = await importOriginal();
-    return { ...actual, packRunWithin: vi.fn(actual.packRunWithin) };
   },
 );
 
@@ -123,7 +114,7 @@ const binding = { conversationId: "conversation", documentId: "document" };
  * Runs one issued call as the page does, against a fresh editor holding
  * `initial`: claims it, admits it, starts it, runs the host tool, and settles
  * it. Returns what the browser posted as the call's result, or the failure it
- * reported, and the metadata fields the tool handed its result.
+ * reported.
  */
 const runIssuedCall = async (
   toolName: string,
@@ -195,7 +186,6 @@ const runIssuedCall = async (
   const definitionBefore = instance.handle.doc();
   if (!definitionBefore) throw new Error("The test document is unavailable.");
   const before = documentRevisionOf(definitionBefore);
-  let handed: HostToolResultMetadata | undefined;
   const settled = calls
     .run(
       {
@@ -204,8 +194,8 @@ const runIssuedCall = async (
         input,
         signal: new AbortController().signal,
       },
-      async (issued) => {
-        const output = await tool.execute({
+      async (issued) =>
+        tool.execute({
           input: tool.inputParser.parse(issued),
           edit,
           handle: instance.handle,
@@ -214,12 +204,7 @@ const runIssuedCall = async (
           experiments: api.experiments,
           toolCallId: "call",
           signal: new AbortController().signal,
-          handResultMetadata: (fields) => {
-            handed = fields;
-          },
-        });
-        return handed === undefined ? { output } : { output, metadata: handed };
-      },
+        }),
     )
     .then(
       () => undefined,
@@ -240,7 +225,6 @@ const runIssuedCall = async (
       result,
       failure,
       posted,
-      handed,
     };
   };
   return { outcome };
@@ -637,44 +621,13 @@ const runComplete = async (records: readonly ExperimentRecord[]) =>
     )
   ).outcome();
 
-test("a complete run with no record has no summary, and its metadata says the copy is left out for want of one", async () => {
-  const { result, failure, handed } = await runComplete([]);
+test("a complete run with no record has no summary", async () => {
+  const { result, failure } = await runComplete([]);
   expect(failure).toBeUndefined();
-  expect(handed).toEqual({ runOmitted: "no-record" });
   expect(result?.output).toEqual(completeResult);
-  expect(result?.metadata).not.toHaveProperty("run");
-  expect(result?.metadata).toMatchObject({ runOmitted: "no-record" });
 });
 
-test("a complete run whose copy doesn't fit keeps its summary, and its metadata says the copy is left out for its size", async () => {
-  // A name alone past the copy's 64 KB limit.
-  const { result, failure, handed } = await runComplete([
-    settledRecord("Q".repeat(70_000)),
-  ]);
-  expect(failure).toBeUndefined();
-  expect(handed).toEqual({ runOmitted: "too-large" });
-  expect(result?.output).toMatchObject({
-    ...completeResult,
-    summary: expect.stringContaining("2 runs.") as unknown,
-  });
-  expect(result?.metadata).not.toHaveProperty("run");
-  expect(result?.metadata).toMatchObject({ runOmitted: "too-large" });
-});
-
-test("a complete run whose copy fits hands the copy and no omission", async () => {
-  const { result, handed } = await runComplete([settledRecord("Queue study")]);
-  expect(handed).toEqual({
-    run: expect.objectContaining({
-      format: "brunch.petrinaut-run/1",
-    }) as unknown,
-  });
-  expect(result?.metadata).toMatchObject({
-    run: { format: "brunch.petrinaut-run/1" },
-  });
-  expect(result?.metadata).not.toHaveProperty("runOmitted");
-});
-
-test("a complete run whose summary throws returns its result with a summary of the result's fields and keeps its copy", async () => {
+test("a complete run whose summary throws returns its result with a summary of the result's fields", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   const failure = new Error("The summary broke.");
   vi.mocked(summariseRun).mockImplementationOnce(() => {
@@ -701,39 +654,11 @@ test("a complete run whose summary throws returns its result with a summary of t
     summary:
       "**Queue study**, 2 runs. The run finished, but its full summary could not be built; these are the metric values its result reports.\n\n- **Queue length**: 3.142",
   });
-  expect(result?.metadata).toMatchObject({
-    run: { format: "brunch.petrinaut-run/1" },
-  });
   expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
   logged.mockRestore();
 });
 
-test("a complete run whose packing throws keeps its summary, and its metadata says the copy is left out because it failed", async () => {
-  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-  const failure = new Error("The packing broke.");
-  vi.mocked(packRunWithin).mockImplementationOnce(() => {
-    throw failure;
-  });
-  const {
-    result,
-    failure: callFailure,
-    handed,
-  } = await runComplete([settledRecord("Queue study")]);
-  expect(callFailure).toBeUndefined();
-  expect(handed).toEqual({ runOmitted: "failed" });
-  expect(result?.output).toMatchObject({
-    ...completeResult,
-    summary: expect.stringMatching(
-      /^\*\*Queue study\*\*, 2 runs\.$/u,
-    ) as unknown,
-  });
-  expect(result?.metadata).not.toHaveProperty("run");
-  expect(result?.metadata).toMatchObject({ runOmitted: "failed" });
-  expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
-  logged.mockRestore();
-});
-
-test("a cancelled run's output is Petrinaut's result alone and its metadata holds no copy", async () => {
+test("a cancelled run's output is Petrinaut's result alone", async () => {
   const cancelled: PetrinautExperimentResult = {
     status: "cancelled",
     experimentId: "experiment-1",
@@ -742,7 +667,7 @@ test("a cancelled run's output is Petrinaut's result alone and its metadata hold
     metrics: [],
   };
   const runExperiment = vi.fn(async () => cancelled);
-  const { result, failure, handed } = await (
+  const { result, failure } = await (
     await runIssuedCall(
       "petrinaut_create_experiment",
       { editor_id: hashProcessEditorId, ...experimentRequest },
@@ -754,8 +679,6 @@ test("a cancelled run's output is Petrinaut's result alone and its metadata hold
   ).outcome();
   expect(failure).toBeUndefined();
   expect(result?.output).toEqual(cancelled);
-  expect(handed).toBeUndefined();
-  expect(result?.metadata).not.toHaveProperty("run");
   expect(result?.metadata).toHaveProperty("documentRevision");
 });
 

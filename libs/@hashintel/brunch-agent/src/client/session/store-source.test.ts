@@ -119,7 +119,7 @@ const sourceWith = ({
   const store = createSessionStore({
     serverAdapter,
     tools: { runsInBrowser: (toolName) => toolName === "removePlace" },
-    execute: async () => ({ output: undefined }),
+    execute: async () => undefined,
     restoreDraft: () => {},
     report: () => {},
     approvals: gate,

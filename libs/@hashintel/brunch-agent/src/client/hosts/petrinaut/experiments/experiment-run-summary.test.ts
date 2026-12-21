@@ -47,11 +47,8 @@ const distributionMetric = (
 const runOf = (
   metrics: readonly { id: string; label: string; frames: MetricFrame[] }[],
 ): RunSource => ({
-  id: "experiment",
   name: "Study",
   clock: "time",
-  dt: 0.5,
-  maxTime: 20,
   runCount: 4,
   metricSpecs: metrics.map(({ id, label }) => ({ id, label })),
   metricFrames: metrics.flatMap(({ frames }) => frames),

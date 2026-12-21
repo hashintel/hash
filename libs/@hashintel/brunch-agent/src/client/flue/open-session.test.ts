@@ -142,7 +142,7 @@ const sessionWith = async (hostFetch: { current: typeof fetch }) => {
       acceptsRevision: () => true,
       execute: async ({ toolName }) => {
         executed.push(toolName);
-        return { output: { applied: true } };
+        return { applied: true };
       },
     },
     approvals: {

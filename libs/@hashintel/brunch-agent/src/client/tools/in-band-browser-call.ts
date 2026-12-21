@@ -12,7 +12,6 @@ import {
   browserToolFacts,
 } from "../../contracts/hosts/petrinaut/browser-executed-tools";
 
-import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
 import type { FlueConnection, BrunchFetch } from "../flue/connection";
 import type { FlueClient } from "@flue/sdk";
 import type {
@@ -60,11 +59,9 @@ export const createInBandBrowserCalls = (
   input: Pick<FlueConnection, "actorKey" | "legacyActorHeader" | "fetch"> & {
     readonly client: Promise<FlueClient>;
     readonly binding: BrowserContext["binding"];
-    /** Builds the metadata of a call's result from `handed`, the fields its tool handed it. */
     readonly metadataFor: (
       toolCallId: string,
       output: unknown,
-      handed?: HostToolResultMetadata,
     ) => ClientToolResultMetadata | undefined;
     readonly prepareInput: (call: {
       toolCallId: string;
@@ -195,10 +192,10 @@ export const createInBandBrowserCalls = (
             `Browser call failure was not accepted (${response.status}).`,
           );
       },
-      submit: async (output: unknown, handed?: HostToolResultMetadata) => {
+      submit: async (output: unknown) => {
         clearInterval(lease);
         if (call.signal.aborted) return;
-        const metadata = input.metadataFor(call.toolCallId, output, handed);
+        const metadata = input.metadataFor(call.toolCallId, output);
         const result = v.parse(browserToolResultSchema, {
           output,
           ...(metadata === undefined ? {} : { metadata }),
@@ -232,10 +229,7 @@ export const createInBandBrowserCalls = (
      */
     run: async (
       call: IssuedCall,
-      execute: (issuedInput: unknown) => Promise<{
-        readonly output: unknown;
-        readonly metadata?: HostToolResultMetadata;
-      }>,
+      execute: (issuedInput: unknown) => Promise<unknown>,
     ) => {
       const issued = await claim(call);
       let started = false;
@@ -248,8 +242,7 @@ export const createInBandBrowserCalls = (
         }
         issued.prepare();
         started = true;
-        const { output, metadata } = await execute(issued.input);
-        await issued.submit(output, metadata);
+        await issued.submit(await execute(issued.input));
       } catch (error) {
         if (!call.signal.aborted)
           await issued.fail(started ? "failed" : "unstarted").catch(() => {});
