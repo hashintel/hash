@@ -284,22 +284,10 @@ Reading a metric back: in the net definition a metric holds its text in \`expres
 
 Auto-layout policy. Once you've finished adding or restructuring places and transitions, call \`applyAutoLayout\` so the canvas isn't littered with overlapping nodes at the origin. Pass \`askUserFirst: false\` ONLY when the net was empty at the start of the conversation and you built it from scratch. If user-arranged content existed beforehand — even if you only added a few nodes to it — pass \`askUserFirst: true\` and the user will be shown a Yes/No prompt. If they decline, leave the layout alone and continue without retrying unless they ask.`;
 
-/**
- * The example as a prompt shows it: without its metrics, which are
- * TypeScript, where the guidance has an assistant write expressions.
- */
-const exampleDocument = {
-  ...probabilisticSatellitesSDCPN,
-  petriNetDefinition: {
-    ...probabilisticSatellitesSDCPN.petriNetDefinition,
-    metrics: undefined,
-  },
-};
-
 const petrinautAiCapabilityExample = `Here is a compact example Petrinaut document demonstrating coloured tokens, stochastic and predicate transitions, transition kernels with distributions, continuous dynamics, parameters, visualizer code, and scenarios:
 
 \`\`\`json
-${JSON.stringify(exampleDocument, null, 2)}
+${JSON.stringify(probabilisticSatellitesSDCPN, null, 2)}
 \`\`\``;
 
 /**

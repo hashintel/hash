@@ -296,9 +296,9 @@ describe("analyzeCompilation", () => {
     // measures it. Deliberately exhaustive over the examples namespace, like
     // the readiness matrix: a metric added to an example fails here until its
     // GPU verdict is recorded. Every translatable metric on a GPU-ready net is
-    // `gpu-ready`; the two `.concat` averages are `cpu-only` with their own
-    // reason; Production Machines' other metrics are `cpu-only` because the
-    // net's shader fails, which is a different sentence.
+    // `gpu-ready`; a maximum over tokens is `cpu-only` with its own reason;
+    // Production Machines' metrics are `cpu-only` because the net's shader
+    // fails, which is a different sentence.
     const statuses = Object.fromEntries(
       Object.entries(allExamples).map(([name, example]) => {
         const definition = (example as { petriNetDefinition: SDCPN })
@@ -348,7 +348,7 @@ describe("analyzeCompilation", () => {
       planetsAndSatellites: {
         metric__bodies: "not-attempted",
         metric__total_mass: "not-attempted",
-        metric__heaviest_body: "not-attempted",
+        metric__heaviest_body: "cpu-only",
       },
       sirModel: { metric__infected_fraction: "gpu-ready" },
       sirMassActionModel: {
@@ -370,7 +370,7 @@ describe("analyzeCompilation", () => {
         metric_factory_available: "gpu-ready",
         metric_scrap_rate: "gpu-ready",
         metric_supplier_outages: "gpu-ready",
-        metric_average_order_age: "cpu-only",
+        metric_average_order_age: "gpu-ready",
       },
       supplyChainProfit: {
         metric_service_level: "gpu-ready",
@@ -398,17 +398,16 @@ describe("analyzeCompilation", () => {
       (item) => item.kind === "metric",
     );
     for (const row of productionRows) {
-      if (row.itemId === "metric__average_machine_damage") {
-        expect(row.detail).toMatch(/Cannot be translated to WGSL: .*concat/);
-      } else {
-        expect(row.detail, row.itemId).toBe(production.shaderFailure);
-      }
+      expect(row.detail, row.itemId).toBe(production.shaderFailure);
       expect(row.hirNodeCount).toBeGreaterThan(0);
     }
-    const orderAge = analyze(
-      allExamples.supplyChainWithDisruption.petriNetDefinition,
-    ).items.find((item) => item.itemId === "metric_average_order_age");
-    expect(orderAge?.detail).toMatch(/Cannot be translated to WGSL: .*concat/);
+    // `MAX` over tokens starts from `-Infinity`, which WGSL has no literal for.
+    const heaviestBody = analyze(
+      allExamples.planetsAndSatellites.petriNetDefinition,
+    ).items.find((item) => item.itemId === "metric__heaviest_body");
+    expect(heaviestBody?.detail).toMatch(
+      /Cannot be translated to WGSL: .*Infinity/,
+    );
   });
 
   it("compiles the shader with the experiment's metrics", () => {
@@ -482,18 +481,32 @@ describe("analyzeCompilation", () => {
   });
 
   it("names the construct that keeps an expression metric on the CPU", () => {
-    const sdcpn = allExamples.productionMachines.petriNetDefinition;
+    // A metric written in TypeScript that joins the tokens of two places.
+    const sdcpn: SDCPN = {
+      ...allExamples.productionMachines.petriNetDefinition,
+      metrics: [
+        {
+          id: "metric__fleet_damage",
+          name: "FleetDamage",
+          code: `const fleet = state.places.AvailableMachines.tokens.concat(
+  state.places.MachinesProducing.tokens,
+);
+if (fleet.length === 0) return 0;
+return fleet.reduce((sum, m) => sum + m.machine_damage_ratio, 0) / fleet.length;`,
+        },
+      ],
+    };
     const { artifacts } = compileHirArtifacts(sdcpn, undefined, {
       includeHir: true,
     });
     const report = analyzeCompilation({
       sdcpn,
       artifacts,
-      metricSpecs: [modelMetricSpec(sdcpn, "metric__average_machine_damage")],
+      metricSpecs: [modelMetricSpec(sdcpn, "metric__fleet_damage")],
     });
 
     expect(report.metricFailure).toMatch(
-      /Metric "AverageMachineDamage" cannot be translated to WGSL: .*concat.*\.$/,
+      /Metric "FleetDamage" cannot be translated to WGSL: .*concat.*\.$/,
     );
   });
 

@@ -731,23 +731,20 @@ return {
         maxPasses: 4,
       }),
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric__yield",
         name: "Yield",
         description: "Share of the wheels done so far that were accepted.",
-        code: `const accepted = state.places.Accepted.count;
-const done = accepted + state.places.Rejected.count;
-return done === 0 ? 0 : accepted / done;`,
+        expression: "RATIO(Accepted, Accepted + Rejected)",
       },
       {
         id: "metric__passes_per_accepted_wheel",
         name: "PassesPerAcceptedWheel",
         title: "Passes per accepted wheel",
         description: "Mean number of truing passes an accepted wheel took.",
-        code: `const accepted = state.places.Accepted.count;
-if (accepted === 0) return 0;
-return state.places.Accepted.tokens.reduce((sum, wheel) => sum + wheel.passes, 0) / accepted;`,
+        expression: "AVERAGE(Accepted, .passes)",
       },
     ],
   },
