@@ -528,6 +528,16 @@ export {
   parseVisualizerSvgOptions,
   type VisualizerSvgOptions,
 } from "./view-hir/visualizer-svg";
+export {
+  readVisualizerScene,
+  sceneModelsOfView,
+  visualizerSceneTag,
+  type SceneModels,
+  type SceneNode,
+  type SceneVector,
+  type VisualizerScene,
+  type VisualizerSceneOptions,
+} from "./view-hir/visualizer-scene";
 
 // --- LSP: core.lsp ---
 export {

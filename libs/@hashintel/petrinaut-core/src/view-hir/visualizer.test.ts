@@ -546,7 +546,7 @@ return <Visualizer.Svg><circle cx={first.x} r={parameters.radius} /></Visualizer
 describe("Visualizer.Svg", () => {
   it.each([
     "return <Visualizer.Svg><Visualizer.Svg /></Visualizer.Svg>;",
-    "return <Visualizer.Scene />;",
+    "return <Visualizer.Canvas />;",
     "return <Visualizer.Svg width={400} />;",
     'return <Visualizer.Svg style={{ backgroundColor: "white" }} />;',
     'return <Visualizer.Svg origin="bottom-left" />;',

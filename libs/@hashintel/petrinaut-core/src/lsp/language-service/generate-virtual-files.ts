@@ -576,7 +576,7 @@ export function generateVirtualFiles(
 }
 
 /** The type of the root element every visualizer returns. */
-const VISUALIZER_ROOT_TYPE = `export type Visualizer = { Svg: (props: import("${VISUALIZER_JSX_PACKAGE}/jsx-runtime").VisualizerSvgProps) => ReactElement };`;
+const VISUALIZER_ROOT_TYPE = `export type Visualizer = { Svg: (props: import("${VISUALIZER_JSX_PACKAGE}/jsx-runtime").VisualizerSvgProps) => ReactElement; Scene: (props: import("${VISUALIZER_JSX_PACKAGE}/jsx-runtime").VisualizerSceneProps) => ReactElement };`;
 
 /**
  * The code file of one visualizer, a place's or a net's, over the types its

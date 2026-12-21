@@ -570,6 +570,94 @@ return (
   ],
 };
 
+/**
+ * The visualized line drawn in 3D: each level gets a visualizer that returns
+ * a `<Visualizer.Scene>`, first in its list, ahead of the flat ones. Both
+ * scenes declare one model, the machine at `machineUrl`, and draw it by
+ * name: twice on the floor of the root net, and once on the card of each
+ * station.
+ */
+export const sceneLineNet = (machineUrl: string): SDCPN => ({
+  ...visualizedLineNet,
+  components: [
+    {
+      ...stationComponent,
+      visualizers: [
+        {
+          id: "station_scene",
+          name: "StationScene",
+          code: `// Draws one station in 3D: its queue on the left, the part it works on
+// under the tool, and what it put out on the right.
+const queue = places.In.tokens;
+const working = places.Working.tokens;
+const out = places.Out.tokens;
+return (
+  <Visualizer.Scene
+    camera={[2.6, 2.4, 4.6]}
+    target={[0, 0.7, 0]}
+    models={{ Machine: "${machineUrl}" }}
+  >
+    <box position={[0, -0.04, 0]} size={[5.6, 0.08, 2.2]} color="#cbd5e1" />
+    <model name="Machine" size={1.7} />
+    {queue.slice(0, 7).map((part, index) => (
+      <sphere key={index} position={[-1.2 - index * 0.26, 0.12, 0.45]} radius={part.size / 90} color="#2563eb" />
+    ))}
+    {working.map((part, index) => (
+      <sphere key={index} position={[0, 0.66 + part.size / 70, 0]} radius={part.size / 70} color="#f59e0b" />
+    ))}
+    {out.slice(0, 7).map((part, index) => (
+      <sphere key={index} position={[1.2 + index * 0.26, 0.12, 0.45]} radius={part.size / 90} color="#16a34a" />
+    ))}
+    <label position={[-1.9, 0.75, 0.45]} fontSize={10}>{queue.length} waiting</label>
+  </Visualizer.Scene>
+);`,
+        },
+        ...(stationComponent.visualizers ?? []),
+      ],
+    },
+  ],
+  visualizers: [
+    {
+      id: "line_floor",
+      name: "Floor",
+      code: `// Draws the whole line as a shop floor: a pile of parts at each place of
+// the root net, and a machine between two piles. No camera is declared, so
+// the viewer stands far enough back to see all of it.
+const spots = [
+  { name: "Parts", x: -4.4, tokens: places.Parts.tokens },
+  { name: "Buffer", x: 0, tokens: places.Buffer.tokens },
+  { name: "Finished", x: 4.4, tokens: places.Finished.tokens },
+];
+return (
+  <Visualizer.Scene navigation="orbit" models={{ Machine: "${machineUrl}" }}>
+    <box position={[0, -0.05, 0]} size={[11.6, 0.1, 3.2]} color="#cbd5e1" />
+    <model name="Machine" position={[-2.2, 0, 0]} size={1.7} />
+    <model name="Machine" position={[2.2, 0, 0]} size={1.7} />
+    {spots.map((spot) => (
+      <group key={spot.name} position={[spot.x, 0, 0]}>
+        <box position={[0, 0.03, 0]} size={[2, 0.06, 2]} color="#f8fafc" />
+        {spot.tokens.slice(0, 48).map((part, index) => (
+          <sphere
+            key={index}
+            position={[
+              (index % 4) * 0.44 - 0.66,
+              0.26 + Math.floor(index / 16) * 0.44,
+              (Math.floor(index / 4) % 4) * 0.44 - 0.66,
+            ]}
+            radius={part.size / 55}
+            color="#2563eb"
+          />
+        ))}
+        <label position={[0, 1.9, 0]}>{spot.name} {spot.tokens.length}</label>
+      </group>
+    ))}
+  </Visualizer.Scene>
+);`,
+    },
+    ...(visualizedLineNet.visualizers ?? []),
+  ],
+});
+
 /** The stage as a signature alone: two ports, no transition. */
 const stageInterface: Component = {
   id: "stage_interface",

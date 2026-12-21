@@ -2059,6 +2059,42 @@ return true;`;
       ]);
     });
 
+    it("types a 3D scene: its root, its solids and the values their attributes hold", () => {
+      const passing = check(
+        withNetVisualizers({
+          root: `return (
+            <Visualizer.Scene camera={[4, 3, 6]} navigation="orbit" models={{ Machine: "/machine.glb" }}>
+              <group position={[0, 0.5, 0]}>
+                {places.Space.tokens.map((token, index) => (
+                  <sphere key={index} position={[token.x, 0, index]} radius={parameters.radius} color="#2563eb" />
+                ))}
+              </group>
+              <model name="Machine" size={2} />
+              <label position={[0, 2, 0]}>{places.Space.count} in space</label>
+            </Visualizer.Scene>
+          );`,
+        }),
+      );
+      expect(passing.itemDiagnostics).toHaveLength(0);
+
+      const failing = check(
+        withNetVisualizers({
+          root: `return (
+            <Visualizer.Scene navigation="pan-zoom">
+              <sphere radius="big" />
+            </Visualizer.Scene>
+          );`,
+        }),
+      );
+      expect(failing.isValid).toBe(true);
+      // Both are "not assignable" from TypeScript, before the view checker's own.
+      expect(
+        failing.itemDiagnostics[0]?.diagnostics.map(
+          (diagnostic) => diagnostic.code,
+        ),
+      ).toEqual([2322, 2322]);
+    });
+
     it("does not let a net's visualizer read `tokens`", () => {
       const result = check(
         withNetVisualizers({

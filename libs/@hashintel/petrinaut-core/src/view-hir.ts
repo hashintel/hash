@@ -52,3 +52,24 @@ export {
   parseVisualizerSvgOptions,
   type VisualizerSvgOptions,
 } from "./view-hir/visualizer-svg";
+export {
+  isSceneElementTag,
+  SCENE_ELEMENT_ATTRIBUTES,
+  SCENE_ELEMENT_TAGS,
+  sceneAttributeKind,
+  type SceneAttributeKind,
+  type SceneElementTag,
+} from "./view-hir/scene-elements";
+export {
+  isSceneModelUrl,
+  parseVisualizerSceneOptions,
+  readVisualizerScene,
+  sceneModelsOfView,
+  visualizerSceneAttributes,
+  visualizerSceneTag,
+  type SceneModels,
+  type SceneNode,
+  type SceneVector,
+  type VisualizerScene,
+  type VisualizerSceneOptions,
+} from "./view-hir/visualizer-scene";

@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 import { compileScenario } from "@hashintel/petrinaut-core";
@@ -9,6 +13,11 @@ import {
   loadExampleRuntime,
   type ExampleCatalogEntry,
 } from "./catalog";
+
+const publicFolder = fileURLToPath(new URL("../../public", import.meta.url));
+
+/** A `.glb` file named by a path of this site, and not by a full URL. */
+const sitePathOfModel = /(?<![\w.:/])\/[\w/-]+\.glb/g;
 
 const isCoreExample = (
   entry: ExampleCatalogEntry,
@@ -68,6 +77,23 @@ describe("example catalog", () => {
       expect(examples[entry.source.exportName].title).toBe(entry.title);
     },
   );
+
+  it("serves every model an example's scenes name by a path of the site", async () => {
+    const examples = await Promise.all(
+      exampleCatalog.map((entry) => loadExample(entry.slug)),
+    );
+    const paths = new Set(
+      examples.flatMap(
+        ({ definition }) =>
+          JSON.stringify(definition).match(sitePathOfModel) ?? [],
+      ),
+    );
+
+    expect(paths.size).toBeGreaterThan(0);
+    for (const path of paths) {
+      expect(existsSync(join(publicFolder, path)), path).toBe(true);
+    }
+  });
 
   it("caches one model/runtime load per example", async () => {
     const entry = exampleCatalog[0]!;
