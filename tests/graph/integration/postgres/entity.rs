@@ -462,7 +462,6 @@ async fn update() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: v1_entity.metadata.record_id.entity_id,
                 properties: vec![PropertyPatchOperation::Replace {
                     path: PropertyPath::default(),

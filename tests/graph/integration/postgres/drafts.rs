@@ -134,7 +134,6 @@ async fn initial_draft() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: entity.metadata.record_id.entity_id,
                 properties: vec![PropertyPatchOperation::Replace {
                     path: PropertyPath::default(),
@@ -197,7 +196,6 @@ async fn initial_draft() {
         .patch_entity(
             api.account_id,
             PatchEntityParams {
-                expected_edition_id: None,
                 entity_id: updated_entity.metadata.record_id.entity_id,
                 properties: vec![PropertyPatchOperation::Replace {
                     path: PropertyPath::default(),
@@ -339,7 +337,6 @@ async fn no_initial_draft() {
             .patch_entity(
                 api.account_id,
                 PatchEntityParams {
-                    expected_edition_id: None,
                     entity_id: entity.metadata.record_id.entity_id,
                     properties: vec![PropertyPatchOperation::Replace {
                         path: PropertyPath::default(),
@@ -404,7 +401,6 @@ async fn no_initial_draft() {
             .patch_entity(
                 api.account_id,
                 PatchEntityParams {
-                    expected_edition_id: None,
                     entity_id: updated_entity.metadata.record_id.entity_id,
                     properties: vec![PropertyPatchOperation::Replace {
                         path: PropertyPath::default(),
@@ -531,7 +527,6 @@ async fn multiple_drafts() {
             .patch_entity(
                 api.account_id,
                 PatchEntityParams {
-                    expected_edition_id: None,
                     entity_id: entity.metadata.record_id.entity_id,
                     properties: vec![PropertyPatchOperation::Replace {
                         path: PropertyPath::default(),
@@ -600,7 +595,6 @@ async fn multiple_drafts() {
             .patch_entity(
                 api.account_id,
                 PatchEntityParams {
-                    expected_edition_id: None,
                     entity_id: draft,
                     properties: vec![PropertyPatchOperation::Replace {
                         path: PropertyPath::default(),

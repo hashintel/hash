@@ -240,7 +240,7 @@ const documentedPreAdmissionStatuses = new Set([
   400, 401, 403, 404, 405, 409, 413, 415, 429,
 ]);
 
-const admissionError = (
+export const admissionError = (
   error: unknown,
   signal: AbortSignal | undefined,
 ): FlueChatAdmissionError => {

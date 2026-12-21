@@ -1,10 +1,21 @@
 /* eslint-disable @typescript-eslint/no-use-before-define */
 
 import { Combobox } from "@ark-ui/react/combobox";
-import { Menu } from "@ark-ui/react/menu";
+import { Menu, useMenu, useMenuContext } from "@ark-ui/react/menu";
 import { Portal } from "@ark-ui/react/portal";
 import { Select } from "@ark-ui/react/select";
-import { createContext, use, useEffect, useMemo, useRef } from "react";
+import { addDomEvent, isFocusable, nextTick } from "@zag-js/dom-query";
+import { isPointInPolygon } from "@zag-js/rect-utils";
+import {
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 
 import { cx } from "@hashintel/ds-helpers/css";
 
@@ -49,13 +60,18 @@ type RenderCtx = {
   as: SelectableListAs;
   size: FormInputSize;
   selectedSet: Set<string>;
-  contentClassName: string | undefined;
   expansion: CollapsibleExpansion;
+  openSubmenu: string | null;
+  setOpenSubmenu: React.Dispatch<React.SetStateAction<string | null>>;
   /** Whether this list has collapsible rows, so every row keeps a chevron column */
   hasCollapsibleRows: boolean;
 };
 
 const NestedMenuDepthContext = createContext(0);
+
+// Small hand movements shouldn't keep the old panel open indefinitely.
+const crossingRestMs = 150;
+const crossingStepPx = 10;
 
 const NestedMenu = ({
   item,
@@ -74,74 +90,235 @@ const NestedMenu = ({
 }) => {
   const portalContainerRef = usePortalContainerRef();
   const parentDepth = use(NestedMenuDepthContext);
-  const contentRef = useAnchorSizeVars();
   const depth = parentDepth + 1;
-  const normalizedSubItems = useItemsWithCustomIds(subItems);
-  // The submenu is its own list, with its own collapsible expansion state.
-  const expansion = useCollapsibleExpansion(
-    normalizedSubItems,
-    ctx.selectedSet,
-  );
-  const handleCustomRowKeyDown = useCustomRowNavigation(normalizedSubItems, {
-    expandedIds: expansion.expandedIds,
-  });
-  const handleCollapsibleKeyDown = useCollapsibleToggleKeyDown(
-    normalizedSubItems,
-    expansion,
-  );
-  const subCtx: RenderCtx = {
-    ...ctx,
-    expansion,
-    hasCollapsibleRows: collectCollapsibleIds(normalizedSubItems).size > 0,
+  const triggerRef = useRef<HTMLDivElement>(null);
+  /** Set while the pointer crosses the parent towards the panel. */
+  const crossing = useRef<
+    { timer: number; from: PointerEvent; last: PointerEvent } | undefined
+  >(undefined);
+  const parentMenu = useMenuContext();
+  const itemId = getItemId(item);
+  const open = ctx.openSubmenu === itemId;
+  const [openedFromSibling, setOpenedFromSibling] = useState(false);
+
+  const openPanel = () => {
+    setOpenedFromSibling(ctx.openSubmenu !== null);
+    ctx.setOpenSubmenu(itemId);
   };
 
+  const submenu = useMenu({
+    open,
+    loopFocus: false,
+    ids: { trigger: itemId },
+    positioning: {
+      placement: "right-start",
+      offset: { mainAxis: 0 },
+      shift: -contentPaddingPx[ctx.size],
+      overflowPadding: viewportGapPx,
+    },
+    onOpenChange: ({ open: nextOpen }) => {
+      // Zag keeps tracking exits from its polygon even after its 100ms timer fires.
+      if (
+        submenu.service.event.current().type === "DELAY.CLOSE" &&
+        crossing.current !== undefined
+      ) {
+        return;
+      }
+      if (nextOpen) {
+        openPanel();
+      } else if (open) {
+        // A late close from the previous trigger must not dismiss its sibling.
+        ctx.setOpenSubmenu((active) => (active === itemId ? null : active));
+      }
+    },
+  });
+
+  const onPanelOpen = useEffectEvent(() => {
+    if (openedFromSibling) {
+      // The outgoing panel queues a return to the parent on the next frame.
+      queueMicrotask(() => submenu.service.send({ type: "FOCUS_MENU" }));
+      parentMenu.setHighlightedValue(itemId);
+    }
+    // On the first controlled keyboard open, Zag skips its usual first-item highlight.
+    if (
+      submenu.service.event.current().type === "CONTROLLED.OPEN" &&
+      submenu.service.event.previous().type === "OPEN_AUTOFOCUS"
+    ) {
+      submenu.service.send({ type: "HOME" });
+    }
+  });
+
+  // Zag must record the hovered row before its document listener unlocks the
+  // parent. Clearing the polygon first restores the old highlight on close.
+  const endCrossing = (last: PointerEvent) => {
+    window.clearTimeout(crossing.current?.timer);
+    crossing.current = undefined;
+    if (!submenu.service.state.matches("closing")) {
+      return;
+    }
+    const move = new PointerEvent("pointermove", {
+      bubbles: true,
+      pointerType: last.pointerType,
+      clientX: last.clientX,
+      clientY: last.clientY,
+    });
+    last.target?.dispatchEvent(move);
+    queueMicrotask(() => {
+      flushSync(() => submenu.service.context.set("intentPolygon", null));
+      triggerRef.current?.ownerDocument.dispatchEvent(move);
+    });
+  };
+
+  const onPress = useEffectEvent((event: PointerEvent, parent: HTMLElement) => {
+    if (
+      event.pointerType !== "mouse" ||
+      submenu.service.state.matches("open") ||
+      !triggerRef.current ||
+      !(event.target instanceof Element)
+    ) {
+      return;
+    }
+    if (parent.contains(event.target)) {
+      endCrossing(event);
+    } else if (!event.target.closest('[data-scope="menu"]')) {
+      submenu.service.refs.get("parent")?.send({
+        type: "CLOSE",
+        restoreFocus: !event.composedPath().some(isFocusable),
+      });
+    }
+  });
+
+  // Don't start a sibling's hover timer on the way to this submenu.
+  const onParentMove = useEffectEvent((event: PointerEvent) => {
+    if (
+      event.pointerType !== "mouse" ||
+      !submenu.service.state.matches("closing")
+    ) {
+      return;
+    }
+    const polygon = submenu.service.context.get("intentPolygon");
+    if (
+      !polygon ||
+      !isPointInPolygon(polygon, { x: event.clientX, y: event.clientY })
+    ) {
+      return;
+    }
+    const towardPanel =
+      triggerRef.current?.getAttribute("data-side") === "left" ? -1 : 1;
+    const current = crossing.current;
+    // The first point after a vertical move is also the polygon's apex.
+    if (!current && event.movementX * towardPanel <= 0) {
+      return;
+    }
+    event.stopPropagation();
+    if (current) {
+      const dx = (event.clientX - current.from.clientX) * towardPanel;
+      const dy = event.clientY - current.from.clientY;
+      if (dx < 0 || Math.hypot(dx, dy) < crossingStepPx) {
+        crossing.current = { ...current, last: event };
+        return;
+      }
+    }
+    window.clearTimeout(current?.timer);
+    crossing.current = {
+      from: event,
+      last: event,
+      timer: window.setTimeout(() => {
+        if (crossing.current) {
+          endCrossing(crossing.current.last);
+        }
+      }, crossingRestMs),
+    };
+  });
+
+  useEffect(() => {
+    if (!submenu.api.open) {
+      return;
+    }
+    const parent = triggerRef.current?.closest<HTMLElement>('[role="menu"]');
+    if (!parent) {
+      return;
+    }
+    onPanelOpen();
+    const removeMove = addDomEvent(
+      parent,
+      "pointermove",
+      (event) => onParentMove(event),
+      true,
+    );
+    const removePress = addDomEvent(
+      depth === 1 ? parent.ownerDocument : parent,
+      "pointerdown",
+      (event) => onPress(event, parent),
+      true,
+    );
+    return () => {
+      removeMove();
+      // Zag ignores outside presses for two frames after removing a layer.
+      if (depth === 1) {
+        nextTick(removePress);
+      } else {
+        removePress();
+      }
+      window.clearTimeout(crossing.current?.timer);
+      crossing.current = undefined;
+    };
+  }, [depth, submenu.api.open]);
+
   return (
-    <Menu.Root
-      loopFocus={false}
-      ids={{ trigger: getItemId(item) }}
-      positioning={{
-        placement: "right-start",
-        offset: { mainAxis: 0 },
-        shift: -contentPaddingPx[ctx.size],
-        overflowPadding: viewportGapPx,
-      }}
-    >
-      <Menu.Context>
-        {(menu) => (
-          <>
-            <Menu.TriggerItem
-              className={className}
-              data-selected={isSelected || undefined}
-            >
-              {body}
-            </Menu.TriggerItem>
-            <Portal container={portalContainerRef}>
-              <Menu.Positioner
-                style={{
-                  zIndex: `calc(var(--z-index-popover) + ${depth})`,
-                }}
-                onKeyDownCapture={(event) => loopSelectionKeyDown(event, menu)}
-              >
-                <Menu.Content
-                  ref={contentRef}
-                  className={cx(ctx.contentClassName, item.subMenuClassName)}
-                  onKeyDownCapture={(event) => {
-                    handleCollapsibleKeyDown(event, menu);
-                    handleCustomRowKeyDown(event, menu);
-                  }}
-                >
-                  <NestedMenuDepthContext value={depth}>
-                    {normalizedSubItems.map((entry) =>
-                      renderEntry(entry, subCtx),
-                    )}
-                  </NestedMenuDepthContext>
-                </Menu.Content>
-              </Menu.Positioner>
-            </Portal>
-          </>
-        )}
-      </Menu.Context>
-    </Menu.Root>
+    <Menu.RootProvider value={submenu}>
+      <Menu.TriggerItem
+        ref={triggerRef}
+        className={className}
+        data-selected={isSelected || undefined}
+        onPointerMove={(event) => {
+          // Only the first panel needs Zag's hover delay. The capture listener
+          // above filters moves that are still headed into the active panel.
+          if (
+            event.pointerType === "mouse" &&
+            ctx.openSubmenu !== null &&
+            !open
+          ) {
+            openPanel();
+          }
+        }}
+      >
+        {body}
+      </Menu.TriggerItem>
+      <Portal container={portalContainerRef}>
+        <Menu.Positioner
+          data-skip-fade={
+            (open ? openedFromSibling : ctx.openSubmenu !== null) || undefined
+          }
+          style={{
+            zIndex: `calc(var(--z-index-popover) + ${depth})`,
+          }}
+          onKeyDownCapture={(event) => {
+            // A pointer-opened menu has focus but no highlighted item yet.
+            if (
+              event.key === "ArrowRight" &&
+              submenu.api.highlightedValue === null &&
+              event.target instanceof HTMLElement &&
+              event.target.id === submenu.api.getContentProps().id
+            ) {
+              event.preventDefault();
+              submenu.service.send({ type: "HOME" });
+              return;
+            }
+            loopSelectionKeyDown(event, submenu.api);
+          }}
+        >
+          <NestedMenuDepthContext value={depth}>
+            <SelectableList
+              items={subItems}
+              size={ctx.size}
+              selected={ctx.selectedSet}
+              className={item.subMenuClassName}
+            />
+          </NestedMenuDepthContext>
+        </Menu.Positioner>
+      </Portal>
+    </Menu.RootProvider>
   );
 };
 
@@ -551,12 +728,14 @@ export const SelectableList = ({
     return () => observer.disconnect();
   }, [hasHeader, hasFooter]);
 
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
   const ctx: RenderCtx = {
     as,
     size,
     selectedSet,
-    contentClassName: classes.content,
     expansion,
+    openSubmenu,
+    setOpenSubmenu,
     hasCollapsibleRows,
   };
 

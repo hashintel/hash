@@ -1,7 +1,9 @@
 /**
  * Non-interactive child driver for `--script <file>`. Executes each step in
  * order over the browser bridge socket without reading or adapting to Brunch's
- * replies, and emits structured JSONL progress/failure events on stdout.
+ * replies, and emits structured JSONL progress/failure events on stdout. A
+ * `say` meets whatever is docked in the launcher, which reads it from the
+ * conversation; the runner keeps nothing between steps.
  */
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";

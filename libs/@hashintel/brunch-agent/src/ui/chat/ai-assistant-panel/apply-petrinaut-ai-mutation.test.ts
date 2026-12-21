@@ -592,6 +592,36 @@ describe("a create whose ID the net already holds", () => {
     instance.dispose();
   });
 
+  test("does not refuse a create whose ID only a type element holds", () => {
+    const instance = createPetrinaut({
+      document: createJsonDocHandle({ initial: definition }),
+    });
+
+    expect(
+      run(instance, {
+        toolName: "addType",
+        input: {
+          id: "order",
+          name: "Order",
+          iconSlug: "circle",
+          displayColor: "#1E90FF",
+          elements: [{ id: "priority", name: "priority", type: "real" }],
+        },
+      }),
+    ).toEqual(expect.objectContaining({ applied: true }));
+    expect(
+      run(instance, {
+        toolName: "addPlace",
+        input: { ...queuePlace, id: "priority", name: "Priority" },
+      }),
+    ).toEqual(expect.objectContaining({ applied: true }));
+    expect(instance.definition.get().places.map(({ name }) => name)).toContain(
+      "Priority",
+    );
+
+    instance.dispose();
+  });
+
   test("applies a create with a fresh ID", () => {
     const instance = createPetrinaut({
       document: createJsonDocHandle({ initial: definition }),

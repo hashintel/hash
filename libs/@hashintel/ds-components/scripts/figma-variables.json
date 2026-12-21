@@ -1635,17 +1635,17 @@
         "resolvedType": "STRING"
       },
       "normal": {
-        "value": 400,
+        "value": 410,
         "type": "fontWeight",
         "resolvedType": "FLOAT"
       },
       "medium": {
-        "value": 500,
+        "value": 450,
         "type": "fontWeight",
         "resolvedType": "FLOAT"
       },
       "semibold": {
-        "value": 700,
+        "value": 600,
         "type": "fontWeight",
         "resolvedType": "FLOAT"
       }

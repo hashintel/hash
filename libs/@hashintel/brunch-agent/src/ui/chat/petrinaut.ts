@@ -1,3 +1,5 @@
+import type { HostToolResultMetadata } from "../../petrinaut/browser-metadata";
+import type { BrunchMutationApprovalCoordinator } from "../tools/brunch-mutation-approval";
 import type {
   PetrinautAiComposerControl,
   PetrinautAiInputMode,
@@ -7,10 +9,10 @@ import type {
   PetrinautAiMessage,
   PetrinautAiTransport,
 } from "./ai-assistant-panel";
-import type { PromptChip } from "./ai-assistant-panel/ai-assistant-contents/prompt-chips";
 import type { PetrinautAiMutationExecutor } from "./ai-assistant-panel/types";
 import type { PetrinautAiAutomaticTool } from "./ai-automatic-tool";
 import type { PetrinautAiInteractiveTool } from "./ai-interactive-tool";
+import type { PromptChip } from "./prompt-chips";
 import type { PetrinautDocHandle } from "@hashintel/petrinaut-core";
 import type { ReactNode } from "react";
 
@@ -22,6 +24,19 @@ export type PetrinautAiStopResult = "already-settled" | "stop-requested";
 
 /** A tool call's lifecycle, as its card shows it. */
 export type PetrinautAiToolPresentationState = "pending" | "success" | "error";
+
+/**
+ * A read view of the host's tool approval gate: the calls waiting for a
+ * decision, where a call stands, whether the person refused it, and answering.
+ */
+export type PetrinautAiToolApprovals = Pick<
+  BrunchMutationApprovalCoordinator,
+  | "subscribe"
+  | "getPendingSnapshot"
+  | "approvalState"
+  | "refusedByPerson"
+  | "resolve"
+>;
 
 /** A tool card's tone. */
 export type PetrinautAiToolPresentationTone =
@@ -112,7 +127,8 @@ export type PetrinautAiAssistant = {
     /**
      * Run one call at its turn in same-document order. The host decides
      * whether it may start, calls `execute` at most once with the input to
-     * run, and reports the resolved output or the failure itself. `signal`
+     * run, and reports the resolved output, with the metadata fields the tool
+     * handed its result, or the failure itself. `signal`
      * aborts on Stop. Later calls wait until this promise settles, except
      * behind an experiment, which yields once it has captured its source.
      */
@@ -123,7 +139,10 @@ export type PetrinautAiAssistant = {
         input: unknown;
         signal: AbortSignal;
       },
-      execute: (input: unknown) => Promise<unknown>,
+      execute: (input: unknown) => Promise<{
+        readonly output: unknown;
+        readonly metadata?: HostToolResultMetadata;
+      }>,
     ) => Promise<void>;
   };
   /** Host-owned dynamic tools executed automatically against the mounted editor. */
@@ -136,11 +155,18 @@ export type PetrinautAiAssistant = {
   documentHandle?: PetrinautDocHandle;
   /** Host-owned dynamic tools that render inline in the AI conversation. */
   interactiveTools?: readonly PetrinautAiInteractiveTool[];
+  /** The host's approval gate for in-band browser calls. */
+  toolApprovals?: PetrinautAiToolApprovals;
+  /** The host's history observation is reconnecting or in error, with history kept: `messages` is the last record it had. */
+  messagesOutOfDate?: boolean;
   messages?: PetrinautAiMessage[];
   /**
    * Pure presentation projection, for example host-owned voice captions.
    * Never changes transport input, tool execution, persisted history, or the
    * messages supplied to composer and Voice controls. Do not mutate the input.
+   * A browser tool's output may be the server's envelope around it: read the
+   * tool's own output with `browserToolOutput`, or the envelope, when there is
+   * one, with `browserToolEnvelopeOf`.
    */
   mapMessagesForDisplay?: (
     messages: PetrinautAiMessage[],
