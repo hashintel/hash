@@ -333,7 +333,7 @@ A [plugin](visual-settings.md#plugins) can draw a net's visualizers in a picture
 - While such a plugin runs, the **+** of the Visualizers section opens a menu: **Drawn by the editor**, then one entry per plugin. A visualizer added from a plugin's entry starts from that plugin's template.
 - The properties panel shows the plugin under **Drawn by**. The code is written in the plugin's language, and **Load default template** loads the plugin's template.
 - The plugin reads the code. What it finds wrong is underlined in the editor, and the first problem shows over the picture, which keeps the last code that read. These problems are not listed in the Diagnostics tab.
-- During a simulation the plugin is given each firing as play passes it, so it can animate from one state to the next. A scrub, a pause, a move back and the fastest speed show the state at once. So does every move while **Show animations** is off in [User settings](visual-settings.md), or while your device asks for reduced motion.
+- During a simulation the plugin is given each firing as play passes it, so it can animate from one state to the next. A scrub, a pause, a move back and the fastest speed show the state at once. Turning off **Show animations** in [User settings](visual-settings.md) or turning on reduced motion on your device ends any animation in progress and shows each new state immediately. Playback continues.
 - A plugin that is switched off, stopped on an error or absent from the editor draws nothing: the picture says which plugin is missing. The visualizer and its code stay in the file.
 
 A saved file keeps the plugin's identifier with the visualizer, under `plugin`. Another editor without that plugin opens the file and shows the visualizer's name and code.
@@ -394,7 +394,7 @@ Here a part delivered to `Dock` fades in from the left. When a transition moves 
 
 With no `camera`, the view fits the elements that have no key, so it stays still while the others move. With `navigation="orbit"`, drag the picture to turn the scene, scroll to zoom, and double-click to restore the view.
 
-During a simulation, play and a step forward are animated. A scrub, a pause, a move back and a reset show the state at once, as for [every plugin's picture](#visualizers-drawn-by-a-plugin).
+During playback, the scene animates each firing. Stepping forward also animates the move unless the net has dynamics, in which case the scene shows the new state immediately. Scrubbing, pausing, stepping back and resetting show the state at once, as for [every plugin's picture](#visualizers-drawn-by-a-plugin).
 
 On the Petrinaut website, **Load example** in the menu has **Animated Factory Line**: a factory whose parts carry an `id` from delivery to shipping. Open **Factory floor** in its Visualizers section, then start a simulation.
 

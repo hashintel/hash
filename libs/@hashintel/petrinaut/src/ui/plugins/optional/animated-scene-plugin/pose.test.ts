@@ -170,6 +170,17 @@ describe("the way from one pose to another", () => {
     expect(samePose(shiftPose(from, to, to), from)).toBe(true);
   });
 
+  it("keeps a shifted fade within the opacity range without changing its pace", () => {
+    const target = { ...to, opacity: 0.5 };
+    const fadeIn = shiftPose(from, to, target);
+    const fadeOut = shiftPose(to, from, target);
+
+    expect(blendPoses(fadeIn, target, 0.25, 0).opacity).toBe(0);
+    expect(blendPoses(fadeOut, target, 0.25, 0).opacity).toBe(1);
+    expect(blendPoses(fadeIn, target, 0.75, 0).opacity).toBe(0.25);
+    expect(blendPoses(fadeOut, target, 0.75, 0).opacity).toBe(0.75);
+  });
+
   it("leaves the numbers of another kind of node as they are", () => {
     const sphere: SceneNode = {
       kind: "sphere",

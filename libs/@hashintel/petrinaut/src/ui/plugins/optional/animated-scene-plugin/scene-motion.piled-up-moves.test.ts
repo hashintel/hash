@@ -49,16 +49,6 @@ const drawn = (motion: SceneMotion): number[] =>
 /** Where the first box is drawn. */
 const first = (motion: SceneMotion): number => drawn(motion)[0] ?? Number.NaN;
 
-/** How many seconds pass until nothing moves, in steps of a millisecond. */
-const secondsToRest = (motion: SceneMotion): number => {
-  let milliseconds = 0;
-  while (motion.moving) {
-    motion.advance(0.001);
-    milliseconds += 1;
-  }
-  return milliseconds / 1000;
-};
-
 describe("a node told to move again before it arrived", () => {
   it("covers moves given together as one, and arrives with a node that was told to move once", () => {
     const motion = new SceneMotion();
@@ -95,9 +85,12 @@ describe("a node told to move again before it arrived", () => {
     expect(covered.slice(0, 4)).toEqual([2, 3, 3.5, 3.75]);
     expect(covered.at(-1)).toBeCloseTo(4, 2);
     expect(4 * 12 - first(motion)).toBeCloseTo(4, 2);
-    // It comes to rest only once the firings stop.
+    // The last move has half a second left.
+    motion.advance(0.499);
     expect(motion.moving).toBe(true);
-    expect(secondsToRest(motion)).toBeCloseTo(0.5, 2);
+    motion.advance(0.001);
+    expect(motion.moving).toBe(false);
+    expect(first(motion)).toBe(48);
   });
 
   it.each([

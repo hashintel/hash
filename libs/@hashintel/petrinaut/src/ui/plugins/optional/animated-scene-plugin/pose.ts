@@ -145,7 +145,11 @@ export const blendPoses = (
       from.color && to.color
         ? from.color.clone().lerp(to.color, progress)
         : to.color,
-    opacity: between(from.opacity, to.opacity, progress),
+    // Drift can shift the start outside [0, 1]. Clamp only the drawn value.
+    opacity: Math.min(
+      1,
+      Math.max(0, between(from.opacity, to.opacity, progress)),
+    ),
   };
 };
 

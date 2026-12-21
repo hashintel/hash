@@ -242,12 +242,9 @@ const showRun = async (
   let view: RunView = { time: 0, movedBy: "reset", speed };
   driver.follow(run, view, animate);
 
-  /** The next animation frame. Whether the picture drew in it. */
-  const frame = (): boolean => {
+  const frame = () => {
     now += frameLength;
-    const waiting = frames.shift();
-    waiting?.(now);
-    return waiting !== undefined;
+    frames.shift()?.(now);
   };
   const framesIn = (seconds: number): number => {
     const count = Math.round((seconds * 1000) / frameLength);

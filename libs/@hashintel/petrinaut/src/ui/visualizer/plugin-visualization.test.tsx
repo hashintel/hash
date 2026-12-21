@@ -377,17 +377,26 @@ describe("a visualizer that names a plugin", () => {
     expect(calls.at(-1)).toBe("playback dock=2 truck=1 at once");
   });
 
-  it("is given each firing at once when the system asks for reduced motion, and the way through it when it does not", async () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const reduced = await playedRun();
-    reduced.playTo(1.1);
-    expect(reduced.calls.at(-1)).toBe("playback dock=2 truck=1 at once");
-    cleanup();
+  it("settles the current firing as soon as reduced motion turns on, without waiting for playback", async () => {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal("matchMedia", () => media);
+    const { calls, playTo } = await playedRun();
+    const reduce = (matches: boolean) => {
+      media.matches = matches;
+      act(() => {
+        media.dispatchEvent(new Event("change"));
+      });
+    };
 
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
-    const moving = await playedRun();
-    moving.playTo(1.1);
-    expect(moving.calls.at(-1)).toBe("playback dock=2 truck=1");
+    playTo(1.1);
+    expect(calls.at(-1)).toBe("playback dock=2 truck=1 at once");
+    reduce(false);
+    playTo(2.1);
+    expect(calls.at(-1)).toBe("playback dock=1 truck=2");
+    reduce(true);
+    expect(calls.at(-1)).toBe("playback dock=1 truck=2 at once");
+    playTo(3);
+    expect(calls.at(-1)).toBe("playback dock=0 truck=3 at once");
   });
 
   it("ends the picture with the view", async () => {

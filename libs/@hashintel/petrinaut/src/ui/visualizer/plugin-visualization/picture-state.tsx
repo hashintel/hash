@@ -5,7 +5,7 @@ import { EventPlaybackContext } from "../../../react/event-playback/context";
 import { ExecutionFrameSourceContext } from "../../../react/execution-frame/context";
 import { SimulationContext } from "../../../react/simulation/context";
 import { useEditorState } from "../../../react/state/editor-context";
-import { useUserSettings } from "../../../react/state/user-settings-context";
+import { useAnimationsEnabled } from "../../views/shared/use-animations-enabled";
 import { useNetStateReader, type VisualizedNet } from "../net-state";
 import { pictureRunOf } from "./picture-run";
 
@@ -34,7 +34,7 @@ const FollowedRun: React.FC<
   PictureStateProps & { simulation: EventSimulation }
 > = ({ driver, simulation, net, path }) => {
   const { playbackStore } = use(EventPlaybackContext);
-  const showAnimations = useUserSettings((settings) => settings.showAnimations);
+  const animate = useAnimationsEnabled();
   const readState = useNetStateReader(net, path);
   const stateIndex = useCompositionStateIndex();
 
@@ -56,14 +56,6 @@ const FollowedRun: React.FC<
       readState: (frame) => stateOf(frame),
       transitionName: (flatId) => transitionName(flatId),
     });
-    // A system that asks for reduced motion is shown each state at once, as
-    // a user who switched animations off is.
-    const animate =
-      showAnimations &&
-      !(
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      );
     driver.follow(run, playbackStore.get(), animate);
 
     const moved = () => driver.moved(playbackStore.get());
@@ -74,7 +66,7 @@ const FollowedRun: React.FC<
       stopPlayback();
       stopTrace();
     };
-  }, [driver, simulation, playbackStore, showAnimations]);
+  }, [driver, simulation, playbackStore, animate]);
 
   return null;
 };
