@@ -1,8 +1,8 @@
 /**
- * Seeds a web of a deployed HASH, such as staging, with four company outreach flows and what they need: a Company
- * entity type and its properties, and the companies in `flow-company-outreach/companies.json`. Each flow splits
+ * Seeds a web of a deployed HASH, such as staging, with five company outreach flows and what they need: a Company
+ * entity type and its properties, and the companies in `flow-company-outreach/companies.json`. The first four split
  * companies by whether their contact uses a personal email address: the first three with a Filter list on the
- * domains of personal email providers, and the fourth with Classify.
+ * domains of personal email providers, and the fourth with Classify. The fifth asks a person before sending.
  *
  *  - "First-touch email for picked companies" writes to the companies picked in its run form: one email for up to 20
  *    organisations, from a brief of their details, and one personal note for up to 20 people.
@@ -14,6 +14,10 @@
  *  - "Outreach routing" takes the first 5 companies picked in its run form, each in a For each: Classify sorts its
  *    contact as an organisation, a personal address or other, and an If drafts a first-touch email to each
  *    organisation and a personal note to the rest. It collects the category of each company.
+ *  - "Outreach approval" takes the first 5 leads picked in its run form, each in a For each: it drafts an email, asks
+ *    whoever started the run to approve it with Ask a person, and sends it to the lead's contact only if approved.
+ *    Outside production, Send email only sends to @hash.ai addresses, so the seeded companies' contacts fail an
+ *    approved send there: approve leads whose contact is your own @hash.ai address.
  *
  * It only uses the GraphQL API, as the signed-in user, so it needs no access to the graph. Sign in to the deployment in
  * a browser, copy the value of its `ory_kratos_session` cookie, and enter it without echoing it or saving it in your
@@ -92,11 +96,13 @@ const pickedCompaniesFlowName = "First-touch email for picked companies";
 const neverContactedFlowName = "Company first-touch email";
 const notesPerPersonFlowName = "First-touch notes for each person";
 const outreachRoutingFlowName = "Outreach routing";
+const outreachApprovalFlowName = "Outreach approval";
 const flowNames = [
   pickedCompaniesFlowName,
   neverContactedFlowName,
   notesPerPersonFlowName,
   outreachRoutingFlowName,
+  outreachApprovalFlowName,
 ];
 
 /** Domains of personal email addresses: a contact at one is a person, not an organisation. Matched with the `@`. */
@@ -873,6 +879,113 @@ const buildOutreachRoutingFlow = (urls: FlowTypeUrls): FlowDefinition => {
   );
 };
 
+/**
+ * The subject of every email "Outreach approval" sends. It's fixed, rather than the draft's own, because Ask a person
+ * shows one text below its question, which is the body: the question names the subject, so the person approves the
+ * whole email that is sent.
+ */
+const approvalEmailSubject = "A short call with HASH?";
+
+const approvalEmailInstructions =
+  "Write the body of a friendly first-touch email from HASH to the contact at the company given, under 150 words. Greet them by name, mention what the company does, and suggest a short call. End with a sign-off from the HASH team. Write only the body: the subject is set separately.";
+
+/**
+ * Drafts an email to each of the first leads picked in the run form, asks the person who started the run whether to
+ * send it, and sends it to the lead's contact only if they approve. Rejected ends that lead.
+ */
+const buildOutreachApprovalFlow = (urls: FlowTypeUrls): FlowDefinition => {
+  const { flowDefinition } = defineFlow(
+    {
+      flowDefinitionId: crypto.randomUUID(),
+      name: outreachApprovalFlowName,
+      description:
+        "Draft a first-touch email to each lead picked, ask whoever started the run to approve it, and send it to the lead's contact only if they do",
+      inputs: {
+        companies: flowInput("EntityId", {
+          array: true,
+          label: "Leads",
+          description: `The companies to write to: the first ${maxForEachItems} are used. Each draft sends the company's details to Anthropic`,
+        }),
+      },
+    },
+    ({ inputs, step, forEach }) => {
+      const firstLeads = step("keepFirstLeads", actions.takeFirst, {
+        description: `Keep the first ${maxForEachItems} leads`,
+        inputs: {
+          items: inputs.companies,
+          count: constant("Number", maxForEachItems),
+        },
+      });
+
+      // Named as the editor names a collected output, after the output it collects.
+      const reviewers = forEach("forEachLead", firstLeads.outputs.items, {
+        description: "For each lead",
+        collectAs: "collectedReviewer",
+        steps: (lead, scope) => {
+          const draft = scope.step("draftEmail", actions.draftMessage, {
+            description: "Draft the email",
+            inputs: {
+              instructions: constant("Text", approvalEmailInstructions),
+              entities: lead.wrap(),
+            },
+          });
+
+          const contactEmail = scope.step(
+            "readContactEmail",
+            actions.readEntity,
+            {
+              description: "Read the contact's email address",
+              inputs: {
+                entityId: lead,
+                property: constant("EntityProperty", {
+                  kind: "entityProperty",
+                  propertyTypeBaseUrl: urls.contactEmail,
+                }),
+              },
+              typeArguments: { T: "Text" },
+            },
+          );
+
+          /* No assignees, so it asks the user the run acts for: whoever started it. */
+          const approval = scope.step("askToSend", actions.askAPerson, {
+            description: "Send this email?",
+            inputs: {
+              question: constant(
+                "Text",
+                `Send this email to the lead's contact, with the subject "${approvalEmailSubject}"?`,
+              ),
+              context: draft.outputs.body,
+              entities: lead.wrap(),
+            },
+          });
+
+          scope.step("sendEmail", actions.sendEmail, {
+            description: "Send the email",
+            inputs: {
+              /* A lead without a contact email skips the send. */
+              to: contactEmail.outputs.value.orSkip(),
+              subject: constant("Text", approvalEmailSubject),
+              body: draft.outputs.body,
+            },
+          });
+
+          return approval.outputs.reviewer;
+        },
+      });
+
+      return { outputs: { "Answered by": reviewers } };
+    },
+  );
+
+  return connectSteps(flowDefinition, {
+    forEachLead: [{ stepId: "keepFirstLeads" }],
+    readContactEmail: [{ stepId: "draftEmail" }],
+    askToSend: [{ stepId: "readContactEmail" }],
+    /* Only on the Approved path: Rejected has no step, so it ends that lead. */
+    sendEmail: [{ stepId: "askToSend", outputName: "approved" }],
+  });
+};
+
 /** The flows named, in the order they're seeded. */
 const buildFlows = (urls: FlowTypeUrls, names: string[]) =>
   [
@@ -880,6 +993,7 @@ const buildFlows = (urls: FlowTypeUrls, names: string[]) =>
     buildNeverContactedFlow(urls),
     buildNotesPerPersonFlow(urls),
     buildOutreachRoutingFlow(urls),
+    buildOutreachApprovalFlow(urls),
   ].filter(({ name }) => names.includes(name));
 
 const describeCompany = (company: Company) =>
