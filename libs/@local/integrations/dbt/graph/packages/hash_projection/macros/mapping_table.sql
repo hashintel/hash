@@ -11,7 +11,11 @@
         {% endif %}
     {% endfor %}
 
-    -- Keep declarations even if the corresponding table contains no rows.
+    {{ hash_projection.rule_rows(rules) }}
+{% endmacro %}
+
+{# Keep declarations even if the corresponding table contains no rows. #}
+{% macro rule_rows(rules) %}
     SELECT unnest(from_json(
         '{{ tojson(rules) | replace("'", "''") }}',
         '[{"model_id":"varchar","kind":"varchar","entity_type":"varchar",
