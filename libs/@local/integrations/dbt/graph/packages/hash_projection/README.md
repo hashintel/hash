@@ -2,6 +2,8 @@
 
 Reusable dbt-oss macros, checks and tests for DuckDB/DuckLake. The **root project** owns every model. No Graph connection, generated model registry or CLI variables are needed.
 
+Static properties require an explicit conversion in `macros/values.sql`. Supported v1 types are Block Protocol text, boolean and number, plus HASH date, calendar year, percentage, movement category and stock direction. Unknown URLs or versions fail validation instead of being serialized as text. Boolean values are JSON booleans, not strings.
+
 ## Project layout
 
 1. Declare `config.meta.hash` in native dbt YAML. An entity has `kind: entity`, a versioned `entity_type` URL and an ordered `identity` list. A link has `kind: link`, `entity_type` and two endpoints (`left` and `right`), each with `entity_type` and `identity`. Each mapped column declares `config.meta.hash.property_type` and one of `data_type` (versioned URL), `currency` or `quantity` (unit column). Dynamic projections call the project's `hash_units()` macro for a list of `{family, code, type_id}` mappings.

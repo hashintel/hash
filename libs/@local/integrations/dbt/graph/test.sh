@@ -145,6 +145,26 @@ reject mapped_outputs
 rm "$project/models/memberships."{sql,yml}
 run
 jq -e '.counts.links==0 and .counts.mappings==4' published.json >/dev/null
+# Check the JSON scalar itself, not just its declared dataTypeId.
+awk '/^    name,/ {print "    id > 1 AS active,"} {print}' \
+  "$example/models/people.sql" >"$project/models/people.sql"
+cat >>"$project/models/people.yml" <<'YAML'
+      - name: active
+        config:
+          meta:
+            hash:
+              property_type: https://example.org/types/property-type/active/v/1
+              data_type: https://blockprotocol.org/@blockprotocol/types/data-type/boolean/v/1
+YAML
+run
+[[ $(lake -c "select json_type(p.value, '$.value'), p.value ->> 'value'
+  from gold.entities e, json_each(e.properties, '$.value') p
+  where p.key = 'https://example.org/types/property-type/active/'") == 'BOOLEAN|false' ]]
+cp published.json previous.json
+awk '{sub(/text\/v\/1/, "unknown/v/1"); print}' "$example/models/people.yml" >"$project/models/people.yml"
+reject 'unsupported static data type'
+cp "$example/models/people."{sql,yml} "$project/models/"
+
 # A renamed input updates the native ref edge without changing the runner.
 cp "$example/models/memberships.sql" "$project/models/joins_team.sql"
 awk '{sub(/name: memberships/, "name: joins_team"); print}' "$example/models/memberships.yml" >"$project/models/joins_team.yml"

@@ -23,13 +23,8 @@
     {% set rule = dict(role='property', inputs=[column], property_type=prop.property_type, model_id=model_id) %}
     {% if 'data_type' in prop %}
         {% do hash_projection.require_versioned_id('data', prop.data_type, owner) %}
-        {% set conversions = {
-            'https://hash.ai/@h/types/data-type/date/v/1': 'date',
-            'https://hash.ai/@h/types/data-type/calendar-year/v/1': 'year',
-            'https://blockprotocol.org/@blockprotocol/types/data-type/number/v/1': 'number',
-            'https://hash.ai/@h/types/data-type/percentage/v/1': 'number'
-        } %}
-        {% do rule.update({'data_type': prop.data_type, 'transformation': conversions.get(prop.data_type, 'direct')}) %}
+        {% set conversion = hash_projection.static_conversion(prop.data_type, owner) %}
+        {% do rule.update({'data_type': prop.data_type, 'transformation': conversion}) %}
     {% else %}
         {% set family = 'currency' if 'currency' in prop else 'quantity' %}
         {% if prop[family] is not string or not prop[family] | trim %}
