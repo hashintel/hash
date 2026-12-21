@@ -375,16 +375,7 @@ impl<C: AsClient, A: Send + Sync> PostgresStore<C, InTransaction, A> {
         validator_provider: &StoreProvider<'_, Self>,
     ) -> Result<EntityPatchPreparation, Report<UpdateError>> {
         let policy_set = authorize_entity_patch(&params, &previous_entity, policy_components)?;
-        ensure!(
-            params
-                .expected_edition_id
-                .is_none_or(|expected| expected == previous_entity.metadata.record_id.edition_id),
-            Report::new(UpdateError)
-                .attach_opaque(StatusCode::Aborted)
-                .attach("The entity edition changed before the patch could be applied")
-        );
         let PatchEntityParams {
-            expected_edition_id: _,
             entity_id,
             decision_time: _,
             entity_type_ids,

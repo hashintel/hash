@@ -201,9 +201,6 @@ describe("resetFlow", () => {
     const entity = flowRunEntity({ webId: "web", createdById: "user" });
     mocks.patch.mockResolvedValueOnce({
       ...entity,
-      metadata: {
-        recordId: { entityId: entity.entityId, editionId: "after-first-write" },
-      },
       properties: {
         [property]: [
           { ...events[1]!.request, raisedAt: events[1]!.occurredAt },
@@ -226,7 +223,6 @@ describe("resetFlow", () => {
       "second",
     );
     expect(writes[1]).toMatchObject({
-      expectedEditionId: "after-first-write",
       propertyPatches: [
         {
           op: "add",

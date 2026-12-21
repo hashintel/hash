@@ -327,7 +327,6 @@ async fn draft_deletion_skips_link_check() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id: id_b,
             decision_time: None,
             entity_type_ids: HashSet::default(),
@@ -1096,7 +1095,6 @@ async fn purge_archive_includes_draft_link_versions() {
         .store
         .acting_as(api.account_id)
         .patch_entity(PatchEntityParams {
-            expected_edition_id: None,
             entity_id: id_link,
             decision_time: None,
             entity_type_ids: HashSet::default(),

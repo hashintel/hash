@@ -35,7 +35,7 @@ describe("open request Graph patches", () => {
       >();
     vi.mocked(getFlowRunEntityByWorkflowId).mockResolvedValue({
       properties: { [property]: saved },
-      metadata: { recordId: { entityId: "run", editionId: "edition-1" } },
+      metadata: { recordId: { entityId: "run" } },
       patch,
     } as never);
     await saveOpenInputRequests({
@@ -78,10 +78,10 @@ describe("open request Graph patches", () => {
     ]);
     expect(await write([decision("b")], change)).toBeUndefined();
   });
-  it("rechecks the request ID when reset changes the edition before a removal", async () => {
+  it("rechecks the request ID when Graph cancels a concurrent removal", async () => {
     const stale = vi.fn().mockRejectedValue(
-      Object.assign(new Error("edition changed"), {
-        status: { code: "ABORTED", contents: [] },
+      Object.assign(new Error("concurrent update"), {
+        status: { code: "CANCELLED", contents: [] },
       }),
     );
     const current = vi.fn();
@@ -89,12 +89,12 @@ describe("open request Graph patches", () => {
     getEntity
       .mockResolvedValueOnce({
         properties: { [property]: [decision("a"), decision("b")] },
-        metadata: { recordId: { entityId: "run", editionId: "old" } },
+        metadata: { recordId: { entityId: "run" } },
         patch: stale,
       } as never)
       .mockResolvedValueOnce({
         properties: { [property]: [decision("b")] },
-        metadata: { recordId: { entityId: "run", editionId: "new" } },
+        metadata: { recordId: { entityId: "run" } },
         patch: current,
       } as never);
     await saveOpenInputRequests({
@@ -104,7 +104,6 @@ describe("open request Graph patches", () => {
       change: { removedRequestId: "a" },
     });
     expect(stale.mock.calls[0]?.[2]).toMatchObject({
-      expectedEditionId: "old",
       propertyPatches: [{ op: "remove", path: [property, 0] }],
     });
     expect(current).not.toHaveBeenCalled();
