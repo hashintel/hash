@@ -26,6 +26,7 @@ together.
 | `readOnlyAction`   | `{ label }`: a button on the notice of a blocked edit on a document the host made read-only.                                                   |                                             | `readOnlyAction`   |
 | `root`             | `true`: the plugin renders UI inside the editor.                                                                                               |                                             | `root`             |
 | `assistant`        | `true`: the plugin provides the AI assistant panel.                                                                                            |                                             | `assistant`        |
+| `visualizer`       | `true`: the plugin draws the visualizers of a net that name it, in a picture language of its own.                                              |                                             | `visualizer`       |
 | `provides`         | `pluginService<T>()`, the type of the service the hook provides.                                                                               |                                             | `provides`         |
 
 Every key but `id` and `name` is optional. Stored settings and the user's
@@ -201,6 +202,7 @@ type EditRefusal =
 | `bottomPanelViews` | Declared     | Per key: `{ content, headerAction?, when? }`. `content` fills the panel and `headerAction` sits at the right of the tab bar, both while the tab is the active one. `when` defaults to `true`; while `false`, the tab is not shown.                                                                                         |
 | `readOnlyAction`   | Declared     | `{ run }`: what the read-only notice's button does. The notice shows the action of the first running plugin that declares one, and closes when the button is clicked.                                                                                                                                                      |
 | `assistant`        | Declared     | `{ content, onPrompt? }`: `content` fills the panel behind the plugin's error boundary, and `onPrompt(text)` takes the empty-net prompt's message. The user's choice shows, or the first.                                                                                                                                  |
+| `visualizer`       | Declared     | A `PluginVisualizer`: `{ template?, compile, mount }`; see [Visualizer](#visualizer).                                                                                                                                                                                                                                      |
 | `provides`         | Declared     | The service type `T` of `pluginService<T>()`.                                                                                                                                                                                                                                                                              |
 
 Every declared key is required and every undeclared one is a type error.
@@ -213,6 +215,69 @@ a reserved id, a command key, a menu item key or a view key with a dot, and an e
 outside its `options`. A manifest typed as `PetrinautPluginManifest` is a type error: the
 annotation drops the literal keys `api` and the contributions are typed from.
 Declare it inline, or with `as const satisfies PetrinautPluginManifest`.
+
+## Visualizer
+
+A `PluginVisualizer<Program>` reads and draws the visualizers that name the
+plugin. `Program` is what `compile` makes of the code, and the editor only
+carries it to the pictures.
+
+| Member                    | Type                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `template`                | Optional `string`: the code a new visualizer of the plugin starts with.                                            |
+| `compile(code, context)`  | Returns `{ ok: true, program, diagnostics? }` or `{ ok: false, diagnostics }`, or a promise of one.                |
+| `mount(surface)`          | Returns a `VisualizerPicture<Program>`: `{ load, update, resize, dispose }`.                                       |
+| `context.net`             | `{ places, parameters, transitions }`: the net the code is read against, by the names code uses.                   |
+| `context.lowerView`       | `(code, language) => Promise<VisualizerHir>`: lowers and checks JSX code against the elements of a `ViewLanguage`. |
+| `surface.canvas`          | The `HTMLCanvasElement` the picture draws on. No context was asked of it.                                          |
+| `surface.size`            | `{ width, height, pixelRatio }`: the size in CSS pixels as the picture starts.                                     |
+| `surface.notify(notices)` | Shows `{ message, action? }` notices over the picture, in place of the ones before. An empty list clears them.     |
+
+A diagnostic is `{ message, severity?, span? }`. `span` is `{ start, length }`
+in characters of the code, and a diagnostic without one marks the first line.
+
+A `ViewLanguage` is `{ root, elements }`. Each element lists its attributes
+with the kind of value each holds, and whether it holds `elements`, `text`
+or nothing.
+
+| Kind                  | Holds                                               |
+| --------------------- | --------------------------------------------------- |
+| `number`              | A number.                                           |
+| `vector`              | Three numbers.                                      |
+| `size`                | A number, or three numbers.                         |
+| `color`               | A CSS colour.                                       |
+| `model`, `text`       | A string.                                           |
+| `boolean`             | `true` or `false`.                                  |
+| `{ oneOf: [...] }`    | One of the strings listed.                          |
+| `{ record: { ... } }` | An object of the fields listed, each of its kind.   |
+| `{ map: kind }`       | An object of fields the code names, each of `kind`. |
+
+An update is one state of the net.
+
+| Field        | Value                                                                            |
+| ------------ | -------------------------------------------------------------------------------- |
+| `cause`      | `playback`, `step`, `scrub`, `reset`, or `edit` when no run is in view.          |
+| `settle`     | `true` to show the state at once, `false` when it follows the state before it.   |
+| `event`      | `{ index, time, transitions }` of the firing that produced the state, or `null`. |
+| `time`       | The simulation time of the state.                                                |
+| `speed`      | Simulated seconds per second of play. Not finite at the fastest setting.         |
+| `places`     | Every place of the net by name, with its `count` and its `tokens`.               |
+| `parameters` | The values of the net's parameters, by name.                                     |
+
+Which updates a move of the view gives:
+
+| The view                                          | Updates                                                 |
+| ------------------------------------------------- | ------------------------------------------------------- |
+| Is first shown, goes back, or is reset            | One, at the state it lands on, with `settle`.           |
+| Plays forward over firings                        | One per firing, in order, without `settle`.             |
+| Steps or scrubs forward over one firing           | One, without `settle`.                                  |
+| Steps or scrubs forward over several firings      | One, at the state it lands on, with `settle`.           |
+| Plays over more firings than a picture can follow | One, at the state it lands on, with `settle`.           |
+| Moves between two firings of a net with dynamics  | One per frame, at the time in view, with `event: null`. |
+| Moves while **Show animations** is off            | One, at the state it lands on, with `settle`.           |
+
+A frame of Actual mode, and a net no run has reached, give one update with
+`cause: "edit"` and `settle`.
 
 ## Exports
 
@@ -240,6 +305,13 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from
   `PluginAssistant`, `PluginBottomPanelView`, `PluginMenuItem`,
   `PluginMenuSubItem`, `PluginMenuEntry`.
 - Assistant panel: `AssistantPanel`.
+- Visualizers: `PluginVisualizer`, `VisualizerCompilation`,
+  `VisualizerCompileContext`, `VisualizerDiagnostic`, `VisualizerNet`,
+  `VisualizerSurface`, `VisualizerSurfaceSize`, `VisualizerNotice`,
+  `VisualizerPicture`, `VisualizerUpdate`, `VisualizerUpdateCause`,
+  `VisualizerEvent`.
+- Picture languages: `ViewLanguage`, `ViewLanguageElement`,
+  `ViewAttributeKind`, `VisualizerHir`, `ViewHir`, `ViewPlaces`, `ViewValue`.
 - Access: `PluginAccess`, `AccessApi`, `PluginDocumentReader`,
   `PluginDocumentHandle`, `DocChangeEvent`, `PetrinautPatch`,
   `PluginDocument`, `PluginDiagnostics`, `PluginEdits`,
@@ -285,6 +357,8 @@ From `@hashintel/petrinaut/ui/plugin`. `<Petrinaut>` itself comes from
   item.
 - `parseDocumentUri(uri)`: the code document a diagnostics key names, as
   `{ itemType, itemId }`, or `null`.
+- `interpretViewHir(view, props)`: evaluates a lowered view for one state,
+  into `ViewElementValue` elements and the values written between them.
 
 ## Error messages
 
@@ -309,3 +383,4 @@ source `plugin` and tags `{ pluginId, place, contributionId }`:
 | `settings`                                          | Its setting rows                       | Not set          |
 | `top-bar-start`, `top-bar-end`, `viewport-controls` | A button or top-bar item at that place | Its key          |
 | `bottom-panel`                                      | A view's content or its header action  | Its key          |
+| `visualizer`                                        | A picture of its `visualizer`          | Not set          |

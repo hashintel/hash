@@ -28,6 +28,7 @@ import {
 } from "./scene-elements";
 import { VIEW_ELEMENT_ATTRIBUTES, VIEW_ELEMENT_TAGS } from "./view-elements";
 import { VIEW_FRAGMENT_TAG } from "./view-hir";
+import { describeViewLanguage, viewLanguageElement } from "./view-language";
 import {
   readSceneModelsLiteral,
   visualizerSceneAttributes,
@@ -42,6 +43,7 @@ import type {
   HirStatementBuilder,
 } from "../hir/lower-typescript";
 import type { ViewAttribute, ViewHir, ViewNode } from "./view-hir";
+import type { ViewLanguage } from "./view-language";
 
 export type LowerViewResult =
   | { ok: true; view: ViewHir }
@@ -83,6 +85,35 @@ const attributesOf = (tag: string): ReadonlySet<string> | null => {
   }
   return VIEW_ELEMENT_TAGS.has(tag) ? VIEW_ELEMENT_ATTRIBUTES : null;
 };
+
+/**
+ * The elements a lowering accepts: how a name with a dot reads as a tag,
+ * what attributes a tag may carry, and how to say what can be drawn instead
+ * of an element it does not hold.
+ */
+type ElementVocabulary = {
+  tagOf(tagName: ts.JsxTagNameExpression, sourceFile: ts.SourceFile): string;
+  attributesOf(tag: string): ReadonlySet<string> | null;
+  hint: string;
+};
+
+/** The editor's own pictures: an SVG drawing or a 3D scene. */
+const visualizerVocabulary: ElementVocabulary = {
+  tagOf: (tagName, sourceFile) =>
+    rootTagOf(tagName) ?? tagName.getText(sourceFile),
+  attributesOf,
+  hint: `Use Visualizer.Svg with SVG drawing elements, or Visualizer.Scene with ${[...SCENE_ELEMENT_TAGS].join(", ")}.`,
+};
+
+/** The elements of a language given as a table. */
+const vocabularyOf = (language: ViewLanguage): ElementVocabulary => ({
+  tagOf: (tagName, sourceFile) => tagName.getText(sourceFile),
+  attributesOf: (tag) => {
+    const element = viewLanguageElement(language, tag);
+    return element ? new Set(Object.keys(element.attributes)) : null;
+  },
+  hint: describeViewLanguage(language),
+});
 
 /** The visualizer module's constructor: `export default Visualization(...)`. */
 const CONSTRUCTOR_NAME = "Visualization";
@@ -156,6 +187,7 @@ class ViewLowering {
     private readonly sourceFile: ts.SourceFile,
     private readonly expressions: HirExpressionLowering,
     private readonly ambientNames: readonly string[],
+    private readonly vocabulary: ElementVocabulary,
   ) {}
 
   lowerBody(): ViewHir {
@@ -372,13 +404,13 @@ class ViewLowering {
     const { tagName } = opening;
     const tag = ts.isIdentifier(tagName)
       ? tagName.text
-      : (rootTagOf(tagName) ?? tagName.getText(this.sourceFile));
-    const allowedAttributes = attributesOf(tag);
+      : this.vocabulary.tagOf(tagName, this.sourceFile);
+    const allowedAttributes = this.vocabulary.attributesOf(tag);
     if (!allowedAttributes) {
       this.expressions.fail(
         tagName,
         "hir:unknown-element",
-        `\`<${tag}>\` cannot be drawn by a visualizer. Use Visualizer.Svg with SVG drawing elements, or Visualizer.Scene with ${[...SCENE_ELEMENT_TAGS].join(", ")}.`,
+        `\`<${tag}>\` cannot be drawn by a visualizer. ${this.vocabulary.hint}`,
       );
     }
 
@@ -531,10 +563,13 @@ const PLACE_AMBIENT_NAMES = visualizerAmbientNames({ subject: "place" });
  *
  * `ambientNames` are the props a bare body reads without declaring them:
  * those of a place's visualizer unless given (see `visualizerAmbientNames`).
+ * `language` replaces the elements of the editor's own pictures with those
+ * of another language.
  */
 export function lowerViewHir(
   code: string,
   ambientNames: readonly string[] = PLACE_AMBIENT_NAMES,
+  language?: ViewLanguage,
 ): LowerViewResult {
   const sourceFile = ts.createSourceFile(
     "visualizer.jsx",
@@ -551,7 +586,12 @@ export function lowerViewHir(
     rejectTypeScriptSyntax(sourceFile, (node, diagnosticCode, message) =>
       lowering.fail(node, diagnosticCode, message),
     );
-    const view = new ViewLowering(sourceFile, lowering, ambientNames);
+    const view = new ViewLowering(
+      sourceFile,
+      lowering,
+      ambientNames,
+      language ? vocabularyOf(language) : visualizerVocabulary,
+    );
     return detectUserCodeForm(sourceFile) === "module"
       ? view.lowerModule()
       : view.lowerBody();

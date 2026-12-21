@@ -329,6 +329,141 @@ const ChatPanel = ({ chat }: { chat: Chat<UIMessage> }) => {
 };
 ```
 
+## Draw a net's visualizers
+
+Declare `visualizer: true` and return `visualizer`, a `PluginVisualizer`. The
+plugin then has a picture language of its own. A visualizer of the document
+whose `plugin` is the plugin's `id` is the plugin's to read and to draw, and
+the editor shows the plugin's `name` beside it. The **+** of the Visualizers
+list offers the plugin, and a visualizer added there starts from `template`.
+
+| The editor calls         | When                                          | The plugin                                          |
+| ------------------------ | --------------------------------------------- | --------------------------------------------------- |
+| `compile(code, context)` | The code or the net changed                   | Returns a program, or the diagnostics that stop it. |
+| `mount(surface)`         | A picture appears                             | Returns a picture that draws on `surface.canvas`.   |
+| `picture.load(program)`  | At the start, and when the code compiles anew | Keeps the program. An update that settles follows.  |
+| `picture.update(update)` | Each state to show, in the order of the run   | Draws it, or draws its way to it.                   |
+| `picture.resize(size)`   | The canvas has another size                   | Sizes its drawing buffer.                           |
+| `picture.dispose()`      | The picture goes                              | Stops drawing and frees what it holds.              |
+
+Declare the visualizer at module scope. The editor keeps what it compiled and
+the pictures it mounted for as long as the object is the same.
+
+`compile` reads the code however the plugin likes. For code written as the
+editor's own pictures are, JavaScript with JSX over `places`, `parameters`,
+`width` and `height`, `context.lowerView(code, language)` lowers and checks it
+in the language worker against a table of the plugin's elements. Its
+diagnostics can be returned as they are, and the code field marks each one.
+`interpretViewHir` then evaluates the lowered view for a state. Nothing of
+the code runs.
+
+A picture draws on its own schedule: nothing asks it to. An update carries
+the state, what produced it and whether to show it at once.
+
+- `cause` is `playback`, `step`, `scrub`, `reset` or `edit`.
+- `settle` is `true` for the first state, a move back, a jump over several
+  firings, the fastest play speed and a user who switched **Show animations**
+  off. The picture then shows the state and ends what is under way.
+- `settle` is `false` when the state follows the one before it: every firing
+  play passes, and a step or a scrub over one firing. The picture can animate
+  from one to the other.
+- `event` names the transitions that fired, or is `null` when no firing
+  produced the state.
+- `speed` is how fast play goes. A picture divides its durations by it.
+
+What a picture cannot show it says with `surface.notify`: a state the code
+cannot draw, a file that did not load. The editor shows the notices over the
+picture. A picture that throws is reported and called no more until the code
+changes.
+
+```tsx
+const language: ViewLanguage = {
+  root: "Meter.Board",
+  elements: {
+    "Meter.Board": { attributes: {}, children: "elements" },
+    bar: { attributes: { value: "number", color: "color" } },
+  },
+};
+
+/** The value of each `<bar>` the code draws for a state. */
+const barsOf = (view: ViewHir, update: VisualizerUpdate): number[] => {
+  const board = interpretViewHir(view, {
+    places: update.places,
+    parameters: update.parameters,
+    width: 0,
+    height: 0,
+  });
+  return board instanceof ViewElementValue
+    ? board.children.flatMap((bar) =>
+        bar instanceof ViewElementValue
+          ? [Number(bar.attributes.get("value") ?? 0)]
+          : [],
+      )
+    : [];
+};
+
+const meterVisualizer: PluginVisualizer<ViewHir> = {
+  template: `return (
+  <Meter.Board>
+    <bar value={places.Queue.count} />
+  </Meter.Board>
+);`,
+  async compile(code, { lowerView }) {
+    const lowered = await lowerView(code, language);
+    return lowered.ok ? { ok: true, program: lowered.view } : lowered;
+  },
+  mount({ canvas, size }) {
+    let view: ViewHir | null = null;
+    let shown: number[] = [];
+    let target: number[] = [];
+    let frame = 0;
+
+    const draw = () => {
+      // Each bar closes a fifth of what is left to its target per frame.
+      shown = target.map((value, index) => {
+        const from = shown[index] ?? value;
+        return Math.abs(value - from) < 0.01
+          ? value
+          : from + (value - from) / 5;
+      });
+      drawBars(canvas, shown);
+      frame = shown.every((value, index) => value === target[index])
+        ? 0
+        : requestAnimationFrame(draw);
+    };
+
+    sizeCanvas(canvas, size);
+    return {
+      load: (program) => {
+        view = program;
+      },
+      update: (update) => {
+        target = view ? barsOf(view, update) : [];
+        if (update.settle) {
+          shown = target;
+        }
+        cancelAnimationFrame(frame);
+        draw();
+      },
+      resize: (next) => {
+        sizeCanvas(canvas, next);
+        drawBars(canvas, shown);
+      },
+      dispose: () => cancelAnimationFrame(frame),
+    };
+  },
+};
+
+export const meterPlugin = definePetrinautPlugin(
+  { id: "example.meter", name: "Meter", visualizer: true },
+  { visualizer: meterVisualizer },
+);
+```
+
+`drawBars` and `sizeCanvas` are the plugin's own: the first paints the bars,
+the second sets the canvas's `width` and `height` from a size and its
+`pixelRatio`.
+
 ## Add settings
 
 Declare each setting under `settings`. The editor renders its row in User

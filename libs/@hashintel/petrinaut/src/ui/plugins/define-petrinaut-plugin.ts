@@ -13,6 +13,7 @@
 import type { PetrinautSettingsSection } from "../../react/navigation/navigation";
 import type { PluginBottomPanelTab } from "../../react/state/editor-context";
 import type { AccessApi, PluginAccess } from "./plugin-access";
+import type { PluginVisualizer } from "./plugin-visualizer";
 import type { ReactNode, Ref } from "react";
 
 /** Where the editor renders a plugin button. */
@@ -223,6 +224,13 @@ export interface PetrinautPluginManifest {
    * `assistant`. The editor shows the first running plugin that declares one.
    */
   readonly assistant?: true;
+  /**
+   * A picture language for a net's visualizers. The hook returns what reads
+   * and draws it under `visualizer`. A visualizer of the document that names
+   * this plugin's `id` under `plugin` is drawn by it, and the editor shows
+   * the plugin's `name` beside it.
+   */
+  readonly visualizer?: true;
   /** The service the hook returns under `provides`, declared with `pluginService<T>()`. */
   readonly provides?: PluginService<unknown>;
 }
@@ -366,6 +374,7 @@ interface ContributionTable<M extends PetrinautPluginManifest> {
   /** Rendered inside the editor behind the plugin's error boundary; `null` while there is nothing to show. */
   root: ReactNode;
   assistant: PluginAssistant;
+  visualizer: PluginVisualizer;
   commands: {
     readonly [K in keyof NonNullable<M["commands"]>]: PluginCommand;
   };
@@ -433,6 +442,7 @@ export interface AnyPluginContributions {
   readonly root?: ReactNode;
   readonly overlay?: boolean;
   readonly assistant?: PluginAssistant;
+  readonly visualizer?: PluginVisualizer;
   readonly commands?: Readonly<Record<string, PluginCommand>>;
   readonly buttons?: Readonly<Record<string, PluginButton>>;
   readonly topBarItems?: Readonly<Record<string, ReactNode>>;

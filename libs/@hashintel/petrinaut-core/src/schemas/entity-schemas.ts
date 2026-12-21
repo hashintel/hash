@@ -578,9 +578,13 @@ export const netVisualizerSchema = z
     description: z.string().optional().meta({
       description: "Optional summary of what the picture shows.",
     }),
+    plugin: z.string().min(1).optional().meta({
+      description:
+        "The id of the plugin that reads `code` and draws the picture, for a visualizer written in that plugin's language. Leave it out for a visualizer the editor draws itself.",
+    }),
     code: z.string().meta({
       description:
-        "A JavaScript function body with JSX that returns one `<Visualizer.Svg>` picture of the whole state of the net. `places` is in scope, every place of the net by name with its `count` and its `tokens`, with `parameters`, `width` and `height`. No function wrapper or export is needed.",
+        "A JavaScript function body with JSX that returns one `<Visualizer.Svg>` picture of the whole state of the net. `places` is in scope, every place of the net by name with its `count` and its `tokens`, with `parameters`, `width` and `height`. No function wrapper or export is needed. With `plugin`, the code is in that plugin's language.",
     }),
   })
   .meta({

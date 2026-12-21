@@ -6,6 +6,7 @@ import { useIsReadOnly } from "../../../../../../../react/editing/use-is-read-on
 import { usePetrinautMutations } from "../../../../../../../react/editing/use-petrinaut-mutations";
 import { CodeEditor } from "../../../../../../monaco/code-editor";
 import { useVisualizerPropertiesContext } from "../context";
+import { PluginCodeProblems } from "./code-field/plugin-code-problems";
 
 // Sits under the section of fields, at the distance that separates two fields.
 const codeFieldStyle = css({
@@ -23,17 +24,30 @@ const codeEditorBoxStyle = css({
   minHeight: "0",
 });
 
-/** The code of the visualizer, which takes the net's state and returns a picture of it. */
+/**
+ * The code of the visualizer, which takes the net's state and returns a
+ * picture of it. The language worker checks the code of a visualizer the
+ * editor draws. A plugin checks the code of one it draws, and its problems
+ * are marked here.
+ */
 export const VisualizerCodeField: React.FC = () => {
   const { visualizer } = useVisualizerPropertiesContext();
   const { updateNetVisualizer } = usePetrinautMutations();
   const isReadOnly = useIsReadOnly();
+  const path = getDocumentUri("net-visualizer", visualizer.id);
 
   return (
     <Form.Field as="legend" label="Code" size="md" className={codeFieldStyle}>
       <div className={codeEditorBoxStyle}>
+        {visualizer.plugin === undefined ? null : (
+          <PluginCodeProblems
+            pluginId={visualizer.plugin}
+            path={path}
+            code={visualizer.code}
+          />
+        )}
         <CodeEditor
-          path={getDocumentUri("net-visualizer", visualizer.id)}
+          path={path}
           language="typescript"
           value={visualizer.code}
           height="100%"

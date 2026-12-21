@@ -17,7 +17,8 @@ export type PluginContributionKind =
   | "setting"
   | "provides"
   | "root"
-  | "assistant";
+  | "assistant"
+  | "visualizer";
 
 export interface PluginContributionItem {
   readonly kind: PluginContributionKind;
@@ -95,5 +96,8 @@ export const describePluginContributions = (
     : []),
   ...(manifest.assistant === true
     ? [{ kind: "assistant" as const, subject: "AI assistant panel" }]
+    : []),
+  ...(manifest.visualizer === true
+    ? [{ kind: "visualizer" as const, subject: "Net visualizers" }]
     : []),
 ];

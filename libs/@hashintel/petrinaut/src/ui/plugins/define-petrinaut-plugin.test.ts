@@ -10,6 +10,8 @@ import {
   type PluginHook,
 } from "./define-petrinaut-plugin";
 
+import type { PluginVisualizer } from "./plugin-visualizer";
+
 const noop = () => {};
 
 const PalettePlugin = definePetrinautPlugin({
@@ -35,6 +37,12 @@ const AssistantPlugin = definePetrinautPlugin({
   id: "test.assistant",
   name: "Assistant",
   assistant: true,
+});
+
+const DrawingPlugin = definePetrinautPlugin({
+  id: "test.drawing",
+  name: "Drawing",
+  visualizer: true,
 });
 
 const NoticePlugin = definePetrinautPlugin({
@@ -209,6 +217,31 @@ describe("definePetrinautPlugin", () => {
 
     expect(plugin[pluginRuntime].hook(undefined as never)).toEqual({
       assistant: { content },
+    });
+  });
+
+  it("requires the visualizer exactly when the manifest declares one, whatever its program is", () => {
+    // A program of the plugin's own type: the editor only carries it.
+    const visualizer: PluginVisualizer<{ crates: number }> = {
+      compile: (code) => ({ ok: true, program: { crates: code.length } }),
+      mount: () => ({
+        load: noop,
+        update: noop,
+        resize: noop,
+        dispose: noop,
+      }),
+    };
+    const plugin = DrawingPlugin({ visualizer });
+    // @ts-expect-error A declared visualizer the contributions leave out.
+    DrawingPlugin({});
+    PalettePlugin({
+      buttons: { toggle: { icon: null, onClick: noop } },
+      // @ts-expect-error A visualizer the manifest does not declare.
+      visualizer,
+    });
+
+    expect(plugin[pluginRuntime].hook(undefined as never)).toEqual({
+      visualizer,
     });
   });
 
