@@ -1,5 +1,6 @@
 import {
   Box3,
+  BoxGeometry,
   Color,
   InstancedMesh,
   Matrix4,
@@ -69,4 +70,34 @@ it("gives a dark tinted grey a matte finish and a strong colour a painted one", 
   );
   expect(roughness).toEqual([0.75, 0.36]);
   picture.dispose();
+});
+
+it("draws a model with a copy of its material, and lets go of the copy only", () => {
+  const picture = createMeshes();
+  const primitive = {
+    geometry: new BoxGeometry(),
+    material: new MeshStandardMaterial({ color: "#ff0000" }),
+    matrix: new Matrix4(),
+  };
+  const modelLetGo = vi.fn();
+  primitive.material.addEventListener("dispose", modelLetGo);
+  picture.update({
+    bounds: new Box3(),
+    solids: [],
+    instanced: new Map([[primitive, [new Matrix4()]]]),
+  });
+  const [mesh] = picture.group.children;
+  if (
+    !(mesh instanceof InstancedMesh) ||
+    !(mesh.material instanceof MeshStandardMaterial)
+  ) {
+    throw new Error("Expected a batch");
+  }
+  expect(mesh.material).not.toBe(primitive.material);
+  expect(mesh.material.color.getHexString()).toBe("ff0000");
+  const copyLetGo = vi.fn();
+  mesh.material.addEventListener("dispose", copyLetGo);
+  picture.dispose();
+  expect(copyLetGo).toHaveBeenCalledOnce();
+  expect(modelLetGo).not.toHaveBeenCalled();
 });

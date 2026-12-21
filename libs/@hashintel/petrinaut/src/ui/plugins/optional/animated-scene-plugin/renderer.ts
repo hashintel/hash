@@ -9,6 +9,10 @@
  * browser allows only a handful of contexts. The shared canvas and targets
  * only grow, and each picture draws into the lower left corner of them, so
  * pictures of different sizes that draw in turn allocate nothing.
+ *
+ * The context goes with the last picture, and the next one drawn starts
+ * another. A picture keeps the frame it copied, so one at rest stays as it
+ * is when the context is lost, and draws on a new one when it next moves.
  */
 import { Color, PCFShadowMap, Vector3, WebGLRenderer } from "three";
 

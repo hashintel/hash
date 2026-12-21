@@ -137,9 +137,10 @@ export const createMeshes = () => {
   const release = (key: string | ModelPrimitive, mesh: InstancedMesh) => {
     group.remove(mesh);
     mesh.dispose();
-    // The model store owns imported materials and geometries.
-    if (typeof key === "string" && !Array.isArray(mesh.material)) {
-      mesh.material.dispose();
+    // A batch owns its materials. Its geometry is the model store's, or a
+    // unit mesh every picture shares.
+    for (const material of [mesh.material].flat()) {
+      material.dispose();
     }
     batches.delete(key);
   };
@@ -173,7 +174,16 @@ export const createMeshes = () => {
         }
         const capacity = 2 ** Math.ceil(Math.log2(entries.length));
         if (typeof key !== "string") {
-          mesh = new InstancedMesh(key.geometry, key.material, capacity);
+          // A renderer holds on to a material it drew until the material is
+          // disposed, and the model store never disposes its own: the batch
+          // draws a copy, which goes with it.
+          mesh = new InstancedMesh(
+            key.geometry,
+            Array.isArray(key.material)
+              ? key.material.map((material) => material.clone())
+              : key.material.clone(),
+            capacity,
+          );
           mesh.castShadow = true;
         } else if ("shape" in first) {
           const { opacity, shape, color } = first;
