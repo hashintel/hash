@@ -1,0 +1,182 @@
+import {
+  DepthTexture,
+  HalfFloatType,
+  Matrix4,
+  ShaderMaterial,
+  Vector2,
+  WebGLRenderTarget,
+} from "three";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+
+import type {
+  OrthographicCamera,
+  PerspectiveCamera,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+
+const vertexShader = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0., 1.);
+  }`;
+
+const common = `
+  varying vec2 vUv;
+  uniform vec2 size;
+  float hash(vec2 p) {
+    vec3 seed = fract(p.xyx * .1031);
+    seed += dot(seed, seed.yzx + 33.33);
+    return fract((seed.x + seed.y) * seed.z);
+  }`;
+
+// Reconstruct view positions for either projection. Use the nearer neighbour
+// on each axis so the normal doesn't span a silhouette. Short-range samples
+// darken contacts wherever they occur, without a baked factory footprint.
+const ambient = `${common}
+  uniform sampler2D depthMap;
+  uniform mat4 unproject, world;
+  uniform float radius, spread, base;
+  vec3 positionAt(vec2 uv) {
+    vec4 p = unproject * vec4(uv * 2. - 1., texture2D(depthMap, uv).r * 2. - 1., 1.);
+    return p.xyz / (p.w * radius);
+  }
+  void main() {
+    if (texture2D(depthMap, vUv).r >= 1.) {
+      gl_FragColor = vec4(1., 0., 0., 1.);
+      return;
+    }
+    vec3 p = positionAt(vUv);
+    vec2 dx = vec2(1. / size.x, 0.), dy = vec2(0., 1. / size.y);
+    vec3 left = p - positionAt(vUv - dx), right = positionAt(vUv + dx) - p;
+    vec3 down = p - positionAt(vUv - dy), up = positionAt(vUv + dy) - p;
+    vec3 normal = normalize(cross(abs(left.z) < abs(right.z) ? left : right,
+                                  abs(down.z) < abs(up.z) ? down : up));
+    float phase = hash(gl_FragCoord.xy) * 6.283185;
+    vec2 dir = vec2(cos(phase), sin(phase));
+    float occ = 0., contact = 0.;
+    for (int i = 0; i < 28; i++) {
+      dir = mat2(-.73737, .67549, -.67549, -.73737) * dir;
+      float k = (float(i) + .5) / 28.;
+      vec2 offset = dir * (1.3 + spread * (.031 * k + .943 * k * k));
+      vec3 delta = positionAt(vUv + offset / size) - p;
+      float distanceToSample = length(delta);
+      float facing = max(0., dot(normal, delta) / (distanceToSample + .0001) - .077);
+      occ += facing * max(0., 1. - distanceToSample * distanceToSample);
+      contact += facing * max(0., 1. - distanceToSample * 4.);
+    }
+    // A thin plinth may sit anywhere, not necessarily at world y = 0.
+    float height = (world * vec4(p * radius, 1.)).y - base;
+    float upward = (mat3(world) * normal).y;
+    float floorMask = smoothstep(.96, 1., upward) * (1. - smoothstep(.21, .32, height / radius));
+    float shade = max(.108, 1. - occ * .128) * max(.4, 1. - contact * .09);
+    gl_FragColor = vec4(shade, p.z, normal.z, mix(1., .67, floorMask));
+  }`;
+
+const composite = `${common}
+  uniform sampler2D imageMap, ambientMap;
+  vec3 softClip(vec3 color) {
+    float peak = max(max(color.r, color.g), color.b);
+    if (peak < .685) return color;
+    float value = 1. - .099225 / (peak - .37);
+    return mix(color * (value / peak), vec3(value), 1. - 1. / (1. + .25 * (peak - value)));
+  }
+  void main() {
+    vec3 color = texture2D(imageMap, vUv).rgb;
+    vec4 center = texture2D(ambientMap, vUv);
+    float sum = center.x * 1.45, total = 1.45;
+    for (int i = 0; i < 12; i++) {
+      float angle = 2.4 * float(i);
+      vec2 offset = (1. + float(i) * .183) * vec2(cos(angle), sin(angle));
+      vec3 sampleAo = texture2D(ambientMap, vUv + offset / size).xyz;
+      float weight = 1. / (1. + abs(sampleAo.y - center.y) * 8. + abs(sampleAo.z - center.z) * 1.2);
+      sum += weight * sampleAo.x;
+      total += weight;
+    }
+    color *= center.w * pow(sum / total, .809);
+    color *= 1. - .155 * pow(length(vUv - .5) * 1.19, 2.);
+    gl_FragColor = vec4(softClip(color * vec3(.994, 1., 1.012) * 1.01), 1.);
+    #include <colorspace_fragment>
+    gl_FragColor.rgb += (hash(gl_FragCoord.xy) - .5) * .011;
+  }`;
+
+export const createPostProcess = (renderer: WebGLRenderer) => {
+  const image = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthTexture: new DepthTexture(1, 1),
+    samples: 4,
+  });
+  const occlusion = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    depthBuffer: false,
+  });
+  const uniforms = {
+    imageMap: { value: image.texture },
+    depthMap: { value: image.depthTexture },
+    ambientMap: { value: occlusion.texture },
+    unproject: { value: new Matrix4() },
+    world: { value: new Matrix4() },
+    base: { value: 0 },
+    size: { value: new Vector2() },
+    radius: { value: 1 },
+    spread: { value: 1 },
+  };
+  const pass = (fragmentShader: string) =>
+    new ShaderMaterial({
+      uniforms,
+      vertexShader,
+      fragmentShader,
+      depthTest: false,
+      depthWrite: false,
+    });
+  const shade = pass(ambient);
+  const finish = pass(composite);
+  const quad = new FullScreenQuad(shade);
+  const render = (
+    scene: Scene,
+    camera: OrthographicCamera | PerspectiveCamera,
+    { extent, center, base }: { extent: number; center: Vector3; base: number },
+  ) => {
+    const { width, height } = renderer.domElement;
+    image.setSize(width, height);
+    occlusion.setSize(width, height);
+    uniforms.size.value.set(width, height);
+    uniforms.unproject.value.copy(camera.projectionMatrixInverse);
+    uniforms.world.value.copy(camera.matrixWorld);
+    uniforms.base.value = base;
+    const radius = extent * 0.12;
+    const span =
+      "top" in camera
+        ? camera.top - camera.bottom
+        : camera.getViewSize(camera.position.distanceTo(center), new Vector2())
+            .y;
+    uniforms.radius.value = radius;
+    uniforms.spread.value = Math.min(
+      125,
+      Math.max(9, (height * radius) / span),
+    );
+    try {
+      renderer.setRenderTarget(image);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(occlusion);
+      quad.material = shade;
+      quad.render(renderer);
+    } finally {
+      renderer.setRenderTarget(null);
+    }
+    quad.material = finish;
+    quad.render(renderer);
+  };
+  return {
+    render,
+    dispose: () => {
+      image.dispose();
+      occlusion.dispose();
+      shade.dispose();
+      finish.dispose();
+      quad.dispose();
+    },
+  };
+};

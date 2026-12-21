@@ -55,7 +55,7 @@ const program = compileAnimatedScene(code, context); // compile.ts: the code, ch
 const { state } = readSceneState(program.view, props, fired, colorOf); // read-scene-state.ts: keyed nodes, and the others
 motion.follow(state, fired); // scene-motion.ts: one leg per keyed node that changed
 motion.advance(seconds); // scene-motion.ts: seconds of the run pass
-drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // picture.ts, with the editor's own renderer
+drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // renderer.ts: update this canvas's meshes
 ```
 
 - **A key is counted over the whole scene.** An element keeps its key when the
@@ -70,10 +70,10 @@ drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // picture.ts
   The viewer then stands still while the keyed ones move, and a part that
   enters from far away does not push the view back.
 
-The picture draws with the renderer of the editor's own 3D scenes, in
-[the visualizer](layer:ui.visualizer). `ui/plugin.ts` does not offer that
-renderer, so a host's plugin cannot draw the same scene from the plugin API
-alone.
+The plugin keeps a group of instanced meshes per picture. It draws each group
+through one WebGL context and copies the result to the picture's canvas before
+adding labels. It still uses [the visualizer](layer:ui.visualizer) for the draw
+list, camera, colour reader and model store. These helpers are internal.
 
 ## Rules
 
