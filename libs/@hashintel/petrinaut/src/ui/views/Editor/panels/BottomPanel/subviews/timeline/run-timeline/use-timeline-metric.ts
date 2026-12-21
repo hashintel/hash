@@ -13,6 +13,7 @@ import { useSDCPNState } from "../../../../../../../../react/document/sdcpn-cont
 import { LanguageClientContext } from "../../../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../../../react/simulation/context";
 import { useKeptState } from "../../../../../../../shared/use-kept-state";
+import { sdcpnWithMetric } from "../../../../SimulateView/metrics/metric-lsp";
 
 import type { TimelineMetricEvaluator } from "../shared/series-config";
 
@@ -74,10 +75,7 @@ export function useTimelineMetric(metric: Metric | null): TimelineMetricState {
     }
 
     let cancelled = false;
-    requestHirArtifacts(
-      { ...petriNetDefinition, metrics: [metric] },
-      extensions,
-    )
+    requestHirArtifacts(sdcpnWithMetric(petriNetDefinition, metric), extensions)
       .then(({ artifacts, failures }) => {
         if (cancelled) {
           return;

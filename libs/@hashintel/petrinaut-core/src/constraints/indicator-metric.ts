@@ -7,7 +7,8 @@
  * frame.
  *
  * The emitter imports no TypeScript compiler, so this runs on the main
- * thread; the authoring side type-checked the body already.
+ * thread; the authoring side type-checked the body already, and bound into
+ * it the metrics it reads (`lowerConstraint`).
  */
 import {
   DEFAULT_PETRINAUT_EXTENSIONS,

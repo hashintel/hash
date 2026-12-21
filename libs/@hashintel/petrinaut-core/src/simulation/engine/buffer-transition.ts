@@ -103,9 +103,13 @@ export function executeBufferKernel(args: {
   transition: CompiledTransition;
   /** Views over the frame's token byte region. */
   views: TokenRegionViews;
+  /** The frame's dense per-place token counts and byte offsets, read by the
+   * metrics the kernel reads. */
+  placeCounts: Uint32Array;
+  placeOffsets: Uint32Array;
   rngState: number;
 }): { add: Record<string, Uint8Array[]>; newRngState: number } {
-  const { transition, views, rngState } = args;
+  const { transition, views, placeCounts, placeOffsets, rngState } = args;
   const kernelFn = transition.kernelFn;
   if (kernelFn === null) {
     throw new Error(
@@ -152,6 +156,8 @@ export function executeBufferKernel(args: {
     kernelStagingViews.u8,
     sink,
     transition.inputCounts,
+    placeCounts,
+    placeOffsets,
   );
 
   const add: Record<string, Uint8Array[]> = {};
