@@ -342,7 +342,7 @@ A saved file keeps the plugin's identifier with the visualizer, under `plugin`. 
 
 The **Animated 3D scene** plugin draws a net's visualizer as a [3D scene](#3d-scenes) whose elements move when a transition fires. An editor has it when its host passes it, as the Petrinaut website does: the **+** of the Visualizers section then offers **Animated 3D scene**.
 
-Animated scenes use soft shadows and a pale grey background unless you set `backgroundColor`. The finish follows `color`: mid-tone greys look like brushed metal, dark neutrals look matte and stronger colours look painted. Translucent solids let light through.
+Animated scenes use soft shadows and a pale grey background unless you set `backgroundColor`. The finish follows `color`: dark colours look matte, mid-tone greys look like brushed metal and stronger colours look painted. Translucent solids let light through. The lights change a colour a little: a `color` comes out lighter than written, and a bright `backgroundColor` a shade darker.
 
 The code returns one `<Animated.Scene>`. It takes the elements and the properties of `<Visualizer.Scene>`, and every element takes four more attributes:
 

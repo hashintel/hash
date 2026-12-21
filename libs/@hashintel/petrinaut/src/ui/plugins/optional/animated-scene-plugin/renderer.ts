@@ -1,7 +1,14 @@
 /* eslint-disable no-param-reassign -- Drawing and sizing the supplied canvas. */
 /**
- * @layerRoot ui.plugins.animated-scene-renderer
- * @role Draws retained animated scenes through one WebGL context.
+ * Draws one frame of an animated scene into the picture's 2D canvas.
+ *
+ * A picture keeps its meshes from one frame to the next (`renderer/meshes.ts`).
+ * Every picture draws through one WebGL context, under one light rig
+ * (`renderer/north-light.ts`) and one set of render targets
+ * (`renderer/post-process.ts`), and takes a copy of the finished frame: a
+ * browser allows only a handful of contexts. The shared canvas and targets
+ * only grow, and each picture draws into the lower left corner of them, so
+ * pictures of different sizes that draw in turn allocate nothing.
  */
 import { Color, PCFShadowMap, Vector3, WebGLRenderer } from "three";
 
@@ -16,6 +23,7 @@ import type { LabelDraw } from "../../../visualizer/place-state-visualization/re
 import type { SceneFrame } from "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer";
 import type { Camera } from "three";
 
+/** As the editor's own scenes draw their labels: `scene-renderer.ts` keeps its copy to itself. */
 const drawLabels = (
   context: CanvasRenderingContext2D,
   labels: readonly LabelDraw[],
@@ -51,7 +59,14 @@ let stage: ReturnType<typeof createStage> | null = null;
 // Only the rig and render targets are shared. Copy each finished frame to
 // its own canvas before another picture can use the WebGL drawing buffer.
 const createStage = () => {
-  const renderer = new WebGLRenderer();
+  let renderer: WebGLRenderer;
+  try {
+    renderer = new WebGLRenderer();
+  } catch {
+    throw new Error(
+      "A 3D scene needs WebGL, which this browser has not made available.",
+    );
+  }
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   const rig = northLight(renderer);
@@ -61,7 +76,9 @@ const createStage = () => {
     post.dispose();
     rig.dispose();
     renderer.dispose();
-    if (!renderer.getContext().isContextLost()) renderer.forceContextLoss();
+    if (!renderer.getContext().isContextLost()) {
+      renderer.forceContextLoss();
+    }
     stage = null;
   };
   renderer.domElement.addEventListener("webglcontextlost", dispose);
@@ -71,16 +88,22 @@ const createStage = () => {
 export const disposeScene = (canvas: HTMLCanvasElement) => {
   pictures.get(canvas)?.dispose();
   pictures.delete(canvas);
-  if (!pictures.size) stage?.dispose();
+  if (!pictures.size) {
+    stage?.dispose();
+  }
 };
 
 export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
   const { size, pixelRatio, scene, models, modelStates, fitTo, orbit } = frame;
   const width = Math.round(size.width * pixelRatio);
   const height = Math.round(size.height * pixelRatio);
-  if (width <= 0 || height <= 0) return;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
   const context = canvas.getContext("2d");
-  if (!context) return;
+  if (!context) {
+    return;
+  }
   const list = buildDrawList(scene.nodes);
   const draws = drawsOf(list, models, modelStates);
   const fit =
@@ -97,11 +120,13 @@ export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
   const meshes = pictures.get(canvas) ?? createMeshes();
   pictures.set(canvas, meshes);
   meshes.update(draws);
-  if (
-    renderer.domElement.width !== width ||
-    renderer.domElement.height !== height
-  ) {
-    renderer.setSize(width, height, false);
+  const shared = renderer.domElement;
+  if (shared.width < width || shared.height < height) {
+    renderer.setSize(
+      Math.max(shared.width, width),
+      Math.max(shared.height, height),
+      false,
+    );
   }
   rig.scene.background =
     scene.options.backgroundColor === undefined
@@ -112,7 +137,7 @@ export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
   const lighting = rig.fit(fit && !fit.isEmpty() ? fit : draws.bounds);
   rig.scene.add(meshes.group);
   try {
-    post.render(rig.scene, camera, lighting);
+    post.render(rig.scene, camera, lighting, { width, height });
   } finally {
     rig.scene.remove(meshes.group);
   }
@@ -120,6 +145,17 @@ export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
     canvas.width = width;
     canvas.height = height;
   }
-  context.drawImage(renderer.domElement, 0, 0);
+  // WebGL counts rows from the bottom, so the corner drawn is the lower left.
+  context.drawImage(
+    shared,
+    0,
+    shared.height - height,
+    width,
+    height,
+    0,
+    0,
+    width,
+    height,
+  );
   drawLabels(context, list.labels, camera, width, height, pixelRatio);
 };

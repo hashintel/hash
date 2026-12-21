@@ -1,3 +1,7 @@
+/**
+ * The light every animated scene is drawn under: a key light that casts
+ * shadows, a bounce light, a sky light, and the room the surfaces reflect.
+ */
 import {
   DataTexture,
   DirectionalLight,
@@ -59,11 +63,18 @@ const environment = (renderer: WebGLRenderer) => {
             ? 0.072
             : 0.197 + 0.246 * (y - 0.535);
       light += 0.07 * Math.sin(21 * x) + 0.042 * Math.cos(65 * x);
-      if (y < 0.49) light *= 0.89 + 0.098 * Math.sin(6 * x + 10 * y);
-      for (const { columns, rows } of windows)
+      if (y < 0.49) {
+        light *= 0.89 + 0.098 * Math.sin(6 * x + 10 * y);
+      }
+      for (const { columns, rows } of windows) {
         light += (columns[column] ?? 0) * (rows[row] ?? 0);
-      if (Math.abs(y - 0.583) < 0.006 && x < 0.53) light *= 0.32;
-      if (y < 0.51 && y > 0.443) light *= 0.42;
+      }
+      if (Math.abs(y - 0.583) < 0.006 && x < 0.53) {
+        light *= 0.32;
+      }
+      if (y < 0.51 && y > 0.443) {
+        light *= 0.42;
+      }
       light = Math.max(0.029, light);
       const offset = (row * width + column) * 4;
       pixels[offset] = light * (0.973 + 0.042 * Math.sin(x * 8));

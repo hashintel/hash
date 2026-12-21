@@ -16,6 +16,7 @@ import type { AnimatedSceneProgram } from "./animated-scene-plugin/compile";
  * scene-motion.ts        states in a row -> where every keyed node is now
  * pose.ts                the numbers of a node that can go from one value to another
  * picture.ts             the canvas: animation frames, the pointer, the models
+ * renderer.ts            one frame of the scene, drawn on the canvas with the plugin's own lights
  * lazy-picture.ts        loads picture.ts, and the 3D library, with the first canvas
  * ```
  */

@@ -11,8 +11,7 @@ import type {
   VisualizerUpdate,
 } from "../../plugin-visualizer";
 
-// The renderer needs WebGL, and reads colours through a canvas. Neither is
-// here, and neither is what a picture is: it decides what to draw, and when.
+// Colours are read through a canvas, which is not here.
 vi.mock(
   "../../../visualizer/place-state-visualization/render-visualizer-hir/visualizer-scene/scene-renderer",
   async () => {
@@ -23,6 +22,8 @@ vi.mock(
   },
 );
 
+// The renderer needs WebGL, which is not here either, and is not what a
+// picture is: it decides what to draw, and when.
 vi.mock("./renderer", () => ({ drawScene: vi.fn(), disposeScene: vi.fn() }));
 const drawn = vi.mocked(drawScene);
 

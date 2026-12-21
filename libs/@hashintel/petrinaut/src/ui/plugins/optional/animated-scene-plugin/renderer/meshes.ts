@@ -1,3 +1,11 @@
+/**
+ * The meshes of one picture, kept from one frame to the next: an instanced
+ * mesh for every shape, finish and opacity, whose matrices and colours each
+ * frame writes again.
+ *
+ * `drawsOf` and the unit meshes are as the editor's own scenes have them:
+ * `scene-renderer.ts` keeps its copies to itself.
+ */
 import {
   Box3,
   BoxGeometry,
@@ -107,11 +115,19 @@ const finishes = {
   paint: { roughness: 0.36, metalness: 0.34 },
 };
 
-// Compare linear channels without changing the author's colour.
-const finishOf = ({ r, g, b }: Color) => {
+/**
+ * The finish a colour is given, read from its linear channels. Darkness is
+ * asked first: the channels of a dark tinted grey are far apart in
+ * proportion, and it is no painted colour.
+ */
+const finishOf = ({ r, g, b }: Color): keyof typeof finishes => {
   const peak = Math.max(r, g, b);
-  if (Math.min(r, g, b) < peak * 0.45) return "paint";
-  if (peak < 0.09) return "rubber";
+  if (peak < 0.09) {
+    return "rubber";
+  }
+  if (Math.min(r, g, b) < peak * 0.45) {
+    return "paint";
+  }
   return peak < 0.8 ? "steel" : "panel";
 };
 
@@ -196,6 +212,8 @@ export const createMeshes = () => {
       if (mesh.instanceColor) {
         mesh.instanceColor.needsUpdate = true;
       }
+      // Translucent meshes are drawn in the order of how far their spheres
+      // are, and the sphere is kept until it is asked for again.
       mesh.boundingSphere = null;
     }
     for (const [key, mesh] of batches) {
@@ -208,7 +226,9 @@ export const createMeshes = () => {
     group,
     update,
     dispose: () => {
-      for (const [key, mesh] of batches) release(key, mesh);
+      for (const [key, mesh] of batches) {
+        release(key, mesh);
+      }
     },
   };
 };

@@ -1,4 +1,10 @@
-import { Box3, Color, InstancedMesh, Matrix4 } from "three";
+import {
+  Box3,
+  Color,
+  InstancedMesh,
+  Matrix4,
+  MeshStandardMaterial,
+} from "three";
 import { expect, it, vi } from "vitest";
 
 import { createMeshes } from "./meshes";
@@ -22,7 +28,9 @@ it("updates positions, colours and live counts without replacing the batch", () 
   const frame = { bounds: new Box3(), instanced: new Map() };
   picture.update({ ...frame, solids: [box(-2, "red"), box(4, "green")] });
   const [mesh] = picture.group.children;
-  if (!(mesh instanceof InstancedMesh)) throw new Error("Expected a batch");
+  if (!(mesh instanceof InstancedMesh)) {
+    throw new Error("Expected a batch");
+  }
   expect(mesh.count).toBe(2);
   picture.update({ ...frame, solids: [box(3, "blue")] });
   expect(picture.group.children[0]).toBe(mesh);
@@ -44,4 +52,21 @@ it("updates positions, colours and live counts without replacing the batch", () 
   expect(fading).toMatchObject({ material: { opacity: 0.6 } });
   picture.dispose();
   expect(picture.group.children).toHaveLength(0);
+});
+
+it("gives a dark tinted grey a matte finish and a strong colour a painted one", () => {
+  const picture = createMeshes();
+  picture.update({
+    bounds: new Box3(),
+    instanced: new Map(),
+    solids: [box(0, "#1e293b"), box(1, "#3b82f6")],
+  });
+  const roughness = picture.group.children.map((mesh) =>
+    mesh instanceof InstancedMesh &&
+    mesh.material instanceof MeshStandardMaterial
+      ? mesh.material.roughness
+      : null,
+  );
+  expect(roughness).toEqual([0.75, 0.36]);
+  picture.dispose();
 });

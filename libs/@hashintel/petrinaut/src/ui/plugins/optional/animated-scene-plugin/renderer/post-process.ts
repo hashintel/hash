@@ -1,3 +1,8 @@
+/**
+ * What is done to a frame after its meshes are drawn: shading where
+ * surfaces meet, read from the depth of the frame, then a soft clip of the
+ * highlights on the way to the screen.
+ */
 import {
   DepthTexture,
   HalfFloatType,
@@ -23,9 +28,15 @@ const vertexShader = `
     gl_Position = vec4(position.xy, 0., 1.);
   }`;
 
+// A frame is the lower left corner of textures that are as large as the
+// largest picture drawn: `size` is the frame's, in pixels, and `used` the part
+// of a texture it takes. A sample past the frame's edge reads the edge.
 const common = `
   varying vec2 vUv;
-  uniform vec2 size;
+  uniform vec2 size, used;
+  vec2 inFrame(vec2 uv) {
+    return clamp(uv, .5 / size, 1. - .5 / size) * used;
+  }
   float hash(vec2 p) {
     vec3 seed = fract(p.xyx * .1031);
     seed += dot(seed, seed.yzx + 33.33);
@@ -40,11 +51,11 @@ const ambient = `${common}
   uniform mat4 unproject, world;
   uniform float radius, spread, base;
   vec3 positionAt(vec2 uv) {
-    vec4 p = unproject * vec4(uv * 2. - 1., texture2D(depthMap, uv).r * 2. - 1., 1.);
+    vec4 p = unproject * vec4(uv * 2. - 1., texture2D(depthMap, inFrame(uv)).r * 2. - 1., 1.);
     return p.xyz / (p.w * radius);
   }
   void main() {
-    if (texture2D(depthMap, vUv).r >= 1.) {
+    if (texture2D(depthMap, inFrame(vUv)).r >= 1.) {
       gl_FragColor = vec4(1., 0., 0., 1.);
       return;
     }
@@ -67,7 +78,10 @@ const ambient = `${common}
       occ += facing * max(0., 1. - distanceToSample * distanceToSample);
       contact += facing * max(0., 1. - distanceToSample * 4.);
     }
-    // A thin plinth may sit anywhere, not necessarily at world y = 0.
+    // The floor is drawn at two thirds of its light, which sets what stands
+    // on it apart: a face that looks up and lies near the lowest point of
+    // what stays. The lowest point is asked for because a floor need not be
+    // at y = 0.
     float height = (world * vec4(p * radius, 1.)).y - base;
     float upward = (mat3(world) * normal).y;
     float floorMask = smoothstep(.96, 1., upward) * (1. - smoothstep(.21, .32, height / radius));
@@ -84,13 +98,13 @@ const composite = `${common}
     return mix(color * (value / peak), vec3(value), 1. - 1. / (1. + .25 * (peak - value)));
   }
   void main() {
-    vec3 color = texture2D(imageMap, vUv).rgb;
-    vec4 center = texture2D(ambientMap, vUv);
+    vec3 color = texture2D(imageMap, inFrame(vUv)).rgb;
+    vec4 center = texture2D(ambientMap, inFrame(vUv));
     float sum = center.x * 1.45, total = 1.45;
     for (int i = 0; i < 12; i++) {
       float angle = 2.4 * float(i);
       vec2 offset = (1. + float(i) * .183) * vec2(cos(angle), sin(angle));
-      vec3 sampleAo = texture2D(ambientMap, vUv + offset / size).xyz;
+      vec3 sampleAo = texture2D(ambientMap, inFrame(vUv + offset / size)).xyz;
       float weight = 1. / (1. + abs(sampleAo.y - center.y) * 8. + abs(sampleAo.z - center.z) * 1.2);
       sum += weight * sampleAo.x;
       total += weight;
@@ -120,6 +134,7 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     world: { value: new Matrix4() },
     base: { value: 0 },
     size: { value: new Vector2() },
+    used: { value: new Vector2(1, 1) },
     radius: { value: 1 },
     spread: { value: 1 },
   };
@@ -138,11 +153,22 @@ export const createPostProcess = (renderer: WebGLRenderer) => {
     scene: Scene,
     camera: OrthographicCamera | PerspectiveCamera,
     { extent, center, base }: { extent: number; center: Vector3; base: number },
+    { width, height }: { width: number; height: number },
   ) => {
-    const { width, height } = renderer.domElement;
-    image.setSize(width, height);
-    occlusion.setSize(width, height);
+    const shared = renderer.domElement;
+    for (const target of [image, occlusion]) {
+      // Sizing a target sets its viewport to all of it, so the frame's
+      // corner is named after.
+      target.setSize(shared.width, shared.height);
+      target.viewport.set(0, 0, width, height);
+      target.scissor.set(0, 0, width, height);
+      target.scissorTest = true;
+    }
+    renderer.setViewport(0, 0, width, height);
+    renderer.setScissor(0, 0, width, height);
+    renderer.setScissorTest(true);
     uniforms.size.value.set(width, height);
+    uniforms.used.value.set(width / shared.width, height / shared.height);
     uniforms.unproject.value.copy(camera.projectionMatrixInverse);
     uniforms.world.value.copy(camera.matrixWorld);
     uniforms.base.value = base;
