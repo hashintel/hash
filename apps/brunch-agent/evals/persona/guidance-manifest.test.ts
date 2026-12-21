@@ -58,6 +58,22 @@ test("the HASH agent's manifest fingerprints its own guidance and tools", async 
   );
 });
 
+test("both agents' manifests fingerprint the basis query's library rules", async () => {
+  const manifests = await Promise.all(
+    [petrinautAgentGuidance, hashAgentGuidance].map(guidanceManifest),
+  );
+  for (const manifest of manifests) {
+    expect(manifest.files.map(({ path }) => path)).toEqual(
+      expect.arrayContaining([
+        "apps/brunch-agent/src/agents/shared/query-basis.ts",
+        "libs/@hashintel/brunch-agent/src/contracts/hosts/petrinaut/basis.ts",
+        "libs/@hashintel/brunch-agent/src/contracts/hosts/petrinaut/basis/query-basis.ts",
+        "libs/@hashintel/brunch-agent/src/contracts/hosts/petrinaut/basis/net-view.ts",
+      ]),
+    );
+  }
+});
+
 test("the Petrinaut agent's manifest leaves out the HASH agent's guidance", async () => {
   const paths = (await guidanceManifest(petrinautAgentGuidance)).files.map(
     ({ path }) => path,

@@ -13,6 +13,11 @@ import { promisify } from "node:util";
 
 import { expect, test } from "vitest";
 
+import {
+  basisQueryAmbiguousTypeElementReason,
+  basisQueryReasons,
+} from "@hashintel/brunch-agent";
+
 const appRoot = fileURLToPath(new URL("..", import.meta.url));
 const consumer = fileURLToPath(
   new URL("agent-basis-export/consumer.ts", import.meta.url),
@@ -23,7 +28,7 @@ const typescriptCompiler = join(
   "tsc",
 );
 
-test("plain Node loads the built entry by name and gets each view", async () => {
+test("plain Node loads the built entry by name and gets each view, latest view and target", async () => {
   const { stdout } = await promisify(execFile)(
     process.execPath,
     [
@@ -42,11 +47,31 @@ test("plain Node loads the built entry by name and gets each view", async () => 
     /\/libs\/@hashintel\/brunch-agent\/dist\/agent\/basis\.js$/,
   );
   expect(views).toEqual({
-    typed: [false, false, false],
+    typed: [false, false, false, false],
     mayShowNet: { read: true, change: true, hashGuide: false },
     read: { kind: "read", revision: "revision-1" },
     change: { kind: "change", revision: "revision-2", placeNames: ["Queue"] },
     changeWithoutReadBack: { kind: "nothing" },
+    latest: { issuedEntry: 2, revision: "revision-2", sameCall: true },
+    target: {
+      ambiguous: {
+        kind: "not-found",
+        reason: basisQueryAmbiguousTypeElementReason,
+      },
+      missing: { kind: "not-found", reason: basisQueryReasons["not-found"] },
+      scoped: {
+        kind: "found",
+        element: { kind: "typeElement", id: "size", typeId: "package" },
+      },
+    },
+    trace: {
+      reflections: [],
+      obligations: [],
+      claims: [],
+      entities: [],
+      superseded: {},
+      turns: [],
+    },
   });
 });
 
