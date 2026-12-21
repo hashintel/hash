@@ -416,7 +416,8 @@ export type ExpressionMetric = MetricFields & {
 
 /**
  * A metric written in TypeScript, as nets held them before metrics were
- * expressions. It runs like any other and is read by its name.
+ * expressions. It runs like any other and is read by its name. The editor
+ * shows it and writes none.
  */
 export type TypeScriptMetric = MetricFields & {
   /**
