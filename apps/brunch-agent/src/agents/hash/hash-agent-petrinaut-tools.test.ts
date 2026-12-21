@@ -58,22 +58,46 @@ vi.mock("../../server/runtime-diagnostics.ts", async (importOriginal) => {
 });
 
 // Only the Flue build packages skills; these tools don't depend on their content.
-vi.mock("./skills/eliciting/SKILL.md", () => ({
-  default: { name: "eliciting", description: "Eliciting.", instructions: "." },
-}));
-vi.mock("./skills/modelling/SKILL.md", () => ({
-  default: { name: "modelling", description: "Modelling.", instructions: "." },
-}));
-vi.mock("./skills/petrinaut/SKILL.md", () => ({
-  default: { name: "petrinaut", description: "Petrinaut.", instructions: "." },
-}));
-vi.mock("./skills/hash-graph/SKILL.md", () => ({
-  default: {
-    name: "hash-graph",
-    description: "HASH graph.",
-    instructions: ".",
-  },
-}));
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/eliciting/SKILL.md",
+  () => ({
+    default: {
+      name: "eliciting",
+      description: "Eliciting.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/modelling/SKILL.md",
+  () => ({
+    default: {
+      name: "modelling",
+      description: "Modelling.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/petrinaut/SKILL.md",
+  () => ({
+    default: {
+      name: "petrinaut",
+      description: "Petrinaut.",
+      instructions: ".",
+    },
+  }),
+);
+vi.mock(
+  "@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md",
+  () => ({
+    default: {
+      name: "hash-graph",
+      description: "HASH graph.",
+      instructions: ".",
+    },
+  }),
+);
 
 type Step = (context: TranscriptContext) => AssistantMessage;
 

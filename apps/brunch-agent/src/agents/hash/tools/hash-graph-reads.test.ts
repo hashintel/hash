@@ -121,7 +121,10 @@ test("a failed browser read settles as an error rather than empty", async () => 
 
 test("the hash-graph skill names the same page fields as each read's cursor", async () => {
   const skill = await readFile(
-    new URL("../skills/hash-graph/SKILL.md", import.meta.url),
+    new URL(
+      import.meta
+        .resolve("@hashintel/brunch-agent/agent/hash-guidance/skills/hash-graph/SKILL.md"),
+    ),
     "utf8",
   );
   const asCode = (fields: readonly string[]) =>

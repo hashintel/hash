@@ -39,11 +39,34 @@ test("the HASH agent's manifest fingerprints its own guidance and tools", async 
   expect(paths).toEqual(
     expect.arrayContaining([
       "apps/brunch-agent/src/agents/hash/agent.ts",
-      "apps/brunch-agent/src/agents/hash/prompts/system.md",
       "apps/brunch-agent/src/agents/hash/tools/hash-graph-reads.ts",
+      "libs/@hashintel/brunch-agent/src/server/guidance/hash.ts",
+      "libs/@hashintel/brunch-agent/src/server/guidance/hash/prompts/system.md",
+      ...["eliciting", "modelling", "petrinaut", "hash-graph"].map(
+        (skill) =>
+          `libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/${skill}/SKILL.md`,
+      ),
+      "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/modelling/references/mapping.md",
+      "libs/@hashintel/brunch-agent/src/server/guidance/hash/skills/petrinaut/references/experiments.md",
     ]),
   );
   expect(paths).not.toContain(
     "apps/brunch-agent/src/agents/petrinaut/agent.ts",
   );
+  expect(paths).not.toContain(
+    "apps/brunch-agent/src/agents/petrinaut/prompts/system.md",
+  );
+});
+
+test("the Petrinaut agent's manifest leaves out the HASH agent's guidance", async () => {
+  const paths = (await guidanceManifest(petrinautAgentGuidance)).files.map(
+    ({ path }) => path,
+  );
+  expect(
+    paths.filter(
+      (path) =>
+        path.startsWith("apps/brunch-agent/src/agents/hash/") ||
+        path.startsWith("libs/@hashintel/brunch-agent/src/server/guidance/"),
+    ),
+  ).toEqual([]);
 });

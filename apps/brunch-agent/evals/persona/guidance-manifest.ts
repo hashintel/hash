@@ -60,11 +60,13 @@ export const hashAgentGuidance: GuidanceSources = {
   files: [
     `${agents}/hash/agent.ts`,
     `${agents}/hash/guidance.ts`,
+    // The library reads and trims the prompt it packages beside it.
+    `${library}/src/server/guidance/hash.ts`,
     ...sharedGuidance.files,
   ],
   directories: [
-    `${agents}/hash/prompts`,
-    `${agents}/hash/skills`,
+    // Its prompt and skills live in the library, which other HASH hosts read too.
+    `${library}/src/server/guidance/hash`,
     `${agents}/hash/tools`,
     `${agents}/hash/petrinaut`,
     ...sharedGuidance.directories,
