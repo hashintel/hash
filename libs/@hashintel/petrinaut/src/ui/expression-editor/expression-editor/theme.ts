@@ -252,7 +252,10 @@ export const theme = EditorView.theme({
       "inset 0 1px var(--node-line), inset 0 -1px var(--node-line), inset -1px 0 var(--node-line)",
   },
   ".cm-expression-keyword": { fontWeight: "500" },
-  ".cm-expression-number": { color: "var(--colors-neutral-s120)" },
+  // What is written out, a number or a text, is drawn the same.
+  ".cm-expression-number, .cm-expression-text": {
+    color: "var(--colors-neutral-s120)",
+  },
   // What a list has after its dot, and the dot an attribute is read by.
   ".cm-expression-property": {
     color: "var(--colors-neutral-s110, #646464)",

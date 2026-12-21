@@ -256,6 +256,7 @@ const markOf = (className: string) => Decoration.mark({ class: className });
 
 const keywordMark = markOf("cm-expression-keyword");
 const numberMark = markOf("cm-expression-number");
+const textMark = markOf("cm-expression-text");
 const propertyMark = markOf("cm-expression-property");
 const pathDotMark = markOf("cm-expression-path-dot");
 const errorMark = markOf("cm-expression-error");
@@ -274,7 +275,7 @@ const joinedPropertyMark = (
     attributes: { "data-target": target, "data-part": part },
   });
 
-/** The words of a condition, numbers, `.count` and the dot of a path, each in its own style. */
+/** The words of a condition, numbers, texts, `.count` and the dot of a path, each in its own style. */
 export const syntaxMarks = EditorView.decorations.compute(
   [analysisField, typingField, "selection"],
   (state) => {
@@ -284,6 +285,8 @@ export const syntaxMarks = EditorView.decorations.compute(
     for (const token of tokens) {
       if (token.kind === "number") {
         marks.push(numberMark.range(token.from, token.to));
+      } else if (token.kind === "text") {
+        marks.push(textMark.range(token.from, token.to));
       } else if (token.kind === "keyword") {
         marks.push(keywordMark.range(token.from, token.to));
       }
