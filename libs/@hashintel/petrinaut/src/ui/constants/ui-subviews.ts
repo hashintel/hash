@@ -10,7 +10,6 @@ import { compilationSubView } from "../views/Editor/panels/BottomPanel/subviews/
 import { diagnosticsSubView } from "../views/Editor/panels/BottomPanel/subviews/diagnostics";
 import { actualTimelineSubView } from "../views/Editor/panels/BottomPanel/subviews/simulation-timeline/actual";
 import { simulationTimelineSubView } from "../views/Editor/panels/BottomPanel/subviews/simulation-timeline/main";
-import { simulationTokensSubView } from "../views/Editor/panels/BottomPanel/subviews/simulation-tokens/main";
 import {
   declarationsSubView,
   entitiesTreeSubView,
@@ -47,7 +46,7 @@ export const LEFT_SIDEBAR_EDIT_TABS = [
   },
   {
     id: "specification",
-    title: "Specification",
+    title: "Goals",
     subViews: [specificationSubView],
   },
 ] as const satisfies (HorizontalTabView & {
@@ -71,7 +70,6 @@ export const ACTUAL_BOTTOM_PANEL_SUBVIEWS = [
 // Subviews only visible when simulation is running/paused
 export const SIMULATION_ONLY_SUBVIEWS = [
   simulationTimelineSubView,
-  simulationTokensSubView,
 ] as const satisfies SubView[];
 
 // Subviews gated behind a user setting rather than editor state.

@@ -28,8 +28,7 @@ export type BottomPanelTab =
   | "simulation-settings"
   | "actual-events"
   | "actual-timeline"
-  | "simulation-timeline"
-  | "simulation-tokens";
+  | "simulation-timeline";
 
 /** The left sidebar's tab in edit mode. */
 export type LeftSidebarEditTab = "nodes" | "declarations" | "specification";

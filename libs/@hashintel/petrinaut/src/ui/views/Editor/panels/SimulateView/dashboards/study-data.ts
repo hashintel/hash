@@ -350,6 +350,8 @@ export const describeCandidateSource = (
 ): string => {
   const { source } = candidate;
   switch (source.kind) {
+    case "experiment":
+      return `Values of ${experimentName(source.experimentId) ?? "an experiment"}`;
     case "trial":
       return `Trial ${source.trial + 1} of ${experimentName(source.experimentId) ?? "an experiment"}`;
     case "scenario":

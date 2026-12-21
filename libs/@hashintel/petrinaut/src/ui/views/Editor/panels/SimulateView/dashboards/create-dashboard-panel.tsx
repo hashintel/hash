@@ -43,24 +43,22 @@ import {
   KEEP_AS_RUN,
   type RunAlignment,
   RunSettingsAlignment,
+  RunSettingsTable,
   settingsOf,
 } from "./run-settings-alignment";
 import {
-  CandidateList,
   candidateFrom,
-  FixedItems,
   defaultLeverIds,
-  describeConditions,
-  LeverTickList,
+  describePerturbation,
+  ExperimentCandidateList,
+  KeepConstantList,
   leversOf,
   MAX_CANDIDATES,
   type MetricAvailability,
-  MetricTickList,
+  type PerturbationDraft,
+  PerturbationList,
   QuestionPicker,
-  scenarioValues,
   searchedParameters,
-  RangeField,
-  ScenarioTickList,
 } from "./study-setup";
 import { studyTemplateWidgets } from "./study-template";
 
@@ -70,7 +68,6 @@ import type {
   DashboardCreatePreset,
   DashboardObjective,
   DashboardQuestion,
-  DashboardRange,
   DashboardStudy,
 } from "../../../../../../react/dashboards/context";
 import type { DashboardExperimentSource } from "./dashboard-data";
@@ -147,6 +144,12 @@ const noteStyle = css({
   color: "neutral.s80",
   lineHeight: "[1.4]",
   '&[data-tone="warning"]': { color: "orange.s90" },
+});
+
+// With 3 or more experiments the comparison table scrolls sideways.
+const settingsTableScrollStyle = css({
+  overflowX: "auto",
+  maxWidth: "full",
 });
 
 const formatRuns = (source: DashboardExperimentSource): string =>
@@ -304,7 +307,10 @@ const involvedSources = (
 ): DashboardExperimentSource[] => {
   const ids = new Set(
     candidates.flatMap((candidate) =>
-      candidate.source.kind === "trial" ? [candidate.source.experimentId] : [],
+      candidate.source.kind === "trial" ||
+      candidate.source.kind === "experiment"
+        ? [candidate.source.experimentId]
+        : [],
     ),
   );
   return sources.filter((source) => ids.has(source.id));
@@ -385,6 +391,25 @@ export const CreateDashboardPanel = ({
     useState<DashboardComparison>(NO_COMPARISON);
   const [comparisonAlignment, setComparisonAlignment] =
     useState<RunAlignment>(KEEP_AS_RUN);
+  // Compare: the experiment data the comparison starts from. Its scenario's
+  // values are what the kept-constant parameters hold.
+  const initialBaseExperimentId =
+    preset?.candidates?.flatMap((candidate) =>
+      candidate.kind === "trial" ? [candidate.experimentId] : [],
+    )[0] ??
+    initialIds[0] ??
+    sources[0]?.id ??
+    null;
+  const [baseExperimentId, setBaseExperimentId] = useState<string | null>(
+    initialBaseExperimentId,
+  );
+  const scenarioOfSource = (id: string | null): Scenario | null => {
+    const source = sources.find((candidate) => candidate.id === id) ?? null;
+    return (
+      scenarios.find((entry) => entry.name === source?.config.scenarioName) ??
+      null
+    );
+  };
   const [candidates, setCandidates] = useState<DashboardCandidate[]>(() => {
     const built: DashboardCandidate[] = [];
     for (const source of preset?.candidates ?? []) {
@@ -398,17 +423,22 @@ export const CreateDashboardPanel = ({
         built.push(candidate);
       }
     }
+    if (built.length === 0 && initialBaseExperimentId !== null) {
+      // The base experiment itself is the first candidate.
+      const seeded = candidateFrom(
+        { kind: "experiment", experimentId: initialBaseExperimentId },
+        { sources, scenarios, levers: allParameters, taken: [] },
+      );
+      if (seeded) {
+        built.push(seeded);
+      }
+    }
     return built;
   });
-  const [scenarioId, setScenarioId] = useState<string | null>(
-    preset?.scenarioId ?? scenarios[0]?.id ?? null,
-  );
-  const [scenarioIds, setScenarioIds] = useState<string[]>(() =>
-    (preset?.scenarioIds ?? scenarios.map((scenario) => scenario.id)).filter(
-      (id) => scenarios.some((scenario) => scenario.id === id),
-    ),
-  );
-  const [range, setRange] = useState<DashboardRange | null>(null);
+  // Compare without experiment data falls back to a preset's scenario.
+  const scenarioId = preset?.scenarioId ?? scenarios[0]?.id ?? null;
+  // Stress: the parameters varied around the base experiment's values.
+  const [perturbations, setPerturbations] = useState<PerturbationDraft[]>([]);
   const firstStudy = sources.find((source) => source.optimization !== null);
   const [objective, setObjective] = useState<DashboardObjective>(() => {
     if (preset?.objective) {
@@ -437,12 +467,6 @@ export const CreateDashboardPanel = ({
   const [leversEdited, setLeversEdited] = useState(
     preset?.leverIds !== undefined,
   );
-  const [metricIds, setMetricIds] = useState<string[]>(
-    () => preset?.metricIds?.slice() ?? [],
-  );
-  const [metricsEdited, setMetricsEdited] = useState(
-    preset?.metricIds !== undefined,
-  );
   const [name, setName] = useState("");
   const [nameEdited, setNameEdited] = useState(false);
   const [description, setDescription] = useState("");
@@ -455,11 +479,38 @@ export const CreateDashboardPanel = ({
     const source = sources.find((candidate) => candidate.id === id);
     return source ? [source] : [];
   });
-  const scenario = scenarios.find((entry) => entry.id === scenarioId) ?? null;
-  const tickedScenarios = scenarios.filter((entry) =>
-    scenarioIds.includes(entry.id),
-  );
-  const involved = involvedSources(candidates, sources);
+  const baseSource =
+    sources.find((source) => source.id === baseExperimentId) ?? null;
+  const baseScenario = scenarioOfSource(baseExperimentId);
+  // Compare reads its scenario from the chosen experiment data; a preset
+  // (e.g. "Find values for these scenarios") may name one with no experiment.
+  const scenario =
+    question === "compare"
+      ? (baseScenario ??
+        scenarios.find((entry) => entry.id === scenarioId) ??
+        null)
+      : (scenarios.find((entry) => entry.id === scenarioId) ?? null);
+  const trialInvolved = involvedSources(candidates, sources);
+  const involved =
+    question === "compare" && baseSource
+      ? [
+          baseSource,
+          ...trialInvolved.filter((source) => source.id !== baseSource.id),
+        ]
+      : trialInvolved;
+  const chooseBaseExperiment = (id: string | null) => {
+    setBaseExperimentId(id);
+    // The comparison starts over from the picked experiment.
+    const seeded =
+      id === null
+        ? null
+        : candidateFrom(
+            { kind: "experiment", experimentId: id },
+            { sources, scenarios, levers: allParameters, taken: [] },
+          );
+    setCandidates(seeded ? [seeded] : []);
+    setPerturbations([]);
+  };
   const optimizationItems = optimizationSourceItems(sources, null);
   const optimizationSource =
     sources.find((source) => source.id === optimizationId) ?? null;
@@ -489,61 +540,60 @@ export const CreateDashboardPanel = ({
   // Levers: until the user edits the list, the parameters an involved search
   // experiment varied are the levers (every parameter when none is involved).
   const searchedBy = searchedParameters(involved);
-  // In a compare only the fixed scenario's parameters (and any a search
-  // varied) exist; parameters other scenarios declare are not listed.
-  const scenarioDeclared = scenario ? scenarioValues(scenario) : null;
-  const relevantParameters =
-    question === "compare" && scenarioDeclared
-      ? allParameters.filter(
-          (parameter) =>
-            parameter.identifier in scenarioDeclared ||
-            searchedBy.has(parameter.identifier),
-        )
-      : allParameters;
+  // In a compare only the parameters the base experiment ran with (and any a
+  // search varied) exist; parameters other scenarios declare are not listed.
+  const baseValues =
+    question === "blank" ? null : (baseSource?.parameterValues ?? {});
+  const relevantParameters = baseValues
+    ? allParameters.filter(
+        (parameter) =>
+          parameter.identifier in baseValues ||
+          searchedBy.has(parameter.identifier),
+      )
+    : allParameters;
   const parameters = relevantParameters;
-  const shownLeverIds = leversEdited
-    ? leverIds
-    : defaultLeverIds(parameters, searchedBy);
+  // Stress: the varied parameters are the perturbed ones.
+  const shownLeverIds =
+    question === "stress"
+      ? perturbations.map((perturbation) => perturbation.identifier)
+      : leversEdited
+        ? leverIds
+        : defaultLeverIds(parameters, searchedBy);
   const levers = parameters.filter((parameter) =>
     shownLeverIds.includes(parameter.identifier),
   );
   const conditionParameters = parameters.filter(
     (parameter) => !shownLeverIds.includes(parameter.identifier),
   );
-  const scenarioConditionValues = scenario ? scenarioValues(scenario) : {};
   const conditions = conditionParameters.map((parameter) => ({
     identifier: parameter.identifier,
     name: parameter.name,
-    value:
-      question === "compare"
-        ? (scenarioConditionValues[parameter.identifier] ?? null)
-        : null,
+    value: baseValues?.[parameter.identifier] ?? null,
   }));
 
   // Metrics: until the user edits the list it follows the involved
   // experiments (every metric any of them recorded, else the whole net).
   // Without a re-run only metrics every involved experiment recorded exist.
   const availability = metricAvailability(metrics, involved);
-  const rerun = alignment.kind !== "keep";
+  const rerun = question === "stress" || alignment.kind !== "keep";
   const defaultMetricIds =
     involved.length > 0
       ? metrics
           .filter((metric) => availability.byAny.has(metric.id))
           .map((metric) => metric.id)
       : metrics.map((metric) => metric.id);
-  const shownMetricIds = metricsEdited ? metricIds : defaultMetricIds;
+  const shownMetricIds = preset?.metricIds ?? defaultMetricIds;
   const studyMetrics = metrics.filter(
     (metric) =>
       metric.id === objective.metricId ||
       (shownMetricIds.includes(metric.id) &&
         (rerun || availability.byAll.has(metric.id))),
   );
+  // Only metrics the selected experiments observed can be compared.
   const objectiveItems = metrics.filter(
-    (metric) =>
-      rerun || involved.length === 0 || availability.byAll.has(metric.id),
+    (metric) => involved.length === 0 || availability.byAll.has(metric.id),
   );
   const objectiveUnrecorded =
-    !rerun &&
     involved.length > 0 &&
     objective.metricId !== "" &&
     !availability.byAll.has(objective.metricId);
@@ -554,7 +604,7 @@ export const CreateDashboardPanel = ({
   // The name follows the question until the user types one.
   const defaultName =
     question === "compare"
-      ? `Compare values · ${scenario?.name ?? "scenario"}`
+      ? `Compare values · ${scenario?.name ?? baseSource?.config.scenarioName ?? "scenario"}`
       : question === "stress"
         ? `Stress test · ${candidates[0]?.name ?? "values"}`
         : question === "report" && optimizationSource
@@ -566,40 +616,28 @@ export const CreateDashboardPanel = ({
 
   const problems: string[] = [];
   if (question === "compare") {
-    if (scenario === null) {
-      problems.push("Choose the scenario every candidate runs in.");
+    if (baseSource === null) {
+      problems.push("Choose the experiment data to compare from.");
     }
     if (candidates.length < 2) {
       problems.push("Add at least 2 candidates to compare.");
     }
   }
   if (question === "stress") {
-    if (candidates.length !== 1) {
-      problems.push("Choose the 1 set of values to test.");
+    if (baseSource === null) {
+      problems.push("Choose the experiment data to stress-test.");
     }
-    if (tickedScenarios.length < 2) {
-      problems.push("Tick at least 2 scenarios.");
-    }
-    if (
-      range !== null &&
-      !conditionParameters.some(
-        (parameter) => parameter.identifier === range.identifier,
-      )
-    ) {
-      problems.push(
-        `${range.name} is a lever now; sweep a condition or untick it under Levers.`,
-      );
+    if (perturbations.length === 0) {
+      problems.push("Add at least 1 parameter to vary.");
     }
   }
   if (question === "report" && optimizationSource === null) {
     problems.push("Choose the optimisation experiment to report on.");
   }
-  if (
-    (question === "compare" || question === "stress") &&
-    parameters.length > 0 &&
-    levers.length === 0
-  ) {
-    problems.push("Mark at least 1 scenario parameter as a lever.");
+  if (question === "compare" && parameters.length > 0 && levers.length === 0) {
+    problems.push(
+      "Every parameter is kept constant; untick at least 1 to compare.",
+    );
   }
   if (
     (question === "compare" || question === "stress") &&
@@ -610,12 +648,7 @@ export const CreateDashboardPanel = ({
   if (question === "compare" || question === "stress") {
     if (objectiveUnrecorded) {
       problems.push(
-        "No involved experiment recorded the objective. Re-run, or pick a recorded metric.",
-      );
-    }
-    if (question === "stress" && !rerun && tickedScenarios.length > 0) {
-      problems.push(
-        "A stress test runs the values in scenarios no experiment ran. Switch the run settings to re-run.",
+        "No selected experiment observed this metric; pick an observed one.",
       );
     }
     if (unrunCandidates.length > 0) {
@@ -629,68 +662,24 @@ export const CreateDashboardPanel = ({
     }
   }
 
-  const fixedRows =
-    question === "compare"
-      ? [
-          { label: "Scenario", value: scenario?.name ?? "—" },
-          ...(conditions.length > 0
-            ? [
-                {
-                  label: "Conditions",
-                  value: describeConditions("compare", conditions),
-                },
-              ]
-            : []),
-          { label: "Net version", value: netTitle },
-          {
-            label: "Metric and constraint definitions",
-            value: "as defined in the net today",
-          },
-        ]
-      : [
-          { label: "Values", value: candidates[0]?.name ?? "—" },
-          ...(conditions.length > 0
-            ? [
-                {
-                  label: "Conditions",
-                  value: describeConditions("stress", conditions),
-                },
-              ]
-            : []),
-          { label: "Net version", value: netTitle },
-          {
-            label: "Metric and constraint definitions",
-            value: "as defined in the net today",
-          },
-        ];
-
   const leverSection = (
     <Section
-      title="Levers"
-      tooltip="Which scenario parameters the candidates set. Ticked = lever, varied by the candidate. Unticked = condition, fixed by the scenario. Initial markings and net parameter overrides always come from the scenario."
+      title="Which parameters to keep constant for comparison?"
+      tooltip="Ticked parameters hold the scenario's values for every candidate, so the comparison varies only the unticked ones. Initial markings and net parameter overrides always come from the scenario."
     >
-      <LeverTickList
+      <KeepConstantList
         parameters={parameters}
         leverIds={shownLeverIds}
         searchedBy={searchedBy}
-        scenario={question === "compare" ? scenario : null}
+        values={baseValues}
         onChange={(ids) => {
           setLeversEdited(true);
           setLeverIds(ids);
         }}
       />
-      {parameters.length > 0 ? (
-        <p className={noteStyle}>
-          {conditions.length === 0
-            ? "Every parameter is a lever: the scenario contributes only its initial marking and net parameter overrides."
-            : question === "compare"
-              ? `${conditions.length} condition${conditions.length === 1 ? "" : "s"} held at the scenario's values for every candidate.`
-              : `${conditions.length} condition${conditions.length === 1 ? "" : "s"} set by each scenario; the values under test set the levers.`}
-        </p>
-      ) : null}
       {touched && parameters.length > 0 && levers.length === 0 ? (
         <p className={noteStyle} data-tone="warning">
-          Mark at least 1 scenario parameter as a lever.
+          Every parameter is kept constant; untick at least 1 to compare.
         </p>
       ) : null}
     </Section>
@@ -747,8 +736,15 @@ export const CreateDashboardPanel = ({
       levers,
       conditions,
       scenario:
-        question === "compare" && scenario
-          ? { id: scenario.id, name: scenario.name }
+        question === "compare"
+          ? scenario
+            ? { id: scenario.id, name: scenario.name }
+            : baseSource?.config.scenarioName
+              ? {
+                  id: `scenario-of:${baseSource.id}`,
+                  name: baseSource.config.scenarioName,
+                }
+              : null
           : null,
       candidates: (question === "compare"
         ? candidates
@@ -756,9 +752,20 @@ export const CreateDashboardPanel = ({
       ).map(leverValues),
       scenarios:
         question === "stress"
-          ? tickedScenarios.map((entry) => ({ id: entry.id, name: entry.name }))
+          ? perturbations.map((perturbation) => ({
+              id: perturbation.identifier,
+              name: `${perturbation.name} · ${describePerturbation(perturbation)}`,
+            }))
           : [],
-      range: question === "stress" ? range : null,
+      range: null,
+      perturbations:
+        question === "stress"
+          ? perturbations.map((perturbation) => ({
+              identifier: perturbation.identifier,
+              name: perturbation.name,
+              summary: describePerturbation(perturbation),
+            }))
+          : undefined,
       alignment,
       objective,
       metrics: studyMetrics.map((metric) => ({
@@ -855,39 +862,43 @@ export const CreateDashboardPanel = ({
             {question === "compare" ? (
               <>
                 <Section
-                  title="Scenario"
-                  tooltip="Every candidate runs in this one scenario, so the only thing that differs between the bars is the values."
+                  title="Experiment data"
+                  tooltip="The past experiment run the comparison starts from. Its scenario supplies the parameter values the comparison holds constant."
                 >
                   <Select
-                    aria-label="Scenario"
+                    aria-label="Experiment data"
                     size="sm"
-                    value={scenarioId}
-                    placeholder="Choose a scenario"
-                    items={scenarios.map((entry) => ({
+                    value={baseExperimentId}
+                    placeholder="Choose a past experiment run"
+                    items={sources.map((entry) => ({
                       value: entry.id,
-                      text: entry.name,
+                      text: `${entry.name} · ${formatRuns(entry)}`,
                     }))}
-                    invalid={touched && scenario === null}
-                    onChange={setScenarioId}
+                    invalid={touched && baseSource === null}
+                    onChange={chooseBaseExperiment}
                   />
-                  {scenarios.length === 0 ? (
+                  {sources.length === 0 ? (
                     <p className={noteStyle}>
-                      This net has no saved scenarios. Save one first.
+                      No past experiment runs in this session. Run an experiment
+                      first.
                     </p>
                   ) : null}
                 </Section>
                 {leverSection}
                 <Section
-                  title="Candidates"
-                  tooltip="2 to 5 sets of lever values: trials of a search experiment, the values a scenario sets, or typed values. Each becomes 1 bar and 1 line."
+                  title="Candidates for comparison"
+                  tooltip="Scenarios that hold the constant parameters at the same values as the experiment's scenario, so a difference in the results comes only from the parameters allowed to differ. Each becomes 1 box and 1 line."
                 >
-                  <CandidateList
+                  <ExperimentCandidateList
                     candidates={candidates}
-                    levers={levers}
+                    baseSource={baseSource}
                     sources={sources}
+                    constantIds={conditions.map(
+                      (condition) => condition.identifier,
+                    )}
+                    levers={levers}
                     scenarios={scenarios}
                     max={MAX_CANDIDATES}
-                    label="Candidates"
                     onChange={setCandidates}
                   />
                   {touched && candidates.length < 2 ? (
@@ -901,50 +912,44 @@ export const CreateDashboardPanel = ({
 
             {question === "stress" ? (
               <>
-                {leverSection}
                 <Section
-                  title="Values under test"
-                  tooltip="The 1 set of lever values that runs in every scenario below."
+                  title="Experiment data"
+                  tooltip="The past experiment run the stress test starts from. Every parameter keeps its value unless a perturbation below varies it."
                 >
-                  <CandidateList
-                    candidates={candidates}
-                    levers={levers}
-                    sources={sources}
-                    scenarios={scenarios}
-                    max={1}
-                    label="Values under test"
-                    onChange={setCandidates}
+                  <Select
+                    aria-label="Experiment data"
+                    size="sm"
+                    value={baseExperimentId}
+                    placeholder="Choose a past experiment run"
+                    items={sources.map((entry) => ({
+                      value: entry.id,
+                      text: `${entry.name} · ${formatRuns(entry)}`,
+                    }))}
+                    invalid={touched && baseSource === null}
+                    onChange={chooseBaseExperiment}
                   />
-                  {touched && candidates.length !== 1 ? (
-                    <p className={noteStyle} data-tone="warning">
-                      Choose the 1 set of values to test.
+                  {sources.length === 0 ? (
+                    <p className={noteStyle}>
+                      No past experiment runs in this session. Run an experiment
+                      first.
                     </p>
                   ) : null}
                 </Section>
                 <Section
-                  title="Scenarios"
-                  tooltip="The conditions the values face. Each ticked scenario becomes 1 bar and 1 line."
+                  title="Select parameters to vary"
+                  tooltip="Each picked parameter is drawn from a distribution centred on the experiment's value; every other parameter keeps the experiment's value. Each becomes 1 box and 1 line."
                 >
-                  <ScenarioTickList
-                    scenarios={scenarios}
-                    ticked={scenarioIds}
-                    onChange={setScenarioIds}
+                  <PerturbationList
+                    parameters={parameters}
+                    values={baseSource === null ? null : baseValues}
+                    perturbations={perturbations}
+                    onChange={setPerturbations}
                   />
-                  {touched && tickedScenarios.length < 2 ? (
+                  {touched && perturbations.length === 0 ? (
                     <p className={noteStyle} data-tone="warning">
-                      Tick at least 2 scenarios.
+                      Add at least 1 parameter to vary.
                     </p>
                   ) : null}
-                </Section>
-                <Section
-                  title="Range"
-                  tooltip="Optional: sweep 1 condition from one value to another to find where the values stop passing."
-                >
-                  <RangeField
-                    levers={conditionParameters}
-                    value={range}
-                    onChange={setRange}
-                  />
                 </Section>
               </>
             ) : null}
@@ -1016,8 +1021,8 @@ export const CreateDashboardPanel = ({
             {question === "compare" || question === "stress" ? (
               <>
                 <Section
-                  title="Objective"
-                  tooltip="The metric the dashboard ranks by. Constraints come from the search experiments the candidates were taken from."
+                  title="Which metric are you comparing?"
+                  tooltip="The metric the dashboard ranks by. Only metrics the selected experiments observed are listed. Constraints come from the involved search experiments."
                 >
                   <Form.Field label="Metric" size="sm">
                     <Select
@@ -1072,60 +1077,33 @@ export const CreateDashboardPanel = ({
                   )}
                 </Section>
                 <Section
-                  title="Metrics"
-                  tooltip="The metrics the results table and the metric cards show. A value exists only where an experiment computed it."
+                  title="Run settings"
+                  tooltip="How the candidates' runs are produced. Aligning to one experiment re-runs the others with its run settings, metrics and constraints, so the results compare like for like."
                 >
-                  <MetricTickList
-                    metrics={metrics}
-                    ticked={shownMetricIds}
-                    objectiveId={objective.metricId}
-                    availability={availability}
-                    rerun={rerun}
-                    onChange={(ids) => {
-                      setMetricsEdited(true);
-                      setMetricIds(ids);
-                    }}
-                  />
-                  <p className={noteStyle}>
-                    {rerun
-                      ? "The re-run computes every ticked metric for every candidate."
-                      : involved.length > 0
-                        ? "Without a re-run only metrics every involved experiment recorded can be shown."
-                        : "No experiment is involved yet; add a trial candidate or re-run."}
-                  </p>
-                  {unrunCandidates.length > 0 ? (
-                    <p className={noteStyle} data-tone="warning">
-                      {unrunCandidates
-                        .map((candidate) => candidate.name)
-                        .join(", ")}{" "}
-                      {unrunCandidates.length === 1 ? "has" : "have"} no
-                      recorded results: nothing ran for scenario or typed
-                      values. Switch the run settings to re-run, or remove{" "}
-                      {unrunCandidates.length === 1 ? "it" : "them"}.
-                    </p>
+                  {involved.length >= 1 ? (
+                    <div className={settingsTableScrollStyle}>
+                      <div
+                        style={
+                          involved.length > 2
+                            ? { minWidth: `${(involved.length + 1) * 170}px` }
+                            : undefined
+                        }
+                      >
+                        <RunSettingsTable sources={involved} />
+                      </div>
+                    </div>
                   ) : null}
-                </Section>
-                <Section
-                  title="Held fixed"
-                  tooltip="Everything every run shares. Only the candidates (or the scenarios) differ, so a difference in the results has one cause."
-                >
-                  <FixedItems
-                    rows={fixedRows}
-                    alignment={alignment}
-                    sources={sources}
-                  />
-                  {involved.length > 0 ? (
+                  {question === "compare" ? (
                     <RunSettingsAlignment
                       sources={involved}
                       value={alignment}
                       onChange={setAlignment}
                     />
                   ) : (
-                    <RunSettingsAlignment
-                      sources={[]}
-                      value={alignment}
-                      onChange={setAlignment}
-                    />
+                    <p className={noteStyle}>
+                      The experiment runs again with these settings, once per
+                      draw of the varied parameters.
+                    </p>
                   )}
                 </Section>
               </>

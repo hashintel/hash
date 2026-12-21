@@ -17,6 +17,7 @@ export const STUDY_VIEW_LABELS: Record<DashboardStudyView, string> = {
   valuesTable: "Candidate values",
   metricTimeline: "Metric over time",
   bestCandidate: "Best candidate",
+  candidateConfiguration: "Candidate configuration",
   scenarioTable: "Results by scenario",
   objectiveByScenario: "Objective by scenario",
   rangeChart: "Pass rate against the swept condition",
@@ -27,7 +28,7 @@ export const studyViewsFor = (
 ): readonly DashboardStudyView[] =>
   question === "compare"
     ? [
-        "bestCandidate",
+        "candidateConfiguration",
         "objectiveByCandidate",
         "resultsTable",
         "valuesTable",
@@ -37,16 +38,14 @@ export const studyViewsFor = (
 
 /** Grid rows (150 px) a view needs. */
 export const studyViewRows = (view: DashboardStudyView): number =>
-  view === "bestCandidate"
-    ? 1
-    : view === "resultsTable" ||
-        view === "valuesTable" ||
-        view === "scenarioTable"
-      ? 2
-      : 2;
+  view === "bestCandidate" ? 1 : view === "candidateConfiguration" ? 3 : 2;
 
 const studyViewSpan = (view: DashboardStudyView): 1 | 2 =>
-  view === "bestCandidate" || view === "valuesTable" ? 1 : 2;
+  view === "bestCandidate" ||
+  view === "candidateConfiguration" ||
+  view === "valuesTable"
+    ? 1
+    : 2;
 
 const PLACEHOLDER_AXIS = {
   label: "",
@@ -60,8 +59,11 @@ export const studyWidget = (
   id: string = crypto.randomUUID(),
 ): DashboardWidget => ({
   id,
-  // The best-candidate card is a number card so the grid gives it 1 column.
-  kind: study.view === "bestCandidate" ? "number" : "line",
+  // The per-candidate cards are number cards so the grid gives them 1 column.
+  kind:
+    study.view === "bestCandidate" || study.view === "candidateConfiguration"
+      ? "number"
+      : "line",
   study,
   title: STUDY_VIEW_LABELS[study.view],
   x: PLACEHOLDER_AXIS,
@@ -83,11 +85,24 @@ export const studyTemplateWidgets = (
       ?.id ?? null;
   return studyViewsFor(study.question)
     .filter((view) => view !== "rangeChart" || study.range !== null)
-    .map((view) =>
-      studyWidget({
-        view,
-        metricId: view === "metricTimeline" ? timelineMetric : null,
-        histogram: false,
-      }),
+    .flatMap((view) =>
+      view === "candidateConfiguration"
+        ? // One configuration card per experiment on the dashboard.
+          study.candidates.map((candidate) => ({
+            ...studyWidget({
+              view,
+              metricId: null,
+              histogram: false,
+              candidateId: candidate.id,
+            }),
+            title: candidate.name,
+          }))
+        : [
+            studyWidget({
+              view,
+              metricId: view === "metricTimeline" ? timelineMetric : null,
+              histogram: false,
+            }),
+          ],
     );
 };

@@ -43,6 +43,7 @@ import { ExperimentConfig } from "./experiment-config";
 import { OPTIMIZATION_VIEW_LABELS } from "./optimization-template";
 import {
   bestConfiguration,
+  boxFromCounts,
   comparisonMetricId,
   comparisonObjective,
   trialConfiguration,
@@ -59,7 +60,10 @@ import type {
   DashboardOptimizationSummary,
   DashboardOptimizationTrial,
 } from "./optimization-summary";
-import type { DistributionComparison } from "./optimization-widget-data";
+import type {
+  DistributionComparison,
+  ObjectiveDistribution,
+} from "./optimization-widget-data";
 
 const BASELINE_COLOR = "#cbd5e1";
 const BEST_COLOR = "#3b82f6";
@@ -141,14 +145,14 @@ const bestStyle = css({
 });
 
 // A column grows with its stacked content; the columns' grid scrolls.
-const bestColumnStyle = css({
+export const bestColumnStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "3",
   minWidth: "[0]",
 });
 
-const bestHeadingRowStyle = css({
+export const bestHeadingRowStyle = css({
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
@@ -161,7 +165,7 @@ const bestHeadingRowStyle = css({
   "& > div": { display: "flex", alignItems: "center", gap: "2" },
 });
 
-const statGridStyle = css({
+export const statGridStyle = css({
   display: "grid",
   gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
   gap: "[1px]",
@@ -172,7 +176,7 @@ const statGridStyle = css({
   flexShrink: "0",
 });
 
-const statCellStyle = css({
+export const statCellStyle = css({
   display: "flex",
   flexDirection: "column",
   gap: "1",
@@ -211,7 +215,7 @@ const bestColumnsStyle = css({
   overflow: "auto",
 });
 
-const columnStatGridStyle = css({
+export const columnStatGridStyle = css({
   gridTemplateColumns: "[repeat(2, minmax(0, 1fr))]",
 });
 
@@ -223,7 +227,7 @@ const columnTablesStyle = css({
   "& > section > div": { overflow: "visible" },
 });
 
-const columnHeadingStyle = css({
+export const columnHeadingStyle = css({
   display: "flex",
   alignItems: "center",
   gap: "2",
@@ -238,7 +242,7 @@ const columnHeadingStyle = css({
   },
 });
 
-const columnSetUpStyle = css({
+export const columnSetUpStyle = css({
   borderTopWidth: "[1px]",
   borderTopStyle: "solid",
   borderTopColor: "neutral.bd.subtle",
@@ -273,7 +277,7 @@ const tablesRowStyle = css({
   minHeight: "[0]",
 });
 
-const miniTableStyle = css({
+export const miniTableStyle = css({
   display: "flex",
   flexDirection: "column",
   minHeight: "[0]",
@@ -616,18 +620,160 @@ const ComparisonColumn = ({
 
 // -- Objective distribution -----------------------------------------------------------
 
+/** The run distributions as box plots: min, Q1, median, Q3, max. */
+const DistributionBoxes = ({
+  distribution,
+  size,
+}: {
+  distribution: ObjectiveDistribution;
+  size: Size;
+}) => {
+  const { edges, best, baseline: base } = distribution;
+  const series = [
+    ...(base
+      ? [
+          {
+            label: "Comparison",
+            color: BASELINE_COLOR,
+            box: boxFromCounts(edges, base.counts),
+          },
+        ]
+      : []),
+    {
+      label: `Best trial ${best.trial + 1}`,
+      color: BEST_COLOR,
+      box: boxFromCounts(edges, best.counts),
+    },
+  ].flatMap((entry) =>
+    entry.box === null ? [] : [{ ...entry, box: entry.box }],
+  );
+  if (series.length === 0) {
+    return <EmptyChart size={size} message="Nothing to plot yet." />;
+  }
+  const area = plotArea(size);
+  const low = Math.min(...series.map((entry) => entry.box.min));
+  const high = Math.max(...series.map((entry) => entry.box.max));
+  const pad = (high - low || 1) * 0.1;
+  const yScale: Scale = {
+    domain: [low - pad, high + pad],
+    range: [area.bottom, area.top],
+  };
+  const xScale: Scale = {
+    domain: [0, series.length],
+    range: [area.left, area.right],
+  };
+  const slot = (area.right - area.left) / series.length;
+  const boxWidth = Math.min(64, slot * 0.4);
+  return (
+    <svg width={size.width} height={size.height} role="img">
+      <Axes
+        size={size}
+        xScale={xScale}
+        yScale={yScale}
+        xLabel=""
+        yLabel="objective"
+        xTicks={[]}
+        yTicks={niceTicks(low - pad, high + pad, 5)}
+      />
+      {series.map((entry, index) => {
+        const { box } = entry;
+        const centre = scaleValue(xScale, index + 0.5);
+        const capHalf = boxWidth / 4;
+        const y = (value: number) => scaleValue(yScale, value);
+        return (
+          <g key={entry.label}>
+            <line
+              x1={centre}
+              x2={centre}
+              y1={y(box.max)}
+              y2={y(box.q3)}
+              stroke="#111827"
+              strokeWidth={1.2}
+            />
+            <line
+              x1={centre}
+              x2={centre}
+              y1={y(box.q1)}
+              y2={y(box.min)}
+              stroke="#111827"
+              strokeWidth={1.2}
+            />
+            <line
+              x1={centre - capHalf}
+              x2={centre + capHalf}
+              y1={y(box.max)}
+              y2={y(box.max)}
+              stroke="#111827"
+              strokeWidth={1.2}
+            />
+            <line
+              x1={centre - capHalf}
+              x2={centre + capHalf}
+              y1={y(box.min)}
+              y2={y(box.min)}
+              stroke="#111827"
+              strokeWidth={1.2}
+            />
+            <rect
+              x={centre - boxWidth / 2}
+              y={y(box.q3)}
+              width={boxWidth}
+              height={Math.max(1, y(box.q1) - y(box.q3))}
+              fill={entry.color}
+              opacity={0.45}
+              stroke={entry.color}
+              strokeWidth={1.2}
+              rx={2}
+            />
+            <line
+              x1={centre - boxWidth / 2}
+              x2={centre + boxWidth / 2}
+              y1={y(box.median)}
+              y2={y(box.median)}
+              stroke="#111827"
+              strokeWidth={1.6}
+            />
+            <text
+              x={centre}
+              y={y(box.max) - 6}
+              textAnchor="middle"
+              fontSize={11}
+              fill="#374151"
+            >
+              {formatNumber(box.median, 1)}
+            </text>
+            <text
+              x={centre}
+              y={area.bottom + 16}
+              textAnchor="middle"
+              fontSize={11}
+              fill={TICK_TEXT_COLOR}
+            >
+              {entry.label}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
+
 const ObjectiveDistributionView = ({
   source,
   summary,
   baseline,
   comparison,
   size,
+  plot,
+  onPlotChange,
 }: {
   source: DashboardExperimentSource;
   summary: DashboardOptimizationSummary;
   baseline: DashboardExperimentSource | null;
   comparison: DistributionComparison;
   size: Size;
+  plot: "histogram" | "box";
+  onPlotChange?: (plot: "histogram" | "box") => void;
 }) => {
   const distribution = objectiveDistribution(
     source,
@@ -696,59 +842,77 @@ const ObjectiveDistributionView = ({
             <i style={{ background: BEST_COLOR }} /> Best trial {best.trial + 1}
           </span>
         </div>
+        {onPlotChange ? (
+          <SegmentedControl
+            size="xxs"
+            aria-label="Objective distribution plot"
+            items={[
+              { value: "histogram", label: "Histogram" },
+              { value: "box", label: "Box plot" },
+            ]}
+            value={plot}
+            onChange={(value) => onPlotChange(value as "histogram" | "box")}
+          />
+        ) : null}
       </div>
-      <svg width={chartSize.width} height={chartSize.height} role="img">
-        <Axes
-          size={chartSize}
-          xScale={xScale}
-          yScale={yScale}
-          xLabel="bins"
-          yLabel="number of runs"
-          xTicks={[]}
-          yTicks={niceTicks(0, yMax * 1.15, 5)}
-        />
-        {best.counts.map((count, index) => {
-          const x0 = scaleValue(xScale, edges[index]!);
-          const centre = x0 + binWidth / 2;
-          const baseCount = base?.counts[index] ?? 0;
-          const bestX = base ? centre + 1 : centre - barWidth / 2;
-          return (
-            <g key={edges[index]}>
-              {base ? (
+      {plot === "box" ? (
+        <DistributionBoxes distribution={distribution} size={chartSize} />
+      ) : (
+        <svg width={chartSize.width} height={chartSize.height} role="img">
+          <Axes
+            size={chartSize}
+            xScale={xScale}
+            yScale={yScale}
+            xLabel="bins"
+            yLabel="number of runs"
+            xTicks={[]}
+            yTicks={niceTicks(0, yMax * 1.15, 5)}
+          />
+          {best.counts.map((count, index) => {
+            const x0 = scaleValue(xScale, edges[index]!);
+            const centre = x0 + binWidth / 2;
+            const baseCount = base?.counts[index] ?? 0;
+            const bestX = base ? centre + 1 : centre - barWidth / 2;
+            return (
+              <g key={edges[index]}>
+                {base ? (
+                  <rect
+                    x={centre - 1 - barWidth}
+                    y={scaleValue(yScale, baseCount)}
+                    width={barWidth}
+                    height={Math.max(
+                      0,
+                      area.bottom - scaleValue(yScale, baseCount),
+                    )}
+                    fill={BASELINE_COLOR}
+                  />
+                ) : null}
                 <rect
-                  x={centre - 1 - barWidth}
-                  y={scaleValue(yScale, baseCount)}
+                  x={bestX}
+                  y={scaleValue(yScale, count)}
                   width={barWidth}
-                  height={Math.max(
-                    0,
-                    area.bottom - scaleValue(yScale, baseCount),
-                  )}
-                  fill={BASELINE_COLOR}
+                  height={Math.max(0, area.bottom - scaleValue(yScale, count))}
+                  fill={BEST_COLOR}
                 />
-              ) : null}
-              <rect
-                x={bestX}
-                y={scaleValue(yScale, count)}
-                width={barWidth}
-                height={Math.max(0, area.bottom - scaleValue(yScale, count))}
-                fill={BEST_COLOR}
-              />
-              <text
-                x={centre}
-                y={area.bottom + 16}
-                textAnchor="middle"
-                fontSize={11}
-                fill={TICK_TEXT_COLOR}
-              >
-                {formatNumber(edges[index]!, 1)}–
-                {formatNumber(edges[index + 1]!, 1)}
-              </text>
-            </g>
-          );
-        })}
-        {base ? meanLine(base.mean, "#64748b", "Mean of comparison", -4) : null}
-        {meanLine(best.mean, LABEL_COLOR, "Mean of best", 4)}
-      </svg>
+                <text
+                  x={centre}
+                  y={area.bottom + 16}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fill={TICK_TEXT_COLOR}
+                >
+                  {formatNumber(edges[index]!, 1)}–
+                  {formatNumber(edges[index + 1]!, 1)}
+                </text>
+              </g>
+            );
+          })}
+          {base
+            ? meanLine(base.mean, "#64748b", "Mean of comparison", -4)
+            : null}
+          {meanLine(best.mean, LABEL_COLOR, "Mean of best", 4)}
+        </svg>
+      )}
     </div>
   );
 };
@@ -1041,11 +1205,14 @@ export const OptimizationWidgetBody = ({
   optimization,
   sources,
   size,
+  onDistributionChange,
 }: {
   optimization: DashboardOptimizationWidget;
   sources: readonly DashboardExperimentSource[];
   /** The card body's size; null before it is measured. */
   size: Size | null;
+  /** Writes the objective distribution's histogram ↔ box toggle back to the widget. */
+  onDistributionChange?: (plot: "histogram" | "box") => void;
 }) => {
   const source =
     sources.find((candidate) => candidate.id === optimization.experimentId) ??
@@ -1135,6 +1302,8 @@ export const OptimizationWidgetBody = ({
             metricId: optimization.comparisonMetricId ?? null,
           }}
           size={size}
+          plot={optimization.distribution ?? "histogram"}
+          onPlotChange={onDistributionChange}
         />
       );
     case "parameterImportance":

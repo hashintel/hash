@@ -23,6 +23,12 @@ import {
 } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 
+import {
+  type Distribution,
+  describeDistribution,
+  roundForDisplay,
+} from "../../../../../components/ad-hoc-scenario-form/value-source/distribution";
+import { DistributionEditor } from "../../../../../components/ad-hoc-scenario-form/value-source/distribution-editor";
 import { rankedTrials } from "./comparison-field";
 import { describeCandidateSource, formatLeverValue } from "./study-data";
 
@@ -222,13 +228,13 @@ const QUESTIONS: {
     value: "compare",
     icon: "chartBar",
     title: "Compare values",
-    text: "Several candidate values of the levers, 1 scenario. Which values should I choose?",
+    text: "Keep parameters constant and compare across experiments.",
   },
   {
     value: "stress",
     icon: "warning",
     title: "Stress-test values",
-    text: "1 set of values, several scenarios. Do these values hold up when conditions change?",
+    text: "Stress test your experiment by adding perturbations.",
   },
   {
     value: "report",
@@ -327,6 +333,11 @@ const candidateName = (
 ): string => {
   const base = (() => {
     switch (source.kind) {
+      case "experiment":
+        return (
+          sources.find((entry) => entry.id === source.experimentId)?.name ??
+          "Experiment values"
+        );
       case "trial": {
         const experiment = sources.find(
           (entry) => entry.id === source.experimentId,
@@ -364,6 +375,12 @@ export const candidateFrom = (
 ): DashboardCandidate | null => {
   const values = (() => {
     switch (source.kind) {
+      case "experiment": {
+        const experiment = context.sources.find(
+          (entry) => entry.id === source.experimentId,
+        );
+        return experiment ? { ...experiment.parameterValues } : null;
+      }
       case "trial": {
         const trial = context.sources
           .find((entry) => entry.id === source.experimentId)
@@ -744,6 +761,171 @@ export const CandidateList = ({
   );
 };
 
+// -- Perturbations --------------------------------------------------------------------------------
+
+/** A parameter varied around the base experiment's value by a distribution. */
+export type PerturbationDraft = {
+  identifier: string;
+  name: string;
+  distribution: Distribution;
+};
+
+/** A Normal centred on the experiment's value, spread 10% of it. */
+export const perturbationFor = (
+  parameter: DashboardLever,
+  mean: number,
+): PerturbationDraft => {
+  const sd = roundForDisplay(Math.max(Math.abs(mean) * 0.1, 0.1));
+  return {
+    identifier: parameter.identifier,
+    name: parameter.name,
+    distribution: {
+      family: "normal",
+      parameters: [mean, sd],
+      min: null,
+      max: null,
+    },
+  };
+};
+
+export const describePerturbation = (draft: PerturbationDraft): string =>
+  describeDistribution(draft.distribution);
+
+/**
+ * The stress test's perturbations: parameters picked from the base
+ * experiment's values, each varied by a distribution centred on its value.
+ * The distribution controls are the experiment set-up's.
+ */
+export const PerturbationList = ({
+  parameters,
+  values,
+  perturbations,
+  onChange,
+}: {
+  parameters: readonly DashboardLever[];
+  /** The base experiment's values; null until it is chosen. */
+  values: Record<string, number> | null;
+  perturbations: readonly PerturbationDraft[];
+  onChange: (perturbations: PerturbationDraft[]) => void;
+}) => {
+  const [picking, setPicking] = useState(false);
+  const available = parameters.filter(
+    (parameter) =>
+      values?.[parameter.identifier] !== undefined &&
+      !perturbations.some(
+        (perturbation) => perturbation.identifier === parameter.identifier,
+      ),
+  );
+  return (
+    <div className={listStyle}>
+      {perturbations.length === 0 ? null : (
+        <div
+          className={tableStyle}
+          role="group"
+          aria-label="Parameters to vary"
+        >
+          {perturbations.map((perturbation) => (
+            <div
+              key={perturbation.identifier}
+              className={css({
+                "&:not(:last-child)": {
+                  borderBottomWidth: "[1px]",
+                  borderBottomStyle: "solid",
+                  borderBottomColor: "neutral.bd.subtle",
+                },
+              })}
+            >
+              <div className={rowStyle}>
+                <div className={rowMainStyle}>
+                  <strong>{perturbation.name}</strong>
+                  <span>
+                    centred on the experiment&apos;s value{" "}
+                    {values?.[perturbation.identifier] ?? ""} ·{" "}
+                    {describePerturbation(perturbation)}
+                  </span>
+                </div>
+                <Button
+                  iconName="close"
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`Remove the perturbation of ${perturbation.name}`}
+                  onClick={() =>
+                    onChange(
+                      perturbations.filter(
+                        (entry) => entry.identifier !== perturbation.identifier,
+                      ),
+                    )
+                  }
+                />
+              </div>
+              <div className={css({ paddingX: "3", paddingBottom: "3" })}>
+                <DistributionEditor
+                  name={perturbation.name}
+                  kind="real"
+                  distribution={perturbation.distribution}
+                  onChange={(distribution) =>
+                    onChange(
+                      perturbations.map((entry) =>
+                        entry.identifier === perturbation.identifier
+                          ? { ...entry, distribution }
+                          : entry,
+                      ),
+                    )
+                  }
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {picking && available.length > 0 ? (
+        <Select
+          aria-label="Parameter to vary"
+          size="sm"
+          value=""
+          items={available.map((parameter) => ({
+            value: parameter.identifier,
+            text: `${parameter.name} · ${values?.[parameter.identifier]}`,
+          }))}
+          placeholder="Choose a parameter of the experiment"
+          defaultOpen
+          onChange={(identifier) => {
+            const parameter = available.find(
+              (entry) => entry.identifier === identifier,
+            );
+            const mean = values?.[identifier ?? ""];
+            if (parameter && mean !== undefined) {
+              onChange([...perturbations, perturbationFor(parameter, mean)]);
+            }
+            setPicking(false);
+          }}
+          onOpenChange={(open) => {
+            if (!open) {
+              setPicking(false);
+            }
+          }}
+        />
+      ) : (
+        <div>
+          <Button
+            variant="subtle"
+            tone="neutral"
+            size="sm"
+            prefix={<Icon name="plus" size="sm" />}
+            disabled={values === null || available.length === 0}
+            onClick={() => setPicking(true)}
+          >
+            Add parameter
+          </Button>
+        </div>
+      )}
+      {values === null ? (
+        <p className={noteStyle}>Choose the experiment data above first.</p>
+      ) : null}
+    </div>
+  );
+};
+
 // -- Scenarios -----------------------------------------------------------------------------------
 
 export const ScenarioTickList = ({
@@ -922,80 +1104,277 @@ export const searchedParameters = (
 };
 
 /**
- * Which scenario parameters the candidates set (levers) and which the
- * scenario sets (conditions). Ticked = lever.
+ * Which of the scenario's parameters stay constant across the candidates.
+ * Ticked = kept constant at the scenario's value (a condition); unticked =
+ * allowed to differ between the candidates (a lever). The list keeps the
+ * experiment set-up's shape: name on the left, the scenario's value on the
+ * right.
  */
-export const LeverTickList = ({
+export const KeepConstantList = ({
   parameters,
   leverIds,
   searchedBy,
-  scenario,
+  values,
   onChange,
 }: {
   parameters: readonly DashboardLever[];
+  /** The parameters NOT kept constant. */
   leverIds: readonly string[];
   searchedBy: ReadonlyMap<string, string>;
-  /** `compare`: the fixed scenario, whose values the conditions take. */
-  scenario: Scenario | null;
+  /** `compare`: the base experiment's values; null in a stress test (each scenario sets its own). */
+  values: Record<string, number> | null;
   onChange: (ids: string[]) => void;
 }) => {
-  const values = scenario ? scenarioValues(scenario) : {};
   return (
     <div className={listStyle}>
       {parameters.length === 0 ? (
         <p className={noteStyle}>
-          This net's scenarios declare no parameters, so there is nothing for a
-          candidate to set.
+          This net's scenarios declare no parameters, so there is nothing to
+          hold constant or compare.
         </p>
       ) : (
-        <div className={tableStyle} role="group" aria-label="Levers">
+        <div
+          className={tableStyle}
+          role="group"
+          aria-label="Parameters kept constant"
+        >
           {parameters.map((parameter) => {
-            const isLever = leverIds.includes(parameter.identifier);
+            const constant = !leverIds.includes(parameter.identifier);
             const searched = searchedBy.get(parameter.identifier);
-            const fixedValue = values[parameter.identifier];
-            const hint = isLever
-              ? searched
-                ? `Lever · varied by ${searched}`
-                : "Lever · set by each candidate"
-              : scenario
-                ? fixedValue === undefined
-                  ? `Condition · not set in ${scenario.name}`
-                  : `Condition · ${fixedValue} in ${scenario.name}`
-                : "Condition · set by each scenario";
+            const fixedValue = values?.[parameter.identifier];
+            const hint =
+              !constant && searched ? `searched by ${searched}` : null;
             return (
               <div key={parameter.identifier} className={rowStyle}>
                 <div className={css({ flex: "[1]", minWidth: "[0]" })}>
                   <Checkbox
                     size="sm"
                     label={parameter.name}
-                    value={isLever}
-                    onChange={(next) =>
+                    value={constant}
+                    onChange={(keep) =>
                       onChange(
-                        next
-                          ? [...leverIds, parameter.identifier]
-                          : leverIds.filter(
-                              (id) => id !== parameter.identifier,
-                            ),
+                        keep
+                          ? leverIds.filter((id) => id !== parameter.identifier)
+                          : [...leverIds, parameter.identifier],
                       )
                     }
                   />
                 </div>
+                {hint ? (
+                  <span
+                    data-lever-hint
+                    className={css({
+                      textStyle: "xs",
+                      color: "neutral.s80",
+                      whiteSpace: "nowrap",
+                    })}
+                  >
+                    {hint}
+                  </span>
+                ) : null}
                 <span
-                  data-lever-hint
+                  data-parameter-value
                   className={css({
                     textStyle: "xs",
-                    color: isLever ? "neutral.s100" : "neutral.s80",
+                    color: constant ? "neutral.s110" : "neutral.s80",
+                    fontVariantNumeric: "tabular-nums",
                     whiteSpace: "nowrap",
                     paddingRight: "2",
+                    minWidth: "[48px]",
+                    textAlign: "right",
                   })}
                 >
-                  {hint}
+                  {values !== null
+                    ? fixedValue === undefined
+                      ? "not set"
+                      : formatLeverValue(fixedValue, parameter)
+                    : "per scenario"}
                 </span>
               </div>
             );
           })}
         </div>
       )}
+    </div>
+  );
+};
+
+// -- Experiment candidates ----------------------------------------------------------------------
+
+/**
+ * The past experiment runs whose values equal the base experiment's on every
+ * kept-constant parameter, so a comparison against them varies only the
+ * parameters allowed to differ.
+ */
+export const matchingExperiments = (
+  base: DashboardExperimentSource,
+  sources: readonly DashboardExperimentSource[],
+  constantIds: readonly string[],
+): DashboardExperimentSource[] =>
+  sources.filter((candidate) => {
+    if (candidate.id === base.id) {
+      return false;
+    }
+    return constantIds.every(
+      (identifier) =>
+        candidate.parameterValues[identifier] ===
+        base.parameterValues[identifier],
+    );
+  });
+
+/**
+ * The compare question's candidates: experiment runs that hold the constants
+ * at the base experiment's values, added from a dropdown of the ones that
+ * match.
+ */
+export const ExperimentCandidateList = ({
+  candidates,
+  baseSource,
+  sources,
+  constantIds,
+  levers,
+  scenarios,
+  max,
+  onChange,
+}: {
+  candidates: readonly DashboardCandidate[];
+  /** The experiment data the comparison starts from; null until chosen. */
+  baseSource: DashboardExperimentSource | null;
+  sources: readonly DashboardExperimentSource[];
+  /** The parameters every candidate must hold at the base's values. */
+  constantIds: readonly string[];
+  levers: readonly DashboardLever[];
+  scenarios: readonly Scenario[];
+  max: number;
+  onChange: (candidates: DashboardCandidate[]) => void;
+}) => {
+  const [picking, setPicking] = useState(false);
+  const experimentName = (id: string) =>
+    sources.find((source) => source.id === id)?.name ?? null;
+  const matching = baseSource
+    ? matchingExperiments(baseSource, sources, constantIds)
+    : [];
+  const addedExperimentIds = new Set(
+    candidates.flatMap((candidate) =>
+      candidate.source.kind === "experiment" ||
+      candidate.source.kind === "trial"
+        ? [candidate.source.experimentId]
+        : [],
+    ),
+  );
+  const available = matching.filter(
+    (source) => !addedExperimentIds.has(source.id),
+  );
+  const full = candidates.length >= max;
+  const add = (experimentId: string) => {
+    const candidate = candidateFrom(
+      { kind: "experiment", experimentId },
+      {
+        sources,
+        scenarios,
+        levers,
+        taken: candidates.map((entry) => entry.name),
+      },
+    );
+    if (candidate !== null) {
+      onChange([...candidates, candidate]);
+    }
+  };
+  return (
+    <div className={listStyle}>
+      {candidates.length === 0 ? null : (
+        <div
+          className={tableStyle}
+          role="group"
+          aria-label="Candidates for comparison"
+        >
+          {candidates.map((candidate, index) => (
+            <div key={candidate.id} className={rowStyle}>
+              <span
+                className={swatchStyle}
+                style={{
+                  backgroundColor:
+                    CANDIDATE_COLORS[index % CANDIDATE_COLORS.length],
+                }}
+              />
+              <div className={rowMainStyle}>
+                <strong>{candidate.name}</strong>
+                <span>
+                  {describeCandidateSource(candidate, experimentName)}
+                  {levers.length > 0 ? " · " : ""}
+                  {levers
+                    .map(
+                      (lever) =>
+                        `${lever.name} ${formatLeverValue(candidate.values[lever.identifier], lever)}`,
+                    )
+                    .join(" · ")}
+                </span>
+              </div>
+              <Button
+                iconName="close"
+                variant="ghost"
+                size="xs"
+                aria-label={`Remove ${candidate.name}`}
+                onClick={() =>
+                  onChange(
+                    candidates.filter((entry) => entry.id !== candidate.id),
+                  )
+                }
+              />
+            </div>
+          ))}
+        </div>
+      )}
+      {picking && available.length > 0 ? (
+        <Select
+          aria-label="Experiment run to add as a candidate"
+          size="sm"
+          value=""
+          items={available.map((source) => ({
+            value: source.id,
+            text: `${source.name} · ${source.runCount} run${source.runCount === 1 ? "" : "s"}`,
+          }))}
+          placeholder="Choose an experiment with the same constants"
+          defaultOpen
+          onChange={(id) => {
+            if (id !== null) {
+              add(id);
+            }
+            setPicking(false);
+          }}
+          onOpenChange={(open) => {
+            if (!open) {
+              setPicking(false);
+            }
+          }}
+        />
+      ) : (
+        <div>
+          <Button
+            variant="subtle"
+            tone="neutral"
+            size="sm"
+            prefix={<Icon name="plus" size="sm" />}
+            disabled={full || available.length === 0 || baseSource === null}
+            onClick={() => setPicking(true)}
+          >
+            Add candidate
+          </Button>
+        </div>
+      )}
+      {baseSource === null ? (
+        <p className={noteStyle}>Choose the experiment data above first.</p>
+      ) : available.length === 0 && !full ? (
+        <p className={noteStyle}>
+          No other experiment run holds the constant parameters at the same
+          values. Untick a parameter above to widen the pool.
+        </p>
+      ) : null}
+      {full && max > 1 ? (
+        <p className={noteStyle}>
+          Up to {max} candidates keep the boxes readable.
+        </p>
+      ) : null}
     </div>
   );
 };

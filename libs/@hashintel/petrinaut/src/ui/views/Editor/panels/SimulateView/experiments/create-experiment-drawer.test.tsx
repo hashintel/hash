@@ -1156,7 +1156,6 @@ describe("CreateExperimentDrawer multiple scenarios", () => {
   });
 });
 
-
 const firstConstraintSession = (
   languageClient: LanguageClientContextValue,
 ): ConstraintSessionParams => {
@@ -1226,7 +1225,7 @@ const openConstrainedSweep = async (
     />,
   );
   flipInterval("transmission_rate", "Sweep");
-  expect(await screen.findByText("Constraints")).toBeTruthy();
+  expect(await screen.findByText("Monitoring constraints")).toBeTruthy();
   chooseMode("Optimisation");
   return rendered;
 };
@@ -1241,7 +1240,7 @@ describe("CreateExperimentDrawer constraints", () => {
         optimizationSource={connectedSource}
       />,
     );
-    expect(await screen.findByText("Constraints")).toBeTruthy();
+    expect(await screen.findByText("Monitoring constraints")).toBeTruthy();
     expect(modeChosen("Standard")).toBe(true);
     expect(screen.getByRole("group", { name: "Input rules" })).toBeTruthy();
   });
@@ -1253,19 +1252,15 @@ describe("CreateExperimentDrawer constraints", () => {
         optimizationSource={connectedSource}
       />,
     );
-    expect(await screen.findByText("Constraints")).toBeTruthy();
+    expect(await screen.findByText("Monitoring constraints")).toBeTruthy();
 
     flipInterval("transmission_rate", "Sweep");
     expect(await findFooterButton("Create sweep")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "No constraints — the optimizer may try any point of the sweep.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Define conditions to monitor.")).toBeTruthy();
 
     // Flipping it back keeps the section.
     flipInterval("transmission_rate", "Sweep");
-    expect(screen.getByText("Constraints")).toBeTruthy();
+    expect(screen.getByText("Monitoring constraints")).toBeTruthy();
   });
 
   it("keeps the Constraints section for a remote-only optimizer", async () => {
@@ -1277,7 +1272,7 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     flipInterval("transmission_rate", "Sweep");
     expect(await screen.findByText("Create sweep")).toBeTruthy();
-    expect(screen.getByText("Constraints")).toBeTruthy();
+    expect(screen.getByText("Monitoring constraints")).toBeTruthy();
   });
 
   it("keeps metric constraints for an ad-hoc sweep, without Input rules over its generated names", async () => {
@@ -1289,7 +1284,7 @@ describe("CreateExperimentDrawer constraints", () => {
     );
     await flipAdHoc("Search Rate");
     expect(await findFooterButton("Create sweep")).toBeTruthy();
-    expect(screen.getByText("Constraints")).toBeTruthy();
+    expect(screen.getByText("Monitoring constraints")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Input rules" })).toBeNull();
   });
 
@@ -1425,7 +1420,7 @@ describe("CreateExperimentDrawer constraints", () => {
   it("places the Input rules under the Variables and the Metric constraints in the Constraints section", async () => {
     await openConstrainedSweep();
     const constraints = screen
-      .getByText("Constraints")
+      .getByText("Monitoring constraints")
       .closest("[data-section]");
     const rules = screen.getByRole("group", { name: "Input rules" });
     const metrics = screen.getByRole("group", { name: "Metric constraints" });
@@ -1709,17 +1704,13 @@ describe("CreateExperimentDrawer constraints", () => {
       target: { value: "scenario-other" },
     });
     // The section stays; the other scenario's inputs and rules start afresh.
-    expect(screen.getByText("Constraints")).toBeTruthy();
+    expect(screen.getByText("Monitoring constraints")).toBeTruthy();
     // The drawer still searches parameters, so the box is still offered.
     await screen.findByRole("checkbox", { name: "Search recovery_days" });
     flipInterval("recovery_days", "Optimise");
-    expect(await screen.findByText("Constraints")).toBeTruthy();
+    expect(await screen.findByText("Monitoring constraints")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Input rule 1" })).toBeNull();
-    expect(
-      screen.getByText(
-        "No constraints — the optimizer may try any point of the sweep.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("Define conditions to monitor.")).toBeTruthy();
   });
 
   it("rules the GPU out while a state constraint is drafted, since its indicator aggregates over time", async () => {
@@ -1932,7 +1923,7 @@ describe("CreateExperimentDrawer objective", () => {
     expect(screen.queryByText("Metrics & objective")).toBeNull();
     chooseMode("Optimisation");
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
-    expect(screen.getByText("Constraints")).toBeTruthy();
+    expect(screen.getByText("Monitoring constraints")).toBeTruthy();
     expect(footerButton("Optimize")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: footerWord("Create sweep") }),
@@ -1954,7 +1945,7 @@ describe("CreateExperimentDrawer objective", () => {
     expect(
       screen
         .getByText("Metrics & objective")
-        .compareDocumentPosition(screen.getByText("Constraints")),
+        .compareDocumentPosition(screen.getByText("Monitoring constraints")),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
@@ -1969,7 +1960,7 @@ describe("CreateExperimentDrawer objective", () => {
     chooseMode("Optimisation");
 
     expect(await screen.findByText("Metrics & objective")).toBeTruthy();
-    expect(screen.getByText("Constraints")).toBeTruthy();
+    expect(screen.getByText("Monitoring constraints")).toBeTruthy();
     expect(screen.getByText(/Rate swept over its interval/)).toBeTruthy();
     expect(footerButton("Optimize")).toBeTruthy();
   });

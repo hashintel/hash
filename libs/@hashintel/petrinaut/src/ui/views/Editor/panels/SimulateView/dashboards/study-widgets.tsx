@@ -6,7 +6,7 @@
 import { useMemo } from "react";
 
 import { Chip, SegmentedControl } from "@hashintel/ds-components";
-import { css } from "@hashintel/ds-helpers/css";
+import { css, cx } from "@hashintel/ds-helpers/css";
 
 import {
   Axes,
@@ -19,11 +19,23 @@ import {
   SERIES_COLORS,
   type Size,
 } from "./dashboard-charts";
-import { formatNumber } from "./dashboard-data";
+import { type DashboardExperimentSource, formatNumber } from "./dashboard-data";
+import { ExperimentConfig } from "./experiment-config";
+import {
+  bestColumnStyle,
+  bestHeadingRowStyle,
+  columnHeadingStyle,
+  columnSetUpStyle,
+  columnStatGridStyle,
+  miniTableStyle,
+  statCellStyle,
+  statGridStyle,
+} from "./optimization-widgets";
 import {
   bestCell,
   cellObjective,
   cellPasses,
+  describeCandidateSource,
   describeCandidateValues,
   formatLeverValue,
   rangeCurve,
@@ -34,6 +46,7 @@ import {
 
 import type {
   Dashboard,
+  DashboardCandidate,
   DashboardStudy,
   DashboardStudyWidget,
   DashboardWidget,
@@ -130,9 +143,9 @@ const seriesColor = (index: number): string =>
 
 const TOOLBAR_HEIGHT = 28;
 
-/** Title the varied axis: "Candidate" or "Scenario". */
+/** Title the varied axis: "Candidate" or "Perturbation". */
 const variedAxisLabel = (study: DashboardStudy): string =>
-  study.question === "compare" ? "Candidate" : "Scenario";
+  study.question === "compare" ? "Candidate" : "Perturbation";
 
 const cellLabel = (study: DashboardStudy, entry: StudyCell): string =>
   study.question === "compare" ? entry.candidate.name : entry.scenario.name;
@@ -154,12 +167,26 @@ const BoxPlots = ({
   cells: readonly StudyCell[];
   size: Size;
 }) => {
-  const rows = cells.map((entry, index) => ({
+  const unordered = cells.map((entry, index) => ({
     label: cellLabel(study, entry),
     result: entry.metrics[study.objective.metricId] ?? null,
     color: seriesColor(index),
     passes: cellPasses(study, entry),
   }));
+  // Best candidate first: by median, descending when higher is better.
+  const rows = [...unordered].sort((left, right) => {
+    const leftMedian = left.result?.box.median;
+    const rightMedian = right.result?.box.median;
+    if (leftMedian === undefined) {
+      return 1;
+    }
+    if (rightMedian === undefined) {
+      return -1;
+    }
+    return study.objective.direction === "maximize"
+      ? rightMedian - leftMedian
+      : leftMedian - rightMedian;
+  });
   const highs = rows.flatMap((row) => (row.result ? [row.result.box.max] : []));
   const lows = rows.flatMap((row) => (row.result ? [row.result.box.min] : []));
   if (highs.length === 0) {
@@ -589,16 +616,163 @@ const BestCandidate = ({
   );
 };
 
+// -- Candidate configuration -------------------------------------------------------------
+
+/**
+ * One experiment's card, shaped like the optimisation report's configuration
+ * cards: its stats, the lever values, and the folded set-up.
+ */
+const CandidateConfiguration = ({
+  study,
+  cells,
+  candidateId,
+  sources,
+}: {
+  study: DashboardStudy;
+  cells: readonly StudyCell[];
+  /** The candidate the card describes; null for the best. */
+  candidateId: string | null;
+  sources: readonly DashboardExperimentSource[];
+}) => {
+  const winner = bestCell(study, cells);
+  const candidate: DashboardCandidate | undefined =
+    study.candidates.find((entry) => entry.id === candidateId) ??
+    winner?.candidate ??
+    study.candidates[0];
+  if (candidate === undefined) {
+    return (
+      <div className={bestStyle}>
+        <strong>No candidate</strong>
+        <span>This dashboard has no candidates.</span>
+      </div>
+    );
+  }
+  const cell = cells.find((entry) => entry.candidate.id === candidate.id);
+  const result = cell?.metrics[study.objective.metricId] ?? null;
+  const passes = cell ? cellPasses(study, cell) : false;
+  const isBest = winner?.candidate.id === candidate.id;
+  const source =
+    candidate.source.kind === "experiment" || candidate.source.kind === "trial"
+      ? (sources.find(
+          (entry) =>
+            candidate.source.kind !== "typed" &&
+            candidate.source.kind !== "scenario" &&
+            entry.id === candidate.source.experimentId,
+        ) ?? null)
+      : null;
+  return (
+    <div className={bestColumnStyle} data-candidate-configuration>
+      <div className={columnHeadingStyle}>
+        <strong title={candidate.name}>{candidate.name}</strong>
+        <Chip size="xs" variant="soft" color={isBest ? "green" : "grey"}>
+          {isBest ? "Best" : "Candidate"}
+        </Chip>
+      </div>
+      <div className={bestHeadingRowStyle}>
+        <h3>
+          {describeCandidateSource(
+            candidate,
+            (id) => sources.find((entry) => entry.id === id)?.name ?? null,
+          )}
+        </h3>
+      </div>
+      <dl className={cx(statGridStyle, columnStatGridStyle)}>
+        <div className={statCellStyle}>
+          <span>Objective — median</span>
+          <strong title={study.objective.label}>
+            {result === null ? "—" : formatNumber(result.box.median, 1)}{" "}
+            <span className={css({ fontSize: "xs", fontWeight: "normal" })}>
+              {study.objective.label}
+            </span>
+          </strong>
+        </div>
+        <div className={statCellStyle}>
+          <span>Q1–Q3</span>
+          <strong>
+            {result === null
+              ? "—"
+              : `${formatNumber(result.box.q1, 1)}–${formatNumber(result.box.q3, 1)}`}
+          </strong>
+        </div>
+        <div className={statCellStyle}>
+          <span>Number of runs</span>
+          <strong>
+            {source?.runCount ??
+              (study.alignment.kind === "all"
+                ? (study.alignment.settings.runCount ?? "—")
+                : "—")}
+          </strong>
+        </div>
+        <div className={statCellStyle}>
+          <span>Constraints</span>
+          <strong>
+            {study.constraints.length === 0
+              ? "None"
+              : passes
+                ? "All pass"
+                : "Broken"}
+          </strong>
+        </div>
+      </dl>
+      <section
+        className={miniTableStyle}
+        aria-label={`Parameters of ${candidate.name}`}
+      >
+        <header>
+          Parameters
+          <Chip size="xs" variant="soft" color="grey">
+            {study.levers.length}
+          </Chip>
+        </header>
+        <div>
+          <table>
+            <thead>
+              <tr>
+                <th>name</th>
+                <th data-numeric>Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {study.levers.map((lever) => (
+                <tr key={lever.identifier}>
+                  <td>{lever.name}</td>
+                  <td data-numeric>
+                    {formatLeverValue(
+                      candidate.values[lever.identifier],
+                      lever,
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {source ? (
+        <details
+          className={columnSetUpStyle}
+          aria-label={`Set-up of ${source.name}`}
+        >
+          <summary>Set-up</summary>
+          <ExperimentConfig source={source} />
+        </details>
+      ) : null}
+    </div>
+  );
+};
+
 // -- Body -----------------------------------------------------------------------------------------
 
 export const StudyWidgetBody = ({
   widget,
   dashboard,
+  sources,
   size,
   onChange,
 }: {
   widget: DashboardWidget & { study: DashboardStudyWidget };
   dashboard: Dashboard;
+  sources: readonly DashboardExperimentSource[];
   /** The card body's size; null before it is measured. */
   size: Size | null;
   /** Writes a card-level toggle (bars ↔ histogram) back to the widget. */
@@ -738,6 +912,15 @@ export const StudyWidgetBody = ({
       );
     case "bestCandidate":
       return <BestCandidate study={study} cells={cells} />;
+    case "candidateConfiguration":
+      return (
+        <CandidateConfiguration
+          study={study}
+          cells={cells}
+          candidateId={widget.study.candidateId ?? null}
+          sources={sources}
+        />
+      );
     case "rangeChart":
       return (
         <div className={fillStyle}>

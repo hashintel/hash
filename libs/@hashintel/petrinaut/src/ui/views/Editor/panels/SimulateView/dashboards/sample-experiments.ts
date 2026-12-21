@@ -133,7 +133,7 @@ const sampleConfig = (
 });
 
 export const buildSampleExperiments = (
-  sdcpn: Pick<SDCPN, "metrics" | "parameters">,
+  sdcpn: Pick<SDCPN, "metrics" | "parameters" | "scenarios">,
 ): DashboardExperimentSource[] => {
   const metrics =
     (sdcpn.metrics ?? []).length > 0
@@ -145,39 +145,121 @@ export const buildSampleExperiments = (
           id: `sample-metric-${index}`,
           label,
         }));
+  // The samples run the net's own scenarios so the create panel can resolve
+  // an experiment's scenario (and its parameter values) against the net. The
+  // base sample takes the scenario declaring the most numeric parameters —
+  // the first scenario may declare none, which would leave the compare
+  // question's keep-constant list empty.
+  const scenarioValuesOf = (scenario: {
+    scenarioParameters: readonly { identifier: string; default: unknown }[];
+  }): Record<string, number> =>
+    Object.fromEntries(
+      scenario.scenarioParameters.flatMap((parameter): [string, number][] => {
+        const value = Number(parameter.default);
+        return Number.isFinite(value) ? [[parameter.identifier, value]] : [];
+      }),
+    );
+  const ranked = (sdcpn.scenarios ?? [])
+    .map((scenario) => ({
+      name: scenario.name,
+      values: scenarioValuesOf(scenario),
+    }))
+    .sort(
+      (left, right) =>
+        Object.keys(right.values).length - Object.keys(left.values).length,
+    );
+  const base = ranked[0] ?? { name: "Baseline", values: {} };
+  const baselineScenario = base.name;
+  const baselineValues = base.values;
+  // The second sample runs a different scenario sharing values with the
+  // base, so the compare question always has a matching candidate to add.
+  // Without such a scenario in the net, a variant of the base is invented:
+  // its first parameter moved, the rest shared.
+  const sharedCount = (values: Record<string, number>): number =>
+    Object.entries(values).filter(
+      ([identifier, value]) => baselineValues[identifier] === value,
+    ).length;
+  const partnerCandidate =
+    ranked
+      .slice(1)
+      .filter((entry) => sharedCount(entry.values) >= 1)
+      .sort(
+        (left, right) => sharedCount(right.values) - sharedCount(left.values),
+      )[0] ?? null;
+  const partner =
+    partnerCandidate ??
+    (() => {
+      const [first] = Object.keys(baselineValues);
+      const values = { ...baselineValues };
+      if (first !== undefined) {
+        const value = baselineValues[first]!;
+        values[first] = value === 0 ? 1 : Number((value * 1.5).toPrecision(4));
+      }
+      return { name: `${baselineScenario} variant`, values };
+    })();
+  const stressEntry = ranked.find(
+    (entry) => entry.name !== baselineScenario && entry.name !== partner.name,
+  ) ??
+    ranked[1] ?? { name: "Demand surge", values: {} };
+  const stressScenario = stressEntry.name;
+  const stressValues = {
+    ...stressEntry.values,
+    ...("demand_multiplier" in stressEntry.values
+      ? { demand_multiplier: 1.6 }
+      : {}),
+  };
   const baseline = Date.UTC(2026, 9, 12, 9, 30);
   return [
     {
       id: `${SAMPLE_EXPERIMENT_PREFIX}baseline`,
-      name: "Sample: Baseline (80 runs)",
-      scenarioName: "Baseline",
+      name: `Sample: ${baselineScenario} (80 runs)`,
+      scenarioName: baselineScenario,
       runCount: SAMPLE_RUN_COUNT,
       createdAt: baseline,
       isSample: true,
       metrics,
       frames: buildFrames(metrics, 1234, 1),
       optimization: null,
-      config: sampleConfig("Baseline", 1234, metrics, []),
+      config: sampleConfig(baselineScenario, 1234, metrics, []),
+      parameterValues: baselineValues,
+    },
+    {
+      // A different scenario sharing values with the base, so the compare
+      // question's matching pool is never empty.
+      id: `${SAMPLE_EXPERIMENT_PREFIX}partner`,
+      name: `Sample: ${partner.name} (80 runs)`,
+      scenarioName: partner.name,
+      runCount: SAMPLE_RUN_COUNT,
+      createdAt: baseline + 60 * 60 * 1000,
+      isSample: true,
+      metrics,
+      frames: buildFrames(metrics, 2027, 1.04),
+      optimization: null,
+      config: sampleConfig(partner.name, 2027, metrics, []),
+      parameterValues: partner.values,
     },
     {
       id: `${SAMPLE_EXPERIMENT_PREFIX}stress`,
-      name: "Sample: Demand surge (80 runs)",
-      scenarioName: "Demand surge",
+      name: `Sample: ${stressScenario} (80 runs)`,
+      scenarioName: stressScenario,
       runCount: SAMPLE_RUN_COUNT,
       createdAt: baseline + 2 * 60 * 60 * 1000,
       isSample: true,
       metrics,
       frames: buildFrames(metrics, 4002, 1.6),
       optimization: null,
-      config: sampleConfig("Demand surge", 4002, metrics, [
+      config: sampleConfig(stressScenario, 4002, metrics, [
         { label: "demand_multiplier", detail: "1 → 1.6" },
       ]),
+      parameterValues: stressValues,
     },
     buildSampleOptimization(
       sdcpn,
       metrics,
       baseline + 5 * 60 * 60 * 1000,
       buildFrames(metrics, 7331, 1.25),
+      baselineScenario,
+      baselineValues,
     ),
   ];
 };

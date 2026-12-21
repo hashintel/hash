@@ -265,6 +265,53 @@ const distributionOf = (
   };
 };
 
+export type DistributionBox = {
+  min: number;
+  q1: number;
+  median: number;
+  q3: number;
+  max: number;
+};
+
+/** Five-number summary of a binned distribution, by weighted interpolation over the bin centres. */
+export const boxFromCounts = (
+  edges: readonly number[],
+  counts: readonly number[],
+): DistributionBox | null => {
+  const centres = counts.map(
+    (_, index) => (edges[index]! + edges[index + 1]!) / 2,
+  );
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total === 0) {
+    return null;
+  }
+  const quantile = (share: number): number => {
+    const target = share * total;
+    let seen = 0;
+    for (let index = 0; index < counts.length; index += 1) {
+      const count = counts[index]!;
+      if (count > 0 && seen + count >= target) {
+        const within = count === 0 ? 0 : (target - seen) / count;
+        return edges[index]! + (edges[index + 1]! - edges[index]!) * within;
+      }
+      seen += count;
+    }
+    return centres[centres.length - 1] ?? 0;
+  };
+  const first = counts.findIndex((count) => count > 0);
+  let last = counts.length - 1;
+  while (last > 0 && counts[last] === 0) {
+    last -= 1;
+  }
+  return {
+    min: edges[first]!,
+    q1: quantile(0.25),
+    median: quantile(0.5),
+    q3: quantile(0.75),
+    max: edges[last + 1]!,
+  };
+};
+
 /** Which runs of the comparison the distribution draws. */
 export type DistributionComparison = {
   /** A trial of the comparison's study other than its best; null for its runs as kept. */

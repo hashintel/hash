@@ -1894,6 +1894,482 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
         },
       },
       {
+        id: "scenario_moderate_a_bias",
+        name: "Moderate A bias sourcing",
+        description:
+          "Same demand and starting stock as Balanced dual source, with ordering leaning less on reliable Supplier A.",
+        scenarioParameters: [
+          {
+            type: "real",
+            identifier: "demand_multiplier",
+            default: 1,
+          },
+          {
+            type: "ratio",
+            identifier: "a_share_bias",
+            default: 0.75,
+          },
+          {
+            type: "integer",
+            identifier: "initial_raw_materials",
+            default: 8,
+          },
+          {
+            type: "integer",
+            identifier: "initial_finished_goods",
+            default: 12,
+          },
+        ],
+        parameterOverrides: {
+          param_demand_rate:
+            "parameters.demand_rate * scenario.demand_multiplier",
+          param_supplier_a_order_rate:
+            "parameters.supplier_a_order_rate * scenario.a_share_bias",
+          param_supplier_b_order_rate:
+            "parameters.supplier_b_order_rate * (2 - scenario.a_share_bias)",
+          param_initial_raw_materials: "scenario.initial_raw_materials",
+          param_initial_finished_goods: "scenario.initial_finished_goods",
+        },
+        initialState: {
+          type: "adhoc",
+          content: {
+            variables: [
+              {
+                name: "demand_multiplier",
+                type: "real",
+                expression: "1",
+                exposed: true,
+                optimize: null,
+              },
+              {
+                name: "a_share_bias",
+                type: "ratio",
+                expression: "0.75",
+                exposed: true,
+                optimize: null,
+              },
+              {
+                name: "initial_raw_materials",
+                type: "integer",
+                expression: "8",
+                exposed: true,
+                optimize: null,
+              },
+              {
+                name: "initial_finished_goods",
+                type: "integer",
+                expression: "12",
+                exposed: true,
+                optimize: null,
+              },
+            ],
+            netParameters: [
+              {
+                parameterId: "param_demand_rate",
+                expression:
+                  "parameters.demand_rate * scenario.demand_multiplier",
+                optimize: null,
+              },
+              {
+                parameterId: "param_supplier_a_order_rate",
+                expression:
+                  "parameters.supplier_a_order_rate * scenario.a_share_bias",
+                optimize: null,
+              },
+              {
+                parameterId: "param_supplier_b_order_rate",
+                expression:
+                  "parameters.supplier_b_order_rate * (2 - scenario.a_share_bias)",
+                optimize: null,
+              },
+              {
+                parameterId: "param_initial_raw_materials",
+                expression: "scenario.initial_raw_materials",
+                optimize: null,
+              },
+              {
+                parameterId: "param_initial_finished_goods",
+                expression: "scenario.initial_finished_goods",
+                optimize: null,
+              },
+            ],
+            places: {
+              place_supplier_a_available: {
+                kind: "uncoloured",
+                count: {
+                  expression: "1",
+                  optimize: null,
+                },
+              },
+              place_supplier_a_down: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_supplier_b_available: {
+                kind: "uncoloured",
+                count: {
+                  expression: "1",
+                  optimize: null,
+                },
+              },
+              place_supplier_b_down: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_raw_materials: {
+                kind: "uncoloured",
+                count: {
+                  expression: "scenario.initial_raw_materials",
+                  optimize: null,
+                },
+              },
+              place_damaged_inbound: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_finished_goods: {
+                kind: "uncoloured",
+                count: {
+                  expression: "scenario.initial_finished_goods",
+                  optimize: null,
+                },
+              },
+              place_scrap: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_delivered: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_lost: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_cancelled: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_inbound: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_wip: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_orders: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_backorders: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_outbound: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_machine_up: {
+                kind: "coloured",
+                variables: [],
+                rows: [
+                  {
+                    kind: "fixed",
+                    cells: [
+                      {
+                        expression: "0.95",
+                        optimize: null,
+                      },
+                      {
+                        expression: "0.08",
+                        optimize: null,
+                      },
+                    ],
+                  },
+                ],
+                sharedColumns: {},
+              },
+              place_machine_down: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+            },
+          },
+        },
+      },
+      {
+        id: "scenario_even_sourcing_split",
+        name: "Even sourcing split",
+        description:
+          "Same demand and starting stock as Balanced dual source, with ordering split evenly between the suppliers.",
+        scenarioParameters: [
+          {
+            type: "real",
+            identifier: "demand_multiplier",
+            default: 1,
+          },
+          {
+            type: "ratio",
+            identifier: "a_share_bias",
+            default: 0.5,
+          },
+          {
+            type: "integer",
+            identifier: "initial_raw_materials",
+            default: 8,
+          },
+          {
+            type: "integer",
+            identifier: "initial_finished_goods",
+            default: 12,
+          },
+        ],
+        parameterOverrides: {
+          param_demand_rate:
+            "parameters.demand_rate * scenario.demand_multiplier",
+          param_supplier_a_order_rate:
+            "parameters.supplier_a_order_rate * scenario.a_share_bias",
+          param_supplier_b_order_rate:
+            "parameters.supplier_b_order_rate * (2 - scenario.a_share_bias)",
+          param_initial_raw_materials: "scenario.initial_raw_materials",
+          param_initial_finished_goods: "scenario.initial_finished_goods",
+        },
+        initialState: {
+          type: "adhoc",
+          content: {
+            variables: [
+              {
+                name: "demand_multiplier",
+                type: "real",
+                expression: "1",
+                exposed: true,
+                optimize: null,
+              },
+              {
+                name: "a_share_bias",
+                type: "ratio",
+                expression: "0.5",
+                exposed: true,
+                optimize: null,
+              },
+              {
+                name: "initial_raw_materials",
+                type: "integer",
+                expression: "8",
+                exposed: true,
+                optimize: null,
+              },
+              {
+                name: "initial_finished_goods",
+                type: "integer",
+                expression: "12",
+                exposed: true,
+                optimize: null,
+              },
+            ],
+            netParameters: [
+              {
+                parameterId: "param_demand_rate",
+                expression:
+                  "parameters.demand_rate * scenario.demand_multiplier",
+                optimize: null,
+              },
+              {
+                parameterId: "param_supplier_a_order_rate",
+                expression:
+                  "parameters.supplier_a_order_rate * scenario.a_share_bias",
+                optimize: null,
+              },
+              {
+                parameterId: "param_supplier_b_order_rate",
+                expression:
+                  "parameters.supplier_b_order_rate * (2 - scenario.a_share_bias)",
+                optimize: null,
+              },
+              {
+                parameterId: "param_initial_raw_materials",
+                expression: "scenario.initial_raw_materials",
+                optimize: null,
+              },
+              {
+                parameterId: "param_initial_finished_goods",
+                expression: "scenario.initial_finished_goods",
+                optimize: null,
+              },
+            ],
+            places: {
+              place_supplier_a_available: {
+                kind: "uncoloured",
+                count: {
+                  expression: "1",
+                  optimize: null,
+                },
+              },
+              place_supplier_a_down: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_supplier_b_available: {
+                kind: "uncoloured",
+                count: {
+                  expression: "1",
+                  optimize: null,
+                },
+              },
+              place_supplier_b_down: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_raw_materials: {
+                kind: "uncoloured",
+                count: {
+                  expression: "scenario.initial_raw_materials",
+                  optimize: null,
+                },
+              },
+              place_damaged_inbound: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_finished_goods: {
+                kind: "uncoloured",
+                count: {
+                  expression: "scenario.initial_finished_goods",
+                  optimize: null,
+                },
+              },
+              place_scrap: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_delivered: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_lost: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_cancelled: {
+                kind: "uncoloured",
+                count: {
+                  expression: "0",
+                  optimize: null,
+                },
+              },
+              place_inbound: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_wip: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_orders: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_backorders: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_outbound: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+              place_machine_up: {
+                kind: "coloured",
+                variables: [],
+                rows: [
+                  {
+                    kind: "fixed",
+                    cells: [
+                      {
+                        expression: "0.95",
+                        optimize: null,
+                      },
+                      {
+                        expression: "0.08",
+                        optimize: null,
+                      },
+                    ],
+                  },
+                ],
+                sharedColumns: {},
+              },
+              place_machine_down: {
+                kind: "coloured",
+                variables: [],
+                rows: [],
+                sharedColumns: {},
+              },
+            },
+          },
+        },
+      },
+      {
         id: "scenario_demand_surge_port_congestion",
         name: "Demand surge and port congestion",
         description:
@@ -2145,7 +2621,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
           {
             type: "real",
             identifier: "b_expedite_multiplier",
-            default: 1.6,
+            default: 0.75,
           },
           {
             type: "integer",
@@ -2173,7 +2649,7 @@ return orders.reduce((sum, o) => sum + o.age, 0) / orders.length;`,
               {
                 name: "b_expedite_multiplier",
                 type: "real",
-                expression: "1.6",
+                expression: "0.75",
                 exposed: true,
                 optimize: null,
               },

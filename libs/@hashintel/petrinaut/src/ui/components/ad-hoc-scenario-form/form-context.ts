@@ -145,6 +145,13 @@ export interface AdHocFormServices {
    * already-dense panel.
    */
   dense: boolean;
+  /** Whether coloured place cards start collapsed; defaults to `dense`. */
+  placesCollapsed: boolean;
+  /**
+   * Places that require initial values but hold none, flagged on their
+   * cards once the host asks for it (a create attempt).
+   */
+  missingRequiredPlaceIds: ReadonlySet<string>;
   /**
    * The form root's key guards, re-attached by content that portals
    * outside the root (the value-editor slab): `capture` is the undo/redo
@@ -178,5 +185,7 @@ export const AdHocFormContext = createContext<AdHocFormServices>({
   setFocusedValue: () => {},
   formatExpression: () => Promise.resolve(null),
   dense: false,
+  placesCollapsed: false,
+  missingRequiredPlaceIds: new Set(),
   overlayKeyDown: { capture: () => {}, bubble: () => {} },
 });

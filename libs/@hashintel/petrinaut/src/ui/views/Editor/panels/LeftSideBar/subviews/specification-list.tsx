@@ -1,5 +1,5 @@
 /**
- * Edit-mode "Specification" tab: what the model is asked to satisfy and what
+ * Edit-mode "Goals" tab: what the model is asked to satisfy and what
  * a policy may change — Scenarios, Metrics, Constraints and Policy levers.
  *
  * Scenarios read the net, show their description on hover and open in the
@@ -257,7 +257,7 @@ const getSelectionItem = (item: SpecificationItem): SelectionItem => {
 export const specificationSubView: SubView = {
   ...createFilterableListSubView<SpecificationItem>({
     id: "specification-list",
-    title: "Specification",
+    title: "Goals",
     useItems: useSpecificationItems,
     getSelectionItem,
     useActivate: useActivateSpecificationItem,

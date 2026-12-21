@@ -115,9 +115,29 @@ export const buildSampleOptimization = (
   createdAt: number,
   /** The sample's metric frames (the best trial's run distribution). */
   frames: readonly MonteCarloUserDefinedMetricFrame[],
+  /** The net scenario the sample searched in. */
+  scenarioName = "Optimisation",
+  /** That scenario's declared parameter values. */
+  scenarioValues: Record<string, number> = {},
 ): DashboardExperimentSource => {
   const random = createRandom(9001);
   const parameters = sampleParameters(sdcpn);
+  const parameterDefaults = Object.fromEntries(
+    sdcpn.parameters.flatMap((parameter): [string, number][] => {
+      const value = Number(parameter.defaultValue);
+      return Number.isFinite(value) ? [[parameter.variableName, value]] : [];
+    }),
+  );
+  const parameterValues = {
+    ...scenarioValues,
+    ...Object.fromEntries(
+      parameters.flatMap((parameter): [string, number][] =>
+        parameterDefaults[parameter.identifier] === undefined
+          ? []
+          : [[parameter.identifier, parameterDefaults[parameter.identifier]!]],
+      ),
+    ),
+  };
   const objectiveMetric = metrics[0] ?? {
     id: "sample-metric-0",
     label: "Throughput",
@@ -183,7 +203,8 @@ export const buildSampleOptimization = (
   return {
     id: "sample:optimization",
     name: "Sample: Line optimisation (60 trials)",
-    scenarioName: "Optimisation",
+    scenarioName,
+    parameterValues,
     runCount: SAMPLE_RUNS_PER_TRIAL,
     createdAt,
     isSample: true,
@@ -194,7 +215,7 @@ export const buildSampleOptimization = (
       maxTime: 100,
       dt: 0.1,
       seed: 7331,
-      scenarioName: "Optimisation",
+      scenarioName,
       variableChanges: parameters.map((parameter) => ({
         label: parameter.identifier,
         detail: `searched ${Number(parameter.min.toPrecision(4))} to ${Number(parameter.max.toPrecision(4))}`,

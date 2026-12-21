@@ -90,6 +90,8 @@ export type DashboardOptimizationWidget = {
    * metric matching the study's objective by id or name.
    */
   comparisonMetricId?: string | null;
+  /** How the objective distribution card draws the runs; histogram by default. */
+  distribution?: "histogram" | "box";
 };
 
 // -- Question-first dashboards ---------------------------------------------------
@@ -113,6 +115,8 @@ export type DashboardQuestion = "compare" | "stress" | "report" | "blank";
 
 /** Where a candidate's lever values came from. */
 export type DashboardCandidateSource =
+  /** The values a past experiment run ran with. */
+  | { kind: "experiment"; experimentId: string }
   /** A trial of a Search experiment's study (0-based). */
   | { kind: "trial"; experimentId: string; trial: number }
   /** The values a scenario of the net holds. */
@@ -185,6 +189,14 @@ export type DashboardConstraintRef = {
   passThreshold: number;
 };
 
+/** A stress test's perturbation: a parameter varied around the base experiment's value. */
+export type DashboardPerturbation = {
+  identifier: string;
+  name: string;
+  /** The distribution in statistical notation, for labels. */
+  summary: string;
+};
+
 /** The question a dashboard answers, with what it varies and what it holds fixed. */
 export type DashboardStudy = {
   question: Exclude<DashboardQuestion, "blank" | "report">;
@@ -200,6 +212,8 @@ export type DashboardStudy = {
   scenarios: DashboardScenarioRef[];
   /** `stress`: the swept condition, or null. */
   range: DashboardRange | null;
+  /** `stress`: the parameters varied around the base experiment's values. */
+  perturbations?: DashboardPerturbation[];
   alignment: DashboardRunAlignment;
   objective: DashboardObjective;
   metrics: { id: string; label: string }[];
@@ -220,6 +234,8 @@ export type DashboardStudyView =
   | "metricTimeline"
   /** `compare`: the candidate that wins on the objective and passes every constraint. */
   | "bestCandidate"
+  /** `compare`: one experiment's values, results and folded set-up, like the report's configuration cards. */
+  | "candidateConfiguration"
   /** `stress`: scenarios × metrics and pass rates for the one candidate. */
   | "scenarioTable"
   /** `stress`: the objective per scenario. */
@@ -233,6 +249,8 @@ export type DashboardStudyWidget = {
   metricId: string | null;
   /** `objectiveByCandidate` with 2 candidates: draw the run histograms instead of bars. */
   histogram: boolean;
+  /** `candidateConfiguration`: the candidate the card describes; null for the best. */
+  candidateId?: string | null;
 };
 
 export type DashboardWidget = {

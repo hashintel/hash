@@ -19,6 +19,7 @@ import { Form, TextArea, TextInput } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
 import {
   adHocExposedParameterIdentifier,
+  adHocPlaceStateFor,
   EMPTY_AD_HOC_STATE,
   synthesizeAdHocScenario,
 } from "@hashintel/petrinaut-core";
@@ -28,6 +29,7 @@ import { SDCPNContext } from "../../../../../../react/state/sdcpn-context";
 import {
   AdHocScenarioForm,
   FormLayoutColumn,
+  placeHasContent,
 } from "../../../../../components/ad-hoc-scenario-form/ad-hoc-scenario-form";
 import {
   OverlayScrollArea,
@@ -176,6 +178,20 @@ export function useAdHocScenarioAuthoring({
     codeParameterErrors[0] ??
     firstLspMessage;
 
+  // Places marked "Require initial values" that the draft leaves empty. A
+  // code scenario writes its own initial state, so it is not checked.
+  const missingRequiredPlaceIds: ReadonlySet<string> = new Set(
+    code === undefined
+      ? context.places
+          .filter(
+            (place) =>
+              place.showAsInitialState === true &&
+              !placeHasContent(adHocPlaceStateFor(state, context, place.id)),
+          )
+          .map((place) => place.id)
+      : [],
+  );
+
   const buildScenario = (id: string): Scenario | null => {
     if (!synthesized.ok || nameError || codeParameterErrors.length > 0) {
       return null;
@@ -209,6 +225,7 @@ export function useAdHocScenarioAuthoring({
     errorCount,
     firstError,
     canSave: errorCount === 0,
+    missingRequiredPlaceIds,
     buildScenario,
   };
 }
@@ -226,7 +243,16 @@ export type AdHocScenarioAuthoring = ReturnType<
 export const AdHocScenarioAuthoringBody: React.FC<{
   authoring: AdHocScenarioAuthoring;
   children?: ReactNode;
-}> = ({ authoring, children }) => {
+  /** Start the coloured place cards collapsed. */
+  placesCollapsed?: boolean;
+  /** Flag required places that hold no initial values. */
+  flagMissingRequired?: boolean;
+}> = ({
+  authoring,
+  children,
+  placesCollapsed = false,
+  flagMissingRequired = false,
+}) => {
   const { code } = authoring;
   return (
     <SimulationPanel.Body
@@ -270,6 +296,10 @@ export const AdHocScenarioAuthoringBody: React.FC<{
           context={authoring.context}
           selection="expose"
           sessionId={authoring.sessionId}
+          placesCollapsed={placesCollapsed}
+          missingRequiredPlaceIds={
+            flagMissingRequired ? authoring.missingRequiredPlaceIds : undefined
+          }
           renderLayout={
             code === undefined
               ? undefined

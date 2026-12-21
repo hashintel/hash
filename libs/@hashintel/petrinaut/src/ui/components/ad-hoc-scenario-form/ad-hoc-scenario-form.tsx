@@ -151,13 +151,15 @@ const pickingHintStyle = css({
 });
 
 /** Whether a place's authored state holds anything a run would use. */
-const placeHasContent = (
+export const placeHasContent = (
   placeState: ReturnType<typeof adHocPlaceStateFor>,
 ): boolean =>
   placeState.kind === "coloured"
     ? placeState.rows.length > 0 || placeState.variables.length > 0
     : placeState.count.expression.trim() !== "" &&
       placeState.count.expression.trim() !== "0";
+
+const NO_PLACE_IDS: ReadonlySet<string> = new Set();
 
 export interface AdHocScenarioFormProps {
   state: AdHocScenarioState;
@@ -213,6 +215,10 @@ export interface AdHocScenarioFormProps {
    * diagnostics (a drawer footer summing errors); generated when omitted.
    */
   sessionId?: string;
+  /** Whether coloured place cards start collapsed; defaults to true under `renderLayout`. */
+  placesCollapsed?: boolean;
+  /** Required places to flag as missing initial values. */
+  missingRequiredPlaceIds?: ReadonlySet<string>;
 }
 
 /**
@@ -272,6 +278,8 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
   renderLayout,
   className,
   sessionId: externalSessionId,
+  placesCollapsed,
+  missingRequiredPlaceIds = NO_PLACE_IDS,
 }) => {
   const sessionId = useAdHocLspSession(state, externalSessionId);
   // Places listed under Initial state beyond the ones the net requires or
@@ -421,6 +429,8 @@ export const AdHocScenarioForm: React.FC<AdHocScenarioFormProps> = ({
     countsEditable,
     expressionFor,
     dense: renderLayout !== undefined,
+    placesCollapsed: placesCollapsed ?? renderLayout !== undefined,
+    missingRequiredPlaceIds,
     overlayKeyDown: { capture: handleKeyDown, bubble: stopDeleteKeys },
   };
 

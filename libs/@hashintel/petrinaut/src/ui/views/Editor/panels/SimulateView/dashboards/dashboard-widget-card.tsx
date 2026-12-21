@@ -240,6 +240,7 @@ export const DashboardWidgetCard = ({
           <StudyWidgetBody
             widget={{ ...widget, study: widget.study }}
             dashboard={dashboard}
+            sources={sources}
             size={size}
             onChange={onChange}
           />
@@ -254,6 +255,18 @@ export const DashboardWidgetCard = ({
             optimization={widget.optimization}
             sources={sources}
             size={size}
+            onDistributionChange={
+              onChange
+                ? (plot) =>
+                    onChange({
+                      ...widget,
+                      optimization: {
+                        ...widget.optimization!,
+                        distribution: plot,
+                      },
+                    })
+                : undefined
+            }
           />
         ),
       };

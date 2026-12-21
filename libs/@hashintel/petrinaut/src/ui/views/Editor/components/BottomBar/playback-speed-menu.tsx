@@ -1,4 +1,4 @@
-import { use, useState } from "react";
+import { use } from "react";
 
 import { Icon, Menu, NumberInput, Select } from "@hashintel/ds-components";
 import { css } from "@hashintel/ds-helpers/css";
@@ -16,9 +16,10 @@ import {
   useTimeUnit,
   type PlaybackMapping,
 } from "../../../../../react/state/time-unit-context";
+import { usePetrinautPresentation } from "../../../shared/presentation-context";
 import { ToolbarButton } from "./toolbar-button";
 
-import type { ComputePlayMode } from "@hashintel/petrinaut-core";
+import type { PlayMode } from "@hashintel/petrinaut-core";
 
 // The toolbar button is a fixed 32px square with icon-sized (20px) text; the
 // speed is a word, so it takes its own width and label-sized text. Inline,
@@ -118,19 +119,16 @@ const PlaybackMappingRow = ({
   </div>
 );
 
-const isComputeMode = (mode: string): mode is ComputePlayMode =>
-  mode !== "viewOnly";
-
 export type PlaybackSpeedMenuProps = {
   allowedSpeeds?: readonly PlaybackSpeed[];
 };
 
 /**
  * The playback speed as a video player shows it: the current speed is the
- * button's label, and pressing it lists the speeds to pick from. At the
- * bottom, one toggle for the rarely changed play mode: compute new steps
- * while playing, or only play the steps already computed. Both are about how
- * playback shows frames.
+ * button's label, and pressing it lists the speeds to pick from. Below them,
+ * the play modes: play the steps already computed, or compute while playing,
+ * a little ahead or as fast as possible. Both are about how playback shows
+ * frames.
  */
 export const PlaybackSpeedMenu = ({
   allowedSpeeds = PLAYBACK_SPEEDS,
@@ -143,16 +141,42 @@ export const PlaybackSpeedMenu = ({
     isComputeAvailable,
     isViewOnlyAvailable,
   } = use(PlaybackContext);
-  // Turning compute back on restores the compute mode that was in use;
-  // remembered in the render that sees it, as derived state.
-  const [lastComputeMode, setLastComputeMode] =
-    useState<ComputePlayMode>("computeMax");
-  if (isComputeMode(playMode) && playMode !== lastComputeMode) {
-    setLastComputeMode(playMode);
-  }
+  const { compactControls } = usePetrinautPresentation();
   const { playbackMapping, setPlaybackMapping } = useTimeUnit();
-  const computing = isComputeMode(playMode);
-  const canToggle = computing ? isViewOnlyAvailable : isComputeAvailable;
+  const computeUnavailable = isComputeAvailable
+    ? undefined
+    : "Not available when simulation is complete";
+  const playModes: {
+    mode: PlayMode;
+    text: string;
+    icon: "play" | "chartLine" | "rightToLine";
+    available: boolean;
+    unavailable: string | undefined;
+  }[] = [
+    {
+      mode: "viewOnly",
+      text: "Play computed steps only",
+      icon: "play",
+      available: isViewOnlyAvailable,
+      unavailable: isViewOnlyAvailable
+        ? undefined
+        : "Available when there are computed frames",
+    },
+    {
+      mode: "computeBuffer",
+      text: "Play + compute buffer",
+      icon: "chartLine",
+      available: isComputeAvailable,
+      unavailable: computeUnavailable,
+    },
+    {
+      mode: "computeMax",
+      text: "Play + compute max",
+      icon: "rightToLine",
+      available: isComputeAvailable,
+      unavailable: computeUnavailable,
+    },
+  ];
 
   return (
     <Menu
@@ -183,23 +207,24 @@ export const PlaybackSpeedMenu = ({
           selectedStyle: "tick" as const,
           onClick: () => setPlaybackSpeed(speed),
         })),
-        {
-          id: "play-mode",
-          label: "While playing",
-          items: [
-            {
-              id: "compute-while-playing",
-              text: "Compute new steps",
-              description: "Off plays only the steps already computed",
-              selected: computing,
-              selectedStyle: "checkbox" as const,
-              keepOpenOnSelect: true,
-              disabled: !canToggle,
-              onClick: () =>
-                setPlayMode(computing ? "viewOnly" : lastComputeMode),
-            },
-          ],
-        },
+        ...(compactControls
+          ? []
+          : [
+              {
+                id: "play-mode",
+                label: "When pressing play",
+                items: playModes.map((option) => ({
+                  id: option.mode,
+                  text: option.text,
+                  icon: option.icon,
+                  description: option.unavailable,
+                  selected: playMode === option.mode,
+                  selectedStyle: "tick" as const,
+                  disabled: !option.available,
+                  onClick: () => setPlayMode(option.mode),
+                })),
+              },
+            ]),
       ]}
     />
   );

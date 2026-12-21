@@ -181,6 +181,15 @@ const columnSpan = (widget: DashboardWidget, columns: 2 | 4): number => {
   return columns === 2 ? Math.max(1, Math.round(span / 2)) : span;
 };
 
+/**
+ * Configuration cards size to their content and sit above the chart grid, so
+ * expanding a Set-up pushes the charts down instead of leaving reserved space.
+ */
+const isConfigurationWidget = (widget: DashboardWidget): boolean =>
+  widget.optimization?.view === "bestConfiguration" ||
+  widget.optimization?.view === "comparisonConfiguration" ||
+  widget.study?.view === "candidateConfiguration";
+
 /** Grid rows a widget spans: a number card 1, a chart 2, a report view as it needs. */
 const rowSpan = (widget: DashboardWidget): number =>
   widget.study
@@ -667,33 +676,75 @@ const DashboardPage = ({
         ) : (
           <div
             ref={gridRef}
-            className={gridStyle}
-            style={{
-              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-              gridAutoRows: `${WIDGET_ROW_HEIGHT}px`,
-            }}
+            className={css({
+              display: "flex",
+              flexDirection: "column",
+              gap: "4",
+            })}
           >
-            {dashboard.widgets.map((widget) => (
+            {dashboard.widgets.some(isConfigurationWidget) ? (
               <div
-                key={widget.id}
+                className={gridStyle}
                 style={{
-                  gridColumn: `span ${columnSpan(widget, columns)}`,
-                  gridRow: `span ${rowSpan(widget)}`,
-                  minWidth: 0,
-                  minHeight: 0,
-                  display: "flex",
+                  gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                  gridAutoRows: "auto",
+                  alignItems: "start",
                 }}
               >
-                <DashboardWidgetCard
-                  widget={widget}
-                  dashboard={dashboard}
-                  sources={sources}
-                  onChange={(next) => updateWidget(dashboard.id, next)}
-                  onEdit={() => setPanel({ type: "edit", draft: widget })}
-                  onRemove={() => removeWidget(dashboard.id, widget.id)}
-                />
+                {dashboard.widgets
+                  .filter(isConfigurationWidget)
+                  .map((widget) => (
+                    <div
+                      key={widget.id}
+                      style={{
+                        gridColumn: `span ${columnSpan(widget, columns)}`,
+                        minWidth: 0,
+                        display: "flex",
+                      }}
+                    >
+                      <DashboardWidgetCard
+                        widget={widget}
+                        dashboard={dashboard}
+                        sources={sources}
+                        onChange={(next) => updateWidget(dashboard.id, next)}
+                        onEdit={() => setPanel({ type: "edit", draft: widget })}
+                        onRemove={() => removeWidget(dashboard.id, widget.id)}
+                      />
+                    </div>
+                  ))}
               </div>
-            ))}
+            ) : null}
+            <div
+              className={gridStyle}
+              style={{
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                gridAutoRows: `${WIDGET_ROW_HEIGHT}px`,
+              }}
+            >
+              {dashboard.widgets
+                .filter((widget) => !isConfigurationWidget(widget))
+                .map((widget) => (
+                  <div
+                    key={widget.id}
+                    style={{
+                      gridColumn: `span ${columnSpan(widget, columns)}`,
+                      gridRow: `span ${rowSpan(widget)}`,
+                      minWidth: 0,
+                      minHeight: 0,
+                      display: "flex",
+                    }}
+                  >
+                    <DashboardWidgetCard
+                      widget={widget}
+                      dashboard={dashboard}
+                      sources={sources}
+                      onChange={(next) => updateWidget(dashboard.id, next)}
+                      onEdit={() => setPanel({ type: "edit", draft: widget })}
+                      onRemove={() => removeWidget(dashboard.id, widget.id)}
+                    />
+                  </div>
+                ))}
+            </div>
           </div>
         )}
       </div>

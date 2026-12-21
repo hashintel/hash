@@ -652,20 +652,35 @@ const CountSourcePanel: React.FC<{
   );
 };
 
+const requiredWarningStyle = css({
+  display: "inline-flex",
+  flexShrink: "0",
+  marginLeft: "1",
+});
+
+/** Flags a place that requires initial values but has none. */
+const RequiredWarning = () => (
+  <span className={requiredWarningStyle} data-required-warning="">
+    <Chip size="xs" color="orange" variant="soft">
+      Needs initial values
+    </Chip>
+  </span>
+);
+
 export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
   place,
   colour,
   state,
   onRemove,
 }) => {
-  const { placeTotal, dense } = use(AdHocFormContext);
-  // The dense embedding (quick simulation) starts places collapsed: the
-  // panel reads as an overview, one line per place.
-  const [collapsed, setCollapsed] = useState(dense);
+  const { placeTotal, dense, placesCollapsed, missingRequiredPlaceIds } =
+    use(AdHocFormContext);
+  // A collapsed start reads as an overview, one line per place.
+  const [collapsed, setCollapsed] = useState(placesCollapsed);
   // The tables mount on first expand and stay mounted after (the collapse
   // animation needs live content), so a never-opened place costs one line
   // of DOM instead of a whole spreadsheet.
-  const [everExpanded, setEverExpanded] = useState(!dense);
+  const [everExpanded, setEverExpanded] = useState(!placesCollapsed);
   if (!collapsed && !everExpanded) {
     setEverExpanded(true);
   }
@@ -720,6 +735,7 @@ export const ColouredPlaceBlock: React.FC<ColouredPlaceBlockProps> = ({
         <Chip size="xs" color="blue" variant="soft" className={typeChipStyle}>
           {colour.name}
         </Chip>
+        {missingRequiredPlaceIds.has(place.id) ? <RequiredWarning /> : null}
         <div className={headerActionsStyle}>
           <span aria-hidden="true" className={headerDividerStyle} />
           {/* The header carries the Count line, expanded or not, so the
@@ -778,6 +794,7 @@ export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
     errorFor,
     setFocusedValue,
     dispatch,
+    missingRequiredPlaceIds,
   } = use(AdHocFormContext);
   const readOnly = mode === "run" && !countsEditable;
   const target = { kind: "count" as const, placeId: place.id, row: null };
@@ -805,6 +822,7 @@ export const UncolouredPlaceBlock: React.FC<UncolouredPlaceBlockProps> = ({
           />
         </span>
         <span>{place.name}</span>
+        {missingRequiredPlaceIds.has(place.id) ? <RequiredWarning /> : null}
       </span>
       {ranged && state.count.optimize ? (
         <RangeEditor

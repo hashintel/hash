@@ -8,17 +8,19 @@ import {
 } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
 
+import {
+  EditorContext,
+  type EditorState,
+} from "../../../../../react/state/editor-context";
 import { UndoRedoContext } from "../../../../../react/state/undo-redo-context";
 import { UserSettingsContext } from "../../../../../react/state/user-settings-context";
 import { MenuIcon } from "../../../../experimental-icons";
 import { PluginToolbarItems } from "../../../../plugins/plugin-outlets";
-import { LayoutPopover } from "./layout-popover";
 import { ModeSelector } from "./mode-selector";
 import { RunningExperimentsPopover } from "./running-experiments-popover";
 import { VersionHistoryButton } from "./version-history-button";
 
 import type { ExperimentRecord } from "../../../../../react/experiments/context";
-import type { EditorState } from "../../../../../react/state/editor-context";
 
 const topBarStyle = css({
   display: "flex",
@@ -87,13 +89,27 @@ export const TopBar: React.FC<TopBarProps> = ({
   onModeChange,
   onRunningExperimentClick,
 }) => {
+  const { isLeftSidebarOpen, setLeftSidebarOpen, setSearchOpen } =
+    use(EditorContext);
   const undoRedo = use(UndoRedoContext);
   const { enableExperimentalIconPack } = use(UserSettingsContext);
 
   return (
     <div className={topBarStyle}>
       <div className={leftSectionStyle}>
-        <LayoutPopover />
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            setLeftSidebarOpen(!isLeftSidebarOpen);
+            if (isLeftSidebarOpen) {
+              setSearchOpen(false);
+            }
+          }}
+          aria-label={isLeftSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+          tooltip={isLeftSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+          iconName="sidebar"
+        />
 
         <Menu
           trigger={

@@ -9,6 +9,7 @@ import { VerticalSubViewsContainer } from "../../../../../components/sub-view/ve
 import { usePetrinautPresentation } from "../../../../shared/presentation-context";
 import { PlacePropertiesProvider } from "./context";
 import { placeMainContentSubView } from "./subviews/main";
+import { placeInitialStateSubView } from "./subviews/place-initial-state/subview";
 
 import type { PetrinautMutations } from "../../../../../../react";
 import type { SubView } from "../../../../../components/sub-view/types";
@@ -65,6 +66,7 @@ export const PlaceProperties: React.FC<PlacePropertiesProps> = ({
       ...placeMainContentSubView,
       title: `${placeMainContentSubView.title} ${place.name}`,
     },
+    placeInitialStateSubView,
   ];
   const subViews =
     extensions.colors && presentation.showSourceCode

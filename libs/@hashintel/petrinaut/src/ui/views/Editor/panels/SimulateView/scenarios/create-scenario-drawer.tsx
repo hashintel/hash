@@ -42,9 +42,26 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
   // no-op click; surface it in the footer instead.
   const [saveError, setSaveError] = useState<string | null>(null);
   const authoring = useAdHocScenarioAuthoring({ existingScenarioNames });
+  // Set by the first Create with a required place left empty; from then on
+  // the empty required places carry a warning until they are filled.
+  const [triedCreate, setTriedCreate] = useState(false);
+  const missingRequiredNames = petriNetDefinition.places
+    .filter((place) => authoring.missingRequiredPlaceIds.has(place.id))
+    .map((place) => place.name);
+  const requiredWarning = !triedCreate
+    ? null
+    : missingRequiredNames.length === 0
+      ? null
+      : missingRequiredNames.length <= 3
+        ? `Add initial values to ${missingRequiredNames.join(", ")}: required by the net.`
+        : `Add initial values to the ${missingRequiredNames.length} places marked as required.`;
 
   // Returns the new scenario's id, or null when nothing was saved.
   const save = (): string | null => {
+    if (authoring.missingRequiredPlaceIds.size > 0) {
+      setTriedCreate(true);
+      return null;
+    }
     const scenario = authoring.buildScenario(generatePetrinautId());
     if (!scenario) {
       return null;
@@ -88,12 +105,22 @@ const CreateScenarioContent = ({ onClose }: { onClose: () => void }) => {
   return (
     <SimulationPanel title="Create a scenario" onClose={close} layer="creation">
       <SimulationPanel.Header description="Initial configurations of tokens that can be quickly loaded in to 'Model' or 'Simulate' mode" />
-      <AdHocScenarioAuthoringBody authoring={authoring} />
+      <AdHocScenarioAuthoringBody
+        authoring={authoring}
+        placesCollapsed
+        flagMissingRequired={triedCreate}
+      />
       <SimulationPanel.Footer
         secondaryActions={
           <DrawerErrorDisplay
-            count={authoring.errorCount + (saveError ? 1 : 0)}
-            firstMessage={authoring.firstError ?? saveError ?? undefined}
+            count={
+              authoring.errorCount +
+              (saveError ? 1 : 0) +
+              (requiredWarning ? 1 : 0)
+            }
+            firstMessage={
+              authoring.firstError ?? requiredWarning ?? saveError ?? undefined
+            }
           />
         }
         actions={

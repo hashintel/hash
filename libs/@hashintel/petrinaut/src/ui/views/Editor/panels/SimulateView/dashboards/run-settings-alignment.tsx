@@ -1,7 +1,8 @@
 /**
- * Lines up the run settings of a dashboard's experiments so their results
- * compare like for like: re-run the others with one experiment's runs, max
- * time, time step and seed, or re-run all of them with settings given here.
+ * Lines up a dashboard's experiments so their results compare like for
+ * like: re-run all of them based on one experiment — its runs, max time,
+ * time step, seed, metrics and constraints — or re-run all with settings
+ * given here.
  *
  * PROTOTYPE: UI only. The choice is kept in the panel; creating the
  * dashboard starts no re-run.
@@ -52,14 +53,23 @@ const formatSetting = (value: number | null): string =>
 /** The settings that differ between the experiments, as "Runs 80 vs 1000". */
 export const runSettingDifferences = (
   sources: readonly DashboardExperimentSource[],
-): string[] =>
-  FIELDS.flatMap(({ key, label }) => {
+): string[] => [
+  ...FIELDS.flatMap(({ key, label }) => {
     const values = sources.map((source) => settingsOf(source.config)[key]);
     const distinct = [...new Set(values)];
     return distinct.length > 1
       ? [`${label} ${distinct.map(formatSetting).join(" vs ")}`]
       : [];
-  });
+  }),
+  ...(["metrics", "constraints"] as const).flatMap((key) => {
+    const recorded = sources.map((source) =>
+      [...source.config[key]].sort().join(", "),
+    );
+    return new Set(recorded).size > 1
+      ? [key === "metrics" ? "different metrics" : "different constraints"]
+      : [];
+  }),
+];
 
 const rootStyle = css({
   display: "flex",
@@ -234,7 +244,7 @@ export const RunSettingsAlignment = ({
           { value: "keep", text: "Keep each experiment as it ran" },
           ...sources.map((source) => ({
             value: `match:${source.id}`,
-            text: `Re-run the others with the settings of ${source.name}`,
+            text: `Re-run all based on ${source.name}`,
           })),
           { value: "all", text: "Re-run all with the settings below" },
         ]
@@ -263,8 +273,8 @@ export const RunSettingsAlignment = ({
         {differences.length > 0
           ? `Run settings differ: ${differences.join("; ")}.`
           : rerunOnly === null
-            ? "All experiments share their runs, max time, time step and seed."
-            : "Both experiments share their runs, max time, time step and seed."}
+            ? "All experiments share their runs, max time, time step, seed, metrics and constraints."
+            : "Both experiments share their runs, max time, time step, seed, metrics and constraints."}
       </p>
       <Select
         required
@@ -314,8 +324,8 @@ export const RunSettingsAlignment = ({
           {rerunOnly !== null
             ? `${rerunOnly.name} runs again with these settings when the dashboard is created; the other keeps its results.`
             : value.kind === "all"
-              ? "Every experiment runs again with these settings when the dashboard is created."
-              : "The other experiments run again with these settings when the dashboard is created; the matched one keeps its results."}
+              ? "Every experiment runs again with these settings and the net's metrics and constraints when the dashboard is created."
+              : "The other experiments run again with the chosen experiment's run settings, metrics and constraints when the dashboard is created; it keeps its results."}
         </p>
       )}
     </div>

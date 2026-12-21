@@ -49,6 +49,8 @@ export type DashboardExperimentSource = {
   optimization: DashboardOptimizationSummary | null;
   /** How the experiment was set up, for the experiment data list. */
   config: DashboardExperimentConfig;
+  /** The parameter values the experiment ran with: its scenario's declared values under its own fixed values. */
+  parameterValues: Record<string, number>;
 };
 
 /** One value an experiment set differently from its scenario. */
@@ -182,6 +184,17 @@ export const experimentToSource = (
   frames: experiment.metricFrames,
   optimization:
     study === null ? null : summarizeOptimization(experiment, study),
+  parameterValues: {
+    ...Object.fromEntries(
+      (experiment.scenario?.scenarioParameters ?? []).flatMap(
+        (parameter): [string, number][] => {
+          const value = Number(parameter.default);
+          return Number.isFinite(value) ? [[parameter.identifier, value]] : [];
+        },
+      ),
+    ),
+    ...experiment.scenarioParameterValues,
+  },
   config: {
     runCount: experiment.runCount,
     maxTime: experiment.maxTime,

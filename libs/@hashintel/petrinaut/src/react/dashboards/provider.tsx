@@ -68,6 +68,37 @@ const splitComparisonCard = (widgets: DashboardWidget[]): DashboardWidget[] =>
     ];
   });
 
+/**
+ * Compare dashboards stored with the old single "Best candidate" card: it
+ * becomes one configuration card per candidate.
+ */
+const splitBestCandidateCard = (
+  widgets: DashboardWidget[],
+  dashboard: Dashboard,
+): DashboardWidget[] => {
+  const study = dashboard.study;
+  if (!study || study.question !== "compare") {
+    return widgets;
+  }
+  return widgets.flatMap((widget) => {
+    if (widget.study?.view !== "bestCandidate") {
+      return [widget];
+    }
+    return study.candidates.map((candidate, index) => ({
+      ...widget,
+      id: index === 0 ? widget.id : `${widget.id}:${candidate.id}`,
+      title: candidate.name,
+      kind: "number" as const,
+      span: 1 as const,
+      study: {
+        ...widget.study!,
+        view: "candidateConfiguration" as const,
+        candidateId: candidate.id,
+      },
+    }));
+  });
+};
+
 const readStoredDashboards = (): Dashboard[] => {
   if (typeof window === "undefined") {
     return [];
@@ -81,7 +112,10 @@ const readStoredDashboards = (): Dashboard[] => {
     return Array.isArray(parsed)
       ? (parsed as Dashboard[]).map((dashboard) => ({
           ...dashboard,
-          widgets: splitComparisonCard(dashboard.widgets.map(upgradeWidget)),
+          widgets: splitBestCandidateCard(
+            splitComparisonCard(dashboard.widgets.map(upgradeWidget)),
+            dashboard,
+          ),
         }))
       : [];
   } catch {

@@ -152,7 +152,7 @@ const constraintGroups: Record<
     addLabel: "Add input rule",
   },
   state: {
-    title: "Constraints",
+    title: "Monitoring constraints",
     label: "Metric constraints",
     description: "Checked at every time step of every run.",
     addLabel: "Add constraint",
@@ -542,9 +542,7 @@ export const ConstraintsSection = (props: ConstraintGroupProps) => {
     >
       <div role="group" aria-label={group.label} className={listStyle}>
         {rows.length === 0 ? (
-          <span className={emptyStyle}>
-            No constraints — the optimizer may try any point of the sweep.
-          </span>
+          <span className={emptyStyle}>Define conditions to monitor.</span>
         ) : (
           rowElements
         )}
