@@ -98,7 +98,10 @@ const composite = `${common}
     return mix(color * (value / peak), vec3(value), 1. - 1. / (1. + .25 * (peak - value)));
   }
   void main() {
-    vec3 color = texture2D(imageMap, inFrame(vUv)).rgb;
+    // Blending leaves the image premultiplied, and only a frame drawn without
+    // a background has alpha below one: shade the colour, then multiply back.
+    vec4 image = texture2D(imageMap, inFrame(vUv));
+    vec3 color = image.rgb / max(image.a, .0001);
     vec4 center = texture2D(ambientMap, inFrame(vUv));
     float sum = center.x * 1.45, total = 1.45;
     for (int i = 0; i < 12; i++) {
@@ -114,6 +117,7 @@ const composite = `${common}
     gl_FragColor = vec4(softClip(color * vec3(.994, 1., 1.012) * 1.01), 1.);
     #include <colorspace_fragment>
     gl_FragColor.rgb += (hash(gl_FragCoord.xy) - .5) * .011;
+    gl_FragColor = vec4(gl_FragColor.rgb * image.a, image.a);
   }`;
 
 export const createPostProcess = (renderer: WebGLRenderer) => {

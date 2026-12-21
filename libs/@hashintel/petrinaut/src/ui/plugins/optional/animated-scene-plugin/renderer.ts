@@ -66,7 +66,7 @@ let stage: ReturnType<typeof createStage> | null = null;
 const createStage = () => {
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer();
+    renderer = new WebGLRenderer({ alpha: true });
   } catch {
     throw new Error(
       "A 3D scene needs WebGL, which this browser has not made available.",
@@ -145,10 +145,19 @@ export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
       grown[0] * grown[1] > maxPixels ? [width, height] : grown;
     renderer.setSize(stageWidth, stageHeight, false);
   }
+  // A canvas names a colour that lets light through `rgba(…)`. Such a
+  // background is painted on the picture's canvas, under a frame drawn with
+  // none, so `transparent` stays transparent.
+  const { backgroundColor } = scene.options;
+  context.fillStyle = "#000000";
+  context.fillStyle = backgroundColor ?? "#000000";
+  const seeThrough = context.fillStyle.startsWith("rgba");
   rig.scene.background =
-    scene.options.backgroundColor === undefined
+    backgroundColor === undefined
       ? background
-      : colorOf(scene.options.backgroundColor);
+      : seeThrough
+        ? null
+        : colorOf(backgroundColor);
   // An entering truck can start well off screen. Keep shadow texels and
   // occlusion distances stable while it approaches the fixed scenery.
   const lighting = rig.fit(fit && !fit.isEmpty() ? fit : draws.bounds);
@@ -161,6 +170,11 @@ export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
     canvas.height = height;
+  }
+  if (seeThrough && backgroundColor !== undefined) {
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = backgroundColor;
+    context.fillRect(0, 0, width, height);
   }
   // WebGL counts rows from the bottom, so the corner drawn is the lower left.
   context.drawImage(
