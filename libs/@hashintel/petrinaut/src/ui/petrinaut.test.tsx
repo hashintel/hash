@@ -83,13 +83,6 @@ vi.mock("./views/Editor/editor-view", async () => {
   };
 });
 
-/** The text of the file the import's picker gives. */
-const pickedFile = vi.hoisted(() => ({ text: "" }));
-vi.mock(import("./views/Editor/shared/file-io/pick-file"), () => ({
-  pickFile: () => Promise.resolve(new File([], "net.json")),
-  readFileText: () => Promise.resolve(pickedFile.text),
-}));
-
 import {
   createJsonDocHandle,
   type PetrinautRules,
@@ -247,14 +240,34 @@ test.each([false, true])(
   },
 );
 
-test("an import that opens its net in another document says what it did to the names", async () => {
-  // A file with a name that is not written as a place is named.
-  pickedFile.text = JSON.stringify({
-    version: 1,
-    title: "Older",
-    places: [{ id: "p1", name: "Raw material", x: 0, y: 0 }],
-    transitions: [],
-  });
+const OpenNetPlugin = definePetrinautPlugin({
+  id: "test.open-net",
+  name: "Open net",
+  access: { nets: "write" },
+  buttons: { open: { label: "Open a net", place: "top-bar-end" } },
+});
+
+const useOpenNetPlugin: PluginHook<typeof OpenNetPlugin> = (api) => ({
+  buttons: {
+    open: {
+      icon: null,
+      onClick: () => {
+        api.nets.create({
+          title: "Opened",
+          petriNetDefinition: structuredClone(testSdcpn),
+        });
+        api.notifications.add({
+          message: "About the net that opens",
+          outlivesNetSwitch: true,
+        });
+      },
+    },
+  },
+});
+
+const openNetPlugin = OpenNetPlugin(useOpenNetPlugin);
+
+test("a plugin that opens a net in another document keeps the notice it adds about that net", async () => {
   const Editor = () => {
     const [opened, setOpened] = useState(() => ({
       handle: createHandle(),
@@ -264,6 +277,7 @@ test("an import that opens its net in another document says what it did to the n
       <Petrinaut
         handle={opened.handle}
         title={opened.title}
+        plugins={[openNetPlugin]}
         createNewNet={({ petriNetDefinition, title }) =>
           setOpened({
             handle: createJsonDocHandle({ initial: petriNetDefinition }),
@@ -275,21 +289,10 @@ test("an import that opens its net in another document says what it did to the n
   };
   render(<Editor />);
 
-  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-  await screen.findByRole("menu");
-  // The menu selects its highlighted item: a press highlights the item under
-  // the pointer, a moment before the click selects it.
-  const importItem = () => screen.getByRole("menuitem", { name: "Import" });
-  fireEvent.pointerDown(importItem());
-  await waitFor(() => expect(importItem().dataset.highlighted).toBe(""));
-  fireEvent.click(importItem());
+  fireEvent.click(screen.getByRole("button", { name: "Open a net" }));
 
-  await screen.findByText("Older");
-  expect(
-    await screen.findByText(
-      "1 name in this file was changed to fit: put in the right case, shortened or numbered.",
-    ),
-  ).toBeTruthy();
+  await screen.findByText("Opened");
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
 });
 
 test("keeps its instance while rules written inline say the same", async () => {

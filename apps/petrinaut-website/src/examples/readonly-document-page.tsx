@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { css } from "@hashintel/ds-helpers/css";
-import { Petrinaut } from "@hashintel/petrinaut/ui";
+import { menuPlugin, Petrinaut } from "@hashintel/petrinaut/ui";
 import { type PetrinautPlugin } from "@hashintel/petrinaut/ui/plugin";
 
 import { localCopyPlugin } from "./local-copy-plugin";
@@ -18,7 +18,10 @@ const pageStyle = css({
   overflow: "hidden",
 });
 
-const readonlyDocumentPlugins: readonly PetrinautPlugin[] = [localCopyPlugin];
+const readonlyDocumentPlugins: readonly PetrinautPlugin[] = [
+  menuPlugin,
+  localCopyPlugin,
+];
 
 export type ReadonlyDocumentPageProps = {
   handle: PetrinautDocHandle;

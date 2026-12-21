@@ -11,6 +11,7 @@ import { LanguageClientContext } from "../../react/lsp/context";
 import { usePetrinautNavigation } from "../../react/navigation/navigation";
 import { NotificationsContext } from "../../react/notifications/context";
 import { OptimizationsContext } from "../../react/optimizations/context";
+import { useEditorActions } from "../../react/state/editor-context";
 import { useRevealInEditor } from "../../react/state/use-reveal-in-editor";
 import {
   createPluginEditor,
@@ -23,7 +24,9 @@ import { createCanvasRegistration } from "./plugin-editor/canvas-registration";
 import type { Petrinaut } from "@hashintel/petrinaut-core";
 
 const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
-  const { title, setTitle } = use(NetManagementContext);
+  const { title, setTitle, existingNets, createNewNet, loadPetriNet } =
+    use(NetManagementContext);
+  const { clearSelection } = useEditorActions();
   const { activeComponentId } = use(ActiveNetContext);
   const { experiments } = use(ExperimentsContext);
   const { optimizationUnavailableReason = null } = use(OptimizationsContext);
@@ -40,6 +43,9 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
       readOnlyReason,
       activeComponentId,
       setTitle,
+      createNewNet,
+      loadPetriNet,
+      clearSelection,
       navigate: navigation.navigate,
       reveal,
       requestDiagnostics,
@@ -52,6 +58,7 @@ const usePluginEditorSnapshot = (): PluginEditorSnapshot => {
     records: experiments,
     optimizationUnavailableReason,
     navigation: navigation.state,
+    existingNets,
   };
 };
 

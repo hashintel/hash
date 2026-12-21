@@ -1,6 +1,6 @@
 /**
  * @layerRoot ui.views.editor.top-bar
- * @role The bar above the editor: the editor menu, the title of the net, the mode switch and the buttons plugins add
+ * @role The bar above the editor: the sidebar button, the title of the net, the mode switch and what plugins add, the Menu plugin's button included
  *
  * The editor shell imports this file only.
  */
@@ -23,7 +23,6 @@ import {
   useEditorFields,
 } from "../../../../../react/state/editor-context";
 import { PluginToolbarItems } from "../../../../plugins/plugin-outlets";
-import { EditorMenu } from "./editor-menu";
 import { RunningExperimentsPopover } from "./running-experiments-popover";
 import { VersionHistoryButton } from "./version-history-button";
 
@@ -131,10 +130,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               duration={240}
             />
           }
-        />
-
-        <EditorMenu
-          showNetManagementItems={hideNetManagementControls === undefined}
         />
 
         <PluginToolbarItems place="top-bar-start" />

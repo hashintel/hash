@@ -6,6 +6,7 @@
 export {
   definePetrinautPlugin,
   pluginCommandId,
+  pluginMenuItemId,
   pluginService,
 } from "./plugins/define-petrinaut-plugin";
 export type {
@@ -25,6 +26,9 @@ export type {
   PluginDefinitionRef,
   PluginHook,
   PluginImplementation,
+  PluginMenuItem,
+  PluginMenuItemSpec,
+  PluginMenuSubItem,
   PluginReadOnlyAction,
   PluginService,
   PluginSettingSection,
@@ -49,8 +53,12 @@ export type {
   PluginErrors,
   PluginExperiments,
   PluginExperimentsReader,
+  PluginNets,
+  PluginNetsReader,
   PluginNotifications,
 } from "./plugins/plugin-access";
+export { usePluginMenuItems } from "./plugins/plugin-menu-items";
+export type { PluginMenuEntry } from "./plugins/plugin-menu-items";
 export { usePluginService } from "./plugins/running-plugins";
 export { AssistantPanelTitle } from "./plugins/assistant-panel-title";
 export { useAssistantPanel } from "./plugins/plugin-assistant";
@@ -63,11 +71,16 @@ export {
 export { useStore, useStoreSelector } from "../react/shared/use-store";
 export type { PetrinautRevealTarget } from "../react/state/use-reveal-in-editor";
 export type { AddNotificationInput } from "../react/notifications/context";
+export {
+  changedNamesMessage,
+  unrewrittenCodeMessage,
+} from "./views/Editor/shared/name-change-messages";
 export type { ReadOnlyReason } from "../react/editing/use-read-only-reason";
 export { parseDocumentUri } from "@hashintel/petrinaut-core";
 export type {
   DiagnosticsSnapshot,
   DocChangeEvent,
+  MinimalNetMetadata,
   PetrinautPatch,
   ReadableStore,
   SelectionItem,

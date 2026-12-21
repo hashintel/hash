@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { createJsonDocHandle } from "@hashintel/petrinaut-core";
 import { sirModel } from "@hashintel/petrinaut-core/examples";
-import { Petrinaut } from "@hashintel/petrinaut/ui";
+import { menuPlugin, Petrinaut } from "@hashintel/petrinaut/ui";
 import {
   definePetrinautPlugin,
   type PluginHook,
@@ -58,6 +58,8 @@ const useDemoAssistantPlugin: PluginHook<typeof DemoAssistantPlugin> = (
 /** A scripted assistant whose conversation runs real experiments. */
 const aiExperimentsDemoPlugin = DemoAssistantPlugin(useDemoAssistantPlugin);
 
+const aiExperimentsDemoPlugins = [menuPlugin, aiExperimentsDemoPlugin];
+
 export const AiExperimentsDemo = () => {
   const [handle] = useState(() =>
     createJsonDocHandle({
@@ -86,7 +88,7 @@ export const AiExperimentsDemo = () => {
             handle={handle}
             title="Outbreak experiments"
             hideNetManagementControls="except-title"
-            plugins={[aiExperimentsDemoPlugin]}
+            plugins={aiExperimentsDemoPlugins}
           />
         </BrowserOptimizationProvider>
       </div>

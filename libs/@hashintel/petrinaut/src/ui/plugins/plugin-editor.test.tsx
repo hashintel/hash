@@ -23,7 +23,7 @@ import { renderPlugins } from "./plugins-test-harness";
 import { usePluginService } from "./running-plugins";
 
 import type { CanvasController } from "../views/SDCPN/canvas-renderer";
-import type { PluginDocument, PluginEditor } from "./plugin-access";
+import type { PluginDocument, PluginEditor, PluginNets } from "./plugin-access";
 import type {
   Diagnostic,
   DiagnosticsSnapshot,
@@ -65,20 +65,36 @@ const useEditorPlugin: PluginHook<typeof EditorPlugin> = (api) => ({
 
 const editorPlugin = EditorPlugin(useEditorPlugin);
 
+const NetsPlugin = definePetrinautPlugin({
+  id: "test.nets",
+  name: "Nets",
+  access: { nets: "write" },
+  provides: pluginService<PluginNets>(),
+});
+
+const useNetsPlugin: PluginHook<typeof NetsPlugin> = (api) => ({
+  provides: api.nets,
+});
+
+const netsPlugin = NetsPlugin(useNetsPlugin);
+
 /** What the view's probe last saw: the plugins' services and the editor's mode setter. */
 const probe: {
   document?: PluginDocument;
   editor?: PluginEditor;
+  nets?: PluginNets;
   setGlobalMode?: (mode: "edit" | "simulate") => void;
 } = {};
 
 const Probe = () => {
   const document = usePluginService(DocumentPlugin);
   const editor = usePluginService(EditorPlugin);
+  const nets = usePluginService(NetsPlugin);
   const { setGlobalMode } = use(EditorContext);
   useLayoutEffect(() => {
     probe.document = document;
     probe.editor = editor;
+    probe.nets = nets;
     probe.setGlobalMode = setGlobalMode;
   });
 
@@ -91,6 +107,14 @@ const editorOf = () => {
   }
 
   return probe.editor;
+};
+
+const netsOf = () => {
+  if (!probe.nets) {
+    throw new Error("The nets plugin has not published yet.");
+  }
+
+  return probe.nets;
 };
 
 const documentOf = () => {
@@ -375,6 +399,96 @@ describe("plugin editor", () => {
       { cause: "user", action: "simulation-view" },
       { cause: "user", action: "simulation-view" },
     ]);
+  });
+
+  it("lists the host's nets and wakes a subscriber only when the list changes", () => {
+    const net = { netId: "a", title: "A", lastUpdated: "2026-01-01T00:00:00Z" };
+    const netManagement = { existingNets: [net] };
+    const { rerender } = renderPlugins([netsPlugin], <Probe />, {
+      netManagement,
+    });
+    const seen: string[][] = [];
+    netsOf().existing.subscribe((nets) =>
+      seen.push(nets.map(({ title }) => title)),
+    );
+    expect(netsOf().existing.get()).toEqual([net]);
+
+    // The host renders again with a new array of the same nets.
+    netManagement.existingNets = [{ ...net }];
+    rerender();
+    expect(seen).toEqual([]);
+
+    netManagement.existingNets = [{ ...net, title: "Renamed" }];
+    rerender();
+    expect(seen).toEqual([["Renamed"]]);
+  });
+
+  it("has the host create a net and open one, and drops the selection each time", () => {
+    const createNewNet = vi.fn();
+    const loadPetriNet = vi.fn();
+    const { instance } = renderPlugins([netsPlugin, editorPlugin], <Probe />, {
+      netManagement: { createNewNet, loadPetriNet },
+    });
+    act(() => instance.mutations.addPlace(place));
+    const item = {
+      type: "place" as const,
+      id: instance.definition.get().places[0]!.id,
+    };
+    const select = () => {
+      act(() => editorOf().reveal({ kind: "selection", item }));
+      expect(editorOf().navigation.get().selection).toEqual([item]);
+    };
+    const petriNetDefinition = instance.definition.get();
+
+    select();
+    act(() => netsOf().create({ title: "Copy", petriNetDefinition }));
+    expect(createNewNet).toHaveBeenCalledWith({
+      title: "Copy",
+      petriNetDefinition,
+    });
+    expect(editorOf().navigation.get().selection).toEqual([]);
+
+    select();
+    act(() => netsOf().open("a"));
+    expect(loadPetriNet).toHaveBeenCalledWith("a");
+    expect(editorOf().navigation.get().selection).toEqual([]);
+  });
+
+  it("fits the view to a created net once its canvas registers, when asked to frame", () => {
+    const frame = vi.fn(() => Promise.resolve("framed" as const));
+    const controller = {
+      frameSceneAfterRender: frame,
+    } as Partial<CanvasController> as CanvasController;
+    const canvas: { register?: (next: CanvasController | null) => void } = {};
+    const Canvas = () => {
+      const { registerController } = useCanvasRegistration();
+      useLayoutEffect(() => {
+        canvas.register = registerController;
+      });
+
+      return null;
+    };
+    const { instance } = renderPlugins(
+      [netsPlugin],
+      <>
+        <Probe />
+        <Canvas />
+      </>,
+    );
+    const petriNetDefinition = instance.definition.get();
+
+    act(() => netsOf().create({ title: "Plain", petriNetDefinition }));
+    canvas.register?.(controller);
+    expect(frame).not.toHaveBeenCalled();
+
+    act(() =>
+      netsOf().create(
+        { title: "Laid out", petriNetDefinition },
+        { frame: true },
+      ),
+    );
+    canvas.register?.(controller);
+    expect(frame).toHaveBeenCalledOnce();
   });
 
   it("gives a host's layout effect the read-only reason of the same commit", () => {
