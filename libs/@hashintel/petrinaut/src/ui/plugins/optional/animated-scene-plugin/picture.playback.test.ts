@@ -5,11 +5,10 @@
  * run passes, and the picture draws them on animation frames.
  *
  * Nothing but the renderer and the frames is stubbed, so each test holds what
- * the editor and the plugin do together today. How a picture animates
- * discrete events is not decided. A test named "today" holds behaviour that
- * decision may change: when it fails, rewrite it with what was decided. A
- * test marked `it.fails` holds what was already agreed and is not so yet:
- * when it starts to pass, take the mark off.
+ * the editor and the plugin do together. A test named "today" holds
+ * behaviour that is not decided: when it fails, rewrite it with what was
+ * decided. A test marked `it.fails` holds what was already agreed and is not
+ * so yet: when it starts to pass, take the mark off.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -183,7 +182,7 @@ const fillingAndLoading: PictureRun = (() => {
 })();
 
 /**
- * A gauge that follows the part's weight with no delay, and that each `Load`
+ * A gauge that stands as far along as the part weighs, and that each `Load`
  * lifts by four in a second of the run.
  */
 const liftedGauge = `return (
@@ -192,17 +191,17 @@ const liftedGauge = `return (
       <box
         key={part.id}
         position={[part.weight, places.Truck.count * 4, 0]}
-        move={{ duration: 0, on: { Load: { duration: 1, ease: "linear" } } }}
+        move={{ duration: 1, ease: "linear" }}
       />
     ))}
   </Animated.Scene>
 );`;
 
-/** A gauge that stands as far along as the part weighs, with the timing `move` gives it. */
-const gauge = (move = "") => `return (
+/** A gauge that stands as far along as the part weighs. */
+const gauge = () => `return (
   <Animated.Scene>
     {places.Dock.tokens.map((part) => (
-      <box key={part.id} position={[part.weight, 0, 0]} ${move} />
+      <box key={part.id} position={[part.weight, 0, 0]} />
     ))}
   </Animated.Scene>
 );`;
@@ -385,7 +384,7 @@ describe("a scrub in the middle of a move", () => {
     expect(run.atRest()).toBe(false);
   });
 
-  it("today: draws the way through a scrub forward over one firing, after the move under way", async () => {
+  it("today: draws the way through a scrub forward over one firing, from where the move under way is cut", async () => {
     const run = await showRun(carriage, loading);
     run.play(1.5);
 
@@ -396,13 +395,12 @@ describe("a scrub in the middle of a move", () => {
       settle: false,
       event: { index: 2 },
     });
-    // The half of the first move that was left, at twice the pace.
+    // Half way to 4, it sets out for 8, in a second of its own.
     run.wait(0.25);
-    expect(run.at()).toBeCloseTo(4);
-    // Then the firing the scrub crossed, in a second of its own.
+    expect(run.at()).toBeCloseTo(3.5);
     run.wait(0.5);
-    expect(run.at()).toBeCloseTo(6);
-    expect(run.secondsToRest()).toBeCloseTo(0.5);
+    expect(run.at()).toBeCloseTo(6.5);
+    expect(run.secondsToRest()).toBeCloseTo(0.25);
     expect(run.at()).toBe(8);
   });
 
@@ -419,7 +417,7 @@ describe("a scrub in the middle of a move", () => {
     expect(run.atRest()).toBe(true);
   });
 
-  it("today: replays every firing of a drag forward that crosses them one at a time", async () => {
+  it("today: draws the way through a drag forward that crosses firings one at a time, for a move's time after the last", async () => {
     const run = await showRun(carriage, loading);
     run.play(0.5);
     const givenBefore = run.given.length;
@@ -437,11 +435,12 @@ describe("a scrub in the middle of a move", () => {
       ["scrub", false],
       ["scrub", false],
     ]);
-    // The pointer has stopped, and the carriage is a third of the way.
-    expect(run.at()).toBeLessThan(4);
-    run.wait(1);
+    // The pointer has stopped, and the carriage has hardly set out.
+    expect(run.at()).toBeLessThan(1);
+    run.wait(0.5);
     expect(run.at()).toBeLessThan(12);
-    expect(run.atRest()).toBe(false);
+    expect(0.5 + run.secondsToRest()).toBeCloseTo(0.975);
+    expect(run.at()).toBe(12);
   });
 });
 
@@ -540,44 +539,17 @@ describe("a draw that fails", () => {
   });
 });
 
-describe("a run whose state changes between two firings, today", () => {
-  it("draws a value that changes with time behind the state, by the 0.6 s of a move the code says nothing about", async () => {
+describe("a run whose state changes between two firings", () => {
+  it("draws a value that changes with time where the state has it, with nothing on its way", async () => {
     const run = await showRun(gauge(), filling);
 
     run.play(3);
 
-    // Every frame of play gave the picture a state to follow, and each
-    // one became a move of 0.6 s of its own behind the ones before.
+    // Every frame of play gave the picture a state, and none of them a move.
     expect(run.given.filter(({ settle }) => !settle)).toHaveLength(120);
     expect(run.viewedTime()).toBe(3);
-    // A frame short of 0.6 s of the run behind.
-    expect(3 - run.at()).toBeCloseTo(0.575, 2);
-  });
-
-  it("is behind in time of the run, so by less on the page at ten times the speed", async () => {
-    const run = await showRun(gauge(), filling, { speed: 10 });
-
-    run.play(0.6);
-
-    expect(run.viewedTime()).toBe(6);
-    // Between one and two of its frames, which are 0.25 s of the run each.
-    expect(6 - run.at()).toBeCloseTo(0.375, 2);
-  });
-
-  it("goes on moving for more than two seconds after a pause, ever slower", async () => {
-    const run = await showRun(gauge(), filling);
-    run.play(3);
-
-    run.pause();
-
-    // A second on, a tenth of a unit is still to cover.
-    run.wait(1);
-    expect(3 - run.at()).toBeCloseTo(0.1, 2);
-    expect(run.atRest()).toBe(false);
-    // The 24 moves that waited take 0.6 s over 24, then over 23, down to
-    // the whole 0.6 s for the last one.
-    expect(1 + run.secondsToRest()).toBe(2.25);
     expect(run.at()).toBe(3);
+    expect(run.atRest()).toBe(true);
   });
 
   it("shows the state a scrub lands on in the next frame, whatever it crossed", async () => {
@@ -592,27 +564,23 @@ describe("a run whose state changes between two firings, today", () => {
     expect(run.atRest()).toBe(true);
   });
 
-  it("draws the value where the state has it when the code gives its move no time", async () => {
-    const run = await showRun(gauge("move={{ duration: 0 }}"), filling);
-
-    run.play(3);
-
-    expect(run.at()).toBe(3);
-    expect(run.atRest()).toBe(true);
-  });
-
-  it("hurries the move of a firing with the states that follow it, though the code gives those no time", async () => {
+  it("moves what a firing moved in the time the code gives it, and carries it along with the time that passes", async () => {
     const run = await showRun(liftedGauge, fillingAndLoading);
 
+    // A fifth of the second the lift takes.
     run.play(1.2);
+    expect(height).toBeCloseTo(0.8);
+    // Along its weight, it is behind by what the firing cut: the change of
+    // one frame, which it closes with the lift.
+    expect(1.2 - run.at()).toBeCloseTo(0.02);
 
-    // The lift takes a second of the run by the code. Each frame after the
-    // firing adds a state that waits behind it, and it is over in a fifth.
-    expect(height).toBe(4);
-    expect(run.at()).toBe(1.2);
+    // A frame before the next firing, and a frame short of the whole lift.
+    run.play(0.775);
+    expect(height).toBeCloseTo(3.9);
+    expect(run.at()).toBeCloseTo(1.975, 2);
   });
 
-  it("shows a step to the next firing at once: the state at its time follows the firing and ends the move", async () => {
+  it("today: shows a step to the next firing at once: the state at its time follows the firing and ends the move", async () => {
     const run = await showRun(liftedGauge, fillingAndLoading);
     run.play(0.5);
     const givenBefore = run.given.length;

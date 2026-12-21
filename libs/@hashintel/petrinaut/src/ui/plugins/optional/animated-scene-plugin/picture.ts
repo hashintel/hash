@@ -180,8 +180,11 @@ export const mountAnimatedScene = (
       );
       if (settle || !Number.isFinite(update.speed)) {
         motion.settle(state);
-      } else {
+      } else if (update.event) {
         motion.follow(state, fired);
+      } else {
+        // Time passed between two firings of a net with dynamics.
+        motion.drift(state);
       }
       unread = null;
       duplicateKeys = duplicates;

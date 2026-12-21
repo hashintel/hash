@@ -149,6 +149,33 @@ export const blendPoses = (
   };
 };
 
+/**
+ * `pose` moved by what leads from `from` to `to`: every number of it changes
+ * by as much as theirs do, and its turn by the turn between them.
+ */
+export const shiftPose = (pose: Pose, from: Pose, to: Pose): Pose => ({
+  position: pose.position.clone().add(to.position).sub(from.position),
+  quaternion: to.quaternion
+    .clone()
+    .multiply(from.quaternion.clone().invert())
+    .multiply(pose.quaternion),
+  scale: pose.scale.clone().add(to.scale).sub(from.scale),
+  // A node of another kind has other numbers, which nothing leads to.
+  shape:
+    pose.shape.length === to.shape.length &&
+    from.shape.length === to.shape.length
+      ? to.shape.map(
+          (value, index) =>
+            (pose.shape[index] ?? value) + value - (from.shape[index] ?? value),
+        )
+      : to.shape,
+  color:
+    pose.color && from.color && to.color
+      ? pose.color.clone().add(to.color).sub(from.color)
+      : to.color,
+  opacity: pose.opacity + to.opacity - from.opacity,
+});
+
 /** Whether nothing leads from one pose to the other. */
 export const samePose = (one: Pose, other: Pose): boolean =>
   one.position.equals(other.position) &&

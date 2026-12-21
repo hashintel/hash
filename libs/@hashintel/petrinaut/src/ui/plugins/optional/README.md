@@ -53,7 +53,7 @@ One state of the net goes through the files in this order:
 ```ts
 const program = compileAnimatedScene(code, context); // compile.ts: the code, checked against language.ts
 const { state } = readSceneState(program.view, props, fired, colorOf); // read-scene-state.ts: keyed nodes, and the others
-motion.follow(state, fired); // scene-motion.ts: one leg per keyed node that changed
+motion.follow(state, fired); // scene-motion.ts: each keyed node that changed sets out from where it is drawn
 motion.advance(seconds); // scene-motion.ts: seconds of the run pass
 drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // renderer.ts: update this canvas's meshes
 ```
@@ -64,8 +64,14 @@ drawScene(canvas, { scene: motion.scene(), fitTo: motion.fixed }); // renderer.t
 - **Durations are seconds of the run.** A frame lets pass the time since the
   last one, multiplied by the playback speed, so a move takes as long on the
   timeline at every speed.
-- **A node told to move again before it arrived covers each leg in turn**, and
-  hurries while legs wait.
+- **A node told to move again before it arrived is cut where it is drawn**, and
+  goes on from there to its new place in the time of a move. It does not reach
+  the place it was on its way to. A node that is moving when it is cut does
+  not ease into the new move.
+- **A state with no firing cuts nothing.** Between two firings of a net with
+  dynamics the picture calls `motion.drift(state)`: a node at rest is drawn
+  where it is now, and one on its way is carried along by as much as its place
+  changed.
 - **A view the code does not place is fitted to the elements with no key.**
   The viewer then stands still while the keyed ones move, and a part that
   enters from far away does not push the view back.
