@@ -170,17 +170,21 @@ const passes = 3;
 const itemsOf = (
   elements: readonly NamedElement[],
 ): { element: NamedElement; item: TriggerItem }[] => {
-  // A label is compared by a number, so it is hashed once, not once a pass.
+  // A label is compared as it is shown, by a number, so it is hashed once,
+  // not once a pass: labels that differ only past the bound or in line
+  // breaks read alike.
   const labelIds = new Map<string, number>();
   const rows = elements.map((element) => {
-    let labelId = labelIds.get(element.label);
+    const shownLabel = boundDirectiveLabel(element.label);
+    let labelId = labelIds.get(shownLabel);
     if (labelId === undefined) {
       labelId = labelIds.size;
-      labelIds.set(element.label, labelId);
+      labelIds.set(shownLabel, labelId);
     }
     const description = descriptionAt(element, 0);
     return {
       element,
+      shownLabel,
       labelId,
       level: 0 as 0 | 1 | 2,
       description,
@@ -206,8 +210,8 @@ const itemsOf = (
       row.key = keyOf(row.element.type, row.labelId, row.description);
     }
   }
-  return rows.map(({ element, description }) => {
-    const { type, id, label, typeId } = element;
+  return rows.map(({ element, shownLabel, description }) => {
+    const { type, id, typeId } = element;
     return {
       element,
       item: {
@@ -216,7 +220,7 @@ const itemsOf = (
             ? typeElementDirectiveId(typeId, id)
             : id,
         type,
-        label: boundDirectiveLabel(label),
+        label: shownLabel,
         ...(description.length > 0 ? { description } : {}),
       },
     };

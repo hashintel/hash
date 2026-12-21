@@ -41,6 +41,25 @@ test("reads a label the formatter had to quote", () => {
   expect(messageReferences(`Speed up ${written}.`)).toEqual([item]);
 });
 
+test("reads an id and a type id longer than a label's bound, whole", () => {
+  const longId = "i".repeat(1025);
+  const longTypeId = "t".repeat(1025);
+  const entity = referenceDirectiveFormatter.serialize({
+    type: "entity",
+    id: longId,
+    label: "Acme Ltd",
+  });
+  const element = referenceDirectiveFormatter.serialize({
+    type: "typeElement",
+    id: typeElementDirectiveId(longTypeId, "active"),
+    label: "Active",
+  });
+  expect(messageReferences(`Is ${entity} ${element}?`)).toEqual([
+    { type: "entity", id: longId, label: "Acme Ltd" },
+    { type: "typeElement", id: "active", label: "Active", typeId: longTypeId },
+  ]);
+});
+
 test("keeps references that share only a label apart, and lists a repeat once", () => {
   const first = `:place[Queue]{name=${queueId}}`;
   const second = `:place[Queue]{name=${otherQueueId}}`;

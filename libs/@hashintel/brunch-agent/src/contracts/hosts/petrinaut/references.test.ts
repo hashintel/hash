@@ -194,6 +194,29 @@ describe("referenceDirectiveFormatter", () => {
     ]);
   });
 
+  test("reads back an id and a type id longer than a label's bound, whole", () => {
+    const longId = "i".repeat(directiveLabelMaxLength + 1);
+    const longTypeId = "t".repeat(directiveLabelMaxLength + 1);
+    for (const item of [
+      { type: "entity", id: longId, label: "Acme Ltd" },
+      {
+        type: "typeElement",
+        id: typeElementDirectiveId(longTypeId, "active"),
+        label: "Active",
+      },
+      {
+        type: "typeElement",
+        id: typeElementDirectiveId("type-order", longId),
+        label: "Active",
+      },
+    ]) {
+      expect(referenceDirectiveFormatter.serialize(item)).toMatch(
+        /^:\w+\{label=/u,
+      );
+      expect(roundTrip(item)).toEqual([{ kind: "mention", ...item }]);
+    }
+  });
+
   test("bounds a long or multi-line label so the directive still reads, keeping its full ids", () => {
     const longLabel = `${"Long ".repeat(205)}title`;
     expect(longLabel.length).toBeGreaterThan(directiveLabelMaxLength);

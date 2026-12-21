@@ -2,6 +2,7 @@ import { useApolloClient } from "@apollo/client";
 import { useMemo } from "react";
 
 import { extractEntityUuidFromEntityId } from "@blockprotocol/type-system";
+import { boundDirectiveLabel } from "@hashintel/brunch-agent";
 import {
   deserializeQueryEntitiesResponse,
   getClosedMultiEntityTypeFromMap,
@@ -93,7 +94,9 @@ export const hashEntityLookupResult = (response: QueryEntitiesQuery) => {
     const entityId = entity.metadata.recordId.entityId;
     return {
       id: entityId,
-      label: generateEntityLabel(closedType, entity),
+      // Compared as the picker shows it, so labels that differ only past a
+      // directive's bound or in line breaks are told apart.
+      label: boundDirectiveLabel(generateEntityLabel(closedType, entity)),
       typeTitle: (closedType?.allOf ?? []).map(({ title }) => title).join(", "),
       uuidHint: extractEntityUuidFromEntityId(entityId).slice(
         0,

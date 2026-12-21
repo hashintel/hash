@@ -226,6 +226,50 @@ test("entities of one label and type whose UUIDs start alike, in any web, are to
   ]);
 });
 
+const atLimit = "a".repeat(1024);
+
+test.each([
+  ["a line break", "Acme\nLtd", "Acme Ltd", "Acme Ltd"],
+  [
+    "the directive's bound",
+    `${atLimit}X`,
+    `${atLimit}Y`,
+    `${"a".repeat(1023)}…`,
+  ],
+] as const)(
+  "entities whose labels differ only in %s read alike, so are told apart",
+  async (_difference, firstLabel, secondLabel, shownLabel) => {
+    await expect(
+      lookupOf(
+        responseOf([
+          material(quickOneId, firstLabel),
+          material(quickTwoId, secondLabel),
+          titled(processId, secondLabel),
+        ]),
+      )("", new AbortController().signal),
+    ).resolves.toEqual([
+      {
+        id: quickOneId,
+        type: "entity",
+        label: shownLabel,
+        description: "Material · 3f2a9c1b",
+      },
+      {
+        id: quickTwoId,
+        type: "entity",
+        label: shownLabel,
+        description: "Material · c4b5e7a6",
+      },
+      {
+        id: processId,
+        type: "entity",
+        label: shownLabel,
+        description: "Petri Net",
+      },
+    ]);
+  },
+);
+
 test("a failed or cancelled query rejects instead of offering nothing", async () => {
   const controller = new AbortController();
   const lookup = createHashEntityLookup(

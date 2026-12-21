@@ -162,9 +162,14 @@ const isPlainValue = (value: string) =>
   !spaceOrBrace.test(value) &&
   !hasControlCharacter(value);
 
-const quotedValue = String.raw`"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4})){1,1024}"`;
+/** A JSON string's body: one character or escape, each read in one step. */
+const quotedCharacter = String.raw`(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))`;
+/** A quoted label, bounded as a directive's label is. */
+const quotedLabelValue = String.raw`"${quotedCharacter}{1,1024}"`;
+/** A quoted id or type id, of any length: an id is never cut. */
+const quotedIdValue = String.raw`"${quotedCharacter}+"`;
 const directivePattern = new RegExp(
-  String.raw`:([\w-]{1,64})(?:\[([^\]\n]{1,1024})\](?:\{name=([^}\s]{1,1024})(?: type=([^}\s]{1,1024}))?\}|\{name=([^}\n]{1,1024})\})?|\{label=(${quotedValue})(?: name=(${quotedValue}))?(?: type=(${quotedValue}))?\})`,
+  String.raw`:([\w-]{1,64})(?:\[([^\]\n]{1,1024})\](?:\{name=([^}\s]{1,1024})(?: type=([^}\s]{1,1024}))?\}|\{name=([^}\n]{1,1024})\})?|\{label=(${quotedLabelValue})(?: name=(${quotedIdValue}))?(?: type=(${quotedIdValue}))?\})`,
   "gu",
 );
 

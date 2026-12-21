@@ -602,6 +602,41 @@ describe("netElementReferences", () => {
     expect(adapter.search?.("long end")).toEqual([item]);
   });
 
+  test("tells apart rows whose titles read alike only once bounded to a directive's label", () => {
+    const atLimit = "a".repeat(directiveLabelMaxLength);
+    const boundedA = `${"a".repeat(directiveLabelMaxLength - 1)}…`;
+    // Each case's query finds only the first row, by its raw title or name.
+    for (const [firstTitle, secondTitle, shownLabel, firstQuery] of [
+      ["Queue\nreview", "Queue review", "Queue review", "first_place"],
+      [`${atLimit}X`, `${atLimit}Y`, boundedA, "aX"],
+    ] as const) {
+      const adapter = netElementReferences({
+        ...emptyNet,
+        places: [
+          place("first", "first_place", firstTitle),
+          place("second", "second_place", secondTitle),
+        ],
+      });
+      const items = allItems(adapter);
+
+      expect(items).toEqual([
+        {
+          id: id("first"),
+          type: "place",
+          label: shownLabel,
+          description: "first_place",
+        },
+        {
+          id: id("second"),
+          type: "place",
+          label: shownLabel,
+          description: "second_place",
+        },
+      ]);
+      expect(adapter.search?.(firstQuery)).toEqual([items[0]]);
+    }
+  });
+
   test("each element's directive reads back as its kind, ID and name", () => {
     const items = allItems(netElementReferences(stationNet()));
 
