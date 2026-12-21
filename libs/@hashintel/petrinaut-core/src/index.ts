@@ -646,9 +646,19 @@ export type {
   TraceEventKind,
 } from "./simulation/event-trace";
 
+// --- What a run says of the constraints of its net: core.simulation ---
+export type {
+  ConstraintRunResult,
+  ConstraintRunResults,
+  ConstraintUnjudged,
+  ConstraintVerdict,
+  MarginBounds,
+} from "./simulation/constraint-results";
+
 // --- Simulators (experimental): core.simulators ---
 export {
   assessSimulator,
+  constraintsUnjudgedBy,
   createExperimentReader,
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
@@ -683,6 +693,7 @@ export type {
   SimulatorParameterSpec,
   SimulatorParameterSpecs,
   SimulatorParameterValues,
+  SimulatorProduct,
   SimulatorProducts,
   SimulatorRegistration,
   SimulatorSelectionOutcome,

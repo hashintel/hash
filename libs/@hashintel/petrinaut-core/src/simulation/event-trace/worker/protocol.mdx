@@ -30,13 +30,14 @@ steps for an untimed one. `clock` of the `EventSimulation` handle says which.
 
 **Worker to host**, the type `ToEventMainMessage`:
 
-| Type       | Payload                 | What the host does with it                                                                                       |
-| ---------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `ready`    | none                    | Sets the status to `Ready` and resolves the promise of `createEventSimulation`.                                  |
-| `events`   | `events`, `coveredTime` | Appends the events to the trace store and publishes `eventCount`, `coveredTime` and the latest event in `trace`. |
-| `paused`   | `time`                  | Sets the status to `Paused`.                                                                                     |
-| `complete` | `reason`, `time`        | Sets the status to `Complete` and emits the reason, `deadlock` or `maxTime`, on the handle's `events` stream.    |
-| `error`    | `message`, `itemId`     | Sets the status to `Error` and emits it. Before `ready` it also rejects the promise and disposes the handle.     |
+| Type          | Payload                 | What the host does with it                                                                                       |
+| ------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `ready`       | none                    | Sets the status to `Ready` and resolves the promise of `createEventSimulation`.                                  |
+| `events`      | `events`, `coveredTime` | Appends the events to the trace store and publishes `eventCount`, `coveredTime` and the latest event in `trace`. |
+| `constraints` | `results`               | Publishes what the run says of each constraint of its net, by constraint id, in `constraints`.                   |
+| `paused`      | `time`                  | Sets the status to `Paused`.                                                                                     |
+| `complete`    | `reason`, `time`        | Sets the status to `Complete` and emits the reason, `deadlock` or `maxTime`, on the handle's `events` stream.    |
+| `error`       | `message`, `itemId`     | Sets the status to `Error` and emits it. Before `ready` it also rejects the promise and disposes the handle.     |
 
 `events` may be empty: `coveredTime` then says the worker advanced through a
 stretch in which nothing fired. `itemId` names the SDCPN item an error of
