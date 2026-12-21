@@ -83,6 +83,11 @@ export interface LedgerProjection {
   owed: ProjectedObligation[];
   met: ProjectedMetObligation[];
   openComments: CommentRecord[];
+  /**
+   * Reflections placed nowhere above: under no entity, no claim's entity and
+   * no obligation they discharge. Those citing only net elements are here.
+   */
+  otherReflections: ReflectionRecord[];
 }
 
 const stageTitles: Record<EntityStage, string> = {
@@ -235,6 +240,18 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
         ];
   });
 
+  const placed = new Set(
+    [
+      ...sections.flatMap((section) =>
+        section.kinds.flatMap((group) => group.entities),
+      ),
+      ...excluded,
+    ]
+      .flatMap((entity) => entity.reflections)
+      .concat(met.flatMap((obligation) => obligation.dischargedBy))
+      .map((reflection) => reflection.address),
+  );
+
   return {
     title: ledger.title,
     sections,
@@ -243,6 +260,9 @@ export const projectLedger = (ledger: LedgerState): LedgerProjection => {
     owed,
     met,
     openComments: openComments(ledger),
+    otherReflections: ledger.reflections.filter(
+      (reflection) => !placed.has(reflection.address),
+    ),
   };
 };
 

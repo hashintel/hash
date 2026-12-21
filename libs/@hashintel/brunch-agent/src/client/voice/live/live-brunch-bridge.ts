@@ -1,6 +1,9 @@
 import { getToolName, isToolUIPart } from "ai";
 
-import { newestNonEmptySelection } from "@hashintel/brunch-agent";
+import {
+  browserToolOutput,
+  newestNonEmptySelection,
+} from "@hashintel/brunch-agent";
 
 import { offerIn } from "../../../conversation/offer-answers";
 import { liveQuestionBlockHeading } from "../../../shared/live-question-block";
@@ -311,7 +314,9 @@ export class LiveBrunchBridge {
             part.state === "output-denied"
           ) {
             const output: unknown =
-              part.state === "output-available" ? part.output : undefined;
+              part.state === "output-available"
+                ? browserToolOutput(part.output)
+                : undefined;
             const failed =
               typeof output === "object" &&
               output !== null &&

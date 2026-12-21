@@ -30,7 +30,12 @@ import { stringifyError } from "@local/hash-isomorphic-utils/stringify-error";
 import { StatusCode } from "@local/status";
 
 import { getActionActivityOptions } from "./action-activity-options.js";
-import { getMissingInputParts } from "./process-flow-workflow/build-inputs.js";
+import {
+  chooseFallbackInputs,
+  getFallbackParts,
+  getHeldInputPart,
+  getMissingInputParts,
+} from "./process-flow-workflow/build-inputs.js";
 import { getStepsInFlowById } from "./process-flow-workflow/get-all-steps-in-flow.js";
 import { getStepDefinitionFromFlowDefinition } from "./process-flow-workflow/get-step-definition-from-flow.js";
 import {
@@ -57,6 +62,9 @@ import type {
   RunFlowWorkflowResponse,
 } from "@local/hash-isomorphic-utils/flows/temporal-types";
 import type {
+  ActionStep,
+  FallbackSource,
+  FallbackValueSource,
   FlowActionDefinitionId,
   FlowDefinition,
   FlowInputValues,
@@ -198,6 +206,72 @@ export const getStepReadiness = (
   };
 
   /**
+   * Whether one value of an input with a fallback has arrived, may still arrive, or never will: because it's missing
+   * (its step finished without it or was skipped, or it's a flow input that wasn't given), or because its step failed.
+   */
+  const getFallbackValueState = (
+    source: FallbackValueSource,
+    held: boolean,
+  ): "present" | "pending" | "missing" | "failed" => {
+    if (held) {
+      return "present";
+    }
+
+    /* Flow inputs and items are provided when the step is initialized. */
+    if (source.kind !== "step-output") {
+      return "missing";
+    }
+
+    const producerStepId = getProducerRunStepId({
+      stepsById,
+      consumerStepId: step.stepId,
+      producerStepId: source.stepId,
+    });
+
+    if (skippedStepIds.has(producerStepId)) {
+      return "missing";
+    }
+
+    if (!hasFinished(producerStepId)) {
+      return "pending";
+    }
+
+    return failedStepIds.has(producerStepId) ? "failed" : "missing";
+  };
+
+  /**
+   * The readiness of an input with a fallback the step doesn't have a value for yet. It waits for its value to settle,
+   * and only then for the fallback. A value whose step failed never settles, so the step never becomes ready, and the
+   * run fails: the fallback stands in for a missing value, not a failure.
+   */
+  const getFallbackReadiness = (
+    actionStep: ActionStep,
+    inputName: string,
+    source: FallbackSource,
+  ): StepReadiness => {
+    const [primary, fallback] = getFallbackParts(source).map(({ key, from }) =>
+      getFallbackValueState(
+        from,
+        getHeldInputPart(actionStep, inputName, key) !== undefined,
+      ),
+    );
+
+    if (primary === "present") {
+      return "ready";
+    }
+
+    if (primary !== "missing") {
+      return "waiting";
+    }
+
+    if (fallback === "present") {
+      return "ready";
+    }
+
+    return fallback === "missing" ? "skip" : "waiting";
+  };
+
+  /**
    * Whether a step of the run is done, for the steps that run after it: finished or skipped, and for a for-each
    * step, so is every step in each of its items. A step that failed never is.
    */
@@ -315,6 +389,10 @@ export const getStepReadiness = (
         isBuiltSource(source)
       ) {
         return "ready";
+      }
+
+      if (source.kind === "fallback") {
+        return getFallbackReadiness(step, inputName, source);
       }
 
       return getMissingValueReadiness({
@@ -643,6 +721,11 @@ const processFlow = async (
       const actionStepDefinition = getStepDefinitionFromFlowDefinition({
         step: currentStep,
         flowDefinition,
+      });
+
+      chooseFallbackInputs({
+        step: currentStep,
+        stepDefinition: actionStepDefinition,
       });
 
       const actionActivity = proxyActionActivity({

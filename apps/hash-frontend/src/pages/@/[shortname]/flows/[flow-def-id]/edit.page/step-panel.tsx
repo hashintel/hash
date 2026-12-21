@@ -42,6 +42,7 @@ import { PathsField } from "./step-panel/paths-field";
 import { PropertyRowsField } from "./step-panel/property-rows-field";
 import { QueryField } from "./step-panel/query-field";
 import { SortKeyField } from "./step-panel/sort-key-field";
+import { TextTransformField } from "./step-panel/text-transform-field";
 import { TriggersPanelBody } from "./step-panel/triggers-panel";
 import { VendorField } from "./step-panel/vendor-field";
 
@@ -76,7 +77,8 @@ const takesOnly = (input: InputDefinition, kind: PayloadKind) =>
 
 /**
  * The field for an input: a builder for a query, a condition, a sort, an aggregation, an entity's properties or
- * changes to them, or categories, a picker for entity types or for one entity property, otherwise a menu of values.
+ * changes to them, categories, or a text transform, a picker for entity types or for one entity property, otherwise a
+ * menu of values.
  */
 const getFieldFor = (input: InputDefinition) =>
   takesKind(input, "EntityQuery")
@@ -96,7 +98,9 @@ const getFieldFor = (input: InputDefinition) =>
                 ? EntityPropertyField
                 : takesOnly(input, "Category") && input.array
                   ? CategoriesField
-                  : InputField;
+                  : takesKind(input, "TextTransform")
+                    ? TextTransformField
+                    : InputField;
 
 /** What the panel shows: the flow's triggers, the start step, or one step at any depth. */
 export type StepPanelSubject =

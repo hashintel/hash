@@ -10,6 +10,7 @@ import type { Category } from "./category.js";
 import type { FilterCondition } from "./filter-condition.js";
 import type { EntityProperty } from "./read-entity.js";
 import type { SortKey } from "./sort-key.js";
+import type { TextTransform } from "./text-transform.js";
 import type {
   ActorEntityUuid,
   EntityId,
@@ -145,6 +146,7 @@ export type PayloadKindValues = {
   ProposedEntityWithResolvedLinks: ProposedEntityWithResolvedLinks;
   SortKey: SortKey;
   Text: string;
+  TextTransform: TextTransform;
   VersionedUrl: VersionedUrl;
   WebPage: WebPage;
   WebSearchResult: WebSearchResult;
@@ -206,6 +208,7 @@ export const payloadKindTraits = {
   },
   SortKey: { primitive: null },
   Text: { primitive: "text" },
+  TextTransform: { primitive: null },
   VersionedUrl: { primitive: "text" },
   WebPage: { primitive: null, fields: true },
   WebSearchResult: { primitive: null, fields: true },
@@ -682,18 +685,22 @@ export type ConstantPayload = {
   value: unknown;
 };
 
-/**
- * Where one value comes from.
- */
-export type ValueSource =
-  | ({ kind: "flow-input"; inputName: string } & ConnectionOptions)
+/** A value connected from a flow input, a step's output or an item, with `Options` for the connection. */
+type ConnectedSource<Options> =
+  | ({ kind: "flow-input"; inputName: string } & Options)
   | ({
       kind: "step-output";
       stepId: string;
       outputName: string;
-    } & ConnectionOptions)
+    } & Options)
   /** The current item of the nearest enclosing for-each step. */
-  | ({ kind: "item" } & ConnectionOptions)
+  | ({ kind: "item" } & Options);
+
+/**
+ * Where one value comes from.
+ */
+export type ValueSource =
+  | ConnectedSource<ConnectionOptions>
   /** A fixed value, the same in every run. */
   | { kind: "constant"; payload: ConstantPayload };
 
@@ -734,9 +741,28 @@ type PropertyPatchesSource = {
 export type BuiltSource = PropertiesSource | PropertyPatchesSource;
 
 /**
- * Where a step input's value comes from: one value, or several built into one.
+ * One of the values of a `FallbackSource`: connected, as a constant is never missing. It's read, never consumed, so a
+ * step that doesn't need its fallback leaves it, and never skips its step on its own.
  */
-export type StepInputSource = ValueSource | BuiltSource;
+export type FallbackValueSource = ConnectedSource<
+  Omit<ConnectionOptions, "whenMissing" | "access">
+>;
+
+/**
+ * An action input's value from `primary`, or from `fallback` when `primary` is missing: its step finished without it,
+ * or was skipped. A step that failed never gives a value, so nothing falls back from it. The step waits for `primary`
+ * to settle, then for `fallback` if it needs it, and is skipped when both are missing.
+ */
+export type FallbackSource = {
+  kind: "fallback";
+  primary: FallbackValueSource;
+  fallback: FallbackValueSource;
+};
+
+/**
+ * Where a step input's value comes from: one value, several built into one, or one with a fallback.
+ */
+export type StepInputSource = ValueSource | BuiltSource | FallbackSource;
 
 type StepDefinitionBase = {
   stepId: string;

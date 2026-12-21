@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import {
   createJsonDocHandle,
@@ -26,6 +26,18 @@ vi.mock("../temporary-editor-compat", () => ({
 
 vi.mock("streamdown", () => {
   throw new Error("chunk failed to load");
+});
+
+// jsdom has no ResizeObserver, which the thread's viewport measures with.
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      public disconnect() {}
+      public observe() {}
+      public unobserve() {}
+    },
+  );
 });
 
 afterEach(cleanup);

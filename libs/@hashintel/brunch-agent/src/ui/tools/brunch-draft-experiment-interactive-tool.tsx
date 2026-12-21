@@ -267,11 +267,11 @@ const prepareOrExplain = (
  * tests; the app mounts it through the interactive-tool definition below.
  */
 export const BrunchDraftExperimentWidget = ({
-  input,
+  args: input,
+  result,
   readTitle,
   handle,
   readDraftAuthority,
-  state,
   claimAndSubmit,
   toolCallId,
   api,
@@ -290,6 +290,8 @@ export const BrunchDraftExperimentWidget = ({
   ) => Promise<void>;
   api: BrunchDraftExperimentApi;
 }) => {
+  // The card settles through the issued call, so it awaits until the call's result arrives.
+  const state = result === undefined ? "awaiting" : "submitted";
   const experiments = useStore(api.experiments.records);
   const optimizationUnavailableReason = useStore(
     api.experiments.optimizationUnavailableReason,
@@ -842,7 +844,7 @@ export const createBrunchDraftExperimentInteractiveTool = ({
             claimAndSubmit={(prepareOutput) =>
               settleIssuedDraft(
                 browserCalls,
-                { toolCallId: props.toolCallId, input: props.input },
+                { toolCallId: props.toolCallId, input: props.args },
                 prepareOutput,
               )
             }
