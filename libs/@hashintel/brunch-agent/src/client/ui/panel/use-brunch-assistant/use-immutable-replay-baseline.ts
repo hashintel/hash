@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import type { ReplayReadiness } from "../../../session/server-record";
+import type { ReplayReadiness } from "../../../hosts/petrinaut/brunch-petrinaut-tools";
 import type { AgentConversationObservationPhase } from "@flue/sdk";
 
 type ReplayBaseline<Snapshot, Replay> = {

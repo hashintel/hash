@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { canonicalContent } from "@hashintel/brunch-agent";
 
 import { canonicalPetrinautClientToolNames } from "../tools/brunch-client-tools";
-import { createConversationSession } from "./open-session";
+import { openSession } from "./open-session";
 
 import type {
   AgentConversationObservationSnapshot,
@@ -128,7 +128,7 @@ const fakeCoordinator = () => {
 const sessionWith = async (hostFetch: { current: typeof fetch }) => {
   const coordinators: ReturnType<typeof fakeCoordinator>[] = [];
   const executed: string[] = [];
-  const session = await createConversationSession({
+  const session = await openSession({
     connection: {
       actorKey: "owner",
       chatEndpoint: "http://brunch.test/agents/petrinaut",

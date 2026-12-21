@@ -1,5 +1,5 @@
 /**
- * The panel's controller state as a `ConversationSource`: the bridge between
+ * The panel's controller state as a `ThreadSource`: the bridge between
  * `usePanelConversation` and the conversation runtime. The hook gathers what
  * the view shows on each render; this module shapes it, keeps every message,
  * call entry and view whose content did not change, and builds the actions.
@@ -18,21 +18,21 @@ import {
 import type { PetrinautAiMessage } from "../../../hosts/petrinaut/chat-message";
 import type {
   ApprovalOptionKind,
-  ConversationActions,
-  ConversationCall,
-  ConversationMessage,
-  ConversationMessagePart,
-  ConversationMessageStatus,
-  ConversationSource,
-  ConversationUserMessage,
-  ConversationUserMessagePart,
-  ConversationView,
+  ThreadActions,
+  ViewCall,
+  ViewMessage,
+  ViewMessagePart,
+  ViewMessageStatus,
+  ThreadSource,
+  ViewUserMessage,
+  ViewUserPart,
+  ThreadView,
 } from "../../../thread/view";
 import type { approvalOptionsFor } from "../../../tools/approval-policy";
 import type { BrunchMutationApprovalCoordinator } from "../../cards/brunch-mutation-approval";
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 
-type ConversationNotice = ConversationView["notice"];
+type ThreadNotice = ThreadView["notice"];
 
 /** What the approval gate tells the view about the calls it holds. */
 type BridgeApprovals = Readonly<
@@ -85,17 +85,17 @@ export type BridgeViewInputs = {
 /** Where `notice.source` says a bridge notice came from. */
 export const panelNoticeSource = "ai-assistant.panel";
 
-const runningStatus: ConversationMessageStatus = { type: "running" };
-const completeStatus: ConversationMessageStatus = { type: "complete" };
-const noReplyStatus: ConversationMessageStatus = {
+const runningStatus: ViewMessageStatus = { type: "running" };
+const completeStatus: ViewMessageStatus = { type: "complete" };
+const noReplyStatus: ViewMessageStatus = {
   type: "complete",
   noReply: true,
 };
-const cancelledStatus: ConversationMessageStatus = {
+const cancelledStatus: ViewMessageStatus = {
   type: "incomplete",
   reason: "cancelled",
 };
-const errorStatus: ConversationMessageStatus = {
+const errorStatus: ViewMessageStatus = {
   type: "incomplete",
   reason: "error",
 };
@@ -104,7 +104,7 @@ const assistantStatusOf = (
   message: PetrinautAiMessage,
   isResponse: boolean,
   inputs: BridgeViewInputs,
-): ConversationMessageStatus => {
+): ViewMessageStatus => {
   if (message.metadata?.stopped || message.id === inputs.stoppedMessageId) {
     return cancelledStatus;
   }
@@ -122,7 +122,7 @@ const assistantStatusOf = (
 const sendStateOf = (
   message: PetrinautAiMessage,
   inputs: BridgeViewInputs,
-): ConversationUserMessage["sendState"] =>
+): ViewUserMessage["sendState"] =>
   message.id === inputs.sendingMessageId
     ? "sending"
     : message.id === inputs.unconfirmedMessageId
@@ -140,17 +140,13 @@ const envelopeMetadataOf = (metadata: PetrinautAiMessage["metadata"]) => {
  * A reopened user message can still hold reasoning or tool parts from its
  * record, and a user message in the view may not carry them.
  */
-const isUserMessagePart = (
-  part: ConversationMessagePart,
-): part is ConversationUserMessagePart =>
+const isUserMessagePart = (part: ViewMessagePart): part is ViewUserPart =>
   isTextUIPart(part) || isFileUIPart(part) || isDataUIPart(part);
 
 type EnvelopeCacheEntry = {
   /** A status constant or a send state, so identity compares it. */
-  readonly derived:
-    | ConversationMessageStatus
-    | ConversationUserMessage["sendState"];
-  readonly envelope: ConversationMessage;
+  readonly derived: ViewMessageStatus | ViewUserMessage["sendState"];
+  readonly envelope: ViewMessage;
 };
 
 /**
@@ -163,7 +159,7 @@ const envelopeOf = (
   message: PetrinautAiMessage,
   isResponse: boolean,
   inputs: BridgeViewInputs,
-): ConversationMessage => {
+): ViewMessage => {
   const status =
     message.role === "assistant"
       ? assistantStatusOf(message, isResponse, inputs)
@@ -180,7 +176,7 @@ const envelopeOf = (
     id: message.id,
     ...(metadata === undefined ? {} : { metadata }),
   };
-  const envelope: ConversationMessage =
+  const envelope: ViewMessage =
     message.role === "system"
       ? { ...base, role: "system", parts: message.parts }
       : status === undefined
@@ -224,10 +220,7 @@ export const responseIndexOf = (messages: readonly PetrinautAiMessage[]) =>
  * Keyed by the user message a Stop ended before any reply, so the reply that
  * stands for that Stop keeps its identity while the Stop holds.
  */
-const stoppedBeforeReplyCache = new WeakMap<
-  PetrinautAiMessage,
-  ConversationMessage
->();
+const stoppedBeforeReplyCache = new WeakMap<PetrinautAiMessage, ViewMessage>();
 
 /**
  * A Stop that landed before any reply is anchored to the user's message. It
@@ -237,7 +230,7 @@ const stoppedBeforeReplyCache = new WeakMap<
 const stoppedBeforeReplyOf = (
   response: PetrinautAiMessage | undefined,
   inputs: BridgeViewInputs,
-): ConversationMessage | undefined => {
+): ViewMessage | undefined => {
   if (
     response === undefined ||
     response.role !== "user" ||
@@ -247,7 +240,7 @@ const stoppedBeforeReplyOf = (
   }
   const cached = stoppedBeforeReplyCache.get(response);
   if (cached !== undefined) return cached;
-  const reply: ConversationMessage = {
+  const reply: ViewMessage = {
     id: `${response.id}:stopped`,
     role: "assistant",
     parts: [],
@@ -258,9 +251,7 @@ const stoppedBeforeReplyOf = (
 };
 
 /** The display messages in the view's envelope. */
-const conversationMessagesOf = (
-  inputs: BridgeViewInputs,
-): ConversationMessage[] => {
+const conversationMessagesOf = (inputs: BridgeViewInputs): ViewMessage[] => {
   // Until the send's reply begins, the last reply belongs to the turn before.
   const responseIndex = inputs.awaitingReplyToSend
     ? -1
@@ -284,18 +275,18 @@ const callEntries = {
   failed: { status: "failed" },
   ended: { status: "ended" },
   refusedByPerson: { status: "ended", approved: false },
-} as const satisfies Record<string, ConversationCall>;
+} as const satisfies Record<string, ViewCall>;
 
-const awaitingConsentEntries = new Map<string, ConversationCall>();
+const awaitingConsentEntries = new Map<string, ViewCall>();
 
 /** One entry per set of options, so an unchanged approval keeps its entry. */
 const awaitingConsentEntryOf = (
   options: readonly ApprovalOptionKind[],
-): ConversationCall => {
+): ViewCall => {
   const key = options.join(" ");
   const existing = awaitingConsentEntries.get(key);
   if (existing !== undefined) return existing;
-  const entry: ConversationCall = {
+  const entry: ViewCall = {
     status: "awaiting-consent",
     approval: { options: [...options] },
   };
@@ -306,7 +297,7 @@ const awaitingConsentEntryOf = (
 const callOf = (
   part: ToolUIPart | DynamicToolUIPart,
   inputs: BridgeCallInputs,
-): ConversationCall | undefined => {
+): ViewCall | undefined => {
   const toolName = getToolName(part);
   if (!inputs.isBrowserTool(toolName)) return undefined;
   const { toolCallId } = part;
@@ -345,8 +336,8 @@ const callOf = (
 const conversationCallsOf = (
   messages: readonly PetrinautAiMessage[],
   inputs: BridgeCallInputs,
-): Record<string, ConversationCall> => {
-  const calls: Record<string, ConversationCall> = {};
+): Record<string, ViewCall> => {
+  const calls: Record<string, ViewCall> = {};
   for (const message of messages) {
     if (message.role !== "assistant") continue;
     for (const part of message.parts) {
@@ -359,9 +350,9 @@ const conversationCallsOf = (
 };
 
 /** One notice per failure, so a notice keeps its identity while its failure is shown. */
-const noticesByFailure = new WeakMap<Error, NonNullable<ConversationNotice>>();
+const noticesByFailure = new WeakMap<Error, NonNullable<ThreadNotice>>();
 
-const noticeOf = (error: Error | null | undefined): ConversationNotice => {
+const noticeOf = (error: Error | null | undefined): ThreadNotice => {
   if (error === null || error === undefined) return undefined;
   const known = noticesByFailure.get(error);
   if (known !== undefined) return known;
@@ -371,9 +362,7 @@ const noticeOf = (error: Error | null | undefined): ConversationNotice => {
 };
 
 /** The view the inputs describe, before it is compared with the last one. */
-export const conversationViewOf = (
-  inputs: BridgeViewInputs,
-): ConversationView => ({
+export const threadViewOf = (inputs: BridgeViewInputs): ThreadView => ({
   messages: conversationMessagesOf(inputs),
   isRunning: inputs.isRunning,
   stopPending: inputs.stopPending,
@@ -393,8 +382,8 @@ const sameItems = <Item>(
   left.every((item, index) => item === right[index]);
 
 const sameCalls = (
-  left: ConversationView["calls"],
-  right: ConversationView["calls"],
+  left: ThreadView["calls"],
+  right: ThreadView["calls"],
 ): boolean => {
   const leftIds = Object.keys(left);
   return (
@@ -404,10 +393,7 @@ const sameCalls = (
 };
 
 /** Whether two views show the same thing, by the identity of their messages and call entries. */
-const sameConversationView = (
-  left: ConversationView,
-  right: ConversationView,
-): boolean =>
+const sameConversationView = (left: ThreadView, right: ThreadView): boolean =>
   left.isRunning === right.isRunning &&
   left.stopPending === right.stopPending &&
   left.mayStop === right.mayStop &&
@@ -418,7 +404,7 @@ const sameConversationView = (
 
 /** What the actions call, read when an action runs. */
 export type BridgeHandlers = Pick<
-  ConversationActions,
+  ThreadActions,
   "stop" | "retrySend" | "dismissNotice"
 > & {
   readonly isRunning: () => boolean;
@@ -435,7 +421,7 @@ export type BridgeHandlers = Pick<
 /** Stable actions over handlers read when each runs. */
 export const createConversationActions = (
   handlers: () => BridgeHandlers,
-): ConversationActions => ({
+): ThreadActions => ({
   send: ({ text }) => {
     const current = handlers();
     // The runtime calls `onNew` while a reply runs; only its Send button is
@@ -454,18 +440,18 @@ export const createConversationActions = (
 });
 
 /**
- * A `ConversationSource` whose view the hook sets as it renders. `update`
+ * A `ThreadSource` whose view the hook sets as it renders. `update`
  * keeps the last view while nothing it shows changed, so `getView` returns the
  * same object; `publish`, run after commit, tells subscribers of a new one.
  */
-export const createConversationSourceStore = (
+export const createUseChatSourceStore = (
   handlers: () => BridgeHandlers,
-  initial: ConversationView,
+  initial: ThreadView,
 ) => {
   const listeners = new Set<() => void>();
   let current = initial;
   let published = initial;
-  const source: ConversationSource = {
+  const source: ThreadSource = {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -477,7 +463,7 @@ export const createConversationSourceStore = (
   };
   return {
     source,
-    update: (candidate: ConversationView): ConversationView => {
+    update: (candidate: ThreadView): ThreadView => {
       if (!sameConversationView(current, candidate)) current = candidate;
       return current;
     },

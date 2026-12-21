@@ -14,14 +14,10 @@ import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 import {
   brunchLiveToolStream,
   createBrunchFlueClient,
-  type BrunchConnection,
+  type FlueConnection,
   type BrunchFetch,
 } from "../../flue/connection";
 import { createHashPetrinautSaveTool } from "../../hosts/hash/hash-petrinaut-save";
-import {
-  brunchEvaluationConversationIdFrom,
-  ordinaryConstructionConversationIdFrom,
-} from "../../hosts/petrinaut/brunch-conversation-id";
 import {
   createCanonicalPetrinautHostTools,
   issuedCanonicalCallsFromHistory,
@@ -31,6 +27,8 @@ import {
 } from "../../hosts/petrinaut/brunch-petrinaut-tools";
 import {
   browserConversationPointer,
+  brunchEvaluationConversationIdFrom,
+  ordinaryConstructionConversationIdFrom,
   type BrunchConversationPointer,
 } from "../../hosts/petrinaut/document-conversation";
 import {
@@ -175,7 +173,7 @@ const conversationToBind = (
 };
 
 const useProcessAgentSession = (
-  input: BrunchConnection & {
+  input: FlueConnection & {
     readonly binding: ProcessAgentBinding | null;
     readonly brunchSelected: boolean;
   },
@@ -298,7 +296,7 @@ export const useBrunchAssistant = ({
   versionLoad,
   starterChips,
   highlightCode,
-}: BrunchConnection & {
+}: FlueConnection & {
   /**
    * The editor shows Brunch's assistant. Brunch reads no history, checks no
    * Voice and opens no connection otherwise.

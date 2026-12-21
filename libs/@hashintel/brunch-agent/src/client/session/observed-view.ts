@@ -4,29 +4,29 @@ import {
 } from "@hashintel/brunch-agent";
 
 import type {
-  ConversationMessage,
-  ConversationMessagePart,
-  ConversationMessageStatus,
-  ConversationUserMessagePart,
-  ConversationView,
+  ViewMessage,
+  ViewMessagePart,
+  ViewMessageStatus,
+  ViewUserPart,
+  ThreadView,
 } from "../thread/view";
 import type {
-  ObservedConversation,
-  ConversationRecordMessage,
-  ConversationRecordSettlement,
+  ObservationSnapshot,
+  RecordedMessage,
+  RecordedSettlement,
 } from "./server-record";
 
-type Outcome = ConversationRecordSettlement["outcome"];
+type Outcome = RecordedSettlement["outcome"];
 
 /** Each submission's outcome, as its settlement records it. */
 const outcomesOf = (
-  settlements: readonly ConversationRecordSettlement[],
+  settlements: readonly RecordedSettlement[],
 ): ReadonlyMap<string, Outcome> =>
   new Map(
     settlements.map(({ submissionId, outcome }) => [submissionId, outcome]),
   );
 
-const endingOf = (outcome: Outcome | undefined): ConversationMessageStatus => {
+const endingOf = (outcome: Outcome | undefined): ViewMessageStatus => {
   switch (outcome) {
     case undefined:
       return { type: "running" };
@@ -44,12 +44,10 @@ const endingOf = (outcome: Outcome | undefined): ConversationMessageStatus => {
  * them; Brunch's message type names them per tool without checking, as its
  * reopened history does.
  */
-const partsOf = (message: ConversationRecordMessage) =>
-  message.parts as readonly ConversationMessagePart[];
+const partsOf = (message: RecordedMessage) =>
+  message.parts as readonly ViewMessagePart[];
 
-const isUserPart = (
-  part: ConversationMessagePart,
-): part is ConversationUserMessagePart =>
+const isUserPart = (part: ViewMessagePart): part is ViewUserPart =>
   part.type === "text" || part.type === "file" || part.type.startsWith("data-");
 
 /**
@@ -57,11 +55,11 @@ const isUserPart = (
  * carry text and a comment signal may carry data; any other part has no place
  * in a user message and is left out.
  */
-const userPartsOf = (message: ConversationRecordMessage) =>
+const userPartsOf = (message: RecordedMessage) =>
   partsOf(message).filter(isUserPart);
 
 /** A recorded user turn shows the human's text, never its host framing. */
-const humanPartsOf = (message: ConversationRecordMessage) =>
+const humanPartsOf = (message: RecordedMessage) =>
   userPartsOf(message).map((part) =>
     part.type === "text"
       ? { ...part, text: petrinautUserMessageText(part.text) }
@@ -69,13 +67,10 @@ const humanPartsOf = (message: ConversationRecordMessage) =>
   );
 
 /** Each record message's view message, kept while the record keeps its object and its ending holds. */
-const viewMessages = new WeakMap<
-  ConversationRecordMessage,
-  ConversationMessage
->();
+const viewMessages = new WeakMap<RecordedMessage, ViewMessage>();
 
 /** What distinguishes a status beyond its type: an ending's reason, or that a reply is missing. */
-const statusDetailOf = (status: ConversationMessageStatus) => {
+const statusDetailOf = (status: ViewMessageStatus) => {
   switch (status.type) {
     case "running":
       return undefined;
@@ -86,16 +81,14 @@ const statusDetailOf = (status: ConversationMessageStatus) => {
   }
 };
 
-const sameStatus = (
-  left: ConversationMessageStatus,
-  right: ConversationMessageStatus,
-) => left.type === right.type && statusDetailOf(left) === statusDetailOf(right);
+const sameStatus = (left: ViewMessageStatus, right: ViewMessageStatus) =>
+  left.type === right.type && statusDetailOf(left) === statusDetailOf(right);
 
 /** A user turn's view message, kept while the record keeps the message's object. */
 const userMessageOf = (
-  message: ConversationRecordMessage,
-  build: () => ConversationMessage,
-): ConversationMessage => {
+  message: RecordedMessage,
+  build: () => ViewMessage,
+): ViewMessage => {
   const cached = viewMessages.get(message);
   if (cached !== undefined) return cached;
   const built = build();
@@ -105,14 +98,14 @@ const userMessageOf = (
 
 /** An assistant message's view message, kept while the record keeps its object and its ending holds. */
 const assistantMessageOf = (
-  message: ConversationRecordMessage,
-  status: ConversationMessageStatus,
-): ConversationMessage => {
+  message: RecordedMessage,
+  status: ViewMessageStatus,
+): ViewMessage => {
   const cached = viewMessages.get(message);
   if (cached?.role === "assistant" && sameStatus(cached.status, status)) {
     return cached;
   }
-  const built: ConversationMessage = {
+  const built: ViewMessage = {
     id: message.id,
     role: "assistant",
     parts: partsOf(message),
@@ -122,11 +115,11 @@ const assistantMessageOf = (
   return built;
 };
 
-const isCommentSignal = (message: ConversationRecordMessage) =>
+const isCommentSignal = (message: RecordedMessage) =>
   message.role === "system" &&
   message.signal?.tagName === brunchSignals.ledgerComments;
 
-const isShown = (message: ConversationRecordMessage) =>
+const isShown = (message: RecordedMessage) =>
   message.display === "visible" &&
   (message.purpose === "user" || message.purpose === "assistant") &&
   (message.role === "user" || message.role === "assistant");
@@ -141,9 +134,9 @@ const isShown = (message: ConversationRecordMessage) =>
  * message from one selection to the next while the record keeps the
  * message's object and its ending holds.
  */
-export const selectConversationView = (
-  observed: ObservedConversation,
-): ConversationView => {
+export const viewFromObservation = (
+  observed: ObservationSnapshot,
+): ThreadView => {
   const record = observed.record;
   const recordMessages = record?.messages ?? [];
   const outcomes = outcomesOf(record?.settlements ?? []);
@@ -154,7 +147,7 @@ export const selectConversationView = (
     }
   });
 
-  const messages: ConversationMessage[] = [];
+  const messages: ViewMessage[] = [];
   recordMessages.forEach((message, index) => {
     if (isCommentSignal(message)) {
       messages.push(
@@ -179,7 +172,7 @@ export const selectConversationView = (
       return;
     }
     const { submissionId } = message;
-    const status: ConversationMessageStatus =
+    const status: ViewMessageStatus =
       submissionId !== undefined &&
       lastAssistantIndexBySubmission.get(submissionId) === index
         ? endingOf(outcomes.get(submissionId))

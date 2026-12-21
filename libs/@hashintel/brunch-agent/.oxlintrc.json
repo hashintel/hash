@@ -202,32 +202,13 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./(.*/)?ui/(panel/(panel|ai-assistant-composer-control|petrinaut|types|use-brunch-assistant|use-brunch-assistant/use-immutable-replay-baseline)|cards/brunch-mutation-approval)(\\.[^/]*)?$",
-                "message": "Headless client code may import only types from this client/ui module (a temporary exception); import values from the headless client or contracts.",
-                "allowTypeImports": true
-              },
-              {
                 "group": [
                   "./**/ui",
                   "./**/ui/**",
                   "./**/ui.*",
                   "../**/ui",
                   "../**/ui/**",
-                  "../**/ui.*",
-                  "!../**/ui/panel/panel",
-                  "!../**/ui/panel/panel.*",
-                  "!../**/ui/panel/ai-assistant-composer-control",
-                  "!../**/ui/panel/ai-assistant-composer-control.*",
-                  "!../**/ui/panel/petrinaut",
-                  "!../**/ui/panel/petrinaut.*",
-                  "!../**/ui/panel/types",
-                  "!../**/ui/panel/types.*",
-                  "!../**/ui/panel/use-brunch-assistant",
-                  "!../**/ui/panel/use-brunch-assistant.*",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline.*",
-                  "!../**/ui/cards/brunch-mutation-approval",
-                  "!../**/ui/cards/brunch-mutation-approval.*"
+                  "../**/ui.*"
                 ],
                 "message": "Headless client code must not import client/ui, src/ui or ./ui; move what it needs into the headless client or contracts."
               }
@@ -321,32 +302,13 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./(.*/)?ui/(panel/(panel|ai-assistant-composer-control|petrinaut|types|use-brunch-assistant|use-brunch-assistant/use-immutable-replay-baseline)|cards/brunch-mutation-approval)(\\.[^/]*)?$",
-                "message": "Headless client code may import only types from this client/ui module (a temporary exception); import values from the headless client or contracts.",
-                "allowTypeImports": true
-              },
-              {
                 "group": [
                   "./**/ui",
                   "./**/ui/**",
                   "./**/ui.*",
                   "../**/ui",
                   "../**/ui/**",
-                  "../**/ui.*",
-                  "!../**/ui/panel/panel",
-                  "!../**/ui/panel/panel.*",
-                  "!../**/ui/panel/ai-assistant-composer-control",
-                  "!../**/ui/panel/ai-assistant-composer-control.*",
-                  "!../**/ui/panel/petrinaut",
-                  "!../**/ui/panel/petrinaut.*",
-                  "!../**/ui/panel/types",
-                  "!../**/ui/panel/types.*",
-                  "!../**/ui/panel/use-brunch-assistant",
-                  "!../**/ui/panel/use-brunch-assistant.*",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline.*",
-                  "!../**/ui/cards/brunch-mutation-approval",
-                  "!../**/ui/cards/brunch-mutation-approval.*"
+                  "../**/ui.*"
                 ],
                 "message": "Headless client code must not import client/ui, src/ui or ./ui; move what it needs into the headless client or contracts."
               }
@@ -376,7 +338,7 @@
                 "message": "Headless client code must not import ./server."
               },
               {
-                "regex": "^@hashintel/brunch-agent/(ui|server)$",
+                "regex": "^@hashintel/brunch-agent/(ui|server(/.*)?|agent/hash-guidance(/.*)?)$",
                 "message": "Headless client code must not import ./ui or ./server."
               },
               {
@@ -408,7 +370,9 @@
                   "pele/*",
                   "react-icons/*",
                   "@ai-sdk/react",
-                  "@ark-ui/*"
+                  "@ark-ui/*",
+                  "@assistant-ui/react",
+                  "@assistant-ui/react/*"
                 ],
                 "message": "Headless client code may import only types from React and React UI packages.",
                 "allowTypeImports": true
@@ -436,32 +400,13 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./(.*/)?ui/(panel/(ai-assistant-panel|ai-assistant-composer-control|petrinaut|types|use-brunch-assistant|use-brunch-assistant/use-immutable-replay-baseline)|cards/brunch-mutation-approval)(\\.[^/]*)?$",
-                "message": "Headless client code may import only types from this client/ui module (a temporary exception); import values from the headless client or contracts.",
-                "allowTypeImports": true
-              },
-              {
                 "group": [
                   "./**/ui",
                   "./**/ui/**",
                   "./**/ui.*",
                   "../**/ui",
                   "../**/ui/**",
-                  "../**/ui.*",
-                  "!../**/ui/panel/ai-assistant-panel",
-                  "!../**/ui/panel/ai-assistant-panel.*",
-                  "!../**/ui/panel/ai-assistant-composer-control",
-                  "!../**/ui/panel/ai-assistant-composer-control.*",
-                  "!../**/ui/panel/petrinaut",
-                  "!../**/ui/panel/petrinaut.*",
-                  "!../**/ui/panel/types",
-                  "!../**/ui/panel/types.*",
-                  "!../**/ui/panel/use-brunch-assistant",
-                  "!../**/ui/panel/use-brunch-assistant.*",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline.*",
-                  "!../**/ui/cards/brunch-mutation-approval",
-                  "!../**/ui/cards/brunch-mutation-approval.*"
+                  "../**/ui.*"
                 ],
                 "message": "Headless client code must not import client/ui, src/ui or ./ui; move what it needs into the headless client or contracts."
               }
@@ -553,32 +498,13 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./(.*/)?ui/(panel/(panel|ai-assistant-composer-control|petrinaut|types|use-brunch-assistant|use-brunch-assistant/use-immutable-replay-baseline)|cards/brunch-mutation-approval)(\\.[^/]*)?$",
-                "message": "Headless client code may import only types from this client/ui module (a temporary exception); import values from the headless client or contracts.",
-                "allowTypeImports": true
-              },
-              {
                 "group": [
                   "./**/ui",
                   "./**/ui/**",
                   "./**/ui.*",
                   "../**/ui",
                   "../**/ui/**",
-                  "../**/ui.*",
-                  "!../**/ui/panel/panel",
-                  "!../**/ui/panel/panel.*",
-                  "!../**/ui/panel/ai-assistant-composer-control",
-                  "!../**/ui/panel/ai-assistant-composer-control.*",
-                  "!../**/ui/panel/petrinaut",
-                  "!../**/ui/panel/petrinaut.*",
-                  "!../**/ui/panel/types",
-                  "!../**/ui/panel/types.*",
-                  "!../**/ui/panel/use-brunch-assistant",
-                  "!../**/ui/panel/use-brunch-assistant.*",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline",
-                  "!../**/ui/panel/use-brunch-assistant/use-immutable-replay-baseline.*",
-                  "!../**/ui/cards/brunch-mutation-approval",
-                  "!../**/ui/cards/brunch-mutation-approval.*"
+                  "../**/ui.*"
                 ],
                 "message": "Headless client code must not import client/ui, src/ui or ./ui; move what it needs into the headless client or contracts."
               }
@@ -591,7 +517,8 @@
       "files": [
         "src/ui.ts",
         "src/client/ui/**/*.{ts,tsx}",
-        "src/client/**/*.test.tsx"
+        "src/client/**/*.test.tsx",
+        "src/testing/{conversation-layers,in-process-check-worker,match-media,petrinaut-jsdom}.ts"
       ],
       "rules": {
         "react/memo-dependencies": "error",
@@ -665,8 +592,13 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./\\.\\./(session|flue|legacy-use-chat|thread|tools|hosts|voice)/",
+                "regex": "^\\.\\./\\.\\./(session|flue|legacy-use-chat|tools|hosts|voice)/",
                 "message": "Standalone chat may import only types from the headless client.",
+                "allowTypeImports": true
+              },
+              {
+                "regex": "^(\\.\\./){2}thread/([^r]|r($|[^e])|re($|[^a])|rea($|[^d])|read($|[^i])|readi($|[^n])|readin($|[^g])|reading.)",
+                "message": "Standalone chat may import values from the headless client's thread only out of client/thread/reading; anything else there it imports only as types.",
                 "allowTypeImports": true
               },
               {
@@ -712,8 +644,8 @@
                   "!./composer",
                   "!./composer.*",
                   "!./composer/**",
-                  "!../thread-runtime",
-                  "!../thread-runtime.*",
+                  "!../shared/thread-extras",
+                  "!../shared/thread-extras.*",
                   "!./markdown",
                   "!./markdown.*",
                   "!./markdown/markdown-style",
@@ -730,7 +662,7 @@
                   "!../../hosts/**",
                   "!../../voice/**"
                 ],
-                "message": "Standalone chat imports, outside its own folders, only the thread runtime (client/ui/thread-runtime), ./markdown and its style, use-conversation-words, and types from ./client and the headless client, so a story can mount it without the editor or a backend."
+                "message": "Standalone chat imports, outside its own folders, only the thread extras (client/ui/shared/thread-extras), ./markdown, use-conversation-words and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
               }
             ]
           }
@@ -762,8 +694,13 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^\\.\\./\\.\\./\\.\\./(session|flue|legacy-use-chat|thread|tools|hosts|voice)/",
+                "regex": "^\\.\\./\\.\\./\\.\\./(session|flue|legacy-use-chat|tools|hosts|voice)/",
                 "message": "Standalone chat may import only types from the headless client.",
+                "allowTypeImports": true
+              },
+              {
+                "regex": "^(\\.\\./){3}thread/([^r]|r($|[^e])|re($|[^a])|rea($|[^d])|read($|[^i])|readi($|[^n])|readin($|[^g])|reading.)",
+                "message": "Standalone chat may import values from the headless client's thread only out of client/thread/reading; anything else there it imports only as types.",
                 "allowTypeImports": true
               },
               {
@@ -806,8 +743,8 @@
                   "!./**/*",
                   "!../thread/**",
                   "!../composer/**",
-                  "!../../thread-runtime",
-                  "!../../thread-runtime.*",
+                  "!../../shared/thread-extras",
+                  "!../../shared/thread-extras.*",
                   "!../markdown",
                   "!../markdown.*",
                   "!../markdown/markdown-style",
@@ -824,7 +761,7 @@
                   "!../../../hosts/**",
                   "!../../../voice/**"
                 ],
-                "message": "Standalone chat imports, outside its own folders, only the thread runtime (client/ui/thread-runtime), ./markdown and its style, use-conversation-words, and types from ./client and the headless client, so a story can mount it without the editor or a backend."
+                "message": "Standalone chat imports, outside its own folders, only the thread extras (client/ui/shared/thread-extras), ./markdown, use-conversation-words and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
               }
             ]
           }
@@ -856,8 +793,13 @@
                 "allowTypeImports": true
               },
               {
-                "regex": "^(\\.\\./){4}(session|flue|legacy-use-chat|thread|tools|hosts|voice)/",
+                "regex": "^(\\.\\./){4}(session|flue|legacy-use-chat|tools|hosts|voice)/",
                 "message": "Standalone chat may import only types from the headless client.",
+                "allowTypeImports": true
+              },
+              {
+                "regex": "^(\\.\\./){4}thread/([^r]|r($|[^e])|re($|[^a])|rea($|[^d])|read($|[^i])|readi($|[^n])|readin($|[^g])|reading.)",
+                "message": "Standalone chat may import values from the headless client's thread only out of client/thread/reading; anything else there it imports only as types.",
                 "allowTypeImports": true
               },
               {
@@ -902,8 +844,8 @@
                   "!../[!.]*/**",
                   "!../../thread/**",
                   "!../../composer/**",
-                  "!../../../thread-runtime",
-                  "!../../../thread-runtime.*",
+                  "!../../../shared/thread-extras",
+                  "!../../../shared/thread-extras.*",
                   "!../../markdown",
                   "!../../markdown.*",
                   "!../../markdown/markdown-style",
@@ -920,7 +862,7 @@
                   "!../../../../hosts/**",
                   "!../../../../voice/**"
                 ],
-                "message": "Standalone chat imports, outside its own folders, only the thread runtime (client/ui/thread-runtime), ./markdown and its style, use-conversation-words, and types from ./client and the headless client, so a story can mount it without the editor or a backend."
+                "message": "Standalone chat imports, outside its own folders, only the thread extras (client/ui/shared/thread-extras), ./markdown, use-conversation-words and the headless client's thread readings, never the thread runtime provider, so a story can mount it without the editor or a backend."
               }
             ]
           }

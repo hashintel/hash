@@ -2,7 +2,6 @@ import {
   AssistantRuntimeProvider,
   AuiConfig,
   Tools,
-  useAuiState,
   useExternalStoreRuntime,
   type AssistantRuntime,
   type ExternalStoreAdapter,
@@ -19,45 +18,23 @@ import {
   type ReactNode,
 } from "react";
 
-import { messageTextOf } from "../thread/message-text";
-import { promptToResend } from "../thread/reading";
 import {
+  approvedByKind,
   hasPendingApproval,
+  isApprovalOptionKind,
+} from "../thread/approval";
+import { messageTextOf, promptToResend } from "../thread/reading";
+import {
   toThreadMessages,
   type ToThreadMessagesOptions,
 } from "../thread/to-thread-messages";
 
-import type {
-  ApprovalOptionKind,
-  ConversationActions,
-  ConversationSource,
-  ConversationView,
-} from "../thread/view";
-
-export { latestReplyOf } from "../thread/latest-reply";
-export { promptToResend } from "../thread/reading";
-export { messageTextOf } from "../thread/message-text";
-
-export type ConversationExtras = Pick<
-  ConversationView,
-  "calls" | "stopPending" | "outOfDate" | "notice"
-> &
-  Pick<ConversationActions, "retrySend" | "dismissNotice">;
-
-/** Whether answering with an option of each kind Brunch offers approves the call. */
-export const approvedByKind: Record<ApprovalOptionKind, boolean> = {
-  "allow-once": true,
-  "allow-always": true,
-  "reject-once": false,
-};
-
-export const isApprovalOptionKind = (
-  kind: string,
-): kind is ApprovalOptionKind => Object.hasOwn(approvedByKind, kind);
+import type { ThreadSource, ThreadView } from "../thread/view";
+import type { ThreadExtras } from "./shared/thread-extras";
 
 /** The tool call whose converted part carries the approval with this id. */
 const toolCallWithApproval = (
-  view: ConversationView,
+  view: ThreadView,
   options: ToThreadMessagesOptions,
   approvalId: string,
 ) => {
@@ -85,7 +62,7 @@ const toolCallWithApproval = (
  * the source may have a newer view than the part the answer was given on.
  */
 const toApprovalResponse = (
-  view: ConversationView,
+  view: ThreadView,
   options: ToThreadMessagesOptions,
   { approvalId, approved, optionId }: RespondToToolApprovalOptions,
 ) => {
@@ -137,8 +114,8 @@ const keepMessage = (message: ThreadMessageLike) => message;
  */
 export type ResendPrompt = (message: { readonly text: string }) => void;
 
-export type ConversationRuntimeProviderProps = {
-  readonly source: ConversationSource;
+export type ThreadRuntimeProps = {
+  readonly source: ThreadSource;
   /**
    * Sends a prompt again as a new message, for Retry: assistant-ui's reload of
    * an answer resends the prompt `promptToResend` finds before it. Without it
@@ -159,7 +136,7 @@ export type ConversationRuntimeProviderProps = {
   readonly children?: ReactNode;
 } & ToThreadMessagesOptions;
 
-export const ConversationRuntimeProvider = ({
+export const ThreadRuntimeProvider = ({
   source,
   resendPrompt,
   suggestions,
@@ -168,7 +145,7 @@ export const ConversationRuntimeProvider = ({
   hiddenToolNames,
   awaitsPerson,
   children,
-}: ConversationRuntimeProviderProps) => {
+}: ThreadRuntimeProps) => {
   const view = useSyncExternalStore(source.subscribe, source.getView);
   // Reload hands over the id of the message before the answer; the prompt
   // is read from the thread's own messages, as the thread's Retry rule reads it.
@@ -177,7 +154,7 @@ export const ConversationRuntimeProvider = ({
   const { calls, stopPending, outOfDate, notice } = view;
   const { retrySend, dismissNotice } = actions;
   const extras = useMemo(
-    (): ConversationExtras => ({
+    (): ThreadExtras => ({
       calls,
       stopPending,
       outOfDate,
@@ -251,10 +228,3 @@ export const ConversationRuntimeProvider = ({
     </AssistantRuntimeProvider>
   );
 };
-
-/** Reads Brunch's extras from inside `ConversationRuntimeProvider`. */
-export const useConversationExtras = <Selected,>(
-  selector: (extras: ConversationExtras) => Selected,
-): Selected =>
-  // The provider is the only writer of the thread's extras.
-  useAuiState((state) => selector(state.thread.extras as ConversationExtras));

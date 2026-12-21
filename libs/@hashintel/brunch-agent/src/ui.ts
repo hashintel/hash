@@ -10,7 +10,6 @@
 export * from "./client/ui/panel/brunch-provider";
 export * from "./client/ui/panel/panel";
 export type {
-  PetrinautAiChatTransport,
   PetrinautAiMessage,
   PetrinautAiMessageMetadata,
   PetrinautAiTransport,

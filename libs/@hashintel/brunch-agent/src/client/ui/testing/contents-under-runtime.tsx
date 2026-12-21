@@ -1,5 +1,5 @@
 /**
- * Mounts the panel's contents under `ConversationRuntimeProvider` over a
+ * Mounts the panel's contents under `ThreadRuntimeProvider` over a
  * source built from the contents' own props, as the panel's bridge builds one
  * from its controller, so a suite can keep mounting the contents from props.
  */
@@ -10,8 +10,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { suggestionOf, type PromptChip } from "../chat/prompt-chips";
 import { useBrunchThreadRuntime } from "../panel/brunch-thread-runtime";
 import {
-  conversationViewOf,
-  createConversationSourceStore,
+  threadViewOf,
+  createUseChatSourceStore,
   responseIndexOf,
   type BridgeHandlers,
   type BridgeViewInputs,
@@ -22,12 +22,12 @@ import {
   type OnInteractiveToolSubmit,
 } from "../panel/panel-contents";
 import {
-  ConversationRuntimeProvider,
-  type ConversationRuntimeProviderProps,
+  ThreadRuntimeProvider,
+  type ThreadRuntimeProps,
 } from "../thread-runtime";
 
 export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
-  Pick<ConversationRuntimeProviderProps, "resendPrompt"> & {
+  Pick<ThreadRuntimeProps, "resendPrompt"> & {
     /** The host's chips, which reach the runtime as its suggestions. */
     promptChips?: readonly PromptChip[];
     /** The composer's text at mount; the composer holds it from then on. */
@@ -39,7 +39,7 @@ export type ContentsUnderRuntimeProps = AiAssistantContentsProps &
     /** The turn ended because a tool follow-up came back with nothing. */
     noReply?: boolean;
     /** Tools whose calls the transcript leaves out, as the panel's hidden automatic tools. */
-    hiddenToolNames?: ConversationRuntimeProviderProps["hiddenToolNames"];
+    hiddenToolNames?: ThreadRuntimeProps["hiddenToolNames"];
     /** An interactive tool's answer reached the panel's submit. */
     onInteractiveToolSubmit?: OnInteractiveToolSubmit;
     /** This page's browser calls and the approval gate's word on them; none by default. */
@@ -127,7 +127,7 @@ export const AiAssistantContentsUnderRuntime = ({
     outOfDate,
   });
   const [store] = useState(() =>
-    createConversationSourceStore(
+    createUseChatSourceStore(
       (): BridgeHandlers => ({
         isRunning: () =>
           propsRef.current.status === "submitted" ||
@@ -142,14 +142,14 @@ export const AiAssistantContentsUnderRuntime = ({
         retrySend: () => {},
         dismissNotice: () => {},
       }),
-      conversationViewOf(inputs),
+      threadViewOf(inputs),
     ),
   );
   const suggestions = useMemo(
     () => promptChips?.map(suggestionOf),
     [promptChips],
   );
-  store.update(conversationViewOf(inputs));
+  store.update(threadViewOf(inputs));
   useLayoutEffect(() => store.publish());
   const threadRuntime = useBrunchThreadRuntime({
     interactiveTools: props.interactiveTools ?? noInteractiveTools,
@@ -157,7 +157,7 @@ export const AiAssistantContentsUnderRuntime = ({
     onInteractiveToolSubmit,
   });
   return (
-    <ConversationRuntimeProvider
+    <ThreadRuntimeProvider
       source={store.source}
       resendPrompt={resendPrompt}
       suggestions={suggestions}
@@ -168,6 +168,6 @@ export const AiAssistantContentsUnderRuntime = ({
         {...props}
         sendCount={props.sendCount ?? typedSendCount}
       />
-    </ConversationRuntimeProvider>
+    </ThreadRuntimeProvider>
   );
 };

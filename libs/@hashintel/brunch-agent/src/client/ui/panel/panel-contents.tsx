@@ -19,6 +19,7 @@ import { Button, Icon } from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 import { AssistantPanelTitle } from "@hashintel/petrinaut/ui/plugin";
 
+import { latestReplyOf } from "../../thread/reading";
 import {
   ExperimentCardsContext,
   type AiExperimentState,
@@ -32,11 +33,7 @@ import { Composer } from "../chat/composer";
 import { PromptChips } from "../chat/prompt-chips";
 import { Thread } from "../chat/thread";
 import { useAiAssistantEditorApi } from "../editor-api";
-import {
-  latestReplyOf,
-  useConversationExtras,
-  type ConversationExtras,
-} from "../thread-runtime";
+import { useThreadExtras, type ThreadExtras } from "../shared/thread-extras";
 import { useAnswerDock } from "./answer-dock";
 import { BrunchResponseStatus } from "./brunch-response-status";
 import { ComposerSelection } from "./composer-selection";
@@ -343,8 +340,8 @@ export const AiAssistantContents = ({
   const [chipsDismissed, setChipsDismissed] = useState(false);
 
   // The source keeps one notice object per failure, so each failure posts once.
-  const notice = useConversationExtras((extras) => extras.notice);
-  const notifiedNoticeRef = useRef<ConversationExtras["notice"]>(undefined);
+  const notice = useThreadExtras((extras) => extras.notice);
+  const notifiedNoticeRef = useRef<ThreadExtras["notice"]>(undefined);
   useEffect(() => {
     if (notice === undefined) {
       notifiedNoticeRef.current = undefined;

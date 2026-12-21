@@ -11,18 +11,14 @@ import {
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
 import {
-  ConversationRuntimeProvider,
-  type ConversationRuntimeProviderProps,
+  ThreadRuntimeProvider,
+  type ThreadRuntimeProps,
 } from "../thread-runtime";
 import { preloadMarkdown } from "./markdown";
 import { Thread, type ThreadPieceProps } from "./thread";
 import { scrollToLatestStyle } from "./thread/styles";
 
-import type {
-  ConversationMessage,
-  ConversationSource,
-  ConversationView,
-} from "../../thread/view";
+import type { ViewMessage, ThreadSource, ThreadView } from "../../thread/view";
 
 // Replies draw at once once the Markdown renderer has loaded.
 beforeAll(() => preloadMarkdown(undefined));
@@ -42,9 +38,9 @@ beforeAll(() => {
 afterEach(cleanup);
 
 const viewOf = (
-  messages: readonly ConversationMessage[],
+  messages: readonly ViewMessage[],
   isRunning = false,
-): ConversationView => ({
+): ThreadView => ({
   messages,
   isRunning,
   stopPending: false,
@@ -54,10 +50,10 @@ const viewOf = (
   notice: undefined,
 });
 
-const settableSource = (initial: ConversationView) => {
+const settableSource = (initial: ThreadView) => {
   let current = initial;
   const listeners = new Set<() => void>();
-  const source: ConversationSource = {
+  const source: ThreadSource = {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -73,7 +69,7 @@ const settableSource = (initial: ConversationView) => {
   };
   return {
     source,
-    set: (next: ConversationView) => {
+    set: (next: ThreadView) => {
       current = next;
       for (const listener of listeners) listener();
     },
@@ -83,8 +79,8 @@ const settableSource = (initial: ConversationView) => {
 const user = (
   id: string,
   text: string,
-  metadata?: ConversationMessage["metadata"],
-): ConversationMessage => ({
+  metadata?: ViewMessage["metadata"],
+): ViewMessage => ({
   id,
   role: "user",
   parts: [{ type: "text", text }],
@@ -93,10 +89,10 @@ const user = (
 
 const assistant = (
   id: string,
-  status: Extract<ConversationMessage, { role: "assistant" }>["status"],
-  parts: ConversationMessage["parts"] = [{ type: "text", text: "An answer" }],
-  metadata?: ConversationMessage["metadata"],
-): ConversationMessage => ({
+  status: Extract<ViewMessage, { role: "assistant" }>["status"],
+  parts: ViewMessage["parts"] = [{ type: "text", text: "An answer" }],
+  metadata?: ViewMessage["metadata"],
+): ViewMessage => ({
   id,
   role: "assistant",
   status,
@@ -104,7 +100,7 @@ const assistant = (
   ...(metadata === undefined ? {} : { metadata }),
 });
 
-const spokenLine = (id: string): ConversationMessage =>
+const spokenLine = (id: string): ViewMessage =>
   assistant(
     id,
     { type: "complete" },
@@ -117,7 +113,7 @@ const spokenLine = (id: string): ConversationMessage =>
     { source: "voice" },
   );
 
-const systemNote = (id: string, ...texts: string[]): ConversationMessage => ({
+const systemNote = (id: string, ...texts: string[]): ViewMessage => ({
   id,
   role: "system",
   parts: texts.map((text) => ({ type: "text" as const, text })),
@@ -129,20 +125,20 @@ const stopped = { type: "incomplete", reason: "cancelled" } as const;
 const failed = { type: "incomplete", reason: "error" } as const;
 
 const mount = (
-  view: ConversationView,
+  view: ThreadView,
   props: Parameters<typeof Thread>[0] = {},
-  { resendPrompt }: Pick<ConversationRuntimeProviderProps, "resendPrompt"> = {},
+  { resendPrompt }: Pick<ThreadRuntimeProps, "resendPrompt"> = {},
 ) => {
   const { source, set } = settableSource(view);
   const result = render(
-    <ConversationRuntimeProvider source={source} resendPrompt={resendPrompt}>
+    <ThreadRuntimeProvider source={source} resendPrompt={resendPrompt}>
       <Thread {...props} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   return {
     ...result,
     source,
-    setView: (next: ConversationView) => act(() => set(next)),
+    setView: (next: ThreadView) => act(() => set(next)),
     transcript: () => screen.getByTestId("ai-transcript"),
   };
 };
@@ -748,12 +744,12 @@ describe("Thread", () => {
       ]),
     );
     const { container } = render(
-      <ConversationRuntimeProvider
+      <ThreadRuntimeProvider
         source={source}
         toolkit={{ read_net: { type: "backend", render: ToolBlock } }}
       >
         <Thread />
-      </ConversationRuntimeProvider>,
+      </ThreadRuntimeProvider>,
     );
     expect(
       container.querySelector("[data-work-details] [data-registered=tool]"),
@@ -1006,14 +1002,14 @@ describe("Thread", () => {
       type: "text",
       text: answerText,
       state: "done",
-    } as const satisfies ConversationMessage["parts"][number];
+    } as const satisfies ViewMessage["parts"][number];
     const commit = {
       type: "dynamic-tool",
       toolName: "ledger_commit",
       toolCallId: "c1",
       state: "input-streaming",
       input: { entries: [] },
-    } as const satisfies ConversationMessage["parts"][number];
+    } as const satisfies ViewMessage["parts"][number];
     const toolStatusLabel = (toolName: string) =>
       toolName === "ledger_commit" ? "Record in the Ledger" : undefined;
     /**
@@ -1031,7 +1027,7 @@ describe("Thread", () => {
       expect(statuses.length).toBeLessThanOrEqual(1);
       return statuses[0] ?? null;
     };
-    const onTail = (parts: ConversationMessage["parts"]) =>
+    const onTail = (parts: ViewMessage["parts"]) =>
       viewOf([user("u1", "Go"), assistant("a1", running, parts)], true);
 
     const tails = [
@@ -1052,7 +1048,7 @@ describe("Thread", () => {
       ],
     ] as const satisfies readonly (readonly [
       string,
-      ConversationMessage["parts"],
+      ViewMessage["parts"],
       string,
     ])[];
 
@@ -1102,9 +1098,9 @@ describe("Thread", () => {
     test("names the running tool again when only the host's naming changes", () => {
       const { source } = settableSource(onTail([answerPart, commit]));
       const thread = (label: (toolName: string) => string | undefined) => (
-        <ConversationRuntimeProvider source={source}>
+        <ThreadRuntimeProvider source={source}>
           <Thread toolStatusLabel={label} />
-        </ConversationRuntimeProvider>
+        </ThreadRuntimeProvider>
       );
       const { rerender } = render(thread(toolStatusLabel));
       expect(tailStatus()?.textContent).toBe("Record in the Ledger");
@@ -1139,7 +1135,7 @@ describe("Thread", () => {
         state: "output-available",
         input: {},
         output: { ok: true },
-      } as const satisfies ConversationMessage["parts"][number];
+      } as const satisfies ViewMessage["parts"][number];
       const { container, setView } = mount(onTail([answerPart, settledRead]));
       expect(
         screen.getByRole("button", { name: "Copy answer" }),
@@ -1179,7 +1175,7 @@ describe("Thread", () => {
         state: "output-available",
         input: {},
         output: { ok: true },
-      } as const satisfies ConversationMessage["parts"][number];
+      } as const satisfies ViewMessage["parts"][number];
       const { container, setView } = mount(
         onTail([{ type: "text", text: "Looking", state: "streaming" }]),
       );
@@ -1333,7 +1329,7 @@ describe("Thread", () => {
 
       const answered = [user("u1", "Go"), assistant("a1", complete)];
 
-      const mountScrolledUp = async (view: ConversationView) => {
+      const mountScrolledUp = async (view: ThreadView) => {
         const mounted = mount(view);
         await settle();
         const geometry = withGeometry();
@@ -1350,9 +1346,9 @@ describe("Thread", () => {
         geometry.grow(120);
         setView(viewOf([...answered, user("u2", "Next")]));
         rerender(
-          <ConversationRuntimeProvider source={source}>
+          <ThreadRuntimeProvider source={source}>
             <Thread sendCount={1} />
-          </ConversationRuntimeProvider>,
+          </ThreadRuntimeProvider>,
         );
         await settle();
         expect(geometry.scrollTop()).toBe(geometry.bottom());

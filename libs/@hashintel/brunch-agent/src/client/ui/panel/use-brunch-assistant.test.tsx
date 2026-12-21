@@ -19,10 +19,10 @@ import {
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
 import {
+  browserConversationPointer,
   brunchEvaluationConversationIdFrom,
   ordinaryConstructionConversationIdFrom,
-} from "../../hosts/petrinaut/brunch-conversation-id";
-import { browserConversationPointer } from "../../hosts/petrinaut/document-conversation";
+} from "../../hosts/petrinaut/document-conversation";
 import { documentRevisionOf } from "../../hosts/petrinaut/document-revision";
 import {
   brunchPetrinautClientToolNames,

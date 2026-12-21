@@ -2,9 +2,9 @@ import { describe, expect, test, vi } from "vitest";
 
 import { browserToolOutput } from "../../../../contracts/conversation/client-tools/browser-tool-result";
 import {
-  conversationViewOf,
+  threadViewOf,
   createConversationActions,
-  createConversationSourceStore,
+  createUseChatSourceStore,
   panelNoticeSource,
   type BridgeHandlers,
   type BridgeViewInputs,
@@ -53,14 +53,14 @@ const assistant = (
 });
 
 const statusOf = (inputs: BridgeViewInputs, id: string) => {
-  const message = conversationViewOf(inputs).messages.find(
+  const message = threadViewOf(inputs).messages.find(
     (candidate) => candidate.id === id,
   );
   return message?.role === "assistant" ? message.status : undefined;
 };
 
 const sendStateOf = (inputs: BridgeViewInputs, id: string) => {
-  const message = conversationViewOf(inputs).messages.find(
+  const message = threadViewOf(inputs).messages.find(
     (candidate) => candidate.id === id,
   );
   return message?.role === "user" ? message.sendState : "not a user message";
@@ -91,7 +91,7 @@ describe("the bridge's message statuses", () => {
         "a1",
       ),
     ).toEqual({ type: "incomplete", reason: "cancelled" });
-    const fromRecord = conversationViewOf(
+    const fromRecord = threadViewOf(
       inputsOf({
         messages: [user("u1"), assistant("a1", { stopped: true })],
       }),
@@ -148,7 +148,7 @@ describe("the bridge's message statuses", () => {
       failedMessageId: "a1",
     });
     expect(statusOf(underNote, "a1")).toEqual(failedStatus);
-    expect(conversationViewOf(underNote).messages.at(-1)).toEqual({
+    expect(threadViewOf(underNote).messages.at(-1)).toEqual({
       id: "note",
       role: "system",
       parts: note.parts,
@@ -163,7 +163,7 @@ describe("the bridge's message statuses", () => {
   });
 
   test("metadata that isn't an ending stays in the envelope", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [
           { ...user("u1"), metadata: { ledgerComments: true } },
@@ -211,7 +211,7 @@ describe("the bridge's system notes and spoken lines", () => {
   });
 
   test("a system note reaches the view in its place, with no status", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({ messages: [user("u1"), note("n1"), assistant("a1")] }),
     );
     expect(view.messages.map(({ id, role }) => ({ id, role }))).toEqual([
@@ -289,7 +289,7 @@ describe("the bridge's system notes and spoken lines", () => {
 
 describe("a Stop before any reply", () => {
   const stoppedOf = (inputs: BridgeViewInputs) =>
-    conversationViewOf(inputs).messages.filter(
+    threadViewOf(inputs).messages.filter(
       (message) =>
         message.role === "assistant" &&
         message.status.type === "incomplete" &&
@@ -297,7 +297,7 @@ describe("a Stop before any reply", () => {
     );
 
   test("ends in an empty cancelled reply after everything else", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [user("u1"), assistant("a1"), user("u2")],
         stoppedMessageId: "u2",
@@ -319,12 +319,8 @@ describe("a Stop before any reply", () => {
 
   test("keeps the same message while the stop holds", () => {
     const messages = [user("u1")];
-    const first = conversationViewOf(
-      inputsOf({ messages, stoppedMessageId: "u1" }),
-    );
-    const second = conversationViewOf(
-      inputsOf({ messages, stoppedMessageId: "u1" }),
-    );
+    const first = threadViewOf(inputsOf({ messages, stoppedMessageId: "u1" }));
+    const second = threadViewOf(inputsOf({ messages, stoppedMessageId: "u1" }));
     expect(second.messages.at(-1)).toBe(first.messages.at(-1));
   });
 
@@ -357,7 +353,7 @@ describe("a Stop before any reply", () => {
   });
 
   test("still ends the turn when a spoken line or note follows the user's message", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [
           user("u1"),
@@ -423,7 +419,7 @@ describe("the bridge's send states", () => {
         input: {},
       },
     ];
-    const [message] = conversationViewOf(
+    const [message] = threadViewOf(
       inputsOf({ messages: [{ id: "u1", role: "user", parts }] }),
     ).messages;
     expect(message?.parts).toEqual(parts.slice(0, 3));
@@ -432,7 +428,7 @@ describe("the bridge's send states", () => {
 
 describe("the bridge's view fields", () => {
   test("stopPending, mayStop and the notice come from the controller", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         isRunning: true,
         stopPending: true,
@@ -445,30 +441,25 @@ describe("the bridge's view fields", () => {
       source: panelNoticeSource,
       message: "The stream was lost.",
     });
-    expect(conversationViewOf(inputsOf({})).mayStop).toBe(false);
+    expect(threadViewOf(inputsOf({})).mayStop).toBe(false);
   });
 
   test("the notice is one object while it is the same failure, and a new one for a new failure with the same message", () => {
     const failure = new Error("The stream was lost.");
-    const { notice } = conversationViewOf(inputsOf({ notice: failure }));
+    const { notice } = threadViewOf(inputsOf({ notice: failure }));
     expect(
-      conversationViewOf(inputsOf({ messages: [user("u1")], notice: failure }))
+      threadViewOf(inputsOf({ messages: [user("u1")], notice: failure }))
         .notice,
     ).toBe(notice);
     expect(
-      conversationViewOf(
-        inputsOf({ notice: new Error("The stream was lost.") }),
-      ).notice,
+      threadViewOf(inputsOf({ notice: new Error("The stream was lost.") }))
+        .notice,
     ).not.toBe(notice);
   });
 
   test("outOfDate follows the host's staleness", () => {
-    expect(conversationViewOf(inputsOf({ outOfDate: true })).outOfDate).toBe(
-      true,
-    );
-    expect(conversationViewOf(inputsOf({ outOfDate: false })).outOfDate).toBe(
-      false,
-    );
+    expect(threadViewOf(inputsOf({ outOfDate: true })).outOfDate).toBe(true);
+    expect(threadViewOf(inputsOf({ outOfDate: false })).outOfDate).toBe(false);
   });
 });
 
@@ -507,7 +498,7 @@ describe("the bridge's browser calls", () => {
   });
 
   test("a pending approval awaits consent with Always allow where the policy allows it", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [callMessage("input-available")],
         calls: approvalsOf(["allow-once", "allow-always", "reject-once"]),
@@ -520,7 +511,7 @@ describe("the bridge's browser calls", () => {
   });
 
   test("a pending approval offers no Always allow where the policy withholds it", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [callMessage("input-available")],
         calls: approvalsOf(["allow-once", "reject-once"]),
@@ -547,7 +538,7 @@ describe("the bridge's browser calls", () => {
   });
 
   test("a denied call is ended with the person's refusal, though the refusal is stored as output", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [callMessage("output-available")],
         calls: pastTheGate("refused", { byPerson: true }),
@@ -557,7 +548,7 @@ describe("the bridge's browser calls", () => {
   });
 
   test("a call stopped before anyone answered is ended without a refusal", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [callMessage("output-available")],
         calls: pastTheGate("refused"),
@@ -567,7 +558,7 @@ describe("the bridge's browser calls", () => {
   });
 
   test("a call past the gate unrefused says nothing about consent, since the coordinator can't tell allowed from never asked", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [callMessage("output-available")],
         calls: pastTheGate(null),
@@ -577,7 +568,7 @@ describe("the bridge's browser calls", () => {
   });
 
   test("a call with no approval gate says nothing about consent", () => {
-    const view = conversationViewOf(
+    const view = threadViewOf(
       inputsOf({
         messages: [callMessage("output-available")],
         calls: {
@@ -595,7 +586,7 @@ describe("the bridge's browser calls", () => {
       isBrowserTool: (toolName: string) => toolName === "deletePlace",
     };
     expect(
-      conversationViewOf(
+      threadViewOf(
         inputsOf({
           messages: [callMessage("input-available")],
           calls: { ...calls, waiting: new Set(["t1"]) },
@@ -603,17 +594,17 @@ describe("the bridge's browser calls", () => {
       ).calls.t1,
     ).toEqual({ status: "waiting" });
     expect(
-      conversationViewOf(
+      threadViewOf(
         inputsOf({ messages: [callMessage("input-available")], calls }),
       ).calls.t1,
     ).toEqual({ status: "running" });
     expect(
-      conversationViewOf(
+      threadViewOf(
         inputsOf({ messages: [callMessage("output-available")], calls }),
       ).calls.t1,
     ).toEqual({ status: "done" });
     expect(
-      conversationViewOf(
+      threadViewOf(
         inputsOf({
           messages: [callMessage("input-available")],
           calls: { ...calls, deliveredHere: () => false },
@@ -679,18 +670,18 @@ describe("the bridge's source", () => {
 
   test("getView returns the same object while nothing it shows changes", () => {
     const messages = [user("u1"), assistant("a1")];
-    const store = createConversationSourceStore(
+    const store = createUseChatSourceStore(
       () => handlers,
-      conversationViewOf(inputsOf({ messages })),
+      threadViewOf(inputsOf({ messages })),
     );
     const first = store.source.getView();
     // A new render rebuilds the inputs, the message array and the error.
     store.update(
-      conversationViewOf(inputsOf({ messages: [...messages], notice: null })),
+      threadViewOf(inputsOf({ messages: [...messages], notice: null })),
     );
     expect(store.source.getView()).toBe(first);
 
-    store.update(conversationViewOf(inputsOf({ messages, stopPending: true })));
+    store.update(threadViewOf(inputsOf({ messages, stopPending: true })));
     const second = store.source.getView();
     expect(second).not.toBe(first);
     expect(second.stopPending).toBe(true);
@@ -701,25 +692,25 @@ describe("the bridge's source", () => {
   });
 
   test("a new failure with the same message is a new view", () => {
-    const store = createConversationSourceStore(
+    const store = createUseChatSourceStore(
       () => handlers,
-      conversationViewOf(inputsOf({ notice: new Error("Busy.") })),
+      threadViewOf(inputsOf({ notice: new Error("Busy.") })),
     );
     const first = store.source.getView();
-    store.update(conversationViewOf(inputsOf({ notice: new Error("Busy.") })));
+    store.update(threadViewOf(inputsOf({ notice: new Error("Busy.") })));
     expect(store.source.getView()).not.toBe(first);
   });
 
   test("publish tells subscribers once per new view", () => {
-    const store = createConversationSourceStore(
+    const store = createUseChatSourceStore(
       () => handlers,
-      conversationViewOf(inputsOf({})),
+      threadViewOf(inputsOf({})),
     );
     const listener = vi.fn();
     store.source.subscribe(listener);
     store.publish();
     expect(listener).not.toHaveBeenCalled();
-    store.update(conversationViewOf(inputsOf({ isRunning: true })));
+    store.update(threadViewOf(inputsOf({ isRunning: true })));
     store.publish();
     store.publish();
     expect(listener).toHaveBeenCalledOnce();

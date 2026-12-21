@@ -15,7 +15,7 @@ import { createInBandBrowserCalls } from "../tools/in-band-browser-call";
 import {
   brunchLiveToolStream,
   createBrunchFlueClient,
-  type BrunchConnection,
+  type FlueConnection,
 } from "./connection";
 
 const binding = { conversationId: "conversation", documentId: "document" };
@@ -113,7 +113,7 @@ test.each([
       }
       throw new Error(`Unexpected request ${method} ${url.href}`);
     });
-    const connection: BrunchConnection = {
+    const connection: FlueConnection = {
       actorKey: "actor",
       legacyActorHeader,
       chatEndpoint: "http://brunch.test/agents/petrinaut",
@@ -195,7 +195,7 @@ test.each([
 test("a reply is followed at the conversation's own HTTPS address, though Flue names it over HTTP behind a proxy that ends TLS", async () => {
   const followed: string[] = [];
   const stop = new AbortController();
-  const connection: BrunchConnection = {
+  const connection: FlueConnection = {
     actorKey: "actor",
     chatEndpoint: "https://brunch.test/agents/petrinaut",
     fetch: vi.fn<typeof fetch>(async (resource, init) => {

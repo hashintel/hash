@@ -21,7 +21,7 @@ import type { UIMessage } from "ai";
  * turn never carries it. A turn marked as Ledger comments goes to Brunch as
  * the comment signal, carrying the host's version load.
  */
-export const brunchSubmittedUserMessage = (
+export const frameUserSubmission = (
   messages: readonly UIMessage[],
   context: PetrinautSubmissionContext = {},
 ): SubmittedUserMessage => {

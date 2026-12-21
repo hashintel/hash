@@ -2,16 +2,17 @@ import { getToolName, isDataUIPart, isToolUIPart } from "ai";
 import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { browserToolEnvelopeOf } from "../../contracts/conversation/client-tools/browser-tool-result";
-import { latestReplyOf } from "./latest-reply";
+import { hasPendingApproval } from "./approval";
+import { latestReplyOf } from "./reading";
 
 import type {
-  ConversationAssistantMessage,
-  ConversationCall,
-  ConversationMessage,
-  ConversationMessagePart,
-  ConversationSystemMessage,
-  ConversationUserMessagePart,
-  ConversationView,
+  ViewAssistantMessage,
+  ViewCall,
+  ViewMessage,
+  ViewMessagePart,
+  ViewSystemMessage,
+  ViewUserPart,
+  ThreadView,
 } from "./view";
 import type {
   ThreadMessageLike,
@@ -25,10 +26,10 @@ type ThreadApproval = NonNullable<ThreadToolCallPart["approval"]>;
 type JsonObject = NonNullable<ThreadToolCallPart["args"]>;
 type PartStatus = NonNullable<Extract<ThreadPart, { type: "text" }>["status"]>;
 type MessageStatus = NonNullable<ThreadMessageLike["status"]>;
-type ToolPart = Extract<ConversationMessagePart, { toolCallId: string }>;
-type FilePart = Extract<ConversationMessagePart, { type: "file" }>;
-type DataPart = Extract<ConversationMessagePart, { type: `data-${string}` }>;
-type ReasoningPart = Extract<ConversationMessagePart, { type: "reasoning" }>;
+type ToolPart = Extract<ViewMessagePart, { toolCallId: string }>;
+type FilePart = Extract<ViewMessagePart, { type: "file" }>;
+type DataPart = Extract<ViewMessagePart, { type: `data-${string}` }>;
+type ReasoningPart = Extract<ViewMessagePart, { type: "reasoning" }>;
 
 /** How the host's chat reads some calls, which the conversation can't say. */
 export type ToThreadMessagesOptions = {
@@ -60,19 +61,6 @@ const awaitsPersonIn = (part: ToolPart, options: ToThreadMessagesOptions) =>
     input: part.input,
   }) === true;
 
-/**
- * Whether a tool-call part waits on the person's answer, as assistant-ui's core
- * reads it: an approval with no decision and no resolution. The core accepts
- * an answer through a part only then, and a message requires action when one
- * of its parts does, unless it is still writing.
- */
-export const hasPendingApproval = ({
-  approval,
-}: Pick<ThreadToolCallPart, "approval">) =>
-  approval !== undefined &&
-  approval.approved === undefined &&
-  approval.resolution === undefined;
-
 /** A settled call's result. */
 const settlementOf = (part: ToolPart) => {
   switch (part.state) {
@@ -91,9 +79,9 @@ const settlementOf = (part: ToolPart) => {
  * that says how the person answered gives a settled one.
  */
 const approvalOf = (
-  message: ConversationAssistantMessage,
+  message: ViewAssistantMessage,
   part: ToolPart,
-  call: ConversationCall | undefined,
+  call: ViewCall | undefined,
 ): ThreadApproval | undefined => {
   if (call === undefined) {
     return undefined;
@@ -112,7 +100,7 @@ const approvalOf = (
 };
 
 /** Whether a message's last part is text or reasoning still being written. */
-const isWriting = (message: ConversationAssistantMessage) => {
+const isWriting = (message: ViewAssistantMessage) => {
   const last = message.parts.at(-1);
   return (
     (last?.type === "text" || last?.type === "reasoning") &&
@@ -129,9 +117,9 @@ const isWriting = (message: ConversationAssistantMessage) => {
  * action as complete.
  */
 const messageStatusOf = (
-  message: ConversationAssistantMessage,
+  message: ViewAssistantMessage,
   isLatestReply: boolean,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ): MessageStatus => {
   const { status } = message;
@@ -171,7 +159,7 @@ const messageStatusOf = (
  * writing, so its text is complete, which is also how assistant-ui draws it.
  */
 const textStatusOf = (
-  part: Extract<ConversationMessagePart, { type: "text" | "reasoning" }>,
+  part: Extract<ViewMessagePart, { type: "text" | "reasoning" }>,
   isLast: boolean,
   messageStatus: MessageStatus,
 ): PartStatus => {
@@ -245,7 +233,7 @@ const dataPartOf = (part: DataPart) => ({
 });
 
 const toUserThreadPart = (
-  part: ConversationUserMessagePart,
+  part: ViewUserPart,
 ): Extract<ThreadPart, { type: ThreadUserMessagePart["type"] }> => {
   switch (part.type) {
     case "text":
@@ -258,11 +246,11 @@ const toUserThreadPart = (
 };
 
 const toAssistantThreadPart = (
-  message: ConversationAssistantMessage,
-  part: ConversationMessagePart,
+  message: ViewAssistantMessage,
+  part: ViewMessagePart,
   isLast: boolean,
   messageStatus: MessageStatus,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ): ThreadPart | undefined => {
   switch (part.type) {
@@ -324,9 +312,9 @@ const toAssistantThreadPart = (
 };
 
 const toAssistantThreadParts = (
-  message: ConversationAssistantMessage,
+  message: ViewAssistantMessage,
   status: MessageStatus,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ) => {
   const content: ThreadPart[] = [];
@@ -347,7 +335,7 @@ const toAssistantThreadParts = (
 };
 
 const systemContentOf = (
-  message: ConversationSystemMessage,
+  message: ViewSystemMessage,
 ): ThreadSystemMessage["content"] => [
   {
     type: "text",
@@ -360,9 +348,9 @@ const systemContentOf = (
 ];
 
 const toThreadMessage = (
-  message: ConversationMessage,
+  message: ViewMessage,
   isLatestReply: boolean,
-  calls: ConversationView["calls"],
+  calls: ThreadView["calls"],
   options: ToThreadMessagesOptions,
 ): ThreadMessageLike => {
   const custom: Record<string, unknown> = { ...message.metadata };
@@ -398,18 +386,15 @@ const toThreadMessage = (
   };
 };
 
-const callsOf = (
-  message: ConversationMessage,
-  calls: ConversationView["calls"],
-) =>
+const callsOf = (message: ViewMessage, calls: ThreadView["calls"]) =>
   message.parts.flatMap((part) =>
     isToolUIPart(part) ? [calls[part.toolCallId]] : [],
   );
 
 const cache = new WeakMap<
-  ConversationMessage,
+  ViewMessage,
   {
-    calls: readonly (ConversationCall | undefined)[];
+    calls: readonly (ViewCall | undefined)[];
     /** Whether it was the latest reply, kept only when a call in it awaits the person. */
     isLatestReply: boolean | undefined;
     options: ToThreadMessagesOptions;
@@ -424,7 +409,7 @@ const cache = new WeakMap<
  * an option changes; keep each option's identity stable.
  */
 export const toThreadMessages = (
-  view: ConversationView,
+  view: ThreadView,
   options: ToThreadMessagesOptions = noOptions,
 ): ThreadMessageLike[] => {
   const latestReply = new Set(latestReplyOf(view.messages));

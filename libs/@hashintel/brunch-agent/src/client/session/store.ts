@@ -1,26 +1,26 @@
 import { createBrowserCallRunner } from "./browser-call-runner";
-import { sendRefusalReasonOf } from "./send-refusal";
+import { sendRefusalReasonOf } from "./server-adapter";
 import {
-  initialConversationState,
+  initialSessionState,
   pendingStopsOf,
-  reduceConversation,
+  reduceSession,
 } from "./transition";
 
 import type { ApprovalOptionKind } from "../thread/view";
-import type { ConversationApprovals } from "./approval-gate";
+import type { ApprovalGate } from "./approval-gate";
 import type { ExecuteBrowserCall } from "./browser-call-runner";
-import type { ConversationBackend } from "./server-adapter";
+import type { ServerAdapter } from "./server-adapter";
 import type {
-  ConversationCommand,
-  ConversationEvent,
-  ConversationState,
-  ConversationTools,
+  SessionCommand,
+  SessionEvent,
+  SessionState,
+  BrowserToolPolicy,
 } from "./transition";
 
-export type ConversationStoreOptions<Context> = {
-  readonly backend: ConversationBackend<Context>;
-  readonly tools: ConversationTools;
-  /** Runs a browser call this page started, once the backend has claimed it. */
+export type SessionStoreOptions<Context> = {
+  readonly serverAdapter: ServerAdapter<Context>;
+  readonly tools: BrowserToolPolicy;
+  /** Runs a browser call this page started, once the server adapter has claimed it. */
   readonly execute: ExecuteBrowserCall;
   /** Puts a refused send's text back where the person writes. */
   readonly restoreDraft: (text: string) => void;
@@ -31,24 +31,24 @@ export type ConversationStoreOptions<Context> = {
    */
   readonly report: (error: unknown) => void;
   /**
-   * The approval gate the backend's browser calls pass through before they
+   * The approval gate the server adapter's browser calls pass through before they
    * run. The store tells its listeners when the gate changes and passes the
    * person's answers to it; the view reads it through
-   * `selectConversationStateView`.
+   * `viewFromSessionState`.
    */
-  readonly approvals?: ConversationApprovals;
+  readonly approvals?: ApprovalGate;
   /** Sees each event and the commands its transition emitted. */
   readonly onStep?: (
-    event: ConversationEvent<Context>,
-    commands: readonly ConversationCommand<Context>[],
+    event: SessionEvent<Context>,
+    commands: readonly SessionCommand<Context>[],
   ) => void;
 };
 
-export type ConversationStore<Context = unknown> = {
+export type SessionStore<Context = unknown> = {
   /** Returns the same object until something changes. */
-  readonly getState: () => ConversationState<Context>;
+  readonly getState: () => SessionState<Context>;
   readonly subscribe: (listener: () => void) => () => void;
-  readonly dispatch: (event: ConversationEvent<Context>) => void;
+  readonly dispatch: (event: SessionEvent<Context>) => void;
   /**
    * Passes the person's answer for a call awaiting consent to the approval
    * gate. An answer for a call the gate no longer holds (ended by a Stop, by
@@ -65,9 +65,9 @@ export type ConversationStore<Context = unknown> = {
    * or by the person (and, beside the person's, the leave's own for this
    * page's work it does not hold), still finishes its course: one that has
    * gone to the
-   * backend runs on, and one still waiting for this page's sends pending when
+   * server adapter runs on, and one still waiting for this page's sends pending when
    * it was asked for still takes their answers (and the automatic repeat
-   * after a lost answer), which the backend's `submit` gives without the
+   * after a lost answer), which the server adapter's `submit` gives without the
    * observation. A send of that cohort not admitted drops out alone; once
    * none is pending, the Stop goes out once if the cohort holds an unsettled
    * submission (one known unsettled when it was asked for, or one its sends
@@ -82,21 +82,21 @@ export type ConversationStore<Context = unknown> = {
 
 /**
  * Holds a conversation's state and runs the commands its transitions emit
- * through the backend: nothing is sent and no call starts but from a
+ * through the server adapter: nothing is sent and no call starts but from a
  * transition. Events dispatched while one is handled wait their turn.
  */
-export const createConversationStore = <Context>({
-  backend,
+export const createSessionStore = <Context>({
+  serverAdapter,
   tools,
   execute,
   restoreDraft,
   report,
   approvals,
   onStep,
-}: ConversationStoreOptions<Context>): ConversationStore<Context> => {
-  let state: ConversationState<Context> = initialConversationState;
+}: SessionStoreOptions<Context>): SessionStore<Context> => {
+  let state: SessionState<Context> = initialSessionState;
   const listeners = new Set<() => void>();
-  const queue: ConversationEvent<Context>[] = [];
+  const queue: SessionEvent<Context>[] = [];
   let dispatching = false;
   let closed = false;
 
@@ -105,7 +105,7 @@ export const createConversationStore = <Context>({
   // another pending Stop's abort while one still awaits a send, as leaving
   // ends what the person's Stop holds only once that one has failed
   // (`stoppableFor`). Only what finishes that Stop goes out, or is reported.
-  const finishingStop = (event: ConversationEvent<Context>) => {
+  const finishingStop = (event: SessionEvent<Context>) => {
     const pending = pendingStopsOf(state);
     if (event.type === "stopFailed") {
       return (
@@ -121,22 +121,26 @@ export const createConversationStore = <Context>({
       ({ awaiting }) => awaiting?.includes(messageId) === true,
     );
   };
-  const runsAfterClose: ReadonlySet<ConversationCommand<Context>["type"]> =
-    new Set(["submit", "stop", "abortCall", "report"]);
+  const runsAfterClose: ReadonlySet<SessionCommand<Context>["type"]> = new Set([
+    "submit",
+    "stop",
+    "abortCall",
+    "report",
+  ]);
 
   const runner = createBrowserCallRunner({
-    run: backend.browserCalls.run,
+    run: serverAdapter.browserCalls.run,
     execute,
     onStatus: (toolCallId, status) =>
       dispatch({ type: "callStatusChanged", toolCallId, status }),
     onError: report,
   });
 
-  const run = (command: ConversationCommand<Context>) => {
+  const run = (command: SessionCommand<Context>) => {
     switch (command.type) {
       case "submit": {
         const { messageId } = command.send;
-        backend.submit(command.send).then(
+        serverAdapter.submit(command.send).then(
           ({ submissionId }) =>
             dispatch({ type: "sendAdmitted", messageId, submissionId }),
           (error: unknown) =>
@@ -168,7 +172,7 @@ export const createConversationStore = <Context>({
         const { stopId, submissionId } = command;
         const stillWanted = () =>
           pendingStopsOf(state).some(({ id }) => id === stopId);
-        backend.stop(submissionId, { stillWanted }).then(
+        serverAdapter.stop(submissionId, { stillWanted }).then(
           (result) => dispatch({ type: "stopAnswered", stopId, result }),
           (error: unknown) => {
             // A closed store takes in a failure only while it finishes a
@@ -195,7 +199,7 @@ export const createConversationStore = <Context>({
     }
   };
 
-  const dispatch = (event: ConversationEvent<Context>) => {
+  const dispatch = (event: SessionEvent<Context>) => {
     if (closed && !finishingStop(event)) return;
     queue.push(event);
     if (dispatching) return;
@@ -203,7 +207,7 @@ export const createConversationStore = <Context>({
     try {
       let next = queue.shift();
       while (next !== undefined) {
-        const step = reduceConversation(state, next, tools);
+        const step = reduceSession(state, next, tools);
         onStep?.(next, step.commands);
         if (step.state !== state) {
           state = step.state;
@@ -219,7 +223,7 @@ export const createConversationStore = <Context>({
     }
   };
 
-  const unobserve = backend.observe((observation) =>
+  const unobserve = serverAdapter.observe((observation) =>
     dispatch({ type: "observed", observation }),
   );
   // The view reads the gate: a call starts or stops awaiting consent there.

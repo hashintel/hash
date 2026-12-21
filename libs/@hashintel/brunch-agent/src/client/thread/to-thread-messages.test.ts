@@ -10,16 +10,16 @@ import { toThreadMessages } from "./to-thread-messages";
 
 import type {
   ApprovalOptionKind,
-  ConversationAssistantMessage,
-  ConversationMessage,
-  ConversationUserMessage,
-  ConversationView,
+  ViewAssistantMessage,
+  ViewMessage,
+  ViewUserMessage,
+  ThreadView,
 } from "./view";
 
 const viewOf = (
-  messages: readonly ConversationMessage[],
-  calls: ConversationView["calls"] = {},
-): ConversationView => ({
+  messages: readonly ViewMessage[],
+  calls: ThreadView["calls"] = {},
+): ThreadView => ({
   messages,
   isRunning: false,
   stopPending: false,
@@ -30,9 +30,9 @@ const viewOf = (
 });
 
 const assistant = (
-  status: ConversationAssistantMessage["status"],
-  parts: ConversationAssistantMessage["parts"],
-): ConversationAssistantMessage => ({
+  status: ViewAssistantMessage["status"],
+  parts: ViewAssistantMessage["parts"],
+): ViewAssistantMessage => ({
   id: "a1",
   role: "assistant",
   status,
@@ -44,13 +44,13 @@ const toolPart = {
   toolCallId: "t1",
   state: "input-available",
   input: { title: "Net" },
-} as const satisfies ConversationAssistantMessage["parts"][number];
+} as const satisfies ViewAssistantMessage["parts"][number];
 
 /** Arguments as the converter gives them once the input is available: marked complete. */
 const completeArgs = (args: Record<string, unknown>) =>
   parsePartialJsonObject(JSON.stringify(args));
 
-const only = (view: ConversationView) => {
+const only = (view: ThreadView) => {
   const [message] = toThreadMessages(view);
   if (message === undefined || typeof message.content === "string") {
     throw new Error("expected one message with parts");
@@ -122,7 +122,7 @@ describe("message statuses", () => {
   });
 
   test("an ended message offers no approval, whatever its call's entry says", () => {
-    const partOf = (status: ConversationAssistantMessage["status"]) =>
+    const partOf = (status: ViewAssistantMessage["status"]) =>
       only(
         viewOf([assistant(status, [toolPart])], {
           t1: {
@@ -386,7 +386,7 @@ describe("the positional rule", () => {
 
 describe("tool calls", () => {
   test("marks a call's arguments complete once its input is available, and not while it streams", () => {
-    const stateOf = (part: ConversationAssistantMessage["parts"][number]) => {
+    const stateOf = (part: ViewAssistantMessage["parts"][number]) => {
       const [call] = only(
         viewOf([assistant({ type: "running" }, [part])]),
       ).content;
@@ -553,8 +553,8 @@ describe("tool calls", () => {
 
 describe("approvals", () => {
   const partWith = (
-    message: ConversationAssistantMessage,
-    calls: ConversationView["calls"] = {},
+    message: ViewAssistantMessage,
+    calls: ThreadView["calls"] = {},
   ) => only(viewOf([message], calls));
 
   describe("a browser call's approval, from its entry", () => {
@@ -661,7 +661,7 @@ describe("a call awaiting the person's answer in the host", () => {
     toolCallId: "d1",
     state: "input-available",
     input: { question: "Apply?" },
-  } as const satisfies ConversationAssistantMessage["parts"][number];
+  } as const satisfies ViewAssistantMessage["parts"][number];
   const awaitsPerson = ({ toolName }: { toolName: string }) =>
     toolName === "decide";
 
@@ -714,7 +714,7 @@ describe("a call awaiting the person's answer in the host", () => {
   });
 
   test("asks only of the latest reply: one a user message follows has ended", () => {
-    const later: ConversationUserMessage = {
+    const later: ViewUserMessage = {
       id: "u2",
       role: "user",
       parts: [{ type: "text", text: "Carry on." }],
@@ -842,7 +842,7 @@ describe("user messages", () => {
   });
 
   test("a user message takes no reasoning, source or tool part", () => {
-    const parts: ConversationUserMessage["parts"][] = [
+    const parts: ViewUserMessage["parts"][] = [
       // @ts-expect-error assistant-ui rejects a reasoning part on a user message
       [{ type: "reasoning", text: "thinking" }],
       // @ts-expect-error assistant-ui rejects a source part on a user message

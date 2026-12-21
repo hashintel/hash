@@ -12,10 +12,10 @@ import {
 } from "@local/flue-aisdk-transport";
 
 import { readRequestInputMode } from "../../contracts/conversation/request-input-mode";
-import { brunchSubmittedUserMessage } from "../flue/submitted-user-message";
+import { frameUserSubmission } from "../flue/submitted-user-message";
 import { canonicalBrunchFlueAdapter } from "./replay-adapter";
 
-import type { PetrinautAiChatTransport } from "../hosts/petrinaut/chat-message";
+import type { PetrinautAiTransport } from "../hosts/petrinaut/chat-message";
 import type { PetrinautAiComposerSubmitText } from "../hosts/petrinaut/composer-control";
 import type { BrunchFlueAdapter } from "./replay-adapter";
 import type {
@@ -396,7 +396,7 @@ export const createBrunchPanelTransport = (
     readonly onReattach?: FlueChatTransportOptions["onReattach"];
     readonly onDisconnect?: FlueChatTransportOptions["onDisconnect"];
   },
-): PetrinautAiChatTransport => ({
+): PetrinautAiTransport => ({
   reconnectToStream: async () => null,
   sendMessages: (sendOptions) =>
     tracker.trackSubmission(
@@ -445,15 +445,13 @@ export const createBrunchPanelTransport = (
           tracker.recordAdmission(admission);
           options?.onAdmission?.(admission.admission);
         };
-        let submitted:
-          | ReturnType<typeof brunchSubmittedUserMessage>
-          | undefined;
+        let submitted: ReturnType<typeof frameUserSubmission> | undefined;
         const transport = (
           options?.adapter ?? canonicalBrunchFlueAdapter
         ).chatTransport({
           client,
           submittedUserMessage: (messages) => {
-            submitted = brunchSubmittedUserMessage(messages, submissionContext);
+            submitted = frameUserSubmission(messages, submissionContext);
             if (tracker.recordSubmission(submitted.messageId))
               options?.onSubmission?.(submitted.messageId);
             return submitted;
@@ -515,7 +513,7 @@ export const createBrunchPanelTransport = (
 
 export const createUnavailableBrunchPanelTransport = (
   reason: string,
-): PetrinautAiChatTransport => ({
+): PetrinautAiTransport => ({
   reconnectToStream: async () => null,
   sendMessages: async () => {
     throw new Error(reason);

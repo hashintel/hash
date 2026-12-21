@@ -9,7 +9,7 @@ import type {
   ToolCallMessagePart,
 } from "@assistant-ui/react";
 
-export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
+export type ViewMessagePart = PetrinautAiMessage["parts"][number];
 
 /**
  * The parts a user message may carry: the AI SDK's parts whose type
@@ -17,8 +17,8 @@ export type ConversationMessagePart = PetrinautAiMessage["parts"][number];
  * image or audio part), and data parts, which become its `data` part.
  * assistant-ui throws on a reasoning, source or tool part in a user message.
  */
-export type ConversationUserMessagePart = Extract<
-  ConversationMessagePart,
+export type ViewUserPart = Extract<
+  ViewMessagePart,
   { type: ThreadUserMessagePart["type"] | `data-${string}` }
 >;
 
@@ -31,9 +31,9 @@ type IncompleteMessageStatus = Extract<MessageStatus, { type: "incomplete" }>;
  * `cancelled`, a failed one `incomplete` with `error`, and a completed one that
  * produced no reply carries `noReply`. Whether it requires action is read from
  * its tool parts' approvals, the part's own or one its call's entry in
- * `ConversationView.calls` gives, not from here.
+ * `ThreadView.calls` gives, not from here.
  */
-export type ConversationMessageStatus =
+export type ViewMessageStatus =
   | Extract<MessageStatus, { type: "running" }>
   | (Omit<Extract<MessageStatus, { type: "complete" }>, "reason"> & {
       readonly noReply?: true;
@@ -46,7 +46,7 @@ export type ConversationMessageStatus =
     });
 
 /** An assistant message's `status` alone says whether it was stopped or failed. */
-export type ConversationMessageMetadata = Omit<
+export type ViewMessageMetadata = Omit<
   NonNullable<PetrinautAiMessage["metadata"]>,
   "stopped" | "failed"
 >;
@@ -55,13 +55,13 @@ export type ConversationMessageMetadata = Omit<
  * The AI SDK message's `id` and `metadata`. For this page's own send, `id` is
  * the page's id for the life of the source.
  */
-type ConversationMessageBase = Readonly<Pick<PetrinautAiMessage, "id">> & {
-  readonly metadata?: ConversationMessageMetadata;
+type ViewMessageBase = Readonly<Pick<PetrinautAiMessage, "id">> & {
+  readonly metadata?: ViewMessageMetadata;
 };
 
-export type ConversationUserMessage = ConversationMessageBase & {
+export type ViewUserMessage = ViewMessageBase & {
   readonly role: ThreadUserMessage["role"];
-  readonly parts: readonly ConversationUserMessagePart[];
+  readonly parts: readonly ViewUserPart[];
   /**
    * Set while the record does not show this page's send yet: `sending` until
    * it does, `unconfirmed` once its admission is lost and a retry is offered.
@@ -69,26 +69,26 @@ export type ConversationUserMessage = ConversationMessageBase & {
   readonly sendState?: "sending" | "unconfirmed";
 };
 
-export type ConversationAssistantMessage = ConversationMessageBase & {
+export type ViewAssistantMessage = ViewMessageBase & {
   readonly role: ThreadAssistantMessage["role"];
   /** Live tool input is already laid in as a tool part in its `input-streaming` state. */
-  readonly parts: readonly ConversationMessagePart[];
-  readonly status: ConversationMessageStatus;
+  readonly parts: readonly ViewMessagePart[];
+  readonly status: ViewMessageStatus;
 };
 
 /**
  * A note the host adds to the transcript, as the AI SDK's `UIMessage` with
  * `role: "system"`: no status and no send state.
  */
-export type ConversationSystemMessage = ConversationMessageBase & {
+export type ViewSystemMessage = ViewMessageBase & {
   readonly role: ThreadSystemMessage["role"];
-  readonly parts: readonly ConversationMessagePart[];
+  readonly parts: readonly ViewMessagePart[];
 };
 
-export type ConversationMessage =
-  | ConversationUserMessage
-  | ConversationAssistantMessage
-  | ConversationSystemMessage;
+export type ViewMessage =
+  | ViewUserMessage
+  | ViewAssistantMessage
+  | ViewSystemMessage;
 
 /** The answers Brunch offers: assistant-ui's kinds without a standing refusal. */
 export type ApprovalOptionKind = Exclude<
@@ -122,7 +122,7 @@ export type CallStatus =
  * `approved`, whether the person allowed or refused the call. An entry
  * without `approved` says nothing about consent.
  */
-export type ConversationCall =
+export type ViewCall =
   | {
       readonly status: "awaiting-consent";
       /**
@@ -135,8 +135,8 @@ export type ConversationCall =
       Pick<NonNullable<ToolCallMessagePart["approval"]>, "approved">
     >);
 
-export type ConversationView = {
-  readonly messages: readonly ConversationMessage[];
+export type ThreadView = {
+  readonly messages: readonly ViewMessage[];
   /** A submission is in flight or running, including a send not yet admitted. */
   readonly isRunning: boolean;
   /** A Stop has been asked for and the record has not shown its submission settle. */
@@ -144,7 +144,7 @@ export type ConversationView = {
   /** A reply is running and this page may stop it. */
   readonly mayStop: boolean;
   /** Browser calls by `toolCallId`. A tool call absent here has no browser status. */
-  readonly calls: Readonly<Record<string, ConversationCall>>;
+  readonly calls: Readonly<Record<string, ViewCall>>;
   /** The observation is reconnecting and shows the last record it had. */
   readonly outOfDate: boolean;
   /**
@@ -157,7 +157,7 @@ export type ConversationView = {
     | undefined;
 };
 
-export type ConversationActions = {
+export type ThreadActions = {
   /**
    * A source refuses a send while a reply runs, since the runtime's own check
    * reads a snapshot that can lag.
@@ -185,9 +185,9 @@ export type ConversationActions = {
  * stays the same object for the provider's life; mount a new provider for a
  * new source.
  */
-export type ConversationSource = {
+export type ThreadSource = {
   readonly subscribe: (listener: () => void) => () => void;
   /** Returns the same object until something changes, as `useSyncExternalStore` requires. */
-  readonly getView: () => ConversationView;
-  readonly actions: ConversationActions;
+  readonly getView: () => ThreadView;
+  readonly actions: ThreadActions;
 };

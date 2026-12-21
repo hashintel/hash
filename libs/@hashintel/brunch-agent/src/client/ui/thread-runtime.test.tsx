@@ -13,22 +13,19 @@ import {
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import {
-  ConversationRuntimeProvider,
-  useConversationExtras,
-  type ConversationExtras,
-} from "./thread-runtime";
+import { useThreadExtras, type ThreadExtras } from "./shared/thread-extras";
+import { ThreadRuntimeProvider } from "./thread-runtime";
 
 import type {
   ApprovalOptionKind,
-  ConversationActions,
-  ConversationSource,
-  ConversationView,
+  ThreadActions,
+  ThreadSource,
+  ThreadView,
 } from "../thread/view";
 
 afterEach(cleanup);
 
-const view: ConversationView = {
+const view: ThreadView = {
   messages: [
     {
       id: "a1",
@@ -57,7 +54,7 @@ const view: ConversationView = {
   notice: undefined,
 };
 
-const actionsSpy = (): ConversationActions => ({
+const actionsSpy = (): ThreadActions => ({
   send: vi.fn(),
   stop: vi.fn(),
   respondToApproval: vi.fn(),
@@ -65,18 +62,16 @@ const actionsSpy = (): ConversationActions => ({
   dismissNotice: vi.fn(),
 });
 
-const fixedSource = (
-  fixedView: ConversationView = view,
-): ConversationSource => ({
+const fixedSource = (fixedView: ThreadView = view): ThreadSource => ({
   subscribe: () => () => {},
   getView: () => fixedView,
   actions: actionsSpy(),
 });
 
-const settableSource = (initial: ConversationView) => {
+const settableSource = (initial: ThreadView) => {
   let current = initial;
   const listeners = new Set<() => void>();
-  const source: ConversationSource = {
+  const source: ThreadSource = {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -84,7 +79,7 @@ const settableSource = (initial: ConversationView) => {
     getView: () => current,
     actions: actionsSpy(),
   };
-  const setView = (next: ConversationView) => {
+  const setView = (next: ThreadView) => {
     current = next;
     for (const listener of listeners) {
       listener();
@@ -115,14 +110,14 @@ test("wires the source's view and actions into the runtime", async () => {
     read: (extras: unknown, canCancel: boolean) => void;
   }) => {
     read(
-      useConversationExtras((extras) => extras),
+      useThreadExtras((extras) => extras),
       useAuiState((state) => state.thread.capabilities.cancel),
     );
     return null;
   };
 
   render(
-    <ConversationRuntimeProvider
+    <ThreadRuntimeProvider
       source={source}
       toolkit={{ setNetTitle: { type: "backend", render: ApprovalCard } }}
     >
@@ -130,7 +125,7 @@ test("wires the source's view and actions into the runtime", async () => {
       <ThreadPrimitive.Messages
         components={{ AssistantMessage: Message, UserMessage: Message }}
       />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
 
   expect(onRead).toHaveBeenLastCalledWith(
@@ -156,16 +151,16 @@ test("wires the source's view and actions into the runtime", async () => {
 
 test("extras hold only what the runtime does not expose, and keep their identity until that changes", () => {
   const { source, setView } = settableSource(view);
-  const seen: ConversationExtras[] = [];
-  const Reader = ({ read }: { read: (extras: ConversationExtras) => void }) => {
-    read(useConversationExtras((extras) => extras));
+  const seen: ThreadExtras[] = [];
+  const Reader = ({ read }: { read: (extras: ThreadExtras) => void }) => {
+    read(useThreadExtras((extras) => extras));
     return null;
   };
 
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ThreadRuntimeProvider source={source}>
       <Reader read={(extras) => seen.push(extras)} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   const before = seen.at(-1);
   for (const key of [
@@ -192,7 +187,7 @@ test("extras hold only what the runtime does not expose, and keep their identity
   expect(seen.at(-1)?.stopPending).toBe(true);
 });
 
-const readsOnlyExtras = (extras: ConversationExtras) => [
+const readsOnlyExtras = (extras: ThreadExtras) => [
   // @ts-expect-error the runtime already exposes the messages
   extras.messages,
   // @ts-expect-error the runtime already exposes whether a reply runs
@@ -234,14 +229,14 @@ const BareApprovalCard: ToolCallMessagePartComponent = ({
 test("an approval without an option id falls back to allow-once or reject-once", async () => {
   const source = fixedSource();
   render(
-    <ConversationRuntimeProvider
+    <ThreadRuntimeProvider
       source={source}
       toolkit={{ setNetTitle: { type: "backend", render: BareApprovalCard } }}
     >
       <ThreadPrimitive.Messages
         components={{ AssistantMessage: Message, UserMessage: Message }}
       />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
 
   await act(async () => {
@@ -292,20 +287,20 @@ const answerCard = (
 const answer = async (
   response: ToolApprovalResponse,
   options: readonly ApprovalOptionKind[],
-  callsWhenAnswered?: ConversationView["calls"],
+  callsWhenAnswered?: ThreadView["calls"],
 ) => {
-  let current: ConversationView = {
+  let current: ThreadView = {
     ...view,
     calls: { t1: { status: "awaiting-consent", approval: { options } } },
   };
-  const source: ConversationSource = {
+  const source: ThreadSource = {
     subscribe: () => () => {},
     getView: () => current,
     actions: actionsSpy(),
   };
   const onError = vi.fn<(message: string) => void>();
   render(
-    <ConversationRuntimeProvider
+    <ThreadRuntimeProvider
       source={source}
       toolkit={{
         setNetTitle: { type: "backend", render: answerCard(response, onError) },
@@ -314,7 +309,7 @@ const answer = async (
       <ThreadPrimitive.Messages
         components={{ AssistantMessage: Message, UserMessage: Message }}
       />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   if (callsWhenAnswered !== undefined) {
     current = { ...current, calls: callsWhenAnswered };
@@ -468,19 +463,16 @@ const ThreadAnswerer = ({
 };
 
 const answerThroughThread = async (
-  threadView: ConversationView,
+  threadView: ThreadView,
   response: RespondToToolApprovalOptions,
   hiddenToolNames?: ReadonlySet<string>,
 ) => {
   const source = fixedSource(threadView);
   const onError = vi.fn<(message: string) => void>();
   render(
-    <ConversationRuntimeProvider
-      source={source}
-      hiddenToolNames={hiddenToolNames}
-    >
+    <ThreadRuntimeProvider source={source} hiddenToolNames={hiddenToolNames}>
       <ThreadAnswerer response={response} onError={onError} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   await act(async () => {
     screen.getByRole("button", { name: "Answer through the thread" }).click();
@@ -489,7 +481,7 @@ const answerThroughThread = async (
 };
 
 describe("an approval answer is taken only where the thread shows one pending", () => {
-  const cancelledView: ConversationView = {
+  const cancelledView: ThreadView = {
     ...view,
     isRunning: false,
     messages: view.messages.map((message) =>
@@ -512,7 +504,7 @@ describe("an approval answer is taken only where the thread shows one pending", 
     };
     const seen: (ThreadMessage | undefined)[] = [];
     render(
-      <ConversationRuntimeProvider
+      <ThreadRuntimeProvider
         source={source}
         toolkit={{
           setNetTitle: {
@@ -525,7 +517,7 @@ describe("an approval answer is taken only where the thread shows one pending", 
         <ThreadPrimitive.Messages
           components={{ AssistantMessage: Message, UserMessage: Message }}
         />
-      </ConversationRuntimeProvider>,
+      </ThreadRuntimeProvider>,
     );
     expect(seen.at(-1)?.content[0]).not.toHaveProperty("approval");
 
@@ -625,9 +617,9 @@ test("a view that may stop lets the thread cancel through actions.stop", async (
   const onCanCancel = vi.fn<(canCancel: boolean) => void>();
 
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ThreadRuntimeProvider source={source}>
       <Canceller read={onCanCancel} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
 
   expect(onCanCancel).toHaveBeenLastCalledWith(true);
@@ -643,17 +635,17 @@ test("a view that may stop lets the thread cancel through actions.stop", async (
  * the render when Stop is pressed: the gap before it takes a new adapter.
  */
 const stopAfterViewChange = async (mayStopAtStop: boolean) => {
-  let current: ConversationView = { ...view, mayStop: true };
-  const source: ConversationSource = {
+  let current: ThreadView = { ...view, mayStop: true };
+  const source: ThreadSource = {
     subscribe: () => () => {},
     getView: () => current,
     actions: actionsSpy(),
   };
   const onCanCancel = vi.fn<(canCancel: boolean) => void>();
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ThreadRuntimeProvider source={source}>
       <Canceller read={onCanCancel} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   expect(onCanCancel).toHaveBeenLastCalledWith(true);
   current = { ...current, mayStop: mayStopAtStop };
@@ -699,9 +691,9 @@ test("sending from the composer reaches actions.send with its text", async () =>
   });
 
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ThreadRuntimeProvider source={source}>
       <Sender />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
 
   await act(async () => {
@@ -719,9 +711,9 @@ test("a composer send while a reply runs does not reach actions.send", async () 
   });
 
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ThreadRuntimeProvider source={source}>
       <Sender />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
 
   await act(async () => {
@@ -743,9 +735,9 @@ test("a view change keeps an unchanged message's thread message and converts a c
   };
 
   render(
-    <ConversationRuntimeProvider source={source}>
+    <ThreadRuntimeProvider source={source}>
       <Reader read={(message) => seen.push(message)} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   const before = seen.at(-1);
   expect(before).toBeDefined();
@@ -778,7 +770,7 @@ test("a view change keeps an unchanged message's thread message and converts a c
 });
 
 describe("a toolkit", () => {
-  const decisionView: ConversationView = {
+  const decisionView: ThreadView = {
     ...view,
     messages: [
       {
@@ -813,7 +805,7 @@ describe("a toolkit", () => {
   test("draws a call by its entry, and a result the entry adds reaches onAddToolResult", async () => {
     const onAddToolResult = vi.fn();
     render(
-      <ConversationRuntimeProvider
+      <ThreadRuntimeProvider
         source={fixedSource(decisionView)}
         toolkit={toolkit}
         onAddToolResult={onAddToolResult}
@@ -821,7 +813,7 @@ describe("a toolkit", () => {
         <ThreadPrimitive.Messages
           components={{ AssistantMessage: Message, UserMessage: Message }}
         />
-      </ConversationRuntimeProvider>,
+      </ThreadRuntimeProvider>,
     );
     await act(async () => {
       screen.getByRole("button", { name: "Apply?" }).click();
@@ -846,12 +838,12 @@ describe("a toolkit", () => {
       return null;
     };
     render(
-      <ConversationRuntimeProvider
+      <ThreadRuntimeProvider
         source={fixedSource(decisionView)}
         toolkit={toolkit}
       >
         <Reader read={(aui) => auis.push(aui)} />
-      </ConversationRuntimeProvider>,
+      </ThreadRuntimeProvider>,
     );
     // Registered in an effect, so read once the provider has mounted.
     expect(auis.at(-1)?.modelContext().getModelContext().tools).toEqual({

@@ -2,14 +2,14 @@ import type { ApprovalOptionKind } from "../thread/view";
 import type { ToolApprovalState } from "../tools/tool-approval-state";
 
 /**
- * The approval gate a conversation store shows and answers: the calls it
+ * The approval gate a session store shows and answers: the calls it
  * holds for consent, where each call stands at it, the answers its policy
  * offers for a tool, and how an answer reaches it. Consent lives in the gate,
  * not in the conversation's state: the gate's admission holds a browser call
  * before it runs, and an aborted call's signal settles its approval as
  * stopped, so its action never runs.
  */
-export type ConversationApprovals = {
+export type ApprovalGate = {
   readonly subscribe: (listener: () => void) => () => void;
   /** The calls awaiting consent; a new set whenever the gate changes. */
   readonly getPendingSnapshot: () => ReadonlySet<string>;
@@ -28,7 +28,7 @@ export type ConversationApprovals = {
 };
 
 /** What the view reads of the gate. */
-export type ConversationApprovalsView = Pick<
-  ConversationApprovals,
+export type ApprovalGateReader = Pick<
+  ApprovalGate,
   "getPendingSnapshot" | "approvalState" | "refusedByPerson" | "optionsFor"
 >;

@@ -9,14 +9,14 @@ import {
 import { createRef } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { ConversationRuntimeProvider } from "../thread-runtime";
+import { ThreadRuntimeProvider } from "../thread-runtime";
 import { Composer, type ComposerProps } from "./composer";
 
-import type { ConversationSource, ConversationView } from "../../thread/view";
+import type { ThreadSource, ThreadView } from "../../thread/view";
 
 afterEach(cleanup);
 
-const viewOf = (view: Partial<ConversationView> = {}): ConversationView => ({
+const viewOf = (view: Partial<ThreadView> = {}): ThreadView => ({
   messages: [],
   isRunning: false,
   stopPending: false,
@@ -27,10 +27,10 @@ const viewOf = (view: Partial<ConversationView> = {}): ConversationView => ({
   ...view,
 });
 
-const settableSource = (initial: ConversationView) => {
+const settableSource = (initial: ThreadView) => {
   let current = initial;
   const listeners = new Set<() => void>();
-  const source: ConversationSource = {
+  const source: ThreadSource = {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -46,7 +46,7 @@ const settableSource = (initial: ConversationView) => {
   };
   return {
     source,
-    set: (next: ConversationView) => {
+    set: (next: ThreadView) => {
       act(() => {
         current = next;
         for (const listener of listeners) listener();
@@ -56,14 +56,14 @@ const settableSource = (initial: ConversationView) => {
 };
 
 const renderComposer = (
-  view: ConversationView = viewOf(),
+  view: ThreadView = viewOf(),
   props: Partial<ComposerProps> = {},
 ) => {
   const fixed = settableSource(view);
   const result = render(
-    <ConversationRuntimeProvider source={fixed.source}>
+    <ThreadRuntimeProvider source={fixed.source}>
       <Composer inputRef={createRef()} isOpen textEntry {...props} />
-    </ConversationRuntimeProvider>,
+    </ThreadRuntimeProvider>,
   );
   return { ...fixed, ...result };
 };

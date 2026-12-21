@@ -29,7 +29,7 @@ import {
 
 import { DEFAULT_PETRINAUT_EXTENSIONS } from "@hashintel/petrinaut-core";
 
-import { hasPendingApproval } from "../../thread/to-thread-messages";
+import { hasPendingApproval } from "../../thread/approval";
 import { definePetrinautAiInteractiveTool } from "../../tools/ai-interactive-tool";
 import { approvalOptionsFor } from "../../tools/approval-policy";
 import { resolveBrunchToolPresentation } from "../cards/brunch-tool-presentation";

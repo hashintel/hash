@@ -19,7 +19,7 @@ import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 import { definePetrinautAiInteractiveTool } from "../../../tools/ai-interactive-tool";
 import { Thread } from "../../chat/thread";
 import { createTestEditorApi } from "../../testing/create-test-editor-api";
-import { ConversationRuntimeProvider } from "../../thread-runtime";
+import { ThreadRuntimeProvider } from "../../thread-runtime";
 import {
   toolCallsTakingTypedText,
   usePanelConversation,
@@ -29,7 +29,7 @@ import type {
   PetrinautAiMessage,
   PetrinautAiTransport,
 } from "../../../hosts/petrinaut/chat-message";
-import type { ConversationMessage } from "../../../thread/view";
+import type { ViewMessage } from "../../../thread/view";
 import type { PetrinautAiAssistant } from "../petrinaut";
 import type { UIMessageChunk } from "ai";
 
@@ -1021,9 +1021,9 @@ describe("the thread over usePanelConversation", () => {
         latest.panel = conversation.panel;
       });
       return (
-        <ConversationRuntimeProvider source={conversation.source}>
+        <ThreadRuntimeProvider source={conversation.source}>
           <Thread sendCount={conversation.panel.sendCount} />
-        </ConversationRuntimeProvider>
+        </ThreadRuntimeProvider>
       );
     };
     const { rerender } = render(<Panel messages={history} />);
@@ -1253,7 +1253,7 @@ describe("usePanelConversation's response while a send is out", () => {
     { type: "text-delta", id: "reply", delta: text },
   ];
 
-  const textOf = (message: ConversationMessage | undefined) =>
+  const textOf = (message: ViewMessage | undefined) =>
     message?.parts.flatMap((part) => (part.type === "text" ? [part.text] : []));
 
   test("a send admitted at once leaves the previous answer complete in every published view", async () => {

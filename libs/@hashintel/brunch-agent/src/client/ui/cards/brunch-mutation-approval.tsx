@@ -30,7 +30,11 @@ import {
   petrinautToolEffects,
 } from "../../../contracts/hosts/petrinaut/petrinaut-tool-effects";
 import { typeElementName } from "../../hosts/petrinaut/tool-summaries";
-import { hasPendingApproval } from "../../thread/to-thread-messages";
+import {
+  approvedByKind,
+  hasPendingApproval,
+  isApprovalOptionKind,
+} from "../../thread/approval";
 import {
   definePetrinautAiInteractiveTool,
   type PetrinautAiInteractiveTool,
@@ -38,7 +42,6 @@ import {
 } from "../../tools/ai-interactive-tool";
 import { layoutToolName, offers, policyFor } from "../../tools/approval-policy";
 import { WithBrunchEditorApi } from "../editor-api";
-import { approvedByKind, isApprovalOptionKind } from "../thread-runtime";
 
 import type {
   BrunchHostSave,

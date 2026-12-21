@@ -23,15 +23,15 @@ import {
 } from "@hashintel/brunch-agent";
 import {
   canonicalPetrinautClientToolNames,
-  createConversationSession,
+  openSession,
   createInBandBrowserCalls,
 } from "@hashintel/brunch-agent/client";
 import {
-  createConversationSource,
-  createConversationStore,
-  createFlueConversationBackend,
-  initialConversationState,
-  selectConversationStateView,
+  sourceFromStore,
+  createSessionStore,
+  createFlueServerAdapter,
+  initialSessionState,
+  viewFromSessionState,
   toThreadMessages,
 } from "@hashintel/brunch-agent/testing/conversation-layers";
 import {
@@ -48,15 +48,15 @@ import type {
   FlueConversationPart,
 } from "@flue/sdk";
 import type { BrowserContext } from "@hashintel/brunch-agent";
-import type { ConversationView } from "@hashintel/brunch-agent/client";
+import type { ThreadView } from "@hashintel/brunch-agent/client";
 import type {
-  ConversationApprovals,
-  ConversationCommand,
-  ConversationEvent,
-  ConversationState,
-  ConversationStoreOptions,
-  ConversationTools,
-  FlueConversationBackendOptions,
+  ApprovalGate,
+  SessionCommand,
+  SessionEvent,
+  SessionState,
+  SessionStoreOptions,
+  BrowserToolPolicy,
+  FlueServerAdapterOptions,
 } from "@hashintel/brunch-agent/testing/conversation-layers";
 
 process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
@@ -794,7 +794,7 @@ test("the conversation store carries one send and one browser call to a settled 
   const sendSpy = vi.spyOn(conversation.client, "send");
   const waitSpy = vi.spyOn(conversation.client, "wait");
   const readSpy = vi.spyOn(conversation.client, "read");
-  const backend = createFlueConversationBackend({
+  const serverAdapter = createFlueServerAdapter({
     client: conversation.client,
     liveToolStream: {
       headers: agentOwnershipHeaders(conversation.identity),
@@ -819,13 +819,13 @@ test("the conversation store carries one send and one browser call to a settled 
   const handed = { runOmitted: "no-record" } as const;
   const steps: {
     readonly at: number;
-    readonly event: ConversationEvent;
-    readonly commands: readonly ConversationCommand[];
+    readonly event: SessionEvent;
+    readonly commands: readonly SessionCommand[];
   }[] = [];
   const executed: string[] = [];
   const reported: unknown[] = [];
-  const store = createConversationStore({
-    backend,
+  const store = createSessionStore({
+    serverAdapter,
     tools: {
       runsInBrowser: (toolName) => browserToolFacts(toolName).automatic,
     },
@@ -859,7 +859,7 @@ test("the conversation store carries one send and one browser call to a settled 
       { timeout: 20_000, interval: 10 },
     );
 
-    const commandsOf = (type: ConversationCommand["type"]) =>
+    const commandsOf = (type: SessionCommand["type"]) =>
       steps.flatMap((step) =>
         step.commands
           .filter((command) => command.type === type)
@@ -933,7 +933,7 @@ test("the conversation store carries one send and one browser call to a settled 
         },
       },
     });
-    const view = selectConversationStateView(state);
+    const view = viewFromSessionState(state);
     expect(view.isRunning).toBe(false);
     expect(view.calls).toEqual({ "o8-outline": { status: "done" } });
     const userMessages = view.messages.filter(
@@ -959,12 +959,12 @@ test("the conversation store carries one send and one browser call to a settled 
     );
   } finally {
     store.close();
-    backend.close();
+    serverAdapter.close();
   }
 }, 30_000);
 
 /** The browser tools the page runs on its own, as the store's tools name them. */
-const browserTools: ConversationTools = {
+const browserTools: BrowserToolPolicy = {
   runsInBrowser: (toolName) => browserToolFacts(toolName).automatic,
 };
 
@@ -980,23 +980,23 @@ const clientThrough = (
   });
 
 /**
- * A conversation store over the Flue backend, through `client`, recording
+ * A conversation store over the Flue server adapter, through `client`, recording
  * what it does; with `gate`, its browser calls pass that admission and the
  * store shows and answers that approval gate.
  */
 const storeFor = (
   conversation: Conversation,
   client: FlueClient = conversation.client,
-  execute: ConversationStoreOptions<unknown>["execute"] = async () => ({
+  execute: SessionStoreOptions<unknown>["execute"] = async () => ({
     output: outline,
   }),
   gate?: {
     readonly admit: ReturnType<typeof createBrunchMutationAdmission>;
-    readonly approvals: ConversationApprovals;
-    readonly metadataFor: FlueConversationBackendOptions["browserCalls"]["metadataFor"];
+    readonly approvals: ApprovalGate;
+    readonly metadataFor: FlueServerAdapterOptions["browserCalls"]["metadataFor"];
   },
 ) => {
-  const backend = createFlueConversationBackend({
+  const serverAdapter = createFlueServerAdapter({
     client,
     liveToolStream: {
       headers: agentOwnershipHeaders(conversation.identity),
@@ -1014,13 +1014,13 @@ const storeFor = (
     },
   });
   const steps: {
-    readonly event: ConversationEvent;
-    readonly commands: readonly ConversationCommand[];
+    readonly event: SessionEvent;
+    readonly commands: readonly SessionCommand[];
   }[] = [];
   const restored: string[] = [];
   const reported: unknown[] = [];
-  const store = createConversationStore({
-    backend,
+  const store = createSessionStore({
+    serverAdapter,
     tools: {
       runsInBrowser: (toolName) => browserToolFacts(toolName).automatic,
     },
@@ -1061,7 +1061,7 @@ const storeFor = (
     recordedUserSubmissions,
     close: () => {
       store.close();
-      backend.close();
+      serverAdapter.close();
     },
   };
 };
@@ -1108,7 +1108,7 @@ test("the store sees a first send made while its first read of the conversation 
     const settlement = await settledHere();
     expect(settlement.outcome).toBe("completed");
     expect(reads).toBeGreaterThanOrEqual(2);
-    const view = selectConversationStateView(store.getState());
+    const view = viewFromSessionState(store.getState());
     expect(view.messages.filter(({ role }) => role === "user")).toHaveLength(1);
     expect(view.messages.at(-1)).toMatchObject({
       role: "assistant",
@@ -1204,7 +1204,7 @@ test("a send whose answer is lost is repeated once under the same delivery key a
     expect(recordedUserSubmissions()).toEqual([settlement.submissionId]);
     const state = store.getState();
     expect(state.sends).toEqual([]);
-    const view = selectConversationStateView(state);
+    const view = viewFromSessionState(state);
     expect(view.isRunning).toBe(false);
     expect(view.notice).toBeUndefined();
     expect(view.messages.filter(({ role }) => role === "user")).toEqual([
@@ -1226,16 +1226,16 @@ test("a send whose answer is lost is repeated once under the same delivery key a
 /** The store's view, each time it changes, with when it did; with `approvals`, as that gate shows its calls. */
 const viewsOf = (
   store: ReturnType<typeof storeFor>["store"],
-  approvals?: ConversationApprovals,
+  approvals?: ApprovalGate,
 ) => {
   const views: {
     readonly at: number;
-    readonly view: ReturnType<typeof selectConversationStateView>;
+    readonly view: ReturnType<typeof viewFromSessionState>;
   }[] = [];
   const unsubscribe = store.subscribe(() =>
     views.push({
       at: now(),
-      view: selectConversationStateView(store.getState(), approvals),
+      view: viewFromSessionState(store.getState(), approvals),
     }),
   );
   return { views, unsubscribe };
@@ -1274,7 +1274,7 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
     await entered.promise;
     await vi.waitFor(
       () =>
-        expect(selectConversationStateView(store.getState())).toMatchObject({
+        expect(viewFromSessionState(store.getState())).toMatchObject({
           isRunning: true,
           mayStop: true,
           calls: { "o9-running": { status: "running" } },
@@ -1284,7 +1284,7 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
 
     const stoppedAt = now();
     store.dispatch({ type: "stopRequested" });
-    const pending = selectConversationStateView(store.getState());
+    const pending = viewFromSessionState(store.getState());
     expect(callSignal?.aborted).toBe(true);
     expect(pending).toMatchObject({
       isRunning: true,
@@ -1356,7 +1356,7 @@ test("the store stops its reply while its browser call runs, and shows it stoppe
         (event) => event.startedAt >= stoppedAt && event.method === "POST",
       ),
     ).toEqual([]);
-    const view = selectConversationStateView(store.getState());
+    const view = viewFromSessionState(store.getState());
     expect(view).toMatchObject({
       isRunning: false,
       mayStop: false,
@@ -1409,7 +1409,7 @@ test("the store stops a reply another page started", async () => {
   try {
     await vi.waitFor(
       () =>
-        expect(selectConversationStateView(store.getState())).toMatchObject({
+        expect(viewFromSessionState(store.getState())).toMatchObject({
           isRunning: true,
           mayStop: true,
           stopPending: false,
@@ -1420,12 +1420,12 @@ test("the store stops a reply another page started", async () => {
     expect(store.getState().calls.size).toBe(0);
     // The other page's issued call shows here as held elsewhere.
     expect(
-      createConversationSource(store, { tools: browserTools }).getView().calls,
+      sourceFromStore(store, { tools: browserTools }).getView().calls,
     ).toEqual({ "o10-elsewhere": { status: "held-elsewhere" } });
 
     const stoppedAt = now();
     store.dispatch({ type: "stopRequested" });
-    expect(selectConversationStateView(store.getState())).toMatchObject({
+    expect(viewFromSessionState(store.getState())).toMatchObject({
       mayStop: false,
       stopPending: true,
     });
@@ -1474,7 +1474,7 @@ test("the store stops a reply another page started", async () => {
         ({ method }) => method === "POST",
       ),
     ).toEqual([]);
-    const view = selectConversationStateView(store.getState());
+    const view = viewFromSessionState(store.getState());
     expect(view).toMatchObject({
       isRunning: false,
       mayStop: false,
@@ -1500,10 +1500,10 @@ test("the store stops a reply another page started", async () => {
 const approvalGateFor = () => {
   const coordinator = createBrunchMutationApprovalCoordinator();
   const answers: {
-    readonly kind: Parameters<ConversationApprovals["resolve"]>[1];
+    readonly kind: Parameters<ApprovalGate["resolve"]>[1];
     readonly took: boolean;
   }[] = [];
-  const approvals: ConversationApprovals = {
+  const approvals: ApprovalGate = {
     ...coordinator,
     optionsFor: approvalOptionsFor,
     resolve: (toolCallId, kind) => {
@@ -1564,8 +1564,8 @@ test("a save awaiting consent never offers always allow under Brunch's approval 
       signal: controller.signal,
     });
   }
-  const state: ConversationState = {
-    ...initialConversationState,
+  const state: SessionState = {
+    ...initialSessionState,
     calls: new Map(
       [
         ["save-1", brunchTools.appSaveNet],
@@ -1581,7 +1581,7 @@ test("a save awaiting consent never offers always allow under Brunch's approval 
       ]),
     ),
   };
-  expect(selectConversationStateView(state, approvals).calls).toEqual({
+  expect(viewFromSessionState(state, approvals).calls).toEqual({
     "save-1": {
       status: "awaiting-consent",
       approval: { options: ["allow-once", "reject-once"] },
@@ -1590,7 +1590,7 @@ test("a save awaiting consent never offers always allow under Brunch's approval 
   });
 
   controller.abort();
-  expect(selectConversationStateView(state, approvals).calls).toEqual({
+  expect(viewFromSessionState(state, approvals).calls).toEqual({
     "save-1": { status: "ended" },
     "remove-1": { status: "ended" },
   });
@@ -1613,8 +1613,7 @@ test("the store shows a removal awaiting consent, and runs it once the person al
     gate,
   );
   const { views, unsubscribe } = viewsOf(store, gate.approvals);
-  const view = () =>
-    selectConversationStateView(store.getState(), gate.approvals);
+  const view = () => viewFromSessionState(store.getState(), gate.approvals);
   try {
     store.dispatch({
       type: "sendRequested",
@@ -1676,8 +1675,7 @@ test("a Stop while a removal awaits consent ends it, and an answer after that ch
     },
     gate,
   );
-  const view = () =>
-    selectConversationStateView(store.getState(), gate.approvals);
+  const view = () => viewFromSessionState(store.getState(), gate.approvals);
   try {
     store.dispatch({
       type: "sendRequested",
@@ -1744,7 +1742,7 @@ test("a removal the person denies shows their refusal to the thread, and a Stop'
     },
     gate,
   );
-  const source = createConversationSource(store, {
+  const source = sourceFromStore(store, {
     tools: browserTools,
     approvals: gate.approvals,
   });
@@ -1809,8 +1807,7 @@ test("a Stop right after the person allows a removal, before its admission resum
     },
     gate,
   );
-  const view = () =>
-    selectConversationStateView(store.getState(), gate.approvals);
+  const view = () => viewFromSessionState(store.getState(), gate.approvals);
   try {
     store.dispatch({
       type: "sendRequested",
@@ -1853,10 +1850,7 @@ test("a Stop right after the person allows a removal, before its admission resum
 }, 30_000);
 
 /** The status each view showed for `toolCallId`, in order, without repeats. */
-const callStatusesIn = (
-  views: readonly ConversationView[],
-  toolCallId: string,
-) => {
+const callStatusesIn = (views: readonly ThreadView[], toolCallId: string) => {
   const statuses: string[] = [];
   for (const view of views) {
     const status = view.calls[toolCallId]?.status;
@@ -1885,7 +1879,7 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const sessionFor = (name: string) =>
-    createConversationSession({
+    openSession({
       connection: {
         actorKey: conversation.identity.actorKey,
         chatEndpoint: "http://brunch.test/agents/petrinaut",
@@ -1930,7 +1924,7 @@ test("a session rebuilt mid-turn stops the reply it left, asks again for a tool 
     });
   /** Every view `session` shows, as its source changes. */
   const viewsOfSession = (session: Awaited<ReturnType<typeof sessionFor>>) => {
-    const views: ConversationView[] = [];
+    const views: ThreadView[] = [];
     session.source.subscribe(() => {
       const view = session.source.getView();
       if (views.at(-1) !== view) views.push(view);
@@ -2151,7 +2145,7 @@ const steeredSse = (
 };
 
 /** Every part of the store's view for `toolCallId`. */
-const viewPartsOf = (view: ConversationView, toolCallId: string) =>
+const viewPartsOf = (view: ThreadView, toolCallId: string) =>
   view.messages.flatMap(({ parts }) =>
     parts.filter(
       (part) => "toolCallId" in part && part.toolCallId === toolCallId,
@@ -2227,7 +2221,7 @@ test("a live tool-input stream cut mid-input is reopened, and the input reaches 
       return { output: outline };
     },
   );
-  const source = createConversationSource(store, { tools: browserTools });
+  const source = sourceFromStore(store, { tools: browserTools });
   try {
     store.dispatch({
       type: "sendRequested",
@@ -2359,12 +2353,12 @@ test("the view is out of date while its observation reconnects, keeps the last r
       return { output: outline };
     },
   );
-  const source = createConversationSource(store, { tools: browserTools });
+  const source = sourceFromStore(store, { tools: browserTools });
   const startedAt = now();
   const views: {
     readonly at: number;
     readonly phase: string;
-    readonly view: ConversationView;
+    readonly view: ThreadView;
   }[] = [];
   const unsubscribe = source.subscribe(() =>
     views.push({

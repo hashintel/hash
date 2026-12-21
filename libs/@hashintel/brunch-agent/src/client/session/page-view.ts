@@ -1,17 +1,13 @@
-import { selectConversationView } from "./observed-view";
-import { recordedCallsOf } from "./recorded-calls";
+import { viewFromObservation } from "./observed-view";
+import { recordedCallsOf } from "./server-record";
 import { mayStop, pendingStopsOf } from "./transition";
 
+import type { ViewCall, ViewMessage, ThreadView } from "../thread/view";
+import type { ApprovalGateReader } from "./approval-gate";
 import type {
-  ConversationCall,
-  ConversationMessage,
-  ConversationView,
-} from "../thread/view";
-import type { ConversationApprovalsView } from "./approval-gate";
-import type {
-  ConversationSend,
-  ConversationState,
-  ConversationTools,
+  LocalSend,
+  SessionState,
+  BrowserToolPolicy,
   StartedCall,
 } from "./transition";
 
@@ -25,9 +21,9 @@ import type {
  */
 const callOf = (
   call: StartedCall,
-  approvals: ConversationApprovalsView | undefined,
+  approvals: ApprovalGateReader | undefined,
   pending: ReadonlySet<string>,
-): ConversationCall => {
+): ViewCall => {
   if (pending.has(call.toolCallId)) {
     return {
       status: "awaiting-consent",
@@ -42,7 +38,7 @@ const callOf = (
   return { status: call.status };
 };
 
-const heldElsewhere: ConversationCall = { status: "held-elsewhere" };
+const heldElsewhere: ViewCall = { status: "held-elsewhere" };
 
 /**
  * Each browser call the record shows issued and waiting, with no output, in a
@@ -52,8 +48,8 @@ const heldElsewhere: ConversationCall = { status: "held-elsewhere" };
  * calls, before the admission names it as this page's.
  */
 const callsHeldElsewhereOf = (
-  state: ConversationState<unknown>,
-  tools: ConversationTools,
+  state: SessionState<unknown>,
+  tools: BrowserToolPolicy,
 ): readonly string[] => {
   if (
     state.sends.some(
@@ -78,12 +74,12 @@ const callsHeldElsewhereOf = (
 };
 
 /** Each send's message, kept while the send keeps its object. */
-const sendMessages = new WeakMap<ConversationSend, ConversationMessage>();
+const sendMessages = new WeakMap<LocalSend, ViewMessage>();
 
-const sendMessageOf = (send: ConversationSend): ConversationMessage => {
+const sendMessageOf = (send: LocalSend): ViewMessage => {
   const cached = sendMessages.get(send);
   if (cached !== undefined) return cached;
-  const message: ConversationMessage = {
+  const message: ViewMessage = {
     id: send.messageId,
     role: "user",
     parts: [{ type: "text", text: send.text }],
@@ -94,7 +90,7 @@ const sendMessageOf = (send: ConversationSend): ConversationMessage => {
 };
 
 /**
- * The view of a conversation store's state: the observed record's view, with
+ * The view of a session store's state: the observed record's view, with
  * each send the record does not show yet as a user message under the page's
  * own id, the status of each browser call this page started, and the notice.
  * A send still on its way counts as running; an unconfirmed one does not.
@@ -106,14 +102,14 @@ const sendMessageOf = (send: ConversationSend): ConversationMessage => {
  * message keeps its object from one selection to the next while its record
  * message, or its send, keeps its object.
  */
-export const selectConversationStateView = (
-  state: ConversationState<unknown>,
-  approvals?: ConversationApprovalsView,
-  tools?: ConversationTools,
-): ConversationView => {
-  const view = selectConversationView(state.observation);
+export const viewFromSessionState = (
+  state: SessionState<unknown>,
+  approvals?: ApprovalGateReader,
+  tools?: BrowserToolPolicy,
+): ThreadView => {
+  const view = viewFromObservation(state.observation);
   const pending = approvals?.getPendingSnapshot() ?? new Set<string>();
-  const calls: Record<string, ConversationCall> = {};
+  const calls: Record<string, ViewCall> = {};
   for (const toolCallId of tools === undefined
     ? []
     : callsHeldElsewhereOf(state, tools)) {

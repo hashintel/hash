@@ -29,7 +29,7 @@ import { MarkdownErrorTrackerContext } from "../chat/markdown/load-once";
 import { MarkdownCodeHighlightingContext } from "../chat/markdown/markdown-code-block";
 import { suggestionOf } from "../chat/prompt-chips";
 import { AiAssistantEditorApiContext } from "../editor-api";
-import { ConversationRuntimeProvider } from "../thread-runtime";
+import { ThreadRuntimeProvider } from "../thread-runtime";
 import { useBrunchThreadRuntime } from "./brunch-thread-runtime";
 import {
   usePanelConversation,
@@ -294,7 +294,7 @@ const ConversationAiAssistantPanel = ({
         deliveries: panel.toolCallDeliveries,
       }}
     >
-      <ConversationRuntimeProvider
+      <ThreadRuntimeProvider
         source={source}
         // Retry sends the answer's prompt as a new message and keeps the draft.
         resendPrompt={({ text }) => {
@@ -311,7 +311,7 @@ const ConversationAiAssistantPanel = ({
             {contents}
           </MarkdownCodeHighlightingContext>
         </MarkdownErrorTrackerContext>
-      </ConversationRuntimeProvider>
+      </ThreadRuntimeProvider>
     </LocalToolCallAuthorityContext>
   );
 };

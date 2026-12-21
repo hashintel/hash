@@ -1,6 +1,6 @@
 import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
-import type { ObservedConversation } from "./server-record";
-import type { ConversationSend } from "./transition";
+import type { ObservationSnapshot } from "./server-record";
+import type { LocalSend } from "./transition";
 
 /** A browser call the server issued, as a page runs it. */
 export type RunnableBrowserCall = {
@@ -26,28 +26,28 @@ export type BrowserCallOutcome = {
  * `already-settled` when it had none, `withdrawn` when the Stop's reason was
  * gone before it went out and nothing was asked.
  */
-export type ConversationStopResult =
+export type SessionStopResult =
   | "stop-requested"
   | "already-settled"
   | "withdrawn";
 
 /**
- * The seam between a conversation store and a server. `Context` is the host
- * context a send carries, which only the backend reads.
+ * The seam between a session store and a server. `Context` is the host
+ * context a send carries, which only the adapter reads.
  */
-export type ConversationBackend<Context = unknown> = {
+export type ServerAdapter<Context = unknown> = {
   /** Calls `listener` now and whenever the observed conversation changes. */
   readonly observe: (
-    listener: (observation: ObservedConversation) => void,
+    listener: (observation: ObservationSnapshot) => void,
   ) => () => void;
   /**
    * Resolves once the server has admitted the message, with its submission.
-   * Rejects with a `ConversationSendRefusal` when the server did not confirm
+   * Rejects with a `SubmitRefusal` when the server did not confirm
    * it; a repeat under the same delivery key resolves with the original
    * submission if the first was admitted.
    */
   readonly submit: (
-    send: ConversationSend<Context>,
+    send: LocalSend<Context>,
   ) => Promise<{ readonly submissionId: string }>;
   /**
    * Asks the server to stop `submissionId`, unless `stillWanted`, checked just
@@ -70,7 +70,7 @@ export type ConversationBackend<Context = unknown> = {
   readonly stop: (
     submissionId: string,
     options: { readonly stillWanted: () => boolean },
-  ) => Promise<ConversationStopResult>;
+  ) => Promise<SessionStopResult>;
   readonly browserCalls: {
     /** Claims one issued call, runs it through `execute`, and posts what happened. */
     readonly run: (
@@ -79,3 +79,35 @@ export type ConversationBackend<Context = unknown> = {
     ) => Promise<void>;
   };
 };
+
+/**
+ * Why a server did not confirm a send: `not-admitted` when the failure shows
+ * the message never reached the conversation, `unconfirmed` when it may have.
+ */
+export type SendRefusalReason = "not-admitted" | "unconfirmed";
+
+/** What a server adapter's `submit` rejects with when a send was not confirmed. */
+export class SubmitRefusal extends Error {
+  public readonly reason: SendRefusalReason;
+
+  public constructor(
+    reason: SendRefusalReason,
+    options?: { readonly cause?: unknown },
+  ) {
+    super(
+      reason === "not-admitted"
+        ? "The message was not sent."
+        : "The message may not have been sent.",
+      options,
+    );
+    this.name = "SubmitRefusal";
+    this.reason = reason;
+  }
+}
+
+/**
+ * The refusal a failed submit means. Anything but a typed refusal leaves it
+ * unknown whether the message arrived, so it counts as unconfirmed.
+ */
+export const sendRefusalReasonOf = (error: unknown): SendRefusalReason =>
+  error instanceof SubmitRefusal ? error.reason : "unconfirmed";

@@ -1,4 +1,4 @@
-import type { BrowserCallOutcome, ConversationBackend } from "./server-adapter";
+import type { BrowserCallOutcome, ServerAdapter } from "./server-adapter";
 import type { IssuedBrowserCall, StartedCallStatus } from "./transition";
 
 /**
@@ -42,7 +42,7 @@ export const createBrowserCallRunner = ({
   onStatus,
   onError,
 }: {
-  readonly run: ConversationBackend["browserCalls"]["run"];
+  readonly run: ServerAdapter["browserCalls"]["run"];
   readonly execute: ExecuteBrowserCall;
   readonly onStatus: (toolCallId: string, status: StartedCallStatus) => void;
   readonly onError: (error: unknown) => void;

@@ -1,12 +1,12 @@
 import { FlueApiError } from "@flue/sdk";
 import { describe, expect, test, vi } from "vitest";
 
-import { ConversationSendRefusal } from "../session/send-refusal";
-import { createConversationStore } from "../session/store";
+import { SubmitRefusal } from "../session/server-adapter";
+import { createSessionStore } from "../session/store";
 import { mayStop, stopNotices } from "../session/transition";
-import { createFlueConversationBackend } from "./server-adapter";
+import { createFlueServerAdapter } from "./server-adapter";
 
-import type { ConversationSend } from "../session/transition";
+import type { LocalSend } from "../session/transition";
 import type {
   AgentConversationObservationSnapshot,
   FlueClient,
@@ -57,8 +57,8 @@ const fakeClient = (
   return { client, refresh, send: sendMock, abort, show };
 };
 
-const backendFor = (client: FlueClient) =>
-  createFlueConversationBackend({
+const serverAdapterFor = (client: FlueClient) =>
+  createFlueServerAdapter({
     client,
     liveToolStream: { headers: {} },
     tools: { clientToolNames: new Set() },
@@ -72,7 +72,7 @@ const backendFor = (client: FlueClient) =>
     },
   });
 
-const send: ConversationSend<PetrinautSubmissionContext> = {
+const send: LocalSend<PetrinautSubmissionContext> = {
   messageId: "page-1",
   text: "Read the net.",
   context: undefined,
@@ -92,14 +92,14 @@ const refusalOf = async (submission: Promise<unknown>) => {
     () => undefined,
     (reason: unknown) => reason,
   );
-  expect(error).toBeInstanceOf(ConversationSendRefusal);
-  return error as ConversationSendRefusal;
+  expect(error).toBeInstanceOf(SubmitRefusal);
+  return error as SubmitRefusal;
 };
 
 test("a send resolves on admission with its submission, under the chat transport's delivery key", async () => {
   const { client, send: clientSend } = fakeClient("absent", admitted);
-  const backend = backendFor(client);
-  await expect(backend.submit(send)).resolves.toEqual({
+  const serverAdapter = serverAdapterFor(client);
+  await expect(serverAdapter.submit(send)).resolves.toEqual({
     submissionId: "submission-1",
   });
   expect(clientSend).toHaveBeenCalledWith({
@@ -109,14 +109,14 @@ test("a send resolves on admission with its submission, under the chat transport
       binding: { conversationId: "conversation-1", documentId: "document-1" },
     },
   });
-  backend.close();
+  serverAdapter.close();
 });
 
 test("a send refused before admission is not admitted", async () => {
   const { client } = fakeClient("absent", async () => {
     throw new FlueApiError(400, "Rejected");
   });
-  const refusal = await refusalOf(backendFor(client).submit(send));
+  const refusal = await refusalOf(serverAdapterFor(client).submit(send));
   expect(refusal.reason).toBe("not-admitted");
   expect(refusal.cause).toMatchObject({
     name: "FlueChatAdmissionError",
@@ -131,7 +131,7 @@ test.each([
   const { client } = fakeClient("absent", async () => {
     throw failure;
   });
-  const refusal = await refusalOf(backendFor(client).submit(send));
+  const refusal = await refusalOf(serverAdapterFor(client).submit(send));
   expect(refusal.reason).toBe("unconfirmed");
   expect(refusal.cause).toMatchObject({ failure: { kind: "ambiguous" } });
 });
@@ -146,7 +146,7 @@ test("a send whose delivery key already names a submission resolves with that su
       },
     });
   });
-  await expect(backendFor(client).submit(send)).resolves.toEqual({
+  await expect(serverAdapterFor(client).submit(send)).resolves.toEqual({
     submissionId: "submission-0",
   });
 });
@@ -154,7 +154,7 @@ test("a send whose delivery key already names a submission resolves with that su
 test("a send whose delivery key would pass the server's limit is never sent", async () => {
   const { client, send: clientSend } = fakeClient("absent", admitted);
   const refusal = await refusalOf(
-    backendFor(client).submit({ ...send, messageId: "x".repeat(250) }),
+    serverAdapterFor(client).submit({ ...send, messageId: "x".repeat(250) }),
   );
   expect(refusal.reason).toBe("not-admitted");
   expect(clientSend).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ test.each(["absent", "loading"] as const)(
   "an admission refreshes the observation once while it holds no record (%s)",
   async (phase) => {
     const { client, refresh } = fakeClient(phase, admitted);
-    await backendFor(client).submit(send);
+    await serverAdapterFor(client).submit(send);
     expect(refresh).toHaveBeenCalledOnce();
   },
 );
@@ -175,7 +175,7 @@ test("an admission does not refresh an observation that holds a record", async (
     messages: [],
     settlements: [],
   });
-  await backendFor(client).submit(send);
+  await serverAdapterFor(client).submit(send);
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -183,7 +183,7 @@ test("a refused send does not refresh the observation", async () => {
   const { client, refresh } = fakeClient("absent", async () => {
     throw new FlueApiError(400, "Rejected");
   });
-  await refusalOf(backendFor(client).submit(send));
+  await refusalOf(serverAdapterFor(client).submit(send));
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -197,9 +197,9 @@ test.each([
   async (aborted, result) => {
     const { client, abort } = fakeClient("live", admitted);
     abort.mockResolvedValueOnce({ aborted });
-    await expect(backendFor(client).stop("submission-1", wanted)).resolves.toBe(
-      result,
-    );
+    await expect(
+      serverAdapterFor(client).stop("submission-1", wanted),
+    ).resolves.toBe(result);
     expect(abort).toHaveBeenCalledOnce();
   },
 );
@@ -207,17 +207,17 @@ test.each([
 test("a Stop no longer wanted when it would go out is withdrawn without an abort", async () => {
   const { client, abort } = fakeClient("live", admitted);
   await expect(
-    backendFor(client).stop("submission-1", { stillWanted: () => false }),
+    serverAdapterFor(client).stop("submission-1", { stillWanted: () => false }),
   ).resolves.toBe("withdrawn");
   expect(abort).not.toHaveBeenCalled();
 });
 
 test("a Stop checks it is still wanted just before the abort, without waiting for a send still being admitted", async () => {
   const { client, abort } = fakeClient("live", () => new Promise(() => {}));
-  const backend = backendFor(client);
-  void backend.submit(send);
+  const serverAdapter = serverAdapterFor(client);
+  void serverAdapter.submit(send);
   const checks: number[] = [];
-  const stopped = backend.stop("submission-1", {
+  const stopped = serverAdapter.stop("submission-1", {
     stillWanted: () => {
       checks.push(abort.mock.calls.length);
       return true;
@@ -232,12 +232,12 @@ test("a Stop whose abort fails rejects", async () => {
   const { client, abort } = fakeClient("live", admitted);
   const failure = new FlueApiError(500, "Unavailable");
   abort.mockRejectedValueOnce(failure);
-  await expect(backendFor(client).stop("submission-1", wanted)).rejects.toBe(
-    failure,
-  );
+  await expect(
+    serverAdapterFor(client).stop("submission-1", wanted),
+  ).rejects.toBe(failure);
 });
 
-// A Stop through the real store and this backend.
+// A Stop through the real store and this serverAdapter.
 
 /** A send the test answers when it says, one per attempt. */
 const heldSends = () => {
@@ -286,23 +286,23 @@ const anotherReplyRunning: FlueConversationState = {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** A store on this backend, over a record that starts empty. */
+/** A store on this serverAdapter, over a record that starts empty. */
 const storeOn = (send: FlueClient["send"]) => {
   const fake = fakeClient("live", send, {
     conversationId: "conversation-1",
     messages: [],
     settlements: [],
   });
-  const backend = backendFor(fake.client);
+  const serverAdapter = serverAdapterFor(fake.client);
   const report = vi.fn<(error: unknown) => void>();
-  const store = createConversationStore<PetrinautSubmissionContext>({
-    backend,
+  const store = createSessionStore<PetrinautSubmissionContext>({
+    serverAdapter,
     tools: { runsInBrowser: () => false },
     execute: async () => ({ output: undefined }),
     restoreDraft: () => {},
     report,
   });
-  return { ...fake, backend, store, report };
+  return { ...fake, serverAdapter, store, report };
 };
 
 const sendText = (messageId: string) =>
@@ -315,7 +315,7 @@ test.each([
   "a Stop waits for the send pending when pressed, through its automatic repeat, then aborts once when the repeat %s",
   async (_case, repeatAnswer) => {
     const held = heldSends();
-    const { store, abort, show, send, backend } = storeOn(held.send);
+    const { store, abort, show, send, serverAdapter } = storeOn(held.send);
     store.dispatch(sendText("page-1"));
     show(anotherReplyRunning);
     store.dispatch({ type: "stopRequested" });
@@ -346,13 +346,13 @@ test.each([
     await settle();
     expect(abort).toHaveBeenCalledOnce();
     store.close();
-    backend.close();
+    serverAdapter.close();
   },
 );
 
 test("a Stop does not wait for a retry the person clicks after it, even under the retried send's key", async () => {
   const held = heldSends();
-  const { store, abort, show, send, backend } = storeOn(held.send);
+  const { store, abort, show, send, serverAdapter } = storeOn(held.send);
   // One send's answers are both lost: it is unconfirmed.
   store.dispatch(sendText("page-0"));
   held.attempt(0).reject(lostAnswer());
@@ -384,17 +384,19 @@ test("a Stop does not wait for a retry the person clicks after it, even under th
     store.getState().sends.find(({ messageId }) => messageId === "page-0"),
   ).toMatchObject({ state: "sending", retried: true });
   store.close();
-  backend.close();
+  serverAdapter.close();
 });
 
 test("a Stop waiting for a pending send finishes after the store closes, through the send's repeat, with one abort", async () => {
   const held = heldSends();
-  const { store, abort, show, send, backend, report } = storeOn(held.send);
+  const { store, abort, show, send, serverAdapter, report } = storeOn(
+    held.send,
+  );
   store.dispatch(sendText("page-1"));
   show(anotherReplyRunning);
   store.dispatch({ type: "stopRequested" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 
   held.attempt(0).reject(lostAnswer());
   await settle();
@@ -459,7 +461,7 @@ describe.each([
       async (order) => {
         const held = heldSends();
         const setup = storeOn(held.send);
-        const { store, abort, backend } = setup;
+        const { store, abort, serverAdapter } = setup;
         await twoSendsPending(held, setup);
         store.dispatch(press);
         expect(store.getState().stop).toMatchObject({ state: "requested" });
@@ -485,14 +487,14 @@ describe.each([
         await settle();
         expect(abort).toHaveBeenCalledOnce();
         store.close();
-        backend.close();
+        serverAdapter.close();
       },
     );
 
     test("aborts nothing and leaves nothing pending when neither send is admitted", async () => {
       const held = heldSends();
       const setup = storeOn(held.send);
-      const { store, abort, backend } = setup;
+      const { store, abort, serverAdapter } = setup;
       await twoSendsPending(held, setup);
       store.dispatch(press);
       await loseBothAnswers(held, 3);
@@ -504,13 +506,13 @@ describe.each([
       expect(store.getState().stop).toBeUndefined();
       expect(abort).not.toHaveBeenCalled();
       store.close();
-      backend.close();
+      serverAdapter.close();
     });
 
     test("does not follow a retry made after it, even under the same delivery key", async () => {
       const held = heldSends();
       const setup = storeOn(held.send);
-      const { store, abort, send, backend } = setup;
+      const { store, abort, send, serverAdapter } = setup;
       await twoSendsPending(held, setup);
       store.dispatch(press);
       await loseBothAnswers(held, 3);
@@ -529,17 +531,17 @@ describe.each([
       await settle();
       expect(abort).not.toHaveBeenCalled();
       store.close();
-      backend.close();
+      serverAdapter.close();
     });
 
     test("still aborts once after the store closes, when the surviving send is admitted", async () => {
       const held = heldSends();
       const setup = storeOn(held.send);
-      const { store, abort, backend } = setup;
+      const { store, abort, serverAdapter } = setup;
       await twoSendsPending(held, setup);
       store.dispatch(press);
       store.close();
-      backend.close();
+      serverAdapter.close();
 
       await loseBothAnswers(held, 3);
       expect(abort).not.toHaveBeenCalled();
@@ -557,7 +559,7 @@ test.each(["before", "after"] as const)(
   async (order) => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend } = setup;
+    const { store, abort, show, serverAdapter } = setup;
     await twoSendsPending(held, setup);
     show(anotherReplyRunning);
     store.dispatch({ type: "stopRequested" });
@@ -581,7 +583,7 @@ test.each(["before", "after"] as const)(
       state: "requested",
     });
     store.close();
-    backend.close();
+    serverAdapter.close();
   },
 );
 
@@ -592,7 +594,7 @@ test.each([
   "a pressed Stop whose only pending send ends %s",
   async (_case, aborts) => {
     const held = heldSends();
-    const { store, abort, show, backend } = storeOn(held.send);
+    const { store, abort, show, serverAdapter } = storeOn(held.send);
     store.dispatch(sendText("page-1"));
     store.dispatch({ type: "stopRequested" });
     show(anotherReplyRunning);
@@ -606,7 +608,7 @@ test.each([
       aborts === 1 ? "requested" : undefined,
     );
     store.close();
-    backend.close();
+    serverAdapter.close();
   },
 );
 
@@ -675,7 +677,7 @@ describe.each([
       async (_answer, outcome) => {
         const held = heldSends();
         const setup = storeOn(held.send);
-        const { store, abort, show, backend, report } = setup;
+        const { store, abort, show, serverAdapter, report } = setup;
         const aborts = heldAborts(setup);
         await pressStop(held, setup);
         expect(abort).toHaveBeenCalledOnce();
@@ -702,7 +704,7 @@ describe.each([
         expect(mayStop(store.getState())).toBe(true);
         expect(abort).toHaveBeenCalledOnce();
         store.close();
-        backend.close();
+        serverAdapter.close();
       },
     );
   },
@@ -713,7 +715,7 @@ test.each(abortAnswers)(
   async (_answer, outcome) => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend, report } = setup;
+    const { store, abort, show, serverAdapter, report } = setup;
     const aborts = heldAborts(setup);
     // One send unconfirmed, a second admitted and running.
     store.dispatch(sendText("page-0"));
@@ -755,7 +757,7 @@ test.each(abortAnswers)(
     expect(report).toHaveBeenCalledWith(current);
     expect(abort).toHaveBeenCalledTimes(2);
     store.close();
-    backend.close();
+    serverAdapter.close();
   },
 );
 
@@ -768,7 +770,7 @@ describe.each([
     test("aborts once for the second when the first settles and the third loses both answers", async () => {
       const held = heldSends();
       const setup = storeOn(held.send);
-      const { store, abort, show, backend } = setup;
+      const { store, abort, show, serverAdapter } = setup;
       // Three sends unconfirmed, then each retried: the first two retries
       // admitted, the third still pending.
       store.dispatch(sendText("page-0"));
@@ -805,7 +807,7 @@ describe.each([
         state: "requested",
       });
       store.close();
-      backend.close();
+      serverAdapter.close();
     });
   },
 );
@@ -853,11 +855,11 @@ describe.each(["refused", "lost"] as const)(
       async (_case, repeat) => {
         const held = heldSends();
         const setup = storeOn(held.send);
-        const { store, abort, send, backend } = setup;
+        const { store, abort, send, serverAdapter } = setup;
         await retryAfterStop(held, setup);
         store.dispatch({ type: "pageLeft" });
         store.close();
-        backend.close();
+        serverAdapter.close();
 
         await loseAdmission(held, 2, how);
         expect(abort).not.toHaveBeenCalled();
@@ -884,11 +886,11 @@ describe.each(["refused", "lost"] as const)(
 test("leaving after a retry made after Stop aborts once for each, when the send pending at the press is admitted after the retry", async () => {
   const held = heldSends();
   const setup = storeOn(held.send);
-  const { store, abort, backend } = setup;
+  const { store, abort, serverAdapter } = setup;
   await retryAfterStop(held, setup);
   store.dispatch({ type: "pageLeft" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 
   // The retry is admitted first: the leave's Stop goes out for it alone.
   held.attempt(3).resolve(admittedAs("submission-a"));
@@ -913,7 +915,7 @@ describe.each([
       async (order) => {
         const held = heldSends();
         const setup = storeOn(held.send);
-        const { store, abort, backend } = setup;
+        const { store, abort, serverAdapter } = setup;
         const aborts = heldAborts(setup);
         await retryAfterStop(held, setup);
         held.attempt(2).resolve(admittedAs("submission-1"));
@@ -930,7 +932,7 @@ describe.each([
         }
         store.dispatch({ type: "pageLeft" });
         store.close();
-        backend.close();
+        serverAdapter.close();
         if (order === "after") {
           expect(abort).toHaveBeenCalledOnce();
           held.attempt(3).resolve(admittedAs("submission-a"));
@@ -947,7 +949,7 @@ describe.each([
 test("leaving with nothing new since a Stop that has gone out aborts nothing more", async () => {
   const held = heldSends();
   const setup = storeOn(held.send);
-  const { store, abort, backend } = setup;
+  const { store, abort, serverAdapter } = setup;
   store.dispatch(sendText("page-1"));
   store.dispatch({ type: "stopRequested" });
   held.attempt(0).resolve(admittedAs("submission-1"));
@@ -957,7 +959,7 @@ test("leaving with nothing new since a Stop that has gone out aborts nothing mor
   store.dispatch({ type: "pageLeft" });
   expect(store.getState().stop).toBe(pending);
   store.close();
-  backend.close();
+  serverAdapter.close();
   await settle();
   expect(abort).toHaveBeenCalledOnce();
 });
@@ -965,7 +967,7 @@ test("leaving with nothing new since a Stop that has gone out aborts nothing mor
 test("the person's abort failing after a leave with work of its own leaves the leave's Stop pending, and it still goes out", async () => {
   const held = heldSends();
   const setup = storeOn(held.send);
-  const { store, abort, backend, report } = setup;
+  const { store, abort, serverAdapter, report } = setup;
   const aborts = heldAborts(setup);
   await retryAfterStop(held, setup);
   held.attempt(2).resolve(admittedAs("submission-1"));
@@ -989,7 +991,7 @@ test("the person's abort failing after a leave with work of its own leaves the l
   await settle();
   expect(store.getState().stop).not.toMatchObject({ reason: "leave" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 });
 
 // A pressed Stop does not take a retry made after it as its target.
@@ -1000,7 +1002,7 @@ describe("a pressed Stop whose pending send loses both answers, with a retry mad
     async (order) => {
       const held = heldSends();
       const setup = storeOn(held.send);
-      const { store, abort, show, backend } = setup;
+      const { store, abort, show, serverAdapter } = setup;
       await retryAfterStop(held, setup);
       const admitRetry = async () => {
         held.attempt(3).resolve(admittedAs("submission-a"));
@@ -1016,14 +1018,14 @@ describe("a pressed Stop whose pending send loses both answers, with a retry mad
       // The retry's reply runs on, and the person may stop it.
       expect(mayStop(store.getState())).toBe(true);
       store.close();
-      backend.close();
+      serverAdapter.close();
     },
   );
 
   test("still stops the reply known running when it was pressed, ending the retry's with it", async () => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend } = setup;
+    const { store, abort, show, serverAdapter } = setup;
     store.dispatch(sendText("page-0"));
     await loseBothAnswers(held, 0);
     store.dispatch(sendText("page-1"));
@@ -1047,7 +1049,7 @@ describe("a pressed Stop whose pending send loses both answers, with a retry mad
       state: "requested",
     });
     store.close();
-    backend.close();
+    serverAdapter.close();
   });
 });
 
@@ -1077,10 +1079,10 @@ const pressOverOwnReply = async (
 };
 
 /** As `session.end()` leaves. */
-const leave = ({ store, backend }: HeldStore) => {
+const leave = ({ store, serverAdapter }: HeldStore) => {
   store.dispatch({ type: "pageLeft" });
   store.close();
-  backend.close();
+  serverAdapter.close();
 };
 
 test("leaving after this page's reply was answered with nothing running, before the record shows it settled, aborts nothing more", async () => {
@@ -1261,7 +1263,7 @@ describe("a send unconfirmed, its submission shown running and answered with not
   test("is still stopped when the person presses Stop again, whatever it is admitted as", async () => {
     const held = heldSends();
     const setup = storeOn(held.send);
-    const { store, abort, show, backend } = setup;
+    const { store, abort, show, serverAdapter } = setup;
     const answers = heldAborts(setup);
     store.dispatch(sendText("page-0"));
     await loseBothAnswers(held, 0);
@@ -1282,7 +1284,7 @@ describe("a send unconfirmed, its submission shown running and answered with not
       reason: "user",
     });
     store.close();
-    backend.close();
+    serverAdapter.close();
   });
 });
 

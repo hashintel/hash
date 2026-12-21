@@ -9,7 +9,7 @@ import {
 } from "@hashintel/petrinaut-core";
 import { ErrorTrackerContext } from "@hashintel/petrinaut/react";
 
-import { ordinaryConstructionConversationIdFrom } from "../../hosts/petrinaut/brunch-conversation-id";
+import { ordinaryConstructionConversationIdFrom } from "../../hosts/petrinaut/document-conversation";
 import {
   BrunchProvider,
   type BrunchProviderSession,

@@ -64,8 +64,7 @@ import {
   toPetrinautAiToolOutput,
 } from "../../../hosts/petrinaut/tool-summaries";
 import { readUserGuidePage } from "../../../hosts/petrinaut/user-guide";
-import { latestReplyOf } from "../../../thread/latest-reply";
-import { messageTextOf } from "../../../thread/message-text";
+import { latestReplyOf, messageTextOf } from "../../../thread/reading";
 import { approvalOptionsFor } from "../../../tools/approval-policy";
 import {
   drawableInteractiveTool,
@@ -76,8 +75,8 @@ import { useLatest } from "../../shared/use-latest";
 import { useTemporaryEditRefusal } from "../temporary-editor-compat";
 import {
   type BridgeHandlers,
-  conversationViewOf,
-  createConversationSourceStore,
+  threadViewOf,
+  createUseChatSourceStore,
 } from "./use-chat-source";
 import { createDiagnosticsAwareAiTransport } from "./use-panel-conversation/create-diagnostics-aware-ai-transport";
 import { createReasoningTimingAwareAiTransport } from "./use-panel-conversation/create-reasoning-timing-aware-ai-transport";
@@ -104,7 +103,7 @@ import type {
 import type { OnInteractiveToolSubmit } from "../panel-contents";
 import type { PetrinautAiAssistant } from "../petrinaut";
 
-/** The composer's text, reached from above `ConversationRuntimeProvider`. */
+/** The composer's text, reached from above `ThreadRuntimeProvider`. */
 export type ComposerHandle = {
   readonly getText: () => string;
   readonly setText: (text: string) => void;
@@ -2756,7 +2755,7 @@ export const usePanelConversation = ({
   // Rebuilt on every render from the controller's whole state, then kept
   // identical by comparison below rather than memoised on a dependency list.
   // eslint-disable-next-line react/refs -- `deliveredHere` reads the delivery refs while rendering the view, as the panel's contents do when they call it.
-  const candidateView = conversationViewOf({
+  const candidateView = threadViewOf({
     messages: displayMessages,
     isRunning,
     stoppedMessageId: anchoredMessageIdOf(messages, stoppedAnchor),
@@ -2824,10 +2823,7 @@ export const usePanelConversation = ({
   });
   // eslint-disable-next-line react/refs -- the handlers are read when an action runs, not while rendering.
   const [sourceStore] = useState(() =>
-    createConversationSourceStore(
-      () => bridgeHandlersRef.current,
-      candidateView,
-    ),
+    createUseChatSourceStore(() => bridgeHandlersRef.current, candidateView),
   );
   // The published view changes only when something it shows changed.
   const view = sourceStore.update(candidateView);

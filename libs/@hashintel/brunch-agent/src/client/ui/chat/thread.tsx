@@ -1,6 +1,6 @@
 /**
  * Brunch's chat transcript on assistant-ui's primitives. It reads the thread
- * from assistant-ui's state alone, under `ConversationRuntimeProvider`: a
+ * from assistant-ui's state alone, under `ThreadRuntimeProvider`: a
  * reply's reasoning and tool calls in work folds, its text between them, and
  * a tool's own UI from the runtime's toolkit. It places what the runtime
  * doesn't hold (what earlier Voice turns left, a host's system notes) as

@@ -93,6 +93,3 @@ export type PetrinautAiMessage = UIMessage<
 
 /** Sends each request and streams the reply. */
 export type PetrinautAiTransport = ChatTransport<PetrinautAiMessage>;
-
-/** Sends each request and streams the reply. */
-export type PetrinautAiChatTransport = PetrinautAiTransport;

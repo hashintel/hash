@@ -2,7 +2,7 @@ import { expect, test, vi } from "vitest";
 
 import { liveToolRetainedEvents } from "@local/flue-aisdk-transport";
 
-import { observeConversation } from "./observe";
+import { observeFlue } from "./observe";
 
 import type {
   AgentConversationObservationSnapshot,
@@ -153,7 +153,7 @@ const observe = () => {
   const { client, show } = fakeClient();
   const channel = fakeLiveChannel();
   const onError = vi.fn();
-  const observation = observeConversation({
+  const observation = observeFlue({
     client,
     liveToolStream: { fetch: channel.fetch, headers: {}, onError },
     tools: { clientToolNames: new Set() },

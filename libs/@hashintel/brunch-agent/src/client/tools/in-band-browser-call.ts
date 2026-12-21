@@ -13,7 +13,7 @@ import {
 } from "../../contracts/hosts/petrinaut/browser-executed-tools";
 
 import type { HostToolResultMetadata } from "../../contracts/hosts/petrinaut/browser-metadata";
-import type { BrunchConnection, BrunchFetch } from "../flue/connection";
+import type { FlueConnection, BrunchFetch } from "../flue/connection";
 import type { FlueClient } from "@flue/sdk";
 import type {
   BrowserCallClaim,
@@ -57,7 +57,7 @@ export const BROWSER_CALL_STALE_MESSAGE =
  * a deploy overlaps old and new tasks, finds no call (FE-2149).
  */
 export const createInBandBrowserCalls = (
-  input: Pick<BrunchConnection, "actorKey" | "legacyActorHeader" | "fetch"> & {
+  input: Pick<FlueConnection, "actorKey" | "legacyActorHeader" | "fetch"> & {
     readonly client: Promise<FlueClient>;
     readonly binding: BrowserContext["binding"];
     /** Builds the metadata of a call's result from `handed`, the fields its tool handed it. */

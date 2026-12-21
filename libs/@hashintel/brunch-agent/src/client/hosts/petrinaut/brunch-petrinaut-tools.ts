@@ -31,7 +31,6 @@ import {
 import { summarizeApplyAutoLayout } from "./tool-summaries";
 
 import type { HostToolResultMetadata } from "../../../contracts/hosts/petrinaut/browser-metadata";
-import type { ReplayReadiness } from "../../session/server-record";
 import type { PetrinautAiAutomaticTool } from "../../tools/ai-automatic-tool";
 import type { FlueConversationState } from "@flue/sdk";
 
@@ -40,6 +39,14 @@ type RetainedCall = Pick<ClientToolHistoryResult, "toolName"> &
     readonly input: unknown;
     readonly metadata?: ClientToolResultMetadata;
   };
+/**
+ * A replay derived from the first authoritative history of one binding:
+ * `pending` until that history is captured and verified, which fails closed.
+ */
+export type ReplayReadiness<Replay> =
+  | { readonly status: "pending" }
+  | { readonly status: "ready"; readonly replay: Replay };
+
 export interface CanonicalPetrinautReplay {
   readonly calls: ReadonlyMap<string, RetainedCall>;
 }
