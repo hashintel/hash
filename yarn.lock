@@ -6998,6 +6998,7 @@ __metadata:
     react-dom: "npm:19.2.6"
     react-icons: "npm:5.5.0"
     rolldown: "catalog:"
+    rolldown-plugin-dts: "npm:0.28.8"
     streamdown: "npm:2.8.1"
     typescript: "catalog:"
     valibot: "npm:1.4.2"

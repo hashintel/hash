@@ -5,9 +5,8 @@ import {
   readRecordedCall,
   type NetStructure,
 } from "@hashintel/brunch-agent";
+import { netResultView } from "@hashintel/brunch-agent/agent/basis";
 import { getLatestNetDefinitionToolName } from "@hashintel/petrinaut-core/ai";
-
-import { netResultView } from "./net-view.ts";
 
 import type { FlueConversationSnapshot } from "@flue/sdk";
 import type { SDCPN } from "@hashintel/petrinaut-core";

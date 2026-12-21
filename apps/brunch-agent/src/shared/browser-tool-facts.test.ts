@@ -13,6 +13,7 @@ import {
   brunchTools,
   canonicalContent,
 } from "@hashintel/brunch-agent";
+import { netResultView } from "@hashintel/brunch-agent/agent/basis";
 
 import { createBrunchContextProjection } from "./context-projection.ts";
 import {
@@ -21,7 +22,6 @@ import {
   issueBrowserCall,
 } from "./conversation/browser-call-rendezvous.ts";
 import { netCalls } from "./conversation/net-changes.ts";
-import { netResultView } from "./conversation/net-view.ts";
 
 import type { ContextProjectionEntry } from "@flue/runtime";
 import type { FlueConversationSnapshot } from "@flue/sdk";

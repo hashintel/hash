@@ -8,10 +8,10 @@
 import {
   browserExecutedToolNames,
   browserToolFacts,
-  parseClientToolResultMetadata,
-} from "@hashintel/brunch-agent";
+} from "../../../../petrinaut/browser-executed-tools";
+import { parseClientToolResultMetadata } from "../../../../petrinaut/browser-metadata";
 
-import type { NetStructure } from "@hashintel/brunch-agent";
+import type { NetStructure } from "../../../../petrinaut/net-readers";
 
 /** Whether a settled result of this tool can show the model the net. */
 export const mayShowNet = (toolName: string): boolean => {
