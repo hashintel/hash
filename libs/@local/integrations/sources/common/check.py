@@ -199,7 +199,7 @@ def same_bytes(
         if changed and newest:
             issue = (
                 f"{', '.join(changed)} changed since the file was generated: run the generate "
-                "step, which records the new digests"
+                "step, which writes the newest version again in place"
             )
             return f"the same bytes, though {', '.join(changed)} changed since", [issue]
         if changed:

@@ -1,6 +1,7 @@
 """A source file: its versions, what differs between two versions, and what a tenant fills in."""
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -17,6 +18,8 @@ COMPARED_AS_TABLE = {"name", "primary_key", "columns", "x-references"}
 COMPARED_AS_COLUMN = {"data_type", "nullable", "x-origin"}
 # The keys of a source file that say nothing about what is collected.
 NOT_COMPARED = {"resources", "x-version", "x-generated-from"}
+# The keys of a table whose order says nothing: the places that a table is filled from.
+UNORDERED = {"x-embedded"}
 
 
 class Indented(yaml.SafeDumper):
@@ -69,7 +72,7 @@ def source_path(folder: Path, version: int | None = None) -> Path:
     """Return the source file of `version` in `folder`, or of the newest version when none is given.
 
     A source file holds the tables that are collected, with their columns, references and fetch
-    settings. A version is never changed after it is written: a change is a new file.
+    settings. A version is never changed in what it collects: such a change is a new file.
     """
     if version is None:
         versions = source_versions(folder)
@@ -126,6 +129,15 @@ def table_changes(name: str, old: dict, new: dict) -> list[tuple[str, str]]:
     return changes
 
 
+def same_value(key: str, old: object, new: object) -> bool:
+    """Return whether a table's setting `key` is the same, in any order where order says nothing."""
+    if key in UNORDERED and isinstance(old, list) and isinstance(new, list):
+        return sorted(json.dumps(item, sort_keys=True) for item in old) == sorted(
+            json.dumps(item, sort_keys=True) for item in new
+        )
+    return old == new
+
+
 def changes_between(previous: dict, source: dict) -> list[tuple[str, str]]:
     """Return what differs between two source files, each as `additive` or `breaking`.
 
@@ -154,7 +166,7 @@ def changes_between(previous: dict, source: dict) -> list[tuple[str, str]]:
         changes += [
             ("additive", f"{name}: {key} changed")
             for key in sorted((old.keys() | new.keys()) - COMPARED_AS_TABLE)
-            if old.get(key) != new.get(key)
+            if not same_value(key, old.get(key), new.get(key))
         ]
     changes += [
         ("additive", f"{key} changed")
@@ -173,9 +185,9 @@ def rendered(source: dict, header: str) -> str:
 def write_next_version(folder: Path, source: dict, header: str) -> None:
     """Write `source` as the next version in `folder` when it differs from the newest version.
 
-    A version is never overwritten, apart from the digests of the files it was generated from:
-    when those files changed and the source file would not, the newest version records their
-    new digests, and the rest of its text stays as it is. The first version is 1.
+    A version is never changed in what it collects. When nothing that is collected differs, the
+    newest version is written again in place: it then records the digests of the files it is
+    generated from now, and the order they give its columns. The first version is 1.
     """
     versions = source_versions(folder)
     source["x-version"] = 1
@@ -185,14 +197,13 @@ def write_next_version(folder: Path, source: dict, header: str) -> None:
         text = newest.read_text()
         changes = changes_between(yaml.safe_load(text), source)
         if not changes:
-            recorded = rendered({"x-generated-from": source["x-generated-from"]}, "")
-            block = re.compile(r"^x-generated-from:\n(?:  .*\n)+", flags=re.MULTILINE)
-            again = block.sub(recorded, text, count=1)
+            source["x-version"] = versions[-1]
+            again = rendered(source, header)
             if again == text:
                 print(f"{newest.name} is current: nothing written")
             else:
                 newest.write_text(again)
-                print(f"{newest.name} is current: recorded the new digests of its files")
+                print(f"{newest.name} collects the same: written again in place")
             return
         source["x-version"] = versions[-1] + 1
     path = source_path(folder, source["x-version"])

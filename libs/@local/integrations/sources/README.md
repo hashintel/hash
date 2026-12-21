@@ -157,7 +157,7 @@ It ensures:
 - **Every reference lines up.** The referenced table exists, the column on each side exists, and both columns have the same type.
 - **The file is current, byte for byte.** Generating again writes the very same file. A source file records the digests of the three files it was generated from, so the check tells two cases apart:
   - **Those files are the same and the bytes differ:** the generator has changed. This is how a change to the shared code is kept from altering the source file of a vendor it was not meant for.
-  - **One of those files has changed:** the newest version has to be what the generate step writes now. A change that leaves the result the same, such as a comment in `vendor.yaml`, is an issue until the generate step records the new digests. It writes them into the newest version and makes no new one.
+  - **One of those files has changed:** the newest version has to be what the generate step writes now. A change that leaves what is collected the same, such as a comment in `vendor.yaml` or fields that the vendor's description lists in another order, is an issue until the generate step runs again. It writes the newest version again in place and makes no new one.
 - **The tables hold by themselves.** A key column exists and cannot be null, a label names one reference of its table, and every name is the one dlt writes.
 - **The inventory is current.** The inventory step is run again in memory and compared with `inventory.json`, so a change to that step shows.
 - **What cannot be generated is refused with a message.** A vendor's `refusals.yaml` lists changes to its settings and its description that no source file can be made from. Each has to end with the message it names, and not with a source file or an error of the code.
@@ -232,7 +232,7 @@ resources:
   - `x-parent-table`, `x-embedded`, `x-link`: how a REST table is filled when it has no list of its own.
   - `x-throttled`: the answers of a REST vendor after which a request is sent again, in `client`.
 
-A folder keeps every version: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed after it is written, so an integration that still collects with an older version keeps a file that describes its tables.
+A folder keeps every version: `source.v1.yaml`, `source.v2.yaml` and so on. A version is never changed in what it collects, so an integration that still collects with an older version keeps a file that describes its tables. Only the digests of the files it was generated from and the order of its columns can be written again in place.
 
 ### What the shared code decides, and what a vendor file decides
 
