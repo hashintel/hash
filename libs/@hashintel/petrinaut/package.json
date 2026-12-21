@@ -99,6 +99,7 @@
   "devDependencies": {
     "@hashintel/ds-helpers": "workspace:*",
     "@local/brand-fonts": "workspace:*",
+    "@local/petrinaut-optimizer-core": "workspace:*",
     "@local/tsconfig": "workspace:*",
     "@pandacss/dev": "1.11.1",
     "@storybook/react-vite": "10.4.6",

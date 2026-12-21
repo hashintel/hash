@@ -1,6 +1,6 @@
 /**
  * @layerRoot core.optimization
- * @role The optimization contract of the in-browser optimizer: manifest and event schemas, channel and connected-source types, study description and seed derivation
+ * @role The optimization contract an optimizer implements: manifest and event schemas, channel and connected-source types, study description and seed derivation
  */
 import { z } from "zod";
 

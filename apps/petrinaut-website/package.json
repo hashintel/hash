@@ -29,6 +29,7 @@
     "@hashintel/petrinaut-core": "workspace:*",
     "@local/brand-fonts": "workspace:*",
     "@local/flue-aisdk-transport": "workspace:*",
+    "@local/petrinaut-optimizer-core": "workspace:*",
     "@pandacss/dev": "1.11.1",
     "@sentry/react": "11.12.0",
     "@tanstack/react-router": "1.170.31",

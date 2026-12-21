@@ -43,11 +43,6 @@ export default defineConfig(({ command }) => ({
         // Dependency-free instantiation of compiled HIR artifacts.
         "hir-runtime": resolve(packageRoot, "src/hir-runtime.ts"),
         optimization: resolve(packageRoot, "src/optimization/index.ts"),
-        // Runs the Optuna study in a Pyodide worker; inlines the Python sources.
-        "browser-optimization": resolve(
-          packageRoot,
-          "src/browser-optimization.ts",
-        ),
         // Dependency-free entry: the selection vocabulary alone, for hosts that
         // validate selection in a route or a server function.
         selection: resolve(packageRoot, "src/selection.ts"),

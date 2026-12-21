@@ -42,7 +42,6 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
-        "petrinaut-optimizer-core",
         "type-system"
       ]
     },
@@ -95,7 +94,6 @@
         "hashql-syntax-basin",
         "hashql-syntax-core",
         "hashql-syntax-jexpr",
-        "petrinaut-optimizer-core",
         "problematic",
         "type-system"
       ]
@@ -130,7 +128,6 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
-        "petrinaut-optimizer-core",
         "type-system"
       ]
     },
@@ -162,7 +159,6 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
-        "petrinaut-optimizer-core",
         "type-system"
       ]
     },
@@ -197,7 +193,6 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
-        "petrinaut-optimizer-core",
         "type-system"
       ]
     },
@@ -229,7 +224,6 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
-        "petrinaut-optimizer-core",
         "type-system"
       ]
     },
@@ -252,7 +246,6 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
-        "petrinaut-optimizer-core",
         "type-system"
       ]
     },
@@ -311,7 +304,6 @@
         "hashql-syntax-basin",
         "hashql-syntax-core",
         "hashql-syntax-jexpr",
-        "petrinaut-optimizer-core",
         "problematic",
         "type-system"
       ]
@@ -375,7 +367,6 @@
         "hashql-syntax-basin",
         "hashql-syntax-core",
         "hashql-syntax-jexpr",
-        "petrinaut-optimizer-core",
         "problematic",
         "type-system"
       ]
@@ -415,7 +406,6 @@
         "hash-graph-temporal-versioning",
         "hash-graph-types",
         "hash-temporal-client",
-        "petrinaut-optimizer-core",
         "type-system"
       ]
     }

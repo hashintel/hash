@@ -9,6 +9,7 @@
     "@hashintel/petrinaut-core",
     "@local/brand-fonts",
     "@local/flue-aisdk-transport",
+    "@local/petrinaut-optimizer-core",
     "@local/tsconfig"
   ],
   "tasks": {
@@ -21,6 +22,7 @@
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
         "@local/flue-aisdk-transport#build",
+        "@local/petrinaut-optimizer-core#build",
         "build:pyodide",
         "codegen",
         "examples:generate"
@@ -55,6 +57,7 @@
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
         "@local/flue-aisdk-transport#build",
+        "@local/petrinaut-optimizer-core#build",
         "build:pyodide",
         "codegen",
         "examples:generate"
@@ -73,7 +76,8 @@
         "@hashintel/ds-icons#build",
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
-        "@local/flue-aisdk-transport#build"
+        "@local/flue-aisdk-transport#build",
+        "@local/petrinaut-optimizer-core#build"
       ],
       "affectedBy": [
         "petrinaut-optimizer-core"
@@ -89,6 +93,7 @@
         "@hashintel/petrinaut-core#build",
         "@local/eslint#build",
         "@local/flue-aisdk-transport#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen"
       ],
       "affectedBy": [
@@ -105,6 +110,7 @@
         "@hashintel/petrinaut-core#build",
         "@local/eslint#build",
         "@local/flue-aisdk-transport#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen"
       ],
       "env": [
@@ -123,6 +129,7 @@
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
         "@local/flue-aisdk-transport#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen",
         "examples:generate"
       ],
@@ -139,6 +146,7 @@
         "@hashintel/petrinaut#build",
         "@hashintel/petrinaut-core#build",
         "@local/flue-aisdk-transport#build",
+        "@local/petrinaut-optimizer-core#build",
         "codegen",
         "examples:generate"
       ],

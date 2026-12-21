@@ -2,7 +2,7 @@ import type {
   OptimizationScalar,
   PetrinautOptimizationDescribeResult,
   PetrinautOptimizationTrialOutcome,
-} from "../index";
+} from "@hashintel/petrinaut-core/optimization";
 
 export type OptimizerBestTrial = {
   trial: number;

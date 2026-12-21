@@ -643,6 +643,7 @@ __metadata:
     "@local/hash-graph-sdk": "workspace:*"
     "@local/hash-graph-store": "workspace:*"
     "@local/hash-isomorphic-utils": "workspace:*"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@mantine/hooks": "npm:8.3.5"
     "@mui/icons-material": "npm:5.18.0"
@@ -823,6 +824,7 @@ __metadata:
     "@hashintel/petrinaut": "workspace:*"
     "@hashintel/petrinaut-core": "workspace:*"
     "@local/archinaut": "workspace:*"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@tsconfig/bases": "catalog:"
     "@types/node": "catalog:"
@@ -850,6 +852,7 @@ __metadata:
     "@hashintel/petrinaut-core": "workspace:*"
     "@local/brand-fonts": "workspace:*"
     "@local/flue-aisdk-transport": "workspace:*"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@pandacss/dev": "npm:1.11.1"
     "@sentry/react": "npm:11.12.0"
@@ -7180,7 +7183,6 @@ __metadata:
   resolution: "@hashintel/petrinaut-core@workspace:libs/@hashintel/petrinaut-core"
   dependencies:
     "@csstools/css-tokenizer": "npm:4.0.2"
-    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@noble/hashes": "npm:2.0.1"
     "@tsconfig/bases": "catalog:"
@@ -7194,7 +7196,6 @@ __metadata:
     js-yaml: "npm:4.3.2"
     oxlint: "catalog:"
     oxlint-tsgolint: "catalog:"
-    pyodide: "npm:314.0.6"
     rolldown: "catalog:"
     rolldown-plugin-dts: "npm:0.28.8"
     typescript: "catalog:"
@@ -7227,6 +7228,7 @@ __metadata:
     "@hashintel/petrinaut-core": "workspace:^"
     "@hashintel/refractive": "workspace:^"
     "@local/brand-fonts": "workspace:*"
+    "@local/petrinaut-optimizer-core": "workspace:*"
     "@local/tsconfig": "workspace:*"
     "@monaco-editor/react": "npm:4.8.0-rc.3"
     "@pandacss/dev": "npm:1.11.1"
@@ -9585,7 +9587,18 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@local/petrinaut-optimizer-core@workspace:libs/@local/petrinaut-optimizer-core/typescript"
   dependencies:
+    "@hashintel/petrinaut-core": "workspace:*"
+    "@local/tsconfig": "workspace:*"
+    "@tsconfig/bases": "catalog:"
+    oxlint: "catalog:"
+    oxlint-tsgolint: "catalog:"
     pyodide: "npm:314.0.6"
+    rolldown: "catalog:"
+    rolldown-plugin-dts: "npm:0.28.8"
+    typescript: "catalog:"
+    uuid: "npm:14.0.0"
+    vite: "catalog:"
+    vitest: "catalog:"
   languageName: unknown
   linkType: soft
 

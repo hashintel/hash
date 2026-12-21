@@ -60,9 +60,9 @@ runs.
    capability's queue.
 3. **Worker → Optuna.** On first use the worker loads Pyodide from
    `pyodide.indexURL`, which the host serves from its own origin: a copy of
-   the optimizer's Pyodide bundle, built by
-   [optimizer-core](layer:optimizer-core) with Pyodide's runtime, the wheels
-   the optimizer needs and a `pyodide-lock.json` that lists them. It loads
+   the Pyodide bundle this package's `build:pyodide` task writes, with
+   Pyodide's runtime, the wheels the optimizer needs and a `pyodide-lock.json`
+   that lists them. It loads
    `optuna` with `pyodide.loadPackage`, which takes Optuna and the packages
    the lock says it depends on and, in a browser, checks each wheel against
    the lock's sha256. `loadPackage` does not throw when a package fails to
