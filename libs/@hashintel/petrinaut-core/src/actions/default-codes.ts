@@ -122,6 +122,12 @@ ${
     : "return 1.0; // Average firing rate of once per second"
 }`;
 
+/**
+ * The most tokens the default kernel writes out for one output place. An arc
+ * that carries more has a line that says how many are left to write.
+ */
+const maxTokensWritten = 20;
+
 export function generateDefaultTransitionKernelCode(
   _inputs: { placeName: string; type: Color; weight: number }[],
   outputs: { placeName: string; type: Color; weight: number }[],
@@ -142,18 +148,21 @@ export function generateDefaultTransitionKernelCode(
 // Return an object with output place names as keys
 return {
   ${outputs
-    .map(
-      (arc) => `${arc.placeName}: [
-    ${Array.from({ length: arc.weight })
-      .map(
-        () =>
-          `{ ${arc.type.elements
-            .map((el) => `${el.name}: ${defaultTokenAttributeSource(el)}`)
-            .join(", ")} }`,
-      )
-      .join(",\n    ")}
-  ],`,
-    )
+    .map((arc) => {
+      const token = `{ ${arc.type.elements
+        .map((el) => `${el.name}: ${defaultTokenAttributeSource(el)}`)
+        .join(", ")} }`;
+      const written = Math.min(arc.weight, maxTokensWritten);
+      const left = arc.weight - written;
+      return `${arc.placeName}: [
+    ${[
+      ...Array.from({ length: written }, () => token),
+      ...(left > 0
+        ? [`// and ${left} more of the ${arc.weight} tokens this arc carries`]
+        : []),
+    ].join(",\n    ")}
+  ],`;
+    })
     .join("\n  ")}
 };`;
 }

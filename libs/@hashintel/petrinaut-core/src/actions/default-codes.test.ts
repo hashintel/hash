@@ -4,6 +4,7 @@ import { compileHirArtifacts, lowerTypeScriptToHir } from "../hir";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
+  generateDefaultTransitionKernelCode,
 } from "./default-codes";
 
 import type { Color, SDCPN } from "../types/sdcpn";
@@ -75,4 +76,26 @@ describe("generateDefaultDifferentialEquationCode", () => {
       expect(result.ok).toBe(true);
     },
   );
+});
+
+describe("generateDefaultTransitionKernelCode", () => {
+  const kernelFor = (weight: number) =>
+    generateDefaultTransitionKernelCode(
+      [],
+      [{ placeName: "Out", type: body, weight }],
+    );
+
+  it("writes one token per unit of the weight of an output arc", () => {
+    expect(kernelFor(2)).toContain(
+      "Out: [\n    { x: 0, alive: false },\n    { x: 0, alive: false }\n  ],",
+    );
+  });
+
+  it("writes a bounded number of tokens for an arc of any weight, and says how many are left", () => {
+    const code = kernelFor(1_000_000_000);
+    expect(code.split("{ x: 0, alive: false }")).toHaveLength(21);
+    expect(code).toContain(
+      "// and 999999980 more of the 1000000000 tokens this arc carries",
+    );
+  });
 });
