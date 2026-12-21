@@ -144,9 +144,10 @@ export interface VisualizerUpdate {
   readonly cause: VisualizerUpdateCause;
   /**
    * `true` to show the state at once, ending what is under way: the first
-   * state, a scrub, a pause, a move back, a jump over several firings, or a
-   * user who switched animations off. `false` when the state follows the one
-   * before it, so the way from one to the other can be drawn.
+   * state, a scrub, a pause, a move back, a jump over several firings, a
+   * user who switched animations off, or a system that asks for reduced
+   * motion. `false` when the state follows the one before it, so the way
+   * from one to the other can be drawn.
    */
   readonly settle: boolean;
   /**

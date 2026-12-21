@@ -429,22 +429,6 @@ describe("a user who switched animations off", () => {
   });
 });
 
-describe("a system that asks for reduced motion", () => {
-  it("is not read by the picture, which moves as the editor tells it", async () => {
-    const matchMedia = vi.fn(() => ({ matches: true }));
-    vi.stubGlobal("matchMedia", matchMedia);
-    const run = await showRun(carriage, loading);
-
-    run.play(1.5);
-
-    // The editor says with `settle` whether to move. What it reads to say
-    // so is held in `plugin-visualization.test.tsx`.
-    expect(matchMedia).not.toHaveBeenCalled();
-    expect(run.at()).toBeCloseTo(2);
-    expect(run.atRest()).toBe(false);
-  });
-});
-
 describe("a draw that fails", () => {
   it("is said over the picture, and the next draw that works shows the move where it is by then", async () => {
     const run = await showRun(carriage, loading);

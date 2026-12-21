@@ -34,7 +34,7 @@ const FollowedRun: React.FC<
   PictureStateProps & { simulation: EventSimulation }
 > = ({ driver, simulation, net, path }) => {
   const { playbackStore } = use(EventPlaybackContext);
-  const animate = useUserSettings((settings) => settings.showAnimations);
+  const showAnimations = useUserSettings((settings) => settings.showAnimations);
   const readState = useNetStateReader(net, path);
   const stateIndex = useCompositionStateIndex();
 
@@ -56,6 +56,14 @@ const FollowedRun: React.FC<
       readState: (frame) => stateOf(frame),
       transitionName: (flatId) => transitionName(flatId),
     });
+    // A system that asks for reduced motion is shown each state at once, as
+    // a user who switched animations off is.
+    const animate =
+      showAnimations &&
+      !(
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      );
     driver.follow(run, playbackStore.get(), animate);
 
     const moved = () => driver.moved(playbackStore.get());
@@ -66,7 +74,7 @@ const FollowedRun: React.FC<
       stopPlayback();
       stopTrace();
     };
-  }, [driver, simulation, playbackStore, animate]);
+  }, [driver, simulation, playbackStore, showAnimations]);
 
   return null;
 };

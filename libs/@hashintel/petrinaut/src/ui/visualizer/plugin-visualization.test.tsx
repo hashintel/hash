@@ -377,26 +377,17 @@ describe("a visualizer that names a plugin", () => {
     expect(calls.at(-1)).toBe("playback dock=2 truck=1 at once");
   });
 
-  it("today: is given the way through a firing under reduced motion, which nothing here reads", async () => {
-    const matchMedia = vi.fn(() => ({ matches: true }));
-    vi.stubGlobal("matchMedia", matchMedia);
-    const { calls, playTo } = await playedRun();
-
-    playTo(1.1);
-
-    expect(calls.at(-1)).toBe("playback dock=2 truck=1");
-    expect(matchMedia).not.toHaveBeenCalled();
-  });
-
-  // The rest of the editor moves nothing when the system asks for reduced
-  // motion, as when the Animations setting is off.
-  it.fails("is given each firing at once when the system asks for reduced motion", async () => {
+  it("is given each firing at once when the system asks for reduced motion, and the way through it when it does not", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const { calls, playTo } = await playedRun();
+    const reduced = await playedRun();
+    reduced.playTo(1.1);
+    expect(reduced.calls.at(-1)).toBe("playback dock=2 truck=1 at once");
+    cleanup();
 
-    playTo(1.1);
-
-    expect(calls.at(-1)).toBe("playback dock=2 truck=1 at once");
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const moving = await playedRun();
+    moving.playTo(1.1);
+    expect(moving.calls.at(-1)).toBe("playback dock=2 truck=1");
   });
 
   it("ends the picture with the view", async () => {
