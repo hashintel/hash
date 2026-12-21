@@ -117,6 +117,8 @@ export const poseOf = (
 const between = (from: number, to: number, progress: number): number =>
   from + (to - from) * progress;
 
+const unit = (value: number): number => Math.min(1, Math.max(0, value));
+
 /**
  * The pose `progress` of the way from one pose to another, `0` to `1`. The
  * turn goes the short way round. `lift` raises the middle of the way by that
@@ -141,15 +143,18 @@ export const blendPoses = (
             between(from.shape[index] ?? value, value, progress),
           )
         : to.shape,
+    // Drift can shift the start outside [0, 1]. Clamp only the drawn value.
     color:
       from.color && to.color
-        ? from.color.clone().lerp(to.color, progress)
+        ? from.color
+            .clone()
+            .setRGB(
+              unit(between(from.color.r, to.color.r, progress)),
+              unit(between(from.color.g, to.color.g, progress)),
+              unit(between(from.color.b, to.color.b, progress)),
+            )
         : to.color,
-    // Drift can shift the start outside [0, 1]. Clamp only the drawn value.
-    opacity: Math.min(
-      1,
-      Math.max(0, between(from.opacity, to.opacity, progress)),
-    ),
+    opacity: unit(between(from.opacity, to.opacity, progress)),
   };
 };
 
@@ -173,9 +178,16 @@ export const shiftPose = (pose: Pose, from: Pose, to: Pose): Pose => ({
             (pose.shape[index] ?? value) + value - (from.shape[index] ?? value),
         )
       : to.shape,
+  // Signed: `Color.sub` would clamp a channel that falls below zero.
   color:
     pose.color && from.color && to.color
-      ? pose.color.clone().add(to.color).sub(from.color)
+      ? pose.color
+          .clone()
+          .setRGB(
+            pose.color.r + to.color.r - from.color.r,
+            pose.color.g + to.color.g - from.color.g,
+            pose.color.b + to.color.b - from.color.b,
+          )
       : to.color,
   opacity: pose.opacity + to.opacity - from.opacity,
 });

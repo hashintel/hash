@@ -181,6 +181,27 @@ describe("the way from one pose to another", () => {
     expect(blendPoses(fadeOut, target, 0.75, 0).opacity).toBe(0.75);
   });
 
+  it("shifts a colour down as far as up, and keeps the drawn colour in range", () => {
+    // From black to white, as light is counted, to a white turned darker.
+    const dimmer = {
+      ...to,
+      color: to.color?.clone().multiplyScalar(0.8) ?? null,
+    };
+    const darker = {
+      ...to,
+      color: to.color?.clone().multiplyScalar(0.5) ?? null,
+    };
+
+    // Half way, the start moves down by a fifth with the target.
+    expect(
+      blendPoses(shiftPose(from, to, dimmer), dimmer, 0.5, 0).color?.r,
+    ).toBeCloseTo(0.3);
+    // A quarter of the way, the shifted start is below black.
+    expect(
+      blendPoses(shiftPose(from, to, darker), darker, 0.25, 0).color?.r,
+    ).toBe(0);
+  });
+
   it("leaves the numbers of another kind of node as they are", () => {
     const sphere: SceneNode = {
       kind: "sphere",
