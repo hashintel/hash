@@ -2,29 +2,23 @@
  * A plain Node consumer of `@hashintel/brunch-agent/server/http`, as a
  * Node-only host such as the HASH agent server would write one: checked with
  * NodeNext resolution and no DOM, and run by Node itself, which loads the
- * built package by its name. `server-http-export.test.ts` does both. The
- * session check asks a hash-api stand-in on a local port.
+ * built package by its name. `server-http-export.test.ts` does both. Each
+ * helper's behaviour is the library's own tests'; this checks that the
+ * built entry and its declarations serve them.
  */
-import { once } from "node:events";
-import { createServer } from "node:http";
-
 import {
   conversationInstanceId,
   exactHttpOrigin,
   hashSessionActorResolver,
-  hashSessionCookie,
   hashTurnBudget,
   ownsConversationInstance,
   parseCorsAllowedOrigins,
   sseHeartbeatComment,
-  turnSubmissionsPerMinute,
   withSseHeartbeat,
   type ConversationIdentity,
   type HashSessionActor,
   type TurnAdmission,
 } from "@hashintel/brunch-agent/server/http";
-
-import type { AddressInfo } from "node:net";
 
 type IsAny<Type> = 0 extends 1 & Type ? true : false;
 
@@ -34,44 +28,19 @@ const admissionIsTyped: IsAny<TurnAdmission> = false;
 const identityIsTyped: IsAny<ConversationIdentity> = false;
 const heartbeatIsTyped: IsAny<ReturnType<typeof withSseHeartbeat>> = false;
 
-const hashApi = createServer((request, response) => {
-  response.writeHead(200, { "content-type": "application/json" });
-  response.end(
-    JSON.stringify(
-      request.headers.cookie === `${hashSessionCookie}=owner`
-        ? {
-            data: {
-              sessionAccount: { webId: "web-1", accountSignupComplete: true },
-            },
-          }
-        : { errors: [{ extensions: { code: "FORBIDDEN" } }] },
-    ),
-  );
-});
-hashApi.listen(0, "127.0.0.1");
-await once(hashApi, "listening");
-const warnings: string[] = [];
+// No session cookie: refused before any hash-api call.
 const resolveActor = hashSessionActorResolver({
-  apiOrigin: `http://127.0.0.1:${(hashApi.address() as AddressInfo).port}`,
-  logWarning: (message) => warnings.push(message),
+  apiOrigin: "http://127.0.0.1:1",
+  logWarning: () => {},
 });
-const sessionRequest = (session: string) =>
-  new Request("http://agent.test/conversations/c", {
-    headers: { cookie: `other=1; ${hashSessionCookie}=${session}` },
-  });
-const actor = await resolveActor(sessionRequest("owner"));
-const signedOut = await resolveActor(sessionRequest("signed-out"));
-hashApi.close();
-const webId = actor.kind === "actor" ? actor.webId : undefined;
-// @ts-expect-error Only an actor names a web.
-const unnarrowedWebId: unknown = signedOut.webId;
-
-const admit = hashTurnBudget();
-const admissions: TurnAdmission[] = Array.from(
-  { length: turnSubmissionsPerMinute + 1 },
-  () => admit("hash:web-1"),
+const refused = await resolveActor(
+  new Request("http://agent.test/", { headers: { cookie: "other=1" } }),
 );
-const refusal = admissions.at(-1);
+const webId = refused.kind === "actor" ? refused.webId : undefined;
+// @ts-expect-error Only an actor names a web.
+const unnarrowedWebId: unknown = refused.webId;
+
+const admission: TurnAdmission = hashTurnBudget()("hash:web-1");
 
 const identity: ConversationIdentity = {
   actorKey: "brunch-owner",
@@ -80,16 +49,10 @@ const identity: ConversationIdentity = {
 const instanceId = conversationInstanceId(identity);
 
 const heartbeat = withSseHeartbeat(
-  new Response(
-    new ReadableStream<Uint8Array>({
-      start: (controller) => {
-        controller.enqueue(new TextEncoder().encode("data: 1\n\n"));
-        setTimeout(() => controller.close(), 40);
-      },
-    }),
-    { status: 202, headers: { "content-type": "text/event-stream" } },
-  ),
-  { intervalMs: 10 },
+  new Response("data: 1\n\n", {
+    status: 202,
+    headers: { "content-type": "text/event-stream", "content-length": "9" },
+  }),
 );
 
 process.stdout.write(
@@ -104,15 +67,9 @@ process.stdout.write(
         { variable: "HOST_ORIGINS", wildcards: true },
       ),
     },
-    actor,
-    webId,
-    signedOut,
+    session: { refused, webId: webId ?? null },
     unnarrowedWebId: unnarrowedWebId ?? null,
-    warnings,
-    admissions: {
-      allowed: admissions.filter(({ allowed }) => allowed).length,
-      refusal,
-    },
+    admission,
     instance: {
       instanceId,
       owned: ownsConversationInstance(identity, instanceId),
@@ -123,8 +80,9 @@ process.stdout.write(
     },
     heartbeat: {
       status: heartbeat.status,
-      contentType: heartbeat.headers.get("content-type"),
-      beats: (await heartbeat.text()).split(sseHeartbeatComment).length - 1,
+      contentLength: heartbeat.headers.get("content-length"),
+      text: await heartbeat.text(),
+      comment: sseHeartbeatComment,
     },
   }),
 );

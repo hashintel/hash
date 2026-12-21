@@ -23,7 +23,7 @@ const typescriptCompiler = join(
   "tsc",
 );
 
-test("plain Node loads the built entry by name and resolves a session, a turn budget, an instance and a heartbeat", async () => {
+test("plain Node loads the built entry by name and calls each helper", async () => {
   const { stdout } = await promisify(execFile)(
     process.execPath,
     [
@@ -33,9 +33,8 @@ test("plain Node loads the built entry by name and resolves a session, a turn bu
     ],
     { cwd: appRoot },
   );
-  const { resolved, heartbeat, ...output } = JSON.parse(stdout) as {
+  const { resolved, ...output } = JSON.parse(stdout) as {
     resolved: string;
-    heartbeat: { status: number; contentType: string; beats: number };
   } & Record<string, unknown>;
 
   expect(resolved).toMatch(
@@ -48,27 +47,22 @@ test("plain Node loads the built entry by name and resolves a session, a turn bu
       wildcardRefused: null,
       list: ["https://a.example.com", "https://*.b.example.com"],
     },
-    actor: { kind: "actor", actorKey: "hash:web-1", webId: "web-1" },
-    webId: "web-1",
-    signedOut: { kind: "refused" },
+    session: { refused: { kind: "refused" }, webId: null },
     unnarrowedWebId: null,
-    warnings: [],
-    admissions: {
-      allowed: 30,
-      refusal: { allowed: false, retryAfterSeconds: 60 },
-    },
+    admission: { allowed: true },
     instance: {
       instanceId:
         "569d4642dc746a69137ad2c10ee75f79c2be15df09b14a665fb497937063f1a6",
       owned: true,
       foreign: false,
     },
+    heartbeat: {
+      status: 202,
+      contentLength: null,
+      text: "data: 1\n\n",
+      comment: ": heartbeat\n\n",
+    },
   });
-  expect(heartbeat).toMatchObject({
-    status: 202,
-    contentType: "text/event-stream",
-  });
-  expect(heartbeat.beats).toBeGreaterThan(0);
 });
 
 test("a NodeNext consumer without DOM types the entry from its built declarations alone", async () => {

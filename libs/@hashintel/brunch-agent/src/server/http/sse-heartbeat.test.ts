@@ -19,9 +19,14 @@ afterEach(() => {
 });
 
 const encoder = new TextEncoder();
+const interval = 30_000;
+/** The heartbeat after a stream whose last byte is a CR, which a following LF completes. */
+const crHeartbeat = ": heartbeat\r\r";
 
-/** A source the test writes, as an SSE response, and the wrapped response's text as read so far. */
-const openStream = (intervalMs: number) => {
+/** An SSE response's source, written by the test, and its wrapped body's reader. */
+const openStream = (
+  headers: Record<string, string> = { "content-type": "text/event-stream" },
+) => {
   let source: ReadableStreamDefaultController<Uint8Array> | undefined;
   const cancel = vi.fn<(reason: unknown) => void>();
   const response = withSseHeartbeat(
@@ -32,15 +37,23 @@ const openStream = (intervalMs: number) => {
         },
         cancel,
       }),
-      {
-        status: 202,
-        statusText: "Watching",
-        headers: { "content-type": "text/event-stream", "x-kept": "yes" },
-      },
+      { status: 202, statusText: "Watching", headers },
     ),
-    { intervalMs },
+    { intervalMs: interval },
   );
-  const reader = response.body!.getReader();
+  return {
+    response,
+    reader: response.body!.getReader(),
+    cancel,
+    write: (text: string) => source!.enqueue(encoder.encode(text)),
+    writeEmpty: () => source!.enqueue(new Uint8Array(0)),
+    close: () => source!.close(),
+    fail: (error: unknown) => source!.error(error),
+  };
+};
+
+/** `stream`, read continuously: the text so far, and how reading ended. */
+const readContinuously = (stream: ReturnType<typeof openStream>) => {
   const decoder = new TextDecoder();
   const read = { text: "", done: false, error: undefined as unknown };
   void (async () => {
@@ -48,7 +61,7 @@ const openStream = (intervalMs: number) => {
       for (;;) {
         // Each read waits for the one before.
         // eslint-disable-next-line no-await-in-loop
-        const next = await reader.read();
+        const next = await stream.reader.read();
         if (next.done) {
           break;
         }
@@ -59,31 +72,32 @@ const openStream = (intervalMs: number) => {
       read.error = error;
     }
   })();
-  return {
-    response,
-    reader,
-    read,
-    cancel,
-    write: (text: string) => source!.enqueue(encoder.encode(text)),
-    close: () => source!.close(),
-    fail: (error: unknown) => source!.error(error),
-  };
+  return read;
 };
 
-test("an idle stream carries a comment after each interval without bytes, and the response keeps its status and headers", async () => {
+/** SSE's lines: each ends with CRLF, LF or CR. */
+const sseLines = (text: string) => text.split(/\r\n|\r|\n/u);
+
+test("an idle stream carries a comment after each quiet interval; status and headers are kept but the length, which no longer holds, is not", async () => {
   vi.useFakeTimers();
-  const stream = openStream(30_000);
+  const stream = openStream({
+    "content-type": "text/event-stream",
+    "content-length": "9",
+    "x-kept": "yes",
+  });
+  const read = readContinuously(stream);
   expect(stream.response.status).toBe(202);
   expect(stream.response.statusText).toBe("Watching");
   expect(stream.response.headers.get("content-type")).toBe("text/event-stream");
   expect(stream.response.headers.get("x-kept")).toBe("yes");
+  expect(stream.response.headers.has("content-length")).toBe(false);
   stream.write("data: 1\n\n");
-  await vi.advanceTimersByTimeAsync(29_999);
-  expect(stream.read.text).toBe("data: 1\n\n");
+  await vi.advanceTimersByTimeAsync(interval - 1);
+  expect(read.text).toBe("data: 1\n\n");
   await vi.advanceTimersByTimeAsync(1);
-  expect(stream.read.text).toBe(`data: 1\n\n${sseHeartbeatComment}`);
-  await vi.advanceTimersByTimeAsync(30_000);
-  expect(stream.read.text).toBe(
+  expect(read.text).toBe(`data: 1\n\n${sseHeartbeatComment}`);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.text).toBe(
     `data: 1\n\n${sseHeartbeatComment}${sseHeartbeatComment}`,
   );
 
@@ -91,46 +105,130 @@ test("an idle stream carries a comment after each interval without bytes, and th
   await vi.advanceTimersByTimeAsync(20_000);
   stream.write("data: 2\n\n");
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(stream.read.text).toBe(
+  expect(read.text).toBe(
     `data: 1\n\n${sseHeartbeatComment}${sseHeartbeatComment}data: 2\n\n`,
   );
 
   stream.close();
   await vi.advanceTimersByTimeAsync(0);
-  expect(stream.read.done).toBe(true);
+  expect(read.done).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test("a heartbeat waits for the event in progress to end, whichever line ending ends it", async () => {
-  vi.useFakeTimers();
-  const stream = openStream(30_000);
-  stream.write('data: {"a":');
-  await vi.advanceTimersByTimeAsync(90_000);
-  expect(stream.read.text).toBe('data: {"a":');
-  stream.write("1}\n");
-  await vi.advanceTimersByTimeAsync(30_000);
-  expect(stream.read.text).toBe('data: {"a":1}\n');
-  stream.write("\n");
-  await vi.advanceTimersByTimeAsync(30_000);
-  expect(stream.read.text).toBe(`data: {"a":1}\n\n${sseHeartbeatComment}`);
-
-  for (const ending of ["\r\n\r\n", "\r\r"]) {
-    const before = stream.read.text;
-    stream.write("data: 2\r");
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(stream.read.text).toBe(`${before}data: 2\r`);
-    stream.write(ending.slice(1));
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(stream.read.text).toBe(
-      `${before}data: 2${ending}${sseHeartbeatComment}`,
+test.each([
+  { ending: "LF then CRLF", chunks: ["data: a\n", "\r\n"], beat: true },
+  { ending: "CRLF then LF", chunks: ["data: a\r\n", "\n"], beat: true },
+  { ending: "CRLF twice, split", chunks: ["data: a\r", "\n\r\n"], beat: true },
+  { ending: "CR twice", chunks: ["data: a\r", "\r"], beat: true, cr: true },
+  { ending: "LF then CR", chunks: ["data: a\n", "\r"], beat: true, cr: true },
+  { ending: "one CRLF, split", chunks: ["data: a\r", "\n"], beat: false },
+  { ending: "a line begun", chunks: ["data: a\r\n", "data: b"], beat: false },
+  {
+    ending: "a line ended by CR",
+    chunks: ["data: a\n", "data: b\r"],
+    beat: false,
+  },
+])(
+  "after $ending, a heartbeat comes only once the event has ended",
+  async ({ chunks, beat, cr = false }) => {
+    vi.useFakeTimers();
+    const stream = openStream();
+    const read = readContinuously(stream);
+    for (const chunk of chunks) {
+      stream.write(chunk);
+      // A chunk at a time, so a line ending can be split across them.
+      // eslint-disable-next-line no-await-in-loop
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    await vi.advanceTimersByTimeAsync(3 * interval);
+    const sent = chunks.join("");
+    expect(read.text).toBe(
+      beat
+        ? `${sent}${(cr ? crHeartbeat : sseHeartbeatComment).repeat(3)}`
+        : sent,
     );
+    stream.close();
+  },
+);
+
+test("a heartbeat after a CR keeps a following LF its CRLF, so no line is added", async () => {
+  vi.useFakeTimers();
+  const stream = openStream();
+  const read = readContinuously(stream);
+  stream.write("data: a\r\n\r");
+  await vi.advanceTimersByTimeAsync(interval);
+  stream.write("\ndata: b\r\n\r\n");
+  stream.close();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read.text).toBe(`data: a\r\n\r${crHeartbeat}\ndata: b\r\n\r\n`);
+  expect(sseLines(read.text)).toEqual([
+    "data: a",
+    "",
+    ": heartbeat",
+    "",
+    "data: b",
+    "",
+    "",
+  ]);
+});
+
+test("a paused reader is sent at most one heartbeat, then reads on as it was written", async () => {
+  vi.useFakeTimers();
+  const stream = openStream();
+  stream.write("data: 1\n\n");
+  const decoder = new TextDecoder();
+  const first = await stream.reader.read();
+  expect(decoder.decode(first.value)).toBe("data: 1\n\n");
+  // Nothing reads for ten intervals.
+  await vi.advanceTimersByTimeAsync(10 * interval);
+  stream.write("data: 2\n\n");
+  stream.close();
+  let text = "";
+  for (;;) {
+    // Each read waits for the one before.
+    // eslint-disable-next-line no-await-in-loop
+    const next = await stream.reader.read();
+    if (next.done) {
+      break;
+    }
+    text += decoder.decode(next.value, { stream: true });
   }
+  expect(text).toBe(`${sseHeartbeatComment}data: 2\n\n`);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("empty chunks are not bytes: they neither reach the reader nor put a heartbeat off", async () => {
+  vi.useFakeTimers();
+  const stream = openStream();
+  const chunkSizes: number[] = [];
+  void (async () => {
+    for (;;) {
+      // Each read waits for the one before.
+      // eslint-disable-next-line no-await-in-loop
+      const next = await stream.reader.read();
+      if (next.done) {
+        break;
+      }
+      chunkSizes.push(next.value.byteLength);
+    }
+  })();
+  stream.write("data: 1\n\n");
+  for (let elapsed = 0; elapsed < interval; elapsed += 10_000) {
+    // eslint-disable-next-line no-await-in-loop
+    await vi.advanceTimersByTimeAsync(10_000);
+    stream.writeEmpty();
+  }
+  await vi.advanceTimersByTimeAsync(0);
+  expect(chunkSizes).toEqual([
+    "data: 1\n\n".length,
+    sseHeartbeatComment.length,
+  ]);
   stream.close();
 });
 
 test("the client's cancel reaches the source and stops the heartbeat", async () => {
   vi.useFakeTimers();
-  const stream = openStream(30_000);
+  const stream = openStream();
   stream.write("data: 1\n\n");
   await vi.advanceTimersByTimeAsync(0);
   await stream.reader.cancel("gone");
@@ -140,11 +238,12 @@ test("the client's cancel reaches the source and stops the heartbeat", async () 
 
 test("a source error errors the stream and stops the heartbeat", async () => {
   vi.useFakeTimers();
-  const stream = openStream(30_000);
+  const stream = openStream();
+  const read = readContinuously(stream);
   const failure = new Error("source failed");
   stream.fail(failure);
   await vi.advanceTimersByTimeAsync(0);
-  expect(stream.read.error).toBe(failure);
+  expect(read.error).toBe(failure);
   expect(vi.getTimerCount()).toBe(0);
 });
 
