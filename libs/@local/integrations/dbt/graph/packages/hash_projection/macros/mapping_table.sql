@@ -11,17 +11,26 @@
         {% endif %}
     {% endfor %}
 
-    {{ hash_projection.rule_rows(rules) }}
+    {{ return(hash_projection.rule_rows(rules)) }}
+{% endmacro %}
+
+{# Break large JSON literals between records, never inside a serialized value. #}
+{% macro json_rows(rows) %}
+    {% set lines = [] %}
+    {% for row in rows %}
+        {% do lines.append(tojson(row) | replace("'", "''")) %}
+    {% endfor %}
+    {{ return('[\n    ' ~ lines | join(',\n    ') ~ '\n]' if lines else '[]') }}
 {% endmacro %}
 
 {# Keep declarations even if the corresponding table contains no rows. #}
-{% macro rule_rows(rules) %}
-    SELECT unnest(from_json(
-        '{{ tojson(rules) | replace("'", "''") }}',
-        '[{"model_id":"varchar","kind":"varchar","entity_type":"varchar",
-           "role":"varchar","property_type":"varchar","endpoint_type":"varchar",
-           "inputs":["varchar"],"transformation":"varchar",
-           "data_type":"varchar","unit_map":"varchar",
-           "value_sql":"varchar","data_type_sql":"varchar"}]'
-    ), recursive := TRUE)
-{% endmacro %}
+{% macro rule_rows(rules) -%}
+SELECT unnest(from_json(
+    '{{ hash_projection.json_rows(rules) | indent(4) }}',
+    '[{"model_id":"varchar","kind":"varchar","entity_type":"varchar",
+       "role":"varchar","property_type":"varchar","endpoint_type":"varchar",
+       "inputs":["varchar"],"transformation":"varchar",
+       "data_type":"varchar","unit_map":"varchar",
+       "value_sql":"varchar","data_type_sql":"varchar"}]'
+), recursive := TRUE)
+{%- endmacro %}

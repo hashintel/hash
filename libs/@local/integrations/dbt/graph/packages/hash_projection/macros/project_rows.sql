@@ -1,38 +1,48 @@
-{% macro graph_properties(props) %}
-{% if props %}
-        json_object('value', map_from_entries(list_filter([
-            {% for p in props %}
-                row('{{ p.property_type.rsplit('v/', 1)[0] }}',
-                    case when {{ p.value_sql }} is not null then
-                        json_object(
-                            'value', {{ p.value_sql }},
-                            'metadata', json_object('dataTypeId', {{ p.data_type_sql }})
-                        )
-                    end
-                ){% if not loop.last %},{% endif %}
-            {% endfor %}
-        ], lambda entry: entry[2] is not null)))
-    {% else %}
-        '{"value":{}}'::json
-    {% endif %}
-{% endmacro %}
+{% macro property_entry(prop) -%}
+row(
+    '{{ prop.property_type.rsplit('v/', 1)[0] }}',
+    CASE WHEN {{ prop.value_sql }} IS NOT NULL THEN
+        json_object(
+            'value', {{ prop.value_sql }},
+            'metadata', json_object(
+                'dataTypeId', {{ prop.data_type_sql | indent(8) }}
+            )
+        )
+    END
+)
+{%- endmacro %}
 
-{% macro project_rows(relation, rules) %}
-{% set props = rules | selectattr('role', 'equalto', 'property') | list %}
-    select
-        {% if rules[0].kind == 'entity' %}
-            {{ rules[0].value_sql }} as source_id,
-            '{{ rules[0].entity_type }}' as entity_type,
-        {% else %}
-{% for side in rules[:2] %}
-                '{{ side.endpoint_type }}' as {{ side.role }}_type,
-                {{ side.value_sql }} as {{ side.role }}_id,
-            {% endfor %}
-            '{{ rules[0].entity_type }}' as link_type,
-        {% endif %}
-{{ hash_projection.graph_properties(props) }} as properties
-    from {{ relation }} as r
-    {% if props | selectattr('unit_map', 'defined') | list %}
-        cross join units as u
+{% macro graph_properties(props) %}
+    {% if not props %}
+        {{ return('\'{"value":{}}\'::JSON') }}
     {% endif %}
-{% endmacro %}
+    {% set entries = [] %}
+    {% for prop in props %}
+        {% do entries.append(hash_projection.property_entry(prop)) %}
+    {% endfor -%}
+json_object(
+    'value', map_from_entries(list_filter([
+        {{ entries | join(',\n') | indent(8) }}
+    ], lambda entry: entry[2] IS NOT NULL))
+)
+{%- endmacro %}
+
+{% macro project_rows(relation, rules, needs_units) -%}
+    {% set props = rules | selectattr('role', 'equalto', 'property') | list -%}
+    SELECT
+    {%- if rules[0].kind == 'entity' %}
+    {{ rules[0].value_sql }} AS source_id,
+    '{{ rules[0].entity_type }}' AS entity_type,
+    {%- else %}
+        {%- for side in rules[:2] %}
+    '{{ side.endpoint_type }}' AS {{ side.role }}_type,
+    {{ side.value_sql }} AS {{ side.role }}_id,
+        {%- endfor %}
+    '{{ rules[0].entity_type }}' AS link_type,
+    {%- endif %}
+    {{ hash_projection.graph_properties(props) | trim | indent(4) }} AS properties
+FROM {{ relation }} AS r
+    {%- if needs_units %}
+CROSS JOIN units AS u
+    {%- endif %}
+{%- endmacro %}
