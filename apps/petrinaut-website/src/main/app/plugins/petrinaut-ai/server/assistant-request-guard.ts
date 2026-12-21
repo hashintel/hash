@@ -19,7 +19,7 @@ export const logAssistantFailure = (
   context: Record<string, unknown> = {},
 ) => {
   // oxlint-disable-next-line no-console
-  console.error(`[Petrinaut AI] ${reason}`, context);
+  console.error("[Petrinaut AI] %s", reason, context);
 };
 
 /**

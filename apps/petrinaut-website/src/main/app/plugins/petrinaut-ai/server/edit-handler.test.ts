@@ -121,7 +121,8 @@ test("a model that fails is a bad gateway, and its error stays on the server", a
   });
   // The log names the error and keeps none of its text.
   expect(logged).toHaveBeenCalledExactlyOnceWith(
-    "[Petrinaut AI] Edit request failed",
+    "[Petrinaut AI] %s",
+    "Edit request failed",
     { name: "AI_NoObjectGeneratedError", finishReason: "length" },
   );
 });
