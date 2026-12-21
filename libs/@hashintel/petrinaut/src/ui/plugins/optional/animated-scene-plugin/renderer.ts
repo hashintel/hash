@@ -58,6 +58,7 @@ const drawLabels = (
 
 const pictures = new Map<HTMLCanvasElement, ReturnType<typeof createMeshes>>();
 const background = new Color(0xe1e5e6);
+const maxPixels = 3.15e6;
 let stage: ReturnType<typeof createStage> | null = null;
 
 // Only the rig and render targets are shared. Copy each finished frame to
@@ -104,7 +105,7 @@ export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
   const pixelRatio = Math.min(
     frame.pixelRatio,
     2,
-    Math.sqrt(3.15e6 / (size.width * size.height)),
+    Math.sqrt(maxPixels / (size.width * size.height)),
   );
   const width = Math.round(size.width * pixelRatio);
   const height = Math.round(size.height * pixelRatio);
@@ -133,11 +134,16 @@ export const drawScene = (canvas: HTMLCanvasElement, frame: SceneFrame) => {
   meshes.update(draws);
   const shared = renderer.domElement;
   if (shared.width < width || shared.height < height) {
-    renderer.setSize(
+    // A wide picture and a tall one would grow the stage to a square that
+    // holds both, with every render target the same size. Past the budget,
+    // the stage takes this frame's size and resizes when the other draws.
+    const grown = [
       Math.max(shared.width, width),
       Math.max(shared.height, height),
-      false,
-    );
+    ] as const;
+    const [stageWidth, stageHeight] =
+      grown[0] * grown[1] > maxPixels ? [width, height] : grown;
+    renderer.setSize(stageWidth, stageHeight, false);
   }
   rig.scene.background =
     scene.options.backgroundColor === undefined
