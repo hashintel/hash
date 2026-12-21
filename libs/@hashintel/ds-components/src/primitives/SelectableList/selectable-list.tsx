@@ -148,24 +148,6 @@ const NestedMenu = ({
     }
   });
 
-  const onExitPress = useEffectEvent((event: PointerEvent) => {
-    if (
-      event.pointerType !== "mouse" ||
-      submenu.service.state.matches("open") ||
-      !triggerRef.current ||
-      !(event.target instanceof Element) ||
-      event.target.closest('[data-scope="menu"]')
-    ) {
-      return;
-    }
-    submenu.service.refs.get("parent")?.send({
-      type: "CLOSE",
-      restoreFocus: !event
-        .composedPath()
-        .some((node) => node instanceof HTMLElement && isFocusable(node)),
-    });
-  });
-
   // Zag must record the hovered row before its document listener unlocks the
   // parent. Clearing the polygon first restores the old highlight on close.
   const endCrossing = (last: PointerEvent) => {
@@ -187,16 +169,31 @@ const NestedMenu = ({
     });
   };
 
+  const onPress = useEffectEvent((event: PointerEvent, parent: HTMLElement) => {
+    if (
+      event.pointerType !== "mouse" ||
+      submenu.service.state.matches("open") ||
+      !triggerRef.current ||
+      !(event.target instanceof Element)
+    ) {
+      return;
+    }
+    if (parent.contains(event.target)) {
+      endCrossing(event);
+    } else if (!event.target.closest('[data-scope="menu"]')) {
+      submenu.service.refs.get("parent")?.send({
+        type: "CLOSE",
+        restoreFocus: !event.composedPath().some(isFocusable),
+      });
+    }
+  });
+
   // Don't start a sibling's hover timer on the way to this submenu.
-  const onParentPointer = useEffectEvent((event: PointerEvent) => {
+  const onParentMove = useEffectEvent((event: PointerEvent) => {
     if (
       event.pointerType !== "mouse" ||
       !submenu.service.state.matches("closing")
     ) {
-      return;
-    }
-    if (event.type === "pointerdown") {
-      endCrossing(event);
       return;
     }
     const polygon = submenu.service.context.get("intentPolygon");
@@ -243,26 +240,26 @@ const NestedMenu = ({
       return;
     }
     onPanelOpen();
-    const stopTracking =
-      depth === 1
-        ? addDomEvent(
-            parent.ownerDocument,
-            "pointerdown",
-            (event) => onExitPress(event),
-            true,
-          )
-        : undefined;
-    const onPointer = (event: PointerEvent) => onParentPointer(event);
-    parent.addEventListener("pointermove", onPointer, true);
-    parent.addEventListener("pointerdown", onPointer, true);
+    const removeMove = addDomEvent(
+      parent,
+      "pointermove",
+      (event) => onParentMove(event),
+      true,
+    );
+    const removePress = addDomEvent(
+      depth === 1 ? parent.ownerDocument : parent,
+      "pointerdown",
+      (event) => onPress(event, parent),
+      true,
+    );
     return () => {
+      removeMove();
       // Zag ignores outside presses for two frames after removing a layer.
-      // Keep the root dismissal active through that gap.
-      if (stopTracking) {
-        nextTick(stopTracking);
+      if (depth === 1) {
+        nextTick(removePress);
+      } else {
+        removePress();
       }
-      parent.removeEventListener("pointermove", onPointer, true);
-      parent.removeEventListener("pointerdown", onPointer, true);
       window.clearTimeout(crossing.current?.timer);
       crossing.current = undefined;
     };
@@ -301,7 +298,8 @@ const NestedMenu = ({
             if (
               event.key === "ArrowRight" &&
               submenu.api.highlightedValue === null &&
-              event.target === event.currentTarget.firstElementChild
+              event.target instanceof HTMLElement &&
+              event.target.id === submenu.api.getContentProps().id
             ) {
               event.preventDefault();
               submenu.service.send({ type: "HOME" });
