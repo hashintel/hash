@@ -22,13 +22,13 @@ import { createFlueClient } from "@flue/sdk";
 import {
   agentOwnershipHeaders,
   brunchRoutes,
+  browserCallUnstartedRefusal,
   canonicalContent,
   netReaderToolNames,
   type BrowserCallClaim,
 } from "@hashintel/brunch-agent";
 import { installFauxProvider } from "@local/pi-faux-providers/install-faux-provider";
 
-import { BROWSER_CALL_UNSTARTED_ERROR } from "../../src/shared/conversation/browser-call-rendezvous.ts";
 import { flueConversationId } from "../../src/shared/conversation/identity.ts";
 import { loadBuiltBrunchApplication } from "../load-built-application.ts";
 
@@ -38,6 +38,8 @@ process.env.OTEL_SDK_DISABLED = "true";
 process.env.BRUNCH_DEV_DB_PATH = join(directory, "conversation.db");
 process.env.BRUNCH_DB_KIND = "sqlite";
 process.env.BRUNCH_CHAT_MODEL = "openai/gpt-5.5-2026-04-23";
+// Scripted turns here end without a commit; the commit check has its own test.
+process.env.BRUNCH_COMMIT_CHECK = "false";
 process.env.BRUNCH_STEP_A_ACCOUNTING = "";
 delete process.env.HASH_OTLP_ENDPOINT;
 
@@ -141,7 +143,7 @@ try {
   assert.equal(failed.status, 200);
   await client.wait(admission);
   assert(
-    readResult?.includes(BROWSER_CALL_UNSTARTED_ERROR),
+    readResult?.includes(browserCallUnstartedRefusal),
     `The model was told: ${readResult}`,
   );
   process.stdout.write("REBINDING_PASS\n");

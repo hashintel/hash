@@ -5,7 +5,8 @@
     "harpc-codec",
     "harpc-types",
     "harpc-wire-protocol",
-    "hash-codec"
+    "hash-codec",
+    "hash-doc-mermaid"
   ],
   "tasks": {
     "doc:dependency-diagram": {

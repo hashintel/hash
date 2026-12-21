@@ -22,6 +22,7 @@
  * without acquiring a GPU, so it can run while editing.
  */
 import { resolveNetParameterValues } from "../document/parameter-values";
+import { metricTextOf } from "../expression/metric-source";
 import { compileNetShader } from "./compile-net-shader";
 import { assessGpuEligibility } from "./eligibility";
 import { toGpuMetricSpecs } from "./gpu-metric-frames";
@@ -307,7 +308,7 @@ export function analyzeCompilation({
   // panel shows a net being edited, and an author deciding how to write a
   // metric wants to know before creating an experiment.
   for (const metric of sdcpn.metrics ?? []) {
-    if (metric.code.trim() === "") {
+    if (metricTextOf(metric).trim() === "") {
       continue;
     }
     const hir = artifacts.metrics[metric.id]?.hir;

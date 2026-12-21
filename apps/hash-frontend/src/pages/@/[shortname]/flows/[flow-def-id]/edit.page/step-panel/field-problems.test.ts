@@ -107,6 +107,38 @@ describe("getFieldProblems", () => {
     });
   });
 
+  it("puts problems with the step's type arguments on the input whose field sets them, if there's one", () => {
+    const { problemsByStepId } = createFlowEditor(
+      flowWith([
+        actionStep("read", {
+          actionDefinitionId: "readEntity",
+          typeArguments: { T: "DateTime", U: "Text" },
+        }),
+      ]),
+    ).getState();
+    const problems = problemsByStepId.get("read") ?? [];
+
+    expect(
+      codesByInput(
+        getFieldProblems(problems, ["entityId", "property"], "property"),
+      ),
+    ).toEqual({
+      byInputName: {
+        entityId: ["missingInput"],
+        property: [
+          "invalidTypeArgument",
+          "invalidTypeArgument",
+          "missingInput",
+        ],
+      },
+      stepProblems: [],
+    });
+    expect(
+      codesByInput(getFieldProblems(problems, ["entityId", "property"]))
+        .stepProblems,
+    ).toEqual(["invalidTypeArgument", "invalidTypeArgument"]);
+  });
+
   it("tells where in an input's source its problem is, e.g. at a query's limit", () => {
     const { problemsByStepId } = createFlowEditor(
       flowWith([

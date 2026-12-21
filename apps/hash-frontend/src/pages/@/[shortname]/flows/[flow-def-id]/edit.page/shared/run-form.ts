@@ -48,9 +48,11 @@ const emptyValues = {
   Date: { kind: "Date", value: "" },
   ActorType: null,
   Aggregation: null,
+  Category: null,
   DateTime: null,
   Duration: null,
   EntityId: { kind: "EntityId", array: false, value: null },
+  EntityProperty: null,
   EntityQuery: null,
   FailedEntityProposal: null,
   FilterCondition: null,
@@ -63,6 +65,7 @@ const emptyValues = {
   ProposedEntity: null,
   ProposedEntityWithResolvedLinks: null,
   SortKey: null,
+  TextTransform: null,
   VersionedUrl: null,
   WebPage: null,
   WebSearchResult: null,
@@ -215,7 +218,7 @@ export const getAiFlagBlocker = (
   { canUseAi }: { canUseAi: boolean },
 ): string | null =>
   !canUseAi && getFlowType(flowDefinition) === "ai"
-    ? "AI isn't turned on for your account, so you can't run or schedule flows that use it. Ask an admin to turn it on."
+    ? "Running flows needs AI turned on for your account. Ask an admin to turn it on."
     : null;
 
 /**

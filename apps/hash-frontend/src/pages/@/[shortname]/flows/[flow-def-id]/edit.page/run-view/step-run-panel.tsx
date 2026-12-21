@@ -6,7 +6,13 @@ import { createStepShapeResolver } from "@local/hash-isomorphic-utils/flows/step
 
 import { getStepName } from "../shared/find-step";
 import { useItemNames } from "../shared/item-name";
-import { getNameLabel, getOutputLabel } from "../shared/name-label";
+import { getNameLabel } from "../shared/name-label";
+import {
+  getEntityPropertyBaseUrl,
+  getStepOutputLabel,
+  getStepPickedProperty,
+  usePropertyTitles,
+} from "../shared/picked-property";
 import { RunGlyph } from "../shared/run-marks";
 import { PanelSection, PanelTitle, SidePanel } from "../shared/side-panel";
 import { getActionDefinition, getStepDisplay } from "../shared/step-display";
@@ -19,11 +25,13 @@ import { RunValue } from "./step-run-panel/run-value";
 import { getItemTotal, getStatusLine } from "./step-run-panel/status-lines";
 import { StepRunError } from "./step-run-panel/step-run-error";
 import {
+  getCollectedOutput,
   getCommonInputs,
   getLastError,
   getRunsOfStep,
   sortInputs,
 } from "./step-run-panel/step-runs";
+import { useStepPreview } from "./step-run-panel/use-step-preview";
 
 import type { StepRunMark } from "../shared/step-states";
 import type { ValueUse } from "../shared/value-uses";
@@ -166,13 +174,11 @@ const RunValueRow = ({
 const OutputRow = ({
   label,
   name,
-  onClose,
   children,
 }: {
   /** What the row's toggle shows, for those who can't see it. */
   label: string;
   name: ReactNode;
-  onClose: () => void;
   children: ReactNode;
 }) => {
   const [open, setOpen] = useState(true);
@@ -186,12 +192,7 @@ const OutputRow = ({
           iconName={open ? "chevronDown" : "chevronRight"}
           aria-label={label}
           aria-expanded={open}
-          onClick={() => {
-            if (open) {
-              onClose();
-            }
-            setOpen(!open);
-          }}
+          onClick={() => setOpen(!open)}
         />
         <span className={valueName}>{name}</span>
       </span>
@@ -214,7 +215,10 @@ export const StepRunPanel = ({
   waitingOnPerson,
   live,
   runPageHref,
-  highlightedStepId,
+  focusNavigation,
+  onBack,
+  onForward,
+  onSelectStep,
   onHighlightStep,
   inert,
   onOpenValue,
@@ -231,12 +235,18 @@ export const StepRunPanel = ({
   live: boolean;
   /** The run's page outside the editor, where a person can answer a step's questions, once its path is known. */
   runPageHref: string | null;
-  highlightedStepId: string | null;
+  /** Keep focus in the new panel when the previous one initiated the visit. */
+  focusNavigation: "back" | "forward" | null;
+  onBack: (() => void) | undefined;
+  onForward: (() => void) | undefined;
+  onSelectStep: (stepId: string) => void;
   onHighlightStep: (stepId: string | null) => void;
   /** Covered by a value it opened, so out of reach until that's closed. */
   inert: boolean;
   onOpenValue: (view: OutputView, options?: { wide: boolean }) => void;
 }) => {
+  const preview = useStepPreview(onHighlightStep);
+  const focusForward = focusNavigation === "forward" ? !!onForward : !onBack;
   const runs = useMemo(() => getRunsOfStep(step, stepRuns), [step, stepRuns]);
   const perItem = inner || step.kind === "for-each";
   /* The first of its runs to ask, for a step that runs per item. */
@@ -251,17 +261,7 @@ export const StepRunPanel = ({
   const running =
     live && (mark.state === "running" || mark.state === "needsReview");
   const lastError = useMemo(() => getLastError(runs), [runs]);
-  /* The output whose "Used in" entry set the highlight: only it shows the highlight, and only closing it clears it. */
-  const [highlightingOutput, setHighlightingOutput] = useState<string | null>(
-    null,
-  );
-  const getHighlightFrom = (outputName: string) =>
-    highlightingOutput === outputName ? highlightedStepId : null;
-  const highlightFrom = (outputName: string) => (stepId: string | null) => {
-    setHighlightingOutput(stepId === null ? null : outputName);
-    onHighlightStep(stepId);
-  };
-  const hasItems = perItem && !!mark.items && getItemTotal(mark.items) > 0;
+  const itemCount = mark.items ? getItemTotal(mark.items) : 0;
 
   const usesOf = useMemo(
     () => indexValueUses(flowDefinition.steps),
@@ -271,6 +271,21 @@ export const StepRunPanel = ({
     () => createStepShapeResolver(flowDefinition),
     [flowDefinition],
   );
+  const collected = useMemo(() => {
+    if (step.kind !== "for-each" || !step.collect) {
+      return undefined;
+    }
+
+    /* A skipped or unreached loop also has zero items, but never produced a list. */
+    if (itemCount === 0 && mark.state !== "done") {
+      return undefined;
+    }
+
+    const shape = shapes.getStepOutputShape(step.stepId, step.collect.as);
+    return shape
+      ? getCollectedOutput(step.collect, itemCount, stepRuns, shape.payloadKind)
+      : undefined;
+  }, [step, itemCount, mark.state, shapes, stepRuns]);
 
   const getItemName = useItemNames(flowDefinition);
   const { icon, tone } = getStepDisplay(step);
@@ -305,6 +320,18 @@ export const StepRunPanel = ({
         []);
 
   /* A value opens under its input's or output's name, from this step. */
+  const propertyBaseUrls = useMemo(() => {
+    const picked = getStepPickedProperty(step);
+    const inputUrls = inputs.flatMap(({ payload }) => {
+      const baseUrl = getEntityPropertyBaseUrl(payload);
+
+      return baseUrl ? [baseUrl] : [];
+    });
+
+    return picked ? [picked, ...inputUrls] : inputUrls;
+  }, [step, inputs]);
+  const propertyTitles = usePropertyTitles(propertyBaseUrls);
+
   const renderValue = (title: string, display: ValueDisplay) => (
     <RunValue
       display={display}
@@ -315,27 +342,34 @@ export const StepRunPanel = ({
   );
 
   const labelOutput = (outputName: string) =>
-    getOutputLabel(actionDefinition?.actionDefinitionId, outputName);
+    getStepOutputLabel(step, outputName, propertyTitles);
 
   const renderOutputValue = (outputName: string) => {
-    if (perItem) {
+    if (inner) {
       return null;
     }
 
-    const output = onlyRun?.stepRun.outputs?.find(
-      (stepOutput) => stepOutput.outputName === outputName,
-    );
+    const payload =
+      step.kind === "for-each"
+        ? collected
+        : onlyRun?.stepRun.outputs?.find(
+            (stepOutput) => stepOutput.outputName === outputName,
+          )?.payload;
 
-    if (output) {
+    if (payload) {
       return renderValue(
         labelOutput(outputName),
-        getValueDisplay(output.payload),
+        getValueDisplay(payload, propertyTitles),
       );
     }
 
+    const pending =
+      step.kind === "for-each"
+        ? running || mark.state === "notReached"
+        : !onlyRun?.stepRun.closedAt;
     return (
       <span className={note}>
-        {live && !onlyRun?.stepRun.closedAt ? "Not given yet" : "Not given"}
+        {live && pending ? "Not given yet" : "Not given"}
       </span>
     );
   };
@@ -350,6 +384,26 @@ export const StepRunPanel = ({
         <div className={headerText}>
           <PanelTitle>{name}</PanelTitle>
         </div>
+        <Button
+          variant="ghost"
+          size="xs"
+          iconName="arrowLeft"
+          aria-label="Back"
+          tooltip="Back"
+          autoFocus={!!focusNavigation && !focusForward}
+          disabled={!onBack}
+          onClick={onBack}
+        />
+        <Button
+          variant="ghost"
+          size="xs"
+          iconName="arrowRight"
+          aria-label="Forward"
+          tooltip="Forward"
+          autoFocus={!!focusNavigation && focusForward}
+          disabled={!onForward}
+          onClick={onForward}
+        />
       </div>
       <div className={status}>
         <StatusLines
@@ -379,7 +433,7 @@ export const StepRunPanel = ({
             Answer on the run's page
           </Button>
         )}
-        {hasItems && (
+        {inner && itemCount > 0 && (
           <span className={note}>
             Each item has its own values, which aren't shown here.
           </span>
@@ -401,7 +455,10 @@ export const StepRunPanel = ({
                   />
                 }
               >
-                {renderValue(getNameLabel(inputName), getValueDisplay(payload))}
+                {renderValue(
+                  getNameLabel(inputName),
+                  getValueDisplay(payload, propertyTitles),
+                )}
               </RunValueRow>
             ))}
             {varying.length > 0 && (
@@ -419,11 +476,6 @@ export const StepRunPanel = ({
               <OutputRow
                 key={outputName}
                 label={`${labelOutput(outputName)} value`}
-                onClose={() => {
-                  if (getHighlightFrom(outputName) !== null) {
-                    highlightFrom(outputName)(null);
-                  }
-                }}
                 name={
                   <ValueName
                     name={labelOutput(outputName)}
@@ -434,8 +486,8 @@ export const StepRunPanel = ({
                 {renderOutputValue(outputName)}
                 <OutputUses
                   valueUses={getOutputUses(outputName)}
-                  highlightedStepId={getHighlightFrom(outputName)}
-                  onHighlightStep={highlightFrom(outputName)}
+                  onSelectStep={onSelectStep}
+                  onPreview={preview}
                 />
               </OutputRow>
             ))}

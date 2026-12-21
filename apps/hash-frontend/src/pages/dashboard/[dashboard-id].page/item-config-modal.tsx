@@ -366,9 +366,9 @@ export const ItemConfigModal = ({
             >
               <Typography
                 sx={{
-                  fontSize: 18,
-                  fontWeight: 600,
-                  lineHeight: "20px",
+                  fontSize: 17.5,
+                  fontWeight: 700,
+                  lineHeight: "22px",
                   color: "#171717",
                 }}
               >
@@ -427,7 +427,7 @@ export const ItemConfigModal = ({
                         : "Describe what you want to visualize..."
                     }
                     disabled={isConfiguring}
-                    size="md"
+                    size="sm"
                     width="fullWidth"
                   />
                 </Box>

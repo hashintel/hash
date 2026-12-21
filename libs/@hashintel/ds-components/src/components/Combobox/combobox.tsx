@@ -30,6 +30,7 @@ import {
   getItemId,
   useCollapsibleExpansion,
 } from "../../primitives/SelectableList/selectable-list-util";
+import { viewportGapPx } from "../../primitives/SelectableList/selectable-list.recipe";
 import { ClearGlyph } from "../../util/clear-glyph";
 import { resolveAutoFocusProps } from "../../util/form-shared";
 import { isInteractiveTarget } from "../../util/interactive-target";
@@ -52,7 +53,6 @@ import {
 } from "./combobox.recipe";
 
 import type { FormInputSize } from "../../util/form-shared";
-import type { ChipSize } from "../Chip/chip-util";
 import type { TextInput } from "../TextInput/text-input";
 
 type ComboboxItemBase<TValue extends string> = {
@@ -288,14 +288,6 @@ const newValueOptionIconSizeMap: Record<FormInputSize, FormInputSize> = {
   sm: "xs",
   md: "sm",
   lg: "sm",
-};
-
-const chipSizeMap: Record<FormInputSize, ChipSize> = {
-  xxs: "xxs",
-  xs: "xs",
-  sm: "md",
-  md: "lg",
-  lg: "xl",
 };
 
 const loadingSizeMap: Record<FormInputSize, FormInputSize> = {
@@ -899,6 +891,7 @@ export const Combobox = <TValue extends string>({
     allowCustomValue: true,
     positioning: {
       getAnchorElement: () => wrapperRef.current,
+      overflowPadding: viewportGapPx,
     },
     // The machine only knows its own input element, so interactions with the
     // rest of the input frame (the selected-values row, prefix, padding)
@@ -1116,7 +1109,7 @@ export const Combobox = <TValue extends string>({
         id: val,
         children: (
           <Chip
-            size={chipSizeMap[size]}
+            size={size}
             removeable={
               chipsRemovable
                 ? {
@@ -1551,6 +1544,7 @@ export const Combobox = <TValue extends string>({
               renderAdornment("prefix", prefix, size, adornmentClasses)}
             {connectsLeft && (
               <InputConnector
+                size={size}
                 className={cx(
                   adornmentClasses.connector,
                   adornmentClasses.connectLeft,
@@ -1628,6 +1622,7 @@ export const Combobox = <TValue extends string>({
               renderAdornment("suffix", suffix, size, adornmentClasses)}
             {connectsRight && (
               <InputConnector
+                size={size}
                 className={cx(
                   adornmentClasses.connector,
                   adornmentClasses.connectRight,

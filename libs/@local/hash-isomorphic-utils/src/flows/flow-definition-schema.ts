@@ -4,13 +4,21 @@ import { stepRunIdSeparator } from "./step-run-id.js";
 import { allPayloadKinds } from "./types.js";
 
 import type {
+  FallbackValueSource,
   FlowDefinition,
   StepDefinition,
   StepInputSource,
   ValueSource,
 } from "./types.js";
 
-const payloadKindSchema = z.enum(allPayloadKinds);
+/*
+ * Says which kind isn't known rather than listing every kind that is. An editor newer than the API it saves to can
+ * send one.
+ */
+const payloadKindSchema = z.enum(allPayloadKinds, {
+  error: ({ input }) =>
+    `Values of kind ${JSON.stringify(input)} aren't supported by this version of HASH`,
+});
 
 const connectionOptionsShape = {
   access: z.enum(["read", "consume"]).optional(),
@@ -59,8 +67,31 @@ const propertyValueSourceShape = {
 
 const propertyPathSchema = z.array(z.string());
 
+const fallbackValueSourceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("flow-input"),
+    inputName: z.string(),
+    wrap: connectionOptionsShape.wrap,
+  }),
+  z.strictObject({
+    kind: z.literal("step-output"),
+    stepId: stepIdSchema,
+    outputName: z.string(),
+    wrap: connectionOptionsShape.wrap,
+  }),
+  z.strictObject({
+    kind: z.literal("item"),
+    wrap: connectionOptionsShape.wrap,
+  }),
+]) satisfies z.ZodType<FallbackValueSource>;
+
 const stepInputSourceSchema = z.discriminatedUnion("kind", [
   ...valueSourceSchema.options,
+  z.strictObject({
+    kind: z.literal("fallback"),
+    primary: fallbackValueSourceSchema,
+    fallback: fallbackValueSourceSchema,
+  }),
   z.strictObject({
     kind: z.literal("properties"),
     values: z.array(
@@ -110,6 +141,7 @@ const stepDefinitionSchema: z.ZodType<StepDefinition<string>> = z.lazy(() =>
       actionDefinitionId: z.string(),
       description: z.string(),
       inputs: z.record(z.string(), stepInputSourceSchema),
+      typeArguments: z.record(z.string(), payloadKindSchema).optional(),
       retryCount: z.int().nonnegative().optional(),
       pathNames: z.record(z.string(), z.string()).optional(),
     }),

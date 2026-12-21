@@ -23,8 +23,8 @@ const satellite: Color = {
   iconSlug: "circle",
   displayColor: "#3366ff",
   elements: [
-    { elementId: "x", name: "x", type: "real" },
-    { elementId: "v", name: "velocity", type: "real" },
+    { id: "x", name: "x", type: "real" },
+    { id: "v", name: "velocity", type: "real" },
   ],
 };
 
@@ -80,22 +80,20 @@ const Harness = ({
       setType((current) => ({
         ...current,
         elements: current.elements.map((element) =>
-          element.elementId === elementId ? { ...element, ...update } : element,
+          element.id === elementId ? { ...element, ...update } : element,
         ),
       })),
     removeTypeElement: ({ elementId }) =>
       setType((current) => ({
         ...current,
         elements: current.elements.filter(
-          (element) => element.elementId !== elementId,
+          (element) => element.id !== elementId,
         ),
       })),
     moveTypeElement: ({ elementId, toIndex }) =>
       setType((current) => {
         const elements = [...current.elements];
-        const from = elements.findIndex(
-          (element) => element.elementId === elementId,
-        );
+        const from = elements.findIndex((element) => element.id === elementId);
         const [moved] = elements.splice(from, 1);
         elements.splice(toIndex, 0, moved!);
         return { ...current, elements };

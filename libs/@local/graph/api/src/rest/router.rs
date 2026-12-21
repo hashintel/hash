@@ -5,28 +5,34 @@ use core::pin::Pin;
 
 use axum::{Extension, Router};
 use hash_crypto::Secret;
-use hash_graph_authorization::policies::store::{PolicyStore, PrincipalStore};
 use hash_graph_embeddings::OpenAiEmbeddingClient;
 use hash_graph_postgres_store::store::postgres::PostgresClient;
-use hash_graph_store::{
-    api_token::ApiTokenStore, filter::protection::PropertyProtectionFilterConfig, pool::StorePool,
-};
+use hash_graph_store::{filter::protection::PropertyProtectionFilterConfig, pool::StorePool};
 use hash_middleware::{authentication::AuthenticationMetrics, rate_limit::RateLimiters};
 use hash_temporal_client::TemporalClient;
+use http::{
+    HeaderName,
+    header::{AUTHORIZATION, COOKIE},
+};
 use opentelemetry::metrics::Meter;
 use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
 use tower::ServiceBuilder;
+use tower_http::sensitive_headers::SetSensitiveRequestHeadersLayer;
 use type_system::ontology::json_schema::DomainValidator;
 
 use super::{
-    ApiState, PublicApiConfig,
+    ApiState, CompilerState, PublicApiConfig,
     authentication::{self, api_token::ApiTokenRejection},
     cors::CorsConfig,
     documentation,
-    legacy::{self, ApiConfig, QueryLogger, RestApiStore, entity::ClusteringContext, hashql},
+    legacy::{self, ApiConfig, QueryLogger, RestApiStore, entity::ClusteringContext},
     middleware::{self, Middleware},
-    probe, rate_limit, telemetry,
+    probe, rate_limit,
+    request::RequestMetrics,
+    stores::StoreAccess,
+    telemetry,
 };
+use crate::rest::request::CallerContext;
 
 pub struct Dependencies<S> {
     pub store: Arc<S>,
@@ -42,7 +48,7 @@ pub struct Dependencies<S> {
     pub rate_limit: rate_limit::RateLimitConfig,
     pub cors: CorsConfig,
     pub meter: Meter,
-    pub compiler: Arc<hashql::CompilerContext>,
+    pub compiler: Arc<CompilerState>,
     pub filter_protection: Arc<PropertyProtectionFilterConfig<'static>>,
     pub clustering: Arc<ClusteringContext>,
 }
@@ -57,8 +63,8 @@ pub struct Dependencies<S> {
 pub fn router<S>(dependencies: Dependencies<S>) -> Router
 where
     S: StorePool + Send + Sync + 'static,
-    for<'pool> S::Store<'pool>:
-        RestApiStore + PrincipalStore + PolicyStore + ApiTokenStore + AsRef<PostgresClient>,
+    for<'pool> S::Store<'pool, CallerContext>: RestApiStore,
+    for<'pool> S::Store<'pool, CallerContext>: AsRef<PostgresClient>,
 {
     let public_provider = Arc::new(authentication::build_api_token_provider(
         dependencies.api_tokens.clone(),
@@ -88,30 +94,34 @@ where
         service_secret: dependencies.service_secret,
         authentication_metrics: Arc::new(AuthenticationMetrics::new(&dependencies.meter)),
         rate_limiters: RateLimiters::start(&rate_limit_config, &dependencies.meter),
+        request_metrics: RequestMetrics::new(&dependencies.meter),
         cors: dependencies.cors,
     };
 
-    let state = ApiState::new(
+    let stores = StoreAccess::new(
         Arc::clone(&dependencies.store),
         dependencies.temporal_client.clone(),
-        dependencies.public_api_config,
     );
+    let state = ApiState::new(
+        stores.clone(),
+        dependencies.public_api_config,
+        dependencies.compiler,
+        dependencies.filter_protection,
+    );
+
     let apis = super::apis::<S>()
         .map(|api| api.with_state(state.clone()))
         .collect::<Vec<_>>();
     let documentation = documentation::routes(&apis);
 
-    // Only the legacy routes read dependencies as extensions, the public and internal APIs read
-    // them through `ApiState`.
+    // The legacy routes reach the store through `StoreAccess` and read every other dependency as
+    // an extension, the public and internal APIs read them through `ApiState`.
     let mut legacy_routes = legacy::routes::<S>()
-        .layer(Extension(dependencies.store))
-        .layer(Extension(dependencies.temporal_client))
+        .with_state(stores)
         .layer(Extension(dependencies.embedding_client))
         .layer(Extension(dependencies.domain_regex))
         .layer(Extension(dependencies.api_config))
         .layer(Extension(dependencies.api_tokens))
-        .layer(Extension(dependencies.compiler))
-        .layer(Extension(dependencies.filter_protection))
         .layer(Extension(dependencies.clustering));
     if let Some(query_logger) = dependencies.query_logger {
         legacy_routes = legacy_routes.layer(Extension(query_logger));
@@ -119,11 +129,24 @@ where
 
     // The tracing layer sits inside the Sentry layers: the errors it logs reach Sentry through the
     // request's hub, which attaches the request to them.
+    //
+    // The headers that carry a credential are marked sensitive before `SentryHttpLayer` reads
+    // them, which leaves them out of the request it records on transactions and error events.
+    // Sentry leaves out `Authorization` and `Cookie` by name on its own, but not the
+    // `X-Session-Token` Kratos sessions are sent in, nor the `X-Origin-Secret` the Cloudflare
+    // proxies send to the load balancers in front of our services.
     let router = middleware
         .assemble(legacy_routes, apis, documentation)
         .layer(telemetry::layer())
         .layer(
             ServiceBuilder::new()
+                .layer(SetSensitiveRequestHeadersLayer::new([
+                    AUTHORIZATION,
+                    COOKIE,
+                    // `SESSION_TOKEN_HEADER`, lowercased as `from_static` requires.
+                    HeaderName::from_static("x-session-token"),
+                    HeaderName::from_static("x-origin-secret"),
+                ]))
                 .layer(NewSentryLayer::new_from_top())
                 .layer(SentryHttpLayer::default().enable_transaction()),
         );

@@ -7,7 +7,7 @@ Expr#4294967040@32
             Primitive (True)
       Expr#4294967040@18
         ExprKind (Let)
-          LetExpr#4294967040@18 (name: a:0)
+          LetExpr#4294967040@18 (name: a'0)
             Expr#4294967040@15
               ExprKind (Literal)
                 LiteralExpr#4294967040@14
@@ -20,7 +20,7 @@ Expr#4294967040@32
                     Integer (3)
       Expr#4294967040@31
         ExprKind (Let)
-          LetExpr#4294967040@31 (name: a:1)
+          LetExpr#4294967040@31 (name: a'1)
             Expr#4294967040@28
               ExprKind (Literal)
                 LiteralExpr#4294967040@27

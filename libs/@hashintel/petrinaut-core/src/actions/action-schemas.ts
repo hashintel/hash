@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { modelConstraintSchema } from "../schemas/constraint-schema";
 import {
   arcEndpointSchema,
   arcDirectionSchema,
@@ -21,7 +22,10 @@ import {
   componentSchema,
   transitionSchema,
 } from "../schemas/entity-schemas";
-import { metricSchema as simulationMetricSchema } from "../schemas/metric-schema";
+import {
+  metricFieldsSchema,
+  metricSchema as simulationMetricSchema,
+} from "../schemas/metric-schema";
 import { scenarioSchema as simulationScenarioSchema } from "../schemas/scenario-schema";
 
 import type { SelectionItem } from "../document/selection";
@@ -42,6 +46,10 @@ export {
   componentSchema,
   transitionSchema,
 } from "../schemas/entity-schemas";
+export {
+  modelConstraintSchema,
+  type ModelConstraintSchema,
+} from "../schemas/constraint-schema";
 export {
   metricSchema as simulationMetricSchema,
   type MetricSchema,
@@ -81,7 +89,7 @@ export const colorUpdateSchema = colorSchema
   });
 
 export const colorElementUpdateSchema = colorElementSchema
-  .omit({ elementId: true })
+  .omit({ id: true })
   .partial()
   .meta({
     description:
@@ -112,12 +120,40 @@ export const scenarioUpdateSchema = simulationScenarioSchema
       "Fields to assign to an existing scenario. Omitted fields are left unchanged.",
   });
 
-export const metricUpdateSchema = simulationMetricSchema
+/**
+ * What a metric computes, as an action takes it: the text of an expression.
+ * An action writes no TypeScript: a metric that holds some keeps it until an
+ * expression is written in its place.
+ */
+const metricExpressionInputSchema = z.string().meta({
+  description: [
+    "What the metric computes, in the expression language: one formula over the places, parameters and other metrics of the root net by name, giving one number at an instant of a run.",
+    "A place written where a number is needed is how many tokens it holds.",
+    "Examples: `Infected`, `RATIO(Infected, Susceptible + Infected + Recovered)`, `AVERAGE(Queue, .wait)`.",
+    "This is how a metric is written. It is not TypeScript: no `return`, no `state`, no `parameters.` prefix.",
+  ].join(" "),
+});
+
+/** A metric to add: its fields and its expression. */
+export const metricInputSchema = metricFieldsSchema.extend({
+  expression: metricExpressionInputSchema,
+});
+
+export const metricUpdateSchema = metricFieldsSchema
+  .omit({ id: true })
+  .partial()
+  .extend({ expression: metricExpressionInputSchema.optional() })
+  .meta({
+    description:
+      "Fields to assign to an existing metric. Omitted fields are left unchanged. `expression` writes what the metric computes, also for one that held TypeScript.",
+  });
+
+export const modelConstraintUpdateSchema = modelConstraintSchema
   .omit({ id: true })
   .partial()
   .meta({
     description:
-      "Fields to assign to an existing metric. Omitted fields are left unchanged.",
+      "Fields to assign to an existing constraint. Omitted fields are left unchanged.",
   });
 
 // JSON has no `undefined` to clear a field with, so the two updates below
@@ -158,16 +194,6 @@ export const componentUpdateSchema = componentSchema
   .meta({
     description:
       "Fields to assign to an existing component. Omitted fields are left unchanged.",
-  });
-
-export const fusionUpdateSchema = fusionSchema
-  .omit({ id: true, members: true })
-  .partial()
-  // A fusion always has a name: an update changes it or leaves it out.
-  .extend({ name: fusionSchema.shape.name.exactOptional() })
-  .meta({
-    description:
-      "Fields to assign to an existing fusion. Members change through `addFusionMember`, `removeFusionMember` and `replaceFusionMember`.",
   });
 
 const targetComponentIdSchema = idSchema.nullable().optional().meta({
@@ -257,6 +283,8 @@ export const itemTypeAndIdSchema = z
     z.strictObject({ type: z.literal("type"), id: idSchema }),
     z.strictObject({ type: z.literal("differentialEquation"), id: idSchema }),
     z.strictObject({ type: z.literal("parameter"), id: idSchema }),
+    z.strictObject({ type: z.literal("metric"), id: idSchema }),
+    z.strictObject({ type: z.literal("constraint"), id: idSchema }),
   ])
   .meta({
     description:
@@ -494,7 +522,7 @@ export const mutationActionInputSchemas = {
   addScenario: simulationScenarioSchema.meta({
     description: [
       "Add a simulation scenario.",
-      "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<identifier>`).",
+      "Include `scenarioParameters` for key user-tunable assumptions (reference them in expressions as `scenario.<name>`).",
       "`parameterOverrides` keys MUST be existing net-level parameter IDs; omit the field entirely when nothing is overridden.",
       "`initialState.content` keys are place IDs when `type` is `per_place`, but place NAMES when `type` is `code` (note the asymmetry).",
       "Never author `initialState.type` `adhoc` — that variant belongs to the in-app form; use `per_place` or `code`.",
@@ -509,9 +537,9 @@ export const mutationActionInputSchemas = {
   removeScenario: z
     .strictObject({ scenarioId: idSchema })
     .meta({ description: "Remove a simulation scenario." }),
-  addMetric: simulationMetricSchema.meta({
+  addMetric: metricInputSchema.meta({
     description:
-      "Add a simulation metric (a time-series scalar plotted in the simulate view). Note: metric `code` is a plain function body with `state` in scope — do NOT wrap it in `export default Metric(...)` or any other module syntax.",
+      "Add a simulation metric (a time-series scalar plotted in the simulate view), written as `expression` in the expression language.",
   }),
   updateMetric: z
     .strictObject({
@@ -522,6 +550,19 @@ export const mutationActionInputSchemas = {
   removeMetric: z
     .strictObject({ metricId: idSchema })
     .meta({ description: "Remove a simulation metric." }),
+  addConstraint: modelConstraintSchema.meta({
+    description:
+      "Add a constraint: a condition the model is meant to keep, written in the expression language.",
+  }),
+  updateConstraint: z
+    .strictObject({
+      constraintId: idSchema,
+      update: modelConstraintUpdateSchema,
+    })
+    .meta({ description: "Update fields on an existing constraint." }),
+  removeConstraint: z
+    .strictObject({ constraintId: idSchema })
+    .meta({ description: "Remove a constraint." }),
   addComponent: componentSchema.meta({
     description:
       "Add a component: a net of its own that instances reuse. Mark its places with `isPort: true` to expose them as ports.",
@@ -565,23 +606,10 @@ export const mutationActionInputSchemas = {
     })
     .meta({ description: "Remove a component instance." }),
   addFusion: fusionSchema
-    .extend({
-      name: fusionSchema.shape.name.optional(),
-      targetComponentId: targetComponentIdSchema,
-    })
+    .extend({ targetComponentId: targetComponentIdSchema })
     .meta({
       description:
-        "Fuse a place of the net with ports of its component instances, or ports with each other, so they are one place in simulation. Without a `name`, the fusion is named `Fusion N`, with the lowest number no fusion of the net uses. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
-    }),
-  updateFusion: z
-    .strictObject({
-      fusionId: idSchema,
-      update: fusionUpdateSchema,
-      targetComponentId: targetComponentIdSchema,
-    })
-    .meta({
-      description:
-        "Rename a fusion or change its description. A fusion keeps a name: an empty one is refused.",
+        "Fuse a place of the net with ports of its component instances, or ports with each other, so they are one place in simulation. A member already in another fusion of the same net brings that fusion's members along, and that fusion is removed.",
     }),
   removeFusion: z
     .strictObject({
@@ -670,6 +698,7 @@ export type DifferentialEquationInput = z.infer<
 export type ParameterInput = z.infer<typeof parameterSchema>;
 export type ScenarioInput = z.infer<typeof simulationScenarioSchema>;
 export type MetricInput = z.infer<typeof simulationMetricSchema>;
+export type ModelConstraintInput = z.infer<typeof modelConstraintSchema>;
 export type ComponentInstanceInput = z.infer<typeof componentInstanceSchema>;
 export type ComponentInput = z.infer<typeof componentSchema>;
 export type FusionInput = z.infer<typeof fusionSchema>;

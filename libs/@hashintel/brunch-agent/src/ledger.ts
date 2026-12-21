@@ -6,8 +6,10 @@
  */
 
 export {
+  droppedAddressKinds,
   ledgerAppendSchemaWith,
   ledgerAppendSchema,
+  readRecordedLedgerAppend,
   type LedgerAppend,
 } from "./ledger/append";
 export {
@@ -28,6 +30,23 @@ export {
   type LedgerHistoryMessage,
 } from "./ledger/commits";
 export {
+  listsChange,
+  netChangeCoverage,
+  reflectionNamesChangeWith,
+  turnUnexplainedChanges,
+  unexplainedChangesSchema,
+  unexplainedChangesTo,
+  type NetChangeCoverage,
+  type UnexplainedChanges,
+} from "./ledger/net-change-coverage";
+export {
+  signalUnexplainedChanges,
+  turnEndMessage,
+  turnEndUnexplainedChanges,
+  unexplainedChangesMessage,
+} from "./ledger/turn-end-check";
+export { turnIdsOf } from "./ledger/turns";
+export {
   latestTurnChanges,
   type LedgerChange,
 } from "./ledger/latest-turn-changes";
@@ -46,5 +65,18 @@ export {
   originSchema,
   statusSchema,
 } from "./ledger/shared/epistemics";
+export {
+  basisDeclaredAlsoThroughParentReason,
+  basisDeclaredThroughParentReason,
+  basisQueryAmbiguousTypeElementReason,
+  basisQueryReasons,
+  queryBasisToolDescription,
+  vBasisQueryInput,
+  type BasisQuerySelector,
+} from "./ledger/basis-query";
+export {
+  commitToolDescription,
+  compileToolDescription,
+} from "./ledger/tool-descriptions";
 export { traceLedger, type LedgerTrace } from "./ledger/trace";
 export * from "./ledger/projection";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { StringPool } from "../tokens/string-pool";
 import {
@@ -54,7 +54,7 @@ const poolElements = [
   { name: "alive", type: "boolean" as const },
 ];
 const poolColorElements = poolElements.map((element, index) => ({
-  elementId: `e${index}`,
+  id: `e${index}`,
   name: element.name,
   type: element.type,
 }));
@@ -250,7 +250,7 @@ describe("emitBufferKernelJs (token format v2)", () => {
   ];
   const outLayout = computeTokenSlotLayout(
     outElements.map((element, index) => ({
-      elementId: `o${index}`,
+      id: `o${index}`,
       name: element.name,
       type: element.type,
     })),
@@ -588,11 +588,11 @@ const metricContext: HirMetricContext = {
 };
 
 const metricPoolLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
-  { elementId: "e1", name: "status", type: "string" },
+  { id: "e0", name: "x", type: "real" },
+  { id: "e1", name: "status", type: "string" },
 ]);
 const metricBufferLayout = computeTokenSlotLayout([
-  { elementId: "e0", name: "x", type: "real" },
+  { id: "e0", name: "x", type: "real" },
 ]);
 
 /**
@@ -729,6 +729,75 @@ return state.places.Pool.count * weight;`,
         frame.placeOffsets,
       ),
     ).toBe(1.5 + 2.5 + 3);
+  });
+
+  it("computes the left of an operator before the loop of its right", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return Math.random() - state.places.Pool.tokens.reduce((sum, t) => sum + t.x, Math.random());`,
+      pool,
+      frame.placeIndexByName,
+    );
+    const draws = [0.25, 0.75];
+    const random = vi
+      .spyOn(Math, "random")
+      .mockImplementation(() => draws.shift() ?? 0);
+    try {
+      // The left operand takes the first draw, and the sum starts from the
+      // second one. Pool adds up to 7.
+      expect(
+        fn(
+          frame.views.f64,
+          frame.views.u64,
+          frame.views.u8,
+          frame.placeCounts,
+          frame.placeOffsets,
+        ),
+      ).toBe(0.25 - (0.75 + 7));
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it("keeps the loop of a reduce on the right of an operator", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return state.places.Pool.tokens.reduce((sum, t) => sum + t.x, 0) - state.places.Buffer.tokens.reduce((sum, t) => sum + t.x, 0);`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool adds up to 7 and Buffer to 30.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(7 - 30);
+  });
+
+  it("writes a negative base of a power in parentheses", () => {
+    const pool = new StringPool();
+    const frame = makeMetricFrame(pool);
+    const fn = compileMetric(
+      `return (-2) ** state.places.Pool.count;`,
+      pool,
+      frame.placeIndexByName,
+    );
+    // Pool holds three tokens.
+    expect(
+      fn(
+        frame.views.f64,
+        frame.views.u64,
+        frame.views.u8,
+        frame.placeCounts,
+        frame.placeOffsets,
+      ),
+    ).toBe(-8);
   });
 
   it("compiles reduce over a concat as sequential loops with a running index", () => {

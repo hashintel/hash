@@ -1,7 +1,8 @@
 /**
- * Seeds a web of a deployed HASH, such as staging, with three company outreach flows and what they need: a Company
+ * Seeds a web of a deployed HASH, such as staging, with four company outreach flows and what they need: a Company
  * entity type and its properties, and the companies in `flow-company-outreach/companies.json`. Each flow splits
- * companies by whether their contact uses a personal email address.
+ * companies by whether their contact uses a personal email address: the first three with a Filter list on the
+ * domains of personal email providers, and the fourth with Classify.
  *
  *  - "First-touch email for picked companies" writes to the companies picked in its run form: one email for up to 20
  *    organisations, from a brief of their details, and one personal note for up to 20 people.
@@ -10,6 +11,9 @@
  *    or more staff, its "Escalate" path drafts a note to the account lead.
  *  - "First-touch notes for each person" writes to the first 5 people picked in its run form, each in a For each: an
  *    If gives those never contacted a first note and the others a follow-up. It collects and counts the first notes.
+ *  - "Outreach routing" takes the first 5 companies picked in its run form, each in a For each: Classify sorts its
+ *    contact as an organisation, a personal address or other, and an If drafts a first-touch email to each
+ *    organisation and a personal note to the rest. It collects the category of each company.
  *
  * It only uses the GraphQL API, as the signed-in user, so it needs no access to the graph. Sign in to the deployment in
  * a browser, copy the value of its `ory_kratos_session` cookie, and enter it without echoing it or saving it in your
@@ -27,12 +31,14 @@
  *  - `--dry-run`: print what would be created, and make no requests at all. Needs neither variable.
  *  - `--web-id <uuid>`: an org's web to seed instead of your own. Flows only find entities in the web they run in.
  *  - `--only <names>`: seed only the flows named, separated by commas. The types and companies are seeded either way.
- *  - `--replace-flow`: replace the definitions of flows the web already has, discarding edits made to them.
+ *  - `--replace-flow <entity-id>`: replace this same-name flow, discarding its edits. Requires `--only` with one name,
+ *    and refuses a flow with active schedules.
  *  - `--pause-ms <ms>`: how long to wait after each thing created, 2500 by default and at least 1000.
  *  - `--data <file>`: a JSON file of companies to seed instead of the committed ones, in the same shape.
  *
- * Types, companies (by name) and flows (by name) are each only created if the web doesn't have them yet, so the script
- * can be run again, for example after it stopped part way. It never starts a run or adds a schedule.
+ * Types and companies (by name) are only created if the web doesn't have them yet. A same-name flow stops the script:
+ * a name doesn't establish that this script created it. Replace a reviewed flow by its explicit entity ID, or use
+ * `--only` to seed the remaining flows. The script never starts a run or adds a schedule.
  *
  * Why it's slow: on 13 Nov 2026 an earlier seed script made about 100 writes to staging in under a minute, six at a
  * time. The graph starts an embeddings workflow on the AI worker for every entity and type created, the jobs arrived
@@ -48,6 +54,10 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import {
+  extractEntityUuidFromEntityId,
+  isEntityId,
+} from "@blockprotocol/type-system";
 import { typedActionDefinitions as actions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 import { isIsoDate } from "@local/hash-isomorphic-utils/flows/datetime";
 import {
@@ -66,9 +76,11 @@ import {
   blockProtocolPropertyTypes,
   systemDataTypes,
   systemEntityTypes,
+  systemPropertyTypes,
 } from "@local/hash-isomorphic-utils/ontology-type-ids";
+import { slugifyTypeTitle } from "@local/hash-isomorphic-utils/slugify-type-title";
 
-import type { BaseUrl } from "@blockprotocol/type-system";
+import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 import type { FilterCondition } from "@local/hash-isomorphic-utils/flows/filter-condition";
 import type {
   EntityQuery,
@@ -79,10 +91,12 @@ import type {
 const pickedCompaniesFlowName = "First-touch email for picked companies";
 const neverContactedFlowName = "Company first-touch email";
 const notesPerPersonFlowName = "First-touch notes for each person";
+const outreachRoutingFlowName = "Outreach routing";
 const flowNames = [
   pickedCompaniesFlowName,
   neverContactedFlowName,
   notesPerPersonFlowName,
+  outreachRoutingFlowName,
 ];
 
 /** Domains of personal email addresses: a contact at one is a person, not an organisation. Matched with the `@`. */
@@ -128,8 +142,14 @@ const getFlagValue = (flag: string) => {
   return value;
 };
 
-const valueFlags = ["--web-id", "--pause-ms", "--data", "--only"];
-const booleanFlags = ["--dry-run", "--replace-flow"];
+const valueFlags = [
+  "--web-id",
+  "--pause-ms",
+  "--data",
+  "--only",
+  "--replace-flow",
+];
+const booleanFlags = ["--dry-run"];
 
 type Company = {
   name: string;
@@ -318,10 +338,10 @@ const emailInstructions =
   "Write a friendly first-touch email from HASH to the contact at the company in the brief, under 150 words. Mention what the company does, and suggest a short call. If the brief covers more than one company, write one email that suits each of them, with [Company] and [First name] placeholders.";
 
 /**
- * The most people "First-touch notes for each person" drafts a note to, each their own. Its For each starts every item
- * at once, and one failed item fails the whole run, so it's kept low.
+ * The most items a flow's For each takes, such as the people "First-touch notes for each person" drafts a note to.
+ * A For each starts every item at once, and one failed item fails the whole run, so it's kept low.
  */
-const maxPeoplePerRun = 5;
+const maxForEachItems = 5;
 
 const notePerPersonInstructions =
   "Write a short, warm note from HASH to the person given, under 100 words. They use a personal email address, so write to them as an individual, not as a company, and avoid corporate language.";
@@ -664,10 +684,10 @@ const buildNotesPerPersonFlow = (urls: FlowTypeUrls): FlowDefinition => {
       });
 
       const firstPeople = step("keepFirstPeople", actions.takeFirst, {
-        description: `Keep the first ${maxPeoplePerRun} people`,
+        description: `Keep the first ${maxForEachItems} people`,
         inputs: {
           items: split.outputs.matching,
-          count: constant("Number", maxPeoplePerRun),
+          count: constant("Number", maxForEachItems),
         },
       });
 
@@ -735,12 +755,131 @@ const buildNotesPerPersonFlow = (urls: FlowTypeUrls): FlowDefinition => {
   );
 };
 
+/** Names only, as the editor's Categories field shows them: what each means is in the instructions. */
+const contactCategories = [
+  { name: "Organisation" },
+  { name: "Personal" },
+  { name: "Other" },
+];
+
+const classifyContactInstructions =
+  "Decide from the contact's email address alone, not from the company's name, description or size. Organisation: an address at the domain of a company, university or other organisation, including the company's own domain, even a made-up one such as one ending in .example. Personal: an address at a free email provider, such as Gmail, Outlook, Yahoo or iCloud. Other: anything that is neither, such as a missing or malformed address.";
+
+const organisationEmailInstructions =
+  "Write a friendly first-touch email from HASH to the contact at the company given, under 150 words. Greet them by name, mention what the company does, and suggest a short call.";
+
+/**
+ * Drafts an email of its own to each of the first companies picked in the run form, after Classify sorts its contact:
+ * a first-touch email to an organisation, and a personal note to a personal address or anything else.
+ */
+const buildOutreachRoutingFlow = (urls: FlowTypeUrls): FlowDefinition => {
+  const isOrganisation: FilterCondition = {
+    kind: "all",
+    conditions: [
+      {
+        kind: "condition",
+        subject: { kind: "input", payloadKind: "Text" },
+        operator: "equals",
+        value: { kind: "Text", value: "Organisation" },
+      },
+    ],
+  };
+
+  const { flowDefinition } = defineFlow(
+    {
+      flowDefinitionId: crypto.randomUUID(),
+      name: outreachRoutingFlowName,
+      description:
+        "Sort the contact of each company picked with AI, and draft a first-touch email to each organisation and a personal note to the others",
+      inputs: {
+        companies: flowInput("EntityId", {
+          array: true,
+          label: "Companies (contact emails sent to OpenAI)",
+          description: `The companies to write to: the first ${maxForEachItems} are used. Classify sends each contact email to OpenAI, and each draft sends the company's details to Anthropic`,
+        }),
+      },
+    },
+    ({ inputs, step, forEach }) => {
+      const firstCompanies = step("keepFirstCompanies", actions.takeFirst, {
+        description: `Keep the first ${maxForEachItems} companies`,
+        inputs: {
+          items: inputs.companies,
+          count: constant("Number", maxForEachItems),
+        },
+      });
+
+      // Named as the editor names a collected output, after the output it collects.
+      const categories = forEach(
+        "forEachCompany",
+        firstCompanies.outputs.items,
+        {
+          description: "For each company",
+          collectAs: "collectedCategory",
+          steps: (company, scope) => {
+            const classified = scope.step("classifyContact", actions.classify, {
+              description: "Sort each email address",
+              inputs: {
+                entities: company.wrap(),
+                entityProperties: constant("Text", urls.contactEmail),
+                categories: constant("Category", contactCategories),
+                instructions: constant("Text", classifyContactInstructions),
+              },
+            });
+
+            scope.step("isOrganisation", actions.if, {
+              description: "Category is Organisation?",
+              inputs: {
+                value: classified.outputs.category,
+                condition: constant("FilterCondition", isOrganisation),
+              },
+            });
+
+            scope.step("outreachEmail", actions.draftMessage, {
+              description: "Write the outreach email",
+              inputs: {
+                instructions: constant("Text", organisationEmailInstructions),
+                entities: company.wrap(),
+              },
+            });
+
+            scope.step("personalNote", actions.draftMessage, {
+              description: "Personal note",
+              inputs: {
+                instructions: constant("Text", notePerPersonInstructions),
+                entities: company.wrap(),
+              },
+            });
+
+            return classified.outputs.category;
+          },
+        },
+      );
+
+      return { outputs: { Categories: categories } };
+    },
+  );
+
+  return connectSteps(
+    flowDefinition,
+    {
+      forEachCompany: [{ stepId: "keepFirstCompanies" }],
+      isOrganisation: [{ stepId: "classifyContact" }],
+      /* On the If's paths, as the editor connects a step to a path. */
+      outreachEmail: [{ stepId: "isOrganisation", outputName: "true" }],
+      personalNote: [{ stepId: "isOrganisation", outputName: "false" }],
+    },
+    /* Only Yes can be renamed: the editor always calls the No path "No". */
+    { isOrganisation: { true: "Organisation" } },
+  );
+};
+
 /** The flows named, in the order they're seeded. */
 const buildFlows = (urls: FlowTypeUrls, names: string[]) =>
   [
     buildPickedCompaniesFlow(urls),
     buildNeverContactedFlow(urls),
     buildNotesPerPersonFlow(urls),
+    buildOutreachRoutingFlow(urls),
   ].filter(({ name }) => names.includes(name));
 
 const describeCompany = (company: Company) =>
@@ -792,7 +931,7 @@ const printDryRun = (
   }
   for (const flow of flows) {
     console.log(
-      `\nFlow "${flow.name}", only if the web has none of that name (or its definition replaced, with --replace-flow):`,
+      `\nFlow "${flow.name}", stopping on a name collision unless --replace-flow selects its entity ID:`,
     );
     console.log(
       `  - Input: ${flow.inputs.map(({ label, name }) => label ?? name).join(", ")}`,
@@ -854,7 +993,7 @@ const getApiUrl = () => {
 };
 
 type OntologyType = {
-  schema: { $id: string; title: string };
+  schema: { $id: string; title: string; oneOf?: { $ref?: string }[] };
   metadata: { recordId: { baseUrl: BaseUrl } };
 };
 
@@ -873,13 +1012,13 @@ const seed = async ({
   companies,
   pauseMs,
   webIdFlag,
-  replaceFlow,
+  replaceFlowId,
   names,
 }: {
   companies: Company[];
   pauseMs: number;
   webIdFlag: string | undefined;
-  replaceFlow: boolean;
+  replaceFlowId: string | undefined;
   names: string[];
 }) => {
   const apiUrl = getApiUrl();
@@ -1024,6 +1163,23 @@ const seed = async ({
     const existing = existingPropertyTypes.get(title);
 
     if (existing) {
+      /*
+       * Titles can be edited, so a property reused by title must still be the one this script created: the base URL
+       * it was created at, from the title, and only its data type. Otherwise a flow could read another property.
+       */
+      const [only, ...others] = existing.schema.oneOf ?? [];
+      if (
+        !existing.metadata.recordId.baseUrl.endsWith(
+          `/types/property-type/${slugifyTypeTitle(title)}/`,
+        ) ||
+        only?.$ref !== dataTypeId ||
+        others.length > 0
+      ) {
+        throw new Error(
+          `The property type titled "${title}" in this web isn't the one this script creates, so the flows can't use it: ${existing.metadata.recordId.baseUrl}. Rename it, or seed another web.`,
+        );
+      }
+
       properties[key] = existing;
       continue;
     }
@@ -1174,13 +1330,88 @@ const seed = async ({
     names,
   )) {
     const { name } = definition;
-    const [existingFlow] = await queryEntitiesInWeb(
+    const matchingFlows = await queryEntitiesInWeb(
       webId,
       systemEntityTypes.flowDefinition.entityTypeBaseUrl,
       [{ equal: [{ path: ["properties", nameBaseUrl] }, { parameter: name }] }],
     );
+    const existingFlow = matchingFlows.find(
+      (flow) => flow.metadata.recordId.entityId === replaceFlowId,
+    );
 
-    let saved: FlowSaveResult | undefined;
+    if (replaceFlowId && !existingFlow) {
+      throw new Error(
+        `No flow named "${name}" with the selected entity ID was found in this web.`,
+      );
+    }
+    if (!replaceFlowId && matchingFlows.length > 0) {
+      throw new Error(
+        `Flow name collision: "${name}" already exists. Review it independently, then use --only "${name}" --replace-flow <entity-id> to replace that specific flow.`,
+      );
+    }
+
+    if (existingFlow) {
+      /* Active schedules would run the replacement as the people who scheduled them, who haven't reviewed it. */
+      const { queryEntities: activeSchedules } = await graphql<{
+        queryEntities: { entities: SerializedEntity[] };
+      }>(
+        `
+          query ($request: QueryEntitiesRequest!) {
+            queryEntities(request: $request)
+          }
+        `,
+        {
+          request: {
+            filter: {
+              all: [
+                {
+                  equal: [
+                    { path: ["type", "baseUrl"] },
+                    {
+                      parameter:
+                        systemEntityTypes.flowSchedule.entityTypeBaseUrl,
+                    },
+                  ],
+                },
+                { equal: [{ path: ["archived"] }, { parameter: false }] },
+                {
+                  equal: [
+                    {
+                      path: [
+                        "properties",
+                        systemPropertyTypes.scheduleStatus.propertyTypeBaseUrl,
+                      ],
+                    },
+                    { parameter: "active" },
+                  ],
+                },
+                {
+                  equal: [
+                    { path: ["outgoingLinks", "rightEntity", "uuid"] },
+                    {
+                      parameter: extractEntityUuidFromEntityId(
+                        existingFlow.metadata.recordId.entityId as EntityId,
+                      ),
+                    },
+                  ],
+                },
+              ],
+            },
+            temporalAxes: currentTimeInstantTemporalAxes,
+            includeDrafts: false,
+            includePermissions: false,
+          },
+        },
+      );
+
+      if (activeSchedules.entities.length > 0) {
+        throw new Error(
+          `Flow "${name}" has ${activeSchedules.entities.length} active schedule(s). Pause them before replacing it, and review the new definition before resuming them.`,
+        );
+      }
+    }
+
+    let saved: FlowSaveResult;
 
     if (!existingFlow) {
       saved = (
@@ -1197,7 +1428,7 @@ const seed = async ({
       ).createFlowDefinition;
 
       await wrote(`Created flow "${name}".`);
-    } else if (replaceFlow) {
+    } else {
       saved = (
         await graphql<{ updateFlowDefinition: FlowSaveResult }>(
           `
@@ -1224,13 +1455,9 @@ const seed = async ({
       ).updateFlowDefinition;
 
       await wrote(`Replaced the definition of flow "${name}".`);
-    } else {
-      console.log(
-        `The web already has flow "${name}": pass --replace-flow to replace its definition.`,
-      );
     }
 
-    if (saved && !saved.isRunnable) {
+    if (!saved.isRunnable) {
       console.warn(
         `Warning: flow "${name}" was saved, but the API says it can't run:\n${saved.diagnostics
           .filter(({ severity }) => severity === "error")
@@ -1239,11 +1466,8 @@ const seed = async ({
       );
     }
 
-    const flowEntityId =
-      existingFlow?.metadata.recordId.entityId ?? saved?.flowDefinitionEntityId;
-
     console.log(
-      `  Open it from the Flows page, or at /@<shortname>/flows/${flowEntityId?.split("~")[1]}/edit.`,
+      `  Open it from the Flows page, or at /@<shortname>/flows/${saved.flowDefinitionEntityId.split("~")[1]}/edit.`,
     );
   }
 
@@ -1314,6 +1538,16 @@ const main = async () => {
     );
   }
 
+  const replaceFlowId = getFlagValue("--replace-flow");
+  if (replaceFlowId !== undefined) {
+    if (!isEntityId(replaceFlowId)) {
+      throw new Error("--replace-flow needs a flow entity ID.");
+    }
+    if (onlyFlag === undefined || names.length !== 1) {
+      throw new Error("--replace-flow requires --only with one flow name.");
+    }
+  }
+
   if (args.includes("--dry-run")) {
     printDryRun(companies, pauseMs, names);
     return;
@@ -1323,7 +1557,7 @@ const main = async () => {
     companies,
     pauseMs,
     webIdFlag,
-    replaceFlow: args.includes("--replace-flow"),
+    replaceFlowId,
     names,
   });
 };

@@ -8,10 +8,17 @@ import {
 import { compileHirArtifacts } from "../hir";
 import { readTokenRecord } from "../tokens/token-layout";
 import { getOwn } from "../validation/record-keys";
+import { createRunConstraintMonitors } from "./constraint-monitor";
 import { buildSimulation } from "./engine/build-simulation";
 import { computeNextFrame } from "./engine/compute-next-frame";
 import { createHirMetricEvaluator } from "./frames/hir-metric";
 import { readEngineFrame } from "./frames/internal-frame";
+import { createMonteCarloFrameReader } from "./monte-carlo/frame-reader";
+import {
+  ADAPTIVE_SIMULATOR_ID,
+  DEFAULT_SOLVER_TOLERANCE,
+} from "./steppers/adaptive-stepper";
+import { createRunStepper } from "./steppers/steppers";
 
 import type { DefaultParameterValues } from "../document/parameter-values";
 import type { PetrinautExtensionSettings } from "../extensions/extensions";
@@ -22,8 +29,10 @@ import type {
   SimulationFrameReader,
   SimulationFrameState,
 } from "./api";
+import type { ConstraintRunResults } from "./constraint-results";
 import type { SimulationCompletionReason } from "./engine/compute-next-frame";
 import type { EngineFrame, EngineFrameLayout } from "./frames/internal-frame";
+import type { StepperSelection } from "./steppers/steppers";
 
 export type PetrinautRunCompletionReason =
   | SimulationCompletionReason
@@ -31,8 +40,9 @@ export type PetrinautRunCompletionReason =
 
 export type PetrinautCompiledModelParameterMetadata = {
   id: string;
+  /** What code reads the parameter by. */
   name: string;
-  variableName: string;
+  title?: string;
   type: "real" | "integer" | "boolean";
   defaultValue: string;
   valueRange: null;
@@ -46,7 +56,7 @@ export type PetrinautCompiledModelPlaceMetadata = {
     id: string;
     name: string;
     elements: {
-      elementId: string;
+      id: string;
       name: string;
       type: Color["elements"][number]["type"];
       valueRange: null;
@@ -100,6 +110,40 @@ export type PetrinautRunResult = {
   metrics: Record<string, number>;
 };
 
+/** One run of a simulator, from the initial marking to the time it stops at. */
+export type PetrinautSimulationConfig = Omit<PetrinautRunOptions, "dt"> & {
+  /**
+   * Simulation time the run stops at, where it does not deadlock first. For
+   * an untimed net, the step it stops at. A fixed-step simulator stops at
+   * the end of a step: where `maxTime` is no whole number of steps, that is
+   * the first step past it. `finalTime` of the result says where the run
+   * stopped, and the constraints are judged on the run up to there.
+   */
+  maxTime: number;
+  /**
+   * The simulator that steps the run, with its parameter values. Left out,
+   * the run is stepped by JS adaptive at its default error bound.
+   */
+  simulator?: StepperSelection;
+};
+
+/**
+ * What one run of a compiled model answers: how it ended, its last state as
+ * token counts and metric values, and what it says of each constraint.
+ */
+export type PetrinautSimulationResult = {
+  seed: number;
+  completionReason: SimulationCompletionReason;
+  finalTime: number;
+  finalPlaceTokenCounts: Record<string, number>;
+  metrics: Record<string, number>;
+  /**
+   * What the run says of each constraint of the net, by constraint name. A
+   * constraint with no expression has no entry.
+   */
+  constraints: ConstraintRunResults;
+};
+
 export type PetrinautCompiledModel = {
   readonly metadata: PetrinautCompiledModelMetadata;
   /**
@@ -111,7 +155,21 @@ export type PetrinautCompiledModel = {
    */
   readonly sdcpn: SDCPN;
   readonly hirArtifacts: HirArtifacts;
+  /**
+   * Steps the net with the fixed-step engine, for a number of steps or up to
+   * a time, and returns the state it ends in.
+   */
   run(this: void, config: PetrinautRunConfig): PetrinautRunResult;
+  /**
+   * Runs the net once with a simulator, as a simulation in the editor does,
+   * and returns the state it ends in with what the run says of each
+   * constraint. The same simulator, parameter values and seed give the run
+   * the editor plays.
+   */
+  simulate(
+    this: void,
+    config: PetrinautSimulationConfig,
+  ): PetrinautSimulationResult;
 };
 
 export type CompilePetrinautModelConfig = {
@@ -127,20 +185,44 @@ function generateSeed(): number {
   return (randomWord % MAX_SEED) + 1;
 }
 
-function validateMetricIdentities(sdcpn: SDCPN): void {
+/** The seed of a run: the one given, once checked, or a generated one. */
+const resolveSeed = (seed: number | undefined, subject: string): number => {
+  const resolved = seed ?? generateSeed();
+  if (!Number.isInteger(resolved) || resolved < 0 || resolved > MAX_SEED) {
+    throw new Error(
+      `${subject} seed must be an integer between 0 and ${MAX_SEED}`,
+    );
+  }
+  return resolved;
+};
+
+/**
+ * The simulator of a simulation that names none: JS adaptive at its default
+ * error bound.
+ */
+const defaultSimulator: StepperSelection = {
+  id: ADAPTIVE_SIMULATOR_ID,
+  parameters: { tolerance: DEFAULT_SOLVER_TOLERANCE },
+};
+
+/** Throws where two metrics, or two constraints, share an id or a name. */
+function validateIdentities(
+  kind: "metric" | "constraint",
+  items: readonly { id: string; name: string }[],
+): void {
   const ids = new Set<string>();
   const names = new Set<string>();
-  for (const metric of sdcpn.metrics ?? []) {
-    if (ids.has(metric.id)) {
-      throw new Error(`Model metric ids must be unique: "${metric.id}"`);
+  for (const item of items) {
+    if (ids.has(item.id)) {
+      throw new Error(`Model ${kind} ids must be unique: "${item.id}"`);
     }
-    if (names.has(metric.name)) {
+    if (names.has(item.name)) {
       throw new Error(
-        `Model metric names must be unique because run results are keyed by name: "${metric.name}"`,
+        `Model ${kind} names must be unique because run results are keyed by name: "${item.name}"`,
       );
     }
-    ids.add(metric.id);
-    names.add(metric.name);
+    ids.add(item.id);
+    names.add(item.name);
   }
 }
 
@@ -161,7 +243,7 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
     parameters: sdcpn.parameters.map((parameter) => ({
       id: parameter.id,
       name: parameter.name,
-      variableName: parameter.variableName,
+      ...(parameter.title === undefined ? {} : { title: parameter.title }),
       type: parameter.type,
       defaultValue: parameter.defaultValue,
       valueRange: null,
@@ -178,7 +260,7 @@ function createMetadata(sdcpn: SDCPN): PetrinautCompiledModelMetadata {
               id: color.id,
               name: color.name,
               elements: color.elements.map((element) => ({
-                elementId: element.elementId,
+                id: element.id,
                 name: element.name,
                 type: element.type,
                 valueRange: null,
@@ -339,7 +421,8 @@ export function compilePetrinautModel(
 ): PetrinautCompiledModel {
   const extensions = config.extensions ?? DEFAULT_PETRINAUT_EXTENSIONS;
   const sdcpn = sanitizeSDCPNForExtensions(config.sdcpn, extensions);
-  validateMetricIdentities(sdcpn);
+  validateIdentities("metric", sdcpn.metrics ?? []);
+  validateIdentities("constraint", sdcpn.constraints ?? []);
   const compiled = config.hirArtifacts
     ? { artifacts: config.hirArtifacts, failures: [] }
     : compileHirArtifacts(sdcpn, extensions);
@@ -374,6 +457,49 @@ export function compilePetrinautModel(
 
   const metadata = createMetadata(sdcpn);
 
+  /**
+   * The artifacts a simulator runs on. A simulator reads the tree of an
+   * equation to tell how the tokens of its place can be advanced, exactly
+   * where the equation allows it. The artifacts the model exposes carry no
+   * tree, as a caller posts them to workers, so those of a net with
+   * equations are compiled with their trees at the first `simulate`.
+   */
+  let simulatorArtifacts: HirArtifacts | undefined;
+  const artifactsOfSimulator = (): HirArtifacts => {
+    simulatorArtifacts ??= Object.values(artifacts.dynamics).some(
+      (equation) => equation.hir === undefined,
+    )
+      ? compileHirArtifacts(sdcpn, extensions, { includeHir: true }).artifacts
+      : artifacts;
+    return simulatorArtifacts;
+  };
+
+  /** The metrics a run is asked for, bound to the parameter values it runs with. */
+  const metricsOf = (
+    runOptions: Pick<PetrinautRunOptions, "metrics" | "parameterValues">,
+  ): ResolvedMetric[] =>
+    resolveMetrics({
+      sdcpn,
+      artifacts,
+      metricNamesOrIds: runOptions.metrics ?? [],
+      parameterValues: resolveNetParameterValues(
+        sdcpn.parameters,
+        runOptions.parameterValues ?? {},
+        extensions.parameters,
+      ),
+    });
+
+  /** The token count of each root place in a frame, by place id. */
+  const placeTokenCounts = (
+    frame: SimulationFrameReader,
+  ): Record<string, number> =>
+    Object.fromEntries(
+      metadata.places.map((place) => [
+        place.id,
+        frame.getPlaceTokenCount(place.id),
+      ]),
+    );
+
   return {
     metadata,
     sdcpn,
@@ -383,15 +509,10 @@ export function compilePetrinautModel(
         maxTime?: number | null;
         maxSteps?: number;
       } = (runConfig as PetrinautRunConfig | undefined) ?? {};
-      const seed = runtimeConfig.seed ?? generateSeed();
+      const seed = resolveSeed(runtimeConfig.seed, "Run config");
       const dt = runtimeConfig.dt ?? 1;
       const maxTime = runtimeConfig.maxTime ?? null;
       const maxSteps = runtimeConfig.maxSteps;
-      if (!Number.isInteger(seed) || seed < 0 || seed > MAX_SEED) {
-        throw new Error(
-          `Run config seed must be an integer between 0 and ${MAX_SEED}`,
-        );
-      }
       if (maxTime === null && maxSteps === undefined) {
         throw new Error("Run config requires either maxTime or maxSteps");
       }
@@ -410,16 +531,7 @@ export function compilePetrinautModel(
         throw new Error("Run config maxSteps must be a non-negative integer");
       }
 
-      const metrics = resolveMetrics({
-        sdcpn,
-        artifacts,
-        metricNamesOrIds: runtimeConfig.metrics ?? [],
-        parameterValues: resolveNetParameterValues(
-          sdcpn.parameters,
-          runtimeConfig.parameterValues ?? {},
-          extensions.parameters,
-        ),
-      });
+      const metrics = metricsOf(runtimeConfig);
 
       let simulation = buildSimulation({
         sdcpn,
@@ -497,21 +609,79 @@ export function compilePetrinautModel(
         stringPool: simulation.stringPool,
       });
 
-      const finalPlaceTokenCounts = Object.fromEntries(
-        metadata.places.map((place) => [
-          place.id,
-          finalFrameReader.getPlaceTokenCount(place.id),
-        ]),
-      );
-
       return {
         seed,
         status: "complete",
         completionReason,
         frameCount: steps + 1,
         finalTime: simulation.currentTime,
-        finalPlaceTokenCounts,
+        finalPlaceTokenCounts: placeTokenCounts(finalFrameReader),
         metrics: evaluateMetrics(metrics, finalFrameReader),
+      };
+    },
+    simulate(simulationConfig) {
+      const { maxTime } = simulationConfig;
+      const seed = resolveSeed(simulationConfig.seed, "Simulation config");
+      if (!Number.isFinite(maxTime) || maxTime < 0) {
+        throw new Error(
+          "Simulation config maxTime must be a finite non-negative number",
+        );
+      }
+      const metrics = metricsOf(simulationConfig);
+
+      const stepper = createRunStepper(
+        simulationConfig.simulator ?? defaultSimulator,
+        {
+          sdcpn,
+          extensions,
+          hirArtifacts: artifactsOfSimulator(),
+          initialMarking: simulationConfig.initialMarking ?? {},
+          parameterValues: simulationConfig.parameterValues ?? {},
+          seed,
+          maxTime,
+        },
+      );
+      const monitors = createRunConstraintMonitors({
+        position: stepper,
+        constraints: sdcpn.constraints,
+        artifacts: artifacts.constraints,
+        places: sdcpn.places,
+      });
+
+      // The loop of the event simulation worker, without the trace: advance,
+      // let the monitors read the state the run stands at, stop at the end.
+      let advances = 0;
+      let completionReason: SimulationCompletionReason | null = null;
+      while (completionReason === null) {
+        const advance = stepper.advance();
+        if (advance.error !== null) {
+          throw new Error(advance.error);
+        }
+        advances += 1;
+        monitors?.observe(advance.kind === "firing");
+        completionReason = advance.completion;
+      }
+      monitors?.finish(completionReason);
+
+      const judged = monitors?.read();
+      const constraints: ConstraintRunResults = Object.fromEntries(
+        (sdcpn.constraints ?? []).flatMap(({ id, name }) => {
+          const result = getOwn(judged, id);
+          return result ? [[name, result] as const] : [];
+        }),
+      );
+      const finalFrame = createMonteCarloFrameReader(stepper.run, {
+        number: advances,
+        time: stepper.time,
+      });
+
+      return {
+        seed,
+        completionReason,
+        finalTime: stepper.time,
+        finalPlaceTokenCounts: placeTokenCounts(finalFrame),
+        metrics: evaluateMetrics(metrics, finalFrame),
+        constraints,
       };
     },
   };

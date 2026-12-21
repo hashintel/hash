@@ -30,6 +30,7 @@ export {
   generatePetrinautId,
   isPetrinautId,
   petrinautIdSchema,
+  scenarioParameterIdFromName,
   toPetrinautId,
 } from "./document/petrinaut-id";
 export {
@@ -72,6 +73,14 @@ export {
   type PetrinautNonSemanticPart,
 } from "./document/hash-petrinaut-document";
 export { getNodeConnections } from "./document/get-connections";
+export {
+  followNameChangesInAdHocScenario,
+  nameChangeEffects,
+  type CodeNamedEntity,
+  type CodePart,
+  type NameChangeEffects,
+  type UnrewrittenCode,
+} from "./document/code-names";
 
 // --- Entity schemas: core.schemas ---
 export {
@@ -81,7 +90,12 @@ export {
 } from "./schemas/entity-schemas";
 
 // --- File format: core.file-format ---
-export { normalizeSDCPN } from "./file-format/sdcpn-input";
+export { migrateSDCPN, normalizeSDCPN } from "./file-format/sdcpn-input";
+export {
+  normalizeEntityNames,
+  type EntityNameChange,
+  type EntityNameChanges,
+} from "./file-format/normalize-entity-names";
 export { migrateLegacyComponentKeys } from "./file-format/legacy/migrate-legacy-component-keys";
 export type {
   SDCPNInput,
@@ -226,6 +240,7 @@ export type {
 export { mutationActionInputSchemas } from "./actions/action-schemas";
 export {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
+  DEFAULT_METRIC_CODE,
   DEFAULT_TRANSITION_KERNEL_CODE,
   DEFAULT_VISUALIZER_CODE,
   generateDefaultDifferentialEquationCode,
@@ -252,6 +267,7 @@ export {
   findFusionWithMember,
   fusionAnchor,
   fusionHub,
+  fusionLabel,
   resolveFusionMember,
 } from "./composition/fusions";
 export type { FusionNet, ResolvedFusionMember } from "./composition/fusions";
@@ -416,6 +432,8 @@ export type {
   HirArtifacts,
   HirCompileFailure,
   HirCompileResult,
+  HirConstraintArtifact,
+  HirConstraintAtomArtifact,
   HirDiagnostic,
   HirMetricArtifact,
 } from "./hir";
@@ -538,6 +556,7 @@ export {
   parseAdHocDocumentUri,
   parseConstraintDocumentUri,
   parseDocumentUri,
+  withDocumentText,
 } from "./lsp/document-uris";
 
 // --- Simulation: core.simulation ---
@@ -628,9 +647,19 @@ export type {
   TraceEventKind,
 } from "./simulation/event-trace";
 
+// --- What a run says of the constraints of its net: core.simulation ---
+export type {
+  ConstraintRunResult,
+  ConstraintRunResults,
+  ConstraintUnjudged,
+  ConstraintVerdict,
+  MarginBounds,
+} from "./simulation/constraint-results";
+
 // --- Simulators (experimental): core.simulators ---
 export {
   assessSimulator,
+  constraintsUnjudgedBy,
   createExperimentReader,
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
@@ -665,6 +694,7 @@ export type {
   SimulatorParameterSpec,
   SimulatorParameterSpecs,
   SimulatorParameterValues,
+  SimulatorProduct,
   SimulatorProducts,
   SimulatorRegistration,
   SimulatorSelectionOutcome,
@@ -813,7 +843,10 @@ export {
 } from "./layout";
 
 // --- Clipboard: core.clipboard ---
-export { pastePayloadIntoSDCPN } from "./clipboard/paste";
+export {
+  pastePayloadIntoSDCPN,
+  type RenamedPastedItem,
+} from "./clipboard/paste";
 export {
   parseClipboardPayload,
   serializeSelection,
@@ -837,10 +870,34 @@ export type {
 
 // --- Validation: core.validation ---
 export {
-  displayNameSchema,
-  validateDisplayName,
-} from "./validation/display-name";
-export { entityNameSchema, validateEntityName } from "./validation/entity-name";
+  checkEntityNames,
+  netEntityNames,
+  sharedEntityNames,
+  takenEntityNames,
+  validateEntityNameAt,
+  type EntityNameProblem,
+  type EntityNameSite,
+  type NamedNet,
+  type NetEntityNameKind,
+  type SharedEntityName,
+} from "./validation/check-entity-names";
+export {
+  ENTITY_NAME_MAX_LENGTH,
+  entityNameCases,
+  entityNameKindLabel,
+  entityNameKinds,
+  entityNameSchema,
+  formatEntityName,
+  isEntityName,
+  isReservedEntityName,
+  newEntityName,
+  settleEntityNames,
+  uniqueEntityName,
+  validateEntityName,
+  type EntityNameCase,
+  type EntityNameKind,
+  type EntityNameValidation,
+} from "./validation/entity-name";
 export {
   cloneUserKeyedRecord,
   createUserKeyedRecord,
@@ -851,7 +908,7 @@ export {
   isDangerousRecordKey,
   type DangerousSdcpnKey,
 } from "./validation/record-keys";
-export { validateVariableName } from "./validation/variable-name";
+export { entityLabel, titleSchema } from "./validation/title";
 
 // --- AI prompt and tool schemas, also the `./ai` entry: core ---
 export {
@@ -890,3 +947,38 @@ export type {
   PetrinautAiTools,
   PetrinautDocName,
 } from "./ai";
+
+export {
+  analyzeExpression,
+  assistInstructions,
+  canAssist,
+  evaluateExpression,
+  expressionFunctions,
+  expressionModelOfNet,
+  expressionProblems,
+  functionNamed,
+  isOverTokens,
+  isTypeScriptMetric,
+  metricBodiesOf,
+  metricExpressionOf,
+  metricTextOf,
+  parametersOf,
+  renameInExpression,
+  signatureOf,
+  valuesOfModel,
+  walkExpression,
+  windowBounds,
+  writeName,
+} from "./expression";
+export type {
+  CallNode,
+  ExpressionAnalysis,
+  ExpressionDiagnostic,
+  ExpressionFunction,
+  ExpressionModel,
+  ExpressionNode,
+  ExpressionRenames,
+  ExpressionTarget,
+  ExpressionValue,
+  ReferenceTarget,
+} from "./expression";

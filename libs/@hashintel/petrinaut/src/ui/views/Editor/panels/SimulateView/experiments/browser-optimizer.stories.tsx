@@ -15,8 +15,16 @@ import {
 import type { ExperimentComputeBackend } from "../../../../../../react/experiments/context";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 
-/** One optimizer for the whole Storybook session, as the website keeps one per page. */
-const browserOptimization = createBrowserOptimization();
+/**
+ * One optimizer for the whole Storybook session, as the website keeps one per
+ * page. Pyodide and the optimizer's packages load from Storybook's static
+ * files, which serve the optimizer's Pyodide bundle at `pyodide/`; the URL is
+ * resolved against the story's page because the worker would resolve a
+ * relative one against its own script.
+ */
+const browserOptimization = createBrowserOptimization({
+  pyodide: { indexURL: new URL("pyodide/", window.location.href).href },
+});
 
 /** A sweep's fixed part; the args supply steps, run count and max time. */
 type SweepPreset = Omit<
@@ -77,8 +85,8 @@ type BrowserOptimizerArgs = {
 
 /**
  * The real optimizer, in this tab: Optuna in a worker, each step as seeded
- * runs of the sweep. The first study in a browser downloads the Python
- * runtime and the optimizer packages from jsDelivr and PyPI (about 10 MB);
+ * runs of the sweep. The first study in a browser loads the Python runtime
+ * and the optimizer packages from Storybook's own static files (about 16 MB);
  * the headline reads Starting with no steps until then.
  */
 const meta = {

@@ -1,44 +1,44 @@
 ════ Initial HIR ═══════════════════════════════════════════════════════════════
 
-let add:0 = <?30: Number>(a:0: ?30, b:0: ?30): ?30 ->
-        ::core::math::add(a:0, b:0)
+let add'0 = <?30: Number>(a'0: ?30, b'0: ?30): ?30 ->
+        ::core::math::add(a'0, b'0)
 in
-add:0(1, 2)
+add'0(1, 2)
 
 ════ HIR after type checking ═══════════════════════════════════════════════════
 
-let add:0 = <?33: Number>(a:0: ?33, b:0: ?33): ?33 ->
-        ::core::math::add(a:0, b:0)
+let add'0 = <?33: Number>(a'0: ?33, b'0: ?33): ?33 ->
+        ::core::math::add(a'0, b'0)
 in
-add:0(1, 2)
+add'0(1, 2)
 
 ════ Types ═════════════════════════════════════════════════════════════════════
 
-┌─ let add:0 = <?33: Number>(a:0: ?33, b:0: ?33): ?33 ->
-│          ::core::math::add(a:0, b:0)
+┌─ let add'0 = <?33: Number>(a'0: ?33, b'0: ?33): ?33 ->
+│          ::core::math::add(a'0, b'0)
 │  in
-│  add:0(1, 2)
+│  add'0(1, 2)
 └→ Integer
 
-┌─ <?33: Number>(a:0: ?33, b:0: ?33): ?33 -> ::core::math::add(a:0, b:0)
-└→ <T:0?33: Number>(T:0?33, T:0?33) -> T:0?33
+┌─ <?33: Number>(a'0: ?33, b'0: ?33): ?33 -> ::core::math::add(a'0, b'0)
+└→ <T'0?33: Number>(T'0?33, T'0?33) -> T'0?33
 
-┌─ ::core::math::add(a:0, b:0)
+┌─ ::core::math::add(a'0, b'0)
 └→ Number
 
 ┌─ ::core::math::add
 └→ (Number, Number) -> Number
 
-┌─ a:0
+┌─ a'0
 └→ Number
 
-┌─ b:0
+┌─ b'0
 └→ Number
 
-┌─ add:0(1, 2)
+┌─ add'0(1, 2)
 └→ Integer
 
-┌─ add:0
+┌─ add'0
 └→ (Integer, Integer) -> Integer
 
 ┌─ 1

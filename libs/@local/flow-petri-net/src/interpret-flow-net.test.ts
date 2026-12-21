@@ -5,6 +5,8 @@ import {
   checkComposition,
   findFusionWithMember,
   getArcEndpoint,
+  parseSDCPNFile,
+  serializeSDCPN,
   toPetrinautId,
 } from "@hashintel/petrinaut-core";
 import {
@@ -438,6 +440,55 @@ describe("startFlowNetRun", () => {
     expect(() => run.attemptInputs(startStep!)).toThrow(
       "A startStep firing doesn't start an attempt",
     );
+  });
+
+  it("runs a net Petrinaut has loaded, whose ports took names that follow its rule", async () => {
+    const compiled = await compileFlowDefinition(fileFlowDefinition);
+    const imported = parseSDCPNFile(
+      JSON.parse(
+        serializeSDCPN({
+          petriNetDefinition: compiled,
+          title: fileFlowDefinition.name,
+          format: "json",
+        }),
+      ),
+    );
+
+    if (!imported.ok) {
+      throw new Error(imported.error);
+    }
+
+    const { title: _title, ...net } = imported.sdcpn;
+    const portNames = (sdcpn: SDCPN) =>
+      (sdcpn.components ?? []).flatMap(({ places }) =>
+        places.filter(({ isPort }) => isPort).map(({ name }) => name),
+      );
+
+    /* The action's `url` input is a port named `Url` now: what the port carries is in the subnet's metadata. */
+    expect(portNames(compiled)).toContain("url");
+    expect(portNames(net)).toContain("Url");
+    expect(portNames(net)).not.toContain("url");
+
+    const endOf = (sdcpn: SDCPN) => {
+      const run = startFlowNetRun(sdcpn, { flowInputNames: ["url"] });
+      const [, startAttempt] = run.firings;
+      const attemptInputs = run.attemptInputs(startAttempt!);
+
+      runToEnd(run, succeedingEverything(fileFlowDefinition));
+
+      return {
+        attemptInputs,
+        roles: run.firings.map(({ role }) => role),
+        file: tokensAt(run, flowOutputPath(sdcpn, "file")),
+      };
+    };
+
+    expect(endOf(net)).toEqual(endOf(compiled));
+    expect(endOf(net).attemptInputs.inputs.url).toEqual({
+      kind: "flowInput",
+      inputName: "url",
+    });
+    expect(endOf(net).file).toHaveLength(1);
   });
 
   it("puts an action's output in the place its port is fused with, and a signal in its Done port", async () => {
@@ -1413,6 +1464,149 @@ describe("startFlowNetRun", () => {
 
       expect(run.isPending(create)).toBe(true);
       expect(run.held()).toEqual([]);
+    });
+  });
+
+  describe("a step whose input has a fallback", () => {
+    const sourceCode = (stepId: string) =>
+      ({ kind: "step-output", stepId, outputName: "sourceCode" }) as const;
+
+    /* Get the file at the URL in person's source code, or else email's. Both steps run on the question. */
+    const flowDefinition: FlowDefinition = {
+      name: "Get from a URL or its fallback",
+      description: "",
+      inputs: [
+        { name: "question", payloadKind: "Text", array: false, required: true },
+      ],
+      steps: [
+        ...["person", "email"].map((stepId): ActionStepDefinition => ({
+          kind: "action",
+          stepId,
+          actionDefinitionId: "answerQuestion",
+          description: "",
+          inputs: { question: { kind: "flow-input", inputName: "question" } },
+        })),
+        {
+          kind: "action",
+          stepId: "get",
+          actionDefinitionId: "getFileFromUrl",
+          description: "",
+          inputs: {
+            url: {
+              kind: "fallback",
+              primary: sourceCode("person"),
+              fallback: sourceCode("email"),
+            },
+          },
+        },
+      ],
+      outputs: [],
+    };
+
+    const person = { stepId: "person", itemPath: [] };
+    const email = { stepId: "email", itemPath: [] };
+    const get = { stepId: "get", itemPath: [] };
+
+    const startRun = async () => {
+      const net = await compileFlowDefinition(flowDefinition);
+
+      return {
+        net,
+        run: startFlowNetRun(net, { flowInputNames: ["question"] }),
+      };
+    };
+
+    const finish = (run: FlowNetRun, stepRun: FlowNetStepRun, url: boolean) =>
+      run.fire({
+        role: "succeedAttempt",
+        stepRun,
+        outputNames: url ? ["explanation", "sourceCode"] : ["explanation"],
+      });
+
+    const urlOf = (run: FlowNetRun) => {
+      const startAttempt = run.firings.find(
+        ({ role, stepRun }) =>
+          role === "startAttempt" && stepRun.stepId === "get",
+      );
+
+      return startAttempt && run.attemptInputs(startAttempt).inputs.url;
+    };
+
+    it("reads a shared primary and fallback output through one arc", async () => {
+      const definition = structuredClone(flowDefinition);
+      const source = definition.steps.find(({ stepId }) => stepId === "get");
+      if (source?.kind !== "action" || source.inputs.url?.kind !== "fallback") {
+        throw new Error("Expected a URL with a fallback");
+      }
+      source.inputs.url.fallback = sourceCode("person");
+
+      const net = await compileFlowDefinition(definition);
+      expect(
+        checkComposition(net).filter(({ severity }) => severity !== "info"),
+      ).toEqual([]);
+    });
+
+    it("starts on its value without waiting for the fallback", async () => {
+      const { net, run } = await startRun();
+
+      finish(run, person, true);
+
+      expect(run.isPending(get)).toBe(false);
+      expect(urlOf(run)).toEqual({
+        kind: "stepOutput",
+        stepId: "person",
+        outputName: "sourceCode",
+        itemPath: [],
+      });
+
+      /* The fallback arriving later changes nothing. */
+      finish(run, email, true);
+
+      expect(run.firings.filter(({ role }) => role === "useFallback")).toEqual(
+        [],
+      );
+      expectFiringsFollowArcs(net, run);
+      expectActualModeReplays(run);
+    });
+
+    it("waits for its value to settle, then takes the fallback", async () => {
+      const { net, run } = await startRun();
+
+      finish(run, email, true);
+
+      expect(run.isPending(get)).toBe(true);
+
+      finish(run, person, false);
+
+      expect(urlOf(run)).toEqual({
+        kind: "stepOutput",
+        stepId: "email",
+        outputName: "sourceCode",
+        itemPath: [],
+      });
+      expectFiringsFollowArcs(net, run);
+      expectActualModeReplays(run);
+    });
+
+    it("is held when both are missing, for the executor to skip, and when its value's step gives up", async () => {
+      const bothMissing = (await startRun()).run;
+
+      finish(bothMissing, person, false);
+      finish(bothMissing, email, false);
+
+      expect(bothMissing.isPending(get)).toBe(true);
+      expect(bothMissing.held()).toEqual([]);
+
+      const gaveUp = (await startRun()).run;
+
+      gaveUp.fire({ role: "failAttempt", stepRun: person });
+      gaveUp.fire({ role: "giveUp", stepRun: person });
+      finish(gaveUp, email, true);
+
+      expect(gaveUp.isPending(get)).toBe(true);
+      expect(gaveUp.firings.map(({ role }) => role)).not.toContain(
+        "useFallback",
+      );
     });
   });
 

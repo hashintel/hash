@@ -219,7 +219,7 @@ export const TopBar = ({
       <div className={titleGroup}>
         <Button
           variant="subtle"
-          size="xs"
+          size="sm"
           iconName="arrowLeft"
           tooltip="Back to flows"
           loading={leaving}
@@ -283,26 +283,28 @@ export const TopBar = ({
             onRun={onRun}
           />
         ) : (
-          <RunFlow
-            key={editorKey}
-            webId={webId}
-            editorState={editorState}
-            saveRefusedReason={saveRefusedReason}
-            onRun={onRun}
-          />
+          <>
+            <RunFlow
+              key={editorKey}
+              webId={webId}
+              editorState={editorState}
+              saveRefusedReason={saveRefusedReason}
+              onRun={onRun}
+            />
+            <EllipsisMenu
+              iconName="ellipsisVertical"
+              size="sm"
+              items={[
+                {
+                  id: "archive",
+                  text: "Archive",
+                  tone: "error",
+                  onClick: () => setArchiveDialogOpen(true),
+                },
+              ]}
+            />
+          </>
         )}
-        <EllipsisMenu
-          iconName="ellipsisVertical"
-          size="md"
-          items={[
-            {
-              id: "archive",
-              text: "Archive",
-              tone: "error",
-              onClick: () => setArchiveDialogOpen(true),
-            },
-          ]}
-        />
       </div>
       {archiveDialogOpen && (
         <ArchiveFlowDialog

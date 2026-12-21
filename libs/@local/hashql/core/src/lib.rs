@@ -1,7 +1,7 @@
 //! # HashQL Core
 //!
 //! ## Workspace dependencies
-#![doc = simple_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
+#![doc = hash_doc_mermaid::mermaid!("../docs/dependency-diagram.mmd")]
 #![expect(clippy::indexing_slicing)]
 #![feature(
     // Language Features
@@ -27,6 +27,7 @@
     const_cmp,
     const_convert,
     const_destruct,
+    const_drop_in_place,
     const_heap,
     const_index,
     const_iter,
@@ -46,11 +47,14 @@
     lock_value_accessors,
     maybe_uninit_fill,
     nonpoison_mutex,
+    ptr_metadata,
     slice_partition_dedup,
+    slice_shift,
     slice_swap_unchecked,
     step_trait,
     structural_match,
     sync_nonpoison,
+    trusted_len,
     try_trait_v2,
     variant_count,
     vec_repeat,

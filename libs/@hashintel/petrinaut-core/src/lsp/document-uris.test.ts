@@ -7,7 +7,9 @@ import {
   parseConstraintDocumentUri,
   parseDocumentUri,
   uriToFilePath,
+  withDocumentText,
 } from "./document-uris";
+import { createSDCPN } from "./language-service/create-sdcpn.test-helpers";
 
 describe("getDocumentUri", () => {
   it("builds a transition-lambda URI", () => {
@@ -176,5 +178,85 @@ describe("constraint document URIs", () => {
   it("round-trips through the virtual file path", () => {
     expect(uriToFilePath(uri)).toBe(filePath);
     expect(filePathToUri(filePath)).toBe(uri);
+  });
+});
+
+describe("withDocumentText", () => {
+  const sdcpn = createSDCPN({
+    places: [{ id: "p1" }],
+    transitions: [
+      {
+        id: "t1",
+        lambdaCode: "return true;",
+        transitionKernelCode: "return {};",
+      },
+      { id: "t2", lambdaCode: "return false;" },
+    ],
+    differentialEquations: [{ id: "de1", code: "return {};" }],
+  });
+
+  it("puts the text in the code the URI names, and leaves the rest as it was", () => {
+    const next = withDocumentText(
+      sdcpn,
+      getDocumentUri("transition-lambda", "t1"),
+      "return 1;",
+    );
+    expect(next?.transitions[0]).toEqual({
+      ...sdcpn.transitions[0],
+      lambdaCode: "return 1;",
+    });
+    expect(next?.transitions[1]).toBe(sdcpn.transitions[1]);
+    expect(next?.places).toBe(sdcpn.places);
+    expect(sdcpn.transitions[0]?.lambdaCode).toBe("return true;");
+  });
+
+  it("writes each kind of code a net holds", () => {
+    expect(
+      withDocumentText(sdcpn, getDocumentUri("transition-kernel", "t1"), "k")
+        ?.transitions[0]?.transitionKernelCode,
+    ).toBe("k");
+    expect(
+      withDocumentText(
+        sdcpn,
+        getDocumentUri("differential-equation", "de1"),
+        "d",
+      )?.differentialEquations[0]?.code,
+    ).toBe("d");
+    expect(
+      withDocumentText(sdcpn, getDocumentUri("place-visualizer", "p1"), "v")
+        ?.places[0]?.visualizerCode,
+    ).toBe("v");
+  });
+
+  it("gives nothing for the code of a component, which the check does not read", () => {
+    const withComponent = {
+      ...sdcpn,
+      components: [
+        {
+          ...createSDCPN({
+            transitions: [{ id: "inner", lambdaCode: "return true;" }],
+          }),
+          id: "c1",
+          name: "Stage",
+        },
+      ],
+    };
+    expect(
+      withDocumentText(
+        withComponent,
+        getDocumentUri("transition-lambda", "inner"),
+        "return 2;",
+      ),
+    ).toBeNull();
+  });
+
+  it("gives nothing for code the document does not hold", () => {
+    expect(
+      withDocumentText(sdcpn, getDocumentUri("transition-lambda", "gone"), "x"),
+    ).toBeNull();
+    expect(
+      withDocumentText(sdcpn, getDocumentUri("metric", "m1"), "x"),
+    ).toBeNull();
+    expect(withDocumentText(sdcpn, "inmemory://sdcpn/unknown", "x")).toBeNull();
   });
 });

@@ -2,6 +2,7 @@
   "package": "hash-graph-validation",
   "dependencies": [
     "error-stack",
+    "hash-doc-mermaid",
     "hash-graph-store",
     "hash-graph-temporal-versioning",
     "hash-graph-test-data",

@@ -1,0 +1,15 @@
+//@ run: fail
+//@ description: Nested duplicate struct fields inside a duplicate entry are still reported before the duplicate entry is removed.
+{
+  "#struct": {
+    "a": { "#literal": 1 },
+    "a": {
+      //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `a`
+      "#struct": {
+        "x": { "#literal": 2 },
+        "x": { "#literal": 3 }
+        //~^ ERROR[data-invariant::duplicate-struct-field] duplicate field `x`
+      }
+    }
+  }
+}

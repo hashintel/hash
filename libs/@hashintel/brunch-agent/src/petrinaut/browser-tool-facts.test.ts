@@ -127,8 +127,8 @@ const revisionRecordOf = (toolName: string): RevisionRecord => {
   handle.change((draft) => {
     draft.parameters.push({
       id: "rate",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1",
     });
@@ -194,6 +194,7 @@ describe("what the browser decides about each tool the server issues to it", () 
     [brunchTools.hashQueryEntities, hashRead],
     [brunchTools.hashQueryEntityTypes, hashRead],
     [brunchTools.hashQueryWebs, hashRead],
+    [brunchTools.hashCountEntities, hashRead],
     [
       brunchTools.appSaveNet,
       {

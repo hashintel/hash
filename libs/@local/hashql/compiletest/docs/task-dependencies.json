@@ -2,6 +2,7 @@
   "package": "hashql-compiletest",
   "dependencies": [
     "error-stack",
+    "hash-doc-mermaid",
     "hashql-ast",
     "hashql-core",
     "hashql-diagnostics",

@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use hash_graph_authorization::policies::{Effect, action::ActionName};
 use hash_graph_store::{
     entity::{
-        CreateEntityParams, CreateEntityPolicyParams, EntityQuerySorting, EntityStore as _,
-        PatchEntityParams, QueryEntitiesParams, SummarizeEntitiesParams,
+        CreateEntityParams, CreateEntityPolicyParams, EntityQuerySorting, PatchEntityParams,
+        QueryEntitiesParams, SummarizeEntitiesParams,
     },
     filter::Filter,
     subgraph::temporal_axes::{

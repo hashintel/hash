@@ -43,10 +43,11 @@
       },
       "answers": ["The company"],
       "requestId": "a420afc6-cc65-418e-8053-d093a23f54da",
-      "stepId": "unresolved",
+      "stepId": "research",
       "type": "human-input",
       "raisedAt": "2026-10-27T16:06:54.125Z",
-      "resolvedAt": "2026-10-27T16:06:54.129Z"
+      "resolvedAt": "2026-10-27T16:06:54.129Z",
+      "resolvedBy": "00000000-0000-4000-8000-0000000000a1"
     }
   ]
 }

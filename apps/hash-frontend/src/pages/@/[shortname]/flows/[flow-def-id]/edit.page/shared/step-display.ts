@@ -1,6 +1,8 @@
 import { typedKeys } from "@local/advanced-types/typed-entries";
 import { actionDefinitions } from "@local/hash-isomorphic-utils/flows/action-definitions";
 
+import { textTransformOperations } from "./text-transform-operations";
+
 import type { TriggerKind } from "./flow-triggers";
 import type { IconName } from "@hashintel/ds-components";
 import type {
@@ -37,8 +39,11 @@ const actionGroups = {
   people: { label: "People", icon: "user", tone: "yellow" },
   messages: { label: "Messages", icon: "at", tone: "blue" },
   documents: { label: "Documents", icon: "download", tone: "orange" },
+  /* Shares Documents' hue until Design picks one. */
+  research: { label: "Research", icon: "microscope", tone: "orange" },
   entities: { label: "Entities", icon: "asterisk", tone: "green" },
   /* The palette has no hue left for these, so they share Flow control's. */
+  text: { label: "Text", icon: "text", tone: "purple" },
   lists: { label: "Lists", icon: "list", tone: "purple" },
   flowControl: { label: "Flow control", icon: "rotate", tone: "purple" },
 } as const satisfies Record<
@@ -52,6 +57,8 @@ type ActionListing = {
   /** What people call the action, which can differ from its definition's name. */
   label: string;
   description: string;
+  /** What else a search finds the action by, such as the operations it offers. */
+  searchTerms?: string[];
   groupId: ActionGroupId;
   icon: IconName;
   /** Set when the tile's hue isn't its group's: AI steps are pink in any group. */
@@ -99,8 +106,8 @@ const forEachListing = {
 } as const satisfies ForEachListing;
 
 /**
- * In the order each group lists them. Ask a person (FE-1987) and Send email (FE-1832) can be added once they have a
- * definition. Wait (FE-2012) and the definitions kept from before the editor aren't listed.
+ * In the order each group lists them. Ask a person (FE-1987) can be added once it has a definition. Wait (FE-2012) and
+ * the definitions kept from before the editor aren't listed.
  */
 const listedActions: ListedAction[] = [
   {
@@ -111,9 +118,9 @@ const listedActions: ListedAction[] = [
     icon: "user",
   },
   {
-    upcomingId: "sendEmail",
+    actionDefinitionId: "sendEmail",
     label: "Send email",
-    description: "Send an email to people",
+    description: "Send a plain-text email to one address",
     groupId: "messages",
     icon: "at",
   },
@@ -133,11 +140,32 @@ const listedActions: ListedAction[] = [
     icon: "download",
   },
   {
+    actionDefinitionId: "enrichCompany",
+    label: "Enrich company",
+    description: "Look a company up by its domain or LinkedIn URL",
+    groupId: "research",
+    icon: "microscope",
+  },
+  {
+    actionDefinitionId: "enrichPerson",
+    label: "Enrich person",
+    description: "Look a person up by their email or LinkedIn URL",
+    groupId: "research",
+    icon: "user",
+  },
+  {
     actionDefinitionId: "queryEntities",
     label: "Find entities",
     description: "Search one or more entity types, with conditions",
     groupId: "entities",
     icon: "search",
+  },
+  {
+    actionDefinitionId: "readEntity",
+    label: "Read entity",
+    description: "Get the value of one property of an entity",
+    groupId: "entities",
+    icon: "fileLines",
   },
   {
     actionDefinitionId: "createEntity",
@@ -152,6 +180,16 @@ const listedActions: ListedAction[] = [
     description: "Change properties on an existing entity",
     groupId: "entities",
     icon: "pencil",
+  },
+  {
+    actionDefinitionId: "transformText",
+    label: "Transform text",
+    description:
+      "Split, trim or change the case of text, or get an email's domain",
+    /* Format is what other flow builders call a step like this. */
+    searchTerms: [...textTransformOperations.map(({ text }) => text), "Format"],
+    groupId: "text",
+    icon: "text",
   },
   {
     actionDefinitionId: "filterList",
@@ -195,6 +233,14 @@ const listedActions: ListedAction[] = [
     description: "Send a value to Yes or No by a condition",
     groupId: "flowControl",
     icon: "diagramSubtask",
+  },
+  {
+    actionDefinitionId: "classify",
+    label: "Classify",
+    description: "Sort text or entities into categories you choose",
+    groupId: "flowControl",
+    icon: "sparkles",
+    tone: "pink",
   },
   forEachListing,
 ];
@@ -248,7 +294,10 @@ export const getListedActionGroups = ({
     ),
   }));
 
-/** The listed actions whose name contains `query`, ignoring case, in the order their groups list them. */
+/**
+ * The listed actions whose name or one of whose search terms contains `query`, ignoring case, in the order their
+ * groups list them.
+ */
 export const searchListedActions = (
   query: string,
   options: { insideForEach?: boolean } = {},
@@ -257,7 +306,11 @@ export const searchListedActions = (
 
   return getListedActionGroups(options)
     .flatMap(({ actions }) => actions)
-    .filter(({ label }) => label.toLowerCase().includes(needle));
+    .filter(({ label, searchTerms = [] }) =>
+      [label, ...searchTerms].some((term) =>
+        term.toLowerCase().includes(needle),
+      ),
+    );
 };
 
 export const startDisplay = {

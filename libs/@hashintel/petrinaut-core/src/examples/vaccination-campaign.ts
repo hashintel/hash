@@ -137,57 +137,57 @@ return {
       parameters: [
         {
           id: "param__infection_rate",
-          name: "Infection Rate",
-          variableName: "infection_rate",
+          name: "infection_rate",
+          title: "Infection Rate",
           type: "real",
           defaultValue: "3",
         },
         {
           id: "param__recovery_rate",
-          name: "Recovery Rate",
-          variableName: "recovery_rate",
+          name: "recovery_rate",
+          title: "Recovery Rate",
           type: "real",
           defaultValue: "2",
         },
         {
           id: "param__vaccine_efficacy",
-          name: "Vaccine Efficacy",
-          variableName: "vaccine_efficacy",
+          name: "vaccine_efficacy",
+          title: "Vaccine Efficacy",
           type: "real",
           defaultValue: "0.9",
         },
         {
           id: "param__vaccination_coverage",
-          name: "Vaccination Coverage",
-          variableName: "vaccination_coverage",
+          name: "vaccination_coverage",
+          title: "Vaccination Coverage",
           type: "real",
           defaultValue: "0",
         },
         {
           id: "param__contact_reduction",
-          name: "Contact Reduction",
-          variableName: "contact_reduction",
+          name: "contact_reduction",
+          title: "Contact Reduction",
           type: "real",
           defaultValue: "0",
         },
         {
           id: "param__case_cost",
-          name: "Cost per Case",
-          variableName: "case_cost",
+          name: "case_cost",
+          title: "Cost per Case",
           type: "real",
           defaultValue: "10",
         },
         {
           id: "param__campaign_cost",
-          name: "Campaign Cost per Head at Full Coverage",
-          variableName: "campaign_cost",
+          name: "campaign_cost",
+          title: "Campaign Cost per Head at Full Coverage",
           type: "real",
           defaultValue: "1.2",
         },
         {
           id: "param__distancing_cost",
-          name: "Distancing Cost per Head at Full Reduction",
-          variableName: "distancing_cost",
+          name: "distancing_cost",
+          title: "Distancing Cost per Head at Full Reduction",
           type: "real",
           defaultValue: "1.6",
         },
@@ -195,14 +195,35 @@ return {
       scenarios: [
         {
           id: "scenario__winter_wave",
-          name: "Winter wave",
+          name: "WinterWave",
+          title: "Winter wave",
           description:
             "A town of 1,000 seeded with 20 cases. Vaccination coverage is set before the wave and contact reduction holds for its whole run; optimize both against Total cost to find the cheapest mix.",
           scenarioParameters: [
-            { type: "integer", identifier: "population", default: 1000 },
-            { type: "integer", identifier: "initial_infected", default: 20 },
-            { type: "ratio", identifier: "vaccination_coverage", default: 0.3 },
-            { type: "ratio", identifier: "contact_reduction", default: 0.2 },
+            {
+              id: "scenario__winter_wave__param__population",
+              type: "integer",
+              name: "population",
+              default: 1000,
+            },
+            {
+              id: "scenario__winter_wave__param__initial_infected",
+              type: "integer",
+              name: "initial_infected",
+              default: 20,
+            },
+            {
+              id: "scenario__winter_wave__param__vaccination_coverage",
+              type: "ratio",
+              name: "vaccination_coverage",
+              default: 0.3,
+            },
+            {
+              id: "scenario__winter_wave__param__contact_reduction",
+              type: "ratio",
+              name: "contact_reduction",
+              default: 0.2,
+            },
           ],
           parameterOverrides: {
             param__vaccination_coverage: "scenario.vaccination_coverage",
@@ -292,35 +313,28 @@ return {
       metrics: [
         {
           id: "metric__total_cost",
-          name: "Total cost",
+          name: "TotalCost",
+          title: "Total cost",
           description:
             "Cases, the vaccination campaign and distancing priced together: the objective to minimize on the final state.",
-          code: `const cases = state.places.Infected.count + state.places.Recovered.count;
-const population =
-  state.places.Susceptible.count + state.places.Vaccinated.count + cases;
-const coverage = parameters.vaccination_coverage;
-const reduction = parameters.contact_reduction;
-return (
-  cases * parameters.case_cost +
-  coverage * coverage * parameters.campaign_cost * population +
-  reduction * reduction * parameters.distancing_cost * population
-);`,
+          expression:
+            "(Infected + Recovered) * case_cost\n  + vaccination_coverage * vaccination_coverage * campaign_cost * (Susceptible + Vaccinated + Infected + Recovered)\n  + contact_reduction * contact_reduction * distancing_cost * (Susceptible + Vaccinated + Infected + Recovered)",
         },
         {
           id: "metric__infected",
-          name: "Infected",
+          name: "InfectedCount",
+          title: "Infected",
           description:
             "People currently infected: the wave's curve, dying out or growing.",
-          code: `return state.places.Infected.count;`,
+          expression: "Infected",
         },
         {
           id: "metric__attack_rate",
-          name: "Attack rate",
+          name: "AttackRate",
+          title: "Attack rate",
           description: "Share of the population infected so far.",
-          code: `const cases = state.places.Infected.count + state.places.Recovered.count;
-const population =
-  state.places.Susceptible.count + state.places.Vaccinated.count + cases;
-return population === 0 ? 0 : cases / population;`,
+          expression:
+            "RATIO(Infected + Recovered, Susceptible + Vaccinated + Infected + Recovered)",
         },
       ],
     },

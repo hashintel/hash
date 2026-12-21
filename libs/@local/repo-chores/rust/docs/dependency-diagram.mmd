@@ -8,11 +8,13 @@ graph TD
     %% --> : Normal dependency
     %% -.-> : Dev dependency
     %% ---> : Build dependency
-    0[hash-repo-chores]
-    class 0 root
-    1[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
-    2[<a href="../error_stack/index.html">error-stack</a>]
-    3[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
-    0 --> 1
+    0[<a href="../hash_doc_mermaid/index.html">hash-doc-mermaid</a>]
+    1[hash-repo-chores]
+    class 1 root
+    2[<a href="../hash_telemetry/index.html">hash-telemetry</a>]
+    3[<a href="../error_stack/index.html">error-stack</a>]
+    4[<a href="../hash_graph_benches/index.html">hash-graph-benches</a>]
     1 --> 2
-    3 -.-> 0
+    2 --> 0
+    2 --> 3
+    4 -.-> 1

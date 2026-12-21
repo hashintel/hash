@@ -31,7 +31,6 @@ const chartTitle = css({
   textStyle: "base",
   fontWeight: "medium",
   color: "fg.max",
-  lineHeight: "[20px]",
 });
 
 interface MonthlyCostChartProps {
@@ -109,7 +108,7 @@ export const MonthlyCostChart = ({
 
           <YAxis
             tick={{
-              fontSize: 12,
+              fontSize: chartTheme.text.label,
               fill: chartTheme.axis.tick,
               letterSpacing: 0.12,
             }}

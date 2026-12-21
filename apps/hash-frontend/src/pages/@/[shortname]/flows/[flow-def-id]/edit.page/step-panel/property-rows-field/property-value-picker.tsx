@@ -17,6 +17,7 @@ import { PropertyValueInput } from "./property-value-input";
 
 import type { EntityProperty } from "../shared/condition-properties";
 import type { RowSource, RowValue } from "./property-form";
+import type { BaseUrl } from "@blockprotocol/type-system";
 import type { FlowEditor } from "@local/hash-isomorphic-utils/flows/flow-editor";
 import type { FlowDefinition } from "@local/hash-isomorphic-utils/flows/types";
 import type { FlowDefinitionDiagnosticWithStepId } from "@local/hash-isomorphic-utils/flows/validate-flow-definition";
@@ -47,6 +48,7 @@ export const PropertyValuePicker = ({
   brokenProblem,
   invalid,
   getItemName,
+  propertyTitles,
   onPick,
   onType,
   onClear,
@@ -65,6 +67,7 @@ export const PropertyValuePicker = ({
   brokenProblem: FlowDefinitionDiagnosticWithStepId | undefined;
   invalid: boolean;
   getItemName: (forEachStepId: string) => string;
+  propertyTitles?: ReadonlyMap<BaseUrl, string>;
   onPick: (from: RowSource) => void;
   onType: (value: RowValue) => void;
   /** Gives the value up, leaving the row without one. */
@@ -108,6 +111,7 @@ export const PropertyValuePicker = ({
     stepId,
     target,
     getItemName,
+    propertyTitles,
   });
   const forEachStepId = getForEachScope(flowDefinition.steps, stepId)?.at(-1);
   const pickedLabel =
@@ -118,6 +122,7 @@ export const PropertyValuePicker = ({
       forEachStepId
         ? { stepId: forEachStepId, itemName: getItemName(forEachStepId) }
         : undefined,
+      propertyTitles,
     );
   const options = [...(item ? [item] : []), ...flowInputs, ...earlierSteps];
   /*

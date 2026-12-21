@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use futures::TryStreamExt as _;
 use hashql_core::id::Id as _;
-use smallvec::smallvec;
+use smallvec::SmallVec;
 use zerocopy::{FromBytes as _, IntoBytes as _, LE, U64};
 
 use super::{
@@ -54,13 +54,13 @@ fn fixture() -> MemoryDataset {
         vec![
             Node {
                 id: U64::<LE>::new(10),
-                ontology: smallvec![OntologyRowId::new(0)],
+                ontology: SmallVec::from([OntologyRowId::new(0)]),
                 embedding: unit(0),
                 confidence: Some(unit_fraction!(0.75)),
             },
             Node {
                 id: U64::<LE>::new(11),
-                ontology: smallvec![OntologyRowId::new(0), OntologyRowId::new(1)],
+                ontology: SmallVec::from([OntologyRowId::new(0), OntologyRowId::new(1)]),
                 embedding: unit(1),
                 confidence: None,
             },
@@ -69,7 +69,7 @@ fn fixture() -> MemoryDataset {
             id: U64::<LE>::new(20),
             source: NodeRowId::new(0),
             target: NodeRowId::new(1),
-            ontology: smallvec![OntologyRowId::new(1)],
+            ontology: SmallVec::from([OntologyRowId::new(1)]),
             embedding: None,
             confidence: Some(unit_fraction!(0.5)),
             source_confidence: None,
@@ -78,11 +78,11 @@ fn fixture() -> MemoryDataset {
         vec![
             Ontology {
                 id: U64::<LE>::new(30),
-                parents: smallvec![],
+                parents: SmallVec::new(),
             },
             Ontology {
                 id: U64::<LE>::new(31),
-                parents: smallvec![OntologyRowId::new(0)],
+                parents: SmallVec::from([OntologyRowId::new(0)]),
             },
         ],
         HashMap::from([(10, BoxedVecN::new(&VecN::new(canonical_components)))]),
@@ -126,7 +126,7 @@ async fn memory_dataset_streams_rows_in_construction_order() {
         .await
         .unwrap_or_else(|never| never);
     assert_eq!(ontology.len(), 2);
-    assert_eq!(ontology[1].parents.as_slice(), [OntologyRowId::new(0)]);
+    assert_eq!(ontology[1].parents.as_ref(), [OntologyRowId::new(0)]);
 }
 
 /// Requesting one node's canonical embedding returns that node's id.
@@ -261,7 +261,7 @@ fn memory_dataset_rejects_dangling_edge_endpoints() {
             id: U64::<LE>::new(0),
             source: NodeRowId::new(0),
             target: NodeRowId::new(0),
-            ontology: smallvec![],
+            ontology: SmallVec::new(),
             embedding: None,
             confidence: None,
             source_confidence: None,

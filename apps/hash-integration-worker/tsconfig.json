@@ -1,6 +1,6 @@
 {
   "extends": ["@tsconfig/bases/node22", "@local/tsconfig/policy.json"],
-  "include": ["./src/", "./scripts/"],
+  "include": ["./src/", "./scripts/", "./vitest.config.ts"],
   "compilerOptions": {
     "lib": ["ES2024"],
     "moduleResolution": "NodeNext"

@@ -15,7 +15,11 @@ export {
   previewConversationIdPrefix,
 } from "./constants";
 export * from "./conversation-identity";
-export { offerIn, zOfferAnswersInput } from "./conversation/offer-answers";
+export {
+  offerAnswersToolDescription,
+  offerIn,
+  zOfferAnswersInput,
+} from "./conversation/offer-answers";
 export {
   optionsFor,
   questionKinds,
@@ -25,38 +29,114 @@ export {
 } from "./conversation/question-kinds";
 export * from "./client-tools";
 export {
+  hashBaseEntityId,
+  hashEntityCountDefaultExamples,
+  hashEntityCountDefaultGroups,
+  hashEntityCountDefaultJoinEntities,
+  hashEntityCountGroupByPath,
+  hashEntityCountInputSchema,
+  hashEntityCountJoinResultSchema,
+  hashEntityCountMaxExamples,
+  hashEntityCountMaxGroups,
+  hashEntityCountMaxJoinEntities,
+  hashEntityCountMaxJoinLinkTypes,
+  hashEntityCountMaxJoinRequests,
+  hashEntityCountMaxPathSteps,
+  hashEntityCountMaxWhereConditions,
+  hashEntityCountResultSchema,
+  hashEntityCountWhereConditions,
+  hashEntityReadDefaultLimit,
   hashEntityReadDefaultTraversalDepth,
   hashEntityReadInputSchema,
+  hashEntityReadMaxFullValuesFor,
+  hashEntityReadMaxLimit,
+  hashEntityReadMaxPayloadBytes,
   hashEntityReadMaxTraversalDepth,
+  hashEntityReadOversizedSchema,
+  hashEntityReadPageFields,
   hashEntityReadResultSchema,
+  hashEntityTypeReadDefaultLimit,
   hashEntityTypeReadInputSchema,
+  hashEntityTypeReadLatestOnly,
+  hashEntityTypeReadOversizedSchema,
+  hashEntityTypeReadPageFields,
   hashEntityTypeReadResultSchema,
+  hashEntityTypeSelectorKind,
+  hashIsPublishedVersionedUrl,
+  hashPropertyBaseUrl,
+  hashPropertySlug,
+  hashReadDefaultMaxTokens,
   hashReadFailureSchema,
+  hashReadFieldList,
+  hashReadLabelPreviewLength,
+  hashReadMaxMaxTokens,
+  hashReadMinMaxTokens,
+  hashReadOversizedSchema,
   hashWebReadInputSchema,
   hashWebReadResultSchema,
+  parseHashEntityCountInput,
   parseHashEntityReadInput,
   parseHashEntityTypeReadInput,
   parseHashWebReadInput,
+  type HashEntityCountInput,
+  type HashEntityCountJoinEntity,
+  type HashEntityCountJoinGroup,
+  type HashEntityCountJoinRead,
+  type HashEntityCountJoinResult,
+  type HashEntityCountResult,
+  type HashEntityCountStep,
+  type HashEntityCountWhereCondition,
   type HashEntityReadInput,
+  type HashEntityReadOversized,
   type HashEntityReadResult,
   type HashEntityTypeReadInput,
+  type HashEntityTypeReadOversized,
   type HashEntityTypeReadResult,
   type HashReadFailure,
+  type HashReadOversized,
   type HashWebReadResult,
+  type HashWebScope,
 } from "./hash/graph-reads";
 export {
+  runHashEntityJoinCount,
+  type HashJoinEndpointAnchor,
+  type HashJoinEntity,
+  type HashJoinGraph,
+  type HashJoinTypeSelector,
+} from "./hash/join-count";
+export {
+  hashSaveDescription,
+  hashSaveForModel,
+  hashSaveUnconfirmedNote,
   hashSaveInputSchema,
   parseHashSaveInput,
   parseHashSaveOutcome,
+  versionLoadNote,
+  type HashSaveForModel,
   type HashSaveOutcome,
 } from "./hash/save";
 export {
+  hashNoNetViewRefusal,
   hashPetrinautPrimaryOperation,
   hashPetrinautTools,
   hashProcessEditorId,
   isHashPetrinautToolName,
+  unknownEditorRefusal,
   type HashPetrinautToolName,
 } from "./hash/petrinaut-tools";
+export {
+  hashEntityCountDescription,
+  hashEntityCountToolResultForModel,
+  hashEntityReadDescription,
+  hashEntityReadEmptyNote,
+  hashEntityReadForModel,
+  hashEntityTypeReadDescription,
+  hashEntityTypeReadForModel,
+  hashReadFailureForModel,
+  hashWebReadDescription,
+  hashWebReadForModel,
+} from "./hash/graph-reads-for-model";
+export { hashEvidencedDescription } from "./hash/evidenced-description";
 export * from "./ledger";
 export {
   canonicalContent,
@@ -98,6 +178,11 @@ export {
   type VersionLoad,
 } from "./petrinaut/submission-context";
 export {
+  noNetViewRefusalNaming,
+  petrinautNoNetViewRefusal,
+} from "./petrinaut/no-net-view-refusal";
+export {
+  fusionName,
   netReaderDescriptions,
   netReaderInputSchema,
   netReaderToolNames,
@@ -108,12 +193,30 @@ export {
   type NetStructure,
 } from "./petrinaut/net-readers";
 export {
+  isSameElement,
+  netElementKey,
+  netElementParentIn,
+  parentChainOf,
+  recordedNetChanges,
+  recordedNetChangesInputKey,
+  type NetElementParent,
+  type RecordedElementChange,
+  type RecordedNetChange,
+  type RecordedUnestablishedChange,
+  type ScopedNetElement,
+} from "./petrinaut/recorded-net-changes";
+export {
   arcDirections,
   generatedArcId,
   namesId,
-  storedNetElementId,
   type ArcElement,
 } from "./petrinaut/net-element-ids";
+export {
+  addressNamesElement,
+  netElementLookupOf,
+  type NetElement,
+  type NetElementLookup,
+} from "./petrinaut/net-element-lookup";
 export {
   netElementKinds,
   petrinautToolEffects,
@@ -125,8 +228,10 @@ export {
   type SdcpnInitialData,
 } from "./petrinaut/initial-data";
 export {
+  draftPetrinautExperimentDescription,
   draftPetrinautExperimentInputSchema,
   draftPetrinautExperimentOutputSchema,
+  draftPetrinautExperimentRequiresNetReadRefusal,
   type DraftPetrinautExperimentInput,
   type DraftPetrinautExperimentOutput,
 } from "./petrinaut/draft-experiment";

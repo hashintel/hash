@@ -1,6 +1,7 @@
 {
   "package": "hash-integrations",
   "dependencies": [
+    "hash-doc-mermaid",
     "hash-telemetry"
   ],
   "tasks": {

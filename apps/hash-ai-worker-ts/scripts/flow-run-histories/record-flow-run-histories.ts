@@ -8,14 +8,25 @@
  * Record against a Temporal server no real worker polls, such as a dev server of its own:
  *
  *   temporal server start-dev --port 7299 --headless --namespace HASH
- *   HASH_TEMPORAL_SERVER_PORT=7299 yarn workspace @apps/hash-ai-worker-ts record-flow-run-histories [<case>...]
+ *   HASH_TEMPORAL_SERVER_PORT=7299 yarn workspace @apps/hash-ai-worker-ts record-flow-run-histories [--for-replay[=<set>]] [<case>...]
  *
  * Rerun it when the flow workflow changes what its history records. The workflow is bundled from the libraries'
- * builds, so build `@local/hash-backend-utils` first.
+ * builds, so build `@local/hash-isomorphic-utils` and `@local/hash-backend-utils` first.
+ *
+ * With `--for-replay`, it keeps every event, which replaying a history needs, and writes to the git-ignored
+ * apps/hash-ai-worker-ts/var/flow-run-replay-histories/ instead, for `replay-flow-run-histories.ts`. Record those on
+ * the workflow code that runs in production, e.g. by checking out `main`, then replay them on the change, so the replay
+ * checks that the change keeps runs in flight working. A history stands for the runs started on the code that recorded
+ * it, which later code can't record again, so a case that has one is left as it is: delete the history to record the
+ * case again.
+ *
+ * Once a change puts new runs on another path through the workflow, as a `patched()` branch does, runs of both kinds
+ * are in flight, and the next change has to keep both working. `--for-replay=<set>` records into a folder of that name
+ * beside the histories from before, so record the cases again on the changed code, under a name for the change.
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -31,6 +42,11 @@ import { sentrySinks } from "@local/hash-backend-utils/temporal/sinks/sentry";
 import { generateUuid } from "@local/hash-isomorphic-utils/generate-uuid";
 
 import { answeringUserId, recordingCases } from "./cases.js";
+import {
+  eventFixturesDirectory,
+  replayFixturesDirectory,
+  repositoryRoot,
+} from "./fixtures-directories.js";
 
 import type { RecordingCase } from "./cases.js";
 import type { EntityId, EntityUuid, WebId } from "@blockprotocol/type-system";
@@ -39,17 +55,28 @@ import type { FlowActionDefinitionId } from "@local/hash-isomorphic-utils/flows/
 
 const require = createRequire(import.meta.url);
 
-const repositoryRoot = path.resolve(import.meta.dirname, "../../../..");
-
-const fixturesDirectory = path.join(
-  repositoryRoot,
-  "libs/@local/hash-backend-utils/tests/fixtures/flow-run-histories",
+const forReplayArgument = process.argv.find(
+  (argument) =>
+    argument === "--for-replay" || argument.startsWith("--for-replay="),
 );
+const forReplay = forReplayArgument !== undefined;
+/** The folder of replay histories to record into, if not the one they're in by default. */
+const replaySet = forReplayArgument?.split("=")[1];
+
+if (replaySet !== undefined && !/^[a-z0-9-]+$/.test(replaySet)) {
+  throw new Error(
+    `A set's name is lowercase letters, digits and hyphens, not "${replaySet}"`,
+  );
+}
+
+const fixturesDirectory = forReplay
+  ? path.join(replayFixturesDirectory, replaySet ?? "")
+  : eventFixturesDirectory;
 
 /** Kept out of the histories in place of the machine's `pid@hostname`. */
 const identity = "flow-run-histories";
 
-/** Left out of the histories, as `buildFlowRunEvents` doesn't read them. */
+/** Left out of the histories, as `buildFlowRunEvents` doesn't read them, unless they're recorded for replay. */
 const unreadEventTypes = new Set<proto.temporal.api.enums.v1.EventType>([
   proto.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_TASK_SCHEDULED,
   proto.temporal.api.enums.v1.EventType.EVENT_TYPE_WORKFLOW_TASK_STARTED,
@@ -95,9 +122,11 @@ const recordRun = async (
          */
         history: proto.temporal.api.history.v1.History.toObject(
           proto.temporal.api.history.v1.History.create({
-            events: history.events?.filter(
-              ({ eventType }) => !unreadEventTypes.has(eventType ?? 0),
-            ),
+            events: forReplay
+              ? history.events
+              : history.events?.filter(
+                  ({ eventType }) => !unreadEventTypes.has(eventType ?? 0),
+                ),
           }),
           { longs: String, enums: String, bytes: String },
         ),
@@ -126,7 +155,9 @@ const waitForClose = async (client: Client, workflowId: string) => {
 };
 
 const main = async () => {
-  const caseNames = process.argv.slice(2);
+  const caseNames = process.argv
+    .slice(2)
+    .filter((argument) => argument !== forReplayArgument);
   const unknownCaseName = caseNames.find((name) => !(name in recordingCases));
   if (unknownCaseName) {
     throw new Error(
@@ -166,6 +197,7 @@ const main = async () => {
     takeFirstAction: stubAction("takeFirstAction"),
     aggregateAction: stubAction("aggregateAction"),
     researchEntitiesAction: stubAction("researchEntitiesAction"),
+    getScheduledFlightsAction: stubAction("getScheduledFlightsAction"),
   };
 
   const workerConnection = await NativeConnection.connect({
@@ -227,37 +259,58 @@ const main = async () => {
 
       currentCase = createCase(client);
 
+      if (currentCase.replayOnly && !forReplay) {
+        console.log(`Skipped ${caseName}: recorded only with --for-replay`);
+        continue;
+      }
+
+      if (
+        forReplay &&
+        existsSync(
+          path.join(
+            fixturesDirectory,
+            `${currentCase.closedFixtureName ?? caseName}.json`,
+          ),
+        )
+      ) {
+        console.log(`Kept ${caseName}: it has a history for replay already`);
+        continue;
+      }
+
       /* As the `startFlow` mutation starts a run. */
       const workflowId = generateUuid();
       const flowDefinitionEntityId =
         `${webId}~${currentCase.flow.flowDefinitionId}` as EntityId;
 
-      const handle = await client.workflow.start("runFlow", {
-        taskQueue,
-        workflowId,
-        args: [
-          {
-            dataSources: {
-              files: { fileEntityIds: [] },
-              internetAccess: {
-                enabled: false,
-                browserPlugin: { enabled: false, domains: [] },
+      const handle = await client.workflow.start(
+        currentCase.workflowType ?? "runFlow",
+        {
+          taskQueue,
+          workflowId,
+          args: [
+            {
+              dataSources: {
+                files: { fileEntityIds: [] },
+                internetAccess: {
+                  enabled: false,
+                  browserPlugin: { enabled: false, domains: [] },
+                },
               },
-            },
+              flowDefinitionEntityId,
+              flowInputs: currentCase.flowInputs,
+              flowRunEntityUuid: workflowId as EntityUuid,
+              userAuthentication: { actorId: answeringUserId },
+              webId,
+            } satisfies RunAiFlowWorkflowParams,
+          ],
+          memo: {
             flowDefinitionEntityId,
-            flowInputs: currentCase.flowInputs,
-            flowRunEntityUuid: workflowId as EntityUuid,
-            userAuthentication: { actorId: answeringUserId },
+            userAccountId: answeringUserId,
             webId,
-          } satisfies RunAiFlowWorkflowParams,
-        ],
-        memo: {
-          flowDefinitionEntityId,
-          userAccountId: answeringUserId,
-          webId,
+          },
+          retry: { maximumAttempts: 1 },
         },
-        retry: { maximumAttempts: 1 },
-      });
+      );
 
       await currentCase.steer?.({
         client,
@@ -280,10 +333,13 @@ const main = async () => {
     ...actionWorkers.map((actionWorker) => actionWorker.runUntil(recording)),
   ]);
 
-  execFileSync("yarn", ["oxfmt", "--write", fixturesDirectory], {
-    cwd: repositoryRoot,
-    stdio: "inherit",
-  });
+  /* The histories for replay aren't committed, so needn't be formatted, and the formatter refuses an ignored folder. */
+  if (!forReplay) {
+    execFileSync("yarn", ["oxfmt", "--write", fixturesDirectory], {
+      cwd: repositoryRoot,
+      stdio: "inherit",
+    });
+  }
 };
 
 await main();

@@ -34,6 +34,7 @@ import {
   getVisibleTabbables,
   useCollapsibleExpansion,
 } from "../../primitives/SelectableList/selectable-list-util";
+import { viewportGapPx } from "../../primitives/SelectableList/selectable-list.recipe";
 import { ClearGlyph } from "../../util/clear-glyph";
 import { resolveAutoFocusProps } from "../../util/form-shared";
 import { hasCaretModifier, hasCommandModifier } from "../../util/keyboard";
@@ -1186,6 +1187,7 @@ export const Select = <TValue extends string>({
       unmountOnExit
       positioning={{
         getAnchorRect: () => selectRef.current?.getBoundingClientRect() ?? null,
+        overflowPadding: viewportGapPx,
       }}
       ref={ref as React.Ref<HTMLDivElement>}
       className={cx(classes.wrapper, className)}
@@ -1219,6 +1221,7 @@ export const Select = <TValue extends string>({
         {prefix != null && renderPrefix(prefix, size, classes)}
         {connectToLeftInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(classes.connector, classes.connectLeft)}
             data-part="connector"
           />
@@ -1281,6 +1284,7 @@ export const Select = <TValue extends string>({
 
         {connectToRightInput && variant === "default" && (
           <InputConnector
+            size={size}
             className={cx(classes.connector, classes.connectRight)}
             data-part="connector"
           />

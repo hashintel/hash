@@ -102,7 +102,7 @@ describe("paste — ID generation", () => {
           name: "Token",
           iconSlug: "circle",
           displayColor: "#FF0000",
-          elements: [{ elementId: "old-el-id", name: "val", type: "real" }],
+          elements: [{ id: "old-el-id", name: "val", type: "real" }],
         },
       ],
     });
@@ -110,7 +110,7 @@ describe("paste — ID generation", () => {
     pastePayloadIntoSDCPN(sdcpn, payload);
 
     expect(sdcpn.types[0]!.id).not.toBe("old-type-id");
-    expect(sdcpn.types[0]!.elements[0]!.elementId).not.toBe("old-el-id");
+    expect(sdcpn.types[0]!.elements[0]!.id).not.toBe("old-el-id");
   });
 
   it("assigns new IDs to pasted differential equations", () => {
@@ -174,8 +174,8 @@ describe("paste — ID generation", () => {
       parameters: [
         {
           id: "old-param",
-          name: "Rate",
-          variableName: "rate",
+          name: "rate",
+          title: "Rate",
           type: "real",
           defaultValue: "1.0",
         },
@@ -320,12 +320,12 @@ describe("paste — name deduplication", () => {
     expect(sdcpn.differentialEquations[1]!.name).toBe("Eq2");
   });
 
-  it("renames parameter name and variableName independently", () => {
+  it("gives a pasted parameter a free name and leaves its title alone", () => {
     const sdcpn = emptyNet();
     sdcpn.parameters.push({
       id: "existing",
-      name: "Rate",
-      variableName: "rate",
+      name: "rate",
+      title: "Rate",
       type: "real",
       defaultValue: "1.0",
     });
@@ -334,8 +334,8 @@ describe("paste — name deduplication", () => {
       parameters: [
         {
           id: "p1",
-          name: "Rate",
-          variableName: "rate",
+          name: "rate",
+          title: "Rate",
           type: "real",
           defaultValue: "1.0",
         },
@@ -343,8 +343,39 @@ describe("paste — name deduplication", () => {
     });
 
     pastePayloadIntoSDCPN(sdcpn, payload);
-    expect(sdcpn.parameters[1]!.name).toBe("Rate2");
-    expect(sdcpn.parameters[1]!.variableName).toBe("rate2");
+    expect(sdcpn.parameters[1]!.title).toBe("Rate");
+    expect(sdcpn.parameters[1]!.name).toBe("rate_2");
+  });
+
+  it("renames a place when an entity of another kind has its name", () => {
+    const sdcpn = emptyNet();
+    sdcpn.transitions.push({
+      id: "existing",
+      name: "Serve",
+      inputArcs: [],
+      outputArcs: [],
+      lambdaType: "predicate",
+      lambdaCode: "",
+      transitionKernelCode: "",
+      x: 0,
+      y: 0,
+    });
+
+    const payload = makePayload({
+      places: [
+        {
+          id: "p1",
+          name: "Serve",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+    });
+
+    pastePayloadIntoSDCPN(sdcpn, payload);
+    expect(sdcpn.places[0]!.name).toBe("Serve2");
   });
 
   it("deduplicates across multiple pasted items with the same name", () => {
@@ -382,6 +413,153 @@ describe("paste — name deduplication", () => {
     pastePayloadIntoSDCPN(sdcpn, payload);
     expect(sdcpn.places[1]!.name).toBe("Place2");
     expect(sdcpn.places[2]!.name).toBe("Place3");
+  });
+
+  it("rewrites the pasted code that reads a name the paste changed", () => {
+    const queue = {
+      id: "queue",
+      name: "Queue",
+      colorId: "customer",
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    };
+    const customer = {
+      id: "customer",
+      name: "Customer",
+      iconSlug: "circle",
+      displayColor: "#000000",
+      elements: [{ id: "wait", name: "wait", type: "real" as const }],
+    };
+    const rate = {
+      id: "rate",
+      name: "rate",
+      type: "real" as const,
+      defaultValue: "1",
+    };
+    const serve = {
+      id: "serve",
+      name: "Serve",
+      inputArcs: [
+        { placeId: "queue", weight: 1, type: "standard" as const },
+        { placeId: "elsewhere", weight: 1, type: "standard" as const },
+      ],
+      outputArcs: [],
+      lambdaType: "stochastic" as const,
+      lambdaCode:
+        "return input.Queue[0].wait > input.Elsewhere.length ? parameters.rate : 0;",
+      transitionKernelCode: "return {};",
+      x: 0,
+      y: 0,
+    };
+    const sdcpn: SDCPN = {
+      ...emptyNet(),
+      places: [queue],
+      transitions: [serve],
+      types: [customer],
+      parameters: [rate],
+    };
+
+    pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [queue],
+        transitions: [serve],
+        types: [customer],
+        parameters: [rate],
+      }),
+    );
+
+    expect(sdcpn.transitions[1]).toMatchObject({
+      name: "Serve2",
+      // `Elsewhere` was not copied, so the copy reads it as the original does.
+      lambdaCode:
+        "return input.Queue2[0].wait > input.Elsewhere.length ? parameters.rate_2 : 0;",
+    });
+    // The transition that was there reads what it read.
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(serve.lambdaCode);
+    expect(sdcpn.places[1]).not.toHaveProperty("title");
+  });
+
+  it("brings a name copied by an older build to the rule and keeps it as the title", () => {
+    const sdcpn = emptyNet();
+
+    pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [
+          {
+            id: "queue",
+            name: "Waiting line",
+            colorId: "customer",
+            dynamicsEnabled: false,
+            x: 0,
+            y: 0,
+          },
+        ],
+        transitions: [
+          {
+            id: "serve",
+            name: "Serve",
+            inputArcs: [{ placeId: "queue", weight: 1, type: "standard" }],
+            outputArcs: [],
+            lambdaType: "predicate",
+            lambdaCode: 'return input["Waiting line"][0].waitTime > 2;',
+            transitionKernelCode: "return {};",
+            x: 0,
+            y: 0,
+          },
+        ],
+        types: [
+          {
+            id: "customer",
+            name: "Customer",
+            iconSlug: "circle",
+            displayColor: "#000000",
+            elements: [{ id: "wait", name: "waitTime", type: "real" }],
+          },
+        ],
+      }),
+    );
+
+    expect(sdcpn.places[0]).toMatchObject({
+      name: "WaitingLine",
+      title: "Waiting line",
+    });
+    expect(sdcpn.types[0]!.elements[0]).toMatchObject({ name: "wait_time" });
+    expect(sdcpn.types[0]!.elements[0]).not.toHaveProperty("title");
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(
+      "return input.WaitingLine[0].wait_time > 2;",
+    );
+  });
+
+  it("leaves the payload as it was copied", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push({
+      id: "existing",
+      name: "Queue",
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    });
+    const payload = makePayload({
+      places: [
+        {
+          id: "queue",
+          name: "Queue",
+          colorId: null,
+          dynamicsEnabled: false,
+          x: 0,
+          y: 0,
+        },
+      ],
+    });
+    const before = JSON.stringify(payload);
+
+    pastePayloadIntoSDCPN(sdcpn, payload);
+
+    expect(JSON.stringify(payload)).toBe(before);
   });
 });
 
@@ -778,8 +956,8 @@ describe("paste — newItemIds return value", () => {
       parameters: [
         {
           id: "param1",
-          name: "Rate",
-          variableName: "rate",
+          name: "rate",
+          title: "Rate",
           type: "real",
           defaultValue: "1.0",
         },
@@ -874,8 +1052,8 @@ describe("paste — data preservation", () => {
           iconSlug: "square",
           displayColor: "#00FF00",
           elements: [
-            { elementId: "e1", name: "count", type: "integer" },
-            { elementId: "e2", name: "active", type: "boolean" },
+            { id: "e1", name: "count", type: "integer" },
+            { id: "e2", name: "active", type: "boolean" },
           ],
         },
       ],
@@ -893,14 +1071,14 @@ describe("paste — data preservation", () => {
     expect(type.elements[1]!.type).toBe("boolean");
   });
 
-  it("preserves parameter fields besides id, name, and variableName", () => {
+  it("preserves parameter fields besides id and name", () => {
     const sdcpn = emptyNet();
     const payload = makePayload({
       parameters: [
         {
           id: "param1",
-          name: "Threshold",
-          variableName: "threshold",
+          name: "threshold",
+          title: "Threshold",
           type: "integer",
           defaultValue: "42",
         },
@@ -996,5 +1174,104 @@ describe("paste — integration with existing data", () => {
     // Second paste is offset from original payload position, not from first paste
     expect(sdcpn.places[0]!.x).toBe(50);
     expect(sdcpn.places[1]!.x).toBe(50);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Return value (renamedItems)
+// ---------------------------------------------------------------------------
+
+describe("paste — renamedItems return value", () => {
+  const place = (id: string, name: string) => ({
+    id,
+    name,
+    colorId: null,
+    dynamicsEnabled: false,
+    x: 0,
+    y: 0,
+  });
+  const parameter = (id: string, name: string) => ({
+    id,
+    name,
+    type: "real" as const,
+    defaultValue: "1",
+  });
+
+  it("is empty where every pasted item keeps its name", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push(place("place-arrivals", "Arrivals"));
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("place-queue", "Queue")],
+        parameters: [parameter("parameter-rate", "rate")],
+      }),
+    );
+
+    expect(renamedItems).toEqual([]);
+  });
+
+  it("lists each item that was numbered, with the name it came with, the name it took and its id in the net", () => {
+    const sdcpn = emptyNet();
+    sdcpn.places.push(place("place-queue", "Queue"));
+    sdcpn.parameters.push(parameter("parameter-rate", "rate"));
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("place-queue", "Queue"), place("place-done", "Done")],
+        parameters: [parameter("parameter-rate", "rate")],
+      }),
+    );
+
+    // `Done` kept its name, so it is not listed.
+    expect(renamedItems).toEqual([
+      { type: "place", id: sdcpn.places[1]!.id, from: "Queue", to: "Queue2" },
+      {
+        type: "parameter",
+        id: sdcpn.parameters[1]!.id,
+        from: "rate",
+        to: "rate_2",
+      },
+    ]);
+    expect(sdcpn.places.map(({ name }) => name)).toEqual([
+      "Queue",
+      "Queue2",
+      "Done",
+    ]);
+  });
+
+  it("lists an item whose name was put in the form of its kind", () => {
+    const sdcpn = emptyNet();
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({ places: [place("place-1", "waiting room")] }),
+    );
+
+    expect(renamedItems).toEqual([
+      {
+        type: "place",
+        id: sdcpn.places[0]!.id,
+        from: "waiting room",
+        to: "WaitingRoom",
+      },
+    ]);
+  });
+
+  it("lists the second of two items a payload gives one name", () => {
+    const sdcpn = emptyNet();
+
+    const { renamedItems } = pastePayloadIntoSDCPN(
+      sdcpn,
+      makePayload({
+        places: [place("place-1", "Queue"), place("place-2", "Queue")],
+      }),
+    );
+
+    expect(renamedItems).toEqual([
+      { type: "place", id: sdcpn.places[1]!.id, from: "Queue", to: "Queue2" },
+    ]);
   });
 });

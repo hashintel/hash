@@ -7,7 +7,7 @@ import * as v from "valibot";
 
 import { flueConversationId } from "../../../src/shared/conversation/identity.ts";
 import {
-  offeredQuestionsOf,
+  dockedQuestionsOf,
   personaConversationClient,
   type PersonaBrowserSession,
 } from "../browser-turn.ts";
@@ -135,15 +135,12 @@ export const reconcilePersonaResume = async (
       ),
     )
     .join("\n\n");
-  const questions =
-    settlement.outcome === "completed"
-      ? offeredQuestionsOf(snapshot, [lastUser.submissionId])
-      : [];
   return {
     session,
     snapshot,
     settlement: settlement.outcome,
     reply,
-    questions,
+    // The questions the interrupted run's last reply docked, if it completed.
+    questions: dockedQuestionsOf(snapshot),
   };
 };

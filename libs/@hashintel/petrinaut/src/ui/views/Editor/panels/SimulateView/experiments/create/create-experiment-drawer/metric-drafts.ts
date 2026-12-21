@@ -2,28 +2,14 @@
  * A metric of the Create Experiment form as plain data: the draft a row
  * edits, its labels, and the specs the experiment is created with.
  */
+import { DEFAULT_METRIC_CODE, entityLabel } from "@hashintel/petrinaut-core";
+
+import { modelMetricCode } from "../../../../../../../../react/experiments/model-metric-code";
 import { summarizeMetricLspErrors } from "../../../metrics/metric-lsp";
 import { MODEL_METRIC_VALUE_PREFIX } from "../../../metrics/metric-picker-options";
 
 import type { ExperimentMetricSpecInput } from "../../../../../../../../react/experiments/context";
 import type { MonteCarloMetricSpec, SDCPN } from "@hashintel/petrinaut-core";
-
-const DEFAULT_METRIC_CODE = `/**
-* Custom metric code that will be run on each frame.
-* It must \`return\` a single finite number.
-*
-* The only thing in scope is \`state\`, a snapshot of the current frame:
-*   state.places["Place Name"].count   -> number of tokens in a place
-*   state.places["Place Name"].tokens  -> array of token objects (for colored places)
-*
-* Reference places by their exact name. Use bracket access for names
-* with spaces, e.g. state.places["Work In Progress"].
-*
-* --- Example: the sum of tokens in two places ---
-* return state.places["Susceptible"].count + state.places["Infected"].count;
-*/
-
-return 0;`;
 
 type ExperimentMetricKind =
   | "placeTokenCountMean"
@@ -71,7 +57,7 @@ export function getMetricSummaryLabel(
     );
 
     if (modelMetric) {
-      return modelMetric.name;
+      return entityLabel(modelMetric);
     }
   }
 
@@ -99,12 +85,12 @@ export const getMetricLabel = (
         ? `${selectedTransition.name} firing (${mode})`
         : "Transition firing";
     }
-    case "expression":
-      return (
-        sdcpn.metrics?.find(
-          (candidate) => candidate.id === metric.sourceMetricId,
-        )?.name ?? metric.label.trim()
+    case "expression": {
+      const modelMetric = sdcpn.metrics?.find(
+        (candidate) => candidate.id === metric.sourceMetricId,
       );
+      return modelMetric ? entityLabel(modelMetric) : metric.label.trim();
+    }
   }
 };
 
@@ -114,7 +100,7 @@ function canReplaceMetricLabel(label: string, sdcpn: SDCPN): boolean {
   return new Set([
     "",
     "Custom metric",
-    ...(sdcpn.metrics ?? []).map((metric) => metric.name),
+    ...(sdcpn.metrics ?? []).map(entityLabel),
   ]).has(trimmed);
 }
 
@@ -164,13 +150,13 @@ export const metricKindPatch = (
 
     return {
       kind: "expression",
-      code: modelMetric.code,
+      code: modelMetricCode(sdcpn, modelMetric.id),
       sourceMetricId: modelMetric.id,
       // A new language session, so that the diagnostics of the code this one
       // replaces are not read as its own until the worker answers.
       metricSessionId: crypto.randomUUID(),
       label: canReplaceMetricLabel(metric.label, sdcpn)
-        ? modelMetric.name
+        ? entityLabel(modelMetric)
         : metric.label,
     };
   }

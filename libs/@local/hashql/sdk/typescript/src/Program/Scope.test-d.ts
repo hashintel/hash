@@ -5,7 +5,7 @@ import * as Expression from "./Expression.js";
 import * as Module from "./Module.js";
 import * as Prelude from "./Prelude.js";
 import * as Scope from "./Scope.js";
-import * as Structural from "./Structural.js";
+import * as TypeExpression from "./TypeExpression.js";
 
 import type * as Type from "../Type.js";
 import type * as Inputs from "./Inputs.js";
@@ -74,7 +74,9 @@ describe("scope_merge_types", () => {
     const count = Expression.integer(1);
     const before = Scope.merge(Scope.empty, { values: { count } });
     const added = {
-      types: { Text: Result.getOrThrow(Structural.type(String)) },
+      types: {
+        Text: Result.getOrThrow(TypeExpression.Structural.type(String)),
+      },
       values: { count: Expression.literal("new") },
     };
     const direct = Scope.merge(before, added);
