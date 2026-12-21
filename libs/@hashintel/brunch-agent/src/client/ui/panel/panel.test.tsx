@@ -7282,6 +7282,11 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     await waitFor(() => expect(createExperiment).toHaveBeenCalledOnce(), {
       timeout: checkedRunStartTimeout,
     });
+    // A request whose code compiles runs unchanged.
+    expect(createExperiment).toHaveBeenCalledWith(
+      petrinautExperimentRequestSchema.parse(request),
+      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
+    );
     await waitFor(() =>
       expect(within(card).getByText("3 of 8 runs")).not.toBeNull(),
     );
@@ -7327,28 +7332,6 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
       },
     ],
     metrics: [{ id: "metric-1", name: "Count", code: metricCode }],
-  });
-
-  test("runs a request whose code compiles, unchanged", async () => {
-    const runExperiment = vi.fn<PetrinautExperimentHost["runExperiment"]>(
-      async () => result,
-    );
-    const { transport } = createTransport();
-    renderTestPanel({
-      aiAssistant: { transport },
-      initialMessage: "Run an experiment",
-      petriNetDefinition: measuredNet("return state.places.Queue.count;"),
-      experimentHost: { runExperiment },
-    });
-
-    await waitFor(() => expect(runExperiment).toHaveBeenCalledOnce(), {
-      timeout: checkedRunStartTimeout,
-    });
-    await screen.findByText("Result received");
-    expect(runExperiment).toHaveBeenCalledExactlyOnceWith(
-      petrinautExperimentRequestSchema.parse(request),
-      expect.objectContaining({ signal: expect.any(AbortSignal) as unknown }),
-    );
   });
 
   test("starts nothing for a request whose metric doesn't compile, and sends the errors as its result", async () => {

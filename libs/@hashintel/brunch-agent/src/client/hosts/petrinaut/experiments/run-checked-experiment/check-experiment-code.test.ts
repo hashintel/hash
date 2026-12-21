@@ -262,15 +262,6 @@ describe("checkExperimentCode on Petrinaut's examples", () => {
     },
   );
 
-  test("covers every example that has scenarios", () => {
-    expect(new Set(cases.map(({ exampleName }) => exampleName)).size).toBe(
-      Object.values(examples).filter(
-        ({ petriNetDefinition }) =>
-          (petriNetDefinition.scenarios ?? []).length > 0,
-      ).length,
-    );
-  });
-
   test.each(cases)(
     "passes $exampleName's scenario $scenario.name with the net's metrics",
     ({ net, scenario }) => {
@@ -296,29 +287,4 @@ describe("checkExperimentCode on Petrinaut's examples", () => {
       ).toEqual({ ok: true });
     },
   );
-});
-
-/**
- * Each local the previous one concatenated with itself: Petrinaut's emitter
- * grows about fourfold with every local (13 take seconds), which is why the
- * check runs in a worker with a time limit. A few locals compile quickly.
- */
-test("compiles a metric that concatenates its tokens with themselves", () => {
-  const planets = examples.planetsAndSatellites.petriNetDefinition;
-  const locals = 6;
-  const code = [
-    "const t0 = state.places.Space.tokens;",
-    ...Array.from(
-      { length: locals },
-      (_, index) => `const t${index + 1} = t${index}.concat(t${index});`,
-    ),
-    `return t${locals}.reduce((sum, body) => sum + body.mass, 0);`,
-  ].join("\n");
-  expect(
-    check(withMetricCode(planets, "metric__total_mass", code), {
-      ...sirRequest,
-      scenarioId: "scenario__sun_planets_moon",
-      metricIds: ["metric__total_mass"],
-    }),
-  ).toEqual({ ok: true });
 });

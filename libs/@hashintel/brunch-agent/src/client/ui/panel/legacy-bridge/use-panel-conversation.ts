@@ -1190,6 +1190,8 @@ export const usePanelConversation = ({
         executionConversationId === toolHostIdentityRef.current &&
         experimentControllersRef.current.get(toolCall.toolCallId) ===
           controller;
+      // Set once the run's result is shown, which already ends it.
+      let settled = false;
       // eslint-disable-next-line react/todo -- the build skips this hook, which opts out with "use no memo"; oxlint reports bailouts in opted-out functions anyway.
       try {
         const result = await runCheckedExperiment(
@@ -1207,6 +1209,7 @@ export const usePanelConversation = ({
           },
         );
         if (isCurrentRequest()) {
+          settled = true;
           setExperimentStates((states) => ({
             ...states,
             [toolCall.toolCallId]: { active: false, result },
@@ -1218,7 +1221,7 @@ export const usePanelConversation = ({
           output: result,
         });
       } finally {
-        if (isCurrentRequest()) {
+        if (!settled && isCurrentRequest()) {
           setExperimentStates((states) => ({
             ...states,
             [toolCall.toolCallId]: {
