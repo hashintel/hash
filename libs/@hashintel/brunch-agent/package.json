@@ -47,6 +47,11 @@
       "import": "./dist/agent/hash-guidance.js"
     },
     "./agent/hash-guidance/skills/*/SKILL.md": "./src/server/guidance/hash/skills/*/SKILL.md",
+    "./server/http": {
+      "types": "./dist/server/http.d.ts",
+      "@dev/source": "./src/server/http.ts",
+      "import": "./dist/server/http.js"
+    },
     "./testing/shared-id-net": {
       "types": "./src/testing/shared-id-net.ts",
       "@dev/source": "./src/testing/shared-id-net.ts",
