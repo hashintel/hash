@@ -473,7 +473,6 @@ const InteractiveDemo = () => {
         {positions.map((position) => (
           <Button
             key={position}
-            size="xs"
             onClick={() =>
               fire({
                 title: `Placed ${position}`,
@@ -489,7 +488,6 @@ const InteractiveDemo = () => {
       <div className={buttonRow}>
         <span className={rowLabel}>Closes on</span>
         <Button
-          size="xs"
           onClick={() =>
             fire({
               title: "Closes on its close button",
@@ -501,7 +499,6 @@ const InteractiveDemo = () => {
           closeButton
         </Button>
         <Button
-          size="xs"
           onClick={() =>
             fire({
               title: "No close button",
@@ -516,7 +513,6 @@ const InteractiveDemo = () => {
       <div className={buttonRow}>
         <span className={rowLabel}>Actions</span>
         <Button
-          size="xs"
           onClick={() =>
             fire({
               title: "Draft archived",
@@ -534,7 +530,6 @@ const InteractiveDemo = () => {
           closeToast
         </Button>
         <Button
-          size="xs"
           onClick={() =>
             fire({
               title: "Draft archived",
@@ -573,7 +568,6 @@ const InteractiveDemo = () => {
       <div className={buttonRow}>
         <span className={rowLabel}>Size</span>
         <Button
-          size="xs"
           onClick={() =>
             fire({
               title: "",
@@ -592,7 +586,6 @@ const InteractiveDemo = () => {
       <div className={buttonRow}>
         <span className={rowLabel}>Duration</span>
         <Button
-          size="xs"
           onClick={() =>
             fire({
               title: "Lives for 10 seconds",
@@ -604,7 +597,6 @@ const InteractiveDemo = () => {
           10 seconds
         </Button>
         <Button
-          size="xs"
           onClick={() =>
             fire({
               title: "Stays until dismissed",

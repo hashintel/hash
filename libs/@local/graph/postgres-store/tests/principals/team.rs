@@ -18,15 +18,13 @@ async fn create_team() -> Result<(), Box<dyn Error>> {
     let (mut client, actor_id) = db.seed().await?;
 
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let team_id = client
@@ -35,7 +33,8 @@ async fn create_team() -> Result<(), Box<dyn Error>> {
     assert!(client.is_team(team_id).await?);
 
     let team = client
-        .get_team_by_id(actor_id, team_id)
+        .acting_as(actor_id)
+        .get_team_by_id(team_id)
         .await?
         .expect("Team should exist");
 
@@ -50,15 +49,13 @@ async fn create_team_with_id() -> Result<(), Box<dyn Error>> {
     let (mut client, actor_id) = db.seed().await?;
 
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let id = Uuid::now_v7();
@@ -79,15 +76,13 @@ async fn delete_team_with_hierarchy() -> Result<(), Box<dyn Error>> {
 
     // Create a hierarchy: web -> mid_team -> bottom_team
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let mid_team_id = client
@@ -158,15 +153,13 @@ async fn can_delete_team_with_children() -> Result<(), Box<dyn Error>> {
 
     // Create a simple parent-child hierarchy
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let parent_team_id = client
@@ -193,15 +186,13 @@ async fn create_team_with_duplicate_id() -> Result<(), Box<dyn Error>> {
 
     // Create a parent team
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
 
@@ -253,15 +244,13 @@ async fn get_team() -> Result<(), Box<dyn Error>> {
 
     // Create a parent team and team
     let web_id = client
-        .create_web(
-            actor_id,
-            CreateWebParameter {
-                id: None,
-                administrator: Some(actor_id),
-                shortname: Some("test-web".to_owned()),
-                is_actor_web: false,
-            },
-        )
+        .acting_as(actor_id)
+        .create_web(CreateWebParameter {
+            id: None,
+            administrator: Some(actor_id),
+            shortname: Some("test-web".to_owned()),
+            is_actor_web: false,
+        })
         .await?
         .web_id;
     let team_id = client
@@ -270,7 +259,8 @@ async fn get_team() -> Result<(), Box<dyn Error>> {
 
     // Get the team and verify it matches
     let retrieved = client
-        .get_team_by_id(actor_id, team_id)
+        .acting_as(actor_id)
+        .get_team_by_id(team_id)
         .await?
         .expect("Team should exist");
     assert_eq!(retrieved.id, team_id);
@@ -281,11 +271,14 @@ async fn get_team() -> Result<(), Box<dyn Error>> {
 #[tokio::test]
 async fn get_non_existent_team() -> Result<(), Box<dyn Error>> {
     let mut db = DatabaseTestWrapper::new().await;
-    let (client, actor_id) = db.seed().await?;
+    let (mut client, actor_id) = db.seed().await?;
 
     // Try to get a non-existent team
     let non_existent_id = TeamId::new(Uuid::now_v7());
-    let result = client.get_team_by_id(actor_id, non_existent_id).await?;
+    let result = client
+        .acting_as(actor_id)
+        .get_team_by_id(non_existent_id)
+        .await?;
 
     // The implementation now returns a PrincipalNotFound error
     assert!(

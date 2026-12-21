@@ -7,10 +7,13 @@ import { usePetrinautMutations } from "../../../../../../../react/editing/use-pe
 import { CodeEditor } from "../../../../../../monaco/code-editor";
 import { useDiffEqPropertiesContext } from "../context";
 
+// Sits under the section of fields, at the distance that separates two fields.
 const codeFieldStyle = css({
   display: "flex",
   flexDirection: "column",
+  flex: "1",
   minHeight: "0",
+  marginTop: "5",
 });
 
 const codeEditorBoxStyle = css({
@@ -26,7 +29,7 @@ export const DifferentialEquationCodeField: React.FC = () => {
   const isReadOnly = useIsReadOnly();
 
   return (
-    <Form.Field as="legend" label="Code" size="sm" className={codeFieldStyle}>
+    <Form.Field as="legend" label="Code" size="md" className={codeFieldStyle}>
       <div className={codeEditorBoxStyle}>
         <CodeEditor
           path={getDocumentUri(

@@ -33,7 +33,7 @@ const triggerStyles = css({
   display: "inline-flex",
   alignItems: "center",
   gap: "1",
-  height: "7",
+  height: "6",
   maxW: "[260px]",
   paddingX: "2",
   textStyle: "xs",
@@ -50,7 +50,7 @@ const triggerStyles = css({
 
 const inputStyles = css({
   flex: "1",
-  height: "7",
+  height: "6",
   paddingX: "2",
   textStyle: "xs",
   color: "fg.body",
@@ -74,11 +74,10 @@ const triggerLgStyles = css({
 });
 
 const inputLgStyles = css({
-  fontFamily: "display",
+  fontFamily: "body",
   textStyle: "2xl",
   fontWeight: "medium",
   color: "fg.heading",
-  lineHeight: "[30px]",
   bg: "[transparent]",
   outline: "none",
   minW: "0",
@@ -107,7 +106,7 @@ const groupLabelStyles = css({
   textStyle: "xxs",
   fontWeight: "medium",
   textTransform: "uppercase",
-  letterSpacing: "wider",
+  letterSpacing: "smallCaps",
   color: "fg.subtle",
 });
 

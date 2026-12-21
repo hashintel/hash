@@ -19,17 +19,23 @@ const tabsStyle = css({
  * inline-size containment is safe): descendants use
  * `@container bottom-panel-header (…)` to adapt to the panel width rather
  * than the viewport. The actions give up slack before the tabs scroll.
+ *
+ * The tabs alone set the header's height, so it is the same on every tab:
+ * the actions' negative margin lets a taller control reach into the header's
+ * padding instead of growing it.
  */
 const headerStyle = css({
+  "--header-padding": "6px",
   alignItems: "center",
   gap: "2",
-  padding: "[6px]",
+  padding: "[var(--header-padding)]",
   flexShrink: "0",
   containerType: "inline-size",
   containerName: "bottom-panel-header",
   "& > :not([data-scope='tabs'])": {
     flexShrink: "[10]",
     paddingBottom: "0",
+    marginBlock: "[calc(var(--header-padding) * -1)]",
   },
 });
 
@@ -40,7 +46,7 @@ const tabStyle = css({
 
 const panelStyle = cva({
   base: {
-    fontSize: "xs",
+    textStyle: "xs",
     flex: "[1]",
     overflowY: "auto",
     _focusVisible: {

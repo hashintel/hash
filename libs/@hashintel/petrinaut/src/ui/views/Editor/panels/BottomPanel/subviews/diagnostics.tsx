@@ -42,7 +42,7 @@ const itemGroupStyle = css({
 });
 
 const subTypeStyle = css({
-  fontSize: "[11px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s105",
   marginBottom: "[2px]",

@@ -15,6 +15,7 @@ path = "src/bin/openapi-spec-generator.rs"
 # Public workspace dependencies
 harpc-client              = { workspace = true, public = true }
 harpc-server              = { workspace = true, public = true }
+hash-graph-audit          = { workspace = true, public = true }
 hash-graph-authentication = { workspace = true, public = true }
 hash-graph-authorization  = { workspace = true, public = true }
 hash-graph-embeddings     = { workspace = true, public = true }
@@ -89,7 +90,7 @@ tokio-util           = { workspace = true, features = ["codec", "io"] }
 tower                = { workspace = true }
 url                  = { workspace = true }
 utoipa               = { workspace = true }
-uuid                 = { workspace = true }
+uuid                 = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]
 hash-graph-authentication = { workspace = true, features = ["test-utils"] }

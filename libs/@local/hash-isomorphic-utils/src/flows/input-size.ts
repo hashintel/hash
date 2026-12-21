@@ -36,6 +36,7 @@ const kindSizes: Record<PayloadKind, InputSize> = {
   PropertyObjectWithMetadata: "long",
   PropertyPatch: "long",
   SortKey: "long",
+  TextTransform: "long",
 };
 
 /**

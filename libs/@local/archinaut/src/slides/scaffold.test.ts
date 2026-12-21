@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { scaffoldDeck } from "./scaffold";
+import { typecheckDecks } from "./typecheck";
 
 const siteRoot = fileURLToPath(new URL("../../site", import.meta.url));
 
+/** In the system's temporary folder, with no installed package above it. */
 const slidesRoot = (): string =>
   join(mkdtempSync(join(tmpdir(), "archinaut-scaffold-")), "slides");
 
@@ -31,6 +33,22 @@ describe("scaffoldDeck", () => {
       description: "",
     });
     expect(existsSync(join(root, "first-talk", "0-title.mdx"))).toBe(true);
+  });
+
+  it("writes a project that type-checks outside the repository", async () => {
+    const root = slidesRoot();
+    await scaffoldDeck({ root, name: "first-talk", siteRoot });
+    expect(typecheckDecks(root)).toBe(0);
+  });
+
+  it("writes a project that type-checks a slide's CSS custom property", async () => {
+    const root = slidesRoot();
+    await scaffoldDeck({ root, name: "first-talk", siteRoot });
+    writeFileSync(
+      join(root, "first-talk", "1-bar.tsx"),
+      'export default () => <div style={{ "--bar-width": "40%" }} />;\n',
+    );
+    expect(typecheckDecks(root)).toBe(0);
   });
 
   it("keeps a tsconfig that is already there", async () => {

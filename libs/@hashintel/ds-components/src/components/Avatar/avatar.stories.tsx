@@ -37,7 +37,7 @@ const grid = css({
 });
 
 const columnLabelClass = css({
-  fontSize: "[12px]",
+  textStyle: "xs",
   fontWeight: "medium",
   color: "neutral.s70",
   textAlign: "center",
@@ -45,7 +45,7 @@ const columnLabelClass = css({
 
 const rowLabelClass = css({
   justifySelf: "end",
-  fontSize: "[12px]",
+  textStyle: "xs",
   color: "neutral.s70",
   whiteSpace: "nowrap",
 });
