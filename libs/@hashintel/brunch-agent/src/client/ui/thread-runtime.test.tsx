@@ -12,13 +12,13 @@ import {
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { source as threadSource } from "../thread/testing/source";
 import { useThreadExtras } from "./shared/thread-extras";
 import { ThreadRuntimeProvider } from "./thread-runtime";
 
 import type {
   ApprovalOptionKind,
   ThreadActions,
-  ThreadSource,
   ThreadView,
 } from "../thread/view";
 
@@ -61,32 +61,6 @@ const actionsSpy = (): ThreadActions => ({
   dismissNotice: vi.fn(),
 });
 
-const fixedSource = (fixedView: ThreadView = view): ThreadSource => ({
-  subscribe: () => () => {},
-  getView: () => fixedView,
-  actions: actionsSpy(),
-});
-
-const settableSource = (initial: ThreadView) => {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  const source: ThreadSource = {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getView: () => current,
-    actions: actionsSpy(),
-  };
-  const setView = (next: ThreadView) => {
-    current = next;
-    for (const listener of listeners) {
-      listener();
-    }
-  };
-  return { source, setView };
-};
-
 const ApprovalCard: ToolCallMessagePartComponent = ({ respondToApproval }) => (
   <button
     type="button"
@@ -101,7 +75,7 @@ const ApprovalCard: ToolCallMessagePartComponent = ({ respondToApproval }) => (
 const Message = () => <MessagePrimitive.Parts />;
 
 test("wires the source's view and actions into the runtime", async () => {
-  const source = fixedSource();
+  const source = threadSource(view, actionsSpy());
   const onRead = vi.fn<(extras: unknown, canCancel: boolean) => void>();
   const Reader = ({
     read,
@@ -174,15 +148,13 @@ const answer = async (
   options: readonly ApprovalOptionKind[],
   whenAnswered?: (rendered: ThreadView) => ThreadView,
 ) => {
-  let current: ThreadView = {
-    ...view,
-    calls: { t1: { status: "awaiting-consent", approval: { options } } },
-  };
-  const source: ThreadSource = {
-    subscribe: () => () => {},
-    getView: () => current,
-    actions: actionsSpy(),
-  };
+  const source = threadSource(
+    {
+      ...view,
+      calls: { t1: { status: "awaiting-consent", approval: { options } } },
+    },
+    actionsSpy(),
+  );
   const onError = vi.fn<(message: string) => void>();
   render(
     <ThreadRuntimeProvider
@@ -197,7 +169,7 @@ const answer = async (
     </ThreadRuntimeProvider>,
   );
   if (whenAnswered !== undefined) {
-    current = whenAnswered(current);
+    source.set(whenAnswered(source.getView()), { notify: false });
   }
   await act(async () => {
     screen.getByRole("button", { name: "Answer" }).click();
@@ -320,7 +292,7 @@ describe("an approval answer is checked against what the call offers", () => {
 });
 
 test("a cancelled message whose entry still awaits consent shows no approval, and an answer through its part throws", async () => {
-  const source = fixedSource(cancelledOf(view));
+  const source = threadSource(cancelledOf(view), actionsSpy());
   const onError = vi.fn<(message: string) => void>();
   const Reader = ({
     read,
@@ -372,12 +344,7 @@ const Canceller = ({ read }: { read: (canCancel: boolean) => void }) => {
  * the render when Stop is pressed: the gap before it takes a new adapter.
  */
 const stopAfterViewChange = async (mayStopAtStop: boolean) => {
-  let current: ThreadView = { ...view, mayStop: true };
-  const source: ThreadSource = {
-    subscribe: () => () => {},
-    getView: () => current,
-    actions: actionsSpy(),
-  };
+  const source = threadSource({ ...view, mayStop: true }, actionsSpy());
   const onCanCancel = vi.fn<(canCancel: boolean) => void>();
   render(
     <ThreadRuntimeProvider source={source}>
@@ -385,7 +352,10 @@ const stopAfterViewChange = async (mayStopAtStop: boolean) => {
     </ThreadRuntimeProvider>,
   );
   expect(onCanCancel).toHaveBeenLastCalledWith(true);
-  current = { ...current, mayStop: mayStopAtStop };
+  source.set(
+    { ...source.getView(), mayStop: mayStopAtStop },
+    { notify: false },
+  );
   await act(async () => {
     screen.getByRole("button", { name: "Stop" }).click();
   });
@@ -420,12 +390,10 @@ const Sender = () => {
 };
 
 test("sending from the composer reaches actions.send with its text", async () => {
-  const source = fixedSource({
-    ...view,
-    messages: [],
-    calls: {},
-    isRunning: false,
-  });
+  const source = threadSource(
+    { ...view, messages: [], calls: {}, isRunning: false },
+    actionsSpy(),
+  );
 
   render(
     <ThreadRuntimeProvider source={source}>
@@ -440,12 +408,10 @@ test("sending from the composer reaches actions.send with its text", async () =>
 });
 
 test("a composer send while a reply runs does not reach actions.send", async () => {
-  const source = fixedSource({
-    ...view,
-    messages: [],
-    calls: {},
-    isRunning: true,
-  });
+  const source = threadSource(
+    { ...view, messages: [], calls: {}, isRunning: true },
+    actionsSpy(),
+  );
 
   render(
     <ThreadRuntimeProvider source={source}>
@@ -460,7 +426,7 @@ test("a composer send while a reply runs does not reach actions.send", async () 
 });
 
 test("a view change keeps an unchanged message's thread message and converts a changed one", () => {
-  const { source, setView } = settableSource(view);
+  const source = threadSource(view, actionsSpy());
   const seen: (ThreadMessage | undefined)[] = [];
   const Reader = ({
     read,
@@ -480,7 +446,7 @@ test("a view change keeps an unchanged message's thread message and converts a c
   expect(before).toBeDefined();
 
   act(() => {
-    setView({
+    source.set({
       ...view,
       notice: { source: "observe", message: "Reconnecting" },
     });
@@ -493,7 +459,7 @@ test("a view change keeps an unchanged message's thread message and converts a c
     throw new Error("expected the fixture's assistant message and tool part");
   }
   act(() => {
-    setView({
+    source.set({
       ...view,
       messages: [
         { ...message, parts: [{ ...part, input: { title: "Renamed" } }] },
@@ -543,7 +509,7 @@ describe("a toolkit", () => {
     const onAddToolResult = vi.fn();
     render(
       <ThreadRuntimeProvider
-        source={fixedSource(decisionView)}
+        source={threadSource(decisionView, actionsSpy())}
         toolkit={toolkit}
         onAddToolResult={onAddToolResult}
       >
@@ -576,7 +542,7 @@ describe("a toolkit", () => {
     };
     render(
       <ThreadRuntimeProvider
-        source={fixedSource(decisionView)}
+        source={threadSource(decisionView, actionsSpy())}
         toolkit={toolkit}
       >
         <Reader read={(aui) => auis.push(aui)} />

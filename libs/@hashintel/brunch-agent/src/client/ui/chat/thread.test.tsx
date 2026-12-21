@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import { source } from "../../thread/testing/source";
 import {
   ThreadRuntimeProvider,
   type ThreadRuntimeProps,
@@ -18,7 +19,7 @@ import { preloadMarkdown } from "./markdown";
 import { Thread, type ThreadPieceProps } from "./thread";
 import { scrollToLatestStyle } from "./thread/styles";
 
-import type { ViewMessage, ThreadSource, ThreadView } from "../../thread/view";
+import type { ViewMessage, ThreadView } from "../../thread/view";
 
 // Replies draw at once once the Markdown renderer has loaded.
 beforeAll(() => preloadMarkdown(undefined));
@@ -49,32 +50,6 @@ const viewOf = (
   outOfDate: false,
   notice: undefined,
 });
-
-const settableSource = (initial: ThreadView) => {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  const source: ThreadSource = {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getView: () => current,
-    actions: {
-      send: vi.fn(),
-      stop: vi.fn(),
-      respondToApproval: vi.fn(),
-      retrySend: vi.fn(),
-      dismissNotice: vi.fn(),
-    },
-  };
-  return {
-    source,
-    set: (next: ThreadView) => {
-      current = next;
-      for (const listener of listeners) listener();
-    },
-  };
-};
 
 const user = (
   id: string,
@@ -129,16 +104,16 @@ const mount = (
   props: Parameters<typeof Thread>[0] = {},
   { resendPrompt }: Pick<ThreadRuntimeProps, "resendPrompt"> = {},
 ) => {
-  const { source, set } = settableSource(view);
+  const settable = source(view);
   const result = render(
-    <ThreadRuntimeProvider source={source} resendPrompt={resendPrompt}>
+    <ThreadRuntimeProvider source={settable} resendPrompt={resendPrompt}>
       <Thread {...props} />
     </ThreadRuntimeProvider>,
   );
   return {
     ...result,
-    source,
-    setView: (next: ThreadView) => act(() => set(next)),
+    source: settable,
+    setView: (next: ThreadView) => act(() => settable.set(next)),
     transcript: () => screen.getByTestId("ai-transcript"),
   };
 };
@@ -724,7 +699,7 @@ describe("Thread", () => {
 
   test("draws a reply's calls through the toolkit's components", () => {
     const ToolBlock = () => <div data-registered="tool">registered tool</div>;
-    const { source } = settableSource(
+    const fixed = source(
       viewOf([
         user("u1", "Go"),
         assistant("a1", complete, [
@@ -742,7 +717,7 @@ describe("Thread", () => {
     );
     const { container } = render(
       <ThreadRuntimeProvider
-        source={source}
+        source={fixed}
         toolkit={{ read_net: { type: "backend", render: ToolBlock } }}
       >
         <Thread />
@@ -1083,9 +1058,9 @@ describe("Thread", () => {
     });
 
     test("names the running tool again when only the host's naming changes", () => {
-      const { source } = settableSource(onTail([answerPart, commit]));
+      const fixed = source(onTail([answerPart, commit]));
       const thread = (label: (toolName: string) => string | undefined) => (
-        <ThreadRuntimeProvider source={source}>
+        <ThreadRuntimeProvider source={fixed}>
           <Thread toolStatusLabel={label} />
         </ThreadRuntimeProvider>
       );
@@ -1327,13 +1302,16 @@ describe("Thread", () => {
       };
 
       test("takes a reader scrolled up to the end when they send", async () => {
-        const { setView, geometry, rerender, source } = await mountScrolledUp(
-          viewOf(answered),
-        );
+        const {
+          setView,
+          geometry,
+          rerender,
+          source: mounted,
+        } = await mountScrolledUp(viewOf(answered));
         geometry.grow(120);
         setView(viewOf([...answered, user("u2", "Next")]));
         rerender(
-          <ThreadRuntimeProvider source={source}>
+          <ThreadRuntimeProvider source={mounted}>
             <Thread sendCount={1} />
           </ThreadRuntimeProvider>,
         );

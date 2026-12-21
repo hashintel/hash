@@ -70,6 +70,22 @@ The first table covers the thread, the composer, and the panel's shell and trans
 | --------------------------------------- | ------------------------------------------- | ---------------------------------- |
 | buttons "Allow", "Always allow", "Deny" | `src/client/ui/cards/brunch-mutation-approval.tsx` | library, integration, Brunch agent |
 
+## The component sandbox
+
+The chat's components open in a browser without the editor, the agent or any server, through [Aesop](https://github.com/lunelson/aesop), a Vite workbench for React stories. From the repository root:
+
+```sh
+turbo run dev --filter @hashintel/brunch-agent
+```
+
+Turbo builds the workspace dependencies whose output the sandbox imports, then serves the stories at `http://localhost:61001`; `PORT` moves it. In a worktree slot, run it through portless (`portless run --name brunch-sandbox turbo run dev --filter @hashintel/brunch-agent`) so it gets its own URL.
+
+`.aesop/` holds the setup: `vite.config.ts` applies the build's React Compiler settings and the `@dev/source` condition, `postcss.config.mjs` runs this package's Panda config, and `components.tsx` wraps every story in `.petrinaut-root` with the theme Aesop selects and a place for the design system's overlays inside it.
+
+A story sits beside its component as `<component>.stories.tsx`; every named export is a story. `src/client/ui/chat/thread.stories.tsx` is the pattern: each story hands one `Chat` (the thread, answer dock and composer, composed as the panel composes them) a source from `source(view, actions)` in `src/client/thread/testing/source.ts`. A conversation at rest is a source made once at module level and never set. One that moves plays frames: its actions call `set` with whole views the story writes out, on timers the story cancels when it unmounts. `thread.stories.test.tsx` mounts the same stories in jsdom.
+
+Stories make no requests and lay themselves out with inline `style`, not `css()`: Panda scans every file under `src/client/ui/`, and their classes would reach `panda.buildinfo.json`.
+
 ## The contracts
 
 What the Brunch agent app (`apps/brunch-agent`) and the Petrinaut website (`apps/petrinaut-website`) must agree on: Brunch's named constants, conversation identity, the browser-tool envelope, the browser-call protocol and the tools the browser executes, message metadata, the Petrinaut tool contracts, net element identity, contextual user messages with their submission context, the interview allowance and custom-word spellings, the Ledger with its projection, and what the agents' models read of the tools they offer. They never import the Flue runtime.

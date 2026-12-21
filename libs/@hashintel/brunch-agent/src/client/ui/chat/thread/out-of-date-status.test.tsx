@@ -2,10 +2,11 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { source } from "../../../thread/testing/source";
 import { ThreadRuntimeProvider } from "../../thread-runtime";
 import { Thread } from "../thread";
 
-import type { ThreadSource, ThreadView } from "../../../thread/view";
+import type { ThreadView } from "../../../thread/view";
 
 // Installed before `react-dom` loads, so React reports each commit to it.
 const renders = await vi.hoisted(async () =>
@@ -45,27 +46,8 @@ const answered: ThreadView = {
 };
 
 test("going out of date and back draws no finished message again", () => {
-  let current = answered;
-  const listeners = new Set<() => void>();
-  const source: ThreadSource = {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getView: () => current,
-    actions: {
-      send: vi.fn(),
-      stop: vi.fn(),
-      respondToApproval: vi.fn(),
-      retrySend: vi.fn(),
-      dismissNotice: vi.fn(),
-    },
-  };
-  const setView = (next: ThreadView) =>
-    act(() => {
-      current = next;
-      for (const listener of listeners) listener();
-    });
+  const settable = source(answered);
+  const setView = (next: ThreadView) => act(() => settable.set(next));
   const components = [
     "UserMessage",
     "AssistantMessage",
@@ -74,7 +56,7 @@ test("going out of date and back draws no finished message again", () => {
   ];
   renders.watch(components, ["u1", "a1"]);
   render(
-    <ThreadRuntimeProvider source={source}>
+    <ThreadRuntimeProvider source={settable}>
       <Thread />
     </ThreadRuntimeProvider>,
   );

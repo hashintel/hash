@@ -515,6 +515,7 @@
     },
     {
       "files": [
+        ".aesop/**/*.{ts,tsx}",
         "src/ui.ts",
         "src/client/ui/**/*.{ts,tsx}",
         "src/client/**/*.test.tsx",
@@ -940,7 +941,10 @@
     },
     {
       "files": [
+        ".aesop/**/*.{ts,tsx}",
         "src/**/*.test.{ts,tsx}",
+        "src/**/*.stories.{ts,tsx}",
+        "src/client/thread/testing/**",
         "src/client/ui/testing/**",
         "src/testing/{conversation-layers,in-process-check-worker,match-media,petrinaut-jsdom}.ts"
       ],

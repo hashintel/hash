@@ -23,6 +23,21 @@
         "petrinaut-optimizer-core"
       ]
     },
+    "dev": {
+      "dependsOn": [
+        "@hashintel/ds-components#build",
+        "@hashintel/ds-components#codegen",
+        "@hashintel/ds-icons#build",
+        "@hashintel/petrinaut#build",
+        "@hashintel/petrinaut-core#build",
+        "@local/flue-aisdk-transport#build"
+      ],
+      "cache": false,
+      "persistent": true,
+      "affectedBy": [
+        "petrinaut-optimizer-core"
+      ]
+    },
     "fix:eslint": {
       "dependsOn": [
         "@hashintel/ds-components#build",

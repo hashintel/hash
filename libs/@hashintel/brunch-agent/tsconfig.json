@@ -11,5 +11,5 @@
     // Implicit returns remain in src/server/voice/voice-request-guard.ts, src/client/ui/panel/panel.tsx and src/client/hosts/petrinaut/tool-summaries.ts (TS7030).
     "noImplicitReturns": false
   },
-  "include": ["src"]
+  "include": ["src", ".aesop/*.ts", ".aesop/*.tsx"]
 }
