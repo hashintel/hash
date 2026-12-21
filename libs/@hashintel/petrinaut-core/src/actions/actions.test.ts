@@ -877,7 +877,7 @@ describe("Petrinaut core actions", () => {
     });
   });
 
-  test("takes an expression or TypeScript for a metric, and not both", () => {
+  test("takes no TypeScript for a metric, and no metric without an expression", () => {
     const instance = createInstance();
     const metric = { id: "metric-1", name: "Stock" };
 
@@ -885,10 +885,11 @@ describe("Petrinaut core actions", () => {
       instance.mutations.addMetric({
         ...metric,
         expression: "1",
+        // @ts-expect-error -- an action writes no TypeScript
         code: "return 1;",
       }),
     ).toThrow();
-    // A metric is added with what it computes.
+    // @ts-expect-error -- a metric is added with its expression
     expect(() => instance.mutations.addMetric(metric)).toThrow();
     expect(instance.definition.get().metrics ?? []).toEqual([]);
 
@@ -896,19 +897,14 @@ describe("Petrinaut core actions", () => {
     expect(() =>
       instance.mutations.updateMetric({
         metricId: "metric-1",
-        update: { expression: "2", code: "return 2;" },
+        // @ts-expect-error -- an action writes no TypeScript
+        update: { code: "return 2;" },
       }),
-    ).toThrow("A metric takes `expression` or `code`, and not both.");
-
-    // TypeScript takes the place of the expression a metric held.
-    instance.mutations.updateMetric({
-      metricId: "metric-1",
-      update: { code: "return 2;" },
-    });
+    ).toThrow();
     expect(instance.definition.get().metrics?.[0]).toEqual({
       id: idOf("metric-1"),
       name: "Stock",
-      code: "return 2;",
+      expression: "1",
     });
   });
 

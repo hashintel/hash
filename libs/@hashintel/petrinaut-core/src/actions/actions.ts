@@ -1605,8 +1605,10 @@ export function createPetrinautActions(
         }
       });
     },
-    addMetric(metric) {
-      const parsedMetric = metricSchema.parse(metric);
+    addMetric(input) {
+      const parsedMetric = metricSchema.parse(
+        mutationActionInputSchemas.addMetric.parse(input),
+      );
       mutateNames((sdcpn) => {
         const targetSdcpn = sdcpn;
         targetSdcpn.metrics ??= [];
@@ -1616,7 +1618,7 @@ export function createPetrinautActions(
     },
     updateMetric(input) {
       const parsed = mutationActionInputSchemas.updateMetric.parse(input);
-      const { expression, code, ...fields } = parsed.update;
+      const { expression, ...fields } = parsed.update;
       mutateUpdate(parsed.update, (sdcpn) => {
         const metric = (sdcpn.metrics ?? []).find(
           ({ id }) => id === parsed.metricId,
@@ -1625,13 +1627,10 @@ export function createPetrinautActions(
           return;
         }
         assignUpdate(metric, fields);
-        // What is given takes the place of what the metric was written in.
         if (expression !== undefined) {
+          // An expression takes the place of the TypeScript a metric held.
           delete metric.code;
           metric.expression = expression;
-        } else if (code !== undefined) {
-          delete metric.expression;
-          metric.code = code;
         }
         metricSchema.parse(metric);
       });
