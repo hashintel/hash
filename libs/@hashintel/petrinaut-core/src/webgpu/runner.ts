@@ -27,6 +27,7 @@ import {
   now,
   uniformBufferSize,
 } from "./runner/device";
+import { catchUpDispatchLimit } from "./runner/event-stepped";
 import {
   decodeHistogramFrames,
   sampledFrameCount,
@@ -62,12 +63,6 @@ const CONFIG_EVENT_WORDS = 2;
  * dispatch, so the value changes how the work is cut, never the result.
  */
 export const DEFAULT_GPU_EVENTS_PER_DISPATCH = 2048;
-
-/**
- * Dispatches spent on late runs after the last frame before the experiment
- * is failed: a net whose event rate grows without bound never catches up.
- */
-const MAX_CATCH_UP_DISPATCHES = 4096;
 
 export type GpuRunnerInitialState = {
   /** Initial token count per place, in profile order. */
@@ -250,9 +245,10 @@ export async function runGpuExperiment(
     configFloats[windowWordsOffset + 2 * index] = window.lo;
     configFloats[windowWordsOffset + 2 * index + 1] = window.stride;
   }
+  const eventsPerDispatch =
+    request.eventsPerDispatch ?? DEFAULT_GPU_EVENTS_PER_DISPATCH;
   if (shader.events !== null) {
-    configWords[CONFIG_FIXED_WORDS] =
-      request.eventsPerDispatch ?? DEFAULT_GPU_EVENTS_PER_DISPATCH;
+    configWords[CONFIG_FIXED_WORDS] = eventsPerDispatch;
     configFloats[CONFIG_FIXED_WORDS + 1] = shader.events.samplePeriod;
   }
 
@@ -644,15 +640,21 @@ export async function runGpuExperiment(
       // Runs still behind the last row carry on, a budget at a time, until
       // every one has reached it. The row is visited again and no other.
       let catchUps = 0;
+      const maxCatchUps = catchUpDispatchLimit(eventsPerDispatch);
       while (lateRuns > 0 && !cancelled && events !== null) {
         if (request.signal?.aborted) {
           cancelled = true;
           break;
         }
-        if (catchUps === MAX_CATCH_UP_DISPATCHES) {
+        if (catchUps === maxCatchUps) {
+          // The scope pushed before the tiles is popped on this way out too,
+          // so the device's scope stack is as the next experiment expects it.
+          const dispatchError = await device.popErrorScope();
           return {
             ok: false,
-            reason: `${lateRuns} runs had not reached the end after ${MAX_CATCH_UP_DISPATCHES} further dispatches: the net fires faster than the GPU simulator can follow.`,
+            reason: dispatchError
+              ? `GPU dispatch failed: ${dispatchError.message}`
+              : `${lateRuns} runs had not reached the end after ${catchUps * eventsPerDispatch} further events each: the net fires faster than the GPU simulator can follow.`,
           };
         }
         lateRuns = await dispatchFrames(runsInTile, frameLimit, 1);
