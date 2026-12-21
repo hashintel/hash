@@ -161,6 +161,22 @@ describe("event stepping", () => {
     });
   });
 
+  it("refuses a lambda that draws a random number, which the grid-stepped shader takes", () => {
+    const [first, ...rest] = sir.transitions;
+    const randomRate: SDCPN = {
+      ...sir,
+      transitions: [
+        { ...first!, lambdaCode: "return 10 * Math.random();" },
+        ...rest,
+      ],
+    };
+    expect(compileFor(randomRate, eventStepping)).toEqual({
+      ok: false,
+      reason: `transition \`${first!.name}\` draws a random number in its lambda, which would be drawn again at every sample`,
+    });
+    expect(compileFor(randomRate, undefined).ok).toBe(true);
+  });
+
   it("leaves the grid-stepped shader as it was", () => {
     const fixed = compileFor(sir, undefined);
     if (!fixed.ok) {

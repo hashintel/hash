@@ -62,7 +62,8 @@ export type SimulatorRefusals = ReadonlyMap<string, SimulatorRefusal | null>;
  * simulator's verdict comes from the analysis of the net; the others are
  * known from their registrations. `gpuAdaptiveRefusal` is why the net is
  * outside what WebGPU adaptive takes, which is narrower than what the
- * analysis accepts.
+ * analysis accepts; the analysis adds what only the net's compiled code
+ * shows.
  */
 export const simulatorRefusalsFor = (
   registrations: readonly SimulatorRegistration[],
@@ -75,14 +76,12 @@ export const simulatorRefusalsFor = (
       if (known !== null) {
         return [registration.id, { reason: known, pending: false }];
       }
-      if (
-        registration.id === WEBGPU_ADAPTIVE_SIMULATOR_ID &&
-        gpuAdaptiveRefusal !== null
-      ) {
-        return [
-          registration.id,
-          { reason: gpuAdaptiveRefusal, pending: false },
-        ];
+      const adaptiveRefusal =
+        registration.id === WEBGPU_ADAPTIVE_SIMULATOR_ID
+          ? (gpuAdaptiveRefusal ?? gpu.adaptiveReason)
+          : null;
+      if (adaptiveRefusal !== null) {
+        return [registration.id, { reason: adaptiveRefusal, pending: false }];
       }
       const onGpu =
         registration.id === WEBGPU_FIXED_STEP_SIMULATOR_ID ||

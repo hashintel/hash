@@ -4,6 +4,7 @@ import { getOwn } from "@hashintel/petrinaut-core";
 import {
   analyzeCompilation,
   summarizeGpuUnavailability,
+  webGpuAdaptiveCompilationRefusal,
 } from "@hashintel/petrinaut-core/webgpu";
 
 import { experimentSdcpnWithMetrics } from "../../../../../../../../react/experiments/experiment-sdcpn-with-metrics";
@@ -21,8 +22,17 @@ import type {
 export type GpuAvailability = {
   available: boolean;
   reason: string | null;
+  /**
+   * Why the WebGPU adaptive simulator cannot run a net the GPU can, or null:
+   * what its own compilation of the net refuses. Null whenever `reason`
+   * already refuses the net.
+   */
+  adaptiveReason: string | null;
   pending: boolean;
 };
+
+/** What one analysis concludes. */
+type GpuVerdict = Pick<GpuAvailability, "reason" | "adaptiveReason">;
 
 /**
  * Attaches each expression spec's compiled artifact, as the experiment request
@@ -59,15 +69,16 @@ type AnalysisInput = {
 };
 
 /**
- * Why the GPU backend could not run `input`, or null when it could. A net that
- * fails to compile yields a reason rather than an error.
+ * Why the GPU backend could not run `input`, or null when it could, and then
+ * why the WebGPU adaptive simulator could not. A net that fails to compile
+ * yields a reason rather than an error.
  */
 const analyzeGpuUnavailability = async ({
   sdcpn,
   extensions,
   specsKey,
   requestHirArtifacts,
-}: AnalysisInput): Promise<string | null> => {
+}: AnalysisInput): Promise<GpuVerdict> => {
   const specs =
     specsKey === null
       ? []
@@ -80,20 +91,29 @@ const analyzeGpuUnavailability = async ({
       { includeHir: true },
     );
     const attached = attachMetricArtifacts(specs, artifacts);
-    return attached.ok
-      ? summarizeGpuUnavailability(
-          analyzeCompilation({
-            sdcpn: experimentSdcpn,
-            artifacts,
-            extensions,
-            metricSpecs: attached.specs,
-          }),
-        )
-      : attached.reason;
+    if (!attached.ok) {
+      return { reason: attached.reason, adaptiveReason: null };
+    }
+    const compilation = {
+      sdcpn: experimentSdcpn,
+      artifacts,
+      extensions,
+      metricSpecs: attached.specs,
+    };
+    const reason = summarizeGpuUnavailability(analyzeCompilation(compilation));
+    return {
+      reason,
+      adaptiveReason:
+        reason === null ? webGpuAdaptiveCompilationRefusal(compilation) : null,
+    };
   } catch (caught) {
-    return caught instanceof Error
-      ? `The net could not be compiled: ${caught.message}`
-      : "The net could not be compiled.";
+    return {
+      reason:
+        caught instanceof Error
+          ? `The net could not be compiled: ${caught.message}`
+          : "The net could not be compiled.",
+      adaptiveReason: null,
+    };
   }
 };
 
@@ -113,7 +133,7 @@ export const GPU_ANALYSIS_DEBOUNCE_MS = 250;
  * on the specs' serialised content rather than on the array's identity, and
  * a change waits `GPU_ANALYSIS_DEBOUNCE_MS` before it lowers the net, so a
  * metric typed keystroke by keystroke costs one lowering, not one per key.
- * While an analysis is pending the previous reason stands.
+ * While an analysis is pending the previous reasons stand.
  */
 export const useGpuAvailability = ({
   enabled,
@@ -132,14 +152,15 @@ export const useGpuAvailability = ({
   // input has moved on, and its reason stands until the next one lands.
   const [analysis, setAnalysis] = useState<{
     input: AnalysisInput;
-    reason: string | null;
+    verdict: GpuVerdict;
   } | null>(null);
   const pending =
     analysis?.input.sdcpn !== sdcpn ||
     analysis.input.extensions !== extensions ||
     analysis.input.specsKey !== specsKey ||
     analysis.input.requestHirArtifacts !== requestHirArtifacts;
-  const reason = analysis?.reason ?? null;
+  const reason = analysis?.verdict.reason ?? null;
+  const adaptiveReason = analysis?.verdict.adaptiveReason ?? null;
 
   useEffect(() => {
     if (!enabled) {
@@ -149,9 +170,9 @@ export const useGpuAvailability = ({
     let cancelled = false;
     const input = { sdcpn, extensions, specsKey, requestHirArtifacts };
     const timer = setTimeout(() => {
-      void analyzeGpuUnavailability(input).then((nextReason) => {
+      void analyzeGpuUnavailability(input).then((verdict) => {
         if (!cancelled) {
-          setAnalysis({ input, reason: nextReason });
+          setAnalysis({ input, verdict });
         }
       });
     }, GPU_ANALYSIS_DEBOUNCE_MS);
@@ -163,13 +184,17 @@ export const useGpuAvailability = ({
   }, [enabled, sdcpn, extensions, specsKey, requestHirArtifacts]);
 
   if (!enabled) {
-    return { available: false, reason: null, pending: false };
+    return {
+      available: false,
+      reason: null,
+      adaptiveReason: null,
+      pending: false,
+    };
   }
-  if (pending) {
-    return { available: false, reason, pending: true };
-  }
-  if (reason !== null) {
-    return { available: false, reason, pending: false };
-  }
-  return { available: true, reason: null, pending: false };
+  return {
+    available: !pending && reason === null,
+    reason,
+    adaptiveReason,
+    pending,
+  };
 };

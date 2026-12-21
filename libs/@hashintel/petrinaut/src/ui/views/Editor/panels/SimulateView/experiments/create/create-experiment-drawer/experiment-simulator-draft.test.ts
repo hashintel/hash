@@ -19,6 +19,7 @@ import {
 } from "./experiment-simulator-draft";
 
 import type { SimulatorsContextValue } from "../../../../../../../../react/simulators/context";
+import type { GpuAvailability } from "./use-gpu-availability";
 
 const neverStarted = () => {
   throw new Error("Nothing starts here");
@@ -45,6 +46,18 @@ const simulators: SimulatorsContextValue = {
 };
 const none: SimulatorRefusals = new Map();
 
+/** What the hook returns for a verdict: available when nothing refuses or waits. */
+const gpuVerdict = ({
+  reason = null,
+  adaptiveReason = null,
+  pending = false,
+}: Partial<Omit<GpuAvailability, "available">>): GpuAvailability => ({
+  available: !pending && reason === null,
+  reason,
+  adaptiveReason,
+  pending,
+});
+
 describe("simulatorRefusalsFor", () => {
   const supportedGpu = { ...webGpu, isAvailable: () => true };
 
@@ -58,7 +71,7 @@ describe("simulatorRefusalsFor", () => {
   it("refuses the GPU simulator on the verdict of the net's analysis", () => {
     const refusals = simulatorRefusalsFor(
       [fixedStep, supportedGpu],
-      { available: false, reason: "Coloured places", pending: false },
+      gpuVerdict({ reason: "Coloured places" }),
       null,
     );
     expect(refusals.get(fixedStep.id)).toBeNull();
@@ -71,7 +84,7 @@ describe("simulatorRefusalsFor", () => {
   it("says so while the analysis has no verdict yet", () => {
     const refusals = simulatorRefusalsFor(
       [supportedGpu],
-      { available: false, reason: null, pending: true },
+      gpuVerdict({ pending: true }),
       null,
     );
     expect(refusals.get(webGpu.id)).toEqual({
@@ -83,7 +96,7 @@ describe("simulatorRefusalsFor", () => {
   it("refuses a simulator the browser does not support, whatever the net", () => {
     const refusals = simulatorRefusalsFor(
       [{ ...webGpu, isAvailable: () => false }],
-      { available: true, reason: null, pending: false },
+      gpuVerdict({}),
       null,
     );
     expect(refusals.get(webGpu.id)).toEqual({
@@ -95,7 +108,7 @@ describe("simulatorRefusalsFor", () => {
   it("refuses WebGPU adaptive on a net it does not take, and only it", () => {
     const refusals = simulatorRefusalsFor(
       [supportedGpu, gpuAdaptive],
-      { available: true, reason: null, pending: false },
+      gpuVerdict({}),
       "Typed tokens are not supported yet",
     );
     expect(refusals.get(webGpu.id)).toBeNull();
@@ -108,15 +121,40 @@ describe("simulatorRefusalsFor", () => {
   it("holds WebGPU adaptive to the analysis of the net as well", () => {
     const refusals = simulatorRefusalsFor(
       [gpuAdaptive],
-      {
-        available: false,
-        reason: 'Metric "m" did not compile.',
-        pending: false,
-      },
+      gpuVerdict({ reason: 'Metric "m" did not compile.' }),
       null,
     );
     expect(refusals.get(gpuAdaptive.id)).toEqual({
       reason: 'Metric "m" did not compile.',
+      pending: false,
+    });
+  });
+
+  it("refuses WebGPU adaptive on what its own compilation of the net refuses, and only it", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      gpuVerdict({ adaptiveReason: "A rate draws a random number" }),
+      null,
+    );
+    expect(refusals.get(webGpu.id)).toBeNull();
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: "A rate draws a random number",
+      pending: false,
+    });
+  });
+
+  it("keeps that refusal standing while the analysis runs again", () => {
+    const refusals = simulatorRefusalsFor(
+      [supportedGpu, gpuAdaptive],
+      gpuVerdict({
+        adaptiveReason: "A rate draws a random number",
+        pending: true,
+      }),
+      null,
+    );
+    expect(refusals.get(webGpu.id)?.pending).toBe(true);
+    expect(refusals.get(gpuAdaptive.id)).toEqual({
+      reason: "A rate draws a random number",
       pending: false,
     });
   });
