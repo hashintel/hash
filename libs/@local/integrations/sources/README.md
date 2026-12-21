@@ -128,6 +128,68 @@ A reference says that a column of one table holds the key of a row of another ta
 - **GraphQL:** every reference is generated from the schema.
 - **REST:** some follow from how the tables are filled, and the rest are declared in `vendor.yaml`. A declared reference can use any column: a GitHub comment names its issue by the issue's address, so the reference is from `issue_comments.issue_url` to `issues.url`.
 
+## Tests
+
+Two checks need no key, and one command runs them:
+
+```sh
+uv run sources.py test
+uv run sources.py test --live
+```
+
+- **`test` runs the check on the definitions,** and calls no API. It exits with 1 when it finds something.
+- **`--live` adds the check against what each vendor publishes now.** It needs no key and it needs the network, and it finds a change at a vendor, which is no fault of a change here.
+- **CI also runs the repository's ruff, formatter and ty on this folder.** The root `pyproject.toml` names the rules that do not apply here, each with its reason: the code prints, builds SQL from the names of source files, and reads JSON as it comes.
+- **CI runs the first** for every change to this folder, as the task `test:unit` of the package `hash-integrations-sources`. There each vendor is a test of its own: `turbo run test:unit --filter hash-integrations-sources`, or `uv run pytest .` in this folder, and `uv run pytest . --live` with the live check.
+
+### On the definitions
+
+```sh
+uv run sources.py check linear
+uv run sources.py check
+```
+
+Without a name it checks every vendor. It needs no key and calls no API. It generates the source file again in memory and compares the result with the file. It exits with 1 on a breaking difference or an issue.
+
+It ensures:
+
+- **Every column exists at the vendor,** with the declared type and nullability, and is not deprecated.
+- **Every reference lines up.** The referenced table exists, the column on each side exists, and both columns have the same type.
+- **The file is current, byte for byte.** Generating again writes the very same file. A source file records the digests of the three files it was generated from, so the check tells two cases apart:
+  - **Those files are the same and the bytes differ:** the generator has changed. This is how a change to the shared code is kept from altering the source file of a vendor it was not meant for.
+  - **One of those files has changed:** the newest version has to be what the generate step writes now. A change that leaves the result the same, such as a comment in `vendor.yaml`, is an issue until the generate step records the new digests. It writes them into the newest version and makes no new one.
+- **The tables hold by themselves.** A key column exists and cannot be null, a label names one reference of its table, and every name is the one dlt writes.
+- **The inventory is current.** The inventory step is run again in memory and compared with `inventory.json`, so a change to that step shows.
+- **What cannot be generated is refused with a message.** A vendor's `refusals.yaml` lists changes to its settings and its description that no source file can be made from. Each has to end with the message it names, and not with a source file or an error of the code.
+
+One of the vendors it checks is made up and is part of the tests. [`tests/example`](tests/example/README.md) is the API of a library, written by hand with one case of each shape that the generate step handles. Its source file is small enough to read, so a change to the shared code that alters a result shows there as a short difference. Its [`refusals.yaml`](tests/example/refusals.yaml) holds the cases that the generate step has to refuse.
+
+It does not ensure:
+
+- **That the API returns what its description says.**
+- **That the values of a reference match.** Two text columns that never hold the same values pass.
+- **Anything about data,** or that a key can read a table.
+
+### Against the vendor's live description
+
+```sh
+uv run sources.py check --live
+```
+
+The same check, against what the vendor publishes today. It needs no key and changes no file. This is how a change in an API is detected:
+
+```text
+linear/source.v1.yaml: 633 columns of 29 tables against what the vendor publishes now: 2 breaking and 1 additive differences, 0 issues
+  breaking  issues.estimate removed
+  breaking  issues.title can now be null
+  additive  issues.simulated_field added
+```
+
+- **Additive:** rows collected with the current version still fit. A new table, a new column that can be null, a new reference.
+- **Breaking:** everything else.
+- **To take a change over,** run the steps again from `pin`. `generate` writes the next version beside the old one.
+- **`--version`** checks an older version, which shows whether an integration that still uses it is affected.
+
 ## Reference
 
 ### The source file

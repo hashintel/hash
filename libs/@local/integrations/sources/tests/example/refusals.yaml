@@ -1,0 +1,181 @@
+# What the generate step has to refuse. Each case lays a change over this folder's
+# `vendor.yaml`, under `settings`, or over its `description.json`, under `description`, as a
+# JSON merge patch: a mapping is merged, any other value is replaced, and null removes a key.
+# The step has to end with a message that holds `message`. The check on the definitions runs
+# every case.
+
+# ---- Columns ----------------------------------------------------------------------------------
+
+- case: two plain fields ask for the same column
+  description:
+    components:
+      { schemas: { review: { properties: { reviewerId: { type: integer } } } } }
+  message: reviewer_id and reviewerId would both be the column reviewer_id
+
+- case: two objects ask for the same column
+  description:
+    components:
+      schemas:
+        book:
+          properties:
+            Author: { $ref: "#/components/schemas/author" }
+  message: author and Author would both be the column author_id
+
+- case: a field is text or a number
+  description:
+    components:
+      {
+        schemas:
+          { book: { properties: { size: { type: [string, integer] } } } },
+      }
+  message: book.size can be a plain value
+
+- case: a field lists plain values and names no type
+  description:
+    components:
+      { schemas: { book: { properties: { cover: { enum: [hard, soft] } } } } }
+  message: book.cover can be a plain value
+
+- case: two types of a choice give a field different plain types
+  description:
+    components:
+      schemas:
+        print_medium: { properties: { length: { type: integer } } }
+        audio_medium: { properties: { length: { type: string } } }
+  message: medium.length can be a plain value
+
+- case: a column is read from a path that the description lacks
+  settings:
+    { tables: { branches: { columns: { postcode: address.postcode } } } }
+  message: the description has nothing at address.postcode
+
+# ---- Tables -----------------------------------------------------------------------------------
+
+- case: skip names a table that is not defined
+  settings: { skip: [publishers, magazines] }
+  message: "`skip` names tables that `tables` does not define"
+
+- case: a table is filled from a skipped table
+  settings: { skip: [publishers, genres] }
+  message: book_genres is filled from ['genres']
+
+- case: a table copies from a parent that is named below it
+  settings: { tables: { chapters: { parent: { table: loans, book_id: id } } } }
+  message: which has to be a table that `tables` names above chapters
+
+- case: a table copies a field that its parent lacks
+  settings: { tables: { chapters: { from_parent: { book_id: isbn } } } }
+  message: "`from_parent` copies isbn, which books lacks"
+
+- case: a list of another table's rows has no key of that table
+  settings:
+    { tables: { branch_authors: { path: "/books/{book_id}/chapters" } } }
+  message: its items have no id, the key of authors
+
+- case: payload without the type of the rows
+  settings:
+    {
+      tables:
+        { reservations: { payload: { column: details, named_by: kind } } },
+    }
+  message: "`payload` needs `item`"
+
+- case: payload on a type that is no choice of objects
+  settings: { tables: { media: { item: book } } }
+  message: book is no choice of objects
+
+- case: a type of a choice has no part that its field names
+  description:
+    components:
+      { schemas: { audio_medium: { properties: { kind: { const: sound } } } } }
+  message: an object of medium has no part that its `kind` names
+
+- case: a table is filled from a table that is not defined
+  settings: { tables: { book_genres: { link: { to: magazines } } } }
+  message: book_genres is filled from ['magazines'], which `tables` does not define
+
+- case: a parent that is not defined
+  settings: { tables: { chapters: { parent: { table: magazines } } } }
+  message: chapters is filled from ['magazines'], which `tables` does not define
+
+- case: a list of deleted rows that is not defined
+  settings: { tables: { loans: { deletes: lost_loans } } }
+  message: loans is filled from ['lost_loans'], which `tables` does not define
+
+- case: a key names a column that the table lacks
+  settings: { tables: { chapters: { key: [book_id, position] } } }
+  message: "chapters: its key names ['position']"
+
+- case: objects inside other rows have no key
+  settings: { tables: { members: { key: email } } }
+  message: "members: member has no email to be the key"
+
+- case: a type that the description lacks
+  settings: { tables: { members: { item: reader } } }
+  message: the description has no schema reader
+
+- case: a link names an array that the rows lack
+  settings: { tables: { book_genres: { link: { array: topics } } } }
+  message: "book_genres: the rows of books have no topics"
+
+- case: a link from a table with a key of several columns
+  settings:
+    tables:
+      chapter_notes:
+        link:
+          {
+            table: chapters,
+            array: notes,
+            left: chapter,
+            right: note,
+            to: genres,
+          }
+  message: chapters has a key of several columns
+
+- case: a path that the description lacks
+  settings: { tables: { genres: { path: /topics } } }
+  message: the description has nothing that a GET to /topics returns
+
+- case: a POST path that the description lacks
+  settings: { tables: { reservations: { path: /holds/search } } }
+  message: the description has no list that a POST to /holds/search returns
+
+# ---- How a table is fetched -------------------------------------------------------------------
+
+- case: a cursor on a table with a parent
+  settings: { tables: { chapters: { cursor: updated_at } } }
+  message: it cannot be read from a `cursor`
+
+- case: a cursor without a start
+  settings: { changes: { start: null } }
+  message: "`start` has to say where it begins"
+
+- case: a list that is no list any more
+  description:
+    paths:
+      /genres:
+        get:
+          responses:
+            "200":
+              {
+                content:
+                  {
+                    application/json: { schema: { type: object, items: null } },
+                  },
+              }
+  message: the description has no list at /genres
+
+- case: a POST that returns no list
+  description:
+    paths:
+      /reservations/search:
+        post:
+          responses:
+            "200":
+              {
+                content:
+                  {
+                    application/json: { schema: { type: object, items: null } },
+                  },
+              }
+  message: the description has no list that a POST to /reservations/search returns

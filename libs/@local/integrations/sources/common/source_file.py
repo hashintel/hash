@@ -173,16 +173,26 @@ def rendered(source: dict, header: str) -> str:
 def write_next_version(folder: Path, source: dict, header: str) -> None:
     """Write `source` as the next version in `folder` when it differs from the newest version.
 
-    A version is never overwritten. The first version is 1.
+    A version is never overwritten, apart from the digests of the files it was generated from:
+    when those files changed and the source file would not, the newest version records their
+    new digests, and the rest of its text stays as it is. The first version is 1.
     """
     versions = source_versions(folder)
     source["x-version"] = 1
     changes: list[tuple[str, str]] = []
     if versions:
         newest = source_path(folder)
-        changes = changes_between(yaml.safe_load(newest.read_text()), source)
+        text = newest.read_text()
+        changes = changes_between(yaml.safe_load(text), source)
         if not changes:
-            print(f"{newest.name} is current: nothing written")
+            recorded = rendered({"x-generated-from": source["x-generated-from"]}, "")
+            block = re.compile(r"^x-generated-from:\n(?:  .*\n)+", flags=re.MULTILINE)
+            again = block.sub(recorded, text, count=1)
+            if again == text:
+                print(f"{newest.name} is current: nothing written")
+            else:
+                newest.write_text(again)
+                print(f"{newest.name} is current: recorded the new digests of its files")
             return
         source["x-version"] = versions[-1] + 1
     path = source_path(folder, source["x-version"])
