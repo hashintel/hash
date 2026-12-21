@@ -1,20 +1,9 @@
 import { css } from "@hashintel/ds-helpers/css";
 
+import { Row } from "../../shared/field-row";
 import { formatNumber } from "./values";
 
 import type { ExpressionDiagnostic } from "@hashintel/petrinaut-core";
-
-const rowStyle = css({
-  display: "flex",
-  alignItems: "baseline",
-  gap: "2",
-  minHeight: "[20px]",
-  marginTop: "1.5",
-  fontSize: "xs",
-  lineHeight: "[1.4]",
-  color: "neutral.s80",
-  '&[data-tone="error"]': { color: "red.s90" },
-});
 
 const valueStyle = css({
   // A word or two that the sentence after it must not break in two.
@@ -71,18 +60,6 @@ const emptyHints = {
   constraint:
     "Type a condition, such as Infected < 500. Ctrl+Space lists names and functions.",
 };
-
-/** A row under the field, in its colour for an error. */
-export const Row: React.FC<{
-  id?: string;
-  tone?: "error";
-  role?: "status" | "alert";
-  children: React.ReactNode;
-}> = ({ id, tone, role, children }) => (
-  <div id={id} className={rowStyle} data-tone={tone} role={role}>
-    {children}
-  </div>
-);
 
 /** What the row says of the number a metric gives. */
 const NumberResult: React.FC<{ value: number | null; on: string }> = ({

@@ -54,6 +54,8 @@ const Harness = ({
             open,
             focusRequest: null,
             acknowledgeFocus: () => {},
+            promptPath: null,
+            closePrompt: () => {},
           }}
         >
           {children}

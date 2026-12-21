@@ -13,7 +13,10 @@ import { ActiveNetContext } from "../../../../react/document/active-net-context"
 import { CompositionContext } from "../../../../react/document/composition-context";
 import { useSDCPNState } from "../../../../react/document/sdcpn-context";
 import { usePetrinautNavigate } from "../../../../react/navigation/navigation";
-import { useEditorActions } from "../../../../react/state/editor-context";
+import {
+  useEditorActions,
+  useIsSelected,
+} from "../../../../react/state/editor-context";
 import { useUserSettingsFields } from "../../../../react/state/user-settings-context";
 import { CodeNavigationContext } from "../../../monaco/code-navigation-context";
 import { usePetrinautPresentation } from "../../../presentation/presentation-context";
@@ -38,6 +41,7 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
   const navigate = usePetrinautNavigate();
   const [focusRequest, setFocusRequest] =
     useState<CodeNavigation["focusRequest"]>(null);
+  const [promptPath, setPromptPath] = useState<string | null>(null);
   const { activeNet } = use(ActiveNetContext);
   const petriNetDefinition = useSDCPNState(
     (document) => document.petriNetDefinition,
@@ -128,12 +132,29 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
       })),
   ];
 
+  // The request line belongs to the entity it was opened on. Once that
+  // entity leaves the selection the line is closed, so selecting the entity
+  // again does not bring the line back to take the keyboard.
+  const promptEntity =
+    entries.find((entry) => entry.path === promptPath)?.selection.id ?? null;
+  const promptEntitySelected = useIsSelected(promptEntity ?? "");
+  const [promptEntityWasSelected, setPromptEntityWasSelected] =
+    useState(promptEntitySelected);
+  if (promptEntitySelected !== promptEntityWasSelected) {
+    setPromptEntityWasSelected(promptEntitySelected);
+    if (!promptEntitySelected) {
+      setPromptPath(null);
+    }
+  }
+
   const value: CodeNavigation = {
     enabled,
     entries,
     focusRequest,
     acknowledgeFocus: (path) =>
       setFocusRequest((request) => (request?.path === path ? null : request)),
+    promptPath,
+    closePrompt: () => setPromptPath(null),
     open: (requestedPath, options) => {
       const path = entryPathOf(requestedPath);
       const entry = entries.find((candidate) => candidate.path === path);
@@ -164,6 +185,9 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
         // A new object each time, so asking again for the code that is
         // already open moves its caret again.
         setFocusRequest({ path, position: options.position });
+      }
+      if (options?.prompt) {
+        setPromptPath(path);
       }
       return true;
     },

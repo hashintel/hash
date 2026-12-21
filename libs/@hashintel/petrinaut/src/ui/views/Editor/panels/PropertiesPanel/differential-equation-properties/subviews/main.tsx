@@ -11,6 +11,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
+  getDocumentUri,
   placeUsesDifferentialEquation,
 } from "@hashintel/petrinaut-core";
 
@@ -25,6 +26,7 @@ import { PropertyValue } from "../../property-value";
 import { TitleField } from "../../title-field";
 import { tokenCountLabel } from "../../token-count-label";
 import { useDiffEqPropertiesContext } from "../context";
+import { defaultEquationCode } from "../default-equation-code";
 import { DifferentialEquationCodeField } from "./code-field";
 
 import type { Color, DifferentialEquation } from "@hashintel/petrinaut-core";
@@ -313,23 +315,13 @@ export const DiffEqCodeAction: React.FC = () => {
 
   return (
     <CodeTemplateMenu
-      onLoadDefault={() => {
-        const equationType = types.find(
-          (tp) => tp.id === differentialEquation.colorId,
-        );
-
+      path={getDocumentUri("differential-equation", differentialEquation.id)}
+      onLoadDefault={() =>
         updateDifferentialEquation({
           equationId: differentialEquation.id,
-          update: {
-            code: equationType
-              ? generateDefaultDifferentialEquationCode(
-                  equationType,
-                  differentialEquation.arity,
-                )
-              : DEFAULT_DIFFERENTIAL_EQUATION_CODE,
-          },
-        });
-      }}
+          update: { code: defaultEquationCode(differentialEquation, types) },
+        })
+      }
     />
   );
 };
