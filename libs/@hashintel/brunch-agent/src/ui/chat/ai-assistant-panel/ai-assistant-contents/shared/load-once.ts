@@ -1,12 +1,26 @@
 import pMemoize from "p-memoize";
-
-import type { AiAssistantEditorApi } from "../../editor-api";
+import { createContext } from "react";
 
 /**
- * The host's error tracker, from the chat's plugin `api`. Absent when a
- * renderer draws outside the panel.
+ * The host's error tracker. Absent when a renderer draws outside a host that
+ * gives one.
  */
-export type RendererErrorTracker = AiAssistantEditorApi["errors"] | undefined;
+export type RendererErrorTracker =
+  | {
+      capture: (
+        error: unknown,
+        context: { source: string; tags: Record<string, string> },
+      ) => void;
+    }
+  | undefined;
+
+/**
+ * The error tracker Markdown reports a renderer's load failure to. The host
+ * composing the chat provides it (Brunch's panel, from its plugin `api`), so
+ * the standalone thread draws Markdown without reading the editor.
+ */
+export const MarkdownErrorTrackerContext =
+  createContext<RendererErrorTracker>(undefined);
 
 /**
  * A renderer loaded with its first use and kept for the page. Loading is

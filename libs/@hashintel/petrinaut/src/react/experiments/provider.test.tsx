@@ -1202,7 +1202,7 @@ describe("ExperimentsProvider", () => {
         expect(initMessage.sdcpn.metrics).toEqual([
           {
             id: "constant",
-            name: "Constant",
+            name: "experiment:constant",
             code: "return 1;",
           },
         ]);

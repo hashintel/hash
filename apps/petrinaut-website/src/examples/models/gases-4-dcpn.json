@@ -1418,94 +1418,94 @@
       "name": "LoadsDeliveredTotal",
       "title": "Loads delivered",
       "description": "Tanker drops made.",
-      "code": "return state.places.LoadsDelivered.count;"
+      "expression": "LoadsDelivered"
     },
     {
       "name": "Stockouts",
       "description": "Times a customer line stopped for want of product.",
-      "code": "return state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count;"
+      "expression": "SteadyNitrogenStockouts + SlowNitrogenStockouts + CriticalOxygenStockouts"
     },
     {
       "name": "CriticalityWeightedStockouts",
       "title": "Criticality-weighted stockouts",
       "description": "Stockouts weighted by how much the customer matters: the metals plant counts 3, the freezing plant 2, the laser shop 1. A total count cannot say whether the outages landed on the customer you could least afford to lose.",
-      "code": "return 2 * state.places.SteadyNitrogenStockouts.count + 1 * state.places.SlowNitrogenStockouts.count + 3 * state.places.CriticalOxygenStockouts.count;"
+      "expression": "2 * SteadyNitrogenStockouts + 1 * SlowNitrogenStockouts + 3 * CriticalOxygenStockouts"
     },
     {
       "name": "VentedThroughRelief",
       "title": "Vented through relief",
       "description": "Units lost through a relief valve, in units at every level. Below the continuous levels the Vented place holds one token per unit, because the tank is a pile of one-unit tokens. From the continuous levels it holds one token per valve opening, each worth vent_loss units, so the count is scaled to keep this metric comparable down the sequence. Structurally reachable everywhere, and unreachable in practice below the continuous levels: under a level trigger the tank never fills completely, and with no pressure nothing else opens the valve.",
-      "code": "return parameters.vent_loss * (state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count);"
+      "expression": "vent_loss * (SteadyNitrogenVented + SlowNitrogenVented + CriticalOxygenVented)"
     },
     {
       "name": "Evaporated",
       "description": "Units lost to boil-off.",
-      "code": "const boiled1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nconst boiled2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nconst boiled3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.boiled, 0);\nreturn boiled1 + boiled2 + boiled3;"
+      "expression": "SUM(SteadyNitrogenTank, .boiled) + SUM(SlowNitrogenTank, .boiled) + SUM(CriticalOxygenTank, .boiled)"
     },
     {
       "name": "SurplusLostOnDelivery",
       "title": "Surplus lost on delivery",
       "description": "Units a tanker could not fit into the tank. From this level the arrival kernel fills the tank to capacity and drops the remainder, where levels 1 to 3 held the delivery back until it fit. It reads 0 in every scenario here, because the reorder trigger plus the largest possible outstanding order stays at least 14 units below capacity in all three tanks (40 of 54, 18 of 30, 44 of 58), so a load always fits. The metric guards that headroom against a change in trigger, payload or permit count.",
-      "code": "const spilled1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nconst spilled2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nconst spilled3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.spilled, 0);\nreturn spilled1 + spilled2 + spilled3;"
+      "expression": "SUM(SteadyNitrogenTank, .spilled) + SUM(SlowNitrogenTank, .spilled) + SUM(CriticalOxygenTank, .spilled)"
     },
     {
       "name": "Consumed",
       "description": "Units the customers actually used.",
-      "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nreturn drawn1 + drawn2 + drawn3;"
+      "expression": "SUM(SteadyNitrogenTank, .drawn) + SUM(SlowNitrogenTank, .drawn) + SUM(CriticalOxygenTank, .drawn)"
     },
     {
       "name": "StockoutsPer100UnitsDelivered",
       "title": "Stockouts per 100 units delivered to customers",
       "description": "Stockouts against the volume actually drawn. A demand process that cannot go negative consumes more when it is more volatile, so a raw count would credit a volatile scenario for being busier as well as worse.",
-      "code": "const drawn1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawn3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.drawn, 0);\nconst drawnTotal = drawn1 + drawn2 + drawn3;\nreturn drawnTotal > 0 ? 100 * (state.places.SteadyNitrogenStockouts.count + state.places.SlowNitrogenStockouts.count + state.places.CriticalOxygenStockouts.count) / drawnTotal : 0;"
+      "expression": "RATIO(\n  100 * (SteadyNitrogenStockouts + SlowNitrogenStockouts + CriticalOxygenStockouts),\n  SUM(SteadyNitrogenTank, .drawn) + SUM(SlowNitrogenTank, .drawn) + SUM(CriticalOxygenTank, .drawn)\n)"
     },
     {
       "name": "SteadyNitrogenStockoutCount",
       "title": "SteadyNitrogen stockouts",
       "description": "Times the food freezing plant stopped.",
-      "code": "return state.places.SteadyNitrogenStockouts.count;"
+      "expression": "SteadyNitrogenStockouts"
     },
     {
       "name": "SlowNitrogenStockoutCount",
       "title": "SlowNitrogen stockouts",
       "description": "Times the laser cutting shop stopped.",
-      "code": "return state.places.SlowNitrogenStockouts.count;"
+      "expression": "SlowNitrogenStockouts"
     },
     {
       "name": "CriticalOxygenStockoutCount",
       "title": "CriticalOxygen stockouts",
       "description": "Times the metals plant stopped.",
-      "code": "return state.places.CriticalOxygenStockouts.count;"
+      "expression": "CriticalOxygenStockouts"
     },
     {
       "name": "LevelInTanks",
       "title": "Level in tanks",
       "description": "Units left across the three customer tanks at the end.",
-      "code": "const level1 = state.places.SteadyNitrogenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nconst level2 = state.places.SlowNitrogenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nconst level3 = state.places.CriticalOxygenTank.tokens.reduce((sum, tank) => sum + tank.level, 0);\nreturn level1 + level2 + level3;"
+      "expression": "SUM(SteadyNitrogenTank, .level) + SUM(SlowNitrogenTank, .level) + SUM(CriticalOxygenTank, .level)"
     },
     {
       "name": "ReliefValveOpenings",
       "title": "Relief valve openings",
       "description": "Times a relief valve lifted. The valve reseats below the setpoint, so a tank that stays near it cycles, and the count of openings says how hard the valve is working where the units vented say what it cost.",
-      "code": "return state.places.SteadyNitrogenVented.count + state.places.SlowNitrogenVented.count + state.places.CriticalOxygenVented.count;"
+      "expression": "SteadyNitrogenVented + SlowNitrogenVented + CriticalOxygenVented"
     },
     {
       "name": "PressureAtSlowNitrogen",
       "title": "Pressure at SlowNitrogen",
-      "description": "Tank pressure at the slow-drawing customer, where boil-off gas has the least ullage to fill.",
-      "code": "const tanks = state.places.SlowNitrogenTank.tokens;\nif (tanks.length === 0) return 0;\nreturn tanks[0].pressure;"
+      "description": "Tank pressure at the slow-drawing customer, where boil-off gas has the least ullage to fill. The place holds one tank, so the average is its pressure.",
+      "expression": "AVERAGE(SlowNitrogenTank, .pressure)"
     },
     {
       "name": "TankersHiredIn",
       "title": "Tankers hired in",
       "description": "Trailers created on demand. A fixed-population net cannot represent this at all.",
-      "code": "return state.places.Hires.count;"
+      "expression": "Hires"
     },
     {
       "name": "PlantOutages",
       "title": "Plant outages",
       "description": "Times the air separation plant tripped and its customers were re-sourced onto longer routes.",
-      "code": "return state.places.Outages.count;"
+      "expression": "Outages"
     }
   ],
   "scenarios": [

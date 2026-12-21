@@ -88,10 +88,12 @@ test("starts nothing for a request that doesn't compile, and fails as a run does
     {
       document: documentOf({
         ...sir,
-        metrics: (sir.metrics ?? []).map((metric) => ({
-          ...metric,
-          code: "return 1 +;",
-        })),
+        metrics: (sir.metrics ?? []).map(
+          ({ expression: _expression, ...metric }) => ({
+            ...metric,
+            code: "return 1 +;",
+          }),
+        ),
       }),
       experiments: { run },
     },
@@ -243,10 +245,12 @@ test("gives two checks at once each their own answer, in a worker each", async (
   const run = vi.fn<PluginExperiments["run"]>(async () => completed);
   const broken = documentOf({
     ...sir,
-    metrics: (sir.metrics ?? []).map((metric) => ({
-      ...metric,
-      code: "return 1 +;",
-    })),
+    metrics: (sir.metrics ?? []).map(
+      ({ expression: _expression, ...metric }) => ({
+        ...metric,
+        code: "return 1 +;",
+      }),
+    ),
   });
   const [good, bad] = await Promise.all([
     runCheckedExperiment(

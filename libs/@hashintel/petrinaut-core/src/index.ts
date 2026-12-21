@@ -240,6 +240,7 @@ export type {
 export { mutationActionInputSchemas } from "./actions/action-schemas";
 export {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
+  DEFAULT_METRIC_CODE,
   DEFAULT_TRANSITION_KERNEL_CODE,
   DEFAULT_VISUALIZER_CODE,
   generateDefaultDifferentialEquationCode,
@@ -431,6 +432,8 @@ export type {
   HirArtifacts,
   HirCompileFailure,
   HirCompileResult,
+  HirConstraintArtifact,
+  HirConstraintAtomArtifact,
   HirDiagnostic,
   HirMetricArtifact,
 } from "./hir";
@@ -553,6 +556,7 @@ export {
   parseAdHocDocumentUri,
   parseConstraintDocumentUri,
   parseDocumentUri,
+  withDocumentText,
 } from "./lsp/document-uris";
 
 // --- Simulation: core.simulation ---
@@ -643,9 +647,19 @@ export type {
   TraceEventKind,
 } from "./simulation/event-trace";
 
+// --- What a run says of the constraints of its net: core.simulation ---
+export type {
+  ConstraintRunResult,
+  ConstraintRunResults,
+  ConstraintUnjudged,
+  ConstraintVerdict,
+  MarginBounds,
+} from "./simulation/constraint-results";
+
 // --- Simulators (experimental): core.simulators ---
 export {
   assessSimulator,
+  constraintsUnjudgedBy,
   createExperimentReader,
   createJsAdaptiveSimulator,
   createJsFixedStepSimulator,
@@ -680,6 +694,7 @@ export type {
   SimulatorParameterSpec,
   SimulatorParameterSpecs,
   SimulatorParameterValues,
+  SimulatorProduct,
   SimulatorProducts,
   SimulatorRegistration,
   SimulatorSelectionOutcome,
@@ -933,3 +948,38 @@ export type {
   PetrinautAiTools,
   PetrinautDocName,
 } from "./ai";
+
+export {
+  analyzeExpression,
+  assistInstructions,
+  canAssist,
+  evaluateExpression,
+  expressionFunctions,
+  expressionModelOfNet,
+  expressionProblems,
+  functionNamed,
+  isOverTokens,
+  isTypeScriptMetric,
+  metricBodiesOf,
+  metricExpressionOf,
+  metricTextOf,
+  parametersOf,
+  renameInExpression,
+  signatureOf,
+  valuesOfModel,
+  walkExpression,
+  windowBounds,
+  writeName,
+} from "./expression";
+export type {
+  CallNode,
+  ExpressionAnalysis,
+  ExpressionDiagnostic,
+  ExpressionFunction,
+  ExpressionModel,
+  ExpressionNode,
+  ExpressionRenames,
+  ExpressionTarget,
+  ExpressionValue,
+  ReferenceTarget,
+} from "./expression";

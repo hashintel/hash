@@ -137,7 +137,7 @@ export const EditorNetView = ({
           </div>
         </div>
       )}
-      <CanvasNotices overNet={compilable}>{notices}</CanvasNotices>
+      <CanvasNotices>{notices}</CanvasNotices>
       {/* Over the net, the net draws it, with the way between its subnets. */}
       {!compilable && <NetSwitch shape="net" onShapeChange={onShapeChange} />}
     </NetSwitchHost>

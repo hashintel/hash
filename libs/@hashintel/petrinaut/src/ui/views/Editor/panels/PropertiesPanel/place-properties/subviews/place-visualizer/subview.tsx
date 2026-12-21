@@ -14,9 +14,12 @@ import { useStableCallback } from "../../../../../../../../react/shared/use-stab
 import { useEditorActions } from "../../../../../../../../react/state/editor-context";
 import { CodeEditor } from "../../../../../../../monaco/code-editor";
 import { UI_MESSAGES } from "../../../../../shared/ui-messages";
+import { useCodeAssistant } from "../../../code-assistant";
 import { CodeTemplateMenu } from "../../../code-template-menu";
 import { codeSectionStyle } from "../../../styles";
 import { usePlacePropertiesContext } from "../../context";
+
+import type { Color, Place } from "@hashintel/petrinaut-core";
 
 const messageStyle = css({
   padding: "[12px]",
@@ -30,8 +33,22 @@ const headerActionsStyle = css({
   gap: "1",
 });
 
+/** The code the visualizer of `place` starts from: over its type where it has one among `types`. */
+const defaultVisualizerCode = (
+  place: Pick<Place, "colorId">,
+  types: readonly Color[],
+): string => {
+  const type = types.find(({ id }) => id === place.colorId);
+  return type ? generateDefaultVisualizerCode(type) : DEFAULT_VISUALIZER_CODE;
+};
+
 export const PlaceVisualizerContent: React.FC = () => {
-  const { place } = usePlacePropertiesContext();
+  const { place, types } = usePlacePropertiesContext();
+  const assistant = useCodeAssistant({
+    kind: "visualizer",
+    label: `Visualizer of the place "${place.name}"`,
+    template: () => defaultVisualizerCode(place, types),
+  });
   const { updatePlace } = usePetrinautMutations();
   const readonly = useSDCPNState((document) => document.readonly);
   const { setVisualizerEditorFocus } = useEditorActions();
@@ -59,6 +76,7 @@ export const PlaceVisualizerContent: React.FC = () => {
       <CodeEditor
         path={getDocumentUri("place-visualizer", place.id)}
         language="typescript"
+        assistant={assistant}
         height="100%"
         value={place.visualizerCode}
         options={{ readOnly: readonly }}
@@ -120,21 +138,14 @@ export const VisualizerHeaderAction: React.FC = () => {
       </Tooltip>
       {hasVisualizer && (
         <CodeTemplateMenu
+          path={getDocumentUri("place-visualizer", place.id)}
           disabled={isReadOnly}
-          onLoadDefault={() => {
-            const currentPlaceType = place.colorId
-              ? types.find((type) => type.id === place.colorId)
-              : null;
-
+          onLoadDefault={() =>
             updatePlace({
               placeId: place.id,
-              update: {
-                visualizerCode: currentPlaceType
-                  ? generateDefaultVisualizerCode(currentPlaceType)
-                  : DEFAULT_VISUALIZER_CODE,
-              },
-            });
-          }}
+              update: { visualizerCode: defaultVisualizerCode(place, types) },
+            })
+          }
         />
       )}
     </div>

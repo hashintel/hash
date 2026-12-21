@@ -6,7 +6,7 @@
  *
  * Each face pins the font's weight axis at one value, and the browser matches
  * a CSS weight to the nearest face: 400 renders at 410, 500 at 450, and 600
- * and above at 700.
+ * and above at 600.
  */
 
 @font-face {
@@ -28,7 +28,7 @@
 @font-face {
   font-family: "HASH Sans";
   font-style: normal;
-  font-weight: 700;
+  font-weight: 600;
   font-display: swap;
   src: url("./hash-sans/HASHSans-Variable.woff2") format("woff2");
 }
@@ -52,7 +52,7 @@
 @font-face {
   font-family: "HASH Sans";
   font-style: italic;
-  font-weight: 700;
+  font-weight: 600;
   font-display: swap;
   src: url("./hash-sans/HASHSans-VariableItalic.woff2") format("woff2");
 }
@@ -76,7 +76,7 @@
 @font-face {
   font-family: "HASH Mono";
   font-style: normal;
-  font-weight: 700;
+  font-weight: 600;
   font-display: swap;
   src: url("./hash-sans/HASHMono-Variable.woff2") format("woff2");
 }
@@ -100,7 +100,7 @@
 @font-face {
   font-family: "HASH Mono";
   font-style: italic;
-  font-weight: 700;
+  font-weight: 600;
   font-display: swap;
   src: url("./hash-sans/HASHMono-VariableItalic.woff2") format("woff2");
 }

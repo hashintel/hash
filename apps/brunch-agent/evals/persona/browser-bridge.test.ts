@@ -10,6 +10,7 @@ import {
   openPersonaBrowserBridge,
   sendPersonaCommand,
   type PersonaBridgeHandlers,
+  type PersonaUtterance,
 } from "./browser-bridge.ts";
 import { writePersonaHelper } from "./launch/driver.ts";
 
@@ -18,12 +19,22 @@ afterEach(async () => {
   await Promise.all(cleanup.splice(0).map((close) => close()));
 });
 
+/** What a launcher with nothing docked would send: the words as written. */
+const sentAsWritten = (utterance: PersonaUtterance) => ({
+  sent:
+    utterance.kind === "opening"
+      ? utterance.text
+      : utterance.kind === "say"
+        ? (utterance.message ?? "")
+        : utterance.answers.join("\n"),
+});
+
 const openBridge = async (handlers: Partial<PersonaBridgeHandlers>) => {
   const bridge = await openPersonaBrowserBridge({
     // Most tests talk to an open conversation, as on resume.
     opening: undefined,
-    prompt: async (_message, turn) => {
-      turn.admitted();
+    prompt: async (utterance, turn) => {
+      turn.admitted(sentAsWritten(utterance));
       return { text: "Tell me more.", submissionIds: ["sub_1"] };
     },
     getState: () => ({ conversationId: "TEST-conversation" }),
@@ -74,8 +85,8 @@ test("an admitted prompt yields its response, then the turn's events through set
 
 test("open sends the case's opening once, and say waits for it", async () => {
   const prompt = vi.fn<PersonaBridgeHandlers["prompt"]>(
-    async (_message, turn) => {
-      turn.admitted();
+    async (utterance, turn) => {
+      turn.admitted(sentAsWritten(utterance));
       return { text: "Tell me more.", submissionIds: ["sub_1"] };
     },
   );
@@ -101,7 +112,7 @@ test("open sends the case's opening once, and say waits for it", async () => {
     { type: "turn_settled", outcome: "replied", submissionIds: ["sub_1"] },
   ]);
   expect(prompt).toHaveBeenLastCalledWith(
-    "Hello, I run a desk.",
+    { kind: "opening", text: "Hello, I run a desk." },
     expect.objectContaining({ opening: true }),
   );
   expect(await sendPersonaCommand(bridge.socketPath, { type: "open" })).toEqual(
@@ -117,7 +128,7 @@ test("open sends the case's opening once, and say waits for it", async () => {
     message: "Six agents.",
   });
   expect(prompt).toHaveBeenLastCalledWith(
-    "Six agents.",
+    { kind: "say", message: "Six agents." },
     expect.objectContaining({ opening: false }),
   );
 });
@@ -126,10 +137,10 @@ test("an opening refused before admission may be retried; once admitted it is ne
   let attempts = 0;
   const bridge = await openBridge({
     opening: "Hello.",
-    prompt: async (_message, turn) => {
+    prompt: async (utterance, turn) => {
       attempts += 1;
       if (attempts === 1) throw new Error("Composer has an unsent draft");
-      turn.admitted();
+      turn.admitted(sentAsWritten(utterance));
       throw new Error("Brunch turn failed");
     },
   });
@@ -182,8 +193,8 @@ test("a failure before admission is a failed response; after admission it settle
   ]);
 
   const late = await openBridge({
-    prompt: async (_message, turn) => {
-      turn.admitted();
+    prompt: async (utterance, turn) => {
+      turn.admitted(sentAsWritten(utterance));
       throw new Error("Brunch turn failed");
     },
   });
@@ -199,8 +210,8 @@ test("a failure before admission is a failed response; after admission it settle
   });
 
   const stopped = await openBridge({
-    prompt: async (_message, turn) => {
-      turn.admitted();
+    prompt: async (utterance, turn) => {
+      turn.admitted(sentAsWritten(utterance));
       // Shape of `PersonaBrowserTurnError` wrapping a Brunch Stop.
       const wrapped = new Error("Persona browser turn was stopped.", {
         cause: new DOMException(
@@ -222,7 +233,7 @@ test("a failure before admission is a failed response; after admission it settle
   });
 });
 
-test("answer submits one answer per question, and the reply carries the questions docked next", async () => {
+test("answer hands over one answer per question, and the reply carries the questions docked next", async () => {
   const questions = [
     {
       kind: "choose",
@@ -234,7 +245,10 @@ test("answer submits one answer per question, and the reply carries the question
   ];
   const prompt = vi.fn<PersonaBridgeHandlers["prompt"]>(
     async (_utterance, turn) => {
-      turn.admitted("1. Quarantined shipment: It stays counted as open");
+      turn.admitted({
+        sent: "1. Quarantined shipment: It stays counted as open",
+        unanswered: ["Recent order"],
+      });
       return { text: "Two things.", submissionIds: ["sub_1"], questions };
     },
   );
@@ -243,23 +257,50 @@ test("answer submits one answer per question, and the reply carries the question
     type: "answer",
     answers: ["Stays open", ""],
   });
-  expect(prompt.mock.calls[0]?.[0]).toEqual(["Stays open", ""]);
+  expect(prompt.mock.calls[0]?.[0]).toEqual({
+    kind: "answer",
+    answers: ["Stays open", ""],
+  });
   expect(records.slice(1)).toEqual([
     {
       type: "turn_start",
       message: "1. Quarantined shipment: It stays counted as open",
+      unanswered: ["Recent order"],
     },
     { type: "assistant_message", text: "Two things.", questions },
     { type: "turn_settled", outcome: "replied", submissionIds: ["sub_1"] },
   ]);
 });
 
+test("a say hands over its message and picks as given, and its turn says which picks matched nothing", async () => {
+  const prompt = vi.fn<PersonaBridgeHandlers["prompt"]>(
+    async (_utterance, turn) => {
+      turn.admitted({ sent: "1. Depth: Quick", unmatchedPicks: ["Deep"] });
+      return { text: "Noted.", submissionIds: ["sub_1"] };
+    },
+  );
+  const bridge = await openBridge({ prompt });
+  const records = await sendPersonaCommand(bridge.socketPath, {
+    type: "prompt",
+    pick: ["Quick", "Deep"],
+  });
+  expect(prompt.mock.calls[0]?.[0]).toEqual({
+    kind: "say",
+    pick: ["Quick", "Deep"],
+  });
+  expect(records[1]).toEqual({
+    type: "turn_start",
+    message: "1. Depth: Quick",
+    unmatchedPicks: ["Deep"],
+  });
+});
+
 test("turns are sequential, and disconnecting the sender aborts its turn", async () => {
   const admitted = deferred();
   const aborted = deferred();
   const bridge = await openBridge({
-    prompt: (_message, turn) => {
-      turn.admitted();
+    prompt: (utterance, turn) => {
+      turn.admitted(sentAsWritten(utterance));
       admitted.resolve();
       return new Promise((_resolve, reject) => {
         turn.signal.addEventListener("abort", () => {

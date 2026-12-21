@@ -295,7 +295,9 @@ test("a session recreated for the same editor and binding is not a leave", async
   };
   const { rerender } = renderLeaving(props);
 
-  // As when the host passes a new `fetch`, actor key or chat endpoint.
+  // As when the host passes a new `fetch` to a mounted hook. Under
+  // `BrunchProvider` a new actor key, actor header or chat endpoint remounts
+  // the session instead, which is an unmount.
   rerender({ ...props, sent: after });
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(before.abort).not.toHaveBeenCalled();

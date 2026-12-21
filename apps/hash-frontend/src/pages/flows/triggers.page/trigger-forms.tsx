@@ -252,16 +252,12 @@ export const NewTriggerForm = ({
         </div>
       )}
       <Form.Section className={fields}>
-        <Form.Field size="sm" layout="inline" label="Web">
-          <Select<WebId>
+        <Form.Field size="sm" layout="inline" label="Name">
+          <TextInput
             size="sm"
-            required
-            readonly={webs.length === 1}
-            items={webs}
-            value={webId}
-            onChange={(chosenWebId) =>
-              setValues((current) => ({ ...current, webId: chosenWebId }))
-            }
+            value={values.name}
+            placeholder="Name this trigger"
+            onChange={(name) => setValues((current) => ({ ...current, name }))}
           />
         </Form.Field>
         <Form.Field size="sm" layout="inline" label="Flow">
@@ -283,12 +279,16 @@ export const NewTriggerForm = ({
             }
           />
         </Form.Field>
-        <Form.Field size="sm" layout="inline" label="Name">
-          <TextInput
+        <Form.Field size="sm" layout="inline" label="Web">
+          <Select<WebId>
             size="sm"
-            value={values.name}
-            placeholder="Name this trigger"
-            onChange={(name) => setValues((current) => ({ ...current, name }))}
+            required
+            readonly={webs.length === 1}
+            items={webs}
+            value={webId}
+            onChange={(chosenWebId) =>
+              setValues((current) => ({ ...current, webId: chosenWebId }))
+            }
           />
         </Form.Field>
         <ScheduleFields

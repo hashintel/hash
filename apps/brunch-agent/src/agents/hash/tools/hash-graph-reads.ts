@@ -9,15 +9,18 @@ import { defineTool } from "@flue/runtime";
 
 import {
   brunchTools,
+  hashEntityCountDescription,
+  hashEntityCountInputSchema,
+  hashEntityCountToolResultForModel,
   hashEntityReadDescription,
   hashEntityReadForModel,
+  hashEntityReadInputSchema,
   hashEntityTypeReadDescription,
   hashEntityTypeReadForModel,
+  hashEntityTypeReadInputSchema,
   hashReadFailureForModel,
   hashWebReadDescription,
   hashWebReadForModel,
-  hashEntityReadInputSchema,
-  hashEntityTypeReadInputSchema,
   hashWebReadInputSchema,
 } from "@hashintel/brunch-agent";
 
@@ -62,7 +65,20 @@ export const createHashEntityReadTool = (execute: BrowserToolExecutor) =>
           toolCallId,
           signal,
         },
-        (output) => hashEntityReadForModel(output, data.fullValuesFor),
+        (output) =>
+          hashEntityReadForModel(output, data.fullValuesFor, {
+            entityTypes: data.entityTypes,
+            properties: data.properties,
+            propertyEquals: data.propertyEquals,
+            traversalDepth: data.traversalDepth,
+            limit: data.limit,
+            maxTokens: data.maxTokens,
+            webIds: data.webIds,
+            entityIds: data.entityIds,
+            includeDrafts: data.includeDrafts,
+            includeArchived: data.includeArchived,
+            hadCursor: data.cursor !== undefined,
+          }),
       ),
   });
 
@@ -81,7 +97,16 @@ export const createHashEntityTypeReadTool = (execute: BrowserToolExecutor) =>
           toolCallId,
           signal,
         },
-        hashEntityTypeReadForModel,
+        (output) =>
+          hashEntityTypeReadForModel(output, {
+            entityTypeIds: data.entityTypeIds,
+            titles: data.titles,
+            webIds: data.webIds,
+            allVersions: data.allVersions,
+            limit: data.limit,
+            maxTokens: data.maxTokens,
+            hadCursor: data.cursor !== undefined,
+          }),
       ),
   });
 
@@ -104,9 +129,29 @@ export const createHashWebReadTool = (execute: BrowserToolExecutor) =>
       ),
   });
 
+/** The entity count, executed by whatever `execute` reaches HASH through. */
+export const createHashEntityCountTool = (execute: BrowserToolExecutor) =>
+  defineTool({
+    name: brunchTools.hashCountEntities,
+    description: hashEntityCountDescription,
+    input: hashEntityCountInputSchema,
+    run: ({ data, toolCallId, signal }) =>
+      runHashRead(
+        execute,
+        {
+          toolName: brunchTools.hashCountEntities,
+          input: data,
+          toolCallId,
+          signal,
+        },
+        (output) => hashEntityCountToolResultForModel(output, data),
+      ),
+  });
+
 /** Every HASH graph read, executed by whatever `execute` reaches HASH through. */
 export const createHashGraphReadTools = (execute: BrowserToolExecutor) => [
   createHashEntityReadTool(execute),
   createHashEntityTypeReadTool(execute),
   createHashWebReadTool(execute),
+  createHashEntityCountTool(execute),
 ];

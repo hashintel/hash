@@ -51,6 +51,22 @@ const getDiagnosticEntityLabel = (uri: DocumentUri, definition: SDCPN) => {
     return `Differential Equation: ${differentialEquation?.name ?? parsed.itemId}`;
   }
 
+  if (parsed.itemType === "metric") {
+    const metric = definition.metrics?.find(
+      (item) => item.id === parsed.itemId,
+    );
+
+    return `Metric: ${metric?.name ?? parsed.itemId}`;
+  }
+
+  if (parsed.itemType === "constraint") {
+    const constraint = definition.constraints?.find(
+      (item) => item.id === parsed.itemId,
+    );
+
+    return `Constraint: ${constraint?.name ?? parsed.itemId}`;
+  }
+
   const transition = definition.transitions.find(
     (item) => item.id === parsed.itemId,
   );
@@ -76,7 +92,7 @@ export const formatDiagnosticsForAi = ({
   );
 
   if (diagnostics.length === 0) {
-    return "No errors or warnings found in net function code. Scenario and metric compilation is checked when creating an experiment.";
+    return "No errors or warnings found in net function code. Scenario compilation is checked when creating an experiment.";
   }
 
   const shownDiagnostics = diagnostics.slice(0, maxDiagnostics);

@@ -32,12 +32,13 @@ type PetrinautAiMutationCall = Extract<
  * of the document holds, but it refuses by throwing, and a thrown tool reaches
  * the model without its message. This check refuses first, with a reason the
  * model can act on: the ID and the kind of element that holds it. It covers
- * the `add` tools whose input carries a top-level `id`. A type element is not
- * checked, whether added on its own or with its type: its ID is its own among
- * the elements of its type, so two types may each hold an element with the
- * same ID, and one that another element of its own type holds is left to
- * Petrinaut. IDs nested in other creates, such as a component's contents, are
- * not checked either.
+ * the `add` tools whose input carries a top-level `id`, against every holder
+ * but a type element. A type element is neither checked nor a holder, whether
+ * added on its own or with its type: its ID is its own among the elements of
+ * its type, so two types may each hold an element with the same ID, a place
+ * may hold a type element's ID, and one that another element of its own type
+ * holds is left to Petrinaut. IDs nested in other creates, such as a
+ * component's contents, are not checked either.
  */
 const duplicateIdReason = (
   { toolName, input }: PetrinautAiMutationCall,
@@ -47,7 +48,11 @@ const duplicateIdReason = (
   if (!toolName.startsWith("add") || typeof id !== "string") {
     return undefined;
   }
-  const holders = netElementLookupOf(definition)({ id });
+  // A type element's ID is its own among its type's elements, outside the
+  // document-wide ID space the `add` tools draw from.
+  const holders = netElementLookupOf(definition)({ id }).filter(
+    ({ kind }) => kind !== "typeElement",
+  );
   if (holders.length === 0) {
     return undefined;
   }

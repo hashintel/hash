@@ -18,6 +18,8 @@ import {
   ledgerAppendSchema,
 } from "@hashintel/brunch-agent";
 
+import { diagnostics } from "../../server/runtime-diagnostics.ts";
+
 const textPartSchema = v.object({ type: v.literal("text"), text: v.string() });
 const callPartSchema = v.object({ toolCallId: v.string() });
 
@@ -227,6 +229,8 @@ export const createLedgerCommitTool = (
         history,
         toolCallId,
         entries: data.entries,
+        reportUnexplainedChangesFailure: (error) =>
+          diagnostics.report("ledger.commit-receipt", error, { toolCallId }),
       });
       const dropped = droppedAddressKinds(recordedInputOf(history, toolCallId));
       const output =

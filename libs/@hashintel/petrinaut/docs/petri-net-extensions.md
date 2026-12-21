@@ -37,7 +37,7 @@ Once a place has a type, its tokens are accessible in code as structured objects
 
 ## Global parameters
 
-Parameters are named values available in all user-authored code: dynamics, firing rate, kernels, metrics, scenarios, and visualizers. Read them as `parameters.<name>`: the `parameters` object is in scope without declaring it (see [Code surfaces and their variables](#code-surfaces-and-their-variables) below). Note that metrics can read these **net parameters** but not scenario parameters.
+Parameters are named values available in all user-authored code: dynamics, firing rate, kernels, scenarios, and visualizers. Code reads them as `parameters.<name>`: the `parameters` object is in scope without declaring it (see [Code surfaces and their variables](#code-surfaces-and-their-variables) below). The expression of a metric or a constraint reads a parameter by its name alone. Note that metrics can read these **net parameters** but not scenario parameters.
 
 **To create a parameter:**
 
@@ -53,7 +53,7 @@ Override parameter values before running a simulation in the **Simulation Settin
 
 ## Code surfaces and their variables
 
-Kernel, firing rate/predicate, differential equation, visualizer, metric, and scenario code is a plain function body ending in `return`. The variables each surface needs are in scope without declaring them:
+Kernel, firing rate/predicate, differential equation, visualizer and scenario code is a plain function body ending in `return`. The variables each surface needs are in scope without declaring them. A metric is written as an [expression](drawing-a-net.md#properties-panel) and is no code surface; the last row is for a metric a model saved before that holds in TypeScript:
 
 | Code surface                                              | Variables in scope                        | Must return                                             |
 | --------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
@@ -61,10 +61,10 @@ Kernel, firing rate/predicate, differential equation, visualizer, metric, and sc
 | [Firing rate / predicate](#firing-rate--predicate)        | `input`, `parameters`                     | `true`/`false` (predicate) or a rate (stochastic)       |
 | [Differential equation](#differential-equations-dynamics) | `token` or `tokens`, `parameters`         | one derivative object per coupled token                 |
 | [Visualizer](#visualizer)                                 | `tokens`, `parameters`, `width`, `height` | one `<Visualizer.Svg>` element                          |
-| Metric (see [Experiments](experiments.md#metric-charts))  | `state`, `parameters`                     | a finite number                                         |
+| Metric written in TypeScript                              | `state`, `parameters`                     | a finite number                                         |
 | Scenario initial state (see [Scenarios](scenarios.md))    | `parameters`, `scenario`, `range`         | tokens or counts, keyed by place name                   |
 
-`input` holds one entry per input place of the transition, keyed by place name: the tokens it delivers and the place's token count (see [Reading input places](#reading-input-places)); `token` is the token a differential equation integrates, and an equation that couples several tokens sees them as the `tokens` tuple instead; `state` exposes every place's tokens and counts to a metric.
+`input` holds one entry per input place of the transition, keyed by place name: the tokens it delivers and the place's token count (see [Reading input places](#reading-input-places)); `token` is the token a differential equation integrates, and an equation that couples several tokens sees them as the `tokens` tuple instead; `state` exposes every place's tokens and counts to a metric written in TypeScript, and `metrics` gives a lambda, a kernel or such a metric the value of each metric of the model (see [Reading metrics](#reading-metrics)).
 
 Legacy `TransitionKernel(...)`, `Lambda(...)`, `Dynamics(...)` (one parameter per coupled token, then `parameters`), and `Visualization(...)` exports still run. Deprecation hints explain how to migrate them to function bodies.
 
@@ -253,6 +253,18 @@ Tokens from **read arcs** are delivered like standard input arcs, but are not co
 
 Use the menu in the code editor header to **Load default template** for a starting point.
 
+Where the [AI assistant](ai-assistant.md) of the host can write code, the same menu has **Write with the assistant**, for the firing code and the kernel of a transition, a differential equation and a visualizer. A right-click on the code offers the same. A request line opens above the code, which stays in view. Type what the code should do and press Enter. Select a part of the code first to have that part changed and the rest left as it is. While there is no code yet, the line says that the assistant writes it from your request. The assistant is given the editor's type check of this code, so it can check what it writes before it answers and write again where the check fails. What it answers replaces your code as one edit that undo takes back, and code that still has an error is marked as code you typed would be. Esc stops a request, and closes the line. The code of a component has no such menu entry: the editor does not check that code.
+
+### Reading metrics
+
+A lambda and a kernel read the model's [metrics](experiments.md#metrics) through `metrics`, by name: `metrics.Backlog`. The value is the metric's at the instant the transition is evaluated, computed on the whole net, so a rate or a guard can follow a quantity no input arc reaches:
+
+```ts
+return metrics.Backlog > parameters.threshold;
+```
+
+A metric written in TypeScript reads other metrics the same way. A differential equation reads none, and neither does a transition inside a component. In a step of a fixed-step run, a transition evaluated after another has fired sees the tokens that firing removed and not yet the ones it adds, as `input.Place.count` does. A net whose transitions read metrics runs on the CPU.
+
 ### Distributions
 
 Kernel output values are plain numbers, booleans, or strings. When stochasticity is enabled for the document, values for **Real** dimensions can also be `Distribution` objects for stochastic output (discrete dimensions -- Integer, Boolean, UUID, and String -- always take plain values):
@@ -344,17 +356,17 @@ Use read arcs when a transition needs to inspect shared state, permission tokens
 
 ## Diagnostics
 
-The **Diagnostics** tab in the bottom panel shows problems in your code (dynamics, firing rate, kernels, visualizers), grouped by entity. Click a diagnostic to open the code it is in: the entity is selected, its [code section fills the Properties Panel](code-editor.md#fill-the-panel), and the cursor is where the problem starts, with that line in view.
+The **Diagnostics** tab in the bottom panel shows problems in your code (dynamics, firing rate, kernels, visualizers) and in the model's metrics and constraints, grouped by entity. Click a diagnostic in code to open that code: the entity is selected, its [code section fills the Properties Panel](code-editor.md#fill-the-panel), and the cursor is where the problem starts, with that line in view.
 
 Above the problems, the tab reads [the class of the net](simulation.md#the-class-of-a-net): whether it is timed, how it is coloured and whether it is stochastic.
 
-A **Names** group lists every object whose name cannot stand: a name that is not written as its kind requires, or one that another object already has. Names are unique within a net, whatever the kind: a place, a transition, a token type, a differential equation, a parameter and a component instance cannot share one, and in the root net neither can a metric or a scenario. The attributes of a token type are unique within that type, the parameters of a scenario within that scenario, and components among the components. Each entry is an error and stops a run, like an error in code. Click one to open the net of its object and select it. The editor refuses a rename that would make two objects share a name, so these entries come from a net that was loaded or merged with them.
+A **Names** group lists every object whose name cannot stand: a name that is not written as its kind requires, or one that another object already has. Names are unique within a net, whatever the kind: a place, a transition, a token type, a differential equation, a parameter and a component instance cannot share one, and in the root net neither can a metric, a constraint or a scenario. The attributes of a token type are unique within that type, the parameters of a scenario within that scenario, and components among the components. Each entry is an error and stops a run, like an error in code. Click one to open the net of its object and select it. The editor refuses a rename that would make two objects share a name, so these entries come from a net that was loaded or merged with them.
 
 Petrinaut only reports diagnostics for code surfaces that are active for the current document and graph shape. For example, a hidden firing-time editor or a transition with no coloured outputs will not produce lambda or kernel diagnostics.
 
 Diagnostics come in three severities:
 
-- **Errors** (red) -- TypeScript type/syntax errors, code that falls outside Petrinaut's supported code subset (see below), and a [predicate with no input place in a timed net](simulation.md#predicates-in-a-timed-net), listed under the transition's firing rate. These must be resolved before running a simulation: pressing Play with unresolved errors opens the Diagnostics tab instead of starting the simulation. The status indicator in the bottom toolbar shows a red cross while errors remain. Errors in a [visualizer](#visualizer) are the exception: they are listed under the place, but they never stop a run, and the indicator stays amber for them.
+- **Errors** (red) -- TypeScript type/syntax errors, code that falls outside Petrinaut's supported code subset (see below), and a [predicate with no input place in a timed net](simulation.md#predicates-in-a-timed-net), listed under the transition's firing rate. These must be resolved before running a simulation: pressing Play with unresolved errors opens the Diagnostics tab instead of starting the simulation. The status indicator in the bottom toolbar shows a red cross while errors remain. Errors in a [visualizer](#visualizer), or in a metric or a constraint of the model, are the exception: they are listed under the place, the metric or the constraint, but they never stop a run, and the indicator stays amber for them.
 - **Warnings** (amber) -- code that runs, but most likely not as you meant. They do not block simulation. Examples: `Math.random()` makes runs non-reproducible (prefer `Distribution.Uniform`), or a firing rate that is always 0 so the transition can never fire.
 - **Notes** (grey) -- remarks that need no action. Examples: a `const` binding that is never used, or one distribution feeding several output attributes (they all receive the same sampled value).
 
@@ -370,6 +382,6 @@ Dynamics, firing-rate, transition-kernel, metric and visualizer code is compiled
 - Arithmetic, comparisons, boolean logic, ternaries, and `Math.*` functions.
 - Token access (`input.Place[0].attr`), input place counts (`input.Place.count`), and `Distribution.*` constructors (with `.map` transforms). `input.Place.length` is deprecated (see [Reading input places](#reading-input-places)).
 - Collection operators depend on the code surface: dynamics and statically sized transition token arrays support `.map(...)`; metric place-token arrays support `.reduce(...)` and `.concat(...)`, but not `.map(...)`. On the GPU, `.reduce(...)` over one place's tokens compiles to a loop; `.concat(...)` keeps a metric on the CPU.
-- In metric code, place state access via `state.places.<Name>.count` and `state.places.<Name>.tokens` (a metric must `return` a number). `state.places.<Name>.tokens.length` is deprecated: read `state.places.<Name>.count`. Net parameters are available ambiently as `parameters.<name>` (scenario parameters are not).
+- In the code of a metric written in TypeScript, place state access via `state.places.<Name>.count` and `state.places.<Name>.tokens` (a metric must `return` a number). `state.places.<Name>.tokens.length` is deprecated: read `state.places.<Name>.count`. Net parameters are available ambiently as `parameters.<name>` (scenario parameters are not).
 
 Loops, `let`/`var`, object spread and arbitrary function calls are rejected with an error pointing at the offending code and suggesting the idiomatic alternative. Visualizers add JSX elements from a fixed SVG set, template literals, `.filter`, `.slice` and `.toFixed`; see [Visualizer](#visualizer). This is what lets Petrinaut analyze your model (e.g. which parameters a rate depends on) and compile it to fast code that reads token values directly from the simulation's internal buffers — metrics included, so they stay cheap even across thousands of Monte Carlo runs. Scenario code is not affected by this subset.

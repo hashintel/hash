@@ -7,11 +7,10 @@ import {
   useState,
 } from "react";
 
-import { AiAssistantEditorApiContext } from "../../editor-api";
-import { loadOnce } from "./load-once";
+import { markdownCodeTokenStyle } from "../../../thread/markdown-style";
+import { loadOnce, MarkdownErrorTrackerContext } from "./load-once";
 import { MarkdownDiagram } from "./markdown-diagram";
 import { useLateLayoutSignal } from "./markdown-late-layout";
-import { markdownCodeTokenStyle } from "./markdown-style";
 
 import type { HighlightCode } from "./code-highlighter";
 
@@ -37,7 +36,7 @@ const highlighter = loadOnce({
  */
 const useCodeHighlighter = (): HighlightCode | undefined => {
   const highlightingOn = use(MarkdownCodeHighlightingContext);
-  const errors = use(AiAssistantEditorApiContext)?.errors;
+  const errors = use(MarkdownErrorTrackerContext);
   const [loaded, setLoaded] = useState(() =>
     highlightingOn ? (highlighter.current() ?? undefined) : undefined,
   );
