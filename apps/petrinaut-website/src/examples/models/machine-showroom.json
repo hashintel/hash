@@ -110,8 +110,8 @@
       "y": -150
     },
     {
-      "name": "FreeHeads",
-      "description": "The positions under the heads that no bottle stands on. A bottle indexes in only when one is free.",
+      "name": "TakenHeads",
+      "description": "The positions under the heads that a bottle stands on, empty or filled. A bottle indexes in only while one is free.",
       "dynamicsEnabled": false,
       "capacity": 6,
       "x": 1200,
@@ -165,16 +165,15 @@
           "place": "Infeed",
           "weight": 1,
           "type": "standard"
-        },
-        {
-          "place": "FreeHeads",
-          "weight": 1,
-          "type": "standard"
         }
       ],
       "outputArcs": [
         {
           "place": "AtHeads",
+          "weight": 1
+        },
+        {
+          "place": "TakenHeads",
           "weight": 1
         }
       ],
@@ -268,15 +267,16 @@
           "place": "Filled",
           "weight": 1,
           "type": "standard"
+        },
+        {
+          "place": "TakenHeads",
+          "weight": 1,
+          "type": "standard"
         }
       ],
       "outputArcs": [
         {
           "place": "Outfeed",
-          "weight": 1
-        },
-        {
-          "place": "FreeHeads",
           "weight": 1
         }
       ],
@@ -340,10 +340,10 @@
                 "optimize": null
               }
             },
-            "FreeHeads": {
+            "TakenHeads": {
               "kind": "uncoloured",
               "count": {
-                "expression": "0",
+                "expression": "6",
                 "optimize": null
               }
             },

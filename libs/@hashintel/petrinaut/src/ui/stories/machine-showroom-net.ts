@@ -20,17 +20,19 @@ import type {
  * file has its part's pivot at its origin.
  */
 
-/** Where the file of each model the scene draws is. */
+/**
+ * Where the file of each model the scene draws is: the mixing tank and the
+ * strip that shows how full it is, then the filler. Its frame, its belt and
+ * its two guards stand still. One filling head, one bottle and what is in a
+ * full one are each drawn as often as the net has them.
+ */
 export type MachineShowroomModels = {
-  /** The mixing tank, and the strip that shows how full it is. */
   tank: string;
   level: string;
-  /** What stands still of the filler: its frame, its belt and its two guards. */
   frame: string;
   belt: string;
   guardLeft: string;
   guardRight: string;
-  /** One filling head, one bottle and what is in a full one, each drawn as often as the net has them. */
   head: string;
   bottle: string;
   fill: string;
@@ -43,7 +45,7 @@ const placeIds = {
   dosing: "bf86c4f0-428f-4a56-89f6-2dd0ab84cad9",
   filled: "b0935b3e-da6e-4594-8c67-aaa9f7d18f48",
   outfeed: "b83456fe-6168-4fc9-8103-3ad3508963f2",
-  freeHeads: "0d62a9dc-7738-4694-b1d9-b62c1a4cca82",
+  takenHeads: "0d62a9dc-7738-4694-b1d9-b62c1a4cca82",
   poured: "79a9f3d0-eb20-4564-ade6-cec47f0ac767",
 } as const;
 
@@ -202,7 +204,7 @@ const lineRunning: Scenario = {
       netParameters: [],
       places: {
         [placeIds.tank]: count(18),
-        [placeIds.freeHeads]: count(0),
+        [placeIds.takenHeads]: count(headCount),
         [placeIds.atHeads]: bottles(
           "bf407134-e157-41f0-91ec-df4f0653f7f2",
           "27e89620-958e-4842-b6ef-f2c56cecace0",
@@ -292,10 +294,10 @@ export const machineShowroomNet = (models: MachineShowroomModels): SDCPN => ({
       ...at(5, -2),
     },
     {
-      id: placeIds.freeHeads,
-      name: "FreeHeads",
+      id: placeIds.takenHeads,
+      name: "TakenHeads",
       description:
-        "The positions under the heads that no bottle stands on. A bottle indexes in only when one is free.",
+        "The positions under the heads that a bottle stands on, empty or filled. A bottle indexes in only while one is free.",
       colorId: null,
       dynamicsEnabled: false,
       capacity: headCount,
@@ -337,11 +339,11 @@ return {
       id: "ee2b6291-a637-416f-9265-9a95450155c7",
       name: "Index",
       description: "The belt brings the next bottle under a free head.",
-      inputArcs: [
-        { placeId: placeIds.infeed, weight: 1, type: "standard" },
-        { placeId: placeIds.freeHeads, weight: 1, type: "standard" },
+      inputArcs: [{ placeId: placeIds.infeed, weight: 1, type: "standard" }],
+      outputArcs: [
+        { placeId: placeIds.atHeads, weight: 1 },
+        { placeId: placeIds.takenHeads, weight: 1 },
       ],
-      outputArcs: [{ placeId: placeIds.atHeads, weight: 1 }],
       lambdaType: "stochastic",
       lambdaCode: "return 4;",
       transitionKernelCode: carry("Infeed", "AtHeads"),
@@ -394,11 +396,11 @@ return {
       name: "Discharge",
       description:
         "The belt takes the filled bottle furthest downstream out of the filler, which frees a head.",
-      inputArcs: [{ placeId: placeIds.filled, weight: 1, type: "standard" }],
-      outputArcs: [
-        { placeId: placeIds.outfeed, weight: 1 },
-        { placeId: placeIds.freeHeads, weight: 1 },
+      inputArcs: [
+        { placeId: placeIds.filled, weight: 1, type: "standard" },
+        { placeId: placeIds.takenHeads, weight: 1, type: "standard" },
       ],
+      outputArcs: [{ placeId: placeIds.outfeed, weight: 1 }],
       lambdaType: "stochastic",
       lambdaCode: "return 4;",
       transitionKernelCode: carry("Filled", "Outfeed"),
