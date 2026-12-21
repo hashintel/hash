@@ -47,8 +47,13 @@ an experiment splits its runs over several Monte Carlo workers.
 
 `compilePetrinautModel` in `compiled-model.ts`, published as
 `@hashintel/petrinaut-core/compiled-model`, runs a net in the calling thread
-without a worker. It steps with `computeNextFrame` and keeps the latest
-frame only.
+without a worker, which is how a net runs from Node. Its `run` steps with
+`computeNextFrame` and keeps the latest frame only. Its `simulate` advances a
+[stepper](layer:core.simulation.steppers) to the end of the run, as the event
+worker does without a trace, and has the
+[constraint monitors](layer:core.simulation.constraint-monitor) judge the run
+as it goes. The same simulator, parameter values and seed give the run the
+editor plays.
 
 ## Where a run is advanced
 

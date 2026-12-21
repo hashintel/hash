@@ -231,5 +231,6 @@ current buffer in place for the metrics, which the worker evaluates.
 an experiment crosses to the main thread.
 
 **The compiled model** of `../compiled-model.ts` runs in the calling thread.
-`computeNextFrame` returns a new frame for each step, and the model keeps the
-latest one.
+For its `run`, `computeNextFrame` returns a new frame for each step, and the
+model keeps the latest one. Its `simulate` advances a stepper on the two
+buffers of one run and reads the state the run ends in from them.
