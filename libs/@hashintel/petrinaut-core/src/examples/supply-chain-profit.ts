@@ -300,6 +300,7 @@ return {};`,
         defaultValue: "1",
       },
     ],
+    // Each metric is written as an expression.
     metrics: [
       {
         id: "metric_service_level",
@@ -307,52 +308,16 @@ return {};`,
         title: "Service level",
         description:
           "Fraction of realized customer outcomes that were sold rather than lost to stockout.",
-        code: `const sold = state.places.SoldOrders.count;
-const lost = state.places.LostSales.count;
-const total = sold + lost;
-return total === 0 ? 1 : sold / total;`,
+        expression: "RATIO(SoldOrders, SoldOrders + LostSales, 1)",
       },
       {
         id: "metric_profit",
         name: "AdjustedProfit",
         title: "Adjusted profit",
         description:
-          "Adjusted profit objective based on sold orders, lost sales, inventory/backlog holding costs, and policy costs from selling price, production rate, marketing spend, and expedited shipping fraction.",
-        code: `const soldOrders = state.places.SoldOrders.count;
-const lostSales = state.places.LostSales.count;
-const rawInventory = state.places.RawInventory.count;
-const finishedGoods = state.places.FinishedGoods.count;
-const customerDemand = state.places.CustomerDemand.count;
-
-// Metrics can read parameters directly
-const sellingPrice = parameters.selling_price;
-const productionRate = parameters.production_rate;
-const marketingSpend = parameters.marketing_spend;
-const rawExpediteFraction = parameters.expedite_fraction;
-const expediteFraction = Math.max(0, Math.min(1, rawExpediteFraction));
-
-const fulfillmentCostPerSoldOrder = 18;
-const rawInventoryHoldingCost = 0.02;
-const finishedGoodsHoldingCost = 0.05;
-const customerDemandBacklogCost = 0.10;
-const lostSalePenaltyCost = 12;
-
-// Policy costs make all major tunable levers visible in the objective.
-// They are expressed as a per-observation economic charge, so compare runs at
-// the same simulation horizon.
-const productionCapacityCost = 0.08 * productionRate;
-const marketingCost = marketingSpend;
-const expeditePremiumCost = expediteFraction * (3.5 * soldOrders + 0.02 * rawInventory + 0.05 * finishedGoods);
-
-const revenue = soldOrders * sellingPrice;
-const variableCost =
-  soldOrders * fulfillmentCostPerSoldOrder +
-  rawInventory * rawInventoryHoldingCost +
-  finishedGoods * finishedGoodsHoldingCost +
-  customerDemand * customerDemandBacklogCost +
-  lostSales * lostSalePenaltyCost;
-
-return revenue - variableCost - productionCapacityCost - marketingCost - expeditePremiumCost;`,
+          "Adjusted profit objective based on sold orders, lost sales, inventory/backlog holding costs, and policy costs from selling price, production rate, marketing spend, and expedited shipping fraction. A sold order costs 18 to fulfil and a lost sale 12. Holding costs 0.02 per raw unit, 0.05 per finished unit and 0.1 per waiting demand. Production capacity costs 0.08 per unit of rate. Expediting adds its fraction, kept between 0 and 1, of 3.5 per sold order and of the raw and finished holding costs. Policy costs are charged at each observation, so compare runs at the same horizon.",
+        expression:
+          "SoldOrders * selling_price\n  - (SoldOrders * 18 + RawInventory * 0.02 + FinishedGoods * 0.05 + CustomerDemand * 0.1 + LostSales * 12)\n  - 0.08 * production_rate\n  - marketing_spend\n  - MAX(0, MIN(1, expedite_fraction)) * (3.5 * SoldOrders + 0.02 * RawInventory + 0.05 * FinishedGoods)",
       },
     ],
     scenarios: [

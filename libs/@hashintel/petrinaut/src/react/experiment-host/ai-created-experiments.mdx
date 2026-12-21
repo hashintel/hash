@@ -63,6 +63,9 @@ experiment ID, name, completed runs, and metric values. Optimization adds
 selected parameter values, objective value, and completed steps. Failures
 include a message. `onProgress` receives updates while the request runs.
 The promise resolves with the terminal result; it contains no progress history.
+When it resolves `complete`, the experiment's record already shows that
+result: a terminal record for a simulation, and the best point at its full run
+count for an optimization.
 
 ## Execution and ownership
 

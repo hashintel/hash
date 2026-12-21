@@ -37,23 +37,21 @@ async fn draft_only_entity_promoted_to_full_delete() {
         draft_id: None,
     };
 
-    assert!(count_entities(&api, base_id, true).await >= 1);
-    assert_eq!(count_entities(&api, base_id, false).await, 0);
+    assert!(count_entities(&mut api, base_id, true).await >= 1);
+    assert_eq!(count_entities(&mut api, base_id, false).await, 0);
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(base_id),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(base_id),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("delete should succeed");
 
@@ -66,7 +64,7 @@ async fn draft_only_entity_promoted_to_full_delete() {
         }
     );
 
-    assert_eq!(count_entities(&api, base_id, true).await, 0);
+    assert_eq!(count_entities(&mut api, base_id, true).await, 0);
     assert!(
         get_deletion_provenance(&api, base_id.web_id, base_id.entity_uuid)
             .await
@@ -93,19 +91,17 @@ async fn draft_of_published_entity_preserves_published() {
     // Create a draft
     let patched = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft");
 
@@ -114,24 +110,22 @@ async fn draft_of_published_entity_preserves_published() {
         .draft_id
         .expect("patch should produce draft_id");
 
-    assert!(count_entities(&api, entity_id, false).await >= 1);
-    assert!(count_entities(&api, entity_id, true).await >= 2);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, true).await >= 2);
 
     // Delete filtering by the specific draft_id
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(draft_entity_id),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(draft_entity_id),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("draft deletion should succeed");
 
@@ -145,10 +139,10 @@ async fn draft_of_published_entity_preserves_published() {
     );
 
     // Published survives
-    assert!(count_entities(&api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
     assert_eq!(
-        count_entities(&api, entity_id, true).await,
-        count_entities(&api, entity_id, false).await
+        count_entities(&mut api, entity_id, true).await,
+        count_entities(&mut api, entity_id, false).await
     );
 
     // Draft temporal metadata gone
@@ -184,23 +178,21 @@ async fn include_drafts_false_skips_drafts() {
         draft_id: None,
     };
 
-    assert!(count_entities(&api, base_id, true).await >= 1);
-    assert_eq!(count_entities(&api, base_id, false).await, 0);
+    assert!(count_entities(&mut api, base_id, true).await >= 1);
+    assert_eq!(count_entities(&mut api, base_id, false).await, 0);
 
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(base_id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(base_id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("delete should succeed (noop)");
 
@@ -214,7 +206,7 @@ async fn include_drafts_false_skips_drafts() {
     );
 
     // Draft still exists
-    assert!(count_entities(&api, base_id, true).await >= 1);
+    assert!(count_entities(&mut api, base_id, true).await >= 1);
 }
 
 /// Does not promote when only some drafts of an entity are matched.
@@ -237,19 +229,17 @@ async fn partial_draft_match_not_promoted() {
     // Create 2 drafts by patching the published entity twice
     let patched_1 = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create first draft");
 
@@ -260,19 +250,17 @@ async fn partial_draft_match_not_promoted() {
 
     let patched_2 = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create second draft");
 
@@ -285,23 +273,21 @@ async fn partial_draft_match_not_promoted() {
 
     assert_ne!(draft_id_1, draft_id_2);
     // Published + 2 drafts
-    assert!(count_entities(&api, entity_id, true).await >= 3);
+    assert!(count_entities(&mut api, entity_id, true).await >= 3);
 
     // Delete only draft_id_1
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(draft_entity_id_1),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(draft_entity_id_1),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("partial draft deletion should succeed");
 
@@ -321,8 +307,8 @@ async fn partial_draft_match_not_promoted() {
     assert!(raw_count_by_draft_id(&api, "entity_temporal_metadata", draft_id_2).await > 0);
 
     // Published version + unmatched draft survive
-    assert!(count_entities(&api, entity_id, false).await >= 1);
-    assert!(count_entities(&api, entity_id, true).await >= 2);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, true).await >= 2);
 
     // Not promoted → no tombstone
     assert!(
@@ -350,40 +336,36 @@ async fn published_and_draft_matched_becomes_full_delete() {
 
     // Create a draft
     api.store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft");
 
-    assert!(count_entities(&api, entity_id, false).await >= 1);
-    assert!(count_entities(&api, entity_id, true).await >= 2);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, true).await >= 2);
 
     // Delete with include_drafts=true, filter by entity UUID (no draft_id) → matches both
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(entity_id),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(entity_id),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("full delete should succeed");
 
@@ -396,8 +378,8 @@ async fn published_and_draft_matched_becomes_full_delete() {
         }
     );
 
-    assert_eq!(count_entities(&api, entity_id, true).await, 0);
-    assert_eq!(count_entities(&api, entity_id, false).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, true).await, 0);
+    assert_eq!(count_entities(&mut api, entity_id, false).await, 0);
     assert!(
         get_deletion_provenance(&api, entity_id.web_id, entity_id.entity_uuid)
             .await
@@ -427,19 +409,17 @@ async fn mixed_full_and_draft_targets() {
 
     let patched_b = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: id_b,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: id_b,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft of B");
 
@@ -448,21 +428,19 @@ async fn mixed_full_and_draft_targets() {
     // Filter: A (full match via entity UUID) + B's specific draft
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(id_a),
-                    Filter::for_entity_by_entity_id(b_draft_entity_id),
-                ]),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(id_a),
+                Filter::for_entity_by_entity_id(b_draft_entity_id),
+            ]),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("mixed deletion should succeed");
 
@@ -476,7 +454,7 @@ async fn mixed_full_and_draft_targets() {
     );
 
     // A: fully deleted with tombstone
-    assert_eq!(count_entities(&api, id_a, false).await, 0);
+    assert_eq!(count_entities(&mut api, id_a, false).await, 0);
     assert!(
         get_deletion_provenance(&api, id_a.web_id, id_a.entity_uuid)
             .await
@@ -484,10 +462,10 @@ async fn mixed_full_and_draft_targets() {
     );
 
     // B: published survives, draft gone, no tombstone
-    assert!(count_entities(&api, id_b, false).await >= 1);
+    assert!(count_entities(&mut api, id_b, false).await >= 1);
     assert_eq!(
-        count_entities(&api, id_b, true).await,
-        count_entities(&api, id_b, false).await
+        count_entities(&mut api, id_b, true).await,
+        count_entities(&mut api, id_b, false).await
     );
     assert!(
         get_deletion_provenance(&api, id_b.web_id, id_b.entity_uuid)
@@ -514,19 +492,17 @@ async fn empty_target_guards() {
 
     let patched = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft");
 
@@ -536,18 +512,16 @@ async fn empty_target_guards() {
     // Delete only the draft with Error behavior (full target is empty → link check skipped)
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(draft_entity_id),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Error,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(draft_entity_id),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Error,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("draft-only deletion should succeed even with Error behavior");
 
@@ -560,7 +534,7 @@ async fn empty_target_guards() {
         }
     );
 
-    assert!(count_entities(&api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
     assert_eq!(
         raw_count_by_draft_id(&api, "entity_temporal_metadata", draft_id).await,
         0
@@ -596,19 +570,17 @@ async fn draft_link_entity_edge_survives() {
     // Create a draft of the link entity
     let patched_link = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id: link_entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id: link_entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create draft of link");
 
@@ -622,18 +594,16 @@ async fn draft_link_entity_edge_survives() {
     // Step 1: Delete only the draft → edge survives
     let summary1 = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(draft_link_entity_id),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(draft_link_entity_id),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("deleting draft should succeed");
 
@@ -650,23 +620,21 @@ async fn draft_link_entity_edge_survives() {
     assert!(
         raw_count_entity_edge(&api, link_entity_id.web_id, link_entity_id.entity_uuid).await > 0
     );
-    assert!(count_entities(&api, link_entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, link_entity_id, false).await >= 1);
 
     // Step 2: Delete the published entity → full deletion, edge cleaned up
     let summary2 = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::for_entity_by_entity_id(link_entity_id),
-                include_drafts: false,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::for_entity_by_entity_id(link_entity_id),
+            include_drafts: false,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("deleting published link should succeed");
 
@@ -684,7 +652,7 @@ async fn draft_link_entity_edge_survives() {
         raw_count_entity_edge(&api, link_entity_id.web_id, link_entity_id.entity_uuid).await,
         0
     );
-    assert_eq!(count_entities(&api, link_entity_id, true).await, 0);
+    assert_eq!(count_entities(&mut api, link_entity_id, true).await, 0);
 }
 
 /// `DeletionSummary.draft_deletions` counts individual draft IDs, not entities.
@@ -705,19 +673,17 @@ async fn summary_counts_draft_ids_not_entities() {
     // Create 2 drafts by patching the published entity twice
     let patched_1 = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create first draft");
 
@@ -728,19 +694,17 @@ async fn summary_counts_draft_ids_not_entities() {
 
     let patched_2 = api
         .store
-        .patch_entity(
-            api.account_id,
-            PatchEntityParams {
-                entity_id,
-                decision_time: None,
-                entity_type_ids: HashSet::default(),
-                properties: vec![],
-                draft: Some(true),
-                archived: None,
-                confidence: None,
-                provenance: provenance(),
-            },
-        )
+        .acting_as(api.account_id)
+        .patch_entity(PatchEntityParams {
+            entity_id,
+            decision_time: None,
+            entity_type_ids: HashSet::default(),
+            properties: vec![],
+            draft: Some(true),
+            archived: None,
+            confidence: None,
+            provenance: provenance(),
+        })
         .await
         .expect("could not create second draft");
 
@@ -751,26 +715,24 @@ async fn summary_counts_draft_ids_not_entities() {
 
     assert_ne!(draft_id_1, draft_id_2);
     // Published + 2 drafts
-    assert!(count_entities(&api, entity_id, true).await >= 3);
+    assert!(count_entities(&mut api, entity_id, true).await >= 3);
 
     // Delete both drafts (but not the published version)
     let summary = api
         .store
-        .delete_entities(
-            api.account_id,
-            DeleteEntitiesParams {
-                filter: Filter::Any(vec![
-                    Filter::for_entity_by_entity_id(draft_entity_id_1),
-                    Filter::for_entity_by_entity_id(draft_entity_id_2),
-                ]),
-                include_drafts: true,
-                scope: DeletionScope::Purge {
-                    link_behavior: LinkDeletionBehavior::Ignore,
-                },
-                temporal_axes: QueryTemporalAxesUnresolved::live_only(),
-                decision_time: None,
+        .acting_as(api.account_id)
+        .delete_entities(DeleteEntitiesParams {
+            filter: Filter::Any(vec![
+                Filter::for_entity_by_entity_id(draft_entity_id_1),
+                Filter::for_entity_by_entity_id(draft_entity_id_2),
+            ]),
+            include_drafts: true,
+            scope: DeletionScope::Purge {
+                link_behavior: LinkDeletionBehavior::Ignore,
             },
-        )
+            temporal_axes: QueryTemporalAxesUnresolved::live_only(),
+            decision_time: None,
+        })
         .await
         .expect("deleting 2 drafts should succeed");
 
@@ -784,10 +746,10 @@ async fn summary_counts_draft_ids_not_entities() {
     );
 
     // Published version survives
-    assert!(count_entities(&api, entity_id, false).await >= 1);
+    assert!(count_entities(&mut api, entity_id, false).await >= 1);
     // No drafts remain
     assert_eq!(
-        count_entities(&api, entity_id, true).await,
-        count_entities(&api, entity_id, false).await
+        count_entities(&mut api, entity_id, true).await,
+        count_entities(&mut api, entity_id, false).await
     );
 }

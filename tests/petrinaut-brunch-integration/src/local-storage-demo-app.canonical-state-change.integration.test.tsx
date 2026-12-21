@@ -124,12 +124,14 @@ const scenario = {
   parameterOverrides: {},
   initialState: { type: "per_place" as const, content: {} },
 };
-const metric = { id: "throughput", name: "Throughput", code: "return 1;" };
+const metric = { id: "throughput", name: "Throughput", expression: "1" };
 
 test("real panel scenario and metric add/update/remove calls produce persisted revisions and a Brunch continuation", async () => {
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
   process.env.BRUNCH_CHAT_THINKING = "medium";
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
+  // Scripted turns here end without a commit; the commit check has its own test.
+  process.env.BRUNCH_COMMIT_CHECK = "false";
   process.env.OTEL_SDK_DISABLED = "true";
   const faux = fauxProvider({
     provider: "openai",

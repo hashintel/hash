@@ -19,6 +19,12 @@ const isSubmissionOutcome = (value: unknown): value is SubmissionOutcome =>
  */
 export const liveToolRouteSegment = "live";
 
+/**
+ * The most events the server keeps of a conversation for a replay, by
+ * default: what one live connection replays before it goes on, at most.
+ */
+export const liveToolRetainedEvents = 64;
+
 /** One frame of the live tool-input side channel, as the server sends it. */
 export type LiveToolEvent =
   | LiveToolCallEvent<"tool-input-start">

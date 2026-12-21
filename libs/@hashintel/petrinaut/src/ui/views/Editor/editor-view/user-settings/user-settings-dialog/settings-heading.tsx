@@ -21,16 +21,14 @@ const titleRowStyle = css({
 });
 
 const titleStyle = css({
-  fontSize: "lg",
+  textStyle: "lg",
   fontWeight: "semibold",
   color: "neutral.fg.heading",
-  lineHeight: "[1.4]",
 });
 
 const descriptionStyle = css({
-  fontSize: "xs",
+  textStyle: "xs",
   color: "neutral.fg.body",
-  lineHeight: "[1.6]",
 });
 
 export const SettingsHeading = ({

@@ -2401,271 +2401,271 @@
       "name": "DemandRateNowOrdersPerWeek",
       "title": "Demand rate now (orders per week)",
       "description": "The OU-evolving arrival rate lambda(t). Its mean is demand_mu; excursions are the SDE at work.",
-      "code": "return state.places[\"DemandOutlook\"].tokens.reduce((n, t) => n + t.rate, 0);"
+      "expression": "SUM(DemandOutlook, .rate)"
     },
     {
       "name": "BacklogOrdersWaiting",
       "title": "Backlog (orders waiting)",
       "description": "Customer orders received and not yet fulfilled or cancelled.",
-      "code": "return state.places[\"Backlog\"].tokens.length;"
+      "expression": "Backlog"
     },
     {
       "name": "OrdersFulfilled",
       "title": "Orders fulfilled",
       "description": "Sales completed within the horizon.",
-      "code": "return state.places[\"FulfilledOrders\"].tokens.length;"
+      "expression": "FulfilledOrders"
     },
     {
       "name": "SumOfFulfilmentLeadTimesWeeks",
       "title": "Sum of fulfilment lead times (weeks)",
       "description": "Sum of `waited` at fulfilment. Average lead time = this / orders fulfilled.",
-      "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + t.lead_time, 0);"
+      "expression": "SUM(FulfilledOrders, .lead_time)"
     },
     {
       "name": "LostSalesSpotOrdersCancelled",
       "title": "Lost sales (spot orders cancelled)",
       "description": "Spot orders cancelled (count). Units lost is the companion metric.",
-      "code": "return state.places[\"LostSales\"].tokens.length;"
+      "expression": "LostSales"
     },
     {
       "name": "RawStockOnShelfIngredientAUnits",
       "title": "Raw stock on shelf, Ingredient A (units)",
       "description": "Sum of stock qty on the shelf.",
-      "code": "return state.places[\"IngredientAStock\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(IngredientAStock, .qty)"
     },
     {
       "name": "RawStockOnShelfIngredientBUnits",
       "title": "Raw stock on shelf, Ingredient B (units)",
       "description": "Sum of stock qty on the shelf.",
-      "code": "return state.places[\"IngredientBStock\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(IngredientBStock, .qty)"
     },
     {
       "name": "StockInTransitUnits",
       "title": "Stock in transit (units)",
       "description": "Sum of stock qty in transit, all vendors.",
-      "code": "return state.places[\"InTransit\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(InTransit, .qty)"
     },
     {
       "name": "FinishedGoodsProductUnits",
       "title": "Finished goods, Product (units)",
       "description": "Sum of stock qty in the finished store.",
-      "code": "return state.places[\"FinishedGoods\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(FinishedGoods, .qty)"
     },
     {
       "name": "ExpiredStockWrittenOffUnits",
       "title": "Expired stock written off (units)",
       "description": "Quantity lost to shelf-life expiry, raw and finished.",
-      "code": "return state.places[\"ExpiredStock\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(ExpiredStock, .value)"
     },
     {
       "name": "BatchesScrappedQC",
       "title": "Batches scrapped (QC)",
       "description": "Batches lost to QC failure in production.",
-      "code": "return state.places[\"ScrappedBatches\"].tokens.length;"
+      "expression": "ScrappedBatches"
     },
     {
       "name": "PurchaseOrdersPlaced",
       "title": "Purchase orders placed",
       "description": "All suppliers.",
-      "code": "return state.places[\"OrdersPlaced\"].tokens.length;"
+      "expression": "OrdersPlaced"
     },
     {
       "name": "PurchaseSpendEUR",
       "title": "Purchase spend (EUR)",
       "description": "Committed on placed orders at the price captured at order time (base unit prices scaled by the price index). Switching fees are a separate metric.",
-      "code": "return state.places[\"OrdersPlaced\"].tokens.reduce((n, t) => n + t.qty * t.unit_price, 0);"
+      "expression": "SUM(OrdersPlaced, .qty * .unit_price)"
     },
     {
       "name": "SupplierSwitchesSubstituteOrders",
       "title": "Supplier switches (substitute orders)",
       "description": "Ingredient B orders redirected to Supplier C while Supplier B was out of stock.",
-      "code": "return state.places[\"SwitchFees\"].tokens.length;"
+      "expression": "SwitchFees"
     },
     {
       "name": "ShipmentsLostInTransit",
       "title": "Shipments lost in transit",
       "description": "Consignments lost in transit. The supplier reships a replacement (fresh dispatch leg, mean transit leg, full shelf life), so a loss costs lead time, not money; the replacement keeps the order-time price.",
-      "code": "return state.places[\"LostShipments\"].tokens.length;"
+      "expression": "LostShipments"
     },
     {
       "name": "ReshippedConsignmentValueEUR",
       "title": "Reshipped consignment value (EUR)",
       "description": "Value of consignments lost and reshipped, at the order-time price. Not a write-off: the vendor honours the order, so the cost of a loss is the extra lead time, not the money.",
-      "code": "return state.places[\"LostShipments\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(LostShipments, .value)"
     },
     {
       "name": "SwitchingFeesEUR",
       "title": "Switching fees (EUR)",
       "description": "Cost of redirecting orders (switch_cost per substitute order). Total purchasing cost = spend + this.",
-      "code": "return state.places[\"SwitchFees\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(SwitchFees, .value)"
     },
     {
       "name": "IngredientAInTransitUnits",
       "title": "Ingredient A in transit (units)",
       "description": "Ingredient A units shipped and not yet received.",
-      "code": "return state.places[\"InTransit\"].tokens.reduce((n, t) => n + (t.material === \"Ingredient A\" ? t.qty : 0), 0);"
+      "expression": "SUM(FILTER(InTransit, .material = 'Ingredient A'), .qty)"
     },
     {
       "name": "OrdersFulfilledContract",
       "title": "Orders fulfilled (contract)",
       "description": "Split of fulfilled orders by segment colour.",
-      "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + (t.kind === \"contract\" ? 1 : 0), 0);"
+      "expression": "FILTER(FulfilledOrders, .kind = 'contract')"
     },
     {
       "name": "ContractTardinessOrderWeeks",
       "title": "Contract tardiness (order-weeks)",
       "description": "Sum over fulfilled contract orders of max(0, waited - delivery window). Demand is conserved for contracts; lateness costs money instead of orders.",
-      "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + t.tardiness, 0);"
+      "expression": "SUM(FulfilledOrders, .tardiness)"
     },
     {
       "name": "LateDeliveryPenaltiesEUR",
       "title": "Late-delivery penalties (EUR)",
       "description": "Contract tardiness priced at late_penalty_per_week. Composes with purchase spend and switching fees into one cost objective.",
-      "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + t.tardiness * parameters.late_penalty_per_week, 0);"
+      "expression": "SUM(FulfilledOrders, .tardiness * late_penalty_per_week)"
     },
     {
       "name": "ShipmentsDelayedCumulative",
       "title": "Shipments delayed (cumulative)",
       "description": "Shipments that hit a customs or goods-receipt hold. The stock keeps ageing while held and is released on a slower timescale; held stock cannot be lost (losses apply only in transit).",
-      "code": "return state.places[\"DelayLog\"].tokens.length;"
+      "expression": "DelayLog"
     },
     {
       "name": "UnitsHeldUpInDelayedShipments",
       "title": "Units held up in delayed shipments",
       "description": "Current qty sitting in the hold, still ageing.",
-      "code": "return state.places[\"DelayedShipments\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(DelayedShipments, .qty)"
     },
     {
       "name": "RawMaterialPriceIndexNow",
       "title": "Raw material price index (now)",
       "description": "The OU-evolving multiplier on the base unit prices. Mean 1.0; excursions are the price SDE at work.",
-      "code": "return state.places[\"RawPriceIndex\"].tokens.reduce((n, t) => n + t.level, 0);"
+      "expression": "SUM(RawPriceIndex, .level)"
     },
     {
       "name": "StockAtSupplierNotYetShipped",
       "title": "Stock at supplier, not yet shipped (units)",
       "description": "Order book: accepted orders awaiting dispatch. A supplier outage stalls this place, since dispatch needs the supplier's InStock token.",
-      "code": "return state.places[\"AtVendor\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(AtVendor, .qty)"
     },
     {
       "name": "IngredientAAtSupplierUnits",
       "title": "Ingredient A at supplier (units)",
       "description": "Ingredient A units ordered and awaiting dispatch.",
-      "code": "return state.places[\"AtVendor\"].tokens.reduce((n, t) => n + (t.material === \"Ingredient A\" ? t.qty : 0), 0);"
+      "expression": "SUM(FILTER(AtVendor, .material = 'Ingredient A'), .qty)"
     },
     {
       "name": "HoldingCostsBankedEUR",
       "title": "Holding costs banked (EUR)",
       "description": "Storage cost accrued by stock that has since been discarded or written off. Total holding cost = this + the three live-accrual metrics.",
-      "code": "return state.places[\"HoldingCosts\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(HoldingCosts, .value)"
     },
     {
       "name": "HoldingCostIngredientAShelf",
       "title": "Holding cost accrued, Ingredient A shelf (EUR)",
       "description": "Live accrual on stock currently stored.",
-      "code": "return state.places[\"IngredientAStock\"].tokens.reduce((n, t) => n + t.holding_eur, 0);"
+      "expression": "SUM(IngredientAStock, .holding_eur)"
     },
     {
       "name": "HoldingCostIngredientBShelf",
       "title": "Holding cost accrued, Ingredient B shelf (EUR)",
       "description": "Live accrual on stock currently stored.",
-      "code": "return state.places[\"IngredientBStock\"].tokens.reduce((n, t) => n + t.holding_eur, 0);"
+      "expression": "SUM(IngredientBStock, .holding_eur)"
     },
     {
       "name": "HoldingCostProductStore",
       "title": "Holding cost accrued, Product store (EUR)",
       "description": "Live accrual on stock currently stored.",
-      "code": "return state.places[\"FinishedGoods\"].tokens.reduce((n, t) => n + t.holding_eur, 0);"
+      "expression": "SUM(FinishedGoods, .holding_eur)"
     },
     {
       "name": "UnitsSold",
       "title": "Units sold",
       "description": "Sum of fulfilled order quantities.",
-      "code": "return state.places[\"FulfilledOrders\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(FulfilledOrders, .qty)"
     },
     {
       "name": "UnitsLostSpotCancellations",
       "title": "Units lost (spot cancellations)",
       "description": "Demand that walked away, in units.",
-      "code": "return state.places[\"LostSales\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(LostSales, .value)"
     },
     {
       "name": "BacklogUnitsWaiting",
       "title": "Backlog (units waiting)",
       "description": "Open demand in units. Order qty is clamped >= 5 once, at arrival, so this reads it raw.",
-      "code": "return state.places[\"Backlog\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(Backlog, .qty)"
     },
     {
       "name": "ScheduledBatchesWaiting",
       "title": "Scheduled batches waiting",
       "description": "Planned production orders not yet started; rises when materials starve the plan.",
-      "code": "return state.places[\"ProductionOrdersWaiting\"].tokens.length;"
+      "expression": "ProductionOrdersWaiting"
     },
     {
       "name": "InventoryPositionAUnits",
       "title": "Inventory position, Ingredient A (units)",
       "description": "on-hand + at-vendor + in-transit − committed; quarantined/rejected/recalled/expired excluded. The reorder-point policy's decision variable.",
-      "code": "return state.places.InventoryPositionIngredientA.tokens.reduce((n, t) => n + t.position, 0);"
+      "expression": "SUM(InventoryPositionIngredientA, .position)"
     },
     {
       "name": "InventoryPositionBUnits",
       "title": "Inventory position, Ingredient B (units)",
       "description": "As the Ingredient A position.",
-      "code": "return state.places.InventoryPositionIngredientB.tokens.reduce((n, t) => n + t.position, 0);"
+      "expression": "SUM(InventoryPositionIngredientB, .position)"
     },
     {
       "name": "StockInQuarantineUnits",
       "title": "Stock in quarantine (units)",
       "description": "Delivered but not yet quality-released — unavailable to production and excluded from the inventory position.",
-      "code": "return state.places[\"Quarantine\"].tokens.reduce((n, t) => n + t.qty, 0);"
+      "expression": "SUM(Quarantine, .qty)"
     },
     {
       "name": "QCRejectedStockUnits",
       "title": "QC-rejected stock (units)",
       "description": "Receipts that failed inspection (assumed ~5%).",
-      "code": "return state.places[\"RejectedStock\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(RejectedStock, .value)"
     },
     {
       "name": "RecalledStockUnits",
       "title": "Recalled stock (units)",
       "description": "Stock pulled by recall events (Recall wave scenario).",
-      "code": "return state.places[\"RecalledStock\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(RecalledStock, .value)"
     },
     {
       "name": "DisposalCostsEUR",
       "title": "Disposal costs (EUR)",
       "description": "Controlled destruction and admin on expiry, QC rejection and recalls, at disposal_cost per unit. Excludes purchase spend and holding already counted elsewhere.",
-      "code": "return state.places[\"DisposalCosts\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(DisposalCosts, .value)"
     },
     {
       "name": "LostMarginCancelledSpotEUR",
       "title": "Lost margin, cancelled spot (EUR)",
       "description": "Lost units × contribution margin (unit_margin).",
-      "code": "return state.places[\"LostSales\"].tokens.reduce((n, t) => n + t.value * parameters.unit_margin, 0);"
+      "expression": "SUM(LostSales, .value * unit_margin)"
     },
     {
       "name": "ProductionDelayCostBankedEUR",
       "title": "Production delay cost, banked (EUR)",
       "description": "waited x qty x rate charged when a late scheduled batch finally starts.",
-      "code": "return state.places[\"ShortageCosts\"].tokens.reduce((n, t) => n + t.value, 0);"
+      "expression": "SUM(ShortageCosts, .value)"
     },
     {
       "name": "ProductionDelayCostAccruingEUR",
       "title": "Production delay cost, accruing (EUR)",
       "description": "The same charge accruing on batches still waiting for materials. Total shortage cost = banked + this.",
-      "code": "return state.places[\"ProductionOrdersWaiting\"].tokens.reduce((n, t) => n + t.waited * t.produce_qty * parameters.shortage_cost_rate, 0);"
+      "expression": "SUM(ProductionOrdersWaiting, .waited * .produce_qty * shortage_cost_rate)"
     },
     {
       "name": "PolicyCostEUR",
       "title": "Policy cost (EUR)",
       "description": "The single objective for optimisation: purchase spend + holding (banked and still accruing on live stock, quarantine included) + lost margin on cancelled spot orders + production delay (banked and accruing) + late-delivery penalties + switching fees + disposal. Equals the sum of the component metrics by construction.",
-      "code": "return state.places[\"OrdersPlaced\"].tokens.reduce((n, t) => n + t.qty * t.unit_price, state.places[\"HoldingCosts\"].tokens.concat(state.places[\"SwitchFees\"].tokens).concat(state.places[\"DisposalCosts\"].tokens).concat(state.places[\"ShortageCosts\"].tokens).reduce((m, t) => m + t.value, state.places[\"LostSales\"].tokens.reduce((l, t) => l + t.value * parameters.unit_margin, state.places[\"FulfilledOrders\"].tokens.reduce((f, t) => f + t.tardiness * parameters.late_penalty_per_week, state.places[\"ProductionOrdersWaiting\"].tokens.reduce((s, t) => s + t.waited * t.produce_qty * parameters.shortage_cost_rate, state.places[\"IngredientAStock\"].tokens.concat(state.places[\"IngredientBStock\"].tokens).concat(state.places[\"FinishedGoods\"].tokens).concat(state.places[\"Quarantine\"].tokens).reduce((h, c) => h + c.holding_eur, 0))))));"
+      "expression": "SUM(OrdersPlaced, .qty * .unit_price)\n  + SUM(HoldingCosts, .value) + SUM(SwitchFees, .value) + SUM(DisposalCosts, .value) + SUM(ShortageCosts, .value)\n  + SUM(LostSales, .value * unit_margin)\n  + SUM(FulfilledOrders, .tardiness * late_penalty_per_week)\n  + SUM(ProductionOrdersWaiting, .waited * .produce_qty * shortage_cost_rate)\n  + SUM(IngredientAStock, .holding_eur) + SUM(IngredientBStock, .holding_eur)\n  + SUM(FinishedGoods, .holding_eur) + SUM(Quarantine, .holding_eur)"
     },
     {
       "name": "FillRateSoldDemandedUnits",
       "title": "Fill rate (sold / demanded units)",
       "description": "Units sold over all demanded units (sold + cancelled + still in the backlog), so a policy cannot look cheap by under-buying and failing customers. The 0.001 seed guards the division at t = 0.",
-      "code": "return state.places[\"DemandOutlook\"].tokens.reduce((ratio, d) => state.places[\"FulfilledOrders\"].tokens.reduce((s, t) => s + t.qty, 0) / ratio, state.places[\"FulfilledOrders\"].tokens.reduce((a, t) => a + t.qty, state.places[\"LostSales\"].tokens.reduce((b, t) => b + t.value, state.places[\"Backlog\"].tokens.reduce((c, t) => c + t.qty, 0.001))));"
+      "expression": "SUM(FulfilledOrders, .qty)\n  / (0.001 + SUM(Backlog, .qty) + SUM(LostSales, .value) + SUM(FulfilledOrders, .qty))"
     }
   ],
   "scenarios": [

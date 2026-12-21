@@ -11,6 +11,7 @@ import { css } from "@hashintel/ds-helpers/css";
 import {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   generateDefaultDifferentialEquationCode,
+  getDocumentUri,
   placeUsesDifferentialEquation,
 } from "@hashintel/petrinaut-core";
 
@@ -25,16 +26,19 @@ import { PropertyValue } from "../../property-value";
 import { TitleField } from "../../title-field";
 import { tokenCountLabel } from "../../token-count-label";
 import { useDiffEqPropertiesContext } from "../context";
+import { defaultEquationCode } from "../default-equation-code";
 import { DifferentialEquationCodeField } from "./code-field";
 
 import type { Color, DifferentialEquation } from "@hashintel/petrinaut-core";
 
-// the section fills the panel; the last row (Code) takes the remaining height
-const equationFieldsStyle = css({
+// A column that fills the panel: the section of fields keeps its own height,
+// and Code, below it, takes the height left over.
+const equationColumnStyle = css({
+  display: "flex",
+  flexDirection: "column",
   paddingTop: "3",
   flex: "[1]",
   minHeight: "[0]",
-  gridTemplateRows: "[auto auto auto minmax(0, 1fr)]",
 });
 
 const colorDotStyle = css({
@@ -45,20 +49,20 @@ const colorDotStyle = css({
 });
 
 const confirmTextStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
 });
 
 const confirmListStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s90",
   marginBottom: "3",
   paddingLeft: "[20px]",
 });
 
 const confirmHintStyle = css({
-  fontSize: "[13px]",
+  textStyle: "sm",
   color: "neutral.s80",
 });
 
@@ -153,95 +157,97 @@ export const DiffEqMainContent: React.FC = () => {
 
   return (
     <>
-      <Form.Section className={equationFieldsStyle}>
-        <DraftFieldInput
-          label="Name"
-          sourceId={differentialEquation.id}
-          sourceValue={differentialEquation.name}
-          validate={(value) =>
-            names.validate(
-              { kind: "differentialEquation" },
-              value,
-              differentialEquation.id,
-            )
-          }
-          onCommit={(name) =>
-            updateDifferentialEquation({
-              equationId: differentialEquation.id,
-              update: { name },
-            })
-          }
-          monospace
-        />
+      <div className={equationColumnStyle}>
+        <Form.Section>
+          <DraftFieldInput
+            label="Name"
+            sourceId={differentialEquation.id}
+            sourceValue={differentialEquation.name}
+            validate={(value) =>
+              names.validate(
+                { kind: "differentialEquation" },
+                value,
+                differentialEquation.id,
+              )
+            }
+            onCommit={(name) =>
+              updateDifferentialEquation({
+                equationId: differentialEquation.id,
+                update: { name },
+              })
+            }
+            monospace
+          />
 
-        <TitleField
-          sourceId={differentialEquation.id}
-          sourceValue={differentialEquation.title}
-          onCommit={(title) =>
-            updateDifferentialEquation({
-              equationId: differentialEquation.id,
-              update: { title },
-            })
-          }
-        />
+          <TitleField
+            sourceId={differentialEquation.id}
+            sourceValue={differentialEquation.title}
+            onCommit={(title) =>
+              updateDifferentialEquation({
+                equationId: differentialEquation.id,
+                update: { title },
+              })
+            }
+          />
 
-        <Form.Field label="Associated Type" size="sm">
-          <PropertyValue text={equationType?.name}>
-            <Tooltip
-              content={UI_MESSAGES.READ_ONLY_MODE}
-              disableTooltip={!isReadOnly}
-            >
-              <Select
-                required
-                value={differentialEquation.colorId ?? ""}
-                onChange={(colorId) => {
-                  if (colorId) {
-                    handleTypeChange(colorId);
-                  }
-                }}
-                items={types.map((type) => ({
-                  value: type.id,
-                  text: type.name,
-                }))}
-                placeholder="Select a type"
-                size="sm"
-                renderItem={(value) => {
-                  const type = types.find((tp) => tp.id === value);
-                  return (
-                    <div className={typeOptionStyle}>
-                      <div
-                        className={colorDotStyle}
-                        style={{ backgroundColor: type?.displayColor }}
-                      />
-                      {type?.name ?? value}
-                    </div>
-                  );
-                }}
-              />
-            </Tooltip>
-          </PropertyValue>
-        </Form.Field>
+          <Form.Field label="Associated Type" size="md">
+            <PropertyValue text={equationType?.name}>
+              <Tooltip
+                content={UI_MESSAGES.READ_ONLY_MODE}
+                disableTooltip={!isReadOnly}
+              >
+                <Select
+                  required
+                  value={differentialEquation.colorId ?? ""}
+                  onChange={(colorId) => {
+                    if (colorId) {
+                      handleTypeChange(colorId);
+                    }
+                  }}
+                  items={types.map((type) => ({
+                    value: type.id,
+                    text: type.name,
+                  }))}
+                  placeholder="Select a type"
+                  size="md"
+                  renderItem={(value) => {
+                    const type = types.find((tp) => tp.id === value);
+                    return (
+                      <div className={typeOptionStyle}>
+                        <div
+                          className={colorDotStyle}
+                          style={{ backgroundColor: type?.displayColor }}
+                        />
+                        {type?.name ?? value}
+                      </div>
+                    );
+                  }}
+                />
+              </Tooltip>
+            </PropertyValue>
+          </Form.Field>
 
-        <Form.Field label="Tokens" size="sm">
-          <PropertyValue text={tokenCountLabel(differentialEquation.arity)}>
-            <Tooltip
-              content={UI_MESSAGES.READ_ONLY_MODE}
-              disableTooltip={!isReadOnly}
-            >
-              <Select
-                aria-label="Tokens"
-                required
-                value={String(differentialEquation.arity)}
-                onChange={handleArityChange}
-                items={arityItems(differentialEquation.arity)}
-                size="sm"
-              />
-            </Tooltip>
-          </PropertyValue>
-        </Form.Field>
+          <Form.Field label="Tokens" size="md">
+            <PropertyValue text={tokenCountLabel(differentialEquation.arity)}>
+              <Tooltip
+                content={UI_MESSAGES.READ_ONLY_MODE}
+                disableTooltip={!isReadOnly}
+              >
+                <Select
+                  aria-label="Tokens"
+                  required
+                  value={String(differentialEquation.arity)}
+                  onChange={handleArityChange}
+                  items={arityItems(differentialEquation.arity)}
+                  size="md"
+                />
+              </Tooltip>
+            </PropertyValue>
+          </Form.Field>
+        </Form.Section>
 
         {presentation.showSourceCode && <DifferentialEquationCodeField />}
-      </Form.Section>
+      </div>
 
       {pendingTypeId !== null && (
         <Dialog size="xs" onClose={cancelTypeChange}>
@@ -276,7 +282,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="subtle"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   onClick={cancelTypeChange}
                 >
                   Cancel
@@ -284,7 +290,7 @@ export const DiffEqMainContent: React.FC = () => {
                 <Button
                   variant="solid"
                   tone="brand"
-                  size="sm"
+                  size="md"
                   onClick={confirmTypeChange}
                 >
                   Change Type
@@ -309,23 +315,13 @@ export const DiffEqCodeAction: React.FC = () => {
 
   return (
     <CodeTemplateMenu
-      onLoadDefault={() => {
-        const equationType = types.find(
-          (tp) => tp.id === differentialEquation.colorId,
-        );
-
+      path={getDocumentUri("differential-equation", differentialEquation.id)}
+      onLoadDefault={() =>
         updateDifferentialEquation({
           equationId: differentialEquation.id,
-          update: {
-            code: equationType
-              ? generateDefaultDifferentialEquationCode(
-                  equationType,
-                  differentialEquation.arity,
-                )
-              : DEFAULT_DIFFERENTIAL_EQUATION_CODE,
-          },
-        });
-      }}
+          update: { code: defaultEquationCode(differentialEquation, types) },
+        })
+      }
     />
   );
 };

@@ -56,6 +56,14 @@ describe("emitUserFunctionJs (lambda)", () => {
     );
   });
 
+  it("writes a negative base of a power in parentheses", () => {
+    const fn = compileUserFunction(
+      `export default Lambda((input, parameters) => (-2) ** parameters.power);`,
+      "lambda",
+    );
+    expect(fn({}, { power: 3 })).toBe(-8);
+  });
+
   it("rejects out-of-subset code at lowering", () => {
     expect(
       lowerTypeScriptToHir(

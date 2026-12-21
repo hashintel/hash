@@ -31,7 +31,7 @@ export const formatPersonaQuestions = (questions: readonly PersonaQuestion[]) =>
   [
     questions.length === 1
       ? 'Brunch asks this on its message box. Reply with `say`, or pick an option with `answer "<its label>"`:'
-      : `Brunch asks ${questions.length} questions on its message box. Answer them together with \`answer\`, one quoted argument each in this order, "" to skip one:`,
+      : `Brunch asks ${questions.length} questions on its message box. Answer them together with \`answer\`, one quoted argument each in this order, "" to skip one; \`say\` answers only the first:`,
     ...questions.map((question, index) =>
       describeQuestion(question, index, true),
     ),

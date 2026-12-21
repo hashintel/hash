@@ -38,10 +38,10 @@ const sdcpn: SDCPN = {
   differentialEquations: [],
 };
 
-const lowerState = (code: string): StateConstraint => {
+const lowerState = (code: string, net: SDCPN = sdcpn): StateConstraint => {
   const result = lowerConstraint(
     { space: "state", id: "queue-cap", code },
-    { netParameters: [], scenarioParameters: [], sdcpn },
+    { netParameters: [], scenarioParameters: [], sdcpn: net },
   );
   if (!result.ok || result.constraint.space !== "state") {
     throw new Error(result.ok ? "wrong space" : result.diagnostics[0]?.message);
@@ -127,5 +127,27 @@ describe("compileStateConstraintIndicator", () => {
     expect(evaluateAt(artifact!, { Queue: 2, Done: 1 })).toBe(1);
     expect(evaluateAt(artifact!, { Queue: 2, Done: 0 })).toBe(0);
     expect(evaluateAt(artifact!, { Queue: 7, Done: 3 })).toBe(0);
+  });
+
+  it("compiles a condition that reads a metric, on a net without that metric", () => {
+    // Lowered against the model, whose metric the condition reads, and
+    // compiled against the net of a run, which holds other metrics or none.
+    const model: SDCPN = {
+      ...sdcpn,
+      metrics: [
+        {
+          id: "metric-open",
+          name: "Open",
+          code: "return state.places.Queue.count - state.places.Done.count;",
+        },
+      ],
+    };
+    const artifact = compileStateConstraintIndicator(
+      lowerState("metrics.Open <= 3", model),
+      sdcpn,
+    );
+    expect(artifact).not.toBeNull();
+    expect(evaluateAt(artifact!, { Queue: 5, Done: 2 })).toBe(1);
+    expect(evaluateAt(artifact!, { Queue: 5, Done: 1 })).toBe(0);
   });
 });

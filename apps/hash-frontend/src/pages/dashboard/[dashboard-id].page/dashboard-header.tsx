@@ -108,7 +108,7 @@ export const DashboardHeader = ({
                 value={editedTitle}
                 onChange={(value) => setEditedTitle(value)}
                 placeholder="Dashboard title"
-                size="md"
+                size="sm"
               />
               <TextArea
                 value={editedDescription}
@@ -123,9 +123,9 @@ export const DashboardHeader = ({
               <Typography
                 component="h1"
                 sx={{
-                  fontSize: 24,
+                  fontSize: 27,
                   fontWeight: 500,
-                  lineHeight: "30px",
+                  lineHeight: "32px",
                   color: "#202020",
                 }}
               >

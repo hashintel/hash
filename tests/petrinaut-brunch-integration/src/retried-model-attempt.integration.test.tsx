@@ -183,7 +183,7 @@ const scenarioNamed = (id: string, name: string) => ({
 });
 const supersededScenario = scenarioNamed("superseded", "SupersededScenario");
 const replacementScenario = scenarioNamed("replacement", "ReplacementScenario");
-const laterMetric = { id: "later", name: "LaterMetric", code: "return 1;" };
+const laterMetric = { id: "later", name: "LaterMetric", expression: "1" };
 const finalText = "Recorded the scenario and metric after the retry.";
 
 const chunkIndex = (predicate: (chunk: UIMessageChunk) => boolean): number =>
@@ -198,6 +198,8 @@ test("a model attempt Flue retries never runs, and the panel settles on the hist
   process.env.BRUNCH_CHAT_MODEL = "openai/faux-model";
   process.env.BRUNCH_CHAT_THINKING = "medium";
   process.env.BRUNCH_DEV_DB_PATH = ":memory:";
+  // Scripted turns here end without a commit; the commit check has its own test.
+  process.env.BRUNCH_COMMIT_CHECK = "false";
   process.env.OTEL_SDK_DISABLED = "true";
   const faux = fauxProvider({
     provider: "openai",

@@ -1,8 +1,8 @@
 /**
  * Renames what a piece of user code reads of the net: the places it reads
  * through `input` and `state.places` or returns as the keys of a record, the
- * parameters it reads through `parameters` and `scenario`, and the token
- * attributes it reads or writes.
+ * parameters it reads through `parameters` and `scenario`, the metrics it
+ * reads through `metrics`, and the token attributes it reads or writes.
  *
  * It works on the tokens of the code, with no parser: user code is checked
  * by the TypeScript compiler, which is not loaded where a document is
@@ -14,7 +14,9 @@
  * pattern: there the local is renamed with the name it reads.
  * What it cannot follow is a name reached another way, such as
  * `const places = input; places.Queue`: the checks of the net report such
- * code once the name it reads is gone.
+ * code once the name it reads is gone. Nor can it tell one scope from
+ * another, so code that binds a local called `metrics` anywhere keeps what
+ * it reads after `metrics.` as written: there the word may be that local.
  *
  * It has no types either. A token attribute is renamed as a property of
  * that name, whatever it is read off, but for what the tokens show to be no
@@ -33,6 +35,8 @@ export type CodeRenames = {
   parameters?: ReadonlyMap<string, string>;
   /** What is read after `scenario.`. */
   scenarioParameters?: ReadonlyMap<string, string>;
+  /** What is read after `metrics.`. */
+  metrics?: ReadonlyMap<string, string>;
   /**
    * Token attributes: any other property read with a dot, and any key of a
    * record or of a destructuring pattern. A property read straight off a
@@ -50,6 +54,7 @@ export const renameMaps = (
     renames.places,
     renames.parameters,
     renames.scenarioParameters,
+    renames.metrics,
     renames.attributes,
   ].filter((map) => map !== undefined);
 
@@ -451,6 +456,15 @@ export type RewrittenCode = {
 };
 
 /**
+ * Whether `code` can be read to its end, which `rewriteCodeReferences` does
+ * not try where it has no rename to carry.
+ */
+export const canReadCode = (
+  code: string,
+  { jsx = false }: { jsx?: boolean } = {},
+): boolean => code.trim() === "" || tokenize(code, jsx) !== null;
+
+/**
  * `code` with the names of `renames` written as their new names, wherever
  * the code reads the net by one of them. Code no rename concerns comes back
  * as it is, the same string.
@@ -705,7 +719,7 @@ export const rewriteCodeReferences = (
   /** The map a name read after `owner.` is looked up in, where the owner is one the net gives. */
   const ownedBy = (index: number): ReadonlyMap<string, string> | undefined => {
     // `index` is the token of the owner's last word: `input`, `parameters`,
-    // `scenario`, or the `places` of `state.places`.
+    // `scenario`, `metrics`, or the `places` of `state.places`.
     if (ownsPlaces(index)) {
       return renames.places;
     }
@@ -718,6 +732,12 @@ export const rewriteCodeReferences = (
         return renames.parameters;
       case "scenario":
         return renames.scenarioParameters;
+      case "metrics":
+        // A local of that name hides the metrics of the net, and what is
+        // read off it is its own.
+        return otherLocals.has(owner.text) || placeLocals.has(owner.text)
+          ? undefined
+          : renames.metrics;
       default:
         return undefined;
     }

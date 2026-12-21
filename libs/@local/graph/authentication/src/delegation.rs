@@ -10,7 +10,7 @@ use hash_middleware::authentication::{
     request::{AuthenticationError, actor_id_from_header},
     service_secret::{presents_service_secret, service_credential},
 };
-use http::HeaderMap;
+use http::{HeaderMap, request::Parts};
 use type_system::principal::actor::ActorId;
 use uuid::Uuid;
 
@@ -83,8 +83,9 @@ where
 {
     async fn authenticate(
         &self,
-        headers: &HeaderMap,
+        request: &Parts,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
+        let headers = &request.headers;
         match self.delegated_actor(headers).await {
             ControlFlow::Continue(()) => ControlFlow::Continue(()),
             ControlFlow::Break(Ok(Some(actor_id))) => {
@@ -110,7 +111,7 @@ mod tests {
     use hash_crypto::Secret;
     use hash_middleware::authentication::{
         AuthenticationProblem, Challenge,
-        provider::{AuthenticationProvider as _, Caller, expect_rejection},
+        provider::{AuthenticationProvider as _, Caller, expect_rejection, request_parts},
         request::{ACTOR_ID_HEADER, AuthenticationError, AuthenticationErrorKind},
         service_secret::SERVICE_AUTH_SCHEME,
     };
@@ -164,7 +165,7 @@ mod tests {
         provider: &ServiceDelegationProvider<FixedActorResolver>,
         headers: &HeaderMap,
     ) -> ControlFlow<Result<C, Arc<Report<AuthenticationError>>>> {
-        provider.authenticate(headers).await
+        provider.authenticate(&request_parts(headers)).await
     }
 
     #[tokio::test]

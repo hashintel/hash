@@ -97,6 +97,13 @@ const olderNet = (): SDCPN =>
       },
     ],
     metrics: [{ id: "metric-served", name: "Served", code: "return 1;" }],
+    constraints: [
+      {
+        id: "constraint-short",
+        name: "Queue stays short",
+        expression: "",
+      },
+    ],
     scenarios: [
       {
         id: "scenario-peak",
@@ -134,6 +141,10 @@ describe("normalizeEntityNames", () => {
     expect(sdcpn.transitions[0]).toMatchObject({
       name: "ServeCustomer",
       title: "Serve customer",
+    });
+    expect(sdcpn.constraints![0]).toMatchObject({
+      name: "QueueStaysShort",
+      title: "Queue stays short",
     });
     expect(sdcpn.scenarios![0]).toMatchObject({
       name: "PeakHours",
@@ -232,6 +243,82 @@ describe("normalizeEntityNames", () => {
       "return { Served: [{}] };",
     );
     expect(nameChanges!.unrewritten).toEqual([]);
+  });
+
+  it("lists the code of a transition that reads a name both of its places had", () => {
+    const lambdaCode = "return input.Queue.count > 0;";
+    const { sdcpn, nameChanges } = normalizeEntityNames(
+      net({
+        places: [place("place-first", "Queue"), place("place-second", "Queue")],
+        transitions: [
+          transition("transition-serve", "Serve", {
+            inputArcs: [
+              { placeId: "place-first", weight: 1, type: "standard" },
+              { placeId: "place-second", weight: 1, type: "standard" },
+            ],
+            lambdaCode,
+          }),
+        ],
+      }),
+    );
+
+    expect(sdcpn.places.map(({ name }) => name)).toEqual(["Queue", "Queue2"]);
+    // The code still runs, and reads the place that kept the name.
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(lambdaCode);
+    expect(nameChanges!.unrewritten).toEqual([
+      {
+        itemId: "transition-serve",
+        part: "lambda",
+        cause: "shared name",
+        reason:
+          "More than one entity was named `Queue`, and the code does not say which it reads, so it was left as it is.",
+        resolves: true,
+        names: [{ from: "Queue", to: "Queue2" }],
+      },
+    ]);
+  });
+
+  it("says that code reads a name that is gone where neither place kept it", () => {
+    const lambdaCode = 'return input["waiting line"].count > 0;';
+    const { sdcpn, nameChanges } = normalizeEntityNames(
+      net({
+        places: [
+          place("place-first", "waiting line"),
+          place("place-second", "waiting line"),
+        ],
+        transitions: [
+          transition("transition-serve", "Serve", {
+            inputArcs: [
+              { placeId: "place-first", weight: 1, type: "standard" },
+              { placeId: "place-second", weight: 1, type: "standard" },
+            ],
+            lambdaCode,
+          }),
+        ],
+      }),
+    );
+
+    expect(sdcpn.places.map(({ name }) => name)).toEqual([
+      "WaitingLine",
+      "WaitingLine2",
+    ]);
+    expect(sdcpn.transitions[0]!.lambdaCode).toBe(lambdaCode);
+    expect(
+      nameChanges!.unrewritten.map(({ cause, resolves, names }) => ({
+        cause,
+        resolves,
+        names,
+      })),
+    ).toEqual([
+      {
+        cause: "shared name",
+        resolves: false,
+        names: [
+          { from: "waiting line", to: "WaitingLine" },
+          { from: "waiting line", to: "WaitingLine2" },
+        ],
+      },
+    ]);
   });
 
   it("keeps each net and each owner a namespace of its own", () => {

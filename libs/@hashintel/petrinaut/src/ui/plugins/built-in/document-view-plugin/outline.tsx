@@ -17,7 +17,7 @@ import {
 
 const outlineStyle = css({
   fontFamily: "mono",
-  fontSize: "xs",
+  textStyle: "xs",
   lineHeight: "[20px]",
   color: "neutral.s120",
 });

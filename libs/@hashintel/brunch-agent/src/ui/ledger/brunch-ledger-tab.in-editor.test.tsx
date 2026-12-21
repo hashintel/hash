@@ -28,6 +28,7 @@ import {
 import { pendingCommentsFor } from "./brunch-ledger-comments";
 import { BrunchLedgerCommentsBar } from "./brunch-ledger-comments-bar";
 import { BrunchLedgerTab } from "./brunch-ledger-tab";
+import { reflectionsSwitchLabel } from "./brunch-ledger-wording";
 
 import type { PetrinautAiAssistant } from "../chat/petrinaut";
 import type { LedgerHistoryMessage } from "@hashintel/brunch-agent";
@@ -44,6 +45,10 @@ beforeAll(async () => {
   const monaco = await import("monaco-editor");
   monaco.editor.setTheme("vs");
 }, 30_000);
+
+/** The reflections switch, whatever count its label carries. */
+const reflectionsSwitchName = (name: string) =>
+  name.startsWith(reflectionsSwitchLabel({ held: 0, added: 0 }));
 
 afterEach(() => {
   cleanup();
@@ -85,7 +90,7 @@ const messages: LedgerHistoryMessage[] = [
               "reflection/create",
               {
                 text: "The Reservoir place stands in for the stored volume.",
-                netElements: [{ kind: "place", id: "reservoir" }],
+                netElements: [{ id: "reservoir" }],
                 entities: ["$0"],
               },
             ],
@@ -154,7 +159,7 @@ test("a reflection's net elements become the editor's selection, which the Ledge
   ).toBeNull();
 
   const reflectionsSwitch = await screen.findByRole("checkbox", {
-    name: "Show Brunch’s reflections",
+    name: reflectionsSwitchName,
   });
   await act(async () => fireEvent.click(reflectionsSwitch));
   await act(async () =>
@@ -189,7 +194,7 @@ test("after a version load, the Ledger marks the reflection on an element the op
               "reflection/create",
               {
                 text: "The Overflow place holds what the reservoir sheds.",
-                netElements: [{ kind: "place", id: "overflow" }],
+                netElements: [{ id: "overflow" }],
                 entities: ["e1"],
               },
             ],
@@ -254,7 +259,7 @@ test("after a version load, the Ledger marks the reflection on an element the op
   await act(async () =>
     fireEvent.click(
       await screen.findByRole("checkbox", {
-        name: "Show Brunch’s reflections",
+        name: reflectionsSwitchName,
       }),
     ),
   );

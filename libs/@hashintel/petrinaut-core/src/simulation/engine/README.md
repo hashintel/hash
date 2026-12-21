@@ -17,8 +17,8 @@ worker produced and instantiates them through `src/hir-runtime.ts`. It owns
 in [`frames/`](layer:core.simulation.frames) and the token layout in
 [`tokens/`](layer:core.tokens).
 
-Every runtime builds with `buildSimulation`. `computeNextFrame` steps the
-compiled model of `../compiled-model.ts`. The editor's runs step through
+Every runtime builds with `buildSimulation`. `computeNextFrame` steps `run` of the
+compiled model in `../compiled-model.ts`. The editor's runs step through
 [the steppers](layer:core.simulation.steppers) and `advanceRun` in
 `../monte-carlo/advance-run.ts`, as
 [Two execution paths](doc:two-execution-paths) describes.

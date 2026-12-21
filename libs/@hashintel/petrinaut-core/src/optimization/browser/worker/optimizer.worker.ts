@@ -33,7 +33,7 @@ attachOptimizerWorker(
     return createOptimizerStudyRunner({
       loadPyodide: async (options) =>
         (await importLoadPyodide(indexURL))(options),
-      config: { ...pyodide, indexURL },
+      indexURL,
       pythonSources,
     });
   },

@@ -68,7 +68,7 @@ import type { AdHocScenarioState, Scenario } from "@hashintel/petrinaut-core";
 // -- Styles -------------------------------------------------------------------
 
 const errorStyle = css({
-  fontSize: "sm",
+  textStyle: "sm",
   color: "red.s100",
   marginRight: "auto",
   whiteSpace: "pre-wrap",
@@ -437,7 +437,7 @@ export const CreateExperimentDrawer = ({
                 <Button
                   variant="subtle"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   disabled={isSubmitting}
                   onClick={handleClose}
                 >
@@ -446,7 +446,7 @@ export const CreateExperimentDrawer = ({
                 <Button
                   variant="solid"
                   tone="neutral"
-                  size="sm"
+                  size="md"
                   disabled={!canRun}
                   tooltip={formError ?? undefined}
                   prefix={

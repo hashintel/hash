@@ -41,7 +41,7 @@ export const styles = sva({
       flexShrink: "0",
       display: "flex",
       alignItems: "center",
-      minHeight: "[1.6em]",
+      minHeight: "[max(24px, 1lh)]",
       marginRight: "[4px]",
       color: "var(--banner-text-color)",
     },
@@ -66,15 +66,19 @@ export const styles = sva({
       flex: "[1 1 auto]",
       alignSelf: "center",
       minWidth: "0",
+      // Centres a line of text on the 24px row of the icon and buttons.
+      paddingBlock: "[calc((24px - 1lh) / 2)]",
       // Gap between the stacked title / description / custom children.
-      "& > * + *": { marginTop: "[1px]" },
+      "& > * + *": { marginTop: "[2px]" },
     },
     title: {
       margin: "0",
       fontWeight: "semibold",
+      textStyle: "base",
       color: "var(--banner-text-color)",
     },
     description: {
+      textStyle: "sm",
       color: "var(--banner-text-color)",
     },
     actions: {
@@ -82,6 +86,7 @@ export const styles = sva({
       display: "flex",
       alignItems: "center",
       gap: "[8px]",
+      rowGap: "[6px]",
     },
     dismiss: {
       display: "inline-flex",

@@ -37,9 +37,11 @@ adaptive stepper has an advance of its own in `steppers/adaptive-stepper.ts`,
 on the same run buffers, and serves both paths as well.
 
 `computeNextFrame` in [the engine](layer:core.simulation.engine) is a second
-implementation of the step, in `engine/compute-next-frame.ts`. It serves the
-`compiled-model` entry, which runs a net in the calling thread, and neither
-path of the editor. A change to the order of a step is made in both files.
+implementation of the step, in `engine/compute-next-frame.ts`. It serves
+`run` of the `compiled-model` entry, which steps a net in the calling thread,
+and neither path of the editor. `simulate` of that entry advances a stepper,
+so it takes the step of the editor's paths. A change to the order of a step is
+made in both files.
 
 The runtimes around the step are separate, so a change to how a run starts or
 ends is made once in [the event trace](layer:core.simulation.event-trace) and

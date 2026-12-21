@@ -12,6 +12,14 @@
         "^build",
         "^start:test:healthcheck",
         "hash-graph#start:test:healthcheck"
+      ],
+      // The count anchor test replays the requests in a fixture that lives in
+      // `@local/hash-isomorphic-utils`, outside this package, so a change to
+      // that fixture alone reruns it too.
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/infra/compose/**",
+        "$TURBO_ROOT$/libs/@local/hash-isomorphic-utils/tests/fixtures/entity-count-endpoint-anchor.requests.json"
       ]
     }
   }
