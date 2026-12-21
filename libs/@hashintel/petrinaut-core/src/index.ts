@@ -936,9 +936,12 @@ export type {
 
 export {
   analyzeExpression,
+  assistInstructions,
+  canAssist,
   evaluateExpression,
   expressionFunctions,
   expressionModelOfNet,
+  expressionProblems,
   functionNamed,
   isOverTokens,
   isTypeScriptMetric,

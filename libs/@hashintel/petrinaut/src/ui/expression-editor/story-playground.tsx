@@ -15,6 +15,8 @@ import {
 
 import { ExpressionEditor } from "./expression-editor";
 
+import type { ExpressionAssistant } from "./assistant";
+
 type PlaygroundPreset = {
   model: ExpressionModel;
   /** The text the editor opens with. */
@@ -175,7 +177,9 @@ export const ExpressionPlayground: React.FC<{
   kind: ExpressionTarget["kind"];
   preset: PlaygroundPreset;
   readOnly?: boolean;
-}> = ({ kind, preset, readOnly = false }) => {
+  /** Who writes the expression from a request in words. Without one the field offers no request. */
+  assistant?: ExpressionAssistant;
+}> = ({ kind, preset, readOnly = false, assistant }) => {
   const { model } = preset;
   const [text, setText] = useState(preset.expression);
   const target: ExpressionTarget =
@@ -215,6 +219,7 @@ export const ExpressionPlayground: React.FC<{
           target={target}
           valueContext="the counts on the left"
           readOnly={readOnly}
+          assistant={assistant}
         />
         <div className={panelStyle}>
           <span className={headingStyle}>What the text becomes</span>

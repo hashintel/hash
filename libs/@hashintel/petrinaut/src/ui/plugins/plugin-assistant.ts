@@ -1,7 +1,7 @@
 /**
  * The AI assistant a plugin provides: which running plugin's assistant the
- * editor shows, the panel state its content reads, and the title bar its
- * content fills.
+ * editor shows, the panel state its content reads, the title bar its
+ * content fills, and which running plugin writes the text of the inputs.
  */
 
 import { createContext, use } from "react";
@@ -69,6 +69,33 @@ export const usePluginAssistant = () => {
   return useRunningPluginsSelector((running) =>
     pickAssistant(running.filter(providesAssistant), assistantPluginId),
   );
+};
+
+const providesTextEdit = ({ manifest, contributions }: RunningPlugin) =>
+  manifest.textEdit === true && contributions.textEdit !== undefined;
+
+/**
+ * What writes or changes the text of an input from a request in words: the
+ * `edit` of the plugin whose assistant the editor shows, where that plugin
+ * provides a text edit, else of the first running plugin that does.
+ * `undefined` where none does.
+ */
+export const usePluginTextEdit = () => {
+  const assistantPluginId = useUserSettings(
+    (settings) => settings.assistantPluginId,
+  );
+
+  return useRunningPluginsSelector((running) => {
+    const shown = pickAssistant(
+      running.filter(providesAssistant),
+      assistantPluginId,
+    );
+    const writers = running.filter(providesTextEdit);
+    return (
+      writers.find(({ manifest }) => manifest.id === shown?.manifest.id) ??
+      writers[0]
+    )?.contributions.textEdit?.edit;
+  });
 };
 
 /**

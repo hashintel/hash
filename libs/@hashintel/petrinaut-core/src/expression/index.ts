@@ -59,3 +59,6 @@ export { metricBodiesOf } from "./metric-bodies";
 export { expressionModelOfNet } from "./net-model";
 export { renameInExpression } from "./rename";
 export type { ExpressionRenames } from "./rename";
+
+// Writing an expression from a request in words.
+export { assistInstructions, canAssist, expressionProblems } from "./assist";
