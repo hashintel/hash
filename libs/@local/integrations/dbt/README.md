@@ -2,7 +2,7 @@
 
 Run `./ci.sh` here with `uv`, `jq`, `curl`, `tar` and Bash on macOS or Linux (x86-64 or ARM64). It installs pinned `dbt-oss` 2.0.15 and DuckDB CLI 2.0.1 in an isolated tool environment. It fetches the matching checksum-verified DuckDB shared library for dbt's ADBC driver. The first run also downloads the tools and the DuckLake extension. No Labs checkout, Graph, credentials or running services are required.
 
-- [Directory](examples/directory): CI copies a small project outside HASH, builds it with the Graph package, tests incremental updates, deletions and failed checks, and compares the native manifest with gold. See `work/directory/target/manifest.json` or download `dbt-mappings` from the Test workflow. Its example type URLs are for dbt tests only.
+- [Directory](examples/directory): CI copies a small project outside HASH, builds it with the Graph package, tests incremental updates, deletions and failed checks, and compares the native manifest with gold. See `work/directory/target/manifest.json` or download `dbt-mappings` from the Test workflow. CI also runs standalone `dbt deps` and `dbt build` without Graph. The example uses migrated system types for a separate [live delivery check](../../../../apps/hash-integrations/README.md#live-delivery-check-on-a-clean-database).
 - [Aviation](examples/aviation): CI separately tests the earlier metadata-only convention described below.
 
 ## SQL formatting
@@ -24,9 +24,9 @@ workspace=$PWD/work/my-connection
 ./run.sh "$project" "$workspace" # Existing graph.ducklake with complete bronze inputs
 ```
 
-[run.sh](run.sh) takes a **trusted local directory**, not a repository URL or uploaded SQL. It runs the project's Jinja, SQL, hooks and tests with your permissions. It supplies [profiles](profiles.yml) and loads `hash_projection` through `--packages-install-path`. The runner uses the bundled package instead of downloading the standalone project's dependency. No model generation, extra parse pass or `--vars` injection is required.
+[run.sh](run.sh) takes a **trusted local directory**, not a repository URL or uploaded SQL. It removes Graph delivery credentials from the environment before running the project's Jinja, SQL, hooks and tests with your permissions. This is not a sandbox. It supplies [profiles](profiles.yml) and loads `hash_projection` through `--packages-install-path`. The runner uses the bundled package instead of downloading the standalone project's dependency. No model generation, extra parse pass or `--vars` injection is required.
 
-The workspace belongs to HASH, not the external project. Use a separate directory per instance. The runner builds `+tag:gold`, runs package and project tests and compares `target/manifest.json` with gold. Only then does it replace `published.json` with the tested version, table UUIDs and counts. Use one writer and **complete snapshots**: absent rows are removed from the incremental tables. Failed builds may change working tables, not the last published pointer. If a hook or another writer advances the DuckLake snapshot between the start of testing and export, the runner refuses to publish. Stop concurrent writes and rerun the build. The [Rust sender](../../../../apps/hash-integrations/README.md) runs separately.
+The workspace belongs to HASH, not the external project. Use a separate directory per instance. The runner builds `+tag:gold`, runs package and project tests and compares `target/manifest.json` with gold. Only then does it replace `published.json` with the resolved `hash_instance`, tested version, table UUIDs, counts and type references, including the permitted directed endpoint pairs for each link type. Use one writer and **complete snapshots**: absent rows are removed from the incremental tables. Failed builds may change working tables, not the last published pointer. If a hook or another writer advances the DuckLake snapshot between the start of testing and export, the runner refuses to publish. Stop concurrent writes and rerun the build. The [Rust sender](../../../../apps/hash-integrations/README.md) runs separately.
 
 ### Generated and ingested inputs
 
@@ -81,14 +81,14 @@ models:
       meta:
         hash:
           kind: entity
-          entity_type: https://example.org/types/entity-type/team/v/1
+          entity_type: https://hash.ai/@h/types/entity-type/institution/v/1
           identity: [name]
     columns:
       - name: name
         config:
           meta:
             hash:
-              property_type: https://example.org/types/property-type/name/v/1
+              property_type: https://blockprotocol.org/@blockprotocol/types/property-type/name/v/1
               data_type: https://blockprotocol.org/@blockprotocol/types/data-type/text/v/1
 ```
 

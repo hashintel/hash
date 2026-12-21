@@ -4,6 +4,8 @@
 mod gold;
 mod graph;
 mod ontology;
+#[cfg(test)]
+mod tests;
 
 use std::{
     collections::HashMap,

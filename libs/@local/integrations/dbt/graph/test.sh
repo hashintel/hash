@@ -23,18 +23,31 @@ reject() {
 
 # A standalone integration owns the three outputs. Only the reusable package
 # is installed; there is no runner-generated model list or --vars.
-mkdir -p "$tmp/sdk/dbt_packages"
-cp -R "$example"/{dbt_project.yml,models,macros} "$tmp/sdk/"
-cp -R "$root/graph/packages/hash_projection" "$tmp/sdk/dbt_packages/"
-dbt parse --project-dir "$tmp/sdk" --profiles-dir "$root" --profile hash_verify \
-  --target-path "$tmp/sdk/target" --log-path "$tmp/sdk/logs" --quiet --write-json \
-  --no-send-anonymous-usage-stats --no-version-check
+sdk="$tmp/sdk/examples/directory"
+mkdir -p "$sdk" "$tmp/sdk/graph/packages"
+cp -R "$example"/{dbt_project.yml,packages.yml,models,macros} "$sdk/"
+cp -R "$root/graph/packages/hash_projection" "$tmp/sdk/graph/packages/"
+(
+  cd "$sdk"
+  export HASH_DBT_CATALOG="$PWD/graph.ducklake" DBT_PROFILES_DIR="$root"
+  lake <"$example/fixtures/bronze.sql" >/dev/null
+  dbt deps --quiet --no-send-anonymous-usage-stats --no-version-check
+  dbt build --quiet --write-json --no-send-anonymous-usage-stats --no-version-check \
+    --select +tag:gold --warn-error-options '{"error":["NoNodesForSelectionCriteria"]}'
+  jq -e 'any(.results[]; .unique_id == "test.hash_projection.mapping_parity" and .status == "pass")' \
+    target/run_results.json >/dev/null
+)
 jq -e '([.nodes[] | select(.resource_type == "model" and .schema == "gold") | .unique_id] | sort) ==
   ["model.directory.entities", "model.directory.links", "model.directory.mappings"] and
   .nodes["model.directory.people"].meta.hash.kind == "entity" and
-  .nodes["model.directory.people"].columns.name.meta.hash.property_type == "https://example.org/types/property-type/name/v/1" and
+  .nodes["model.directory.people"].columns.name.meta.hash.property_type == "https://blockprotocol.org/@blockprotocol/types/property-type/name/v/1" and
   .nodes["model.directory.memberships"].meta.hash.kind == "link"' \
-  "$tmp/sdk/target/manifest.json" >/dev/null
+  "$sdk/target/manifest.json" >/dev/null
+
+# The host CLI may already have Graph credentials in its environment.
+export HASH_SERVICE_SECRET=sentinel
+printf '%s\n' "{% if env_var('HASH_SERVICE_SECRET', '') %}{{ exceptions.raise_compiler_error('Graph secret exposed') }}{% endif %}" \
+  >>"$project/models/people.sql"
 
 "$root/run.sh" "$project" --check
 lake <"$example/fixtures/bronze.sql" >/dev/null
@@ -50,7 +63,8 @@ jq -e '.nodes["model.directory.memberships"].meta.hash |
   .left.identity == ["id"] and .right.identity == ["team"]' \
   target/manifest.json >/dev/null
 jq -e '.counts == {mappings:6, entities:3, links:2} and (.tables | length) == 2 and
-  (.references.entities | length) == 3 and (.references.properties | length) > 0 and
+  .instance == "directory" and (.references.entities | length) == 2 and
+  (.references.links | length) == 1 and (.references.properties | length) > 0 and
   (.references.data | length) > 0 and (has("types") | not)' published.json >/dev/null
 jq -e '.nodes["model.directory.teams"] |
   .meta.hash.identity == ["name"] and .columns.name.meta.hash.data_type != null' \
@@ -69,6 +83,20 @@ run
 jq -e '.sources["source.directory.directory.people"].schema == "ingested"' target/manifest.json >/dev/null
 jq -e '.counts.entities==2 and .counts.links==1' published.json >/dev/null
 [[ $(lake -c "select count(*) from gold.entities where properties::varchar like '%Alicia%' and properties::varchar like '%dataTypeId%'") == 1 ]]
+cp published.json previous.json
+
+# Replacing a table with an invalid output must not invalidate the old snapshot.
+version=$(jq -r .version published.json)
+for replacement in "'https://hash.ai/@h/types/entity-type/person/v/1' as link_type" \
+  'right_type as left_type, right_id as left_id'; do
+  printf "select * replace (%s) from {{ ref('projected_links') }}\n" "$replacement" >"$project/models/outputs/links.sql"
+  reject mapping_integrity
+  [[ $(lake -c "select left_id from gold.links at (version => $version)") == 1 ]]
+done
+cp "$example/models/outputs/links.sql" "$project/models/outputs/"
+printf '\nvars: {hash_instance: custom-directory}\n' >>"$project/dbt_project.yml"
+run
+jq -e '.instance == "custom-directory"' published.json >/dev/null
 cp published.json previous.json
 
 # Even passing tests cannot authorize a later, untested snapshot.

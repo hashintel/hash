@@ -45,11 +45,13 @@ The jobs reach MinIO at `host.docker.internal:9000` (override `HASH_MINIO_ENDPOI
 
 ### Deliver a published gold snapshot to a local Graph
 
-Build the binary with `cargo build --locked -p hash-integrations`. Export `HASH_WEB_ID`, `HASH_ACTOR_ID` (the web's machine actor), `HASH_SERVICE_SECRET` and `HASH_GRAPH_HTTP_PORT` for a **disposable local Graph**. From the HASH root:
+Build the binary with `cargo build --locked -p hash-integrations`. From the HASH root, transform first, then supply credentials for a **disposable local Graph** only to delivery:
 
 ```sh
 workspace=$PWD/var/integrations/my-connection
 ./libs/@local/integrations/dbt/run.sh /path/to/dbt-project "$workspace"
+# Set HASH_WEB_ID, HASH_ACTOR_ID (the web's machine actor), HASH_SERVICE_SECRET
+# and HASH_GRAPH_HTTP_PORT in the delivery shell only.
 ./target/debug/hash-integrations deliver \
   --catalog "$workspace/graph.ducklake" --publication "$workspace/published.json" \
   --instance your-integration-instance
@@ -59,7 +61,7 @@ For [MinIO-backed data](../../libs/@local/integrations/dbt/README.md#local-minio
 
 The sender reads `gold.entities` and `gold.links` at the published DuckLake version via the DuckDB 2.0.1 CLI. It checks table UUIDs, counts, identity uniqueness and link endpoints. It does not interpret dbt mappings. Keep the instance name stable: it participates in the UUIDv5 identity and edition provenance.
 
-The HTTP client only connects to `127.0.0.1`. Before writing, it checks that Graph exposes the exact entity, property and data type URLs in `published.json` plus any dynamic data types used by the records. Regenerate older publications with `transform` to include references. Missing or inaccessible versions stop delivery. The sender never installs or updates types. Run [HASH API system migrations](../hash-api/src/graph/ensure-system-graph-is-initialized/migrate-ontology-types/migrations) before delivery. Graph validates the records against its schemas.
+The HTTP client only connects to `127.0.0.1`. Before writing, it checks that Graph exposes the exact entity, property and data type URLs in `published.json` plus any dynamic data types used by the records. Regenerate older publications with `transform` to include the instance and directed link declarations. The sender rejects an instance mismatch before opening the catalog. Keep historical snapshots until delivery finishes: the sender resolves table UUIDs at the published version even if a failed rebuild replaced the tables. Missing or inaccessible versions stop delivery. The sender never installs or updates types. Run [HASH API system migrations](../hash-api/src/graph/ensure-system-graph-is-initialized/migrate-ontology-types/migrations) before delivery. Graph validates the records against its schemas.
 
 This is full-snapshot reconciliation, not a change feed. The CLI loads the snapshot and queries the web in memory. It creates or patches entities before links, then reads back and compares the stored objects. Rerunning after a partial request failure reconciles the actual destination; there is no separate cursor. Use one writer and a complete, current publication. There is no cross-request transaction or protection against choosing an older publication.
 
@@ -68,5 +70,20 @@ This is full-snapshot reconciliation, not a change feed. The CLI loads the snaps
 - Missing records stop delivery unless `--archive-missing` is explicit. Only read-only editions with matching machine actor and instance provenance are eligible, links first. Do not opt in for a partial snapshot.
 
 See [running an external dbt project](../../libs/@local/integrations/dbt/README.md) for the required package interface. Match `--instance` to the project's `hash_instance` variable (defaults to the project name).
+
+### Live delivery check on a clean database
+
+This opt-in check **writes to Graph**. It is not part of dbt CI. Use an isolated development stack with a fresh PostgreSQL volume, never an existing user database. It uses local DuckLake storage, not MinIO.
+
+1. From the repository root, start `yarn dev` with the standard development configuration. Wait for Graph migrations and API system ontology initialization to finish. Sign up locally and create a fresh web. The directory fixture uses the migrated Person, Institution and Affiliated With types; it installs nothing.
+2. In the Graph database, run `SELECT substring(identifier FROM 8) AS web_id, id AS actor_id FROM machine_actor WHERE identifier LIKE 'system-%';`. Choose the row for that web. Export `HASH_WEB_ID`, `HASH_ACTOR_ID`, `HASH_GRAPH_HTTP_PORT` (normally `4000`) and the local Graph's `HASH_SERVICE_SECRET`. Do not commit credentials.
+3. Install the [dbt and DuckDB prerequisites](../../libs/@local/integrations/dbt/README.md#run-an-external-graph-project), including the matching shared library. Run:
+
+```sh
+cargo build --locked -p hash-integrations
+bash apps/hash-integrations/check-delivery.sh
+```
+
+The [check](check-delivery.sh) first rejects a wrong instance, then creates three entities and two links and verifies three properties. It forces a failed replacement of `gold.links` and runs `--verify-only` against the previous publication. The command must report zero creates, patches and archives at the same snapshot. The script removes its temporary warehouse, not the Graph records. Use a fresh web for each run.
 
 Telemetry is configured with the same flags and environment variables as [`hash-graph`](../hash-graph), which share its `HASH_GRAPH_` prefix.

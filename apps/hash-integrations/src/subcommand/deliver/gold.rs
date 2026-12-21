@@ -20,6 +20,7 @@ use super::{Result, ontology::References};
 
 #[derive(Deserialize)]
 struct Publication {
+    instance: String,
     version: u64,
     tables: BTreeMap<String, Uuid>,
     counts: Counts,
@@ -132,23 +133,32 @@ impl Snapshot {
         instance: &str,
     ) -> Result<Self> {
         let Publication {
+            instance: published_instance,
             version,
             tables,
             counts,
             references,
         } = serde_json::from_slice(&fs::read(publication)?)?;
+        if instance != published_instance {
+            return Err("integration instance does not match the publication".into());
+        }
+        // A failed rebuild may have replaced either table since publication.
+        // DuckLake's metadata intervals are inclusive at the start, exclusive at the end.
         let actual: Vec<BTreeMap<String, Uuid>> = query(
             catalog,
-            "select max(table_uuid) filter (table_name='entities') as entities,
+            &format!(
+                "select max(table_uuid) filter (table_name='entities') as entities,
                     max(table_uuid) filter (table_name='links') as links
-             from ducklake_table_info(current_database())
-             where schema_id = (
-                 select schema_id
-                 from query_table(
-                     '__ducklake_metadata_' || current_database() || '.main.ducklake_schema'
-                 )
-                 where schema_name = 'gold' and end_snapshot is null
-             )",
+             from query_table('__ducklake_metadata_' || current_database() || \
+                 '.main.ducklake_table') t
+             join query_table('__ducklake_metadata_' || current_database() || \
+                 '.main.ducklake_schema') s using (schema_id)
+             where s.schema_name = 'gold'
+               and s.begin_snapshot <= {version} and (s.end_snapshot is null or s.end_snapshot > \
+                 {version})
+               and t.begin_snapshot <= {version} and (t.end_snapshot is null or t.end_snapshot > \
+                 {version})"
+            ),
         )?;
         if actual != [tables] {
             return Err("publication does not match the gold table UUIDs".into());
@@ -162,6 +172,9 @@ impl Snapshot {
             links: counts.links,
         };
         for row in query::<EntityRow>(catalog, &sql("entities"))? {
+            if !snapshot.references.entities.contains(&row.entity_type) {
+                return Err(format!("undeclared entity type: {}", row.entity_type).into());
+            }
             let id = identity(web, instance, &row.entity_type, &row.source_id)?;
             snapshot.insert(
                 id,
@@ -176,6 +189,13 @@ impl Snapshot {
             return Err("entity count differs from publication".into());
         }
         for row in query::<LinkRow>(catalog, &sql("links"))? {
+            if !snapshot.references.links.iter().any(|types| {
+                types.link == row.link_type
+                    && types.left == row.left_type
+                    && types.right == row.right_type
+            }) {
+                return Err(format!("undeclared link or endpoints: {}", row.link_type).into());
+            }
             let endpoint = |ty: &VersionedUrl, source: &str| -> Result<LinkEndpoint> {
                 let entity_id = identity(web, instance, ty, source)?;
                 if snapshot
@@ -216,9 +236,6 @@ impl Snapshot {
     }
 
     fn insert(&mut self, id: EntityId, record: Record) -> Result<()> {
-        if !self.references.entities.contains(&record.entity_type) {
-            return Err(format!("undeclared entity type: {}", record.entity_type).into());
-        }
         for property in record.properties.value.values() {
             let PropertyWithMetadata::Value(value) = property else {
                 return Err(format!("expected scalar properties: {id}").into());

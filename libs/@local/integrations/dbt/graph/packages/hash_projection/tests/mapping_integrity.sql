@@ -10,13 +10,25 @@ WITH
         FROM json_each('{{ tojson(projection_units()) | replace("'", "''") }}')
     ),
 
+    link_types AS (
+        SELECT
+            l.entity_type AS link_type,
+            l.endpoint_type AS left_type,
+            r.endpoint_type AS right_type
+        FROM mappings AS l
+        INNER JOIN mappings AS r USING (model_id, entity_type)
+        WHERE l.role = 'left' AND r.role = 'right'
+    ),
+
     objects AS (
         SELECT
+            'entity' AS kind,
             entity_type,
             properties
         FROM {{ ref('entities') }}
         UNION ALL
         SELECT
+            'link',
             link_type,
             properties
         FROM {{ ref('links') }}
@@ -24,14 +36,36 @@ WITH
 
     assigned AS (
         SELECT DISTINCT
+            e.kind,
             e.entity_type,
             p.key,
             p.value -> 'metadata' ->> 'dataTypeId' AS data_type
         FROM objects AS e, json_each(e.properties, '$.value') AS p
     )
 
+SELECT DISTINCT
+    'undeclared entity' AS issue,
+    e.entity_type,
+    NULL::VARCHAR AS endpoint_type
+FROM {{ ref('entities') }} AS e
+WHERE NOT EXISTS (
+        SELECT 1 FROM mappings AS m
+        WHERE m.role = 'identity' AND m.entity_type = e.entity_type
+    )
+
+UNION ALL
+
+SELECT DISTINCT
+    'undeclared link or endpoints',
+    link_type,
+    left_type || ' -> ' || right_type
+FROM {{ ref('links') }}
+ANTI JOIN link_types USING (link_type, left_type, right_type)
+
+UNION ALL
+
 SELECT
-    'unresolved endpoint' AS issue,
+    'unresolved endpoint',
     m.model_id,
     m.endpoint_type
 FROM mappings AS m
@@ -63,7 +97,7 @@ WHERE NOT EXISTS (
         SELECT 1
         FROM mappings AS m
         LEFT JOIN units AS u ON u.family = m.unit_map
-        WHERE a.entity_type = m.entity_type
+        WHERE a.kind = m.kind AND a.entity_type = m.entity_type
             AND a.key = regexp_replace(m.property_type, 'v/[0-9]+$', '')
             AND a.data_type = coalesce(m.data_type, u.type_id)
     )

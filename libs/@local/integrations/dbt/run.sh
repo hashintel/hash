@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Keep the external dbt project read-only. HASH owns the catalog and run artifacts.
 set -euo pipefail
+# Do not pass delivery credentials to project SQL, macros or subprocesses.
+unset HASH_SERVICE_SECRET HASH_ACTOR_ID HASH_WEB_ID HASH_GRAPH_HTTP_PORT
 if [[ $# -lt 2 || $# -gt 3 || ! -f $1/dbt_project.yml || ( $2 == --check && $# != 2 ) ]]; then
   echo 'Usage: run.sh <project> --check | <project> <workspace> [delta-directory]' >&2
   exit 2
@@ -85,8 +87,12 @@ if ! jq -e --arg version "$tested_version" '(.version | tostring) == $version' .
 fi
 # Include versioned references even for mapped models with no rows. The sender
 # adds concrete dynamic data types from the records it actually delivers.
-jq '{version, tables, counts, references: {
-  entities: [.rules[] | .entity_type, .endpoint_type | strings] | unique,
+instance=$(jq -ec '.nodes["test.hash_projection.mapping_parity"].meta.hash_instance | strings | select(length > 0)' target/manifest.json)
+jq --argjson instance "$instance" '{instance: $instance, version, tables, counts, references: {
+  entities: [.rules[] | select(.role == "identity") | .entity_type] | unique,
+  links: [.rules[] | select(.role == "left" or .role == "right")] | group_by(.model_id) |
+    map({link: .[0].entity_type, left: (.[] | select(.role == "left").endpoint_type),
+         right: (.[] | select(.role == "right").endpoint_type)}) | unique,
   properties: [.rules[].property_type | strings] | unique,
   data: [.rules[].data_type | strings] | unique
 }}' .lock/candidate.json >.lock/next.json

@@ -122,4 +122,4 @@ Local experiments used the repository's PostgreSQL and MinIO services, Rust dbt 
 
 - [dbt checks](https://docs.getdbt.com/docs/build/checks), [DuckDB adapter](https://docs.getdbt.com/docs/local/connect-data-platform/duckdb-setup), [dlt DuckLake destination](https://dlthub.com/docs/dlt-ecosystem/destinations/ducklake)
 - [DuckLake change feed](https://ducklake.select/docs/stable/duckdb/advanced_features/data_change_feed), [snapshot expiration](https://ducklake.select/docs/stable/duckdb/maintenance/expire_snapshots), [compaction](https://ducklake.select/docs/stable/duckdb/maintenance/merge_adjacent_files)
-- [Graph integration test](../../../tests/integrations/graph/README.md), [aviation ontology](../../../tests/integrations/graph/aviation/ontology.json), [current identity algorithm](engine/src/entity_id.rs)
+- [Current snapshot delivery](../../../../apps/hash-integrations/README.md), [identity algorithm](../../../../apps/hash-integrations/src/subcommand/deliver/gold.rs), [live delivery check](../../../../apps/hash-integrations/check-delivery.sh)
