@@ -23,6 +23,7 @@ import {
   dslParameterTypes,
   isDeclarationKind,
   labelOf,
+  listSomeWords,
   listWords,
   outdent,
   propertyOf,
@@ -152,6 +153,9 @@ const storedExpression = (written: string): string => {
   const [first = "", ...rest] = written.split("\n");
   return [first.trimEnd(), ...outdent(rest)].join("\n");
 };
+
+/** The most dimensions a token row names of the ones it leaves out, before it counts the rest. */
+const maxMissingNamed = 3;
 
 /** The net of `document`, and every diagnostic that is not one of syntax. */
 export const buildNet = (document: DslDocument): DslBuild => {
@@ -620,29 +624,63 @@ export const buildNet = (document: DslDocument): DslBuild => {
     dimensions: WrittenType["elements"],
   ): TokenRow[] | null => {
     const problemsBefore = structure.length;
+    const dimensionByName = new Map(
+      dimensions.map((dimension) => [dimension.name, dimension]),
+    );
+    let carried: string | undefined;
+    // A row is read in a number of steps that grows with what it writes, and
+    // says once what it leaves out: many rows that leave out many dimensions
+    // are then no more work, and no more diagnostics, than their text is long.
     const rows = written.rows.map((row): TokenRow => {
-      const seen = new Set<string>();
-      for (const { key } of row.fields) {
-        if (seen.has(key.text)) {
+      const fields = new Map<string, (typeof row.fields)[number]>();
+      let set = 0;
+      for (const field of row.fields) {
+        const { key } = field;
+        if (fields.has(key.text)) {
           error(key, `\`${key.text}\` is already set in this token.`);
-        } else if (
-          !dimensions.some((dimension) => dimension.name === key.text)
-        ) {
+          continue;
+        }
+        fields.set(key.text, field);
+        if (dimensionByName.has(key.text)) {
+          set += 1;
+        } else {
+          carried ??= listSomeWords(
+            dimensions.map((dimension) => dimension.name),
+            "dimensions",
+          );
           error(
             key,
-            `\`${key.text}\` is not a dimension of the tokens of \`${placeName}\`. They carry ${listWords(dimensions.map((dimension) => dimension.name))}.`,
+            `\`${key.text}\` is not a dimension of the tokens of \`${placeName}\`. They carry ${carried}.`,
           );
         }
-        seen.add(key.text);
+      }
+      if (set < dimensions.length) {
+        const missing: string[] = [];
+        for (const dimension of dimensions) {
+          if (!fields.has(dimension.name)) {
+            missing.push(dimension.name);
+            if (missing.length === maxMissingNamed) {
+              break;
+            }
+          }
+        }
+        const more = dimensions.length - set - missing.length;
+        error(
+          row,
+          `This token has no ${listWords(missing)}${more > 0 ? `, and ${more} more of its dimensions` : ""}.`,
+        );
+        for (const [name, { value }] of fields) {
+          const dimension = dimensionByName.get(name);
+          if (dimension) {
+            fits(name, value, dimension.type);
+          }
+        }
+        return [];
       }
       return dimensions.map((dimension) => {
-        const field = row.fields.find(({ key }) => key.text === dimension.name);
-        if (field === undefined) {
-          error(row, `This token has no \`${dimension.name}\`.`);
-          return 0;
-        }
-        fits(dimension.name, field.value, dimension.type);
-        return field.value.value;
+        const { value } = fields.get(dimension.name)!;
+        fits(dimension.name, value, dimension.type);
+        return value.value;
       });
     });
     return structure.length === problemsBefore ? rows : null;

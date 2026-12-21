@@ -188,13 +188,37 @@ export const parseDsl = (text: string): DslParseResult => {
     return keyword !== undefined && isDeclarationKind(keyword);
   };
 
-  /** Whether the caret is the first thing on its line, and that line opens a declaration. */
+  /**
+   * What is known of the line the caret was last asked about: where it
+   * starts and ends, where its first character that is no space stands, and
+   * whether it opens a declaration, once asked.
+   */
+  let caretLine:
+    | { start: number; end: number; ink: number; declares?: boolean }
+    | undefined;
+
+  /**
+   * Whether the caret is the first thing on its line, and that line opens a
+   * declaration. A line is read once however often it is asked about, so a
+   * long line of many entries is read in time that grows with its length.
+   */
   const atDeclaration = (): boolean => {
-    const lineStart = text.lastIndexOf("\n", position - 1) + 1;
-    return (
-      text.slice(lineStart, position).trim() === "" &&
-      startsDeclaration(lineStart)
-    );
+    if (
+      caretLine === undefined ||
+      position < caretLine.start ||
+      position > caretLine.end
+    ) {
+      const start = text.lastIndexOf("\n", position - 1) + 1;
+      const newline = text.indexOf("\n", start);
+      const end = newline === -1 ? text.length : newline;
+      const ink = text.slice(start, end).search(/\S/u);
+      caretLine = { start, end, ink: ink === -1 ? end : start + ink };
+    }
+    if (position > caretLine.ink) {
+      return false;
+    }
+    caretLine.declares ??= startsDeclaration(caretLine.start);
+    return caretLine.declares;
   };
 
   /** What the pattern of `kind` matches at the caret, which goes past it. Null where it matches nothing. */

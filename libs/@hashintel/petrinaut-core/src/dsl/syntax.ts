@@ -311,3 +311,25 @@ export const listWords = (words: readonly string[]): string => {
     ? (quoted[0] ?? "")
     : `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)!}`;
 };
+
+/** The most words a list names before it counts the rest. */
+const maxListedWords = 5;
+
+/**
+ * `a`, `b` and `c`, each as code, where the words are few. A longer list
+ * names its first words and counts the rest as `rest`: `a`, `b` and 7 more
+ * dimensions. A message is then no longer for a long list than for a short one.
+ */
+export const listSomeWords = (
+  words: readonly string[],
+  rest: string,
+): string => {
+  if (words.length <= maxListedWords) {
+    return listWords(words);
+  }
+  const named = words
+    .slice(0, maxListedWords)
+    .map((word) => `\`${word}\``)
+    .join(", ");
+  return `${named} and ${words.length - maxListedWords} more ${rest}`;
+};
