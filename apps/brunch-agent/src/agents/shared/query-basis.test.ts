@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   basisDeclaredAlsoThroughParentReason,
+  basisQueryAmbiguousTypeElementReason,
   basisQueryReasons,
   generatedArcId,
 } from "@hashintel/brunch-agent";
@@ -1608,5 +1609,124 @@ test("query_basis explains both changes when a reflection names an ID a place an
       changes: [{ change: "added" }],
     });
     expect(answer, kind).not.toHaveProperty("changesWithoutReasoning");
+    // A typeId scopes only a type element: on any other kind it changes nothing.
+    expect(
+      queryBasis({
+        snapshot: history,
+        browser,
+        query: { kind, id: "queue", typeId: "invoice" },
+      }),
+      kind,
+    ).toEqual(answer);
   }
+});
+
+test("query_basis finds a type element by its type where another type holds the same ID or name", () => {
+  const color = (id: string, name: string) => ({
+    id,
+    name,
+    iconSlug: "circle",
+    displayColor: "#000",
+    elements: [{ id: "size", name: "size", type: "real" }],
+  });
+  const readOf = (types: unknown[]) =>
+    ({
+      ...snapshot,
+      messages: [
+        user,
+        {
+          ...assistant,
+          parts: [readAt("read-types", "revision-1", { ...emptyNet, types })],
+        },
+      ],
+    }) as FlueConversationSnapshot;
+  const oneType = readOf([color("order", "Order")]);
+  const twoTypes = readOf([
+    color("order", "Order"),
+    color("package", "Package"),
+  ]);
+
+  expect(
+    queryBasis({
+      snapshot: oneType,
+      browser,
+      query: { kind: "typeElement", id: "size" },
+    }),
+  ).toMatchObject({
+    disposition: "basis-absent",
+    target: { id: "size", typeId: "order" },
+  });
+  for (const query of [
+    { kind: "typeElement", id: "size" },
+    { kind: "typeElement", name: "size" },
+  ] as const) {
+    expect(
+      queryBasis({ snapshot: twoTypes, browser, query }),
+      query.name,
+    ).toMatchObject({
+      disposition: "not-found",
+      reason: basisQueryAmbiguousTypeElementReason,
+      target: undefined,
+    });
+    expect(
+      queryBasis({
+        snapshot: twoTypes,
+        browser,
+        query: { ...query, typeId: "package" },
+      }),
+      query.name,
+    ).toMatchObject({
+      disposition: "basis-absent",
+      target: { id: "size", typeId: "package" },
+    });
+  }
+  // A typeId naming no type holding the element finds nothing.
+  expect(
+    queryBasis({
+      snapshot: twoTypes,
+      browser,
+      query: { kind: "typeElement", id: "size", typeId: "invoice" },
+    }),
+  ).toMatchObject({
+    disposition: "not-found",
+    reason: basisQueryReasons["not-found"],
+  });
+  // Two elements of the one named type match: naming the type would not help.
+  const orderWithPriority = readOf([
+    {
+      ...color("order", "Order"),
+      elements: [
+        { id: "size", name: "size", type: "real" },
+        { id: "priority", name: "priority", type: "real" },
+      ],
+    },
+  ]);
+  expect(
+    queryBasis({
+      snapshot: orderWithPriority,
+      browser,
+      query: {
+        kind: "typeElement",
+        id: "priority",
+        name: "size",
+        typeId: "order",
+      },
+    }),
+  ).toMatchObject({
+    disposition: "not-found",
+    reason: basisQueryReasons["not-found"],
+    target: undefined,
+  });
+  // The same holds where the query names no type: both matches are in one.
+  expect(
+    queryBasis({
+      snapshot: orderWithPriority,
+      browser,
+      query: { kind: "typeElement", id: "priority", name: "size" },
+    }),
+  ).toMatchObject({
+    disposition: "not-found",
+    reason: basisQueryReasons["not-found"],
+    target: undefined,
+  });
 });
