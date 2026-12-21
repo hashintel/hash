@@ -208,8 +208,12 @@ class Description:
         for found in objects:
             for name, declared in found["properties"].items():
                 known = properties.setdefault(name, declared)
-                if self.follow(known)[0].get("type") != self.follow(declared)[0].get("type"):
+                (was, was_nullable), (now, nullable) = self.follow(known), self.follow(declared)
+                if was.get("type") != now.get("type"):
                     properties[name] = {"anyOf": [known, declared]}
+                elif nullable and not was_nullable:
+                    # A property that one object lets be null can be null.
+                    properties[name] = {"anyOf": [known, {"type": "null"}]}
         if objects:
             required |= set.intersection(*(set(found.get("required", [])) for found in objects))
         return {"type": "object", "properties": properties, "required": sorted(required)}
