@@ -241,7 +241,9 @@ describe("SimulationSettings", () => {
     // The simulator's fields are in the picker's popover, not in the row.
     expect(screen.queryByLabelText(/Step size/)).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Simulator: Stepped, 0.5 s" }),
+      screen.getByRole("button", {
+        name: "Run settings: Single run, Stepped, 0.5 s",
+      }),
     ).toBeTruthy();
   });
 

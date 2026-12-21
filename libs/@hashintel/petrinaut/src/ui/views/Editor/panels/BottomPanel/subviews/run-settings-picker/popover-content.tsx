@@ -1,6 +1,11 @@
 import { use } from "react";
 
-import { Icon, NumberInput, Popover } from "@hashintel/ds-components";
+import {
+  Icon,
+  NumberInput,
+  Popover,
+  SegmentedControl,
+} from "@hashintel/ds-components";
 import { css, cva } from "@hashintel/ds-helpers/css";
 
 import { SimulationContext } from "../../../../../../../react/simulation/context";
@@ -12,6 +17,7 @@ import {
   findSimulator,
   simulatorRefusal,
   SimulatorsContext,
+  type SimulationMode,
 } from "../../../../../../../react/simulators/context";
 import { PointerHelpTooltip } from "../../../../../../shared/pointer-help-tooltip";
 import {
@@ -22,6 +28,7 @@ import {
   acceptsSimulatorParameter,
   visibleSimulatorParameters,
 } from "../../../../shared/simulator-parameters";
+import { MODE_LABELS } from "./mode-labels";
 
 const containerStyle = css({
   width: "[320px]",
@@ -31,6 +38,17 @@ const sectionStyle = css({
   padding: "1 !important",
   paddingTop: "0 !important",
 });
+
+// The mode switch spans the popover, above the simulators it decides between.
+const modeSectionStyle = css({
+  padding: "2 !important",
+  paddingTop: "0 !important",
+  "& > *": { width: "full" },
+});
+
+const MODE_ITEMS = (Object.keys(MODE_LABELS) as SimulationMode[]).map(
+  (value) => ({ value, label: MODE_LABELS[value] }),
+);
 
 const sectionLabelStyle = css({
   textStyle: "xs",
@@ -159,9 +177,9 @@ const RUNS_ID = "run-settings-runs";
 const END_TIME_ID = "run-settings-end-time";
 
 /**
- * What the run settings picker opens: the simulators to pick from, each with
+ * What the run settings picker opens: the mode, the simulators to pick from, each with
  * what it does or why it cannot compute what the mode shows, then the fields
- * the picked one declares, and for a Stochastic simulation how many runs and
+ * the picked one declares, and for a distribution how many runs and
  * until when. While a simulation exists everything here is read, not edited.
  */
 export const RunSettingsPopoverContent: React.FC<{
@@ -172,6 +190,7 @@ export const RunSettingsPopoverContent: React.FC<{
   const { registrations } = use(SimulatorsContext);
   const {
     mode,
+    setMode,
     clock,
     simulatorSelection,
     selectSimulator,
@@ -381,9 +400,21 @@ export const RunSettingsPopoverContent: React.FC<{
         This net is untimed: no transition has a stochastic rate and no place
         has dynamics.{" "}
         {mode === "quick"
-          ? "A Quick simulation fires it step by step, and the simulator below is not used."
-          : "A Stochastic simulation fires every run step by step. The simulator below computes the runs, and its parameters are not used."}
+          ? "A single run fires it step by step, and the simulator below is not used."
+          : "A distribution fires every run step by step. The simulator below computes the runs, and its parameters are not used."}
       </div>
+    </Popover.Body>
+  );
+  const modePanel = (
+    <Popover.Body key="mode" className={modeSectionStyle}>
+      <SegmentedControl
+        size="sm"
+        aria-label="Simulation mode"
+        value={mode}
+        items={MODE_ITEMS}
+        onChange={(next) => setMode(next as SimulationMode)}
+        disabled={locked}
+      />
     </Popover.Body>
   );
   const lockedPanel = (
@@ -398,7 +429,8 @@ export const RunSettingsPopoverContent: React.FC<{
   return (
     <Popover.Container className={containerStyle}>
       {[
-        <Popover.Header key="header" title="Simulator" />,
+        <Popover.Header key="header" title="Run settings" />,
+        modePanel,
         ...(inSteps ? [steppedPanel] : []),
         simulatorsPanel,
         ...(hasFields ? [fieldsPanel] : []),

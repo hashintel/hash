@@ -118,7 +118,7 @@ const Providers = ({
 
 /** Opens the simulator popover and returns its list of simulators. */
 const openPopover = async () => {
-  fireEvent.click(screen.getByRole("button", { name: /^Simulator:/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Run settings:/ }));
   return screen.findByRole("radiogroup", { name: "Simulator" });
 };
 
@@ -133,12 +133,15 @@ describe("RunSettingsPicker", () => {
     render(<Providers simulation={{ setMode }} />);
 
     expect(
-      screen.getByRole("button", { name: "Simulator: Stepped, 0.01 s" }),
+      screen.getByRole("button", {
+        name: "Run settings: Single run, Stepped, 0.01 s",
+      }),
     ).toBeTruthy();
     // Nothing of the simulator's is in the row until the popover opens.
     expect(screen.queryByLabelText(/^Step size/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("radio", { name: "Stochastic" }));
+    await openPopover();
+    fireEvent.click(screen.getByRole("radio", { name: "Distribution" }));
     await waitFor(() => expect(setMode).toHaveBeenCalledWith("stochastic"));
   });
 
@@ -146,12 +149,14 @@ describe("RunSettingsPicker", () => {
     render(<Providers simulation={{ clock: "steps" }} />);
 
     expect(
-      screen.getByRole("button", { name: "Simulator: Step by step" }),
+      screen.getByRole("button", {
+        name: "Run settings: Single run, Step by step",
+      }),
     ).toBeTruthy();
 
     await openPopover();
     expect(screen.getByRole("note").textContent).toContain(
-      "A Quick simulation fires it step by step",
+      "A single run fires it step by step",
     );
     // The simulators stay pickable: the choice stands for a timed net.
     expect(screen.getByRole("radio", { name: /^Stepped/ })).toBeTruthy();
@@ -172,13 +177,13 @@ describe("RunSettingsPicker", () => {
     // The simulator still computes the runs, so it keeps its name.
     expect(
       screen.getByRole("button", {
-        name: "Simulator: Stepped, step by step · 250 runs · to step 60",
+        name: "Run settings: Distribution, Stepped, step by step · 250 runs · to step 60",
       }),
     ).toBeTruthy();
 
     await openPopover();
     expect(screen.getByRole("note").textContent).toContain(
-      "A Stochastic simulation fires every run step by step",
+      "A distribution fires every run step by step",
     );
     // Its parameters say how it advances time, which the runs have none of.
     expect(screen.queryByLabelText(/^Step size/)).toBeNull();
@@ -311,11 +316,14 @@ describe("RunSettingsPicker", () => {
     render(<Providers simulation={{ selectSimulator }} locked />);
 
     expect(
-      (screen.getByRole("radio", { name: "Stochastic" }) as HTMLInputElement)
-        .disabled,
-    ).toBe(true);
+      screen.getByRole("button", { name: /^Run settings: Single run/ }),
+    ).toBeTruthy();
 
     const list = await openPopover();
+    expect(
+      (screen.getByRole("radio", { name: "Distribution" }) as HTMLInputElement)
+        .disabled,
+    ).toBe(true);
     fireEvent.click(within(list).getAllByRole("radio")[1]!);
     expect(selectSimulator).not.toHaveBeenCalled();
     expect(
