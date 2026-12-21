@@ -1,11 +1,11 @@
 import { getToolName, isDataUIPart, isToolUIPart } from "ai";
-import { parsePartialJsonObject } from "assistant-stream/utils";
 
 import { browserToolEnvelopeOf } from "../../contracts/conversation/client-tools/browser-tool-result";
 import { hasPendingApproval } from "./approval";
 import { latestReplyOf } from "./reading";
 
 import type {
+  ApprovalOptionKind,
   ViewAssistantMessage,
   ViewCall,
   ViewMessage,
@@ -74,20 +74,34 @@ const settlementOf = (part: ToolPart) => {
 };
 
 /**
+ * Whether a browser call held for the person's consent still waits on them:
+ * its message runs, the thread shows the call, and it has no result.
+ */
+const awaitsConsent = (
+  message: ViewAssistantMessage,
+  part: ToolPart,
+  options: ToThreadMessagesOptions,
+) =>
+  message.status.type === "running" &&
+  !isHidden(part, options) &&
+  settlementOf(part) === undefined;
+
+/**
  * A call's approval, from its entry: a browser call held for the person's
- * consent is pending while its message runs and it has no result; an entry
- * that says how the person answered gives a settled one.
+ * consent is pending while it `awaitsConsent`; an entry that says how the
+ * person answered gives a settled one.
  */
 const approvalOf = (
   message: ViewAssistantMessage,
   part: ToolPart,
   call: ViewCall | undefined,
+  options: ToThreadMessagesOptions,
 ): ThreadApproval | undefined => {
   if (call === undefined) {
     return undefined;
   }
   if (call.status === "awaiting-consent") {
-    return message.status.type === "running" && settlementOf(part) === undefined
+    return awaitsConsent(message, part, options)
       ? {
           id: part.toolCallId,
           options: call.approval.options.map((kind) => ({ id: kind, kind })),
@@ -97,6 +111,37 @@ const approvalOf = (
   return call.approved === undefined
     ? undefined
     : { id: part.toolCallId, approved: call.approved };
+};
+
+/**
+ * The answers a call whose approval has this id offers while that approval is
+ * pending, as the thread converts it, read from the call's entry and its part
+ * on its current message without converting the thread.
+ */
+export const pendingApprovalOptionsOf = (
+  view: ThreadView,
+  approvalId: string,
+  options: ToThreadMessagesOptions = noOptions,
+): readonly ApprovalOptionKind[] | undefined => {
+  const call = view.calls[approvalId];
+  if (call?.status !== "awaiting-consent") {
+    return undefined;
+  }
+  for (const message of view.messages) {
+    if (message.role !== "assistant") {
+      continue;
+    }
+    const part = message.parts.find(
+      (candidate): candidate is ToolPart =>
+        isToolUIPart(candidate) && candidate.toolCallId === approvalId,
+    );
+    if (part !== undefined) {
+      return awaitsConsent(message, part, options)
+        ? call.approval.options
+        : undefined;
+    }
+  }
+  return undefined;
 };
 
 /** Whether a message's last part is text or reasoning still being written. */
@@ -128,7 +173,7 @@ const messageStatusOf = (
       isToolUIPart(part) &&
       !isHidden(part, options) &&
       hasPendingApproval({
-        approval: approvalOf(message, part, calls[part.toolCallId]),
+        approval: approvalOf(message, part, calls[part.toolCallId], options),
       }),
   );
   const awaitsPerson =
@@ -191,16 +236,15 @@ const resultOf = (output: unknown) => {
 };
 
 /**
- * A call's arguments, marked complete once the AI SDK says its input is
- * available, so `useToolArgsStatus` can tell a finished input from one still
- * being written while the call runs.
+ * A call's arguments: the input so far while it streams, and its finished
+ * input as raw text once the AI SDK says it is available, which assistant-ui
+ * parses and marks complete, so `useToolArgsStatus` can tell a finished input
+ * from one still being written while the call runs.
  */
-const argsOf = (part: ToolPart): JsonObject => {
-  const input = (part.input ?? {}) as JsonObject;
-  return part.state === "input-streaming"
-    ? input
-    : (parsePartialJsonObject(JSON.stringify(input)) ?? input);
-};
+const argsOf = (part: ToolPart) =>
+  part.state === "input-streaming"
+    ? { args: (part.input ?? {}) as JsonObject }
+    : { argsText: JSON.stringify(part.input ?? {}) };
 
 /** The times Brunch's server stamps on a reasoning part, as assistant-ui's timing. */
 const reasoningTimingOf = (part: ReasoningPart) => {
@@ -298,14 +342,14 @@ const toAssistantThreadPart = (
   if (!isToolUIPart(part) || isHidden(part, options)) {
     return undefined;
   }
-  const approval = approvalOf(message, part, calls[part.toolCallId]);
+  const approval = approvalOf(message, part, calls[part.toolCallId], options);
   return {
     type: "tool-call",
     toolCallId: part.toolCallId,
     toolName: getToolName(part),
     // The AI SDK parts carry no raw input text while input streams, so
     // assistant-ui derives `argsText` from `args`.
-    args: argsOf(part),
+    ...argsOf(part),
     ...settlementOf(part),
     ...(approval === undefined ? {} : { approval }),
   };
@@ -355,9 +399,6 @@ const toThreadMessage = (
 ): ThreadMessageLike => {
   const custom: Record<string, unknown> = { ...message.metadata };
   if (message.role === "user") {
-    if (message.sendState !== undefined) {
-      custom.sendState = message.sendState;
-    }
     return {
       id: message.id,
       role: message.role,

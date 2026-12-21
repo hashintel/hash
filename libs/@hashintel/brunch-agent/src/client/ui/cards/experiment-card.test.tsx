@@ -312,6 +312,29 @@ describe("a call whose input is not a complete request", () => {
     expect(within(card).getByRole("status").textContent).toBe("Not running");
   });
 
+  it("draws no request for input still streaming when the reply stopped, even once it reads as a complete request", async () => {
+    renderThread(
+      <AiAssistantContents
+        onStop={noop}
+        onSubmit={noop}
+        status="ready"
+        stopped
+        messages={[
+          {
+            id: "stopped",
+            role: "assistant",
+            parts: [{ ...partialCall, input: request }],
+          },
+        ]}
+      />,
+    );
+    const card = await screen.findByRole("region", {
+      name: "Experiment: Experiment",
+    });
+    expectNoExecution(card);
+    expect(within(card).getByRole("status").textContent).toBe("Not running");
+  });
+
   it("draws no request for input held while another call's approval waits", async () => {
     renderThread(
       <AiAssistantContents

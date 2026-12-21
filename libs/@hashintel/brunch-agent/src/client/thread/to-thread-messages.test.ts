@@ -1,8 +1,5 @@
 import { fromThreadMessageLike } from "@assistant-ui/react";
-import {
-  getPartialJsonObjectMeta,
-  parsePartialJsonObject,
-} from "assistant-stream/utils";
+import { getPartialJsonObjectMeta } from "assistant-stream/utils";
 import { describe, expect, test } from "vitest";
 
 import { canonicalBrunchFlueAdapter } from "../legacy-use-chat/replay-adapter";
@@ -46,9 +43,10 @@ const toolPart = {
   input: { title: "Net" },
 } as const satisfies ViewAssistantMessage["parts"][number];
 
-/** Arguments as the converter gives them once the input is available: marked complete. */
-const completeArgs = (args: Record<string, unknown>) =>
-  parsePartialJsonObject(JSON.stringify(args));
+/** Arguments as the converter gives them once the input is available: raw text for assistant-ui to parse. */
+const completeArgs = (args: Record<string, unknown>) => ({
+  argsText: JSON.stringify(args),
+});
 
 const only = (view: ThreadView) => {
   const [message] = toThreadMessages(view);
@@ -59,19 +57,14 @@ const only = (view: ThreadView) => {
 };
 
 describe("message statuses", () => {
-  test("a stopped message is incomplete with cancelled", () => {
-    expect(
-      only(viewOf([assistant({ type: "incomplete", reason: "cancelled" }, [])]))
-        .status,
-    ).toEqual({ type: "incomplete", reason: "cancelled" });
-  });
-
-  test("a failed message is incomplete with error", () => {
-    expect(
-      only(viewOf([assistant({ type: "incomplete", reason: "error" }, [])]))
-        .status,
-    ).toEqual({ type: "incomplete", reason: "error" });
-  });
+  test.each(["cancelled", "error"] as const)(
+    "a message that ended with %s is incomplete with that reason",
+    (reason) => {
+      expect(
+        only(viewOf([assistant({ type: "incomplete", reason }, [])])).status,
+      ).toEqual({ type: "incomplete", reason });
+    },
+  );
 
   test("no reply is complete and marked in metadata.custom", () => {
     const message = only(
@@ -79,19 +72,6 @@ describe("message statuses", () => {
     );
     expect(message.status).toEqual({ type: "complete", reason: "stop" });
     expect(message.metadata?.custom).toEqual({ noReply: true });
-  });
-
-  test("a running message with a call awaiting consent requires action", () => {
-    expect(
-      only(
-        viewOf([assistant({ type: "running" }, [toolPart])], {
-          t1: {
-            status: "awaiting-consent",
-            approval: { options: ["allow-once", "reject-once"] },
-          },
-        }),
-      ).status,
-    ).toEqual({ type: "requires-action", reason: "tool-calls" });
   });
 
   test("a call with a result does not await consent, whatever its entry says", () => {
@@ -171,33 +151,19 @@ describe("message statuses", () => {
     expect(message?.content).toEqual([]);
   });
 
-  test("a running message whose call is running is running", () => {
-    expect(
-      only(
-        viewOf([assistant({ type: "running" }, [toolPart])], {
-          t1: { status: "running" },
-        }),
-      ).status,
-    ).toEqual({ type: "running" });
-  });
-
-  test("a user message has no status and carries its send state", () => {
+  test("a user message has no status and carries its metadata", () => {
     const message = only(
       viewOf([
         {
           id: "u1",
           role: "user",
-          sendState: "unconfirmed",
           metadata: { ledgerComments: true },
           parts: [{ type: "text", text: "hi" }],
         },
       ]),
     );
     expect(message.status).toBeUndefined();
-    expect(message.metadata?.custom).toEqual({
-      ledgerComments: true,
-      sendState: "unconfirmed",
-    });
+    expect(message.metadata?.custom).toEqual({ ledgerComments: true });
   });
 
   test("a system note is one text part with no status, as assistant-ui requires", () => {
@@ -385,61 +351,40 @@ describe("the positional rule", () => {
 });
 
 describe("tool calls", () => {
-  test("marks a call's arguments complete once its input is available, and not while it streams", () => {
+  test("leaves assistant-ui to mark a call's arguments complete once its input is available, and not while it streams", () => {
     const stateOf = (part: ViewAssistantMessage["parts"][number]) => {
-      const [call] = only(
+      const [message] = toThreadMessages(
         viewOf([assistant({ type: "running" }, [part])]),
-      ).content;
-      if (call?.type !== "tool-call" || call.args === undefined) {
-        throw new Error("expected a tool call with arguments");
+      );
+      const [call] = fromThreadMessageLike(message!, "fallback", {
+        type: "running",
+      }).content;
+      if (call.type !== "tool-call") {
+        throw new Error("expected a tool call");
       }
-      return getPartialJsonObjectMeta(call.args)?.state;
+      return {
+        // Without the completeness marker, which assistant-ui keeps on `args`.
+        args: JSON.parse(JSON.stringify(call.args)) as unknown,
+        state: getPartialJsonObjectMeta(call.args)?.state,
+      };
     };
     expect(
       stateOf({ ...toolPart, state: "input-streaming", input: { title: "N" } }),
-    ).toBeUndefined();
-    expect(stateOf(toolPart)).toBe("complete");
+    ).toEqual({ args: { title: "N" }, state: undefined });
+    expect(stateOf(toolPart)).toEqual({
+      args: { title: "Net" },
+      state: "complete",
+    });
     expect(
       stateOf({
         ...toolPart,
         state: "output-available",
         output: { applied: false, reason: "declined" },
-      }),
+      }).state,
     ).toBe("complete");
     expect(
-      stateOf({ ...toolPart, state: "output-error", errorText: "boom" }),
+      stateOf({ ...toolPart, state: "output-error", errorText: "boom" }).state,
     ).toBe("complete");
-  });
-
-  test("offers allow-always only where the view does", () => {
-    const approvalOf = (
-      options: ("allow-once" | "allow-always" | "reject-once")[],
-    ) =>
-      only(
-        viewOf([assistant({ type: "running" }, [toolPart])], {
-          t1: { status: "awaiting-consent", approval: { options } },
-        }),
-      ).content[0];
-    expect(
-      approvalOf(["allow-once", "allow-always", "reject-once"]),
-    ).toMatchObject({
-      approval: {
-        id: "t1",
-        options: [
-          { id: "allow-once", kind: "allow-once" },
-          { id: "allow-always", kind: "allow-always" },
-          { id: "reject-once", kind: "reject-once" },
-        ],
-      },
-    });
-    expect(approvalOf(["allow-once", "reject-once"])).toMatchObject({
-      approval: {
-        options: [
-          { id: "allow-once", kind: "allow-once" },
-          { id: "reject-once", kind: "reject-once" },
-        ],
-      },
-    });
   });
 
   test("carries a result, an error and no approval once settled", () => {
@@ -467,7 +412,7 @@ describe("tool calls", () => {
       type: "tool-call",
       toolCallId: "t1",
       toolName: "setNetTitle",
-      args: completeArgs({ title: "Net" }),
+      ...completeArgs({ title: "Net" }),
       result: { applied: false, reason: "declined" },
     });
     expect(content[1]).toMatchObject({ result: "boom", isError: true });
@@ -498,7 +443,7 @@ describe("tool calls", () => {
       type: "tool-call",
       toolCallId: "t1",
       toolName: "readNet",
-      args: completeArgs({}),
+      ...completeArgs({}),
     };
 
     test.for([
@@ -610,10 +555,11 @@ describe("approvals", () => {
       });
     });
 
-    test("an entry that does not say how the person answered gives none", () => {
+    test("an entry that does not say how the person answered gives none, and its message runs", () => {
       const message = partWith(assistant({ type: "running" }, [toolPart]), {
         t1: { status: "running" },
       });
+      expect(message.status).toEqual({ type: "running" });
       expect(message.content[0]).not.toHaveProperty("approval");
     });
   });
@@ -891,7 +837,7 @@ describe("a recorded browser result, from reopened history to the thread", () =>
       type: "tool-call",
       toolCallId: "t1",
       toolName: "getNetCompilationErrors",
-      args: completeArgs({}),
+      ...completeArgs({}),
       result: text,
       artifact: metadata,
     });

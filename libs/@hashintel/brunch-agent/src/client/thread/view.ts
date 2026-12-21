@@ -46,7 +46,7 @@ export type ViewMessageStatus =
     });
 
 /** An assistant message's `status` alone says whether it was stopped or failed. */
-export type ViewMessageMetadata = Omit<
+type ViewMessageMetadata = Omit<
   NonNullable<PetrinautAiMessage["metadata"]>,
   "stopped" | "failed"
 >;
@@ -94,12 +94,6 @@ export type ViewMessage =
 export type ApprovalOptionKind = Exclude<
   ToolApprovalOptionKind,
   "reject-always"
->;
-
-/** The answers that give no standing consent, which is all a save may offer. */
-export type OneTimeApprovalOptionKind = Exclude<
-  ApprovalOptionKind,
-  "allow-always"
 >;
 
 /**

@@ -6,11 +6,11 @@
 
 import { brunchTools } from "@hashintel/brunch-agent";
 
-import type {
-  ApprovalOptionKind,
-  OneTimeApprovalOptionKind,
-} from "../thread/view";
+import type { ApprovalOptionKind } from "../thread/view";
 import type { AiCommandActionName } from "@hashintel/petrinaut-core";
+
+/** The answers that give no standing consent, which is all a save may offer. */
+type OneTimeApprovalOptionKind = Exclude<ApprovalOptionKind, "allow-always">;
 
 type ApprovalPolicy<Kind extends ApprovalOptionKind = ApprovalOptionKind> = {
   readonly options: readonly Kind[];

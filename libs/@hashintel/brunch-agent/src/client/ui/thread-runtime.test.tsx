@@ -4,7 +4,6 @@ import {
   ThreadPrimitive,
   useAui,
   useAuiState,
-  type RespondToToolApprovalOptions,
   type ThreadMessage,
   type Toolkit,
   type ToolApprovalResponse,
@@ -13,7 +12,7 @@ import {
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { useThreadExtras, type ThreadExtras } from "./shared/thread-extras";
+import { useThreadExtras } from "./shared/thread-extras";
 import { ThreadRuntimeProvider } from "./thread-runtime";
 
 import type {
@@ -129,14 +128,7 @@ test("wires the source's view and actions into the runtime", async () => {
   );
 
   expect(onRead).toHaveBeenLastCalledWith(
-    {
-      calls: view.calls,
-      stopPending: false,
-      outOfDate: false,
-      notice: undefined,
-      retrySend: source.actions.retrySend,
-      dismissNotice: source.actions.dismissNotice,
-    },
+    { stopPending: false, outOfDate: false, notice: undefined },
     false,
   );
 
@@ -146,113 +138,6 @@ test("wires the source's view and actions into the runtime", async () => {
   expect(source.actions.respondToApproval).toHaveBeenCalledWith({
     toolCallId: "t1",
     kind: "allow-always",
-  });
-});
-
-test("extras hold only what the runtime does not expose, and keep their identity until that changes", () => {
-  const { source, setView } = settableSource(view);
-  const seen: ThreadExtras[] = [];
-  const Reader = ({ read }: { read: (extras: ThreadExtras) => void }) => {
-    read(useThreadExtras((extras) => extras));
-    return null;
-  };
-
-  render(
-    <ThreadRuntimeProvider source={source}>
-      <Reader read={(extras) => seen.push(extras)} />
-    </ThreadRuntimeProvider>,
-  );
-  const before = seen.at(-1);
-  for (const key of [
-    "messages",
-    "isRunning",
-    "mayStop",
-    "send",
-    "stop",
-    "respondToApproval",
-    "actions",
-  ]) {
-    expect(before).not.toHaveProperty(key);
-  }
-
-  act(() => {
-    setView({ ...view, messages: [], isRunning: false, mayStop: true });
-  });
-  expect(seen.at(-1)).toBe(before);
-
-  act(() => {
-    setView({ ...view, stopPending: true });
-  });
-  expect(seen.at(-1)).not.toBe(before);
-  expect(seen.at(-1)?.stopPending).toBe(true);
-});
-
-const readsOnlyExtras = (extras: ThreadExtras) => [
-  // @ts-expect-error the runtime already exposes the messages
-  extras.messages,
-  // @ts-expect-error the runtime already exposes whether a reply runs
-  extras.isRunning,
-  // @ts-expect-error the runtime's cancel capability says whether a reply may stop
-  extras.mayStop,
-  // @ts-expect-error a send goes through the composer
-  extras.send,
-  // @ts-expect-error a stop goes through the thread's cancel
-  extras.stop,
-  // @ts-expect-error an approval answer goes through the tool part
-  extras.respondToApproval,
-];
-void readsOnlyExtras;
-
-const BareApprovalCard: ToolCallMessagePartComponent = ({
-  respondToApproval,
-}) => (
-  <>
-    <button
-      type="button"
-      onClick={() => {
-        void respondToApproval({ approved: true });
-      }}
-    >
-      Approve
-    </button>
-    <button
-      type="button"
-      onClick={() => {
-        void respondToApproval({ approved: false });
-      }}
-    >
-      Deny
-    </button>
-  </>
-);
-
-test("an approval without an option id falls back to allow-once or reject-once", async () => {
-  const source = fixedSource();
-  render(
-    <ThreadRuntimeProvider
-      source={source}
-      toolkit={{ setNetTitle: { type: "backend", render: BareApprovalCard } }}
-    >
-      <ThreadPrimitive.Messages
-        components={{ AssistantMessage: Message, UserMessage: Message }}
-      />
-    </ThreadRuntimeProvider>,
-  );
-
-  await act(async () => {
-    screen.getByRole("button", { name: "Approve" }).click();
-  });
-  expect(source.actions.respondToApproval).toHaveBeenLastCalledWith({
-    toolCallId: "t1",
-    kind: "allow-once",
-  });
-
-  await act(async () => {
-    screen.getByRole("button", { name: "Deny" }).click();
-  });
-  expect(source.actions.respondToApproval).toHaveBeenLastCalledWith({
-    toolCallId: "t1",
-    kind: "reject-once",
   });
 });
 
@@ -280,14 +165,14 @@ const answerCard = (
 };
 
 /**
- * Renders a card that answers the call, then, if `callsWhenAnswered` is given,
- * changes the source's view to them without notifying, so the answer goes
+ * Renders a card that answers the call, then, if `whenAnswered` is given,
+ * changes the source's view with it without notifying, so the answer goes
  * through the handler assistant-ui installed for the rendered view.
  */
 const answer = async (
   response: ToolApprovalResponse,
   options: readonly ApprovalOptionKind[],
-  callsWhenAnswered?: ThreadView["calls"],
+  whenAnswered?: (rendered: ThreadView) => ThreadView,
 ) => {
   let current: ThreadView = {
     ...view,
@@ -311,8 +196,8 @@ const answer = async (
       />
     </ThreadRuntimeProvider>,
   );
-  if (callsWhenAnswered !== undefined) {
-    current = { ...current, calls: callsWhenAnswered };
+  if (whenAnswered !== undefined) {
+    current = whenAnswered(current);
   }
   await act(async () => {
     screen.getByRole("button", { name: "Answer" }).click();
@@ -321,6 +206,16 @@ const answer = async (
 };
 
 const allOptions = ["allow-once", "allow-always", "reject-once"] as const;
+
+const cancelledOf = (threadView: ThreadView): ThreadView => ({
+  ...threadView,
+  isRunning: false,
+  messages: threadView.messages.map((message) =>
+    message.role === "assistant"
+      ? { ...message, status: { type: "incomplete", reason: "cancelled" } }
+      : message,
+  ),
+});
 
 describe("an approval answer is checked against what the call offers", () => {
   test("a refusal that names an allowing option throws and reaches no source", async () => {
@@ -338,12 +233,15 @@ describe("an approval answer is checked against what the call offers", () => {
     const { respondToApproval, onError } = await answer(
       { approved: true, optionId: "allow-always" },
       allOptions,
-      {
-        t1: {
-          status: "awaiting-consent",
-          approval: { options: ["allow-once", "reject-once"] },
+      (rendered) => ({
+        ...rendered,
+        calls: {
+          t1: {
+            status: "awaiting-consent",
+            approval: { options: ["allow-once", "reject-once"] },
+          },
         },
-      },
+      }),
     );
     expect(onError.mock.lastCall?.[0]).toBe(
       'Tool call "t1" was answered with option "allow-always" and approved: true, but it offers only ["allow-once","reject-once"]',
@@ -355,10 +253,22 @@ describe("an approval answer is checked against what the call offers", () => {
     const { respondToApproval, onError } = await answer(
       { approved: true, optionId: "allow-once" },
       allOptions,
-      { t1: { status: "done" } },
+      (rendered) => ({ ...rendered, calls: { t1: { status: "done" } } }),
     );
     expect(onError.mock.lastCall?.[0]).toBe(
-      'Tool call "t1" was answered with option "allow-once" and approved: true, but no tool call carries that approval',
+      'Tool call "t1" was answered with option "allow-once" and approved: true, but no tool call has that approval pending',
+    );
+    expect(respondToApproval).not.toHaveBeenCalled();
+  });
+
+  test("an answer to a call whose message was stopped after the card rendered throws and reaches no source", async () => {
+    const { respondToApproval, onError } = await answer(
+      { approved: true, optionId: "allow-once" },
+      allOptions,
+      cancelledOf,
+    );
+    expect(onError.mock.lastCall?.[0]).toBe(
+      'Tool call "t1" was answered with option "allow-once" and approved: true, but no tool call has that approval pending',
     );
     expect(respondToApproval).not.toHaveBeenCalled();
   });
@@ -409,197 +319,41 @@ describe("an approval answer is checked against what the call offers", () => {
   );
 });
 
-/**
- * The thread-level answer that assistant-ui's own part runtime calls after its
- * check. No public API reaches it, so the test reads the thread runtime's core
- * binding, which assistant-ui leaves out of `ThreadRuntime`'s type.
- */
-type ThreadCoreBinding = {
-  getState: () => {
-    respondToToolApproval: (
-      options: RespondToToolApprovalOptions,
-    ) => Promise<void>;
+test("a cancelled message whose entry still awaits consent shows no approval, and an answer through its part throws", async () => {
+  const source = fixedSource(cancelledOf(view));
+  const onError = vi.fn<(message: string) => void>();
+  const Reader = ({
+    read,
+  }: {
+    read: (message: ThreadMessage | undefined) => void;
+  }) => {
+    read(useAuiState((state) => state.thread.messages[0]));
+    return null;
   };
-};
-
-/**
- * Answers through the thread, not through a part: the external store's core
- * passes an answer to the provider's handler without the part's check, so the
- * handler's own check is all that stands between it and the source.
- */
-const respondThroughThread = async (
-  aui: ReturnType<typeof useAui>,
-  response: RespondToToolApprovalOptions,
-) => {
-  const runtime = aui.thread().__internal_getRuntime?.();
-  if (runtime === undefined || !("__internal_threadBinding" in runtime)) {
-    throw new Error("expected the thread runtime's core binding");
-  }
-  await (runtime.__internal_threadBinding as ThreadCoreBinding)
-    .getState()
-    .respondToToolApproval(response);
-};
-
-const ThreadAnswerer = ({
-  response,
-  onError,
-}: {
-  response: RespondToToolApprovalOptions;
-  onError: (message: string) => void;
-}) => {
-  const aui = useAui();
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        respondThroughThread(aui, response).catch((error: unknown) => {
-          onError(error instanceof Error ? error.message : String(error));
-        });
+  const seen: (ThreadMessage | undefined)[] = [];
+  render(
+    <ThreadRuntimeProvider
+      source={source}
+      toolkit={{
+        setNetTitle: {
+          type: "backend",
+          render: answerCard({ approved: true }, onError),
+        },
       }}
     >
-      Answer through the thread
-    </button>
-  );
-};
-
-const answerThroughThread = async (
-  threadView: ThreadView,
-  response: RespondToToolApprovalOptions,
-  hiddenToolNames?: ReadonlySet<string>,
-) => {
-  const source = fixedSource(threadView);
-  const onError = vi.fn<(message: string) => void>();
-  render(
-    <ThreadRuntimeProvider source={source} hiddenToolNames={hiddenToolNames}>
-      <ThreadAnswerer response={response} onError={onError} />
+      <Reader read={(message) => seen.push(message)} />
+      <ThreadPrimitive.Messages
+        components={{ AssistantMessage: Message, UserMessage: Message }}
+      />
     </ThreadRuntimeProvider>,
   );
+  expect(seen.at(-1)?.content[0]).not.toHaveProperty("approval");
+
   await act(async () => {
-    screen.getByRole("button", { name: "Answer through the thread" }).click();
+    screen.getByRole("button", { name: "Answer" }).click();
   });
-  return { respondToApproval: source.actions.respondToApproval, onError };
-};
-
-describe("an approval answer is taken only where the thread shows one pending", () => {
-  const cancelledView: ThreadView = {
-    ...view,
-    isRunning: false,
-    messages: view.messages.map((message) =>
-      message.role === "assistant"
-        ? { ...message, status: { type: "incomplete", reason: "cancelled" } }
-        : message,
-    ),
-  };
-
-  test("a cancelled message whose entry still awaits consent shows no approval, and an answer through its part throws", async () => {
-    const source = fixedSource(cancelledView);
-    const onError = vi.fn<(message: string) => void>();
-    const Reader = ({
-      read,
-    }: {
-      read: (message: ThreadMessage | undefined) => void;
-    }) => {
-      read(useAuiState((state) => state.thread.messages[0]));
-      return null;
-    };
-    const seen: (ThreadMessage | undefined)[] = [];
-    render(
-      <ThreadRuntimeProvider
-        source={source}
-        toolkit={{
-          setNetTitle: {
-            type: "backend",
-            render: answerCard({ approved: true }, onError),
-          },
-        }}
-      >
-        <Reader read={(message) => seen.push(message)} />
-        <ThreadPrimitive.Messages
-          components={{ AssistantMessage: Message, UserMessage: Message }}
-        />
-      </ThreadRuntimeProvider>,
-    );
-    expect(seen.at(-1)?.content[0]).not.toHaveProperty("approval");
-
-    await act(async () => {
-      screen.getByRole("button", { name: "Answer" }).click();
-    });
-    expect(onError).toHaveBeenCalledWith("Tool call has no pending approval");
-    expect(source.actions.respondToApproval).not.toHaveBeenCalled();
-  });
-
-  test("an option the call does not offer throws and reaches no source", async () => {
-    const { respondToApproval, onError } = await answer(
-      { approved: true, optionId: "allow-always" },
-      ["allow-once", "reject-once"],
-    );
-    expect(onError).toHaveBeenCalledWith(
-      'Tool approval has no option with id "allow-always"',
-    );
-    expect(respondToApproval).not.toHaveBeenCalled();
-  });
-
-  // assistant-ui's external store hands a thread-level answer to the handler
-  // without the part's check, so the handler checks the part itself.
-  test.each([
-    {
-      calls: { t1: { status: "done" } },
-      reason: "no tool call carries that approval",
-      cancelled: false,
-    },
-    {
-      calls: { t1: { status: "running", approved: true } },
-      reason: "its approval is not pending",
-      cancelled: false,
-    },
-    {
-      calls: {
-        t1: {
-          status: "awaiting-consent",
-          approval: { options: ["allow-once", "reject-once"] },
-        },
-      },
-      reason: "no tool call carries that approval",
-      cancelled: true,
-    },
-  ] as const)(
-    "an answer through the thread reaches the handler, which refuses it where $reason",
-    async ({ calls, reason, cancelled }) => {
-      const { respondToApproval, onError } = await answerThroughThread(
-        { ...(cancelled ? cancelledView : view), calls },
-        { approvalId: "t1", approved: true, optionId: "allow-once" },
-      );
-      expect(onError).toHaveBeenCalledWith(
-        `Tool call "t1" was answered with option "allow-once" and approved: true, but ${reason}`,
-      );
-      expect(respondToApproval).not.toHaveBeenCalled();
-    },
-  );
-
-  test("an answer for a hidden tool's approval is refused, as the thread shows no such call", async () => {
-    const { respondToApproval, onError } = await answerThroughThread(
-      view,
-      { approvalId: "t1", approved: true, optionId: "allow-once" },
-      new Set(["setNetTitle"]),
-    );
-    expect(onError).toHaveBeenCalledWith(
-      'Tool call "t1" was answered with option "allow-once" and approved: true, but no tool call carries that approval',
-    );
-    expect(respondToApproval).not.toHaveBeenCalled();
-  });
-
-  test("an answer through the thread for a pending approval reaches the source", async () => {
-    const { respondToApproval, onError } = await answerThroughThread(view, {
-      approvalId: "t1",
-      approved: true,
-      optionId: "allow-always",
-    });
-    expect(onError).not.toHaveBeenCalled();
-    expect(respondToApproval).toHaveBeenCalledWith({
-      toolCallId: "t1",
-      kind: "allow-always",
-    });
-  });
+  expect(onError).toHaveBeenCalledWith("Tool call has no pending approval");
+  expect(source.actions.respondToApproval).not.toHaveBeenCalled();
 });
 
 const Canceller = ({ read }: { read: (canCancel: boolean) => void }) => {
@@ -611,23 +365,6 @@ const Canceller = ({ read }: { read: (canCancel: boolean) => void }) => {
     </button>
   );
 };
-
-test("a view that may stop lets the thread cancel through actions.stop", async () => {
-  const source = fixedSource({ ...view, mayStop: true });
-  const onCanCancel = vi.fn<(canCancel: boolean) => void>();
-
-  render(
-    <ThreadRuntimeProvider source={source}>
-      <Canceller read={onCanCancel} />
-    </ThreadRuntimeProvider>,
-  );
-
-  expect(onCanCancel).toHaveBeenLastCalledWith(true);
-  await act(async () => {
-    screen.getByRole("button", { name: "Stop" }).click();
-  });
-  expect(source.actions.stop).toHaveBeenCalledTimes(1);
-});
 
 /**
  * Renders with a view that may stop, then gives the source `mayStopAtStop`

@@ -1,12 +1,12 @@
 import { useAuiState } from "@assistant-ui/react";
 
-import type { ThreadActions, ThreadView } from "../../thread/view";
+import type { ThreadView } from "../../thread/view";
 
+/** What the thread draws that assistant-ui's runtime does not expose. */
 export type ThreadExtras = Pick<
   ThreadView,
-  "calls" | "stopPending" | "outOfDate" | "notice"
-> &
-  Pick<ThreadActions, "retrySend" | "dismissNotice">;
+  "stopPending" | "outOfDate" | "notice"
+>;
 
 /** Reads Brunch's extras from inside `ThreadRuntimeProvider`. */
 export const useThreadExtras = <Selected>(
