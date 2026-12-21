@@ -47,6 +47,7 @@ import {
   differentialEquationSchema,
   fusionSchema,
   metricSchema,
+  modelConstraintSchema,
   parameterSchema,
   mutationActionInputSchemas,
   placeSchema,
@@ -1615,14 +1616,24 @@ export function createPetrinautActions(
     },
     updateMetric(input) {
       const parsed = mutationActionInputSchemas.updateMetric.parse(input);
+      const { expression, code, ...fields } = parsed.update;
       mutateUpdate(parsed.update, (sdcpn) => {
-        for (const metric of sdcpn.metrics ?? []) {
-          if (metric.id === parsed.metricId) {
-            assignUpdate(metric, parsed.update);
-            metricSchema.parse(metric);
-            break;
-          }
+        const metric = (sdcpn.metrics ?? []).find(
+          ({ id }) => id === parsed.metricId,
+        );
+        if (metric === undefined) {
+          return;
         }
+        assignUpdate(metric, fields);
+        // What is given takes the place of what the metric was written in.
+        if (expression !== undefined) {
+          delete metric.code;
+          metric.expression = expression;
+        } else if (code !== undefined) {
+          delete metric.expression;
+          metric.code = code;
+        }
+        metricSchema.parse(metric);
       });
     },
     removeMetric(input) {
@@ -1638,6 +1649,39 @@ export function createPetrinautActions(
             metrics.splice(index, 1);
             break;
           }
+        }
+      });
+    },
+    addConstraint(constraint) {
+      const parsedConstraint = modelConstraintSchema.parse(constraint);
+      mutateNames((sdcpn) => {
+        const targetSdcpn = sdcpn;
+        targetSdcpn.constraints ??= [];
+        targetSdcpn.constraints.push(parsedConstraint);
+      });
+    },
+    updateConstraint(input) {
+      const parsed = mutationActionInputSchemas.updateConstraint.parse(input);
+      mutateUpdate(parsed.update, (sdcpn) => {
+        for (const constraint of sdcpn.constraints ?? []) {
+          if (constraint.id === parsed.constraintId) {
+            assignUpdate(constraint, parsed.update);
+            modelConstraintSchema.parse(constraint);
+            break;
+          }
+        }
+      });
+    },
+    removeConstraint(input) {
+      const { constraintId } =
+        mutationActionInputSchemas.removeConstraint.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        // A document can be loaded with two constraints of one id: one
+        // removal takes the first of them, as an update changes the first.
+        const constraints = sdcpn.constraints ?? [];
+        const index = constraints.findIndex(({ id }) => id === constraintId);
+        if (index !== -1) {
+          constraints.splice(index, 1);
         }
       });
     },
@@ -1922,6 +1966,8 @@ export function createPetrinautActions(
         const typeIds = new Set<string>();
         const equationIds = new Set<string>();
         const parameterIds = new Set<string>();
+        const metricIds = new Set<string>();
+        const constraintIds = new Set<string>();
 
         for (const item of parsed.items) {
           const { id } = item;
@@ -1949,6 +1995,12 @@ export function createPetrinautActions(
               break;
             case "parameter":
               parameterIds.add(id);
+              break;
+            case "metric":
+              metricIds.add(id);
+              break;
+            case "constraint":
+              constraintIds.add(id);
               break;
           }
         }
@@ -2033,6 +2085,16 @@ export function createPetrinautActions(
         }
 
         removeWhere(net.parameters, ({ id }) => parameterIds.has(id));
+
+        // Metrics belong to the document, whichever net the delete aims at.
+        if (metricIds.size > 0) {
+          removeWhere(sdcpn.metrics ?? [], ({ id }) => metricIds.has(id));
+        }
+        if (constraintIds.size > 0) {
+          removeWhere(sdcpn.constraints ?? [], ({ id }) =>
+            constraintIds.has(id),
+          );
+        }
 
         if (hasCanvasDeletes || typeIds.size > 0) {
           sanitizeAllTransitions(sdcpn);

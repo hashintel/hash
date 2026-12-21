@@ -1964,7 +1964,7 @@ describe("metric shapes", () => {
   });
 });
 
-describe("metrics read from code", () => {
+describe("metrics and constraints", () => {
   const sdcpn: SDCPN = {
     ...createSDCPN({
       places: [
@@ -1987,25 +1987,134 @@ describe("metrics read from code", () => {
       {
         id: "Backlog",
         name: "Backlog",
-        code: "return state.places.Queue.count;",
+        expression: "Queue.count",
       },
       {
         id: "Total",
         name: "Total",
         code: "return metrics.Backlog + state.places.Served.count;",
       },
+      {
+        id: "Wrong",
+        name: "Wrong",
+        expression: "Queue.count + Nowhere",
+      },
+      { id: "Typed", name: "Typed", code: "return metrics.Gone;" },
+    ],
+    constraints: [
+      { id: "StaysShort", name: "StaysShort", expression: "Queue.count <= 10" },
+      {
+        id: "WholeRun",
+        name: "WholeRun",
+        expression: "ALWAYS[0, 50](Total < 100) AND Missing > 0",
+      },
+      { id: "NoCondition", name: "NoCondition", expression: "Backlog + 1" },
+      { id: "Draft", name: "Draft", expression: "" },
     ],
   };
 
-  it("types the metrics a lambda reads", () => {
+  it("types the metrics a lambda reads, and reports each metric and constraint that does not check", () => {
     const result = check(sdcpn, DEFAULT_PETRINAUT_EXTENSIONS);
-    expect(result.itemDiagnostics).toEqual([]);
+    const reported = result.itemDiagnostics.map((item) => ({
+      item: `${item.itemType} ${item.itemId}`,
+      at: item.diagnostics.map((diagnostic) =>
+        item.content?.slice(
+          diagnostic.start,
+          (diagnostic.start ?? 0) + (diagnostic.length ?? 0),
+        ),
+      ),
+      messages: item.diagnostics.map((diagnostic) =>
+        ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+      ),
+    }));
+    expect(reported).toEqual([
+      {
+        item: "metric Wrong",
+        at: ["Nowhere"],
+        messages: ['No place, parameter or metric named "Nowhere".'],
+      },
+      {
+        item: "metric Typed",
+        at: ["metrics.Gone"],
+        messages: ["Unknown metric `Gone`."],
+      },
+      {
+        item: "constraint WholeRun",
+        at: ["Missing"],
+        messages: ['No place, parameter or metric named "Missing".'],
+      },
+      {
+        item: "constraint NoCondition",
+        // At the end of the text, where the comparison is missing.
+        at: [""],
+        messages: [expect.stringMatching(/^A constraint is a condition/u)],
+      },
+    ]);
+    // A metric or a constraint that does not check stops no run.
+    expect(result.isValid).toBe(true);
+  });
+
+  it("reports a metric with no code, and one whose code checks and the emitter refuses", () => {
+    const result = check(
+      {
+        ...createSDCPN({
+          types: [{ id: "c", elements: [{ name: "x", type: "real" }] }],
+          places: [{ id: "p1", name: "Pool", colorId: "c" }],
+        }),
+        metrics: [
+          { id: "Blank", name: "Blank", code: "" },
+          {
+            id: "Mapped",
+            name: "Mapped",
+            code: "return state.places.Pool.tokens.map((t) => t.x)[0];",
+          },
+          {
+            id: "Counted",
+            name: "Counted",
+            code: "return state.places.Pool.count;",
+          },
+        ],
+      },
+      DEFAULT_PETRINAUT_EXTENSIONS,
+    );
+    expect(
+      result.itemDiagnostics.map((item) => ({
+        item: `${item.itemType} ${item.itemId}`,
+        at: item.diagnostics.map((diagnostic) =>
+          item.content?.slice(
+            diagnostic.start,
+            (diagnostic.start ?? 0) + (diagnostic.length ?? 0),
+          ),
+        ),
+        messages: item.diagnostics.map((diagnostic) =>
+          ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+        ),
+      })),
+    ).toEqual([
+      {
+        item: "metric Blank",
+        at: [""],
+        messages: ["The metric needs an expression."],
+      },
+      {
+        item: "metric Mapped",
+        at: ["state.places.Pool.tokens.map((t) => t.x)[0]"],
+        messages: [
+          expect.stringContaining("cannot be compiled to a buffer program"),
+        ],
+      },
+    ]);
+    // The code of `Mapped` lowers, so it has a shape. `Blank` has no code.
+    expect(result.metricShapes).toEqual({
+      Mapped: "discrete",
+      Counted: "discrete",
+    });
     expect(result.isValid).toBe(true);
   });
 
   it("reports a metric a lambda reads that the model does not have", () => {
     const result = check(
-      { ...sdcpn, metrics: sdcpn.metrics!.slice(0, 1) },
+      { ...sdcpn, metrics: sdcpn.metrics!.slice(0, 1), constraints: [] },
       DEFAULT_PETRINAUT_EXTENSIONS,
     );
     expect(result.isValid).toBe(false);

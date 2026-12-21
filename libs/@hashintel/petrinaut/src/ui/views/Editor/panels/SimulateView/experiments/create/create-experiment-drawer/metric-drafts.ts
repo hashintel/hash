@@ -4,6 +4,7 @@
  */
 import { entityLabel } from "@hashintel/petrinaut-core";
 
+import { modelMetricCode } from "../../../../../../../../react/experiments/model-metric-code";
 import { summarizeMetricLspErrors } from "../../../metrics/metric-lsp";
 import { MODEL_METRIC_VALUE_PREFIX } from "../../../metrics/metric-picker-options";
 
@@ -166,7 +167,7 @@ export const metricKindPatch = (
 
     return {
       kind: "expression",
-      code: modelMetric.code,
+      code: modelMetricCode(sdcpn, modelMetric.id),
       sourceMetricId: modelMetric.id,
       // A new language session, so that the diagnostics of the code this one
       // replaces are not read as its own until the worker answers.

@@ -13,8 +13,8 @@ const experimentMetricName = (specId: string): string => `experiment:${specId}`;
  * experiment's expression metrics among its metrics, so they compile
  * alongside the model's user code in the language worker. Every metric of the
  * model stays, under its own name, for the code that reads it. A spec with
- * the id of one of them is that metric, compiled from the spec's code; any
- * other spec is added after them. The experiments provider builds the run's
+ * the id of one of them is that metric, compiled from the spec's code in the
+ * place of what the metric holds; any other spec is added after them. The experiments provider builds the run's
  * request from this net and the editor's GPU switch analyses the same net, so
  * the two cannot disagree about which metrics the shader is asked to compute.
  */
@@ -31,7 +31,12 @@ export const experimentSdcpnWithMetrics = (
     metrics: [
       ...modelMetrics.map((metric) => {
         const spec = expressionSpecs.findLast(({ id }) => id === metric.id);
-        return spec ? { ...metric, code: spec.code } : metric;
+        if (!spec) {
+          return metric;
+        }
+        // The spec's code stands in the place of the metric's expression.
+        const { expression: _expression, ...fields } = metric;
+        return { ...fields, code: spec.code };
       }),
       ...expressionSpecs
         .filter((spec) => !modelMetrics.some(({ id }) => id === spec.id))

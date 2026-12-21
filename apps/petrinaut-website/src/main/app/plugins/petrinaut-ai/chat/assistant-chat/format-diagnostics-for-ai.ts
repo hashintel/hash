@@ -39,6 +39,22 @@ const getDiagnosticEntityLabel = (uri: string, definition: SDCPN) => {
     return `Place: ${place?.name ?? parsed.itemId} visualizer`;
   }
 
+  if (parsed.itemType === "metric") {
+    const metric = definition.metrics?.find(
+      (item) => item.id === parsed.itemId,
+    );
+
+    return `Metric: ${metric?.name ?? parsed.itemId}`;
+  }
+
+  if (parsed.itemType === "constraint") {
+    const constraint = definition.constraints?.find(
+      (item) => item.id === parsed.itemId,
+    );
+
+    return `Constraint: ${constraint?.name ?? parsed.itemId}`;
+  }
+
   const transition = definition.transitions.find(
     (item) => item.id === parsed.itemId,
   );

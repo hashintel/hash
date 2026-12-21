@@ -18,6 +18,11 @@ A text goes through four stages, each in the file of its name. `analyzeExpressio
 | Check    | `check.ts`                          | What each name stands for in a model, the type of each part, and what does not fit.       |
 | Lower    | `lower.ts`, `constraint-program.ts` | The body of a metric function, or the program of a constraint.                            |
 
+## Where it is used
+
+- A metric keeps its expression in its `expression` field, and reaches the simulator through the TypeScript body the expression lowers to.
+- A constraint is kept in the model as its text, in `SDCPN.constraints`. The net-wide check reports what does not check in it.
+
 ## Grammar
 
 ```text
@@ -103,13 +108,13 @@ Other blocks import `index.ts`, which lists what the layer gives in the order a 
 - **Every stage in one call.** `analyzeExpression(text, model, target)` tokenizes, parses, checks and lowers a text. It answers the tokens, the tree, each name with what it stands for, the diagnostics, the type, the formatted text and the lowered form.
 - **Values.** `evaluateExpression(tree, checked, values)` computes a tree on the values of one instant. A part that reads a whole run has no value there. `valuesOfModel(model)` gives the values of a model, a metric's computed from its expression.
 - **What a metric is written in.** `metricExpressionOf(metric)` reads the expression of a metric, and `isTypeScriptMetric(metric)` says whether it holds TypeScript from before metrics were expressions. `metricBodiesOf(net)` answers the body each metric of a net is compiled from.
-- **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, renames)` writes a text again with the names that changed.
+- **The names of a net.** `expressionModelOfNet(net, marking)` gives the model an expression of a net is written against: its places, parameters and metrics, with their values where a marking is given. `renameInExpression(text, model, renames)` writes a text again with the names that changed. A change of name calls it for each metric and constraint, in [the document](layer:core.document).
 
 ## Rules
 
 **The text is the stored form.** A metric holds its expression as text in `expression`, and no code. A metric of a net written before metrics were expressions holds TypeScript in `code` and no expression: it runs, and an expression reads it by its name.
 
-**A body is derived, never stored.** `metricBodiesOf(net)` lowers each expression against the net it is given, once per net object, so a body cannot outlive a name it reads. A blank expression has the body that returns 0. An expression that does not check has no body: its metric computes nothing until it checks.
+**A body is derived, never stored.** `metricBodiesOf(net)` lowers each expression against the net it is given, once per net object, so a body cannot outlive a name it reads. The compile of a net, in [the HIR](layer:core.hir), and the net-wide check compile those bodies. A blank expression has the body that returns 0. An expression that does not check has no body: its metric computes nothing until it checks, the compile reports it among its failures, and the rest of the net compiles.
 
 **A model is a snapshot.** Nothing in an `ExpressionModel` changes once it is built: a change of a name, of an expression or of a value is a new model, as `expressionModelOfNet` builds one from a net. The analysis and the value of each metric are computed once for a model object and kept with it, so no metric is analysed twice and nothing kept goes stale. The check that reading ends walks the chain from each name that is read, so its cost grows with the square of the length of a chain.
 

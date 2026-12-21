@@ -138,6 +138,13 @@ outside the supported HIR subset is a blocking diagnostic.
 }
 ```
 
+A metric written as an expression stores its text and no code. `compile.ts`
+takes the body the text lowers to against the net it is given, from
+`metricBodiesOf` of [`../expression/`](layer:core.expression), and compiles
+it. Where the text does not check there is no body: the metric gets no
+artifact and an entry of `failures` with what the text does not check for, as
+a metric written in TypeScript that does not compile has.
+
 With `includeHir`, every artifact also carries the lowered `hir` tree it was
 emitted from, so the WebGPU backend can generate a shader without lowering the
 net in the browser. Metric artifacts carry it too, for the same consumer.

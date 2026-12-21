@@ -29,6 +29,7 @@ import { resolveComponent } from "../composition/interfaces";
  * order, which matches the engine's `CompiledTransition.inputPlaces`.
  */
 import { getArcEndpoint } from "../document/arc-endpoints";
+import { metricBodiesOf } from "../expression/metric-bodies";
 import {
   createArcPlaceResolver,
   DEFAULT_PETRINAUT_EXTENSIONS,
@@ -459,6 +460,18 @@ export function buildVisualizerContext(
 }
 
 /**
+ * Each metric of a net with the body it is compiled from: the TypeScript its
+ * expression lowers to, or the code of one written in TypeScript.
+ */
+const metricSourcesOf = (sdcpn: SDCPN): HirMetricSource[] => {
+  const bodies = metricBodiesOf(sdcpn);
+  return (sdcpn.metrics ?? []).map(({ name }, index) => ({
+    name,
+    code: bodies[index] ?? "",
+  }));
+};
+
+/**
  * Builds the context for a metric: every place of the root net by its name.
  * Uncolored places (and places whose color has no elements) expose
  * `count` plus an empty-record `tokens` array. Root-net parameters are
@@ -487,7 +500,7 @@ export function buildMetricContext(
     parameters: toParameterInfos(extensions.parameters ? sdcpn.parameters : []),
     places: [...placesByName.values()],
     expected,
-    metrics: (sdcpn.metrics ?? []).map(({ name, code }) => ({ name, code })),
+    metrics: metricSourcesOf(sdcpn),
   };
 }
 

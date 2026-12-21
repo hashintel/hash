@@ -186,20 +186,40 @@ const createNet = (): SDCPN => ({
   ],
 });
 
-/** The net with a metric that reads another, and transitions that read one. */
-const createNetWithMetricReads = (): SDCPN => {
+/**
+ * The net with metrics written as expressions, one written by hand that reads
+ * them, a constraint over them, and a transition that reads one.
+ */
+const createNetWithExpressions = (): SDCPN => {
   const net = createNet();
   net.metrics = [
     ...net.metrics!,
     {
       id: "metric-waiting",
       name: "Waiting",
-      code: 'return state.places["Queue"].count;',
+      expression: "Queue.count",
+    },
+    {
+      id: "metric-load",
+      name: "Load",
+      expression: "Waiting * 2",
+    },
+    {
+      id: "metric-total-wait",
+      name: "TotalWait",
+      expression: "SUM(Queue, .wait)",
     },
     {
       id: "metric-handwritten",
       name: "Handwritten",
       code: "return metrics.Waiting + metrics.Backlog;",
+    },
+  ];
+  net.constraints = [
+    {
+      id: "constraint-short",
+      name: "ShortQueue",
+      expression: "Queue.count <= 10 AND Waiting < service_rate",
     },
   ];
   net.transitions[1]!.lambdaCode = "return metrics.Waiting > 0;";
@@ -425,19 +445,109 @@ describe("followNameChanges", () => {
     });
   });
 
-  it("carries the name of a metric into the code of the root net", () => {
+  it("carries the name of a metric into the code of the root net and the expressions that read it", () => {
     const { sdcpn, effects } = rename((net) => {
       net.metrics![1]!.name = "InLine";
-    }, createNetWithMetricReads());
+    }, createNetWithExpressions());
+    const metricOf = (id: string) =>
+      sdcpn.metrics!.find((metric) => metric.id === id)!;
     expect(sdcpn.transitions[1]!.lambdaCode).toBe("return metrics.InLine > 0;");
-    expect(
-      sdcpn.metrics!.find((metric) => metric.id === "metric-handwritten")!.code,
-    ).toBe("return metrics.InLine + metrics.Backlog;");
+    expect(metricOf("metric-handwritten").code).toBe(
+      "return metrics.InLine + metrics.Backlog;",
+    );
+    expect(metricOf("metric-load").expression).toBe("InLine * 2");
+    expect(sdcpn.constraints![0]!.expression).toBe(
+      "Queue.count <= 10 AND InLine < service_rate",
+    );
     // The metrics belong to the document: a component reads none.
     expect(sdcpn.components![0]!.transitions[0]!.lambdaCode).toBe(
       "return metrics.Waiting;",
     );
-    expect(effects).toEqual({ code: 2, unrewritten: [] });
+    expect(effects).toEqual({ code: 4, unrewritten: [] });
+  });
+
+  it("carries a name into the expressions of metrics and constraints", () => {
+    const { sdcpn, effects } = rename((net) => {
+      net.places[0]!.name = "Lobby";
+      net.parameters[0]!.name = "pace";
+      net.types[0]!.elements[0]!.name = "delay";
+    }, createNetWithExpressions());
+    const expressionOf = (id: string) =>
+      sdcpn.metrics!.find((metric) => metric.id === id)!.expression;
+    expect(expressionOf("metric-waiting")).toBe("Lobby.count");
+    expect(
+      expressionOf("metric-load"),
+      "a metric is read by its name, so the expression that reads one stays",
+    ).toBe("Waiting * 2");
+    expect(expressionOf("metric-total-wait")).toBe("SUM(Lobby, .delay)");
+    expect(sdcpn.constraints![0]!.expression).toBe(
+      "Lobby.count <= 10 AND Waiting < pace",
+    );
+    expect(effects.unrewritten).toEqual([]);
+  });
+
+  it("writes no metric when an entity takes or is added under the name an expression reads", () => {
+    const paced = () => {
+      const net = createNet();
+      net.metrics!.push({
+        id: "metric-paced",
+        name: "Paced",
+        expression: "Queue.count * pace",
+      });
+      return net;
+    };
+
+    const named = rename((net) => {
+      net.parameters[0]!.name = "pace";
+    }, paced());
+    expect(named.sdcpn.metrics![1]!.expression).toBe("Queue.count * pace");
+
+    const added = rename((net) => {
+      net.parameters.push({
+        id: "parameter-pace",
+        name: "pace",
+        type: "real",
+        defaultValue: "1",
+      });
+    }, paced());
+    expect(added.sdcpn.metrics).toEqual(paced().metrics);
+    expect(added.effects).toEqual({ code: 0, unrewritten: [] });
+  });
+
+  it("carries a name into an expression that does not check", () => {
+    const drafted = () => {
+      const net = createNet();
+      net.metrics!.push(
+        {
+          id: "metric-draft",
+          name: "Draft",
+          expression: "Queue.count + Missing",
+        },
+        { id: "metric-reworded", name: "Reworded", expression: "Missing * 2" },
+        {
+          id: "metric-scaled",
+          name: "Scaled",
+          expression: "Backlog * service_rate + Missing",
+        },
+      );
+      return net;
+    };
+    const renameQueue = (net: SDCPN) => {
+      net.places[0]!.name = "Lobby";
+    };
+    const { sdcpn, effects } = rename(renameQueue, drafted());
+    expect(sdcpn.metrics![1]!.expression).toBe("Lobby.count + Missing");
+    expect(sdcpn.metrics![2]!.expression).toBe("Missing * 2");
+    expect(effects.unrewritten).toEqual([]);
+    expect(effects.code).toBe(rename(renameQueue).effects.code + 1);
+
+    const renamed = rename((net) => {
+      net.metrics![0]!.name = "Pending";
+      net.parameters[0]!.name = "pace";
+    }, drafted());
+    expect(renamed.sdcpn.metrics![3]!.expression).toBe(
+      "Pending * pace + Missing",
+    );
   });
 
   it("follows two names that trade places in one edit", () => {
@@ -613,6 +723,140 @@ describe("followNameChanges", () => {
         names: [{ from: "Queue", to: "Lobby" }],
       },
     ]);
+  });
+
+  it("lists the expression of a metric and of a constraint that reads a name two places shared", () => {
+    const sharing = () => {
+      const net = createNetWithExpressions();
+      net.places[1]!.name = "Queue";
+      return net;
+    };
+    const { sdcpn, effects } = rename((net) => {
+      net.places[1]!.name = "Lobby";
+    }, sharing());
+
+    expect(sdcpn.constraints![0]!.expression).toBe(
+      "Queue.count <= 10 AND Waiting < service_rate",
+    );
+    expect(
+      effects.unrewritten.map(({ itemId, part }) => [itemId, part]),
+      "`Load` reads the metric `Waiting`, and no place",
+    ).toEqual([
+      ["transition-serve", "lambda"],
+      ["transition-serve", "kernel"],
+      ["metric-backlog", "code"],
+      ["metric-waiting", "code"],
+      ["metric-total-wait", "code"],
+      ["constraint-short", "expression"],
+    ]);
+    const ofConstraint = ({ unrewritten }: typeof effects) =>
+      unrewritten.filter(({ itemId }) => itemId === "constraint-short");
+    // The first place kept the name, so the constraint reads it still.
+    expect(ofConstraint(effects)).toEqual([
+      {
+        itemId: "constraint-short",
+        part: "expression",
+        cause: "shared name",
+        reason:
+          "More than one entity was named `Queue`, and the code does not say which it reads, so it was left as it is.",
+        resolves: true,
+        names: [{ from: "Queue", to: "Lobby" }],
+      },
+    ]);
+
+    const neitherKept = rename((net) => {
+      net.places[0]!.name = "Hall";
+      net.places[1]!.name = "Lobby";
+    }, sharing());
+    expect(ofConstraint(neitherKept.effects)).toMatchObject([
+      {
+        resolves: false,
+        names: [
+          { from: "Queue", to: "Hall" },
+          { from: "Queue", to: "Lobby" },
+        ],
+      },
+    ]);
+  });
+
+  it("lists the expression of a constraint that reads a name two metrics shared", () => {
+    const sharing = createNetWithExpressions();
+    const second = sharing.metrics!.find(({ id }) => id === "metric-load")!;
+    second.name = "Waiting";
+    const { sdcpn, effects } = rename((net) => {
+      net.metrics!.find(({ id }) => id === "metric-load")!.name = "Waiting2";
+    }, sharing);
+
+    // The first metric kept the name, so the constraint reads it still.
+    expect(sdcpn.constraints![0]!.expression).toBe(
+      "Queue.count <= 10 AND Waiting < service_rate",
+    );
+    expect(
+      effects.unrewritten.filter(({ itemId }) => itemId === "constraint-short"),
+    ).toEqual([
+      {
+        itemId: "constraint-short",
+        part: "expression",
+        cause: "shared name",
+        reason:
+          "More than one entity was named `Waiting`, and the code does not say which it reads, so it was left as it is.",
+        resolves: true,
+        names: [{ from: "Waiting", to: "Waiting2" }],
+      },
+    ]);
+  });
+
+  it("lists an expression that reads a name two parameters shared, or two attributes of the tokens it reads", () => {
+    const shared = createNetWithExpressions();
+    shared.parameters.push({
+      id: "parameter-other",
+      name: "service_rate",
+      type: "real",
+      defaultValue: "2",
+    });
+    shared.types[0]!.elements.push({
+      id: "attribute-other",
+      name: "wait",
+      type: "real",
+    });
+    shared.constraints!.push({
+      id: "constraint-parcels",
+      name: "LightParcels",
+      expression: "SUM(Parcels, .wait) < 5",
+    });
+    const { effects } = rename((net) => {
+      net.parameters[1]!.name = "service_rate2";
+      net.types[0]!.elements[1]!.name = "wait2";
+    }, shared);
+
+    const left = (itemId: string) =>
+      effects.unrewritten
+        .filter((code) => code.itemId === itemId)
+        .map(({ part, cause, resolves, names }) => ({
+          part,
+          cause,
+          resolves,
+          names,
+        }));
+    expect(left("metric-total-wait")).toEqual([
+      {
+        part: "code",
+        cause: "shared name",
+        resolves: true,
+        names: [{ from: "wait", to: "wait2" }],
+      },
+    ]);
+    expect(left("constraint-short")).toEqual([
+      {
+        part: "expression",
+        cause: "shared name",
+        resolves: true,
+        names: [{ from: "service_rate", to: "service_rate2" }],
+      },
+    ]);
+    // The tokens of `Parcels` are of another type, whose `wait` is one
+    // attribute alone.
+    expect(left("constraint-parcels")).toEqual([]);
   });
 
   it("follows a name two places shared into the code of a transition whose arcs reach one of them", () => {
@@ -854,16 +1098,16 @@ describe("nameChangeEffects", () => {
     );
   });
 
-  it("counts the code that reads a metric", () => {
-    const sdcpn = createNetWithMetricReads();
-    const untouched = createNetWithMetricReads();
+  it("counts the code and the expressions that read a metric", () => {
+    const sdcpn = createNetWithExpressions();
+    const untouched = createNetWithExpressions();
     expect(
       nameChangeEffects(
         sdcpn,
         { kind: "metric", id: "metric-waiting" },
         "InLine",
       ),
-    ).toEqual({ code: 2, unrewritten: [] });
+    ).toEqual({ code: 4, unrewritten: [] });
     expect(sdcpn).toEqual(untouched);
   });
 

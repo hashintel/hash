@@ -237,3 +237,56 @@ return [{ v: b.x - a.x }];`,
     expect(failures[0]?.diagnostics[0]?.code).toBe("hir:index-out-of-bounds");
   });
 });
+
+describe("compileHirArtifacts with a metric written as an expression", () => {
+  const net = (expression: string): SDCPN => ({
+    types: [],
+    differentialEquations: [],
+    parameters: [],
+    places: ["Queue", "Served"].map((name) => ({
+      id: name.toLowerCase(),
+      name,
+      colorId: null,
+      dynamicsEnabled: false,
+      x: 0,
+      y: 0,
+    })),
+    transitions: [],
+    metrics: [
+      { id: "total", name: "Total", expression },
+      { id: "served", name: "Done", expression: "Served" },
+    ],
+  });
+
+  it("compiles the body the text lowers to", () => {
+    const { artifacts, failures } = compileHirArtifacts(net("Queue + Served"));
+    expect(failures).toEqual([]);
+    expect(artifacts.metrics.total?.placeNames).toEqual(["Queue", "Served"]);
+  });
+
+  it("reports a text that does not check, gives it no artifact, and compiles the rest", () => {
+    const { artifacts, failures } = compileHirArtifacts(net("Queue + Gone"));
+    expect(failures).toEqual([
+      {
+        itemId: "total",
+        itemType: "metric",
+        diagnostics: [
+          {
+            code: "expression:does-not-check",
+            message: 'No place, parameter or metric named "Gone".',
+            severity: "error",
+            span: { start: 8, length: 4 },
+          },
+        ],
+      },
+    ]);
+    expect(artifacts.metrics.total).toBeUndefined();
+    expect(artifacts.metrics.served?.placeNames).toEqual(["Served"]);
+  });
+
+  it("gives a blank text the artifact of 0", () => {
+    const { artifacts, failures } = compileHirArtifacts(net("  "));
+    expect(failures).toEqual([]);
+    expect(artifacts.metrics.total?.placeNames).toEqual([]);
+  });
+});

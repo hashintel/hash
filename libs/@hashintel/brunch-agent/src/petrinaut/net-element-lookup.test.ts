@@ -201,6 +201,13 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
         initialState: { type: "per_place", content: {} },
       },
     ],
+    constraints: [
+      {
+        id: toPetrinautId("short-queue"),
+        name: "ShortQueue",
+        expression: "Wait < 10",
+      },
+    ],
   } satisfies SDCPN;
 
   // Each kind's stored IDs, by the name the model would write for them.
@@ -216,6 +223,7 @@ test("the indexed lookup agrees with a `namesId` scan of every kind's stored IDs
     typeElement: ["age"],
     scenario: ["busy"],
     metric: ["wait"],
+    constraint: ["short-queue"],
     component: ["desk"],
   };
   const stored = netElementKinds.flatMap((kind) =>

@@ -109,8 +109,26 @@ test("an address becomes the selection of every element the net holds under it, 
   }
 });
 
+test("a metric becomes a selection, as the editor can select one", () => {
+  expect(netElementSelectionItems(netElements, { id: "wait" })).toEqual([
+    { type: "metric", id: toPetrinautId("wait") },
+  ]);
+});
+
 test("kinds the editor cannot select, and elements the net lacks, have no selection", () => {
-  expect(netElementSelectionItems(netElements, { id: "wait" })).toEqual([]);
+  const withScenario = netElementLookupOf({
+    ...sharedIdNet,
+    scenarios: [
+      {
+        id: toPetrinautId("peak"),
+        name: "Peak",
+        scenarioParameters: [],
+        parameterOverrides: {},
+        initialState: { type: "per_place", content: {} },
+      },
+    ],
+  });
+  expect(netElementSelectionItems(withScenario, { id: "peak" })).toEqual([]);
   expect(netElementSelectionItems(netElements, { id: "elsewhere" })).toEqual(
     [],
   );

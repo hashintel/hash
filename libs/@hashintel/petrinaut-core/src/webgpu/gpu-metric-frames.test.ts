@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { productionMachines } from "../examples/production-with-machine-failure";
 import { sirModel } from "../examples/sir-model";
+import { metricTextOf } from "../expression/metric-source";
 import { compileHirArtifacts } from "../hir";
 import { toGpuMetricFrames, toGpuMetricSpecs } from "./gpu-metric-frames";
 import { decodeHistogramFrames } from "./runner/histogram-frames";
@@ -32,7 +33,7 @@ const modelMetricSpec = (
     kind: "expression",
     id: metric.id,
     label: metric.name,
-    code: metric.code,
+    code: metricTextOf(metric),
     artifact,
     ...overrides,
   };
