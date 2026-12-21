@@ -64,6 +64,11 @@ export type SimulatorRefusals = ReadonlyMap<string, SimulatorRefusal | null>;
  * outside what WebGPU adaptive takes, which is narrower than what the
  * analysis accepts; the analysis adds what only the net's compiled code
  * shows.
+ *
+ * A verdict is pending only while there is none to stand on. An analysis
+ * that runs again after a refusal leaves the refusal standing until it
+ * lands, so a refused simulator does not come back for the length of a
+ * check each time the form changes.
  */
 export const simulatorRefusalsFor = (
   registrations: readonly SimulatorRegistration[],
@@ -92,7 +97,7 @@ export const simulatorRefusalsFor = (
           ? {
               reason:
                 gpu.reason ?? "Checking whether the net can run on the GPU",
-              pending: gpu.pending,
+              pending: gpu.pending && gpu.reason === null,
             }
           : null,
       ];
