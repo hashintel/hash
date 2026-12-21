@@ -56,10 +56,15 @@ const openStream = (
   };
 };
 
-/** `stream`, read continuously: the text so far, and how reading ended. */
+/** `stream`, read continuously: the chunks and text so far, and how reading ended. */
 const readContinuously = (stream: ReturnType<typeof openStream>) => {
   const decoder = new TextDecoder();
-  const read = { text: "", done: false, error: undefined as unknown };
+  const read = {
+    chunks: [] as Uint8Array[],
+    text: "",
+    done: false,
+    error: undefined as unknown,
+  };
   void (async () => {
     try {
       for (;;) {
@@ -69,6 +74,7 @@ const readContinuously = (stream: ReturnType<typeof openStream>) => {
         if (next.done) {
           break;
         }
+        read.chunks.push(next.value);
         read.text += decoder.decode(next.value, { stream: true });
       }
       read.done = true;
@@ -436,6 +442,39 @@ test.each<{
     sent: [...utf8Bom, ...twoEvents],
   },
   {
+    start: "a BOM alone that comes at once, then a pause",
+    steps: [utf8Bom, "idle", "idle", "idle", twoEvents],
+    sent: [
+      ...utf8Bom,
+      ...[1, 2, 3].flatMap(() => heartbeatBytes),
+      ...twoEvents,
+    ],
+  },
+  {
+    start: "a BOM split over chunks that come at once, then a pause",
+    steps: [[0xef], [0xbb, 0xbf], "idle", twoEvents],
+    sent: [...utf8Bom, ...heartbeatBytes, ...twoEvents],
+  },
+  {
+    start: "a BOM's first bytes alone, then a pause, then others",
+    steps: [[0xef, 0xbb], "idle", "idle", [0x41, 0x0a, 0x0a, ...twoEvents]],
+    sent: [
+      ...heartbeatBytes,
+      ...heartbeatBytes,
+      0xef,
+      0xbb,
+      0x41,
+      0x0a,
+      0x0a,
+      ...twoEvents,
+    ],
+  },
+  {
+    start: "a BOM's first bytes and others at once, then a pause",
+    steps: [[0xef, 0xbb, 0x41, 0x0a, 0x0a, ...twoEvents], "idle"],
+    sent: [0xef, 0xbb, 0x41, 0x0a, 0x0a, ...twoEvents, ...heartbeatBytes],
+  },
+  {
     start: "no BOM",
     steps: ["idle", twoEvents],
     sent: [...heartbeatBytes, ...twoEvents],
@@ -465,18 +504,7 @@ test.each<{
   async ({ steps, sent }) => {
     vi.useFakeTimers();
     const stream = openStream();
-    const chunks: Uint8Array[] = [];
-    void (async () => {
-      for (;;) {
-        // Each read waits for the one before.
-        // eslint-disable-next-line no-await-in-loop
-        const next = await stream.reader.read();
-        if (next.done) {
-          break;
-        }
-        chunks.push(next.value);
-      }
-    })();
+    const { chunks } = readContinuously(stream);
     const sourceChunks: Uint8Array[] = [];
     for (const step of steps) {
       if (step === "idle") {

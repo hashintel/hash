@@ -26,6 +26,7 @@ const crHeartbeat = new TextEncoder().encode(": heartbeat\r\r");
 
 /** The UTF-8 byte order mark a stream may begin with, which a reader drops only at its start. */
 const utf8Bom = Uint8Array.of(0xef, 0xbb, 0xbf);
+const noBytes = new Uint8Array(0);
 
 /**
  * Whether the bytes written so far end an event: SSE ends a line with CRLF,
@@ -63,9 +64,10 @@ const sseFraming = () => {
  * everything before it, so a paused reader gets at most one, and empty
  * chunks are dropped rather than counted as bytes. The heartbeat stops when
  * the body ends or errors, or the client cancels, which the body is told.
- * A body that begins with a UTF-8 BOM after a heartbeat loses that BOM,
- * which a reader drops only at the stream's start, so it reads the first
- * event as it would have. Status, status text and headers are kept, but `Content-Length`, which the
+ * A UTF-8 BOM the body begins with stays whole and first: it is kept when
+ * it comes before any heartbeat, and dropped after one, since a reader drops
+ * a BOM only at the stream's start; either way heartbeats go around it.
+ * Status, status text and headers are kept, but `Content-Length`, which the
  * heartbeats would break; a response without a body is returned as it is.
  */
 export const withSseHeartbeat = (
@@ -78,44 +80,47 @@ export const withSseHeartbeat = (
   const reader = response.body.getReader();
   const framing = sseFraming();
   /**
-   * Before the body's first byte, "unseen"; once a heartbeat has gone first,
-   * how many bytes of a leading BOM have come and are held, since a reader
-   * would keep that BOM, no longer at the start, in the first event's line;
-   * then "done".
+   * The body's start, until it shows whether it begins with a BOM: how many
+   * of the BOM's bytes have come, held back so no heartbeat falls between
+   * them, and whether a heartbeat has gone first. A BOM is no part of an
+   * event, so framing never scans it.
    */
-  let leading: "unseen" | number | "done" = "unseen";
-  /** `bytes`, without a leading BOM that a heartbeat went before. */
-  const withoutLeadingBom = (bytes: Uint8Array): Uint8Array => {
-    if (leading === "done" || bytes.byteLength === 0) {
-      return bytes;
+  const start = { held: 0, afterHeartbeat: false, done: false };
+  /**
+   * `bytes` as a leading BOM to forward and the body's own bytes, both empty
+   * while a BOM may still be coming. A BOM a heartbeat went before is
+   * dropped: a reader drops a BOM only at the stream's start, and would keep
+   * this one in the first event's line.
+   */
+  const classify = (bytes: Uint8Array) => {
+    if (start.done) {
+      return { bom: noBytes, rest: bytes };
     }
-    if (leading === "unseen") {
-      leading = "done";
-      return bytes;
-    }
-    const held = leading;
     let matched = 0;
     while (
       matched < bytes.byteLength &&
-      held + matched < utf8Bom.byteLength &&
-      bytes[matched] === utf8Bom[held + matched]
+      start.held + matched < utf8Bom.byteLength &&
+      bytes[matched] === utf8Bom[start.held + matched]
     ) {
       matched++;
     }
-    if (held + matched === utf8Bom.byteLength) {
-      leading = "done";
-      return bytes.subarray(matched);
+    if (start.held + matched === utf8Bom.byteLength) {
+      start.done = true;
+      return {
+        bom: start.afterHeartbeat ? noBytes : utf8Bom.slice(),
+        rest: bytes.subarray(matched),
+      };
     }
     if (matched === bytes.byteLength) {
-      leading = held + matched;
-      return bytes.subarray(matched);
+      start.held += matched;
+      return { bom: noBytes, rest: noBytes };
     }
     // Not a BOM: the bytes held are the body's own.
-    leading = "done";
-    const kept = new Uint8Array(held + bytes.byteLength);
-    kept.set(utf8Bom.subarray(0, held));
-    kept.set(bytes, held);
-    return kept;
+    start.done = true;
+    const rest = new Uint8Array(start.held + bytes.byteLength);
+    rest.set(utf8Bom.subarray(0, start.held));
+    rest.set(bytes, start.held);
+    return { bom: noBytes, rest };
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let ended = false;
@@ -135,8 +140,8 @@ export const withSseHeartbeat = (
           const heartbeat = framing.state.afterCr ? crHeartbeat : lfHeartbeat;
           framing.scan(heartbeat);
           controller.enqueue(heartbeat);
-          if (leading === "unseen") {
-            leading = 0;
+          if (!start.done) {
+            start.afterHeartbeat = true;
           }
         }
         restart();
@@ -150,28 +155,32 @@ export const withSseHeartbeat = (
     pull: async (controller) => {
       try {
         let next = await reader.read();
-        let bytes = next.done ? undefined : withoutLeadingBom(next.value);
-        while (bytes?.byteLength === 0) {
+        let chunk = next.done ? undefined : classify(next.value);
+        while (chunk && chunk.bom.byteLength + chunk.rest.byteLength === 0) {
           // An empty chunk, or one held as part of a BOM, is no byte: read on.
           // eslint-disable-next-line no-await-in-loop
           next = await reader.read();
-          bytes = next.done ? undefined : withoutLeadingBom(next.value);
+          chunk = next.done ? undefined : classify(next.value);
         }
         if (ended) {
           return;
         }
-        if (bytes === undefined) {
-          if (typeof leading === "number" && leading > 0) {
+        if (chunk === undefined) {
+          if (!start.done && start.held > 0) {
             // The body ended within what began like a BOM: those were its bytes.
-            controller.enqueue(utf8Bom.slice(0, leading));
+            controller.enqueue(utf8Bom.slice(0, start.held));
           }
-          leading = "done";
           stop();
           controller.close();
           return;
         }
-        framing.scan(bytes);
-        controller.enqueue(bytes);
+        if (chunk.bom.byteLength > 0) {
+          controller.enqueue(chunk.bom);
+        }
+        if (chunk.rest.byteLength > 0) {
+          framing.scan(chunk.rest);
+          controller.enqueue(chunk.rest);
+        }
         restart();
       } catch (error) {
         if (ended) {
