@@ -9,6 +9,9 @@ import { cloneUserKeyedRecord } from "../../validation/record-keys";
 import type { Place } from "../../types/sdcpn";
 import type { SimulationFrameReader } from "../api";
 
+/** What an evaluator reads of a frame: its raw buffers, and nothing else. */
+export type HirMetricFrame = Pick<SimulationFrameReader, "getRawView">;
+
 /**
  * Binds a compiled HIR metric artifact to frame readers.
  *
@@ -23,14 +26,17 @@ import type { SimulationFrameReader } from "../api";
 export function createHirMetricEvaluator(args: {
   /** Display name used in error messages (metric label or name). */
   metricName: string;
+  /** What error messages call the thing evaluated. Defaults to `Metric`. */
+  kind?: "Metric" | "Constraint";
   artifact: HirMetricArtifact;
   /** Root-net places, used to resolve place display names to ids. */
   places: readonly Pick<Place, "id" | "name">[];
   /** Resolved net parameter values bound to ambient `parameters.<name>`
    * reads. Defaults to `{}` (no parameters / parameters extension off). */
   parameterValues?: HirParameterValues;
-}): (frame: SimulationFrameReader) => number {
+}): (frame: HirMetricFrame) => number {
   const { metricName, artifact, places, parameterValues = {} } = args;
+  const subject = `${args.kind ?? "Metric"} "${metricName}"`;
   // Last place wins for duplicate names, matching the HIR metric context.
   const placeIdByName = new Map(places.map((place) => [place.name, place.id]));
 
@@ -42,7 +48,7 @@ export function createHirMetricEvaluator(args: {
     get: (id: number): string => {
       if (!currentPool) {
         throw new Error(
-          `Metric "${metricName}" cannot decode string token attributes because this frame has no string pool.`,
+          `${subject} cannot decode string token attributes because this frame has no string pool.`,
         );
       }
       return currentPool.get(id);
@@ -71,7 +77,7 @@ export function createHirMetricEvaluator(args: {
     const raw = frame.getRawView?.();
     if (!raw) {
       throw new Error(
-        `Metric "${metricName}" cannot run here — this frame source does not expose raw buffer access.`,
+        `${subject} cannot run here: this frame source does not expose raw buffer access.`,
       );
     }
 
@@ -83,7 +89,7 @@ export function createHirMetricEvaluator(args: {
           placeId === undefined ? undefined : raw.placeIndexById.get(placeId);
         if (placeIndex === undefined) {
           throw new Error(
-            `Metric "${metricName}" reads place "${placeName}", which does not exist in this simulation.`,
+            `${subject} reads place "${placeName}", which does not exist in this simulation.`,
           );
         }
         placeIndices[ordinal] = placeIndex;
@@ -114,7 +120,7 @@ export function createHirMetricEvaluator(args: {
     }
     if (typeof result !== "number" || !Number.isFinite(result)) {
       throw new Error(
-        `Metric "${metricName}" returned ${String(result)}, expected a finite number.`,
+        `${subject} returned ${String(result)}, expected a finite number.`,
       );
     }
     return result;
