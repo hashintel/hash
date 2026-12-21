@@ -220,6 +220,7 @@ const componentCollections = [
   "parameters",
   "componentInstances",
   "fusions",
+  "visualizers",
 ];
 
 const named = <Item extends { readonly id: string; readonly name?: string }>(
@@ -313,6 +314,7 @@ const netElementsIn = (
   }),
   ...named("parameter", net.parameters, { parent: component }),
   ...named("componentInstance", net.componentInstances, { parent: component }),
+  ...named("visualizer", net.visualizers, { parent: component }),
   ...(net.fusions ?? []).map((fusion): ComparedElement => {
     const name = fusionName(root, net, fusion);
     return {
@@ -550,6 +552,10 @@ const callTargetKeys = {
   removeFusionMember: "fusionId",
   replaceFusionMember: "fusionId",
   setImplementation: "interfaceId",
+  addNetVisualizer: null,
+  updateNetVisualizer: "visualizerId",
+  removeNetVisualizer: "visualizerId",
+  moveNetVisualizer: "visualizerId",
   deleteItemsByIds: null,
   commitNodePositions: null,
 } as const satisfies {

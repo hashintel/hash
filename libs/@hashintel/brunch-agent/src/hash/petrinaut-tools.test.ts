@@ -10,8 +10,18 @@ import {
   unknownEditorRefusal,
 } from "./petrinaut-tools";
 
-/** Catalogue operations the HASH agent drops for its per-kind tools. */
-const dropped = ["deleteItemsByIds", "commitNodePositions"];
+/**
+ * Catalogue operations the HASH agent drops: two for its per-kind tools, and
+ * a net's visualizers, which HASH's page has no tools for yet.
+ */
+const dropped = [
+  "deleteItemsByIds",
+  "commitNodePositions",
+  "addNetVisualizer",
+  "updateNetVisualizer",
+  "removeNetVisualizer",
+  "moveNetVisualizer",
+];
 
 test("every catalogue operation is run by one of HASH's tools or dropped, so none stays canonical", () => {
   const mapped = Object.values(hashPetrinautTools).flatMap(

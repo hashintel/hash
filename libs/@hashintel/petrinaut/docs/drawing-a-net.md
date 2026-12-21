@@ -256,6 +256,8 @@ The left sidebar holds **Entities**, one tree of everything in the net, in these
 
 A group appears only when the net's [extensions](petri-net-extensions.md) allow it: Token Types needs colours, Differential Equations needs colours and dynamics, Parameters needs parameters. A net with components gets a **Components** panel below the tree, once **Net Components** is switched on in [visual settings](visual-settings.md); that setting is off by default.
 
+Below the tree, a net with token types has a **Visualizers** section: the [visualizers of the open net](petri-net-extensions.md#net-visualizers), each a picture of the whole net that opens in place of the canvas. It sits above the **Nets** panel where there is one.
+
 A row shows the object's name. An object with a [title](#names-and-titles) shows the title, with its name below it.
 
 Toggle the sidebar with the button in the top-left corner.

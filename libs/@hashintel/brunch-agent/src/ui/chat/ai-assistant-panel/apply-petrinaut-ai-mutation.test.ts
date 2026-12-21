@@ -679,6 +679,7 @@ describe("a create whose ID the net already holds", () => {
         "addComponent",
         "addComponentInstance",
         "addFusion",
+        "addNetVisualizer",
       ],
       unchecked: ["addArc", "addTypeElement", "addFusionMember"],
     });

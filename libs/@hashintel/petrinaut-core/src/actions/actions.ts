@@ -47,6 +47,7 @@ import {
   differentialEquationSchema,
   fusionSchema,
   metricSchema,
+  netVisualizerSchema,
   parameterSchema,
   mutationActionInputSchemas,
   placeSchema,
@@ -70,6 +71,7 @@ import type {
   FusionMember,
   ID,
   InputArc,
+  NetVisualizer,
   OutputArc,
   SDCPN,
 } from "../types/sdcpn";
@@ -107,6 +109,7 @@ type MutableNet = Pick<
 > & {
   componentInstances?: ComponentInstance[];
   fusions?: Fusion[];
+  visualizers?: NetVisualizer[];
 };
 
 type TransitionTemplateArc = {
@@ -1735,6 +1738,61 @@ export function createPetrinautActions(
         }
       });
     },
+    addNetVisualizer(input) {
+      const parsed = mutationActionInputSchemas.addNetVisualizer.parse(input);
+      const [targetComponentId, visualizer] = splitTargetComponentId(parsed);
+      const parsedVisualizer = netVisualizerSchema.parse(visualizer);
+      mutateNames((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, targetComponentId);
+        net.visualizers ??= [];
+        net.visualizers.push(parsedVisualizer);
+      });
+    },
+    updateNetVisualizer(input) {
+      const parsed =
+        mutationActionInputSchemas.updateNetVisualizer.parse(input);
+      mutateUpdate(parsed.update, (sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        const visualizer = net.visualizers?.find(
+          ({ id }) => id === parsed.visualizerId,
+        );
+        if (visualizer) {
+          assignUpdate(visualizer, parsed.update);
+          netVisualizerSchema.parse(visualizer);
+        }
+      });
+    },
+    removeNetVisualizer(input) {
+      const parsed =
+        mutationActionInputSchemas.removeNetVisualizer.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        const net = resolveTargetNet(sdcpn, parsed.targetComponentId);
+        const remaining = (net.visualizers ?? []).filter(
+          ({ id }) => id !== parsed.visualizerId,
+        );
+        // A net without a visualizer has no list: absent is its unset state.
+        if (remaining.length === 0) {
+          delete net.visualizers;
+        } else {
+          net.visualizers = remaining;
+        }
+      });
+    },
+    moveNetVisualizer(input) {
+      const parsed = mutationActionInputSchemas.moveNetVisualizer.parse(input);
+      mutateWithExtensionGuards((sdcpn) => {
+        const visualizers =
+          resolveTargetNet(sdcpn, parsed.targetComponentId).visualizers ?? [];
+        const fromIndex = visualizers.findIndex(
+          ({ id }) => id === parsed.visualizerId,
+        );
+        const [visualizer] =
+          fromIndex === -1 ? [] : visualizers.splice(fromIndex, 1);
+        if (visualizer) {
+          visualizers.splice(parsed.toIndex, 0, visualizer);
+        }
+      });
+    },
     addComponentInstance(input) {
       const parsed =
         mutationActionInputSchemas.addComponentInstance.parse(input);
@@ -1922,6 +1980,7 @@ export function createPetrinautActions(
         const typeIds = new Set<string>();
         const equationIds = new Set<string>();
         const parameterIds = new Set<string>();
+        const visualizerIds = new Set<string>();
 
         for (const item of parsed.items) {
           const { id } = item;
@@ -1949,6 +2008,9 @@ export function createPetrinautActions(
               break;
             case "parameter":
               parameterIds.add(id);
+              break;
+            case "visualizer":
+              visualizerIds.add(id);
               break;
           }
         }
@@ -2033,6 +2095,14 @@ export function createPetrinautActions(
         }
 
         removeWhere(net.parameters, ({ id }) => parameterIds.has(id));
+
+        if (visualizerIds.size > 0 && net.visualizers) {
+          removeWhere(net.visualizers, ({ id }) => visualizerIds.has(id));
+          // A net without a visualizer has no list: absent is its unset state.
+          if (net.visualizers.length === 0) {
+            delete net.visualizers;
+          }
+        }
 
         if (hasCanvasDeletes || typeIds.size > 0) {
           sanitizeAllTransitions(sdcpn);

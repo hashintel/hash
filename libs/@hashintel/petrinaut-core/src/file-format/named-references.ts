@@ -32,6 +32,7 @@ const netCollections = [
   ["transitions", "transition"],
   ["types", "type"],
   ["differentialEquations", "differentialEquation"],
+  ["visualizers", "visualizer"],
   ["metrics", "metric"],
   ["scenarios", "scenario"],
 ] as const;
@@ -385,6 +386,7 @@ const convertNet = (
       (value) => component(value, document.components, "implementation"),
     ),
   );
+  convert("visualizers", "visualizer");
   convert("metrics", "metric");
   convert("scenarios", "scenario", (scenario) =>
     convertScenario(scenario, own.keys, direction),

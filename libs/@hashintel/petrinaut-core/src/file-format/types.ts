@@ -12,6 +12,7 @@ import {
   fusionSchema as currentFusionSchema,
   importSchema,
   inputArcSchema as currentInputArcSchema,
+  netVisualizerSchema as currentNetVisualizerSchema,
   metadataSchema,
   outputArcSchema as currentOutputArcSchema,
   parameterSchema as currentParameterSchema,
@@ -156,6 +157,13 @@ const metricSchema = z.object({
   code: z.string().default(""),
 });
 
+const netVisualizerSchema = z.object({
+  ...currentNetVisualizerSchema.shape,
+  id: z.string(),
+  name: z.string(),
+  code: z.string().default(""),
+});
+
 const componentInstanceSchema = z.object({
   ...currentComponentInstanceSchema.shape,
   id: z.string(),
@@ -194,6 +202,7 @@ const componentSchema = z
     parameters: z.array(parameterSchema).default([]),
     componentInstances: z.array(componentInstanceSchema).default([]),
     fusions: z.array(fusionSchema).optional(),
+    visualizers: z.array(netVisualizerSchema).optional(),
   })
   // The flag is `true` or absent in a document: `false` reads as absent.
   .transform(({ interface: isInterface, ...component }) =>
@@ -225,6 +234,8 @@ export const sdcpnSchema = z.object({
       }),
     )
     .optional(),
+  // Absent in a net without a visualizer of its own.
+  visualizers: z.array(netVisualizerSchema).optional(),
 });
 
 const fileMetaSchema = z.object({

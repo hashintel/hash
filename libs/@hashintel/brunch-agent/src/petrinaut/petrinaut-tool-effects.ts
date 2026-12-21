@@ -98,6 +98,10 @@ export const petrinautToolEffects = {
   // The member it replaces leaves the fusion, as `removeFusionMember` takes one out.
   replaceFusionMember: removal("fusion"),
   setImplementation: mutation("component"),
+  addNetVisualizer: mutation("visualizer"),
+  updateNetVisualizer: mutation("visualizer"),
+  removeNetVisualizer: removal("visualizer"),
+  moveNetVisualizer: mutation("visualizer"),
   deleteItemsByIds: removal(...selectionItemTypes),
   commitNodePositions: layout,
   setNetTitle: mutation(),

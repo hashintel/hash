@@ -17,9 +17,11 @@ const definition = {
   differentialEquations: [{ id: "equation" }],
   componentInstances: [{ id: "instance" }],
   fusions: [{ id: "fusion" }],
+  visualizers: [{ id: "visualizer" }],
   components: [
     {
       places: [{ id: "component-place" }],
+      visualizers: [{ id: "component-visualizer" }],
       transitions: [],
       types: [{ id: "shared" }],
       parameters: [],
@@ -43,7 +45,9 @@ describe("createItemTypeLookup", () => {
         "equation",
         "instance",
         "fusion",
+        "visualizer",
         "component-place",
+        "component-visualizer",
         `${ARC_ID_PREFIX}anything`,
         "missing",
       ].map(getItemType),
@@ -55,7 +59,9 @@ describe("createItemTypeLookup", () => {
       "differentialEquation",
       "componentInstance",
       "fusion",
+      "visualizer",
       "place",
+      "visualizer",
       "arc",
       null,
     ]);
@@ -76,9 +82,15 @@ describe("createItemTypeLookup", () => {
       components: false,
     });
     expect(
-      ["type", "parameter", "equation", "fusion", "instance", "shared"].map(
-        getItemType,
-      ),
-    ).toEqual([null, null, null, null, "componentInstance", "place"]);
+      [
+        "type",
+        "parameter",
+        "equation",
+        "fusion",
+        "visualizer",
+        "instance",
+        "shared",
+      ].map(getItemType),
+    ).toEqual([null, null, null, null, null, "componentInstance", "place"]);
   });
 });

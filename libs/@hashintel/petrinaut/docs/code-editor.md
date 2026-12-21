@@ -4,12 +4,13 @@ Edit model functions in the Properties Panel. Expand a code section to fill the 
 
 ## Open code
 
-Select a place, transition, or differential equation in the canvas or left sidebar. Open its code section in the Properties Panel:
+Select a place, transition, differential equation, or visualizer of the net in the canvas or left sidebar. Open its code section in the Properties Panel:
 
 - **Firing Time** contains a transition’s predicate or stochastic rate.
 - **Transition Results** contains a transition’s output function.
 - **Differential Equation** contains the equation’s properties and code.
 - **Visualizer** contains a place’s visualization code. Focusing the editor opens a temporary preview on the Canvas.
+- A [net's own visualizer](petri-net-extensions.md#net-visualizers), opened from the **Visualizers** section of the left sidebar, has its code under its name, title and description. Its picture takes the place of the Canvas while it is open.
 
 The item’s menu in the left sidebar opens its code directly. A Canvas visualizer’s **Edit visualizer code** button opens and focuses its expanded code section. For a place with dynamics, the arrow on each row of its **Dynamics** section opens that equation’s properties and code.
 

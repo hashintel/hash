@@ -25,6 +25,7 @@ export const entityNameKinds = [
   "parameter",
   "metric",
   "scenario",
+  "visualizer",
   "typeElement",
   "scenarioParameter",
 ] as const;
@@ -44,6 +45,7 @@ export const entityNameCases: Record<EntityNameKind, EntityNameCase> = {
   parameter: "snake",
   metric: "pascal",
   scenario: "pascal",
+  visualizer: "pascal",
   typeElement: "snake",
   scenarioParameter: "snake",
 };
@@ -59,6 +61,7 @@ const kindWords: Record<EntityNameKind, { label: string; stem: string }> = {
   parameter: { label: "parameter", stem: "parameter" },
   metric: { label: "metric", stem: "Metric" },
   scenario: { label: "scenario", stem: "Scenario" },
+  visualizer: { label: "visualizer", stem: "Visualizer" },
   typeElement: { label: "dimension", stem: "dimension" },
   scenarioParameter: { label: "scenario parameter", stem: "parameter" },
 };

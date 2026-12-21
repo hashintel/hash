@@ -66,8 +66,9 @@ refusal shows one notice and the mutation answers `false`.
 - **A reader of the reason renders only when the reason is a different
   one.** A panel that opens or a selection does not render every component
   that can edit. Held by `editor-provider.test.tsx`.
-- **Scenarios, metrics and a place's visualizer code stay editable in
-  Simulate mode and during a run.** They do not change the run. Only a
+- **Scenarios, metrics, a place's visualizer code and a net's visualizers
+  stay editable in Simulate mode and during a run.** They do not change the
+  run. Only a
   document the host made read-only refuses them. Held by
   `use-petrinaut-mutations.test.tsx`.
 
@@ -77,5 +78,5 @@ refusal shows one notice and the mutation answers `false`.
   every edit in Simulate mode. `mutationBlockedBy`, which
   `usePetrinautMutations` applies, makes the exceptions. For every reason but
   `host-readonly` it lets through the mutations in
-  `simulateModeAllowedMutationNames`, and an `updatePlace` that sets only
-  `visualizerCode`.
+  `simulateModeAllowedMutationNames`, the four edits of a net's list of
+  visualizers, and an `updatePlace` that sets only `visualizerCode`.

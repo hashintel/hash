@@ -6,6 +6,7 @@ import { resolveComponent } from "@hashintel/petrinaut-core";
 import { ActiveNetContext } from "../../../../../react/document/active-net-context";
 import { CompositionContext } from "../../../../../react/document/composition-context";
 import { SDCPNContext } from "../../../../../react/document/sdcpn-context";
+import { useOpenNetVisualizerList } from "../../../../../react/state/use-open-net-visualizers";
 import { ArcProperties } from "./arc-properties/main";
 import { ComponentInstanceProperties } from "./component-instance-properties/main";
 import { DifferentialEquationProperties } from "./differential-equation-properties/main";
@@ -15,6 +16,7 @@ import { ParameterProperties } from "./parameter-properties/main";
 import { PlaceProperties } from "./place-properties/main";
 import { TransitionProperties } from "./transition-properties/main";
 import { TypeProperties } from "./type-properties/main";
+import { VisualizerProperties } from "./visualizer-properties/main";
 
 import type { PanelTarget } from "@hashintel/petrinaut-core";
 
@@ -37,6 +39,7 @@ const SelectedItemPropertiesContent: React.FC<{
   const { activeNet: petriNetDefinition } = use(ActiveNetContext);
   const { extensions, petriNetDefinition: fullSdcpn } = use(SDCPNContext);
   const { libraries } = use(CompositionContext);
+  const visualizers = useOpenNetVisualizerList();
 
   if (panelTarget.kind === "single") {
     const { item } = panelTarget;
@@ -134,6 +137,18 @@ const SelectedItemPropertiesContent: React.FC<{
           (candidate) => candidate.id === item.id,
         );
         return fusion ? <FusionProperties fusion={fusion} /> : null;
+      }
+
+      case "visualizer": {
+        if (!extensions.colors) {
+          return null;
+        }
+        const visualizer = visualizers.find(
+          (candidate) => candidate.id === item.id,
+        );
+        return visualizer ? (
+          <VisualizerProperties visualizer={visualizer} />
+        ) : null;
       }
     }
   }

@@ -227,6 +227,18 @@ export const createEditorActions = ({
     setTimelineView: (view) => patch({ timelineView: view }),
     setHiddenTimelineSeriesIds: (seriesIds) =>
       patch({ hiddenTimelineSeriesIds: seriesIds }),
+    showNetVisualizer: (netId, visualizerId) =>
+      setState((prev) =>
+        prev.shownNetVisualizerIds[netId] === visualizerId
+          ? prev
+          : {
+              ...prev,
+              shownNetVisualizerIds: {
+                ...prev.shownNetVisualizerIds,
+                [netId]: visualizerId,
+              },
+            },
+      ),
     setSimulateViewMode: (mode) =>
       navigate(
         (current) =>

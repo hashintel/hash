@@ -11,6 +11,7 @@ import { CompositionContext } from "../../../../react/document/composition-conte
 import { useSDCPNState } from "../../../../react/document/sdcpn-context";
 import { usePetrinautNavigate } from "../../../../react/navigation/navigation";
 import { useEditorActions } from "../../../../react/state/editor-context";
+import { useOpenNetVisualizerList } from "../../../../react/state/use-open-net-visualizers";
 import { useUserSettingsFields } from "../../../../react/state/user-settings-context";
 import { CodeNavigationContext } from "../../../monaco/code-navigation-context";
 import { usePetrinautPresentation } from "../../../presentation/presentation-context";
@@ -31,6 +32,7 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
   );
   const extensions = useSDCPNState((document) => document.extensions);
   const { libraries } = use(CompositionContext);
+  const visualizers = useOpenNetVisualizerList();
   const { selectItem } = useEditorActions();
   const { subViewPanels, updateSubViewSection } = useUserSettingsFields(
     "subViewPanels",
@@ -102,6 +104,15 @@ export const CodeNavigationProvider = ({ children }: PropsWithChildren) => {
             },
           ],
     ),
+    ...(extensions.colors
+      ? visualizers.map((visualizer): CodeEntry => ({
+          path: getDocumentUri("net-visualizer", visualizer.id),
+          label: "Visualizer",
+          selection: { type: "visualizer", id: visualizer.id },
+          panel: "visualizer-properties",
+          section: "visualizer-main-content",
+        }))
+      : []),
   ];
 
   const value: CodeNavigation = {

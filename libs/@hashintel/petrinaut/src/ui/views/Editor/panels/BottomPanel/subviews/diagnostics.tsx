@@ -2,7 +2,9 @@ import { use } from "react";
 
 import { Banner } from "@hashintel/ds-components";
 import { css, cx } from "@hashintel/ds-helpers/css";
+import { netVisualizerId, parseDocumentUri } from "@hashintel/petrinaut-core";
 
+import { ActiveNetContext } from "../../../../../../react/document/active-net-context";
 import { useSDCPNState } from "../../../../../../react/document/sdcpn-context";
 import { LanguageClientContext } from "../../../../../../react/lsp/context";
 import { SimulationContext } from "../../../../../../react/simulation/context";
@@ -76,6 +78,7 @@ const DiagnosticsContent: React.FC = () => {
   );
   const getItemType = useSDCPNState((document) => document.getItemType);
   const { navigateTo, selectItem } = useEditorActions();
+  const { setActiveComponentId } = use(ActiveNetContext);
   const codeNavigation = useCodeNavigation();
   const {
     state: simulationState,
@@ -100,11 +103,28 @@ const DiagnosticsContent: React.FC = () => {
   // Clicking a diagnostic opens its code over the properties panel, with the
   // caret where the diagnostic starts. Where the code cannot be opened, as in
   // a profile that hides source code, it selects the entity.
+  // A net's own visualizers are listed under their net: the click opens the
+  // net, then the visualizer the diagnostic is in.
   const revealDiagnostic = (
     entity: EntityDiagnostics,
     uri: string,
     position: CodePosition,
   ) => {
+    if (entity.entityType === "net") {
+      setActiveComponentId(
+        entity.entityId === netVisualizerId(null) ? null : entity.entityId,
+      );
+      const visualizerId = parseDocumentUri(uri)?.itemId;
+      // The code of another net is not listed until that net is open, so its
+      // visualizer is selected and shows its code without the caret placed.
+      if (
+        visualizerId !== undefined &&
+        !codeNavigation.open(uri, { maximize: true, position })
+      ) {
+        selectItem({ type: "visualizer", id: visualizerId });
+      }
+      return;
+    }
     if (!codeNavigation.open(uri, { maximize: true, position })) {
       selectItem({ type: entity.entityType, id: entity.entityId });
     }

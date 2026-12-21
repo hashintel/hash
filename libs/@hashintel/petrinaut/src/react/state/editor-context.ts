@@ -121,6 +121,13 @@ export type EditorState = {
    */
   hiddenTimelineSeriesIds: Set<string>;
   /**
+   * The visualizer picked for a net, by the id the net goes by (Core's
+   * `netVisualizerId`): the one the Timeline draws beside its chart. A net
+   * with no entry shows the first of its list, as does one whose entry was
+   * removed.
+   */
+  shownNetVisualizerIds: Readonly<Record<string, string>>;
+  /**
    * Which tab is active in the SimulateView sidebar. Lifted here so external
    * actions (e.g. the "Manage"
    * button in the timeline header) can switch it.
@@ -168,6 +175,8 @@ export type EditorActions = {
   setTimelineChartType: (chartType: TimelineChartType) => void;
   setTimelineView: (view: TimelineView) => void;
   setHiddenTimelineSeriesIds: (seriesIds: Set<string>) => void;
+  /** Pick the visualizer shown for a net: see `shownNetVisualizerIds`. */
+  showNetVisualizer: (netId: string, visualizerId: string) => void;
   setSimulateViewMode: (mode: SimulateViewMode) => void;
   setSimulateDrawer: (drawer: SimulateDrawerState) => void;
   setSearchOpen: (isOpen: boolean) => void;
@@ -201,6 +210,7 @@ export const initialEditorState: EditorState = {
   timelineChartType: "run",
   timelineView: { kind: "per-place" },
   hiddenTimelineSeriesIds: new Set(),
+  shownNetVisualizerIds: {},
   simulateViewMode: "experiments",
   simulateDrawer: { type: "closed" },
   isSearchOpen: false,
@@ -236,6 +246,7 @@ const DEFAULT_CONTEXT_VALUE: EditorContextValue = {
   setTimelineChartType: () => {},
   setTimelineView: () => {},
   setHiddenTimelineSeriesIds: () => {},
+  showNetVisualizer: () => {},
   setSimulateViewMode: () => {},
   setSimulateDrawer: () => {},
   setSearchOpen: () => {},
