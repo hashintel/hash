@@ -33,7 +33,7 @@ const noMatches = css({
   py: "2",
 });
 
-/** The listed actions, in collapsible groups, or the ones whose name matches the search. */
+/** The listed actions, in collapsible groups, or the ones the search matches. */
 export const AddTab = ({
   onAddStep,
 }: {

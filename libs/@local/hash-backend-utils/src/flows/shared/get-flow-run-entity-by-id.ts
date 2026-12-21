@@ -9,6 +9,9 @@ import type { FlowRun as FlowRunEntity } from "@local/hash-isomorphic-utils/syst
 
 /**
  * A flow run's entity, if the user can view it.
+ *
+ * Only an entity whose own type is `Flow Run` is a run's: the system creates runs with that type, and what an entity
+ * of a subtype says about its workflow is only as trusted as the entity's editors, who can't change a run's workflow.
  */
 export const getFlowRunEntityById = async (params: {
   flowRunEntityId: EntityId;
@@ -31,7 +34,7 @@ export const getFlowRunEntityById = async (params: {
           { equal: [{ path: ["uuid"] }, { parameter: entityUuid }] },
           {
             equal: [
-              { path: ["type", "baseUrl"] },
+              { path: ["type(inheritanceDepth = 0)", "baseUrl"] },
               {
                 parameter: systemEntityTypes.flowRun.entityTypeBaseUrl,
               },

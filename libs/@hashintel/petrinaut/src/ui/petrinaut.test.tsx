@@ -240,6 +240,61 @@ test.each([false, true])(
   },
 );
 
+const OpenNetPlugin = definePetrinautPlugin({
+  id: "test.open-net",
+  name: "Open net",
+  access: { nets: "write" },
+  buttons: { open: { label: "Open a net", place: "top-bar-end" } },
+});
+
+const useOpenNetPlugin: PluginHook<typeof OpenNetPlugin> = (api) => ({
+  buttons: {
+    open: {
+      icon: null,
+      onClick: () => {
+        api.nets.create({
+          title: "Opened",
+          petriNetDefinition: structuredClone(testSdcpn),
+        });
+        api.notifications.add({
+          message: "About the net that opens",
+          outlivesNetSwitch: true,
+        });
+      },
+    },
+  },
+});
+
+const openNetPlugin = OpenNetPlugin(useOpenNetPlugin);
+
+test("a plugin that opens a net in another document keeps the notice it adds about that net", async () => {
+  const Editor = () => {
+    const [opened, setOpened] = useState(() => ({
+      handle: createHandle(),
+      title: "Model",
+    }));
+    return (
+      <Petrinaut
+        handle={opened.handle}
+        title={opened.title}
+        plugins={[openNetPlugin]}
+        createNewNet={({ petriNetDefinition, title }) =>
+          setOpened({
+            handle: createJsonDocHandle({ initial: petriNetDefinition }),
+            title,
+          })
+        }
+      />
+    );
+  };
+  render(<Editor />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Open a net" }));
+
+  await screen.findByText("Opened");
+  expect(await screen.findByText("About the net that opens")).toBeTruthy();
+});
+
 test("keeps its instance while rules written inline say the same", async () => {
   const handle = createHandle();
   // An instance resolves the libraries on offer once, when it is created.

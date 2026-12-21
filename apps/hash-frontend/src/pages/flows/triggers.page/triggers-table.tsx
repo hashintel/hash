@@ -249,7 +249,7 @@ export const TriggersTable = ({
                     </div>
                   ) : (
                     <div className={lines}>
-                      <span>{row.on ? "On" : "Paused"}</span>
+                      <span>{row.on ? "On" : "Off"}</span>
                       {row.pauseNote !== null && <span>{row.pauseNote}</span>}
                     </div>
                   )}
@@ -269,19 +269,12 @@ export const TriggersTable = ({
                           text: "Edit",
                           onClick: () => onEdit(row),
                         },
-                        row.on
-                          ? {
-                              id: "pause",
-                              text: "Pause",
-                              disabled: switching,
-                              onClick: () => onSetOn(row, false),
-                            }
-                          : {
-                              id: "resume",
-                              text: "Resume",
-                              disabled: switching,
-                              onClick: () => onSetOn(row, true),
-                            },
+                        {
+                          id: row.on ? "turn-off" : "turn-on",
+                          text: row.on ? "Turn off" : "Turn on",
+                          disabled: switching,
+                          onClick: () => onSetOn(row, !row.on),
+                        },
                         {
                           id: "delete",
                           text: "Delete",

@@ -155,7 +155,7 @@ export const TimelineViewPicker: React.FC = () => {
     <>
       <span className={metricPickerLabelStyle}>Metric</span>
       <Select
-        size="sm"
+        size="xs"
         required
         width="fitContent"
         value={viewToSelectValue(timelineView)}

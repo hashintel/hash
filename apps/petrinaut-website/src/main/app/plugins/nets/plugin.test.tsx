@@ -98,6 +98,65 @@ test("Import has the host create the net the picked file holds", async () => {
   expect(createNewNet.mock.calls[0]![0].title).toBe("From a file");
 });
 
+/** Imports a net file with these places and transitions, and waits for the host to open it. */
+const importNetFile = async (file: object) => {
+  const createNewNet = vi.fn<CreateNewNet>();
+  vi.mocked(pickFile).mockResolvedValue(
+    netFile(JSON.stringify({ version: 1, title: "Imported", ...file })),
+  );
+  renderEditorWith(plugins, { createNewNet });
+
+  await chooseFromMenu("Import");
+
+  await waitFor(() => expect(createNewNet).toHaveBeenCalledOnce());
+};
+
+/** A place whose name is not written as a place is named. */
+const olderPlace = { id: "p1", name: "Raw material", x: 0, y: 0 };
+
+const changedNamesNotice =
+  "1 name in this file was changed to fit: put in the right case, shortened or numbered.";
+
+test("Import of an older file says how many names were changed to fit", async () => {
+  await importNetFile({ places: [olderPlace], transitions: [] });
+
+  await screen.findByText(changedNamesNotice);
+  expect(screen.queryByText(/left as written/)).toBeNull();
+});
+
+test("Import of an older file warns of code left as written", async () => {
+  await importNetFile({
+    places: [olderPlace],
+    transitions: [
+      {
+        id: "t1",
+        name: "Consume",
+        inputArcs: [{ placeId: "p1" }],
+        outputArcs: [],
+        // A string that never ends, which the rewrite cannot read.
+        lambdaCode: 'return input["Raw material',
+        x: 100,
+        y: 0,
+      },
+    ],
+  });
+
+  await screen.findByText(changedNamesNotice);
+  await screen.findByText(
+    "1 piece of code still reads a former name and was left as written, in `Consume`. The Diagnostics tab lists the errors.",
+  );
+});
+
+test("Import of a file whose names all stand says nothing", async () => {
+  await importNetFile({
+    places: [{ id: "p1", name: "RawMaterial", x: 0, y: 0 }],
+    transitions: [],
+  });
+
+  expect(screen.queryByText(changedNamesNotice)).toBeNull();
+  expect(screen.queryByText(/left as written/)).toBeNull();
+});
+
 test("Import reports a file it cannot read, and offers an empty net", async () => {
   const createNewNet = vi.fn<CreateNewNet>();
   vi.mocked(pickFile).mockResolvedValue(netFile("{ not a net"));

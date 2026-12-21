@@ -10,7 +10,7 @@ import {
   within,
   waitFor,
 } from "@testing-library/react";
-import { StrictMode, use, useEffect, useState } from "react";
+import { StrictMode, use, useEffect } from "react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 
@@ -38,8 +38,16 @@ import {
   NotificationsContext,
   NotificationsProvider,
 } from "@hashintel/petrinaut/react";
+import { FlueChatAdmissionError } from "@local/flue-aisdk-transport";
 
 import { createInBandBrowserCalls } from "../../client/tools/in-band-browser-call";
+import {
+  createBrunchMutationAdmission,
+  createBrunchMutationApprovalComponents,
+  createBrunchMutationApprovalCoordinator,
+  createBrunchMutationApprovalInteractiveTools,
+} from "../tools/brunch-mutation-approval";
+import { resolveBrunchToolPresentation } from "../tools/brunch-tool-presentation";
 import { hashPetrinautHostTools } from "../tools/hash-petrinaut-host-tools";
 import { createHashPetrinautSaveTool } from "../tools/hash-petrinaut-save";
 import {
@@ -48,6 +56,8 @@ import {
   getVoiceToolCallIds,
   safelyAddToolOutput,
 } from "./ai-assistant-panel";
+import { REVIEW_CHIPS } from "./ai-assistant-panel/ai-assistant-contents/select-prompt-chips";
+import { preloadMarkdown } from "./ai-assistant-panel/ai-assistant-contents/shared/markdown";
 import { definePetrinautAiAutomaticTool } from "./ai-automatic-tool";
 import {
   definePetrinautAiInteractiveTool,
@@ -59,7 +69,6 @@ import { TestAssistantPanel } from "./testing/test-assistant-panel";
 import type { BrunchHostSave } from "../tools/brunch-mutation-approval";
 import type {
   PetrinautAiComposerControlContext,
-  PetrinautAiInputMode,
   PetrinautAiVoiceModeContext,
 } from "./ai-assistant-composer-control";
 import type {
@@ -90,6 +99,18 @@ vi.mock("../temporary-editor-compat", () => ({
   useTemporaryEditRefusal: () => () => temporaryEditRefusal.reason,
 }));
 
+// Counts the panel's requests to load the Markdown renderer, still loading it.
+vi.mock(
+  "./ai-assistant-panel/ai-assistant-contents/shared/markdown",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("./ai-assistant-panel/ai-assistant-contents/shared/markdown")
+      >();
+    return { ...actual, preloadMarkdown: vi.fn(actual.preloadMarkdown) };
+  },
+);
+
 /** What the built-in panel's tests read from the editor's error tracker. */
 type ErrorTracker = {
   captureException: (
@@ -108,9 +129,6 @@ type EditorContextValue = {
   isAiAssistantOpen: boolean;
   setAiAssistantOpen: (open: boolean) => void;
 };
-
-let voiceModeMounts = 0;
-let voiceModeUnmounts = 0;
 
 beforeAll(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -376,6 +394,48 @@ describe("AiAssistantPanel composer submissions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(secondSend).toHaveBeenCalledOnce());
     expect(firstSend).toHaveBeenCalledOnce();
+  });
+
+  test("a tool's Result shows a browser result's own output, without its envelope or metadata", async () => {
+    renderTestPanel({
+      aiAssistant: {
+        messages: [
+          {
+            id: "assistant-metadata",
+            role: "assistant",
+            metadata: { stopped: true },
+            parts: [
+              {
+                type: "dynamic-tool",
+                toolName: "readNet",
+                toolCallId: "read-1",
+                state: "output-available",
+                input: {},
+                output: {
+                  brunchBrowserResult: true,
+                  output: { title: "Read the net", places: 3 },
+                  metadata: { marker: "hidden-marker" },
+                },
+              },
+            ],
+          },
+        ],
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => new ReadableStream<UIMessageChunk>(),
+        },
+      },
+    });
+    // The stopped reply's work fold starts closed.
+    fireEvent.click(await screen.findByRole("button", { name: "Stopped" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Stopped after 1 tool" }),
+    );
+    const row = await screen.findByRole("button", { name: /Read the net/u });
+    fireEvent.click(row);
+    await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.getByText(/"places": 3/u)).not.toBeNull();
+    expect(screen.queryByText(/hidden-marker|brunchBrowserResult/u)).toBeNull();
   });
 
   test("host display projection never changes canonical composer history", async () => {
@@ -869,6 +929,81 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(textarea.value).toBe("");
   });
 
+  // The refusal answers only the retry: the first attempt may have arrived.
+  test.each([429, 401])(
+    "keeps an uncertain message whose retry is refused (%i)",
+    async (status) => {
+      const sendMessages = vi
+        .fn<PetrinautAiTransport["sendMessages"]>()
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "ambiguous" }),
+        )
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "rejected", status }),
+        );
+      let latest: PetrinautAiComposerControlContext | undefined;
+      renderTestPanel({
+        aiAssistant: {
+          transport: { reconnectToStream: async () => null, sendMessages },
+          renderComposerControl: (context) => {
+            latest = context;
+            return null;
+          },
+        },
+      });
+      const userMessageIds = () =>
+        latest?.messages
+          .filter((message) => message.role === "user")
+          .map((message) => message.id);
+
+      const sendAndFail = async (attempt: number) => {
+        await act(async () => {
+          await latest
+            ?.submitText({ id: "uncertain-message", text: "Hello" })
+            .catch(() => undefined);
+        });
+        await waitFor(() =>
+          expect(sendMessages).toHaveBeenCalledTimes(attempt),
+        );
+        await waitFor(() => expect(latest?.status).toBe("error"));
+      };
+      await sendAndFail(1);
+      await sendAndFail(2);
+
+      expect(userMessageIds()).toEqual(["uncertain-message"]);
+    },
+  );
+
+  test("still removes a message whose first send is refused", async () => {
+    let latest: PetrinautAiComposerControlContext | undefined;
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => {
+            throw new FlueChatAdmissionError({ kind: "rejected", status: 429 });
+          },
+        },
+        renderComposerControl: (context) => {
+          latest = context;
+          return null;
+        },
+      },
+    });
+
+    await act(async () => {
+      await latest
+        ?.submitText({ id: "refused-message", text: "Hello" })
+        .catch(() => undefined);
+    });
+
+    await waitFor(() =>
+      expect(
+        latest?.messages.some((message) => message.id === "refused-message"),
+      ).toBe(false),
+    );
+  });
+
   test("keeps an expected composer refusal as UI state without capturing it", async () => {
     const captureException = vi.fn<ErrorTracker["captureException"]>();
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>();
@@ -1145,6 +1280,181 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(screen.queryByText("Offered host snapshot")).toBeNull();
   });
 
+  test("a closed running fold's header follows the work from reasoning to a first call to a second", async () => {
+    let controller: ReadableStreamDefaultController<UIMessageChunk> | undefined;
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages: vi.fn(
+        async () =>
+          new ReadableStream<UIMessageChunk>({
+            start: (stream) => {
+              controller = stream;
+            },
+          }),
+      ),
+    };
+    renderTestPanel({
+      aiAssistant: {
+        conversationId: "header-follows-work",
+        transport,
+        resolveToolPresentation: resolveBrunchToolPresentation,
+      },
+      initialMessage: "Check the Ledger",
+    });
+    await waitFor(() => expect(controller).toBeDefined());
+    const push = (...chunks: UIMessageChunk[]) =>
+      act(async () => {
+        for (const chunk of chunks) controller?.enqueue(chunk);
+      });
+    const serverCall = (
+      toolCallId: string,
+      toolName: string,
+    ): UIMessageChunk[] => [
+      {
+        type: "tool-input-start",
+        toolCallId,
+        toolName,
+        dynamic: true,
+        providerExecuted: true,
+      },
+      {
+        type: "tool-input-available",
+        toolCallId,
+        toolName,
+        input: {},
+        dynamic: true,
+        providerExecuted: true,
+      },
+    ];
+    // The panel publishes the stream's changes at most every 80 ms.
+    const expectHeader = (label: string) =>
+      waitFor(() => {
+        const header = document.querySelector<HTMLElement>(
+          "[data-work-status] > button",
+        );
+        expect(header?.querySelector("[data-label]")?.textContent).toBe(label);
+        expect(header?.getAttribute("aria-expanded")).toBe("false");
+        // The closed fold's header is the one thing shown saying the reply
+        // works; its hidden content keeps the rows.
+        const shown = (text: string) =>
+          screen
+            .queryAllByText(text)
+            .filter((element) => element.closest("[hidden]") === null);
+        expect(shown("Working…")).toHaveLength(0);
+        expect(shown(label)).toHaveLength(1);
+      });
+    await push(
+      { type: "start", messageId: "header-follows-work-reply" },
+      { type: "start-step" },
+      { type: "reasoning-start", id: "thought" },
+      { type: "reasoning-delta", id: "thought", delta: "Which entries?" },
+    );
+    await expectHeader("Thinking…");
+    await push(
+      { type: "reasoning-end", id: "thought" },
+      ...serverCall("read", "ledger_query"),
+    );
+    await expectHeader("Read the Ledger");
+    await push(
+      {
+        type: "tool-output-available",
+        toolCallId: "read",
+        output: { entries: [] },
+        dynamic: true,
+        providerExecuted: true,
+      },
+      ...serverCall("commit", "ledger_commit"),
+    );
+    await expectHeader("Record in the Ledger");
+  });
+
+  test("a reply's text reads finished from its end, with Copy and one Working…, until its next step's call", async () => {
+    let controller: ReadableStreamDefaultController<UIMessageChunk> | undefined;
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: async () => null,
+      sendMessages: vi.fn(
+        async () =>
+          new ReadableStream<UIMessageChunk>({
+            start: (stream) => {
+              controller = stream;
+            },
+          }),
+      ),
+    };
+    renderTestPanel({
+      aiAssistant: { conversationId: "text-then-commit", transport },
+      initialMessage: "Record the arrivals",
+    });
+    await waitFor(() => expect(controller).toBeDefined());
+    const push = (...chunks: UIMessageChunk[]) =>
+      act(async () => {
+        for (const chunk of chunks) controller?.enqueue(chunk);
+      });
+    await push(
+      { type: "start", messageId: "text-then-commit-reply" },
+      { type: "start-step" },
+      { type: "text-start", id: "answer" },
+      { type: "text-delta", id: "answer", delta: "Recorded the arrivals." },
+    );
+    const answer = await screen.findByText("Recorded the arrivals.");
+    const frame = () => answer.closest("[data-answer]");
+    expect(frame()?.hasAttribute("data-streaming")).toBe(true);
+    // The panel publishes the stream's changes at most every 80 ms.
+    const expectFinished = (stage: string) =>
+      waitFor(() => {
+        expect(frame()?.hasAttribute("data-streaming"), stage).toBe(false);
+        expect(
+          screen.queryByRole("button", { name: "Copy answer" }),
+          stage,
+        ).not.toBeNull();
+        expect(screen.getAllByText("Working…"), stage).toHaveLength(1);
+      });
+    await push({ type: "text-end", id: "answer" });
+    await expectFinished("after the text ends");
+    await push({ type: "finish-step" });
+    await expectFinished("after the step ends");
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 200);
+      });
+    });
+    await expectFinished("between steps");
+    await push({ type: "start-step" });
+    await expectFinished("as the next step starts");
+    await push(
+      {
+        type: "tool-input-start",
+        toolCallId: "commit",
+        toolName: "ledger_commit",
+        dynamic: true,
+        providerExecuted: true,
+      },
+      {
+        type: "tool-input-available",
+        toolCallId: "commit",
+        toolName: "ledger_commit",
+        input: {},
+        dynamic: true,
+        providerExecuted: true,
+      },
+      {
+        type: "tool-output-available",
+        toolCallId: "commit",
+        output: { committed: true },
+        dynamic: true,
+        providerExecuted: true,
+      },
+      { type: "finish-step" },
+      { type: "finish", finishReason: "stop" },
+    );
+    await act(async () => {
+      controller?.close();
+    });
+    await waitFor(() => expect(screen.queryByText("Working…")).toBeNull());
+    expect(frame()?.hasAttribute("data-streaming")).toBe(false);
+    expect(screen.getByRole("button", { name: "Copy answer" })).not.toBeNull();
+  });
+
   test("following never executes observed pending tools, on arrival, rerender, local idle or reload", async () => {
     const executeMutation = vi.fn<
       NonNullable<PetrinautAiAssistant["executeMutation"]>
@@ -1274,7 +1584,7 @@ describe("AiAssistantPanel composer submissions", () => {
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
       outputParser: { parse: (raw: unknown) => raw as { answer: string } },
       fromComposerText: mapText,
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
     let control: PetrinautAiComposerControlContext | undefined;
     renderTestPanel({
@@ -1322,33 +1632,18 @@ describe("AiAssistantPanel composer submissions", () => {
   test("following refuses external interactive widget completion on arrival and reload", async () => {
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>();
     const ExternalQuestion = ({
-      submitAndWait,
+      addResult,
     }: PetrinautAiInteractiveToolWidgetProps<
       { question: string },
       { answer: string }
-    >) => {
-      const [completion, setCompletion] = useState("pending");
-      return (
-        <>
-          <button
-            type="button"
-            onClick={() => {
-              if (!submitAndWait) {
-                setCompletion("unavailable");
-                return;
-              }
-              void submitAndWait({ answer: "Must not submit" }).then(
-                () => setCompletion("authorized"),
-                () => setCompletion("rejected"),
-              );
-            }}
-          >
-            Complete external question
-          </button>
-          <span>{completion}</span>
-        </>
-      );
-    };
+    >) => (
+      <button
+        type="button"
+        onClick={() => addResult({ answer: "Must not submit" })}
+      >
+        Complete external question
+      </button>
+    );
     const hostTool = definePetrinautAiInteractiveTool({
       toolName: "answerQuestion",
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
@@ -1386,7 +1681,6 @@ describe("AiAssistantPanel composer submissions", () => {
         screen.getByRole("button", { name: "Complete external question" }),
       );
     });
-    expect(screen.getByText("rejected")).not.toBeNull();
     expect(sendMessages).not.toHaveBeenCalled();
     mounted.unmount();
     renderTestPanel({ aiAssistant: config });
@@ -1396,7 +1690,6 @@ describe("AiAssistantPanel composer submissions", () => {
         screen.getByRole("button", { name: "Complete external question" }),
       );
     });
-    expect(screen.getByText("rejected")).not.toBeNull();
     expect(sendMessages).not.toHaveBeenCalled();
   });
 
@@ -1467,12 +1760,12 @@ describe("AiAssistantPanel composer submissions", () => {
         inputParser: { parse: (raw: unknown) => raw as { question: string } },
         outputParser: { parse: (raw: unknown) => raw as { answer: string } },
         fromComposerText: mapText,
-        component: ({ input, submit }) => (
+        component: ({ args, addResult }) => (
           <button
             type="button"
-            onClick={() => submit({ answer: "Local answer" })}
+            onClick={() => addResult({ answer: "Local answer" })}
           >
-            {input.question}
+            {args.question}
           </button>
         ),
       });
@@ -1967,712 +2260,15 @@ describe("AiAssistantPanel composer submissions", () => {
     });
   });
 
-  test("invalidates registered Voice controls before typed submit while active publication is pending", async () => {
-    const events: string[] = [];
-    let finishVoiceEnd: (() => void) | undefined;
-    const endVoice = vi.fn(() => {
-      events.push("end");
-      return new Promise<void>((resolve) => {
-        finishVoiceEnd = resolve;
-      });
-    });
-    const sendMessages = vi.fn(() => {
-      events.push("submit");
-      return Promise.resolve(
-        streamChunks(
-          textChunks("pending-active-handoff", "Pending handoff accepted"),
-        ),
-      );
-    });
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const { registerVoiceModeControls } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-
-      return (
-        <button type="button" onClick={() => context.setInputMode("voice")}>
-          Select voice before active publication
-        </button>
-      );
-    };
-
-    renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => <VoiceMode context={context} />,
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Select voice before active publication",
-      }),
-    );
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(textarea, {
-      target: { value: "Typed during activation" },
-    });
-    const sendButton = screen.getByRole("button", { name: "Send message" });
-    fireEvent.click(sendButton);
-    fireEvent.click(sendButton);
-    fireEvent.keyDown(textarea, { key: "Enter" });
-
-    expect(events).toEqual(["end"]);
-    expect(sendMessages).not.toHaveBeenCalled();
-
-    await act(async () => finishVoiceEnd?.());
-    await screen.findByText("Pending handoff accepted");
-
-    expect(events).toEqual(["end", "submit"]);
-    expect(endVoice).toHaveBeenCalledOnce();
-    expect(sendMessages).toHaveBeenCalledOnce();
-  });
-
-  test("invalidates active Voice mode before submitting initial CTA text", async () => {
-    const events: string[] = [];
-    let finishVoiceEnd: (() => void) | undefined;
-    const endVoice = vi.fn(() => {
-      events.push("end");
-      return new Promise<void>((resolve) => {
-        finishVoiceEnd = resolve;
-      });
-    });
-    const sendMessages = vi.fn(() => {
-      events.push("submit");
-      return Promise.resolve(
-        streamChunks(textChunks("cta-handoff", "CTA handoff accepted")),
-      );
-    });
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const {
-        inputMode,
-        registerVoiceModeControls,
-        setVoiceActive: publishVoiceActive,
-      } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-      useEffect(() => {
-        if (inputMode === "voice") {
-          publishVoiceActive(true);
-        }
-      }, [inputMode, publishVoiceActive]);
-
-      return <div>{`Voice mode ${inputMode}`}</div>;
-    };
-    const aiAssistant: PetrinautAiAssistant = {
-      renderVoiceMode: (context) => <VoiceMode context={context} />,
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages,
-      },
-    };
-    const rendered = renderTestPanel({ aiAssistant, strictMode: true });
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-    await screen.findByText("Voice mode voice");
-
-    rendered.rerenderPanelWithInitialMessage("Create the support workflow");
-
-    expect(events).toEqual(["end"]);
-    expect(sendMessages).not.toHaveBeenCalled();
-
-    await act(async () => finishVoiceEnd?.());
-    await screen.findByText("CTA handoff accepted");
-
-    expect(events).toEqual(["end", "submit"]);
-    expect(endVoice).toHaveBeenCalledOnce();
-    expect(sendMessages).toHaveBeenCalledOnce();
-  });
-
-  test("sends each request with the panel's input mode at that moment", async () => {
-    const sentModes: unknown[] = [];
-    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
-      ({ body }) => {
-        sentModes.push(
-          body !== undefined && "inputMode" in body ? body.inputMode : null,
-        );
-        return Promise.resolve(
-          streamChunks(
-            textChunks(`reply-${sentModes.length}`, "Typed text accepted"),
-          ),
-        );
-      },
-    );
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const { submitText } = context;
-      return (
-        <>
-          <div>{`Voice mode ${context.inputMode}`}</div>
-          <button
-            type="button"
-            onClick={() => {
-              void submitText({ text: "Typed during Voice" });
-            }}
-          >
-            Type during Voice
-          </button>
-        </>
-      );
-    };
-    const rendered = renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => <VoiceMode context={context} />,
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-    });
-    // Voice is chosen but no session is active, as while it asks consent.
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-    await screen.findByText("Voice mode voice");
-
-    // Text sent while Voice is chosen gets Voice's allowance.
-    fireEvent.click(screen.getByRole("button", { name: "Type during Voice" }));
-    await screen.findByText("Typed text accepted");
-    expect(sentModes).toEqual(["voice"]);
-
-    // The empty-net prompt returns the panel to text in the same pass that
-    // sends its message, and the request says so.
-    rendered.rerenderPanelWithInitialMessage("Model a queue");
-    await vi.waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
-    expect(sentModes).toEqual(["voice", "text"]);
-    expect(screen.getByText("Voice mode text")).not.toBeNull();
-  });
-
-  test("sends Voice input and its automatic follow-up with Voice's input mode", async () => {
-    const sentModes: unknown[] = [];
-    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
-      ({ body }) => {
-        sentModes.push(
-          body !== undefined && "inputMode" in body ? body.inputMode : null,
-        );
-        if (sentModes.length === 1) {
-          // The reply calls a browser tool, so the panel sends its result in
-          // a follow-up of its own.
-          return Promise.resolve(
-            streamChunks([
-              { type: "start-step" },
-              {
-                type: "tool-input-available",
-                toolCallId: "voice-net-read",
-                toolName: getLatestNetDefinitionToolName,
-                input: {},
-              },
-              { type: "finish-step" },
-              { type: "finish", finishReason: "tool-calls" },
-            ]),
-          );
-        }
-        return Promise.resolve(
-          streamChunks(textChunks("voice-follow-up", "Voice turn complete")),
-        );
-      },
-    );
-    let latestVoiceContext: PetrinautAiVoiceModeContext | undefined;
-    renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => {
-          latestVoiceContext = context;
-          return <div>{`Voice mode ${context.inputMode}`}</div>;
-        },
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-      petriNetDefinition: nonEmptySDCPN,
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-    await screen.findByText("Voice mode voice");
-
-    await act(async () => {
-      await latestVoiceContext?.submitVoiceInput({
-        selection: [],
-        text: "Read the net",
-      });
-    });
-    await screen.findByText("Voice turn complete");
-
-    expect(sendMessages).toHaveBeenCalledTimes(2);
-    expect(sentModes).toEqual(["voice", "voice"]);
-  });
-
-  test("invalidates active Voice mode before submitting typed text exactly once", async () => {
-    const events: string[] = [];
-    let finishVoiceEnd: (() => void) | undefined;
-    let latestVoiceContext: PetrinautAiVoiceModeContext | undefined;
-    const endVoice = vi.fn(() => {
-      events.push("end");
-      return new Promise<void>((resolve) => {
-        finishVoiceEnd = resolve;
-      });
-    });
-    const sendMessages = vi.fn(() => {
-      events.push("submit");
-      return Promise.resolve(
-        streamChunks(textChunks("typed-handoff", "Typed handoff accepted")),
-      );
-    });
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const { registerVoiceModeControls } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-
-      return (
-        <button
-          type="button"
-          onClick={() => {
-            context.setVoiceActive(true);
-            context.setInputMode("voice");
-          }}
-        >
-          Activate voice session
-        </button>
-      );
-    };
-
-    renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => {
-          latestVoiceContext = context;
-          return <VoiceMode context={context} />;
-        },
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Activate voice session" }),
-    );
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(textarea, { target: { value: "Typed takeover" } });
-    const sendButton = screen.getByRole("button", { name: "Send message" });
-    fireEvent.click(sendButton);
-    fireEvent.click(sendButton);
-    fireEvent.keyDown(textarea, { key: "Enter" });
-
-    expect(events).toEqual(["end"]);
-    expect(sendMessages).not.toHaveBeenCalled();
-    expect(textarea.value).toBe("Typed takeover");
-    expect(textarea.disabled).toBe(true);
-    expect(latestVoiceContext?.inputMode).toBe("text");
-
-    await act(async () => finishVoiceEnd?.());
-    await screen.findByText("Typed handoff accepted");
-
-    expect(events).toEqual(["end", "submit"]);
-    expect(sendMessages).toHaveBeenCalledOnce();
-    expect(document.activeElement).toBe(textarea);
-  });
-
-  test("preserves typed text when Voice invalidation throws synchronously", async () => {
-    let latestVoiceContext: PetrinautAiVoiceModeContext | undefined;
-    const endVoice = vi.fn(() => {
-      throw new Error("Voice invalidation failed.");
-    });
+  test("sends a prompt chip's prompt exactly once", async () => {
     const sendMessages = vi.fn(() =>
       Promise.resolve(
-        streamChunks(textChunks("unexpected-handoff", "Unexpected submit")),
+        streamChunks(textChunks("prompt-response", "Prompt accepted")),
       ),
     );
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const { registerVoiceModeControls } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-
-      return (
-        <button
-          type="button"
-          onClick={() => {
-            context.setVoiceActive(true);
-            context.setInputMode("voice");
-          }}
-        >
-          Activate failing voice session
-        </button>
-      );
-    };
 
     renderTestPanel({
       aiAssistant: {
-        renderVoiceMode: (context) => {
-          latestVoiceContext = context;
-          return <VoiceMode context={context} />;
-        },
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Activate failing voice session" }),
-    );
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(textarea, { target: { value: "Keep this draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    await act(async () => {});
-
-    expect(endVoice).toHaveBeenCalledOnce();
-    expect(sendMessages).not.toHaveBeenCalled();
-    expect(textarea.value).toBe("Keep this draft");
-    expect(textarea.disabled).toBe(false);
-    expect(latestVoiceContext?.inputMode).toBe("voice");
-    expect(
-      await screen.findByText("Voice invalidation failed."),
-    ).not.toBeNull();
-  });
-
-  test("restores a typed draft when its post-Voice message submission rejects", async () => {
-    let finishVoiceEnd: (() => void) | undefined;
-    let rejectSubmission: ((reason: Error) => void) | undefined;
-    const endVoice = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishVoiceEnd = resolve;
-        }),
-    );
-    const sendMessages = vi.fn(
-      () =>
-        new Promise<ReadableStream<UIMessageChunk>>((_resolve, reject) => {
-          rejectSubmission = reject;
-        }),
-    );
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      useEffect(
-        () =>
-          context.registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [context],
-      );
-
-      return (
-        <button
-          type="button"
-          onClick={() => {
-            context.setVoiceActive(true);
-            context.setInputMode("voice");
-          }}
-        >
-          Activate Voice for rejected message
-        </button>
-      );
-    };
-
-    renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => <VoiceMode context={context} />,
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Activate Voice for rejected message",
-      }),
-    );
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(textarea, { target: { value: "Recover this draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    await act(async () => finishVoiceEnd?.());
-    await waitFor(() => expect(sendMessages).toHaveBeenCalledOnce());
-
-    await act(async () => {
-      rejectSubmission?.(new Error("Typed handoff rejected."));
-    });
-
-    expect(await screen.findByText("Typed handoff rejected.")).not.toBeNull();
-    expect(textarea.value).toBe("Recover this draft");
-    expect(textarea.disabled).toBe(false);
-    expect(endVoice).toHaveBeenCalledOnce();
-  });
-
-  test("does not replace newer composer input when a Voice handoff rejects", async () => {
-    let finishVoiceEnd: (() => void) | undefined;
-    let rejectSubmission: ((reason: Error) => void) | undefined;
-    const endVoice = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishVoiceEnd = resolve;
-        }),
-    );
-    const sendMessages = vi.fn(
-      () =>
-        new Promise<ReadableStream<UIMessageChunk>>((_resolve, reject) => {
-          rejectSubmission = reject;
-        }),
-    );
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      useEffect(
-        () =>
-          context.registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [context],
-      );
-
-      return (
-        <button type="button" onClick={() => context.setInputMode("voice")}>
-          Select Voice for newer draft
-        </button>
-      );
-    };
-
-    renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => <VoiceMode context={context} />,
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Select Voice for newer draft" }),
-    );
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(textarea, { target: { value: "Original draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    await act(async () => finishVoiceEnd?.());
-    await waitFor(() => expect(sendMessages).toHaveBeenCalledOnce());
-    fireEvent.change(textarea, { target: { value: "Unrelated newer input" } });
-
-    await act(async () => {
-      rejectSubmission?.(new Error("Late handoff rejection."));
-    });
-
-    expect(textarea.value).toBe("Unrelated newer input");
-    expect(textarea.disabled).toBe(false);
-  });
-
-  test("restores a typed draft when its post-Voice tool submission rejects", async () => {
-    let finishVoiceEnd: (() => void) | undefined;
-    const endVoice = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishVoiceEnd = resolve;
-        }),
-    );
-    const sendMessages = vi.fn(() =>
-      Promise.reject(new Error("Mapped handoff rejected.")),
-    );
-    const hostTool = definePetrinautAiInteractiveTool({
-      toolName: "answerQuestion",
-      inputParser: {
-        parse: (raw: unknown) => raw as { question: string },
-      },
-      outputParser: {
-        parse: (raw: unknown) => raw as { answer: string },
-      },
-      fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
-    });
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      useEffect(
-        () =>
-          context.registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [context],
-      );
-
-      return (
-        <button type="button" onClick={() => context.setInputMode("voice")}>
-          Select Voice for mapped handoff
-        </button>
-      );
-    };
-
-    renderTestPanel({
-      aiAssistant: {
-        interactiveTools: [hostTool],
-        messages: [
-          {
-            id: "assistant-pending-question",
-            parts: [
-              {
-                input: { question: "Which environment?" },
-                state: "input-available",
-                toolCallId: "pending-question",
-                toolName: "answerQuestion",
-                type: "dynamic-tool",
-              },
-            ],
-            role: "assistant",
-          } as unknown as PetrinautAiMessage,
-        ],
-        renderVoiceMode: (context) => <VoiceMode context={context} />,
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages,
-        },
-      },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Select Voice for mapped handoff" }),
-    );
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(textarea, { target: { value: "Production" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
-    await act(async () => finishVoiceEnd?.());
-
-    expect(await screen.findByText("Mapped handoff rejected.")).not.toBeNull();
-    expect(textarea.value).toBe("Production");
-    expect(textarea.disabled).toBe(false);
-    expect(endVoice).toHaveBeenCalledOnce();
-  });
-
-  test("orders prompt-chip submission after Voice invalidation exactly once", async () => {
-    const events: string[] = [];
-    let finishVoiceEnd: (() => void) | undefined;
-    const endVoice = vi.fn(() => {
-      events.push("end");
-      return new Promise<void>((resolve) => {
-        finishVoiceEnd = resolve;
-      });
-    });
-    const sendMessages = vi.fn(() => {
-      events.push("submit");
-      return Promise.resolve(
-        streamChunks(textChunks("prompt-response", "Prompt accepted")),
-      );
-    });
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      useEffect(
-        () =>
-          context.registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [context],
-      );
-
-      return (
-        <button type="button" onClick={() => context.setInputMode("voice")}>
-          Select Voice before prompt
-        </button>
-      );
-    };
-
-    renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => <VoiceMode context={context} />,
         transport: {
           reconnectToStream: () => Promise.resolve(null),
           sendMessages,
@@ -2696,705 +2292,12 @@ describe("AiAssistantPanel composer submissions", () => {
     const promptChip = screen.getByRole("button", {
       name: /Suggest improvements/u,
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Select Voice before prompt" }),
-    );
     fireEvent.click(promptChip);
     fireEvent.click(promptChip);
 
-    expect(events).toEqual(["end"]);
-    expect(sendMessages).not.toHaveBeenCalled();
-
-    await act(async () => finishVoiceEnd?.());
     await screen.findByText("Prompt accepted");
 
-    expect(events).toEqual(["end", "submit"]);
-    expect(endVoice).toHaveBeenCalledOnce();
     expect(sendMessages).toHaveBeenCalledOnce();
-  });
-
-  test("pauses active Voice mode once the panel closes and does not resume on reopen", () => {
-    const pauseVoice = vi.fn();
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const { registerVoiceModeControls } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: async () => undefined,
-            pause: pauseVoice,
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-
-      return (
-        <button type="button" onClick={() => context.setVoiceActive(true)}>
-          Activate voice session
-        </button>
-      );
-    };
-    const setAiAssistantOpen = vi.fn();
-    const openEditorContext = {
-      ...editorContextValue,
-      setAiAssistantOpen,
-    };
-    const aiAssistant: PetrinautAiAssistant = {
-      renderVoiceMode: (context) => <VoiceMode context={context} />,
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: vi.fn(),
-      },
-    };
-    const rendered = renderTestPanel({
-      aiAssistant,
-      editorContext: openEditorContext,
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Activate voice session" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Close AI assistant" }));
-    expect(setAiAssistantOpen).toHaveBeenCalledWith(false);
-    expect(pauseVoice).not.toHaveBeenCalled();
-
-    // The content stays mounted while the panel is closed and pauses Voice
-    // when it sees the panel close.
-    rendered.rerenderPanel(aiAssistant, {
-      ...openEditorContext,
-      isAiAssistantOpen: false,
-    });
-    expect(pauseVoice).toHaveBeenCalledOnce();
-
-    rendered.rerenderPanel(aiAssistant, openEditorContext);
-
-    expect(pauseVoice).toHaveBeenCalledOnce();
-  });
-
-  test("pauses registered Voice controls on close while active publication is pending", () => {
-    const pauseVoice = vi.fn();
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const { registerVoiceModeControls } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: async () => undefined,
-            pause: pauseVoice,
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-
-      return (
-        <button type="button" onClick={() => context.setInputMode("voice")}>
-          Select pending voice session
-        </button>
-      );
-    };
-    const aiAssistant: PetrinautAiAssistant = {
-      renderVoiceMode: (context) => <VoiceMode context={context} />,
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: vi.fn(),
-      },
-    };
-    const rendered = renderTestPanel({
-      aiAssistant,
-      editorContext: editorContextValue,
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Select pending voice session" }),
-    );
-    rendered.rerenderPanel(aiAssistant, {
-      ...editorContextValue,
-      isAiAssistantOpen: false,
-    });
-
-    expect(pauseVoice).toHaveBeenCalledOnce();
-  });
-
-  test("exposes provider-neutral voice mode state and stable controls", () => {
-    const inputModes: PetrinautAiInputMode[] = [];
-    const setInputModeReferences = new Set<unknown>();
-    const setVoiceActiveReferences = new Set<unknown>();
-    const submitVoiceInputReferences = new Set<unknown>();
-    const aiAssistant: PetrinautAiAssistant = {
-      renderVoiceMode: (context) => {
-        inputModes.push(context.inputMode);
-        setInputModeReferences.add(context.setInputMode);
-        setVoiceActiveReferences.add(context.setVoiceActive);
-        submitVoiceInputReferences.add(context.submitVoiceInput);
-
-        return (
-          <button type="button" onClick={() => context.setInputMode("voice")}>
-            {context.isAiAssistantOpen
-              ? "Open voice mode"
-              : "Closed voice mode"}
-          </button>
-        );
-      },
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: vi.fn(),
-      },
-    };
-    const rendered = renderTestPanel({ aiAssistant });
-
-    fireEvent.click(screen.getByRole("button", { name: "Open voice mode" }));
-    expect(inputModes.at(-1)).toBe("voice");
-
-    rendered.rerenderPanel(aiAssistant, {
-      ...editorContextValue,
-      isAiAssistantOpen: false,
-    });
-
-    expect(screen.getByText("Closed voice mode")).not.toBeNull();
-    expect(setInputModeReferences.size).toBe(1);
-    expect(setVoiceActiveReferences.size).toBe(1);
-    expect(submitVoiceInputReferences.size).toBe(1);
-  });
-
-  test("keeps one mounted voice mode when the panel closes and reopens", () => {
-    voiceModeMounts = 0;
-    voiceModeUnmounts = 0;
-    const VoiceMode = ({ isOpen }: { isOpen: boolean }) => {
-      useEffect(() => {
-        voiceModeMounts += 1;
-        return () => {
-          voiceModeUnmounts += 1;
-        };
-      }, []);
-      return <div>{`Voice mode ${isOpen ? "open" : "closed"}`}</div>;
-    };
-    const aiAssistant: PetrinautAiAssistant = {
-      renderVoiceMode: ({ isAiAssistantOpen }) => (
-        <VoiceMode isOpen={isAiAssistantOpen} />
-      ),
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: vi.fn(),
-      },
-    };
-    const rendered = renderTestPanel({ aiAssistant });
-
-    expect(screen.getByText("Voice mode open")).not.toBeNull();
-    rendered.rerenderPanel(aiAssistant, {
-      ...editorContextValue,
-      isAiAssistantOpen: false,
-    });
-    expect(screen.getByText("Voice mode closed")).not.toBeNull();
-    rendered.rerenderPanel(aiAssistant, editorContextValue);
-
-    expect(screen.getByText("Voice mode open")).not.toBeNull();
-    expect(voiceModeMounts).toBe(1);
-    expect(voiceModeUnmounts).toBe(0);
-  });
-
-  test("forwards optional host Voice actions to the production dock", async () => {
-    const takeTurn = vi.fn();
-    const repeatQuestion = vi.fn();
-    const readFullResponse = vi.fn();
-    const setSpeakerMuted = vi.fn();
-    const setSpeakerVolume = vi.fn();
-    const VoiceMode = ({
-      context,
-      replayAllowed,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-      replayAllowed: boolean;
-    }) => {
-      const { registerVoiceModeControls, reportVoiceSessionState } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: async () => undefined,
-            pause: vi.fn(),
-            readFullResponse,
-            reconnect: vi.fn(),
-            repeatQuestion,
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-            setSpeakerMuted,
-            setSpeakerVolume,
-            takeTurn,
-          }),
-        [registerVoiceModeControls],
-      );
-      useEffect(() => {
-        reportVoiceSessionState({
-          canReadFullResponse: replayAllowed,
-          canRepeatQuestion: replayAllowed,
-          canTakeTurn: true,
-          errorMessage: null,
-          microphoneLevel: 0,
-          microphoneMuted: false,
-          phase: "speaking",
-          speakerMuted: false,
-          speakerVolume: 0.25,
-        });
-        return () => reportVoiceSessionState(null);
-      }, [replayAllowed, reportVoiceSessionState]);
-
-      return null;
-    };
-    const aiAssistant = (replayAllowed: boolean): PetrinautAiAssistant => ({
-      renderVoiceMode: (context) => (
-        <VoiceMode context={context} replayAllowed={replayAllowed} />
-      ),
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: vi.fn(),
-      },
-    });
-
-    const rendered = renderTestPanel({ aiAssistant: aiAssistant(true) });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Your turn" }));
-    expect(takeTurn).toHaveBeenCalledOnce();
-
-    const audioOptions = screen.getByRole("button", {
-      name: "Audio options",
-    });
-    expect(audioOptions.getAttribute("aria-haspopup")).toBe("dialog");
-    fireEvent.click(audioOptions);
-    await waitFor(() =>
-      expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(
-        true,
-      ),
-    );
-    const repeatQuestionItem = screen.getByRole("button", {
-      name: "Repeat question",
-    });
-    expect((repeatQuestionItem as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(repeatQuestionItem);
-    expect(repeatQuestion).toHaveBeenCalledOnce();
-
-    fireEvent.click(screen.getByRole("button", { name: "Mute speaker" }));
-    expect(setSpeakerMuted).toHaveBeenCalledWith(true);
-    const volume = screen.getByRole("slider", { name: "Speaker volume" });
-    volume.focus();
-    fireEvent.keyDown(volume, { key: "ArrowRight" });
-    await waitFor(() => expect(setSpeakerVolume).toHaveBeenCalledWith(0.3));
-
-    const readFullResponseItem = screen.getByRole("button", {
-      name: "Read full reply",
-    });
-    expect((readFullResponseItem as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(readFullResponseItem);
-    expect(readFullResponse).toHaveBeenCalledOnce();
-
-    fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" });
-    await waitFor(() => {
-      expect(audioOptions.getAttribute("aria-expanded")).toBe("false");
-      expect(document.activeElement).toBe(audioOptions);
-    });
-    rendered.rerenderPanel(aiAssistant(false), editorContextValue);
-    fireEvent.click(audioOptions);
-    expect(
-      (
-        await screen.findByRole("button", { name: "Repeat question" })
-      ).hasAttribute("disabled"),
-    ).toBe(true);
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Read full reply",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
-  });
-
-  test("retires missing and unmounted optional host Voice actions", async () => {
-    const setSpeakerMuted = vi.fn();
-    const setSpeakerVolume = vi.fn();
-    const VoiceMode = ({
-      context,
-      speakerControls,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-      speakerControls: boolean;
-    }) => {
-      const { registerVoiceModeSessionControls, reportVoiceSessionState } =
-        context;
-
-      useEffect(() => {
-        if (!registerVoiceModeSessionControls) return;
-        return registerVoiceModeSessionControls({
-          end: async () => undefined,
-          pause: vi.fn(),
-          ...(speakerControls ? { setSpeakerMuted, setSpeakerVolume } : {}),
-        });
-      }, [registerVoiceModeSessionControls, speakerControls]);
-      useEffect(() => {
-        reportVoiceSessionState({
-          canReadFullResponse: true,
-          canRepeatQuestion: true,
-          canTakeTurn: true,
-          errorMessage: null,
-          microphoneLevel: 0,
-          microphoneMuted: false,
-          phase: "speaking",
-          speakerMuted: false,
-          speakerVolume: 0.5,
-        });
-        return () => reportVoiceSessionState(null);
-      }, [reportVoiceSessionState]);
-
-      return null;
-    };
-    const aiAssistant = (
-      mounted: boolean,
-      speakerControls: boolean,
-    ): PetrinautAiAssistant => ({
-      renderVoiceMode: (context) =>
-        mounted ? (
-          <VoiceMode context={context} speakerControls={speakerControls} />
-        ) : null,
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: vi.fn(),
-      },
-    });
-    const rendered = renderTestPanel({
-      aiAssistant: aiAssistant(true, true),
-    });
-
-    expect(screen.queryByRole("button", { name: "Your turn" })).toBeNull();
-    await screen.findByRole("region", { name: "Voice session" });
-    fireEvent.click(screen.getByRole("button", { name: "Audio options" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Mute speaker" }),
-    );
-    expect(setSpeakerMuted).toHaveBeenCalledWith(true);
-    fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" });
-
-    rendered.rerenderPanel(aiAssistant(true, false), editorContextValue);
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: "Audio options" }),
-      ).toBeNull(),
-    );
-    expect(
-      screen.queryByRole("button", { name: "Mute microphone" }),
-    ).toBeNull();
-
-    rendered.rerenderPanel(aiAssistant(false, false), editorContextValue);
-
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("region", { name: "Voice session" }),
-      ).toBeNull(),
-    );
-  });
-
-  test("ends active Voice mode when the unified composer returns to text", () => {
-    voiceModeMounts = 0;
-    voiceModeUnmounts = 0;
-    const endVoice = vi.fn(async () => undefined);
-    const VoiceMode = (context: PetrinautAiVoiceModeContext) => {
-      const { inputMode, registerVoiceModeControls, setVoiceActive } = context;
-      useEffect(() => {
-        voiceModeMounts += 1;
-        return () => {
-          voiceModeUnmounts += 1;
-        };
-      }, []);
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: endVoice,
-            pause: vi.fn(),
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-      useEffect(() => {
-        if (inputMode === "voice") {
-          setVoiceActive(true);
-        }
-      }, [inputMode, setVoiceActive]);
-      return (
-        <button type="button" onClick={() => context.setInputMode("text")}>
-          {`Voice mode ${inputMode}`}
-        </button>
-      );
-    };
-    const sendMessages = vi.fn();
-    const aiAssistant: PetrinautAiAssistant = {
-      renderVoiceMode: (context) => <VoiceMode {...context} />,
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages,
-      },
-    };
-
-    renderTestPanel({ aiAssistant });
-
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-    expect(screen.getByText("Voice mode voice")).not.toBeNull();
-    expect(
-      screen.getByRole("textbox", { name: "Message AI assistant" }),
-    ).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Voice mode voice" }));
-
-    expect(screen.getByPlaceholderText("Continue iterating...")).not.toBeNull();
-    expect(endVoice).toHaveBeenCalledOnce();
-    expect(voiceModeMounts).toBe(1);
-    expect(voiceModeUnmounts).toBe(0);
-    expect(sendMessages).not.toHaveBeenCalled();
-  });
-
-  test("falls back to text when Voice becomes unavailable", () => {
-    let latestInputMode = "text";
-    const aiAssistant: PetrinautAiAssistant = {
-      renderVoiceMode: (context) => {
-        latestInputMode = context.inputMode;
-        return <div>Voice mode</div>;
-      },
-      transport: {
-        reconnectToStream: () => Promise.resolve(null),
-        sendMessages: vi.fn(),
-      },
-    };
-    const rendered = renderTestPanel({ aiAssistant });
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-    expect(latestInputMode).toBe("voice");
-
-    const unavailableAssistant: PetrinautAiAssistant = {
-      transport: aiAssistant.transport,
-    };
-    rendered.rerenderPanel(unavailableAssistant, editorContextValue);
-
-    expect(screen.queryByText("Voice mode")).toBeNull();
-    expect(screen.getByPlaceholderText("Continue iterating...")).not.toBeNull();
-  });
-
-  test("ends Voice from its dock and leaves the panel open", async () => {
-    const events: string[] = [];
-    const endVoice = vi.fn(async () => {
-      events.push("end");
-    });
-    const pauseVoice = vi.fn(() => events.push("pause"));
-    const setAiAssistantOpen = vi.fn(() => events.push("close"));
-    const VoiceMode = ({
-      context,
-    }: {
-      context: PetrinautAiVoiceModeContext;
-    }) => {
-      const {
-        inputMode,
-        registerVoiceModeControls,
-        reportVoiceSessionState,
-        setVoiceActive,
-      } = context;
-
-      useEffect(
-        () =>
-          registerVoiceModeControls({
-            end: endVoice,
-            pause: pauseVoice,
-            reconnect: vi.fn(),
-            resume: vi.fn(),
-            setMicrophoneMuted: vi.fn(),
-          }),
-        [registerVoiceModeControls],
-      );
-      useEffect(() => {
-        if (inputMode !== "voice") {
-          return;
-        }
-        setVoiceActive(true);
-        reportVoiceSessionState({
-          errorMessage: null,
-          microphoneLevel: 0,
-          microphoneMuted: false,
-          phase: "listening",
-        });
-      }, [inputMode, reportVoiceSessionState, setVoiceActive]);
-
-      return null;
-    };
-
-    renderTestPanel({
-      aiAssistant: {
-        renderVoiceMode: (context) => <VoiceMode context={context} />,
-        transport: {
-          reconnectToStream: () => Promise.resolve(null),
-          sendMessages: vi.fn(),
-        },
-      },
-      editorContext: {
-        ...editorContextValue,
-        setAiAssistantOpen,
-      },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Start voice mode" }));
-
-    const dock = await screen.findByRole("region", { name: "Voice session" });
-    fireEvent.click(
-      within(dock).getByRole("button", { name: "End voice mode" }),
-    );
-
-    expect(events).toEqual(["end"]);
-    expect(endVoice).toHaveBeenCalledOnce();
-    expect(pauseVoice).not.toHaveBeenCalled();
-    expect(setAiAssistantOpen).not.toHaveBeenCalled();
-  });
-
-  test("accepts one voice input while generic chat is streaming and submits it after settlement", async () => {
-    let firstStreamController:
-      | ReadableStreamDefaultController<UIMessageChunk>
-      | undefined;
-    let secondStreamController:
-      | ReadableStreamDefaultController<UIMessageChunk>
-      | undefined;
-    const requests: PetrinautAiMessage[][] = [];
-    const transport: PetrinautAiTransport = {
-      reconnectToStream: () => Promise.resolve(null),
-      sendMessages: vi.fn(({ messages }) => {
-        requests.push(structuredClone(messages));
-        if (requests.length === 1) {
-          return Promise.resolve(
-            new ReadableStream({
-              start(controller) {
-                firstStreamController = controller;
-                controller.enqueue({ type: "start-step" });
-                controller.enqueue({
-                  type: "tool-input-available",
-                  dynamic: true,
-                  toolCallId: "queued-question",
-                  toolName: "answerQuestion",
-                  input: { question: "Who approves it?" },
-                });
-              },
-            }),
-          );
-        }
-        if (requests.length === 2) {
-          return Promise.resolve(
-            new ReadableStream({
-              start(controller) {
-                secondStreamController = controller;
-                for (const chunk of textChunks(
-                  "acknowledgement",
-                  "Answer accepted",
-                )) {
-                  controller.enqueue(chunk);
-                }
-              },
-            }),
-          );
-        }
-        return Promise.resolve(
-          streamChunks(textChunks("next-answer", "Next answer accepted")),
-        );
-      }),
-    };
-    const hostTool = definePetrinautAiInteractiveTool({
-      toolName: "answerQuestion",
-      inputParser: {
-        parse: (raw: unknown) => raw as { question: string },
-      },
-      outputParser: {
-        parse: (raw: unknown) => raw as { answer: string },
-      },
-      fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
-    });
-    let latestVoiceContext: PetrinautAiVoiceModeContext | undefined;
-
-    renderTestPanel({
-      aiAssistant: {
-        interactiveTools: [hostTool],
-        renderVoiceMode: (context) => {
-          latestVoiceContext = context;
-          return (
-            <button
-              type="button"
-              onClick={() => {
-                void (context.status === "ready"
-                  ? context.submitText({ text: "Begin" })
-                  : context.submitVoiceInput({
-                      selection: [],
-                      text: "Queued voice input",
-                    }));
-              }}
-            >
-              {context.status === "ready" ? "Begin" : "Answer now"}
-            </button>
-          );
-        },
-        transport,
-      },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Begin" }));
-    await screen.findByRole("button", { name: "Answer now" });
-    expect(latestVoiceContext?.canAcceptVoiceInput).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Answer now" }));
-    await waitFor(() =>
-      expect(latestVoiceContext?.canAcceptVoiceInput).toBe(false),
-    );
-    expect(requests).toHaveLength(1);
-
-    await act(async () => firstStreamController?.close());
-    await screen.findByText("Answer accepted");
-
-    expect(requests).toHaveLength(2);
-    expect(latestVoiceContext?.status).toBe("streaming");
-    expect(latestVoiceContext?.canAcceptVoiceInput).toBe(true);
-    expect(requests[1]?.at(-1)).toMatchObject({
-      metadata: {
-        source: "voice",
-        voiceToolCallIds: ["queued-question"],
-      },
-      role: "assistant",
-    });
-    expect(
-      requests[1]?.some(
-        (message) =>
-          message.role === "user" &&
-          message.parts.some(
-            (part) =>
-              part.type === "text" && part.text === "Queued voice input",
-          ),
-      ),
-    ).toBe(false);
-
-    void latestVoiceContext?.submitVoiceInput({
-      selection: [],
-      text: "Next voice input",
-    });
-    await waitFor(() =>
-      expect(latestVoiceContext?.canAcceptVoiceInput).toBe(false),
-    );
-    expect(requests).toHaveLength(2);
-
-    await act(async () => secondStreamController?.close());
-    await screen.findByText("Next answer accepted");
-    expect(requests).toHaveLength(3);
-    expect(requests[2]?.at(-1)).toMatchObject({
-      metadata: { source: "voice" },
-      role: "user",
-      parts: [{ type: "text", text: "Next voice input" }],
-    });
   });
 
   test("reopens the voice input buffer when the conversation changes", async () => {
@@ -3725,7 +2628,7 @@ describe("AiAssistantPanel composer submissions", () => {
     );
 
     await waitFor(() => expect(aborted).toHaveBeenCalledOnce());
-    expect(await screen.findByText("Stopped")).not.toBeNull();
+    expect(await screen.findByText("Response stopped")).not.toBeNull();
     await waitFor(() =>
       expect(
         screen
@@ -4469,6 +3372,419 @@ describe("AiAssistantPanel composer submissions", () => {
     ]);
     expect(run).not.toHaveBeenCalled();
     expect(admit).not.toHaveBeenCalled();
+  });
+
+  const getNetInput = { editor_id: hashProcessEditorId, detail: "outline" };
+  const streamingGetNet = () =>
+    vi.fn<PetrinautAiTransport["sendMessages"]>(
+      async ({ abortSignal }) =>
+        new ReadableStream<UIMessageChunk>({
+          start(controller) {
+            controller.enqueue({ type: "start-step" });
+            controller.enqueue({
+              type: "tool-input-available",
+              dynamic: true,
+              toolCallId: "read-call",
+              toolName: "petrinaut_get_net",
+              input: getNetInput,
+            });
+            abortSignal?.addEventListener("abort", () =>
+              controller.error(new DOMException("Aborted", "AbortError")),
+            );
+          },
+        }),
+    );
+
+  test("passes the fields an automatic tool handed its in-band call to the call's metadata, the last handed replacing the first", async () => {
+    const binding = { conversationId: "conversation", documentId: "net" };
+    const brunchFetch = vi.fn<typeof fetch>(async (_url, init) =>
+      init?.method === "POST"
+        ? new Response(null, { status: 200 })
+        : Response.json({
+            capability: "capability",
+            binding: canonicalContent(binding),
+            toolName: "petrinaut_get_net",
+            input: getNetInput,
+          }),
+    );
+    const metadataFor = vi.fn<
+      Parameters<typeof createInBandBrowserCalls>[0]["metadataFor"]
+    >(() => undefined);
+    const calls = createInBandBrowserCalls({
+      client: Promise.resolve({
+        url: "http://brunch.local/agents/hash/instance",
+      } as FlueClient),
+      actorKey: "owner",
+      fetch: brunchFetch,
+      binding,
+      metadataFor,
+      prepareInput: () => {},
+      admit: async () => ({ admitted: true }),
+      acceptsRevision: () => true,
+    });
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: streamingGetNet(),
+        },
+        automaticTools: [
+          {
+            toolName: "petrinaut_get_net",
+            inputParser: { parse: (raw: unknown) => raw },
+            outputParser: { parse: (raw: unknown) => raw },
+            execute: ({ handResultMetadata }) => {
+              handResultMetadata({ run: { format: "first" } });
+              handResultMetadata({ run: { format: "last" } });
+              return { read: true };
+            },
+          },
+        ],
+        inBandBrowserTools: { has: calls.has, run: calls.run },
+      },
+      initialMessage: "Read the net",
+    });
+
+    await waitFor(() => expect(metadataFor).toHaveBeenCalledOnce());
+    expect(metadataFor).toHaveBeenCalledWith(
+      "read-call",
+      { read: true },
+      { run: { format: "last" } },
+    );
+  });
+
+  test("a stopped automatic tool's in-band call settles without the fields it handed", async () => {
+    const release = Promise.withResolvers<void>();
+    const started = vi.fn();
+    const settled: unknown[] = [];
+    const run = vi.fn<
+      NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
+    >(async ({ input }, execute) => {
+      settled.push(await execute(input));
+    });
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: streamingGetNet(),
+        },
+        automaticTools: [
+          {
+            toolName: "petrinaut_get_net",
+            inputParser: { parse: (raw: unknown) => raw },
+            outputParser: { parse: (raw: unknown) => raw },
+            execute: async ({ handResultMetadata }) => {
+              handResultMetadata({ run: { format: "test" } });
+              started();
+              await release.promise;
+              return { read: true };
+            },
+          },
+        ],
+        inBandBrowserTools: {
+          has: (toolName) => toolName === "petrinaut_get_net",
+          run,
+        },
+      },
+      initialMessage: "Read the net",
+    });
+
+    await waitFor(() => expect(started).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Stop AI response" }));
+    await act(async () => release.resolve());
+
+    await waitFor(() => expect(settled).toEqual([{ output: undefined }]));
+  });
+
+  /**
+   * Brunch with a net open: the server issues an ask-first `applyAutoLayout`
+   * as a held call, and Brunch's admission and approval tools decide it.
+   * `claim` stands in for the server's answer to the page's claim, so a test
+   * can hold it while the part is already drawn. `stalePending` keeps the
+   * chat reading a snapshot in which the call still waits, so its part keeps
+   * a pending approval and the layout card handles it on every render.
+   * `hostClaimsLayout` swaps Brunch's layout tool for a host tool that draws
+   * the same card but claims every `applyAutoLayout` call, approval or not.
+   */
+  const renderHeldAutoLayout = ({
+    claim = Promise.resolve(),
+    stalePending = false,
+    hostClaimsLayout = false,
+  }: {
+    claim?: Promise<void>;
+    stalePending?: boolean;
+    hostClaimsLayout?: boolean;
+  } = {}) => {
+    const binding = { conversationId: "conversation", documentId: "net" };
+    const posts: { path: string; body: unknown }[] = [];
+    let settle = (_post: { path: string; body: unknown }) => {};
+    const settled = new Promise<{ path: string; body: unknown }>((resolve) => {
+      settle = resolve;
+    });
+    let claimRequested = false;
+    // The Brunch server: it issues the held call on the first claim.
+    const brunchFetch = vi.fn<typeof fetch>(async (url, init) => {
+      const path = new URL(url instanceof Request ? url.url : url.toString())
+        .pathname;
+      const body: unknown =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      if (init?.method === "POST") {
+        if (!path.endsWith("/lease")) {
+          posts.push({ path, body });
+          settle({ path, body });
+        }
+        return new Response(null, { status: 200 });
+      }
+      claimRequested = true;
+      await claim;
+      return Response.json({
+        capability: "capability",
+        binding: canonicalContent(binding),
+        toolName: "applyAutoLayout",
+        input: { askUserFirst: true },
+      });
+    });
+    const coordinator = createBrunchMutationApprovalCoordinator();
+    let readDefinition = (): SDCPN | undefined => undefined;
+    const calls = createInBandBrowserCalls({
+      client: Promise.resolve({
+        url: "http://brunch.local/agents/hash/instance",
+      } as FlueClient),
+      actorKey: "owner",
+      fetch: brunchFetch,
+      binding,
+      metadataFor: () => undefined,
+      prepareInput: () => {},
+      admit: createBrunchMutationAdmission({
+        approval: coordinator,
+        readDefinition: () => readDefinition(),
+        netIsAsModelBuiltIt: () => false,
+        forgetModelChange: () => {},
+      }),
+      acceptsRevision: () => true,
+    });
+    // Only the first request streams the call, and the server holds the turn
+    // open until the page settles it; the continuation is empty.
+    let requests = 0;
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      ++requests > 1
+        ? streamChunks([])
+        : new ReadableStream<UIMessageChunk>({
+            async start(controller) {
+              controller.enqueue({ type: "start-step" });
+              controller.enqueue({
+                type: "tool-input-available",
+                dynamic: true,
+                toolCallId: "layout-1",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              });
+              const { path, body } = await settled;
+              controller.enqueue(
+                path.endsWith("/fail")
+                  ? {
+                      type: "tool-output-error",
+                      dynamic: true,
+                      toolCallId: "layout-1",
+                      errorText: "The browser could not run applyAutoLayout.",
+                    }
+                  : {
+                      type: "tool-output-available",
+                      dynamic: true,
+                      toolCallId: "layout-1",
+                      output: (body as { output?: unknown } | undefined)
+                        ?.output,
+                    },
+              );
+              controller.enqueue({ type: "finish-step" });
+              controller.enqueue({ type: "finish", finishReason: "stop" });
+              controller.close();
+            },
+          }),
+    );
+    // Brunch passes its approval tools once and its approval gate, from which
+    // the chat puts a waiting call's approval on its part.
+    const stalePendingSnapshot: ReadonlySet<string> = new Set(["layout-1"]);
+    const approvalComponents = createBrunchMutationApprovalComponents();
+    const approvalTools =
+      createBrunchMutationApprovalInteractiveTools(approvalComponents);
+    const aiAssistant: PetrinautAiAssistant = {
+      transport: { reconnectToStream: async () => null, sendMessages },
+      inBandBrowserTools: { has: calls.has, run: calls.run },
+      interactiveTools: hostClaimsLayout
+        ? [
+            ...approvalTools.filter(
+              ({ toolName }) => toolName !== "applyAutoLayout",
+            ),
+            definePetrinautAiInteractiveTool<unknown, unknown>({
+              toolName: "applyAutoLayout",
+              replacesBuiltIn: true,
+              inputParser: { parse: (raw) => raw },
+              outputParser: { parse: (raw) => raw },
+              shouldHandle: () => true,
+              component: approvalComponents.applyAutoLayout,
+            }),
+          ]
+        : approvalTools,
+      toolApprovals: stalePending
+        ? { ...coordinator, getPendingSnapshot: () => stalePendingSnapshot }
+        : coordinator,
+    };
+    const captureException = vi.fn();
+    const { instance } = renderTestPanel({
+      aiAssistant,
+      errorTracker: { captureException },
+      initialMessage: "Tidy the layout",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    readDefinition = () => instance.definition.get();
+    const layout = vi.spyOn(instance.commands, "applyAutoLayout");
+    return {
+      posts,
+      layout,
+      sendMessages,
+      captureException,
+      claimRequested: () => claimRequested,
+    };
+  };
+
+  const layoutResultPost = (output: unknown) => ({
+    path: "/agents/hash/instance/browser-calls/layout-1",
+    body: expect.objectContaining({
+      toolName: "applyAutoLayout",
+      output,
+    }) as unknown,
+  });
+
+  test("asks before an ask-first auto layout issued in band, and Allow applies it", async () => {
+    const { posts, layout, captureException } = renderHeldAutoLayout();
+
+    expect(await screen.findByRole("button", { name: "Deny" })).not.toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  test("tells the agent nothing changed when the person denies an ask-first auto layout issued in band", async () => {
+    const { posts, layout, captureException } = renderHeldAutoLayout();
+
+    expect(
+      await screen.findByRole("region", { name: "Approve auto layout" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost({
+          applied: false,
+          reason: "The user declined the auto layout; nothing changed.",
+        }),
+      ]),
+    );
+    expect(layout).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  test("asks only once the server issues an ask-first auto layout drawn before it", async () => {
+    let answerClaim = () => {};
+    const claim = new Promise<void>((resolve) => {
+      answerClaim = resolve;
+    });
+    const { posts, layout, captureException, claimRequested } =
+      renderHeldAutoLayout({ claim });
+
+    // The part is drawn and its call claimed, but the server hasn't issued it.
+    await waitFor(() => expect(claimRequested()).toBe(true));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deny" })).toBeNull();
+    expect(posts).toEqual([]);
+
+    answerClaim();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  test("runs an admitted held auto layout even while an approval tool still handles its call", async () => {
+    // A render from before the approval settled: the part keeps a pending
+    // approval, so Brunch's layout card still draws for the call, but the held
+    // call, not the card, now runs it.
+    const { posts, layout, captureException } = renderHeldAutoLayout({
+      stalePending: true,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  test("runs an admitted held auto layout even when a host tool claims its call without an approval", async () => {
+    // The tool claims the call in the panel's executor too, where the call
+    // carries no approval; the held call, not the tool, still runs it.
+    const { posts, layout, captureException } = renderHeldAutoLayout({
+      hostClaimsLayout: true,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(posts).toEqual([
+        layoutResultPost(expect.objectContaining({ applied: true }) as unknown),
+      ]),
+    );
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
+  test("keeps the built-in auto layout prompt where the host holds no calls", async () => {
+    let requests = 0;
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(async () =>
+      streamChunks(
+        ++requests > 1
+          ? [{ type: "finish", finishReason: "stop" }]
+          : [
+              { type: "start-step" },
+              {
+                type: "tool-input-available",
+                toolCallId: "layout-1",
+                toolName: "applyAutoLayout",
+                input: { askUserFirst: true },
+              },
+              { type: "finish-step" },
+              { type: "finish", finishReason: "tool-calls" },
+            ],
+      ),
+    );
+    const { instance } = renderTestPanel({
+      aiAssistant: {
+        transport: { reconnectToStream: async () => null, sendMessages },
+      },
+      initialMessage: "Tidy the layout",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    const layout = vi.spyOn(instance.commands, "applyAutoLayout");
+
+    expect(
+      await screen.findByText(/The assistant suggests running auto-layout/),
+    ).not.toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(layout).toHaveBeenCalledOnce());
+    await waitFor(() => expect(sendMessages).toHaveBeenCalledTimes(2));
   });
 
   test("keeps hosts seeing a busy conversation between a tool-calls step and its follow-up", async () => {
@@ -5415,9 +4731,9 @@ describe("AiAssistantPanel composer submissions", () => {
       toolName: "confirmRelease",
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
       outputParser: { parse: (raw: unknown) => raw as { approved: boolean } },
-      component: ({ input, submit }) => (
-        <button type="button" onClick={() => submit({ approved: true })}>
-          {input.question}
+      component: ({ args, addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
+          {args.question}
         </button>
       ),
     });
@@ -5565,9 +4881,9 @@ describe("AiAssistantPanel composer submissions", () => {
       toolName: "confirmRelease",
       inputParser: { parse: (raw: unknown) => raw as { question: string } },
       outputParser: { parse: (raw: unknown) => raw as { approved: boolean } },
-      component: ({ input, submit }) => (
-        <button type="button" onClick={() => submit({ approved: true })}>
-          {input.question}
+      component: ({ args, addResult }) => (
+        <button type="button" onClick={() => addResult({ approved: true })}>
+          {args.question}
         </button>
       ),
     });
@@ -5800,14 +5116,14 @@ describe("AiAssistantPanel composer submissions", () => {
       outputParser: {
         parse: (raw: unknown) => raw as { confirmed: boolean },
       },
-      component: ({ input, submit }) => (
+      component: ({ args, addResult }) => (
         <button
           type="button"
           onClick={() => {
-            submit({ confirmed: true });
+            addResult({ confirmed: true });
           }}
         >
-          {input.question}
+          {args.question}
         </button>
       ),
     });
@@ -6233,7 +5549,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
     const aiAssistant: PetrinautAiAssistant = {
       interactiveTools: [hostTool],
@@ -6323,7 +5639,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -6459,121 +5775,6 @@ describe("AiAssistantPanel composer submissions", () => {
       parts: [{ text: " Already normalized upstream ", type: "text" }],
       role: "user",
     });
-  });
-
-  test("marks the exact pending tool as voice-origin without a user message", async () => {
-    const requestMessages: PetrinautAiMessage[][] = [];
-    const onMessages = vi.fn();
-    const transport: PetrinautAiTransport = {
-      reconnectToStream: () => Promise.resolve(null),
-      sendMessages: vi.fn(({ messages }) => {
-        requestMessages.push(structuredClone(messages));
-        return Promise.resolve(
-          streamChunks(
-            requestMessages.length === 1
-              ? [
-                  { type: "start-step" },
-                  {
-                    type: "tool-input-available",
-                    dynamic: true,
-                    toolCallId: "question-voice",
-                    toolName: "answerQuestion",
-                    input: { question: "Who approves it?" },
-                  },
-                ]
-              : textChunks("tool-response", "Voice answer accepted"),
-          ),
-        );
-      }),
-    };
-    const hostTool = definePetrinautAiInteractiveTool({
-      toolName: "answerQuestion",
-      inputParser: {
-        parse: (raw: unknown) => raw as { question: string },
-      },
-      outputParser: {
-        parse: (raw: unknown) => raw as { answer: string },
-      },
-      fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
-    });
-
-    renderTestPanel({
-      aiAssistant: {
-        interactiveTools: [hostTool],
-        onMessages,
-        renderVoiceMode: ({ submitVoiceInput }) => (
-          <button
-            type="button"
-            onClick={() => {
-              void submitVoiceInput({
-                selection: [],
-                id: "voice-realtime:3:call-2",
-                text: "The shift lead",
-              });
-            }}
-          >
-            Submit voice answer
-          </button>
-        ),
-        transport,
-      },
-      initialMessage: "Start questions",
-    });
-    await screen.findByText("Who approves it?");
-
-    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", {
-      name: "Message AI assistant",
-    });
-    fireEvent.change(textarea, { target: { value: "Typed correction draft" } });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Submit voice answer" }),
-    );
-    await screen.findByText("Voice answer accepted");
-
-    expect(textarea.value).toBe("Typed correction draft");
-    expect(requestMessages).toHaveLength(2);
-    const containingMessage = requestMessages[1]?.find((message) =>
-      message.parts.some(
-        (part) =>
-          part.type === "dynamic-tool" && part.toolCallId === "question-voice",
-      ),
-    );
-    expect(containingMessage).toMatchObject({
-      metadata: {
-        source: "voice",
-        voiceToolCallIds: ["question-voice"],
-      },
-    });
-    expect(
-      containingMessage?.parts.find(
-        (part) =>
-          part.type === "dynamic-tool" && part.toolCallId === "question-voice",
-      ),
-    ).toMatchObject({
-      output: { answer: "The shift lead" },
-      state: "output-available",
-      toolCallId: "question-voice",
-    });
-    expect(
-      requestMessages[1]?.some(
-        (message) =>
-          message.role === "user" &&
-          message.parts.some(
-            (part) => part.type === "text" && part.text === "The shift lead",
-          ),
-      ),
-    ).toBe(false);
-    expect(onMessages.mock.lastCall?.[0]).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          metadata: {
-            source: "voice",
-            voiceToolCallIds: ["question-voice"],
-          },
-        }),
-      ]),
-    );
   });
 
   test("retains every voice tool origin on one assistant message", async () => {
@@ -6934,7 +6135,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -6953,7 +6154,141 @@ describe("AiAssistantPanel composer submissions", () => {
     expect(
       document.querySelector("[data-prompt-chips]")?.closest("[inert]"),
     ).not.toBeNull();
+    // A chip sends as typed text does, which would answer the question; a
+    // click that reaches it anyway sends nothing.
+    const hiddenChip = [
+      ...document.querySelectorAll("[data-prompt-chips] button"),
+    ].find((button) => button.textContent.includes("Suggest improvements"));
+    expect(hiddenChip).toBeInstanceOf(HTMLButtonElement);
+    fireEvent.click(hiddenChip!);
+    await act(async () => {});
     expect(requestMessages).toHaveLength(1);
+    expect(screen.getByText("Which environment?")).not.toBeNull();
+  });
+
+  test("withdraws review chips while a pending card tool would take typed text", async () => {
+    const requestMessages: PetrinautAiMessage[][] = [];
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: () => Promise.resolve(null),
+      sendMessages: vi.fn(({ messages }) => {
+        requestMessages.push(structuredClone(messages));
+        return Promise.resolve(
+          streamChunks(
+            requestMessages.length === 1
+              ? [
+                  { type: "start-step" },
+                  {
+                    type: "tool-input-available",
+                    dynamic: true,
+                    toolCallId: "question-1",
+                    toolName: "answerQuestion",
+                    input: { question: "Which environment?" },
+                  },
+                ]
+              : textChunks("review-response", "Review prompt accepted"),
+          ),
+        );
+      }),
+    };
+    const hostTool = definePetrinautAiInteractiveTool({
+      toolName: "answerQuestion",
+      placement: "card",
+      inputParser: {
+        parse: (raw: unknown) => raw as { question: string },
+      },
+      outputParser: {
+        parse: (raw: unknown) => raw as { answer: string },
+      },
+      fromComposerText: ({ text }) => ({ answer: text }),
+      component: ({ args }) => <span>{args.question}</span>,
+    });
+
+    renderTestPanel({
+      aiAssistant: {
+        interactiveTools: [hostTool],
+        transport,
+      },
+      initialMessage: "Start questions",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    await screen.findByText("Which environment?");
+
+    expect(
+      document.querySelector("[data-prompt-chips]")?.closest("[inert]"),
+    ).not.toBeNull();
+    const hiddenChip = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        "[data-prompt-chips] button",
+      ),
+    ].find((button) => button.textContent.includes("Suggest improvements"));
+    expect(hiddenChip?.disabled).toBe(true);
+    fireEvent.click(hiddenChip!);
+    await act(async () => {});
+    expect(requestMessages).toHaveLength(1);
+    expect(screen.getByText("Which environment?")).not.toBeNull();
+  });
+
+  test("sends a prompt chip as this page's send: to the end, clearing the draft", async () => {
+    const requestMessages: PetrinautAiMessage[][] = [];
+    const transport: PetrinautAiTransport = {
+      reconnectToStream: () => Promise.resolve(null),
+      sendMessages: vi.fn(({ messages }) => {
+        requestMessages.push(structuredClone(messages));
+        return Promise.resolve(
+          streamChunks(
+            textChunks(
+              `answer-${requestMessages.length}`,
+              `Answer ${requestMessages.length}`,
+            ),
+          ),
+        );
+      }),
+    };
+    renderTestPanel({
+      aiAssistant: { transport },
+      initialMessage: "Explain the queue",
+      petriNetDefinition: nonEmptySDCPN,
+    });
+    await screen.findByText("Answer 1");
+    const chip = await screen.findByRole("button", {
+      name: /Suggest improvements/u,
+    });
+    const composer = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message AI assistant",
+    });
+    fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    const transcript = screen.getByTestId("ai-transcript");
+    Object.defineProperty(transcript, "scrollHeight", {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(transcript, "clientHeight", {
+      configurable: true,
+      value: 200,
+    });
+    transcript.scrollTo = ((options?: ScrollToOptions) => {
+      transcript.scrollTop = Math.min(options?.top ?? 0, 800);
+    }) as typeof transcript.scrollTo;
+    act(() => {
+      transcript.scrollTop = 800;
+      fireEvent.scroll(transcript);
+    });
+    act(() => {
+      transcript.scrollTop = 100;
+      fireEvent.scroll(transcript);
+    });
+    fireEvent.click(chip);
+    await screen.findByText("Answer 2");
+    expect(
+      transcript.scrollTop,
+      "A chip's send takes the reader to the end.",
+    ).toBe(800);
+    expect(composer.value).toBe("");
+    expect(requestMessages).toHaveLength(2);
+    expect(requestMessages[1]?.at(-1)).toMatchObject({
+      role: "user",
+      parts: [{ type: "text", text: REVIEW_CHIPS[0]?.prompt }],
+    });
   });
 
   test("retries an answer as a new turn while preserving history and the unsent draft", async () => {
@@ -6982,8 +6317,33 @@ describe("AiAssistantPanel composer submissions", () => {
       name: "Message AI assistant",
     });
     fireEvent.change(composer, { target: { value: "Unsent draft" } });
+    // The reader has scrolled up from the end of a transcript taller than
+    // the panel.
+    const transcript = screen.getByTestId("ai-transcript");
+    Object.defineProperty(transcript, "scrollHeight", {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(transcript, "clientHeight", {
+      configurable: true,
+      value: 200,
+    });
+    transcript.scrollTo = ((options?: ScrollToOptions) => {
+      transcript.scrollTop = Math.min(options?.top ?? 0, 800);
+    }) as typeof transcript.scrollTo;
+    act(() => {
+      transcript.scrollTop = 800;
+      fireEvent.scroll(transcript);
+    });
+    act(() => {
+      transcript.scrollTop = 100;
+      fireEvent.scroll(transcript);
+    });
     fireEvent.click(retry);
     await screen.findByText("Answer 2");
+    expect(transcript.scrollTop, "A retry takes the reader to the end.").toBe(
+      800,
+    );
     expect((composer as HTMLTextAreaElement).value).toBe("Unsent draft");
     expect(screen.getByText("Answer 1")).toBeTruthy();
     expect(requestMessages).toHaveLength(2);
@@ -7227,7 +6587,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -7314,7 +6674,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -7383,7 +6743,7 @@ describe("AiAssistantPanel composer submissions", () => {
       outputParser: {
         parse: (raw: unknown) => raw as { approved: boolean },
       },
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -7506,7 +6866,7 @@ describe("AiAssistantPanel composer submissions", () => {
         parse: (raw: unknown) => raw as { answer: string },
       },
       fromComposerText: ({ text }) => ({ answer: text }),
-      component: ({ input }) => <span>{input.question}</span>,
+      component: ({ args }) => <span>{args.question}</span>,
     });
 
     renderTestPanel({
@@ -7584,15 +6944,15 @@ describe("AiAssistantPanel host interactive tools", () => {
       outputParser: {
         parse: (raw: unknown) => raw as { approved: boolean },
       },
-      component: ({ input, submit, toolCallId }) => (
+      component: ({ args, addResult, toolCallId }) => (
         <button
           type="button"
           onClick={() => {
-            submit({ approved: true });
-            submit({ approved: true });
+            addResult({ approved: true });
+            addResult({ approved: true });
           }}
         >
-          {`${toolCallId}: ${input.question}`}
+          {`${toolCallId}: ${args.question}`}
         </button>
       ),
     });
@@ -7742,6 +7102,7 @@ describe("AiAssistantPanel host interactive tools", () => {
         readDiagnosticsContext: expect.any(Function) as () => Promise<string>,
         toolCallId: "automatic-call-1",
         signal: expect.any(AbortSignal) as AbortSignal,
+        handResultMetadata: expect.any(Function) as () => void,
       });
       expect(requestMessages[1]?.at(-1)?.parts).toContainEqual(
         expect.objectContaining({
@@ -8105,7 +7466,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, await execute(input));
+      outputs.set(toolCallId, (await execute(input)).output);
     });
     // The response stays open, as it does while the server awaits browser calls.
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
@@ -8162,7 +7523,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, await execute(input));
+      outputs.set(toolCallId, (await execute(input)).output);
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>
@@ -8220,7 +7581,7 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
     const run = vi.fn<
       NonNullable<PetrinautAiAssistant["inBandBrowserTools"]>["run"]
     >(async ({ toolCallId, input }, execute) => {
-      outputs.set(toolCallId, await execute(input));
+      outputs.set(toolCallId, (await execute(input)).output);
     });
     const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
       async () =>
@@ -8486,5 +7847,119 @@ describe("AI experiment requests", { timeout: 20_000 }, () => {
       expect(within(card).getByText("Cancelled")).not.toBeNull(),
     );
     await waitFor(() => expect(sendMessages).toHaveBeenCalledOnce());
+  });
+});
+
+describe("the composer's draft", () => {
+  const composer = () =>
+    screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: "Message AI assistant",
+    });
+  const type = (value: string) =>
+    fireEvent.change(composer(), { target: { value } });
+  const send = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  test("a typed send clears the text at once, and text typed after it stays once the reply lands", async () => {
+    const response = Promise.withResolvers<ReadableStream<UIMessageChunk>>();
+    const sendMessages = vi.fn<PetrinautAiTransport["sendMessages"]>(
+      () => response.promise,
+    );
+    renderTestPanel({
+      aiAssistant: {
+        transport: { reconnectToStream: async () => null, sendMessages },
+      },
+    });
+
+    type("Model the arrivals");
+    send();
+    expect(composer().value, "The composer clears as it sends.").toBe("");
+    expect(sendMessages).toHaveBeenCalledOnce();
+
+    type("And the departures");
+    await act(async () => {
+      response.resolve(streamChunks(textChunks("reply", "Arrivals modelled")));
+      await response.promise;
+    });
+    await screen.findByText("Arrivals modelled");
+    expect(composer().value).toBe("And the departures");
+  });
+
+  test("a typed send that fails gets its text back", async () => {
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: () => Promise.reject(new Error("Send rejected.")),
+        },
+      },
+    });
+
+    type("Model the arrivals");
+    send();
+    expect(await screen.findByText("Send rejected.")).not.toBeNull();
+    expect(composer().value).toBe("Model the arrivals");
+  });
+
+  test("a typed send that fails keeps text typed meanwhile instead", async () => {
+    const response = Promise.withResolvers<ReadableStream<UIMessageChunk>>();
+    renderTestPanel({
+      aiAssistant: {
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: () => response.promise,
+        },
+      },
+    });
+
+    type("Model the arrivals");
+    send();
+    type("Something else");
+    await act(async () => {
+      response.reject(new Error("Send rejected."));
+      await response.promise.catch(() => {});
+    });
+    expect(await screen.findByText("Send rejected.")).not.toBeNull();
+    expect(composer().value).toBe("Something else");
+  });
+
+  test("a new conversation clears the text", () => {
+    renderTestPanel({
+      aiAssistant: {
+        messages: [
+          {
+            id: "assistant-earlier",
+            role: "assistant",
+            parts: [{ type: "text", text: "Earlier answer" }],
+          },
+        ],
+        transport: {
+          reconnectToStream: async () => null,
+          sendMessages: async () => streamChunks([]),
+        },
+      },
+    });
+
+    type("Unsent draft");
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(composer().value).toBe("");
+  });
+});
+
+describe("AiAssistantPanel Markdown renderer", () => {
+  test("starts loading the Markdown renderer when the panel first opens, not while it is closed", () => {
+    vi.mocked(preloadMarkdown).mockClear();
+    const aiAssistant: PetrinautAiAssistant = {
+      transport: {
+        reconnectToStream: () => Promise.resolve(null),
+        sendMessages: vi.fn(),
+      },
+    };
+    const closed = { ...editorContextValue, isAiAssistantOpen: false };
+    const rendered = renderTestPanel({ aiAssistant, editorContext: closed });
+    expect(preloadMarkdown).not.toHaveBeenCalled();
+
+    rendered.rerenderPanel(aiAssistant, editorContextValue);
+    expect(preloadMarkdown).toHaveBeenCalledOnce();
   });
 });

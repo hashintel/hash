@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { createContext, use, useEffect, useLayoutEffect } from "react";
+import { createContext, use, useEffect } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ErrorTrackerContext } from "@hashintel/petrinaut";
@@ -11,7 +11,7 @@ import { ProcessPetrinaut } from "./process-petrinaut";
 
 import type { EntityId } from "@blockprotocol/type-system";
 import type * as BrunchUi from "@hashintel/brunch-agent/ui";
-import type { ErrorTracker, PetrinautDocHandle } from "@hashintel/petrinaut";
+import type { ErrorTracker } from "@hashintel/petrinaut";
 import type * as BrowserOptimization from "@hashintel/petrinaut-core/browser-optimization";
 
 vi.hoisted(() => {
@@ -33,16 +33,12 @@ const observed = vi.hoisted(() => ({
   petrinautMounts: 0,
   /** The optimization each editor render got from its context. */
   optimizations: [] as unknown[],
-  brunchInputs: [] as Parameters<typeof BrunchUi.useBrunchAssistant>[0][],
+  brunchInputs: [] as BrunchUi.BrunchProviderSession[],
 }));
 
 const brunchPluginMarker = vi.hoisted(() => ({ id: "brunch" }));
 const topBarPluginMarker = vi.hoisted(() => ({ id: "top-bar" }));
 const menuPluginMarker = vi.hoisted(() => ({ id: "menu" }));
-const brunchHostContext = await vi.hoisted(async () => {
-  const { createContext: createHostContext } = await import("react");
-  return createHostContext<BrunchUi.BrunchAssistantHost | null>(null);
-});
 
 vi.mock("@hashintel/petrinaut", async () => {
   const { PetrinautOptimizationContext } =
@@ -52,44 +48,33 @@ vi.mock("@hashintel/petrinaut", async () => {
       captureException: () => {},
     }),
     menuPlugin: menuPluginMarker,
-    Petrinaut: ({
-      handle: editorHandle,
-      plugins,
-    }: {
-      handle: PetrinautDocHandle;
-      plugins: unknown[];
-    }) => {
+    Petrinaut: ({ plugins }: { plugins: unknown[] }) => {
       observed.petrinautPlugins.push(plugins);
       observed.optimizations.push(use(PetrinautOptimizationContext));
       useEffect(() => {
         observed.petrinautMounts += 1;
       }, []);
-      // Brunch is the only assistant, so the editor shows it, mounting its
-      // content, which marks it as shown, while its plugin is listed.
-      const show = use(brunchHostContext)?.show;
-      const brunchListed = plugins.includes(brunchPluginMarker);
-      useLayoutEffect(
-        () => (brunchListed ? show?.(editorHandle.id) : undefined),
-        [brunchListed, show, editorHandle.id],
-      );
       return null;
     },
   };
 });
 
-vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => ({
-  createHashPetrinautSaveTool: (await importOriginal<typeof BrunchUi>())
-    .createHashPetrinautSaveTool,
-  BrunchAssistantContext: brunchHostContext,
-  brunchPlugin: brunchPluginMarker,
-  hashPetrinautHostTools: [],
-  useBrunchAssistant: (
-    input: Parameters<typeof BrunchUi.useBrunchAssistant>[0],
-  ) => {
-    observed.brunchInputs.push(input);
-    return { assistant: {}, openAIVoiceConfig: null };
-  },
-}));
+vi.mock("@hashintel/brunch-agent/ui", async (importOriginal) => {
+  const [original, { brunchProviderStandIn }] = await Promise.all([
+    importOriginal<typeof BrunchUi>(),
+    import("./process-petrinaut/brunch-provider-stand-in"),
+  ]);
+  return {
+    createHashPetrinautSaveTool: original.createHashPetrinautSaveTool,
+    BrunchProvider: brunchProviderStandIn({
+      useSession: (session) => {
+        observed.brunchInputs.push(session);
+      },
+    }),
+    brunchPlugin: brunchPluginMarker,
+    hashPetrinautHostTools: [],
+  };
+});
 
 const hashGraphReadTools = vi.hoisted((): unknown[] => []);
 
@@ -258,9 +243,7 @@ test("Brunch is offered on an editable saved net only once the actor key is know
       brunchPluginMarker,
     ]),
   );
-  await waitFor(() =>
-    expect(observed.brunchInputs.at(-1)).toMatchObject({ selected: true }),
-  );
+  await waitFor(() => expect(observed.brunchInputs).not.toHaveLength(0));
   for (const input of observed.brunchInputs) {
     expect(input.starterChips).toBeUndefined();
     expect(input).toMatchObject({

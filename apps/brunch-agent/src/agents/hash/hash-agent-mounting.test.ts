@@ -17,9 +17,11 @@ import {
   agentOwnershipHeaders,
   brunchHeaders,
   brunchRoutes,
+  brunchSignals,
   brunchTools,
   commitToolDescription,
   compileToolDescription,
+  hashEntityCountDescription,
   hashEntityReadDescription,
   hashEntityTypeReadDescription,
   hashEvidencedDescription,
@@ -49,12 +51,18 @@ const mounted = vi.hoisted(() => ({
   models: [] as string[],
   skills: [] as string[],
   tools: [] as string[],
+  finishes: [] as ((context: {
+    append: (message: { tagName?: string; body: string }) => void;
+  }) => Promise<void>)[],
+  history: undefined as unknown,
 }));
 vi.mock("@flue/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@flue/runtime")>()),
   useContextProjection: () => {
     mounted.contextProjections += 1;
   },
+  useAgentFinish: (callback: (typeof mounted.finishes)[number]) =>
+    mounted.finishes.push(callback),
   useAgentStart: () => {},
   // Importing the app registers instruments and providers; nothing here runs them.
   instrument: () => {},
@@ -74,6 +82,11 @@ vi.mock("@flue/runtime", async (importOriginal) => ({
     mounted.inputs.set(tool.name, tool.input);
     mounted.tools.push(tool.name);
   },
+}));
+// Each agent reads its own history through a Flue client; here it reads the test's.
+vi.mock("@flue/sdk", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@flue/sdk")>()),
+  createFlueClient: () => ({ history: async () => mounted.history }),
 }));
 // Only the Flue build packages skills; these tests exercise the composition around them.
 vi.mock("./skills/eliciting/SKILL.md", () => ({
@@ -144,6 +157,64 @@ const place = {
   dynamicsEnabled: false,
   x: 0,
   y: 0,
+};
+const emptyNet = {
+  places: [],
+  transitions: [],
+  types: [],
+  parameters: [],
+  differentialEquations: [],
+};
+const queuePlace = {
+  id: "queue",
+  name: "Queue",
+  colorId: null,
+  dynamicsEnabled: false,
+};
+/** A turn that added a place and committed nothing, as history records it. */
+const unlistedChangeHistory = {
+  messages: [
+    {
+      id: "user-1",
+      role: "user",
+      purpose: "user",
+      parts: [{ type: "text", text: "Cases wait in a queue." }],
+    },
+    {
+      id: "assistant-1",
+      role: "assistant",
+      purpose: "assistant",
+      parts: [
+        {
+          type: "dynamic-tool",
+          toolName: "petrinaut_get_net",
+          toolCallId: "read",
+          state: "output-available",
+          input: {},
+          output: {
+            brunchBrowserResult: true,
+            output: { title: "Net", definition: emptyNet },
+            metadata: { documentRevision: { before: "r1" } },
+          },
+        },
+        {
+          type: "dynamic-tool",
+          toolName: "petrinaut_create_place",
+          toolCallId: "add-queue",
+          state: "output-available",
+          input: {},
+          output: {
+            brunchBrowserResult: true,
+            output: { title: "Added place Queue", applied: true },
+            metadata: {
+              documentRevision: { before: "r1", after: "r2" },
+              readBack: { ...emptyNet, places: [queuePlace] },
+            },
+          },
+        },
+      ],
+    },
+  ],
 };
 const systemPrompt = async () =>
   (
@@ -244,6 +315,8 @@ beforeEach(() => {
   mounted.models.length = 0;
   mounted.skills.length = 0;
   mounted.tools.length = 0;
+  mounted.finishes.length = 0;
+  mounted.history = undefined;
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -272,6 +345,7 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
       "hash_query_entities",
       "hash_query_entity_types",
       "hash_query_webs",
+      "hash_count_entities",
       "app_save_net",
       "petrinaut_read_guide",
       "petrinaut_get_net",
@@ -341,6 +415,9 @@ test("a document binding mounts the guidance, the Ledger, HASH's graph reads and
   expect(mounted.descriptions.get(brunchTools.hashQueryWebs)).toBe(
     hashWebReadDescription,
   );
+  expect(mounted.descriptions.get(brunchTools.hashCountEntities)).toBe(
+    hashEntityCountDescription,
+  );
   // Petrinaut, runtime, experiment and query_basis guidance live in the
   // skills and tool descriptions, so no instruction is mounted.
   expect(mounted.instructions).toEqual([]);
@@ -380,13 +457,13 @@ test("only the HASH agent is guided to its graph: the skill, the system prompt's
   expect(hashPrompt).toContain("Load `hash-graph`");
   expect(mounted.skills).toContain("hash-graph");
   expect(mounted.descriptions.get(brunchTools.hashQueryWebs)).toContain(
-    "Read it first, before hash_query_entities and hash_query_entity_types.",
+    "Read it first, before hash_count_entities, hash_query_entities and hash_query_entity_types.",
   );
   expect(mounted.descriptions.get(brunchTools.hashQueryEntityTypes)).toContain(
-    "Read it after hash_query_webs and hash_query_entities, for the entityTypeIds the entities found carry. Pass the entityTypeIds of entities you read; webIds rarely help, since most types live in HASH's shared webs. Without filters it lists the entity types the user can see, up to that limit: a very large read.",
+    "Filter by entityTypeIds (from hash_query_entities or hash_count_entities) or by titles; webIds rarely help, since most types live in HASH's shared webs. Pages hold at most limit types (default 50, max 1,000).",
   );
   expect(mounted.descriptions.get(brunchTools.hashQueryEntities)).toContain(
-    "Read webs with hash_query_webs first, for the web ids to filter by; then read the types of the entities found with hash_query_entity_types, by their entityTypeIds",
+    "Read webs with hash_query_webs first; read the types of the entities found with hash_query_entity_types, by their entityTypeIds",
   );
 
   mounted.skills.length = 0;
@@ -396,6 +473,7 @@ test("only the HASH agent is guided to its graph: the skill, the system prompt's
   expect(petrinautPrompt).not.toContain("hash-graph");
   expect(mounted.skills).toEqual(["eliciting", "modelling", "petrinaut"]);
   expect(mounted.descriptions.has(brunchTools.hashQueryWebs)).toBe(false);
+  expect(mounted.descriptions.has(brunchTools.hashCountEntities)).toBe(false);
   expect(mounted.descriptions.has(brunchTools.appSaveNet)).toBe(false);
 });
 
@@ -446,6 +524,27 @@ test("only the HASH agent counts records it read from HASH as evidence", async (
         "It is in material the USER shared, such as a log or a document. A run, an optimization or anything else a tool produced is not evidence for the account: record what it showed in a reflection.",
     ),
   );
+});
+
+test("a document binding mounts the end-of-turn check, which appends one signal for a turn's unlisted net change", async () => {
+  mounted.initialData = bound;
+  mounted.history = unlistedChangeHistory;
+  const { HashAgent: renderAgent } = await import("./agent.ts");
+  renderAgent({ id: "finish" });
+  expect(mounted.finishes).toHaveLength(1);
+  const appended: { tagName?: string; body: string }[] = [];
+  await mounted.finishes[0]?.({
+    append: (message) => appended.push(message),
+  });
+  expect(appended).toHaveLength(1);
+  expect(appended[0]?.tagName).toBe(brunchSignals.unexplainedChanges);
+  expect(appended[0]?.body).toContain('"id":"queue"');
+});
+
+test("a conversation without initial data mounts no end-of-turn check", async () => {
+  const { HashAgent: renderAgent } = await import("./agent.ts");
+  renderAgent({ id: "unbound" });
+  expect(mounted.finishes).toEqual([]);
 });
 
 test("the agent admits a document binding or no initial data", () => {

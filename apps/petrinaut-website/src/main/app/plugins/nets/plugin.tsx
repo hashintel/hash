@@ -1,8 +1,10 @@
 import { useState } from "react";
 
 import {
+  changedNamesMessage,
   definePetrinautPlugin,
   type PluginHook,
+  unrewrittenCodeMessage,
   useStore,
 } from "@hashintel/petrinaut/ui/plugin";
 
@@ -54,6 +56,32 @@ const useNetsPlugin: PluginHook<typeof NetsPlugin> = (api) => {
       return;
     }
     api.nets.create(imported.net, { frame: imported.laidOut });
+
+    // Opening the net remounts the notifications, so what reading the file
+    // did to its names is kept through that switch and goes when the net
+    // closes.
+    const changedNames = changedNamesMessage(imported.nameChanges);
+    if (changedNames !== null) {
+      api.notifications.add({
+        message: changedNames,
+        tone: "neutral",
+        durationMs: 8000,
+        outlivesNetSwitch: true,
+      });
+    }
+    const unrewrittenCode = unrewrittenCodeMessage(
+      imported.nameChanges,
+      imported.net.petriNetDefinition,
+    );
+    if (unrewrittenCode !== null) {
+      // That code is for the user to fix, so the warning stays until dismissed.
+      api.notifications.add({
+        message: unrewrittenCode,
+        tone: "warning",
+        durationMs: Infinity,
+        outlivesNetSwitch: true,
+      });
+    }
   };
 
   return {

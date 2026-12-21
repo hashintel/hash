@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import proto from "@temporalio/proto";
 import { describe, expect, it } from "vitest";
 
+import { getInputRequests } from "@local/hash-isomorphic-utils/flows/run-events";
 import { FlowRunStatus } from "@local/hash-isomorphic-utils/graphql/api-types.gen";
 import { StatusCode } from "@local/status";
 
@@ -921,6 +922,40 @@ describe("buildFlowRunEvents", () => {
       researchSucceeded("54.0"),
       researchRunCompleted("81.0"),
     ]);
+  });
+
+  it("reports the answer to a decision that the workflow gave its step, and no other", () => {
+    /*
+     * The run's decision got five answers: one with no data, one from someone it didn't ask, one that isn't one of
+     * its choices, then `rejected` and `approved` from its two assignees. The step's message is the answer the
+     * workflow gave it.
+     */
+    const events = buildFlowRunEvents(loadFixture("decision-request").history);
+    const firstAccepted = "rejected by 00000000-0000-4000-8000-0000000000a1";
+
+    expect(
+      events.flatMap((event) =>
+        event.kind === "inputResolved" && event.response.type === "decision"
+          ? `${event.response.data.choice} by ${event.response.resolvedBy}`
+          : [],
+      ),
+    ).toStrictEqual([firstAccepted]);
+    expect(
+      events.find((event) => event.kind === "attemptSucceeded"),
+    ).toMatchObject({ message: firstAccepted });
+  });
+
+  it("reports the first answer to a question, which is the one the workflow gave its step", () => {
+    const events = buildFlowRunEvents(
+      loadFixture("input-request-answered-twice").history,
+    );
+
+    expect(
+      getInputRequests(events).map(({ answers }) => answers?.join(", ")),
+    ).toStrictEqual(["The company"]);
+    expect(
+      events.find((event) => event.kind === "attemptSucceeded"),
+    ).toMatchObject({ message: "The company" });
   });
 
   it("reports each progress log, with the attempt that logged it", () => {

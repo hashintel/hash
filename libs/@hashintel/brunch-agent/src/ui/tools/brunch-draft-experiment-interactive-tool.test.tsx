@@ -84,22 +84,21 @@ import type {
 import type { ExperimentRecord } from "@hashintel/petrinaut/react";
 import type { FlueChatAdmissionFailure } from "@local/flue-aisdk-transport";
 
-// Distributive so the awaiting/submitted discriminant survives the Pick.
-type DistributivePick<T, K extends keyof T> = T extends unknown
-  ? Pick<T, K>
-  : never;
-type WidgetState = DistributivePick<
+type WidgetState = Pick<
   PetrinautAiInteractiveToolWidgetProps<
     DraftPetrinautExperimentInput,
     DraftPetrinautExperimentOutput
   >,
-  "state" | "submittedOutput"
+  "result" | "status"
 >;
 
-const awaiting: WidgetState = { state: "awaiting" };
+const awaiting: WidgetState = {
+  result: undefined,
+  status: { type: "requires-action", reason: "tool-calls" },
+};
 const submitted: WidgetState = {
-  state: "submitted",
-  submittedOutput: { status: "drafted", summary: "", diagnostics: [] },
+  result: { status: "drafted", summary: "", diagnostics: [] },
+  status: { type: "complete" },
 };
 
 const makeDefinition = (): SDCPN =>
@@ -256,13 +255,14 @@ const renderWidget = ({
     <BrunchDraftExperimentWidget
       {...widgetState}
       api={api}
-      input={input}
+      args={input}
       readTitle={() => "Support desk"}
       handle={instance.handle}
       readDraftAuthority={
         readDraftAuthority ?? (async () => revisionOfHandle(instance))
       }
-      submit={() => {}}
+      addResult={() => {}}
+      respondToApproval={async () => {}}
       claimAndSubmit={claimAndSubmit}
       toolCallId={toolCallId}
     />
@@ -404,10 +404,11 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       <BrunchDraftExperimentWidget
         {...submitted}
         api={api}
-        input={makeInput()}
+        args={makeInput()}
         readTitle={() => "Support desk"}
         handle={handle}
-        submit={() => {}}
+        addResult={() => {}}
+        respondToApproval={async () => {}}
         claimAndSubmit={claimAndSubmit}
         toolCallId="call_draft_1"
         readDraftAuthority={async () => "test-revision"}
@@ -1524,6 +1525,138 @@ describe("BrunchDraftExperimentWidget", { timeout: 20_000 }, () => {
       );
     },
   );
+
+  // The refusal answers only the retry: the first attempt may have arrived.
+  it.each([429, 401])(
+    "keeps a summary unconfirmed when its retry is refused (%i)",
+    async (status) => {
+      const definition = createReadableStore(makeDefinition());
+      const drafts = editorDraftsFor(definition);
+      drafts.register({
+        toolCallId: "summary",
+        input: makeInput(),
+        definition: makeDefinition(),
+        prepared: null,
+        invalid: null,
+        dismissed: false,
+        run: { phase: "finished", result: finishedResult },
+      });
+      const submitText = vi
+        .fn<PetrinautAiComposerControlContext["submitText"]>()
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "ambiguous" }),
+        )
+        .mockRejectedValueOnce(
+          new FlueChatAdmissionError({ kind: "rejected", status }),
+        );
+      render(
+        <BrunchExperimentFollowUp
+          net={definition}
+          context={{
+            conversationId: "original",
+            messages: [
+              {
+                id: "drafts",
+                role: "assistant",
+                parts: [
+                  {
+                    type: "dynamic-tool",
+                    toolCallId: "summary",
+                    toolName: "draft_petrinaut_experiment",
+                    state: "output-available",
+                    input: {},
+                    output: {},
+                  },
+                ],
+              },
+            ],
+            status: "ready",
+            submitText,
+            stop: async () => {},
+          }}
+        />,
+      );
+
+      await waitFor(() =>
+        expect(drafts.get().drafts.get("summary")?.followUp).toBe(
+          "unconfirmed",
+        ),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Retry result summary" }),
+      );
+      await waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(drafts.get().drafts.get("summary")?.followUp).not.toBe(
+          "pending",
+        ),
+      );
+      expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed");
+      expect(submitText.mock.calls[1]?.[0].id).toBe(
+        submitText.mock.calls[0]?.[0].id,
+      );
+    },
+  );
+
+  it("keeps a summary unconfirmed when its retry fails with a plain error", async () => {
+    const definition = createReadableStore(makeDefinition());
+    const drafts = editorDraftsFor(definition);
+    drafts.register({
+      toolCallId: "summary",
+      input: makeInput(),
+      definition: makeDefinition(),
+      prepared: null,
+      invalid: null,
+      dismissed: false,
+      run: { phase: "finished", result: finishedResult },
+    });
+    const submitText = vi
+      .fn<PetrinautAiComposerControlContext["submitText"]>()
+      .mockRejectedValueOnce(new FlueChatAdmissionError({ kind: "ambiguous" }))
+      .mockRejectedValueOnce(new Error("The network was down."));
+    render(
+      <BrunchExperimentFollowUp
+        net={definition}
+        context={{
+          conversationId: "original",
+          messages: [
+            {
+              id: "drafts",
+              role: "assistant",
+              parts: [
+                {
+                  type: "dynamic-tool",
+                  toolCallId: "summary",
+                  toolName: "draft_petrinaut_experiment",
+                  state: "output-available",
+                  input: {},
+                  output: {},
+                },
+              ],
+            },
+          ],
+          status: "ready",
+          submitText,
+          stop: async () => {},
+        }}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry result summary" }),
+    );
+    await waitFor(() => expect(submitText).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(drafts.get().drafts.get("summary")?.followUp).not.toBe("pending"),
+    );
+    expect(drafts.get().drafts.get("summary")?.followUp).toBe("unconfirmed");
+    expect(submitText.mock.calls[1]?.[0].id).toBe(
+      submitText.mock.calls[0]?.[0].id,
+    );
+  });
 
   it.each(["simulate", "optimize"] as const)(
     "shows a %s run failure from the host",
