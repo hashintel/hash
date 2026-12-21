@@ -152,15 +152,18 @@ ${Object.entries(models)
 
     {/* The bottles. One element draws them all, from the table above. What is
         in a bottle is a file of its own, scaled from its foot, and has no key:
-        it is held by its bottle, so the two travel as one. */}
+        it is held by its bottle, so the two travel as one. Use the same ease
+        for fresh and interrupted moves so a trailing bottle cannot start
+        faster. At the shared ends of the belt, several bottles can appear
+        or disappear in one frame, so they start and finish at zero size. */}
     {stations.map((station) =>
       station.bottles.map((bottle, index) => (
         <group
           key={bottle.id}
           position={[station.x - index * pitch, deck, line]}
-          move={{ duration: 0.4 }}
-          enter={{ position: [-beltEnd, deck, line], duration: 0.4, ease: "out" }}
-          exit={{ position: [beltEnd, deck, line], duration: 0.4, ease: "in" }}
+          move={{ duration: 0.4, ease: "out" }}
+          enter={{ position: [-beltEnd, deck, line], scale: [0, 0, 0], duration: 0.4, ease: "out" }}
+          exit={{ position: [beltEnd, deck, line], scale: [0, 0, 0], duration: 0.4, ease: "out" }}
         >
           <model name="bottle" />
           {station.fill > 0 && (

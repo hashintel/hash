@@ -7,6 +7,7 @@ import { lowerVisualizerToHir } from "@hashintel/petrinaut-core/view-hir";
 import { animatedScenePlugin } from "../plugins/optional/animated-scene-plugin";
 import { compileAnimatedScene } from "../plugins/optional/animated-scene-plugin/compile";
 import { readSceneState } from "../plugins/optional/animated-scene-plugin/read-scene-state";
+import { SceneMotion } from "../plugins/optional/animated-scene-plugin/scene-motion";
 import { machineShowroomNet } from "./machine-showroom-net";
 
 import type { MachineShowroomModels } from "./machine-showroom-net";
@@ -65,8 +66,7 @@ const stateOf = (
   return places;
 };
 
-/** The keyed nodes of the scene in `places`, by their key. */
-const keyedIn = async (places: ViewPlaces) => {
+const sceneIn = async (places: ViewPlaces) => {
   const compiled = await compileShowroom();
   if (!compiled.ok) {
     throw new Error("The showroom does not compile.");
@@ -78,8 +78,12 @@ const keyedIn = async (places: ViewPlaces) => {
     (css) => new Color(css),
   );
   expect(duplicateKeys).toEqual([]);
-  return new Map(state.keyed.map((keyed) => [keyed.key, keyed]));
+  return state;
 };
+
+/** The keyed nodes of the scene in `places`, by their key. */
+const keyedIn = async (places: ViewPlaces) =>
+  new Map((await sceneIn(places)).keyed.map((keyed) => [keyed.key, keyed]));
 
 /** The models a bottle's group holds, by name, with how tall each is drawn. */
 const heldBy = (node: SceneNode | undefined) =>
@@ -89,7 +93,77 @@ const heldBy = (node: SceneNode | undefined) =>
       )
     : null;
 
+/** Compare neighbours in belt order, not sorted by their current position. */
+const expectSeparate = (bottles: Extract<SceneNode, { kind: "group" }>[]) => {
+  const bottleRadius = 0.0385;
+  for (const [index, bottle] of bottles.entries()) {
+    const ahead = bottles[index - 1];
+    if (ahead) {
+      const clearance = bottleRadius * (ahead.scale[0] + bottle.scale[0]);
+      expect(ahead.position[0] - bottle.position[0]).toBeGreaterThanOrEqual(
+        clearance,
+      );
+    }
+  }
+};
+
 describe("the Machine Showroom", () => {
+  it("keeps bottles separate when several enter or leave in one frame", async () => {
+    const motion = new SceneMotion();
+    motion.settle(await sceneIn(stateOf({ Outfeed: [1n, 2n] })));
+    motion.follow(await sceneIn(stateOf({ Infeed: [3n, 4n] })), [
+      "Feed",
+      "Collect",
+    ]);
+
+    for (let frame = 0; frame < 25; frame++) {
+      const bottles = motion
+        .scene()
+        .nodes.filter((node) => node.kind === "group");
+      expect(bottles).toHaveLength(4);
+      expectSeparate(bottles);
+      motion.advance(0.016);
+    }
+  });
+
+  it("keeps the row in order through rapid discharges, collection and indexing", async () => {
+    const motion = new SceneMotion();
+    motion.settle(
+      await sceneIn(stateOf({ Infeed: [4n, 5n], Filled: [1n, 2n, 3n] })),
+    );
+    motion.follow(
+      await sceneIn(
+        stateOf({ Infeed: [4n, 5n], Filled: [2n, 3n], Outfeed: [1n] }),
+      ),
+      ["Discharge"],
+    );
+    motion.advance(0.016);
+    motion.follow(
+      await sceneIn(
+        stateOf({ Infeed: [5n], AtHeads: [4n], Filled: [3n], Outfeed: [2n] }),
+      ),
+      ["Collect", "Discharge", "Index"],
+    );
+    motion.advance(0.016);
+    motion.follow(
+      await sceneIn(stateOf({ AtHeads: [4n, 5n], Outfeed: [2n, 3n] })),
+      ["Index", "Discharge"],
+    );
+
+    // Tracks retain insertion order. Check the separation along the belt
+    // until the first bottle exits.
+    for (let frame = 0; frame < 23; frame++) {
+      motion.advance(0.016);
+      const bottles = motion
+        .scene()
+        .nodes.filter((node) => node.kind === "group");
+      expect(bottles).toHaveLength(5);
+      const infeed = bottles.slice(0, 2);
+      const filled = bottles.slice(2);
+      expectSeparate([...filled, ...infeed]);
+    }
+  });
+
   it("names the plugin that draws it", () => {
     expect(showroom?.plugin).toBe(animatedScenePlugin.manifest.id);
   });
