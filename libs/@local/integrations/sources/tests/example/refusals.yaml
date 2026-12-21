@@ -179,3 +179,106 @@
                   },
               }
   message: the description has no list that a POST to /reservations/search returns
+
+# ---- Settings that do not fit together --------------------------------------------------------
+
+- case: from_parent without a parent
+  settings: { tables: { reviews: { parent: null } } }
+  message: "'parent' is a dependency of 'from_parent'"
+
+- case: order without a cursor
+  settings: { tables: { branches: { cursor: null } } }
+  message: "'cursor' is a dependency of 'order'"
+
+- case: lag without a cursor
+  settings: { tables: { genres: { lag: 60 } } }
+  message: "'cursor' is a dependency of 'lag'"
+
+- case: refused without a parent
+  settings: { tables: { genres: { refused: [{ status_code: 403 }] } } }
+  message: "'parent' is a dependency of 'refused'"
+
+- case: a Python function that yields rows of a type without a parent
+  settings: { tables: { shelves: { parent: null, from_parent: null } } }
+  message: "'parent' is a required property"
+
+- case: deletes without a column to mark them
+  settings: { changes: { delete_marker: null } }
+  message: "loans: `deletes` needs `changes.delete_marker` to name a column"
+
+- case: a table of objects inside other rows with a key of several columns
+  settings: { tables: { authors: { key: [id, name] } } }
+  message: "authors: a table of objects inside other rows has a key of one column"
+
+- case: a link that reads its array from a table without a list
+  settings: { tables: { book_genres: { link: { table: authors } } } }
+  message: "book_genres: authors has no list of its own to read the array from"
+
+- case: a link to a table that does not exist
+  settings: { tables: { book_genres: { link: { to: themes } } } }
+  message: "book_genres is filled from ['themes'], which `tables` does not define"
+
+- case: a link to a table with a key of several columns
+  settings: { tables: { book_genres: { link: { to: chapters } } } }
+  message: "book_genres: chapters has a key of several columns, and a `link` holds one"
+
+- case: a link whose elements lack the field that names their row
+  settings: { tables: { book_genres: { link: { by: slug } } } }
+  message: "book_genres: the elements of genres have no slug"
+
+- case: a link whose ids have no plain type
+  description:
+    components:
+      {
+        schemas:
+          {
+            book: { properties: { translator_ids: { items: { type: null } } } },
+          },
+      }
+  message: "book_translators: the elements of translator_ids have no plain type"
+
+# ---- References and columns that collide ------------------------------------------------------
+
+- case: a reference from a table that tables does not define
+  settings:
+    references:
+      [
+        {
+          table: loanz,
+          label: book,
+          columns: [book_id],
+          referenced_table: books,
+          referenced_columns: [id],
+        },
+      ]
+  message: "the reference book of loanz names loanz, which `tables` does not define"
+
+- case: a reference to a table that tables does not define
+  settings:
+    references:
+      [
+        {
+          table: loans,
+          label: book,
+          columns: [book_id],
+          referenced_table: bookz,
+          referenced_columns: [id],
+        },
+      ]
+  message: "the reference book of loans names bookz, which `tables` does not define"
+
+- case: a column of columns that the item has already
+  settings: { tables: { branches: { columns: { name: address.city } } } }
+  message: "branches: `columns` names name, which is a column of the item"
+
+- case: an added column that the item has already
+  settings: { tables: { shelves: { added: { label: { data_type: text } } } } }
+  message: "shelves: `added` names label, which is a column of the item"
+
+- case: a column from the parent that the item has already
+  settings: { tables: { chapters: { from_parent: { number: id } } } }
+  message: "chapters: `from_parent` writes number, which is a column of the item"
+
+- case: a list read newest first that params do not sort
+  settings: { tables: { books: { params: { sort: created } } } }
+  message: "/books is read newest first: its `params` have to sort it by `sort: updated`"

@@ -37,7 +37,7 @@ from dlt.common.normalizers.naming.snake_case import NamingConvention
 
 from common import source_file
 from common.tables import PAGE, page_of
-from common.vendor import Vendor, merged, vendor_names
+from common.vendor import RefusedError, Vendor, merged, vendor_names
 
 
 def reference_issues(spec: dict) -> list[str]:
@@ -159,13 +159,14 @@ def refusal_issues(vendor: Vendor) -> tuple[list[str], int]:
     for case in cases:
         settings = merged(vendor.settings, case.get("settings", {}))
         try:
-            generate.changed(Vendor(vendor.folder, settings), case.get("description", {}))
-        except SystemExit as error:
+            generate.changed(Vendor.of(vendor.folder, settings), case.get("description", {}))
+        except RefusedError as error:
             ended = str(error)
-        except KeyError as error:
-            ended = str(error.args[0])
         except Exception as error:  # ruff: ignore[blind-except]
-            ended = f"{type(error).__name__}: {error}"
+            issues.append(
+                f"`{case['case']}` ends with an error of the code: {type(error).__name__}: {error}"
+            )
+            continue
         else:
             issues.append(f"`{case['case']}` is not refused")
             continue
@@ -230,8 +231,8 @@ def passes(vendor: Vendor, arguments: argparse.Namespace) -> bool:
     against = "what the vendor publishes now" if arguments.live else "the description in the folder"
     try:
         generated = generate.current(vendor, live=arguments.live, secret_from=arguments.secret_from)
-    except KeyError as error:
-        print(f"{name} cannot be generated from {against}: {error.args[0]}")
+    except RefusedError as error:
+        print(f"{name} cannot be generated from {against}: {error}")
         return False
 
     issues = reference_issues(spec) + structure_issues(spec)

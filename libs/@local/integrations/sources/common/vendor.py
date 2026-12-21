@@ -48,6 +48,10 @@ def merged(held: dict, change: dict) -> dict:
     return result
 
 
+class RefusedError(Exception):
+    """Settings or a description that no source file can be made from, and what is wrong."""
+
+
 @dataclass(frozen=True)
 class Vendor:
     """A vendor, such as `linear`, as the steps that make its source file see it.
@@ -63,7 +67,17 @@ class Vendor:
     def load(cls, name: str) -> Vendor:
         """Return the vendor `name`, and refuse a `vendor.yaml` that does not fit its schema."""
         folder = folder_of(name)
-        settings = yaml.safe_load((folder / "vendor.yaml").read_text())
+        try:
+            return cls.of(folder, yaml.safe_load((folder / "vendor.yaml").read_text()))
+        except RefusedError as error:
+            sys.exit(str(error))
+
+    @classmethod
+    def of(cls, folder: Path, settings: dict) -> Vendor:
+        """Return the vendor of `folder` with `settings`.
+
+        Raises `RefusedError` when the settings do not fit the schema of the vendor's kind.
+        """
         # The schema of the vendor's kind of API lists every setting and the kind of its value.
         schema = yaml.safe_load(
             (KINDS / str(settings.get("api")) / "vendor.schema.yaml").read_text()
@@ -74,8 +88,9 @@ class Vendor:
                 f"  {'.'.join(map(str, error.path)) or 'vendor.yaml'}: {error.message}"
                 for error in errors
             ]
-            sys.exit(
-                f"{name}/vendor.yaml does not fit {schema['title'].lower()}:\n" + "\n".join(lines)
+            raise RefusedError(
+                f"{folder.name}/vendor.yaml does not fit {schema['title'].lower()}:\n"
+                + "\n".join(lines)
             )
         return cls(folder=folder, settings=settings)
 

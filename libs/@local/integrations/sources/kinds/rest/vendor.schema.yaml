@@ -221,6 +221,15 @@ $defs:
   table:
     type: object
     additionalProperties: false
+    # Settings that work only together with another one.
+    dependentRequired:
+      from_parent: [parent]
+      order: [cursor]
+      lag: [cursor]
+      refused: [parent]
+    # A Python function that yields rows of a type yields them below a parent.
+    if: { required: [python, item] }
+    then: { required: [parent] }
     properties:
       # ---- The ways to get a table ------------------------------------------------------------
 

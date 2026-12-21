@@ -1,13 +1,12 @@
 """A vendor's API description: the copies in its folder, the live one, and how it is read."""
 
 import json
-import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import requests
-from common.vendor import Vendor
+from common.vendor import RefusedError, Vendor
 
 # The types of a description whose values are plain: no object and no array.
 PLAIN = {"string", "integer", "number", "boolean"}
@@ -220,7 +219,7 @@ class Description:
 
         Each object fixes `field` to one value and has a property of that name: a block of the
         type `paragraph` has `paragraph`. The second value says whether every object requires
-        its part. Raises `KeyError` for an object that does not fit.
+        its part. Raises `RefusedError` for an object that does not fit.
         """
         choice = self.follow({"$ref": f"#/components/schemas/{name}"})[0]
         parts, required = [], True
@@ -229,16 +228,16 @@ class Description:
             fixed = self.follow(found.get("properties", {}).get(field, {}))[0]
             values = [fixed["const"]] if "const" in fixed else fixed.get("enum", [])
             if len(values) != 1 or values[0] not in found["properties"]:
-                raise KeyError(f"an object of {name} has no part that its `{field}` names")
+                raise RefusedError(f"an object of {name} has no part that its `{field}` names")
             parts.append(values[0])
             required = required and values[0] in found.get("required", [])
         if not parts:
-            raise KeyError(f"{name} is no choice of objects")
+            raise RefusedError(f"{name} is no choice of objects")
         return parts, required
 
     def component(self, name: str) -> dict:
         if name not in self.spec.get("components", {}).get("schemas", {}):
-            raise KeyError(f"the description has no schema {name}")
+            raise RefusedError(f"the description has no schema {name}")
         return self.combined(self.follow({"$ref": f"#/components/schemas/{name}"})[0])
 
     def listed(self, operation: dict) -> tuple[dict, str | None] | None:
@@ -288,7 +287,7 @@ class Description:
         """
         found = self.listed(self.spec["paths"].get(path, {}).get("post", {}))
         if found is None:
-            raise KeyError(f"the description has no list that a POST to {path} returns")
+            raise RefusedError(f"the description has no list that a POST to {path} returns")
         items, selector = found
         name = items.get("$ref", "").split("/")[-1] or path
         return name, self.combined(self.follow(items)[0]), selector
@@ -299,13 +298,13 @@ class Description:
             if found == path:
                 name = items.get("$ref", "").split("/")[-1] or path
                 return name, self.combined(self.follow(items)[0])
-        raise KeyError(f"the description has no list at {path}")
+        raise RefusedError(f"the description has no list at {path}")
 
     def single(self, path: str) -> tuple[str, dict]:
         """Return the name and the schema of the object that the `GET` at `path` returns."""
         operation = self.spec["paths"].get(path, {}).get("get")
         if operation is None:
-            raise KeyError(f"the description has nothing that a GET to {path} returns")
+            raise RefusedError(f"the description has nothing that a GET to {path} returns")
         answer, _ = self.follow(operation["responses"]["200"])
         declared = answer["content"]["application/json"]["schema"]
         name = declared.get("$ref", "").split("/")[-1] or path
@@ -421,7 +420,7 @@ def whole(vendor: Vendor) -> Description:
     """Return the whole description that the pin step downloaded last."""
     path = whole_path(vendor)
     if not path.exists():
-        sys.exit(f"{path.name} is not in the folder: run the pin step")
+        raise RefusedError(f"{path.name} is not in the folder: run the pin step")
     return Description(json.loads(path.read_text()), reading(vendor))
 
 

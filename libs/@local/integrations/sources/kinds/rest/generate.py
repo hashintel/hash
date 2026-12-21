@@ -11,7 +11,7 @@ import json
 import sys
 
 from common import source_file
-from common.vendor import Vendor, merged
+from common.vendor import RefusedError, Vendor, merged
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 
 from kinds.rest import description as description_of
@@ -52,7 +52,7 @@ def columns_of(item_name: str, schema: dict, description: Description) -> tuple[
             left_out[name] = "deprecated"
             continue
         if found.untyped:
-            sys.exit(untyped(f"{item_name}.{name}"))
+            raise RefusedError(untyped(f"{item_name}.{name}"))
         is_object = found.data_type == "reference"
         if is_object:
             # An object without the field that identifies it ends the step here.
@@ -73,7 +73,9 @@ def columns_of(item_name: str, schema: dict, description: Description) -> tuple[
             }
         taken = given_by.get(column)
         if taken and taken[1] == is_object:
-            sys.exit(f"{item_name}: {taken[0]} and {name} would both be the column {column}")
+            raise RefusedError(
+                f"{item_name}: {taken[0]} and {name} would both be the column {column}"
+            )
         if taken and is_object:
             left_out[name] = "same column as a plain field"
             continue
@@ -107,9 +109,9 @@ def named_columns(
                 else None
             )
         if found is None or isinstance(found, str):
-            sys.exit(f"{table_name}.{column}: the description has nothing at {path}")
+            raise RefusedError(f"{table_name}.{column}: the description has nothing at {path}")
         if found.untyped:
-            sys.exit(untyped(f"{table_name}.{column}, read at {path},"))
+            raise RefusedError(untyped(f"{table_name}.{column}, read at {path},"))
         columns[column] = {"data_type": found.data_type, "x-origin": f"{item_name}.{path}"}
     return columns
 
@@ -131,7 +133,7 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
     if parent:
         if "cursor" in table:
             # Each request is for one row of the parent, and a cursor is kept per list.
-            sys.exit(
+            raise RefusedError(
                 f"{table['path']} is read per row of {parent['table']}: "
                 "it cannot be read from a `cursor`"
             )
@@ -161,6 +163,13 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
         params[changes["since_param"]] = {"type": "incremental", **cursor}
     elif entry["changes"] == "sort":
         # The list is read newest first, and reading stops at the first row older than the cursor.
+        # So the list has to be sorted by its change time, which only `params` can ask for.
+        sort, value = changes.get("sort_param"), changes.get("sort_value")
+        if sort is None or params.get(sort) != value:
+            raise RefusedError(
+                f"{table['path']} is read newest first: its `params` have to sort it by "
+                f"`{sort}: {value}`, as `changes` names"
+            )
         endpoint["incremental"] = {**cursor, "row_order": "desc"}
     # An answer that says the tenant may not read the list is no failure: there are no rows.
     # dlt ignores an answer of this status code whose text holds this content.
@@ -178,7 +187,9 @@ def endpoint_of(table: dict, entry: dict, settings: dict) -> dict:
         endpoint["params"] = params
     reads_changes = "incremental" in endpoint or changes.get("since_param") in params
     if reads_changes and "start" not in changes:
-        sys.exit(f"{table['path']} is read from a cursor: `start` has to say where it begins")
+        raise RefusedError(
+            f"{table['path']} is read from a cursor: `start` has to say where it begins"
+        )
     return endpoint
 
 
@@ -202,15 +213,17 @@ def collected(settings: dict) -> dict[str, dict]:
     skipped = set(settings.get("skip") or [])
     unknown = skipped - settings["tables"].keys()
     if unknown:
-        sys.exit(f"`skip` names tables that `tables` does not define: {sorted(unknown)}")
+        raise RefusedError(f"`skip` names tables that `tables` does not define: {sorted(unknown)}")
     tables = {name: table for name, table in settings["tables"].items() if name not in skipped}
     for name, table in tables.items():
         missing = sorted(skipped.intersection(filled_from(table)))
         if missing:
-            sys.exit(f"{name} is filled from {missing}, which `skip` lists: skip {name} as well")
+            raise RefusedError(
+                f"{name} is filled from {missing}, which `skip` lists: skip {name} as well"
+            )
         unknown = sorted(set(filled_from(table)) - settings["tables"].keys())
         if unknown:
-            sys.exit(f"{name} is filled from {unknown}, which `tables` does not define")
+            raise RefusedError(f"{name} is filled from {unknown}, which `tables` does not define")
     return tables
 
 
@@ -221,6 +234,12 @@ def add_declared_references(settings: dict, tables: dict[str, dict]) -> int:
     """
     without_table = 0
     for declared in settings.get("references", []):
+        for named in (declared["table"], declared["referenced_table"]):
+            if named not in settings["tables"]:
+                raise RefusedError(
+                    f"the reference {declared['label']} of {declared['table']} names {named}, "
+                    "which `tables` does not define"
+                )
         if declared["table"] not in tables:
             continue
         if declared["referenced_table"] not in tables:
@@ -252,7 +271,7 @@ def as_rows_of(name: str, table: dict, tables: dict[str, dict]) -> None:
     other = tables[rows_of["table"]]
     other_key, column = other["primary_key"], rows_of["column"]
     if other_key not in own["columns"]:
-        sys.exit(f"{name}: its items have no {other_key}, the key of {rows_of['table']}")
+        raise RefusedError(f"{name}: its items have no {other_key}, the key of {rows_of['table']}")
     copied = table.get("from_parent", {})
     columns: dict[str, dict] = {}
     for column_name, declared in own["columns"].items():
@@ -332,12 +351,16 @@ def build(
             item_name, schema = read(table["path"])
         schemas[name] = schema
         columns, left_out = columns_of(item_name, schema, description)
-        columns |= named_columns(name, item_name, schema, table.get("columns", {}), description)
+        named = named_columns(name, item_name, schema, table.get("columns", {}), description)
+        taken = sorted(columns.keys() & named.keys())
+        if taken:
+            raise RefusedError(f"{name}: `columns` names {taken[0]}, which is a column of the item")
+        columns |= named
         if "payload" in table:
             # Each row holds its own part under the key that a field names. The parts become
             # one column, in place of a column for each key.
             if "item" not in table:
-                sys.exit(f"{name}: `payload` needs `item` to name the type of the rows")
+                raise RefusedError(f"{name}: `payload` needs `item` to name the type of the rows")
             field = table["payload"]["named_by"]
             parts, required = description.named_parts(table["item"], field)
             columns = {
@@ -351,6 +374,8 @@ def build(
                 "x-origin": f"{item_name}.{{{field}}}",
             }
         for column, declared in table.get("added", {}).items():
+            if column in columns:
+                raise RefusedError(f"{name}: `added` names {column}, which is a column of the item")
             columns[column] = {**declared, "x-python": True}
         key = table.get("key", identifier)
         for column in key if isinstance(key, list) else [key]:
@@ -363,12 +388,18 @@ def build(
             parent = table["parent"]["table"]
             of_parent = tables.get(parent, {}).get("columns")
             if of_parent is None:
-                sys.exit(
+                raise RefusedError(
                     f"{name}: `from_parent` copies from {parent}, "
                     f"which has to be a table that `tables` names above {name}"
                 )
             if parent_column not in of_parent:
-                sys.exit(f"{name}: `from_parent` copies {parent_column}, which {parent} lacks")
+                raise RefusedError(
+                    f"{name}: `from_parent` copies {parent_column}, which {parent} lacks"
+                )
+            if column in columns:
+                raise RefusedError(
+                    f"{name}: `from_parent` writes {column}, which is a column of the item"
+                )
             columns = {
                 column: {**of_parent[parent_column], "x-parent": parent_column},
                 **columns,
@@ -401,8 +432,12 @@ def build(
             continue
         columns, _ = columns_of(table["item"], description.component(table["item"]), description)
         key = table.get("key", identifier)
+        if not isinstance(key, str):
+            raise RefusedError(
+                f"{name}: a table of objects inside other rows has a key of one column"
+            )
         if key not in columns:
-            sys.exit(f"{name}: {table['item']} has no {key} to be the key")
+            raise RefusedError(f"{name}: {table['item']} has no {key} to be the key")
         # A row without its key cannot be written, whatever the description allows.
         columns[key] = {**columns[key], "nullable": False, "x-origin": columns[key].pop("x-origin")}
         places = [
@@ -440,27 +475,36 @@ def build(
         link = table.get("link")
         if link is None:
             continue
-        origin = tables[link["table"]]["x-origin"]
-        if isinstance(tables[link["table"]]["primary_key"], list):
-            sys.exit(
-                f"{name}: {link['table']} has a key of several columns, and a `link` holds one"
+        if link["table"] not in schemas:
+            raise RefusedError(
+                f"{name}: {link['table']} has no list of its own to read the array from"
             )
+        for side in (link["table"], link["to"]):
+            if isinstance(tables[side]["primary_key"], list):
+                raise RefusedError(
+                    f"{name}: {side} has a key of several columns, and a `link` holds one"
+                )
+        origin = tables[link["table"]]["x-origin"]
         # The left column holds the key of the row that the array is in.
         left = tables[link["table"]]["columns"][tables[link["table"]]["primary_key"]]
         array = description.property_of(schemas[link["table"]], link["array"])
         if array is None:
-            sys.exit(f"{name}: the rows of {link['table']} have no {link['array']}")
+            raise RefusedError(f"{name}: the rows of {link['table']} have no {link['array']}")
         element = description.element(array.schema)
         # The two references are called after the two tables, unless the link names them.
         labels = link.get("labels", [link["table"].removesuffix("s"), link["to"].removesuffix("s")])
         if "properties" in element:
             # The elements are objects, which name the row they stand for by `by`.
             field = link.get("by", identifier)
-            # An element without the field that `by` names ends the step here.
-            right_type = description.property_of(element, field).data_type  # ty: ignore[unresolved-attribute]
+            found = description.property_of(element, field)
+            if found is None:
+                raise RefusedError(f"{name}: the elements of {link['array']} have no {field}")
+            right_type = found.data_type
             right_origin = f"{origin}.{link['array']}.{field}"
         else:
             # The array holds the ids themselves.
+            if element.get("type") not in settings["description"]["scalars"]:
+                raise RefusedError(f"{name}: the elements of {link['array']} have no plain type")
             right_type = settings["description"]["scalars"][element["type"]]
             right_origin = f"{origin}.{link['array']}"
         tables[name] = {
@@ -492,7 +536,11 @@ def build(
     for name, table in configured.items():
         if "deletes" in table:
             tables[name]["x-deletes"] = table["deletes"]
-            marker = settings["changes"]["delete_marker"]
+            marker = settings.get("changes", {}).get("delete_marker")
+            if marker is None:
+                raise RefusedError(
+                    f"{name}: `deletes` needs `changes.delete_marker` to name a column"
+                )
             tables[name]["columns"][marker] = {"data_type": "bool", "hard_delete": True}
 
     without_table = add_declared_references(settings, tables)
@@ -506,7 +554,7 @@ def build(
             if column not in table["columns"]
         ]
         if absent:
-            sys.exit(f"{name}: its key names {absent}, which the table has no column for")
+            raise RefusedError(f"{name}: its key names {absent}, which the table has no column for")
         if not table["x-references"]:
             del table["x-references"]
         resources.append(table)
@@ -571,7 +619,12 @@ def changed(vendor: Vendor, change: dict) -> dict:
 
 
 def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
-    source, left_out = build(vendor, pinned(vendor), json.loads(vendor.inventory_path.read_text()))
+    try:
+        source, left_out = build(
+            vendor, pinned(vendor), json.loads(vendor.inventory_path.read_text())
+        )
+    except RefusedError as error:
+        sys.exit(str(error))
     resources = source["resources"]
     source_file.write_next_version(vendor.folder, source, header(vendor))
 

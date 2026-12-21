@@ -11,7 +11,7 @@ import json
 import sys
 
 from common import source_file
-from common.vendor import Vendor
+from common.vendor import RefusedError, Vendor
 from dlt.common.normalizers.naming.snake_case import NamingConvention
 from graphql import GraphQLEnumType, GraphQLObjectType, GraphQLScalarType, GraphQLSchema
 
@@ -100,7 +100,7 @@ def table(
     if "sort_value" in changes:
         sort = list_field.args.get(changes["sort_argument"])
         if sort is None or changes["sort_value"] not in getattr(shape(sort.type)[0], "values", {}):
-            sys.exit(
+            raise RefusedError(
                 f"{table_of[type_name]} does not take "
                 f"`{changes['sort_argument']}: {changes['sort_value']}`: "
                 "skip the table, or leave out `sort_value`"
@@ -145,7 +145,7 @@ def collected(vendor: Vendor, inventory: dict[str, dict]) -> dict[str, dict]:
     skipped = set(vendor.settings.get("skip") or [])
     unknown = skipped - {snake(entry["via"]) for entry in offered.values()}
     if unknown:
-        sys.exit(f"`skip` names tables that the schema does not offer: {sorted(unknown)}")
+        raise RefusedError(f"`skip` names tables that the schema does not offer: {sorted(unknown)}")
     return {name: entry for name, entry in offered.items() if snake(entry["via"]) not in skipped}
 
 
@@ -204,9 +204,12 @@ def current(vendor: Vendor, *, live: bool = False, secret_from: str | None = Non
 
 
 def main(vendor: Vendor, _arguments: argparse.Namespace) -> None:
-    source, reports = build(
-        vendor, pinned_schema(vendor), json.loads(vendor.inventory_path.read_text())
-    )
+    try:
+        source, reports = build(
+            vendor, pinned_schema(vendor), json.loads(vendor.inventory_path.read_text())
+        )
+    except RefusedError as error:
+        sys.exit(str(error))
     tables = source["resources"]
     source_file.write_next_version(vendor.folder, source, header(vendor))
 
