@@ -5,10 +5,12 @@
  * `evaluate.ts`, and one that reads a run in `constraint-program.ts`.
  */
 /**
- * What an expression is at one instant: one number, one condition, or a
- * list of tokens. A place is the list of its tokens.
+ * What an expression is at one instant: one number, one condition, one
+ * text, or a list of tokens. A place is the list of its tokens. A text is
+ * an attribute of a token or is written out, and is compared and nothing
+ * else: no function takes one or gives one.
  */
-export type ValueType = "number" | "boolean" | "tokens";
+export type ValueType = "number" | "boolean" | "text" | "tokens";
 
 export type FunctionParameter = {
   name: string;

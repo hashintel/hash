@@ -2,6 +2,8 @@ import { keywordOf, wordPattern, type ExpressionToken } from "./syntax";
 
 const numberPattern = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/u;
 const quotedPattern = /^"[^"\n\r\u2028\u2029]*"/u;
+/** A quote inside a text is written twice: `'driver''s seat'`. */
+const textPattern = /^'(?:[^'\n\r\u2028\u2029]|'')*'/u;
 /** Longest first: `<=` is read before `<`. */
 const operators = [
   "<=",
@@ -47,6 +49,7 @@ export const tokenizeExpression = (text: string): ExpressionToken[] => {
     const numberMatch = numberPattern.exec(rest);
     const nameMatch = wordPattern.exec(rest);
     const quotedMatch = quotedPattern.exec(rest);
+    const textMatch = textPattern.exec(rest);
     const operator = operators.find((candidate) => rest.startsWith(candidate));
     if (numberMatch) {
       push("number", numberMatch[0].length);
@@ -57,6 +60,8 @@ export const tokenizeExpression = (text: string): ExpressionToken[] => {
       );
     } else if (quotedMatch) {
       push("quotedName", quotedMatch[0].length);
+    } else if (textMatch) {
+      push("text", textMatch[0].length);
     } else if (operator) {
       push("operator", operator.length);
     } else if (character === "(") {
@@ -69,8 +74,9 @@ export const tokenizeExpression = (text: string): ExpressionToken[] => {
       push("closeBracket", 1);
     } else if (character === ",") {
       push("comma", 1);
-    } else if (character === '"') {
-      // An opening quote with no closing one: the rest of the text is the name.
+    } else if (character === '"' || character === "'") {
+      // An opening quote with no closing one: the rest of the text is the
+      // name, or the text.
       push("unknown", rest.length);
     } else {
       push("unknown", 1);

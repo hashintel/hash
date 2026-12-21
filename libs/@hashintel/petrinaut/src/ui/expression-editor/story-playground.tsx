@@ -113,6 +113,7 @@ const labelOf = (node: ExpressionNode): string => {
   switch (node.kind) {
     case "number":
     case "boolean":
+    case "text":
       return String(node.value);
     case "reference":
       return node.name;
@@ -146,6 +147,7 @@ const partsOf = (node: ExpressionNode): ExpressionNode[] => {
       return [node.inner];
     case "number":
     case "boolean":
+    case "text":
     case "reference":
     case "path":
     case "missing":

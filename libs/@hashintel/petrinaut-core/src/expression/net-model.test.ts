@@ -35,6 +35,7 @@ describe("expressionModelOfNet", () => {
             { name: "wait", type: "number" },
             { name: "visits", type: "number" },
             { name: "urgent", type: "boolean" },
+            { name: "label", type: "text" },
           ],
         },
         { name: "Served" },
@@ -114,17 +115,17 @@ describe("expressionModelOfNet", () => {
   it("gives each token the values a simulation starts from", () => {
     const { places } = expressionModelOfNet(net, {
       "place-queue": [
-        { wait: 1.6, visits: 1.6, urgent: true },
+        { wait: 1.6, visits: 1.6, urgent: true, label: "walk-in" },
         { wait: 2 },
-        { wait: "3", visits: "2", urgent: 1 },
+        { wait: "3", visits: "2", urgent: 1, label: 7 },
         { wait: "soon", visits: 4, urgent: "yes" },
       ],
     });
     expect(places[0]?.tokens).toEqual([
-      { wait: 1.6, visits: 2, urgent: true },
-      { wait: 2, visits: 0, urgent: false },
-      { wait: 3, visits: 2, urgent: true },
-      { visits: 4 },
+      { wait: 1.6, visits: 2, urgent: true, label: "walk-in" },
+      { wait: 2, visits: 0, urgent: false, label: "" },
+      { wait: 3, visits: 2, urgent: true, label: "7" },
+      { visits: 4, label: "" },
     ]);
   });
 

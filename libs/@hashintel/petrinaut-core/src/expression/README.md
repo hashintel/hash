@@ -37,13 +37,14 @@ product     = unary { ( "*" | "/" ) unary }
 unary       = "-" unary | power
 power       = postfix [ "^" unary ]
 postfix     = primary { "." word }
-primary     = number | "true" | "false" | name | call | path
+primary     = number | "true" | "false" | text | name | call | path
             | "!" postfix | "(" expression ")"
 call        = word [ window ] "(" arguments ")"
 window      = "[" number "," number "]"
 arguments   = [ expression { "," expression } ]
 path        = "." word
 name        = word | '"' any text without a quote '"'
+text        = "'" any text, a single quote in it written twice "'"
 word        = letter or "_", then letters, digits and "_"
 number      = digits [ "." digits ] [ "e" [ "+" | "-" ] digits ]
 ```
@@ -54,15 +55,17 @@ number      = digits [ "." digits ] [ "e" [ "+" | "-" ] digits ]
 - A comparison takes one operator. `0 < rate < 10` is an error, and a range is written `0 < rate AND rate < 10`.
 - `-a ^ 2` is `-(a ^ 2)`, and `a ^ b ^ c` is `a ^ (b ^ c)`.
 - A number is read as a double. One too large for a double, such as `1e999`, is an error.
+- A text is written between single quotes, on one line: `'contract'`. A single quote inside it is written twice, `'driver''s seat'`, and it is written back the same way. Double quotes are a name, so the two are never mixed up: `"Served today"` is a place, a parameter or a metric, and `'Served today'` is a text.
 
 The functions are one table, `functions.ts`: each has its parameters, its result and whether it reads a whole run, and where it has one, the form that works on a list. A function that is one call of `Math` is added there alone. Any other is also written where it lowers and where it is computed, in `lower.ts` and `evaluate.ts`, and one that reads a run in `constraint-program.ts`.
 
 ## Types
 
-Every part of an expression is one of three things: a number, a condition, or a list of tokens. Arithmetic takes numbers, a comparison takes two numbers and gives a condition, and `and`, `or` and `not` take conditions. `ALWAYS` and `EVENTUALLY` read a whole run: a condition built from one of them does too.
+Every part of an expression is one of four things: a number, a condition, a text, or a list of tokens. Arithmetic takes numbers, a comparison takes two numbers and gives a condition, and `and`, `or` and `not` take conditions. `ALWAYS` and `EVENTUALLY` read a whole run: a condition built from one of them does too.
 
 - A metric must be one number that reads one instant. A list of tokens where a number is needed is how many tokens it holds, so a metric that is a list is its count.
 - A constraint must be a condition. A number alone is unfinished: a comparison starts with one.
+- A text is compared with another text, with `=` or `<>`, and nothing else is done with it: `FILTER(Orders, .kind = 'contract')`. It is an attribute of a token whose element is a string, or is written out. It is put in no order, no function takes or gives one, and neither a parameter nor a metric is one. A name between double quotes that nothing has, beside a text, is reported as a text in the wrong quotes, with the rewrite as its fix.
 
 ## Lists of tokens
 
@@ -95,11 +98,13 @@ A metric reads another metric by its name. Reading must end: a metric that reads
 
 **A metric lowers to the body of a metric function**, in TypeScript, on the metric surface the simulator already compiles: the values it names, then `return` and the expression. A metric it reads is written `metrics["Name"]`, which the metric surface resolves, so a body holds no text but its own and nothing downstream knows about expressions. The body goes through `lowerTypeScriptToHir` like any metric: a metric needs no HIR of its own.
 
+**A text lowers to a string of the body.** `.kind = 'contract'` is `$token.kind === "contract"`, which the metric surface compares as it compares the strings of a metric written in TypeScript.
+
 **A function on a list lowers to one loop over its tokens.** The metric surface loops over the tokens of a place with `reduce` and has no filter. A `FILTER` is therefore not lowered where it is written: it is kept as a condition, and written into the loop of the function that ends the list. No list is ever built. `AVERAGE`, `MIN` and `MAX` also read how many tokens the list holds, for the value an empty list gives: the count of a place is read from the state, and the count of a filtered list is a second loop.
 
 **What is read twice is computed once.** `RATIO` reads its whole twice, and `AVERAGE` of a filtered list reads its count twice. Each is a `const` before the `return`: in the callback of the loop whose token it reads, and at the top of the body where it reads none. A loop reads no token but its own, so a loop written inside another is a `const` at the top of the body too, and no loop runs once per token of another. A `const` at the top is computed whichever branch of an `IF` reads it: it reads the state and changes nothing, so the body gives the same number. The names are numbered in the order they are written: the same text on the same model gives the same body, character for character.
 
-**A constraint lowers to a `ConstraintProgram`**: the atoms and the formula over them. An atom is one comparison, kept as the body of a function of the metric surface that returns its margin: above zero where the comparison holds, below zero where it does not, and zero where its two sides are equal. `holdsAtZero` says whether it holds there: `<=`, `>=` and `=` do, and `<`, `>` and `<>` do not. A parameter that is true or false is an atom too. Its margin is 1 where it is true and -1 where it is false, since a run reads a margin as a finite number. The formula is a tree of `not`, `and`, `or`, `always` and `eventually` over atom numbers and the constants `true` and `false`. It reads no state, so it is not HIR: HIR describes what is computed from one frame, and the formula describes what is remembered between frames. `horizon` is how long after an instant the formula still reads, which is what a monitor has to keep.
+**A constraint lowers to a `ConstraintProgram`**: the atoms and the formula over them. An atom is one comparison, kept as the body of a function of the metric surface that returns its margin: above zero where the comparison holds, below zero where it does not, and zero where its two sides are equal. `holdsAtZero` says whether it holds there: `<=`, `>=` and `=` do, and `<`, `>` and `<>` do not. A parameter that is true or false is an atom too, and so is a comparison of two texts. Its margin is 1 where it holds and -1 where it does not, since a run reads a margin as a finite number. The formula is a tree of `not`, `and`, `or`, `always` and `eventually` over atom numbers and the constants `true` and `false`. It reads no state, so it is not HIR: HIR describes what is computed from one frame, and the formula describes what is remembered between frames. `horizon` is how long after an instant the formula still reads, which is what a monitor has to keep.
 
 ## Interface
 

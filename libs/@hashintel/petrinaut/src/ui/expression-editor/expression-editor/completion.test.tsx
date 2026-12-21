@@ -182,6 +182,39 @@ describe("completion", () => {
     expect(textOf(view)).toBe('"Idle desks" + "Idle desks"');
   });
 
+  it("lists nothing in a text between single quotes, closed or not, and lists again after it", () => {
+    const open = editorOf("'Qu");
+    expect(
+      completeNames(new CompletionContext(open.state, 3, true)),
+    ).toBeNull();
+
+    const closed = editorOf("'Queue' = ");
+    expect(
+      completeNames(new CompletionContext(closed.state, 3, true)),
+    ).toBeNull();
+    expect(
+      completeNames(
+        new CompletionContext(closed.state, closed.state.doc.length, true),
+      )?.options.map((option) => option.label),
+    ).toContain("Queue");
+
+    // A double quote inside a text opens no name.
+    const inches = editorOf(`'5" pipe' = Qu`);
+    expect(
+      completeNames(
+        new CompletionContext(inches.state, inches.state.doc.length, false),
+      )?.options.map((option) => option.label),
+    ).toContain("Queue");
+  });
+
+  it("draws a text as it draws a number, and marks one compared with a number", () => {
+    const view = editorOf("'open' = 3");
+    expect(view.dom.querySelector(".cm-expression-text")?.textContent).toBe(
+      "'open'",
+    );
+    expect(view.dom.querySelector(".cm-expression-error")).not.toBeNull();
+  });
+
   it("writes the quotes of a parameter whose name is a word of the language, or holds a space", () => {
     const condition = editorOf("fal", { kind: "constraint" });
     take(condition, "FALSE");

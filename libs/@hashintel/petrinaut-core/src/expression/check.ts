@@ -19,6 +19,7 @@ import {
   isArithmetic,
   walkExpression,
   writeName,
+  writeText,
   type AccessNode,
   type CallNode,
   type ExpressionDiagnostic,
@@ -184,8 +185,12 @@ const circularChain = (
 const articles: Record<ValueType, string> = {
   number: "a number",
   boolean: "a condition",
+  text: "a text",
   tokens: "a list of tokens",
 };
+
+/** What an attribute of a token is. */
+type AttributeType = "number" | "boolean" | "text";
 
 const unknown: ExpressionType = { type: "unknown", temporal: false };
 const number: ExpressionType = { type: "number", temporal: false };
@@ -194,7 +199,7 @@ const number: ExpressionType = { type: "number", temporal: false };
 type Row = {
   /** Null where the list is not known to be the tokens of a place. */
   place: string | null;
-  attributes: ReadonlyMap<string, "number" | "boolean">;
+  attributes: ReadonlyMap<string, AttributeType>;
   /** Set once the argument reads an attribute of the token. */
   read: boolean;
 };
@@ -202,8 +207,8 @@ type Row = {
 /**
  * Resolves each name of a tree against the model, gives every part its type,
  * and reports what does not fit: a name nobody has, a metric that reads
- * itself, a function given the wrong arguments, and a result that is not
- * what the target is. A list of tokens where a number is needed is how many
+ * itself, a function given the wrong arguments, a text that is not compared
+ * with a text, and a result that is not what the target is. A list of tokens where a number is needed is how many
  * tokens it holds. A chain of metrics that never ends is looked for where
  * `metricsReadBy` is given.
  */
@@ -239,9 +244,7 @@ export const checkExpression = (
   ];
 
   /** The attributes the tokens of a place carry, each with its type. */
-  const attributesOf = (
-    place: string,
-  ): ReadonlyMap<string, "number" | "boolean"> =>
+  const attributesOf = (place: string): ReadonlyMap<string, AttributeType> =>
     new Map(
       model.places
         .find((candidate) => candidate.name === place)
@@ -664,6 +667,54 @@ export const checkExpression = (
     };
   };
 
+  /**
+   * Whether a side of a comparison is a name between double quotes that
+   * nothing has: beside a text, it is a text written with the wrong quotes.
+   */
+  const isQuotedUnknown = (side: ExpressionNode): side is ReferenceNode =>
+    side.kind === "reference" &&
+    side.to - side.from === side.name.length + 2 &&
+    resolveName(model, side.name) === "unknown";
+
+  /**
+   * Checks a comparison that has a text on one side: both sides are texts,
+   * and the operator says whether they are the same. `left` and `right` are
+   * null for a side that `isQuotedUnknown`, which is not read as a name.
+   */
+  const checkTextComparison = (
+    node: ExpressionNode & { kind: "binary" },
+    left: ExpressionType | null,
+    right: ExpressionType | null,
+  ): void => {
+    if (node.operator !== "=" && node.operator !== "<>") {
+      error(
+        node,
+        `Texts are compared with = and <>: ${node.operator} puts numbers in order.`,
+      );
+    }
+    for (const [side, found] of [
+      [node.left, left],
+      [node.right, right],
+    ] as const) {
+      if (found === null && side.kind === "reference") {
+        const written = writeText(side.name);
+        error(side, `A text is written between single quotes: ${written}.`, {
+          label: `Use ${written}`,
+          replacement: written,
+        });
+      } else if (
+        found !== null &&
+        found.type !== "text" &&
+        found.type !== "unknown"
+      ) {
+        error(
+          side,
+          `A text is compared with a text, and this is ${articles[found.type]}.`,
+        );
+      }
+    }
+  };
+
   /** The type of one node by its kind. `typeOf` gives the type of each part of it. */
   const typeOfKind = (
     node: ExpressionNode,
@@ -674,6 +725,8 @@ export const checkExpression = (
         return number;
       case "boolean":
         return { type: "boolean", temporal: false };
+      case "text":
+        return { type: "text", temporal: false };
       case "missing":
         return unknown;
       case "reference":
@@ -697,6 +750,27 @@ export const checkExpression = (
       }
       case "binary": {
         const { operator } = node;
+        if (
+          !isArithmetic(operator) &&
+          operator !== "and" &&
+          operator !== "or"
+        ) {
+          // A name in double quotes that nothing has is read as a name
+          // unless the other side is a text.
+          const leftQuoted = isQuotedUnknown(node.left);
+          const rightQuoted = isQuotedUnknown(node.right);
+          const leftRead = leftQuoted ? null : typeOf(node.left);
+          const rightRead = rightQuoted ? null : typeOf(node.right);
+          if (leftRead?.type === "text" || rightRead?.type === "text") {
+            checkTextComparison(node, leftRead, rightRead);
+            return { type: "boolean", temporal: false };
+          }
+          const left = leftRead ?? typeOf(node.left);
+          const right = rightRead ?? typeOf(node.right);
+          expectType(node.left, left, "number", operator);
+          expectType(node.right, right, "number", operator);
+          return { type: "boolean", temporal: false };
+        }
         const left = typeOf(node.left);
         const right = typeOf(node.right);
         if (operator === "and" || operator === "or") {
@@ -710,9 +784,7 @@ export const checkExpression = (
         }
         expectType(node.left, left, "number", operator);
         expectType(node.right, right, "number", operator);
-        return isArithmetic(operator)
-          ? number
-          : { type: "boolean", temporal: false };
+        return number;
       }
     }
   };
@@ -732,6 +804,14 @@ export const checkExpression = (
     error(
       tree,
       "A metric is a number, and this is a condition. IF(…, 1, 0) makes a number of it.",
+    );
+  }
+  if (type.type === "text") {
+    error(
+      tree,
+      target.kind === "metric"
+        ? "A metric is a number, and this is a text."
+        : "A constraint is a condition, and this is a text: compare it, as in = 'open'.",
     );
   }
   if (target.kind === "constraint" && type.type === "number") {

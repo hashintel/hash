@@ -288,16 +288,23 @@ const matching = (
 export const completeNames = (
   context: CompletionContext,
 ): CompletionResult | null => {
-  // A name holds no quote, so an odd number of them before the caret says it
-  // stands in a name between quotes. That name is typed by hand: an option
-  // would be written inside the quotes, with its own.
-  if (context.state.sliceDoc(0, context.pos).split('"').length % 2 === 0) {
+  const analysis = context.state.field(analysisField);
+  // A name between double quotes and a text between single ones are typed
+  // by hand: an option would be written inside the quotes, with its own.
+  // One that lacks its closing quote runs to the end of the text.
+  const betweenQuotes = analysis.tokens.some(
+    (token) =>
+      context.pos > token.from &&
+      (token.kind === "quotedName" || token.kind === "text"
+        ? context.pos < token.to
+        : token.kind === "unknown" && /^["']/u.test(token.text)),
+  );
+  if (betweenQuotes) {
     return null;
   }
   const word = context.matchBefore(/[A-Za-z_]\w*/u);
   const typed = word?.text ?? "";
   const { model, target } = context.state.field(contextField);
-  const analysis = context.state.field(analysisField);
   const from = word?.from ?? context.pos;
   const attributesOf = (
     place: string | null,
@@ -316,7 +323,7 @@ export const completeNames = (
             apply: `${prefix}${attribute.name}`,
           }),
       type: "attribute",
-      detail: attribute.type === "boolean" ? "condition" : "number",
+      detail: attribute.type === "boolean" ? "condition" : attribute.type,
       section: { name: `Attributes of ${place}`, rank: 0 },
     }));
 

@@ -289,6 +289,30 @@ describe("compileHirArtifacts with a metric written as an expression", () => {
     expect(failures).toEqual([]);
     expect(artifacts.metrics.total?.placeNames).toEqual([]);
   });
+
+  it("compiles a text compared with an attribute of a token that is a string", () => {
+    const base = net("SUM(FILTER(Queue, .kind = 'contract'), .qty)");
+    const { artifacts, failures } = compileHirArtifacts({
+      ...base,
+      types: [
+        {
+          id: "order",
+          name: "Order",
+          iconSlug: "circle",
+          displayColor: "#000000",
+          elements: [
+            { id: "kind", name: "kind", type: "string" },
+            { id: "qty", name: "qty", type: "real" },
+          ],
+        },
+      ],
+      places: base.places.map((place) =>
+        place.name === "Queue" ? { ...place, colorId: "order" } : place,
+      ),
+    });
+    expect(failures).toEqual([]);
+    expect(artifacts.metrics.total?.placeNames).toEqual(["Queue"]);
+  });
 });
 
 describe("compileHirArtifacts with constraints", () => {

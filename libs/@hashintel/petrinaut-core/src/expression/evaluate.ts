@@ -22,10 +22,10 @@ export type ExpressionValues = {
 };
 
 /**
- * What a part of an expression comes to: a number, a condition, a list of
- * tokens, or null where it cannot be computed.
+ * What a part of an expression comes to: a number, a condition, a text, a
+ * list of tokens, or null where it cannot be computed.
  */
-export type ExpressionValue = number | boolean | null | PlaceValue;
+export type ExpressionValue = number | boolean | string | null | PlaceValue;
 
 /** A value where a condition is needed, or null for one that is none. */
 const booleanOf = (value: ExpressionValue): boolean | null =>
@@ -100,6 +100,13 @@ const computeBinary = (
     }
     return operator === "and" ? first && second : first || second;
   }
+  // Two texts are the same or are not, and nothing else is asked of them.
+  if (typeof left === "string" && typeof right === "string") {
+    if (operator === "=" || operator === "<>") {
+      return (left === right) === (operator === "=");
+    }
+    return null;
+  }
   const first = numberOf(left);
   const second = numberOf(right);
   if (first === null || second === null) {
@@ -161,6 +168,7 @@ export const evaluateExpression = (
     switch (node.kind) {
       case "number":
       case "boolean":
+      case "text":
         return node.value;
       case "missing":
         return null;

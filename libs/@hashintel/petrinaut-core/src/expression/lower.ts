@@ -122,6 +122,7 @@ export const lowerToTypeScript = (
       }
       case "number":
       case "boolean":
+      case "text":
       case "unary":
       case "binary":
       case "access":
@@ -183,7 +184,7 @@ export const lowerToTypeScript = (
     return named(scope.tokenReads > before ? scope : scopes[0]!, value);
   };
 
-  /** One part of the tree as TypeScript: one number or one condition. */
+  /** One part of the tree as TypeScript: one number, one condition or one text. */
   const write: Write = (node) => {
     // What is written is one number or one condition: a list is its count.
     if (isCollection(checked, node)) {
@@ -194,6 +195,8 @@ export const lowerToTypeScript = (
       case "number":
       case "boolean":
         return String(node.value);
+      case "text":
+        return JSON.stringify(node.value);
       case "group":
         return write(node.inner);
       case "reference": {
