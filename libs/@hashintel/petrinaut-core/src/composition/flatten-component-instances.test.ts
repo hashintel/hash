@@ -481,6 +481,35 @@ describe("flattenComponentInstancesForSimulation", () => {
     );
   });
 
+  it("counts the elements of a type each instance copies", () => {
+    const definition = sdcpn({
+      componentInstances: Array.from({ length: 500 }, (_, index) =>
+        componentInstance(`worker${index}`, "worker-component"),
+      ),
+      components: [
+        component("worker-component", {
+          types: [
+            {
+              id: "wide",
+              name: "Wide",
+              iconSlug: "circle",
+              displayColor: "#000",
+              elements: Array.from({ length: 1000 }, (_, index) => ({
+                id: `d${index}`,
+                name: `d${index}`,
+                type: "real" as const,
+              })),
+            },
+          ],
+        }),
+      ],
+    });
+
+    expect(() => flatten({ definition })).toThrow(
+      `more than ${maxFlattenedEntries} places`,
+    );
+  });
+
   it("throws when IDs contain the component scope separator", () => {
     const definition = sdcpn({
       componentInstances: [

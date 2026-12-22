@@ -387,27 +387,39 @@ const collectFusionGroups = ({
 };
 
 /**
- * The most entries a net may flatten to: its places, transitions, types,
- * equations and parameters, and those of every component instance in it,
- * with the instances themselves. A component that holds two instances of
- * another doubles what it expands to, so a few components reach any number.
+ * The most entries a net may flatten to: its places, equations, parameters,
+ * transitions with their arcs, types with their elements and the members of
+ * its fusions, with those of every component instance in it and the instances
+ * themselves. A component that holds two instances of another doubles what it
+ * expands to, so a few components reach any number.
  */
 export const maxFlattenedEntries = 250_000;
 
 /** What flattening copies of `net` itself, whatever its instances hold. */
-const ownEntryCount = (net: SDCPN | Component): number =>
-  net.places.length +
-  net.transitions.length +
-  net.types.length +
-  net.differentialEquations.length +
-  net.parameters.length;
+const ownEntryCount = (net: SDCPN | Component): number => {
+  let count =
+    net.places.length +
+    net.differentialEquations.length +
+    net.parameters.length;
+  for (const type of net.types) {
+    count += 1 + type.elements.length;
+  }
+  for (const transition of net.transitions) {
+    count += 1 + transition.inputArcs.length + transition.outputArcs.length;
+  }
+  for (const fusion of net.fusions ?? []) {
+    count += fusion.members.length;
+  }
+  return count;
+};
 
 /**
  * How many entries flattening `root` copies, counted without copying any.
  * Each component is counted once and its count used for every instance of
  * it, so the count takes time in the size of the definitions, whatever they
- * expand to. An instance that runs nothing, or that runs a component it is
- * inside of, counts as itself alone: flattening stops there and says why.
+ * expand to. An instance that runs a component it is inside of counts as
+ * itself alone: flattening stops there and says why. One that runs nothing
+ * throws here as it does there.
  */
 const flattenedEntryCount = (ctx: FlattenContext, root: SDCPN): number => {
   type Frame = {
@@ -441,12 +453,7 @@ const flattenedEntryCount = (ctx: FlattenContext, root: SDCPN): number => {
     }
     frame.nextInstance += 1;
     frame.count += 1;
-    let running: Component;
-    try {
-      running = requireRunningComponent(ctx, instance).running;
-    } catch {
-      continue;
-    }
+    const { running } = requireRunningComponent(ctx, instance);
     if (activeComponentIds.has(running.id)) {
       continue;
     }
