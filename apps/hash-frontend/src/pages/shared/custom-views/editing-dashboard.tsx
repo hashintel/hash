@@ -16,6 +16,7 @@ import { useEntityTypesContextRequired } from "../../../shared/entity-types-cont
 import { usePropertyTypes } from "../../../shared/property-types-context";
 import { useDataTypesContext } from "../data-types-context";
 import { DsComponentsScope } from "../ds-components-scope";
+import { deriveFilterableProperties } from "../entities-visualizer/shared/property-filters/derive-filterable-properties";
 import { lookupFilter } from "./lookup";
 import { stack, row, hint } from "./styles";
 import { ViewDashboard } from "./view-dashboard";
@@ -24,6 +25,7 @@ import type {
   QueryEntitiesQuery,
   QueryEntitiesQueryVariables,
 } from "../../../graphql/api-types.gen";
+import type { FilterableProperty } from "../entities-visualizer/shared/property-filters/property-filter";
 import type { Editor } from "./use-view-editor";
 import type {
   BaseUrl,
@@ -36,6 +38,7 @@ export type Editing = {
   editor: Editor;
   fields: Field[];
   columns: Field[];
+  filterable: FilterableProperty[];
   choices: EntityTypeWithMetadata[];
 };
 
@@ -126,7 +129,18 @@ export const EditingDashboard = ({
       : choices.find(
           (item) => item.metadata.recordId.baseUrl === lookup?.typeBaseUrl,
         );
+  const filterable =
+    related && dataTypes && propertyTypes && entityTypes
+      ? deriveFilterableProperties({
+          dataTypes,
+          entityTypeIds: [related.schema.$id],
+          entityTypeParentIds: entityTypeParentIds ?? {},
+          entityTypes,
+          propertyTypes,
+        }).filter((property) => property.filterable)
+      : [];
   const editing = {
+    filterable,
     editor,
     fields: fieldsFor(type),
     columns: related ? fieldsFor(related) : [],

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { lookupFilter, summarizeValues } from "./lookup";
+import { hasIncompleteFilters, lookupFilter, summarizeValues } from "./lookup";
+import { layoutSchema } from "./model";
 
+import type { Lookup } from "./model";
 import type { BaseUrl, EntityId } from "@blockprotocol/type-system";
 
 const typeBaseUrl =
@@ -40,6 +42,63 @@ describe("dashboard queries", () => {
         { equal: [{ path: ["type", "baseUrl"] }, { parameter: typeBaseUrl }] },
         { equal: [{ path: ["archived"] }, { parameter: false }] },
       ],
+    });
+  });
+  const gates =
+    "https://example.com/@air/types/property-type/gates/" as BaseUrl;
+  const gateFilter = {
+    id: uuid,
+    baseUrl: gates,
+    title: "Gates",
+    kind: "number",
+    operator: "greaterThan",
+    value: "10",
+  } as const;
+  const filtered: Lookup = {
+    typeBaseUrl,
+    direction: "outgoing",
+    columns: [],
+    filters: [
+      gateFilter,
+      { ...gateFilter, id: webId, operator: "isEmpty", value: undefined },
+    ],
+  };
+  it.each(["all", "any"] as const)(
+    "keeps the link and type constraints outside the %s conditions",
+    (match) => {
+      const scoped = lookupFilter({ ...filtered, filters: undefined }, source);
+      expect(lookupFilter({ ...filtered, match }, source)).toEqual({
+        all: [
+          ...("all" in scoped ? scoped.all : []),
+          {
+            [match]: [
+              { greater: [{ path: ["properties", gates] }, { parameter: 10 }] },
+              { not: { exists: { path: ["properties", gates] } } },
+            ],
+          },
+        ],
+      });
+    },
+  );
+  it("blocks a partial range and rejects operators for a different property kind", () => {
+    const incomplete: Lookup = {
+      ...filtered,
+      filters: [{ ...gateFilter, operator: "between" }],
+    };
+    expect(hasIncompleteFilters(incomplete)).toBe(true);
+    expect(lookupFilter(incomplete, source)).toEqual({ any: [] });
+    expect(
+      layoutSchema.safeParse({
+        fields: [],
+        lookup: {
+          ...filtered,
+          filters: [{ ...gateFilter, operator: "contains" }],
+        },
+      }).success,
+    ).toBe(false);
+    expect(layoutSchema.parse({ fields: [], lookup: filtered })).toEqual({
+      fields: [],
+      lookup: filtered,
     });
   });
   it("counts zeroes but excludes missing and non-numeric values from averages", () => {

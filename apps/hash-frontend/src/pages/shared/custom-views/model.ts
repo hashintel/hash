@@ -7,6 +7,8 @@ import {
 } from "@blockprotocol/type-system";
 import { generateUuidFromName } from "@local/hash-isomorphic-utils/generate-uuid";
 
+import { getOperatorsForKind } from "../entities-visualizer/shared/property-filters/get-operators-for-kind";
+
 import type {
   BaseUrl,
   ClosedMultiEntityType,
@@ -33,6 +35,39 @@ const metricSchema = z.union([
 ]);
 export type Metric = z.infer<typeof metricSchema>;
 
+const propertyFilter = z
+  .object({
+    id: z.string().uuid(),
+    baseUrl,
+    title: z.string(),
+    kind: z.enum(["number", "string", "boolean", "enum", "textList", "opaque"]),
+    operator: z.enum([
+      "equals",
+      "notEquals",
+      "greaterThan",
+      "greaterThanOrEqual",
+      "lessThan",
+      "lessThanOrEqual",
+      "between",
+      "contains",
+      "startsWith",
+      "endsWith",
+      "isTrue",
+      "isFalse",
+      "isNoneOf",
+      "isEmpty",
+      "hasAnyValue",
+      "included",
+    ]),
+    value: z.string().optional(),
+    secondValue: z.string().optional(),
+    values: z.array(z.string()).optional(),
+    enumOptions: z.array(z.string()).optional(),
+  })
+  .refine(({ kind, operator }) =>
+    getOperatorsForKind(kind).some((option) => option.operator === operator),
+  );
+
 export const layoutSchema = z.object({
   fields: z.array(baseUrl).max(6),
   fieldLabels: labels.optional(),
@@ -40,6 +75,8 @@ export const layoutSchema = z.object({
     .object({
       typeBaseUrl: baseUrl,
       direction: z.enum(["instances", "outgoing", "incoming"]),
+      filters: z.array(propertyFilter).optional(),
+      match: z.enum(["all", "any"]).optional(),
       columns: z.array(baseUrl).max(7),
       columnLabels: labels.optional(),
       metrics: z.array(metricSchema).max(6).optional(),

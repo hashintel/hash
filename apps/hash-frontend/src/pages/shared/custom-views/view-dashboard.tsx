@@ -9,6 +9,7 @@ import { updateLabels } from "./model";
 import { AddItems } from "./view-dashboard/add-items";
 import { displayValue } from "./view-dashboard/display-value";
 import { EditItem } from "./view-dashboard/edit-item";
+import { LookupFilters } from "./view-dashboard/lookup-filters";
 import { LookupResults } from "./view-dashboard/lookup-results";
 import { EditableItem, Reorder } from "./view-dashboard/sortable";
 import { Stat, Stats } from "./view-dashboard/stats";
@@ -200,6 +201,13 @@ export const ViewDashboard = ({
               </AddItems>
             )}
           </>
+        )}
+        {lookup && (
+          <LookupFilters
+            lookup={lookup}
+            options={editing?.filterable}
+            onChange={setLookup}
+          />
         )}
         {lookup && (
           <LookupResults

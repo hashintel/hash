@@ -12,7 +12,7 @@ import { currentTimeInstantTemporalAxes } from "@local/hash-isomorphic-utils/gra
 
 import { queryEntitiesQuery } from "../../../../graphql/queries/knowledge/entity.queries";
 import { useLatestEntityTypesOptional } from "../../../../shared/entity-types-context/hooks";
-import { lookupFilter, summarizeValues } from "../lookup";
+import { hasIncompleteFilters, lookupFilter, summarizeValues } from "../lookup";
 import { lookupParts, metricKey, updateLabels } from "../model";
 import { stack, row, heading, hint } from "../styles";
 import { AddItems } from "./add-items";
@@ -51,6 +51,7 @@ export const LookupResults = ({
   )?.schema;
   const [paginationError, setPaginationError] = useState(false);
   const noSample = lookup.direction !== "instances" && !entityId;
+  const incomplete = hasIncompleteFilters(lookup);
   const request: QueryEntitiesQueryVariables["request"] = {
     filter: noSample ? { any: [] } : lookupFilter(lookup, entityId),
     temporalAxes: currentTimeInstantTemporalAxes,
@@ -63,7 +64,7 @@ export const LookupResults = ({
     QueryEntitiesQuery,
     QueryEntitiesQueryVariables
   >(queryEntitiesQuery, {
-    skip: noSample,
+    skip: noSample || incomplete,
     fetchPolicy: "cache-and-network",
     notifyOnNetworkStatusChange: true,
     variables: { request },
@@ -105,8 +106,8 @@ export const LookupResults = ({
     editor.updateLayout({
       ...editor.current.layout,
       lookup: {
-        direction: lookup.direction,
-        typeBaseUrl: lookup.typeBaseUrl,
+        ...lookup,
+        metric: undefined,
         metrics,
         columns,
         ...parts,
@@ -197,6 +198,13 @@ export const LookupResults = ({
       ? highlighted.property
       : undefined;
   const summary = metric ? summarize(metric) : null;
+  if (incomplete) {
+    return (
+      <p role="status" className={hint}>
+        Complete or remove each filter to preview and save this view.
+      </p>
+    );
+  }
   if (error) {
     return (
       <Banner tone="error" role="alert">
@@ -326,7 +334,9 @@ export const LookupResults = ({
             <h3 className={heading}>{title}</h3>
             <p className={hint}>
               {lookup.direction === "instances"
-                ? "All visible entities"
+                ? lookup.filters?.length
+                  ? "Matching entities"
+                  : "All visible entities"
                 : lookup.direction === "outgoing"
                   ? "Linked from this entity"
                   : "Linking to this entity"}

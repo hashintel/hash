@@ -16,6 +16,7 @@ import {
   updateEntityMutation,
 } from "../../../../graphql/queries/knowledge/entity.queries";
 import { writeViews } from "../collection";
+import { hasIncompleteFilters } from "../lookup";
 import { viewId } from "../model";
 import { row, hint } from "../styles";
 
@@ -50,6 +51,7 @@ export const EditToolbar = ({
   const valid =
     !!current.name.trim() &&
     !duplicate &&
+    !(current.layout.lookup && hasIncompleteFilters(current.layout.lookup)) &&
     (!!current.layout.lookup || current.layout.fields.length > 0);
   const scope =
     target.type.schema.title +

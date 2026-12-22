@@ -1,8 +1,16 @@
 import { splitEntityId } from "@blockprotocol/type-system";
 
+import {
+  buildPropertyFilterClause,
+  isPropertyFilterActive,
+} from "../entities-visualizer/shared/property-filters/build-property-filter-clause";
+
 import type { Lookup } from "./model";
 import type { EntityId } from "@blockprotocol/type-system";
 import type { Filter } from "@local/hash-graph-client";
+
+export const hasIncompleteFilters = (lookup: Lookup) =>
+  lookup.filters?.some((filter) => !isPropertyFilterActive(filter)) ?? false;
 
 export const lookupFilter = (lookup: Lookup, entityId?: EntityId): Filter => {
   const all: Filter[] = [
@@ -25,6 +33,18 @@ export const lookupFilter = (lookup: Lookup, entityId?: EntityId): Filter => {
       { equal: [{ path: [...endpoint, "uuid"] }, { parameter: uuid }] },
       { equal: [{ path: [endpoint[0], "archived"] }, { parameter: false }] },
     );
+  }
+  if (lookup.filters?.length) {
+    const clauses: Filter[] = [];
+    for (const filter of lookup.filters) {
+      const clause = buildPropertyFilterClause(filter);
+      if (!clause) {
+        return { any: [] };
+      }
+      clauses.push(clause);
+    }
+    // "Any" applies only to user conditions. Type, archive and link constraints always apply.
+    all.push(lookup.match === "any" ? { any: clauses } : { all: clauses });
   }
   return { all };
 };
