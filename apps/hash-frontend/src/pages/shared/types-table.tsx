@@ -88,7 +88,7 @@ import {
 import { TypesEmptyState } from "./types-table/types-empty-state";
 import { useListCellTransition } from "./use-list-cell-transition";
 import { useListQuery } from "./use-list-query";
-import { useTableView, useVisibleColumns } from "./use-table-view";
+import { useTableColumns, useTableView } from "./use-table-view";
 import { visualizerViewIcons } from "./visualizer-views";
 
 import type { CustomIcon } from "../../components/grid/utils/custom-grid-icons";
@@ -438,10 +438,8 @@ export const TypesTable: FunctionComponent<
     sorters,
   });
   const { sort: activeSort, setSort } = tableView;
-  const typesTableColumns = useVisibleColumns(
-    availableColumns,
-    tableView.hidden,
-  );
+  const tableColumns = useTableColumns(availableColumns, tableView);
+  const typesTableColumns = tableColumns.visible;
 
   const currentlyDisplayedColumnsRef = useRef<TypesTableColumn[] | null>(null);
   currentlyDisplayedColumnsRef.current = typesTableColumns;
@@ -1233,7 +1231,7 @@ export const TypesTable: FunctionComponent<
           view === "Table" ? (
             <TableViewMenu
               view={tableView}
-              columns={fullWidth ? availableColumns : undefined}
+              columns={fullWidth ? tableColumns : undefined}
             />
           ) : undefined
         }
