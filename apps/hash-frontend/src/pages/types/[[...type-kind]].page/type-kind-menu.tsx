@@ -5,7 +5,6 @@ import { Menu } from "@hashintel/ds-components";
 import { ChevronDownRegularIcon } from "../../../shared/icons/chevron-down-regular-icon";
 import { Button } from "../../../shared/ui/button";
 import { DsComponentsScope } from "../../shared/ds-components-scope";
-
 import { typeKindTitles } from "./type-kind-titles";
 
 import type { TypesTableKind } from "../../shared/types-table/shared/type-filters";
@@ -17,7 +16,7 @@ export const TypeKindMenu = ({
 }) => {
   const router = useRouter();
   return (
-    <DsComponentsScope>
+    <DsComponentsScope portalOnly>
       <Menu
         trigger={
           <Button
@@ -26,7 +25,7 @@ export const TypeKindMenu = ({
             endIcon={<ChevronDownRegularIcon sx={{ fontSize: 10 }} />}
             sx={{
               px: 1,
-              color: "gray.70",
+              color: "inherit",
               background: "transparent",
               "&:hover, &[aria-expanded=true]": {
                 bgcolor: "gray.20",
