@@ -927,7 +927,6 @@ __metadata:
     dotenv-flow: "npm:3.3.0"
     eslint: "npm:9.39.4"
     file-loader: "npm:6.2.0"
-    fractional-indexing: "npm:3.2.0"
     fs-extra: "npm:11.3.2"
     graphql: "npm:16.11.0"
     html-loader: "npm:4.2.0"

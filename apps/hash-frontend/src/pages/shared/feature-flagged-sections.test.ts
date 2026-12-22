@@ -48,5 +48,5 @@ test("a section needs every one of its flags", () => {
   expect(isSectionEnabled("goals", withFlags("ai"))).toBe(false);
   expect(isSectionEnabled("goals", withFlags("workers", "ai"))).toBe(true);
   expect(isSectionEnabled("environments", withFlags("workers"))).toBe(true);
-  expect(isSectionEnabled("environments", withFlags("notes"))).toBe(false);
+  expect(isSectionEnabled("environments", withFlags("ai"))).toBe(false);
 });

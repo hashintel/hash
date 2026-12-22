@@ -1,5 +1,8 @@
 import { enabledFeatureFlagsPropertyBaseUrl } from "@local/hash-graph-sdk/user-entity-restrictions";
-import { featureFlags } from "@local/hash-isomorphic-utils/feature-flags";
+import {
+  featureFlags,
+  isFeatureFlag,
+} from "@local/hash-isomorphic-utils/feature-flags";
 
 import { createKratosIdentity } from "../auth/ory-kratos";
 import { createUser, getUser } from "../graph/knowledge/system-types/user";
@@ -35,7 +38,7 @@ const devUsers: readonly SeededUser[] = [
     shortname: "alice",
     // Alice has all non-document editing features enabled
     enabledFeatureFlags: Array.from(featureFlags).filter(
-      (flag) => !["pages", "canvases", "documents", "notes"].includes(flag),
+      (flag) => !["pages", "canvases", "documents"].includes(flag),
     ),
     displayName: "Alice",
   },
@@ -78,10 +81,12 @@ export const ensureUsersAreSeeded = async ({
       email,
       shortname,
       displayName,
-      enabledFeatureFlags,
+      enabledFeatureFlags: configuredFlags,
       password = "password",
       isInstanceAdmin,
     } = usersToSeed[index]!;
+
+    const enabledFeatureFlags = configuredFlags?.filter(isFeatureFlag);
 
     if (!(email && shortname && displayName)) {
       logger.error(

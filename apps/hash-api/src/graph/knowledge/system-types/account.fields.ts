@@ -56,7 +56,6 @@ export const RESTRICTED_SHORTNAMES = [
   "manifest.json",
   "messages",
   "new",
-  "notes",
   "notices",
   "notifications",
   "oauth",
