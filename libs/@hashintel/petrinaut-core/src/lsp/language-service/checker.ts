@@ -11,6 +11,7 @@ import {
   buildKernelContext,
   buildLambdaContext,
   buildMetricContext,
+  buildNetVisualizerContext,
   buildVisualizerContext,
   emitBufferMetricJs,
   lintHirUserCode,
@@ -45,11 +46,15 @@ export type ItemType =
   | "transition-kernel"
   | "differential-equation"
   | "place-visualizer"
+  | "net-visualizer"
   | "metric"
   | "constraint";
 
 export type SDCPNDiagnostic = {
-  /** The ID of the SDCPN item (transition, differential equation or place) */
+  /**
+   * The ID of the SDCPN item: a transition, a differential equation or a
+   * place, or a visualizer of a net.
+   */
   itemId: string;
   /** The type of the item */
   itemType: ItemType;
@@ -262,6 +267,37 @@ export function checkSDCPN(
         filePath,
         diagnostics: visualizerDiagnostics,
       });
+    }
+  }
+
+  // The visualizers of a net, the root net's and each component's, read
+  // the places of their own net.
+  const visualizedNets = extensions.colors
+    ? [sdcpn, ...(extensions.components ? (sdcpn.components ?? []) : [])]
+    : [];
+  for (const net of visualizedNets) {
+    if (!net.visualizers?.length) {
+      continue;
+    }
+    const context = buildNetVisualizerContext(net, extensions);
+    for (const visualizer of net.visualizers) {
+      const filePath = getItemFilePath("net-visualizer-code", {
+        visualizerId: visualizer.id,
+      });
+      const visualizerDiagnostics = collectItemDiagnostics(
+        servers.visualizer,
+        filePath,
+        context,
+      );
+
+      if (visualizerDiagnostics.length > 0) {
+        itemDiagnostics.push({
+          itemId: visualizer.id,
+          itemType: "net-visualizer",
+          filePath,
+          diagnostics: visualizerDiagnostics,
+        });
+      }
     }
   }
 

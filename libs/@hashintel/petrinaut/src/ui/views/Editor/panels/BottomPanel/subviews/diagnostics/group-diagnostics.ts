@@ -15,6 +15,7 @@ interface CodeOwners {
   transitions: readonly NamedEntity[];
   differentialEquations: readonly NamedEntity[];
   places: readonly NamedEntity[];
+  visualizers?: readonly NamedEntity[];
   metrics?: readonly NamedEntity[];
   constraints?: readonly NamedEntity[];
 }
@@ -48,6 +49,12 @@ const ownerOf = {
     collection: "places",
     entityLabel: "Place",
     part: "Visualizer",
+  },
+  "net-visualizer": {
+    entityType: "visualizer",
+    collection: "visualizers",
+    entityLabel: "Visualizer",
+    part: null,
   },
   metric: {
     entityType: "metric",

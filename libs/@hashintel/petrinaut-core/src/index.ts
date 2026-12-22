@@ -242,6 +242,7 @@ export {
   DEFAULT_DIFFERENTIAL_EQUATION_CODE,
   DEFAULT_METRIC_CODE,
   DEFAULT_TRANSITION_KERNEL_CODE,
+  DEFAULT_NET_VISUALIZER_CODE,
   DEFAULT_VISUALIZER_CODE,
   generateDefaultDifferentialEquationCode,
   generateDefaultLambdaCode,
@@ -313,6 +314,11 @@ export {
   resolvedLibraries,
 } from "./composition/imports";
 export { inlineImports } from "./composition/inline-imports";
+export {
+  firstInstancePathOf,
+  indexCompositionState,
+  type CompositionStateIndex,
+} from "./composition/instance-state";
 export type {
   ImportState,
   ImportStates,
@@ -451,7 +457,10 @@ export {
   type HirValue,
 } from "./hir/interpret";
 export {
+  buildNetVisualizerContext,
   buildVisualizerContext,
+  type HirNetVisualizerContext,
+  type HirPlaceVisualizerContext,
   type HirVisualizerContext,
 } from "./hir/surface-context";
 export { hirFunctionSchema } from "./hir/hir-schema";
@@ -502,7 +511,10 @@ export { VIEW_FRAGMENT_TAG } from "./view-hir/view-hir";
 export {
   interpretViewHir,
   ViewElementValue,
+  type ViewPlaces,
   type ViewProps,
+  type ViewSubject,
+  type ViewTokens,
   type ViewValue,
 } from "./view-hir/interpret-view";
 export {
@@ -925,6 +937,7 @@ export {
   getLatestNetDefinitionToolName,
   getNetCompilationErrorsToolName,
   metricSchema,
+  netVisualizerSchema,
   parameterSchema,
   petrinautAiCapabilitySections,
   petrinautAiCommandTools,
